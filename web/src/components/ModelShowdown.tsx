@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
-import { Gauge } from 'lucide-react';
-import { Badge, Button, Checkbox, Disclosure, MultilineControl, Notice, RecordTable, Section, Select, Stat, StatRow, TextControl } from './ui';
+import { Gauge, GraduationCap } from 'lucide-react';
+import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, RecordTable, Section, Select, Stat, StatRow, TextControl } from './ui';
 import { apiRequest, errorMessage } from '../api/client';
 import { streamCompletion, type LocalModel } from '../api/inference';
 import { formatRate, formatSeconds, newTiming, recordChunk } from '../api/generation-stats';
-import { EXAMPLE_PRICES, MAX_QUESTIONS, MONTHLY_REQUESTS, costPerRequest, formatMoney, formatRatio, gradeMessages, parseGrade, parseQuestions, qualityKept, ratio, summarizeSide, type Attempt, type ShowdownRow, type Side } from '../api/model-showdown';
+import { EXAMPLE_PRICES, MAX_QUESTIONS, MONTHLY_REQUESTS, costPerRequest, exampleFromMiss, missedRows, formatMoney, formatRatio, gradeMessages, parseGrade, parseQuestions, qualityKept, ratio, summarizeSide, type Attempt, type ShowdownRow, type Side } from '../api/model-showdown';
 import './model-showdown.css';
 
 const MAX_TOKENS = 192;
@@ -24,6 +24,7 @@ export function ModelShowdown({ token }: { token: string }) {
   const [rows, setRows] = useState<ShowdownRow[]>([]);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const [saved, setSaved] = useState<Record<string, 'saving' | 'saved' | string>>({});
   const controller = useRef<AbortController | null>(null);
   const running = !!progress;
 
@@ -46,6 +47,19 @@ export function ModelShowdown({ token }: { token: string }) {
   const bigCost = costPerRequest(bigSummary, price);
   const quality = qualityKept(rows);
   const done = rows.some(r => r.status === 'done');
+  const misses = running ? [] : missedRows(rows);
+  const unsaved = misses.filter(r => saved[r.id] !== 'saved' && saved[r.id] !== 'saving');
+  const savedCount = misses.filter(r => saved[r.id] === 'saved').length;
+
+  async function saveMisses(targets: ShowdownRow[]) {
+    for (const row of targets) {
+      setSaved(current => ({ ...current, [row.id]: 'saving' }));
+      try {
+        await apiRequest('/api/v1/chat-examples/', token, { method: 'POST', body: JSON.stringify(exampleFromMiss(row, name(big))) });
+        setSaved(current => ({ ...current, [row.id]: 'saved' }));
+      } catch (e) { setSaved(current => ({ ...current, [row.id]: errorMessage(e) })); }
+    }
+  }
 
   async function savedQuestions() {
     try {
@@ -73,7 +87,7 @@ export function ModelShowdown({ token }: { token: string }) {
       }
     };
     const initial: ShowdownRow[] = list.map((question, index) => ({ id: String(index), question, status: 'waiting' }));
-    setRows(initial); setError('');
+    setRows(initial); setError(''); setSaved({});
     try {
       // One request at a time so the two models never compete for the same hardware.
       for (const [index, row] of initial.entries()) {
@@ -143,6 +157,18 @@ export function ModelShowdown({ token }: { token: string }) {
       </RecordTable></div>
       <p className="muted">Based on the average of {Math.round(bigSummary.promptTokens ?? 0)} input and {Math.round(bigSummary.outputTokens ?? 0)} output tokens per request. Running the small model still costs electricity and hardware.</p>
     </>}
+    {misses.length > 0 && <div className="showdown-teach" role="region" aria-label="Teach from misses">
+      <GraduationCap size={20} aria-hidden="true" />
+      <div>
+        <strong>Teach the small model what it missed</strong>
+        <p>{misses.length === 1 ? 'One answer was' : `${misses.length} answers were`} judged worse. Save the big model’s {misses.length === 1 ? 'answer as a training example' : 'answers as training examples'}, then fine-tune again to close the gap.</p>
+        {savedCount > 0 && <p role="status">{savedCount} saved. Fine-tune offers saved examples as a ready-made file under Add examples.</p>}
+      </div>
+      <div data-ui="actions">
+        <Button type="button" variant="primary" size="sm" disabled={!unsaved.length} onClick={() => void saveMisses(unsaved)}>{unsaved.length ? `Save ${unsaved.length === misses.length ? 'all ' : ''}${unsaved.length} as examples` : 'All saved'}</Button>
+        {savedCount > 0 && <LinkButton href="#training" size="sm">Open Fine-tune</LinkButton>}
+      </div>
+    </div>}
     {rows.length > 0 && <ol className="showdown-list">{rows.map(row => <li key={row.id} className="showdown-item">
       <header><strong>{row.question}</strong>
         {row.grade ? <Badge tone={row.grade === 'kept' ? 'success' : 'caution'}>{row.grade === 'kept' ? 'As good' : 'Worse'}</Badge>
@@ -155,6 +181,11 @@ export function ModelShowdown({ token }: { token: string }) {
         </div>;
       })}</div>
       {row.reason && <p className="showdown-reason">{row.reason}</p>}
+      {misses.includes(row) && <div className="showdown-save">
+        {saved[row.id] === 'saved' ? <Badge tone="success">Saved as a training example</Badge>
+          : <Button type="button" size="sm" variant="quiet" disabled={saved[row.id] === 'saving'} onClick={() => void saveMisses([row])}><GraduationCap size={14} aria-hidden="true" />{saved[row.id] === 'saving' ? 'Saving…' : 'Save the big model’s answer as an example'}</Button>}
+        {saved[row.id] && !['saving', 'saved'].includes(saved[row.id]) && <span className="showdown-error" role="alert">{saved[row.id]}</span>}
+      </div>}
     </li>)}</ol>}
   </Section>;
 }
