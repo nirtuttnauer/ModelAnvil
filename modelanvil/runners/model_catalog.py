@@ -55,20 +55,90 @@ def hub_client(tenant, project):
     return HfApi(endpoint='https://huggingface.co', token=hub_token(tenant, project), library_name='modelanvil')
 
 
-def search_models(query, tenant, project):
+HUB_TASKS = {'text-generation', 'image-text-to-text', 'feature-extraction', 'text-classification',
+             'automatic-speech-recognition', 'text-to-speech', 'sentence-similarity', 'token-classification'}
+HUB_LICENSES = {'apache-2.0', 'mit', 'llama3.2', 'llama3.1', 'llama4', 'gemma', 'cc-by-4.0', 'cc-by-nc-4.0', 'openrail', 'other'}
+HUB_FORMATS = {'safetensors', 'gguf', 'mlx'}
+HUB_SIZES = {'tiny': 'max:1B', 'small': 'min:1B,max:4B', 'medium': 'min:4B,max:14B', 'large': 'min:14B'}
+HUB_SORTS = {'trending': 'trending_score', 'downloads': 'downloads', 'likes': 'likes', 'recent': 'last_modified'}
+HUB_EXPAND = ['sha', 'pipeline_tag', 'cardData', 'config', 'gated', 'downloads', 'likes', 'safetensors',
+              'gguf', 'siblings', 'tags', 'lastModified', 'library_name']
+QUANT = re.compile(r'(?<![A-Za-z0-9])(I?Q[1-8](?:_[0-9A-Z]{1,3}){0,2}|BF16|F16|F32)(?=[.-]|$)', re.IGNORECASE)
+STAFF_PICKS = Path(__file__).with_name('staff_picks.json')
+
+
+def staff_picks():
+    """The curated starting points shown before anyone searches; no network needed."""
+    return json.loads(STAFF_PICKS.read_text(encoding='utf-8'))
+
+
+def quantization_of(filename):
+    match = QUANT.search(filename.rsplit('/', 1)[-1])
+    return match.group(1).upper() if match else None
+
+
+def hub_row(m):
+    """Map one Hub listing to the fields the model hub shows; missing facts stay None."""
+    card = m.card_data or {}
+    card = card if isinstance(card, dict) else getattr(card, 'to_dict', dict)()
+    config = getattr(m, 'config', None) or {}
+    tags = [t for t in (getattr(m, 'tags', None) or []) if isinstance(t, str)]
+    names = [s.rfilename for s in (getattr(m, 'siblings', None) or []) if isinstance(getattr(s, 'rfilename', None), str)]
+    gguf_files = [n for n in names if n.endswith('.gguf') and filename_allowed(n)]
+    quants = sorted({q for q in map(quantization_of, gguf_files) if q})
+    variants = {}
+    for name in gguf_files:
+        quant = quantization_of(name)
+        if quant and not re.search(r'-\d{5}-of-\d{5}\.gguf$', name) and 'mmproj' not in name.lower():
+            variants.setdefault(quant, name)
+    formats = [f for f in ('safetensors', 'gguf', 'mlx') if f in tags or f == 'safetensors' and any(n.endswith('.safetensors') for n in names)
+               or f == 'gguf' and gguf_files or f == 'mlx' and getattr(m, 'library_name', None) == 'mlx']
+    gguf = getattr(m, 'gguf', None) or {}
+    safetensors = getattr(m, 'safetensors', None)
+    parameters = getattr(safetensors, 'total', None) or (gguf.get('total') if isinstance(gguf, dict) else None)
+    context = (gguf.get('context_length') if isinstance(gguf, dict) else None) or config.get('max_position_embeddings')
+    modified = getattr(m, 'last_modified', None)
+    license_value = card.get('license')
+    return {'repo_id': m.id, 'revision': m.sha, 'task': m.pipeline_tag,
+            'license': license_value if isinstance(license_value, str) else None, 'gated': bool(m.gated),
+            'downloads': getattr(m, 'downloads', None), 'likes': getattr(m, 'likes', None),
+            'architecture': config.get('model_type') or (gguf.get('architecture') if isinstance(gguf, dict) else None),
+            'parameters': parameters if type(parameters) is int and parameters > 0 else None,
+            'context_length': context if type(context) is int and context > 0 else None,
+            'formats': formats, 'quantizations': quants, 'gguf_files': len(gguf_files),
+            'gguf_variants': [{'quantization': q, 'filename': variants[q]} for q in sorted(variants)],
+            'base_model': card.get('base_model') if isinstance(card.get('base_model'), str) else None,
+            'last_modified': modified.isoformat() if hasattr(modified, 'isoformat') else None}
+
+
+def search_models(query, tenant, project, filters=None):
     from modelanvil.core.privacy import acquisition_scope
     with acquisition_scope(tenant, project):
-        return _search_models(query, tenant, project)
+        return _search_models(query, tenant, project, filters)
 
 
-def _search_models(query, tenant, project):
-    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 120:
-        raise ValueError('Search with 1–120 characters.')
+def _search_models(query, tenant, project, filters=None):
+    filters = {k: v for k, v in (filters or {}).items() if v not in (None, '')}
+    query = query.strip() if isinstance(query, str) else ''
+    if len(query) > 120 or not query and not filters:
+        raise ValueError('Search with 1–120 characters or choose a filter.')
+    for key, allowed in (('task', HUB_TASKS), ('license', HUB_LICENSES), ('format', HUB_FORMATS), ('size', HUB_SIZES), ('sort', HUB_SORTS)):
+        if key in filters and filters[key] not in allowed:
+            raise ValueError(f'Choose a supported {key} filter.')
+    tags = [f"license:{filters['license']}"] if 'license' in filters else []
+    if 'format' in filters:
+        tags.append(filters['format'])
+    kwargs = {'limit': 30, 'expand': HUB_EXPAND, 'sort': HUB_SORTS[filters.get('sort', 'trending' if not query else 'downloads')]}
+    if query:
+        kwargs['search'] = query
+    if tags:
+        kwargs['filter'] = tags
+    if 'task' in filters:
+        kwargs['pipeline_tag'] = filters['task']
+    if 'size' in filters:
+        kwargs['num_parameters'] = HUB_SIZES[filters['size']]
     try:
-        rows = hub_client(tenant, project).list_models(search=query.strip(), limit=20, cardData=True, fetch_config=True)
-        return [{'repo_id': m.id, 'revision': m.sha, 'task': m.pipeline_tag,
-                 'license': (m.card_data or {}).get('license'), 'gated': bool(m.gated),
-                 'downloads': m.downloads, 'architecture': (m.config or {}).get('model_type')} for m in rows]
+        return [hub_row(m) for m in hub_client(tenant, project).list_models(**kwargs)]
     except PrivacyRefused:
         raise
     except Exception as exc:

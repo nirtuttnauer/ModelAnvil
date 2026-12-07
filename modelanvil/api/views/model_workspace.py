@@ -94,9 +94,15 @@ class ModelImportViewSet(TenantScopedViewSet):
     def search(self, request):
         project = selected_project()
         try:
-            return Response({'results': model_catalog.search_models(request.query_params.get('q'), get_active_tenant(), project.pk)})
+            filters = {key: request.query_params.get(key) for key in ('task', 'license', 'format', 'size', 'sort')}
+            return Response({'results': model_catalog.search_models(request.query_params.get('q'), get_active_tenant(), project.pk, filters)})
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+    @action(detail=False, methods=['get'], url_path='staff-picks')
+    def staff_picks(self, request):
+        selected_project()
+        return Response(model_catalog.staff_picks())
 
     @action(detail=False, methods=['post'])
     def inspect(self, request):
