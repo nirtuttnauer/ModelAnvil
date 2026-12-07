@@ -202,6 +202,17 @@ class ConversationSerializer(serializers.ModelSerializer):
         data.pop('system_prompt', None)
         data.pop('compare_model', None)
         data.pop('compare_device', None)
+        branches = data.pop('branches', [])
+        slot = data.pop('branch_slot', len(branches) if isinstance(branches, list) else 0)
+        if not isinstance(branches, list) or len(branches) > 8:
+            raise serializers.ValidationError('Keep at most 8 earlier conversation versions.')
+        try:
+            for version in branches:
+                validate_messages(version)
+        except ValueError as exc:
+            raise serializers.ValidationError('Earlier conversation version: ' + str(exc)) from exc
+        if type(slot) is not int or not 0 <= slot <= len(branches):
+            raise serializers.ValidationError('branch_slot must point inside the conversation versions.')
         serializers.ChoiceField(choices=['blind', 'base-trained']).run_validation(data.pop('comparison_mode', 'blind'))
         form = CompletionInput(data=data); form.is_valid(raise_exception=True)
         models = [value.get('model'), value.get('compare_model')]
