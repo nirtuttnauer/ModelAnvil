@@ -6,7 +6,7 @@ import { apiRequest, errorMessage } from '../../api/client';
 import { formatMemory, workerHardware } from '../../api/model-hardware';
 import {
   EMPTY_FILTERS, FIT_LABEL, FIT_TONE, FORMAT_OPTIONS, LICENSE_OPTIONS, SIZE_OPTIONS, SORT_OPTIONS, TASK_OPTIONS,
-  bestCapacity, compactContext, compactCount, compactParameters, filterByFit, licenseLabel, modelFit, needsHub,
+  avatarTone, bestCapacity, compactContext, compactCount, compactParameters, filterByFit, licenseLabel, modelFit, needsHub,
   pickAsHubModel, presetFor, relativeDate, searchPath, type Capacity, type HubFilters, type HubModel, type HubSelection, type ModelPreset, type StaffPick, type StaffPicks,
 } from '../../api/model-hub';
 import { useHardwareInventory } from '../useHardwareInventory';
@@ -192,12 +192,12 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
   const title = pick?.name || repo;
   return <article className={featured ? 'hub-card hub-card-featured' : 'hub-card'} aria-label={title}>
     <header className="hub-card-head">
-      <span className="hub-avatar" aria-hidden="true">{(pick?.publisher || owner).slice(0, 1).toUpperCase()}</span>
+      <span className="hub-avatar" data-tone={avatarTone(pick?.publisher || owner)} aria-hidden="true">{(pick?.publisher || owner).slice(0, 1).toUpperCase()}</span>
       <div className="hub-card-title">
         <h4><button type="button" className="hub-card-link" onClick={onDetails}>{title}</button></h4>
         <span className="hub-card-owner" title={model.repo_id}>{pick ? model.repo_id : owner}</span>
       </div>
-      <Badge tone={FIT_TONE[fit]} title={required ? `About ${formatMemory(required)} at ${quantization}` : undefined}>{FIT_LABEL[fit]}</Badge>
+      {(capacity || fit !== 'unknown') && <Badge tone={FIT_TONE[fit]} title={required ? `About ${formatMemory(required)} at ${quantization}` : undefined}>{FIT_LABEL[fit]}</Badge>}
     </header>
     {pick ? <p className="hub-card-summary">{pick.summary}</p> : <p className="hub-card-summary muted">{[model.task?.replace(/-/g, ' '), model.architecture, model.base_model && `from ${model.base_model}`].filter(Boolean).join(' · ') || 'No task listed'}</p>}
     <ul className="hub-facts" aria-label="Facts">

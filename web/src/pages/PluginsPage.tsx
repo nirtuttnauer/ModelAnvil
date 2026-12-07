@@ -1,15 +1,27 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Box, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, Puzzle, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
-import { Badge, Button, Dialog, MultilineControl, Notice, Section, Stat, StatRow, StatusBadge } from '../components/ui';
+import { BookOpen, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
+import { Badge, Button, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { errorMessage } from '../api/client';
 import {
-  PERMISSION_LABELS, RECIPE_LABELS, contributionSummary, downloadStarter, installAllBundled, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
-  type CatalogPlugin, type InstalledPlugin, type PluginListing, type PluginReview,
+  PERMISSION_LABELS, RECIPE_LABELS, contributionSummary, downloadStarter, pluginKind, installAllBundled, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
+  type CatalogPlugin, type InstalledPlugin, type PluginKind, type PluginListing, type PluginReview,
 } from '../api/plugins';
 import './plugins.css';
 
 const PLACEMENT_LABELS: Record<string, string> = { overview: 'Overview', evaluation: 'Evaluate', recipes: 'Recipes', training: 'Fine-tune' };
+
+const KIND_META: Record<PluginKind, { label: string; icon: typeof Wrench }> = {
+  metrics: { label: 'Metrics', icon: ChartNoAxesColumn },
+  tools: { label: 'Tools', icon: Wrench },
+  training: { label: 'Training', icon: SlidersHorizontal },
+  recipes: { label: 'Recipes and panels', icon: BookOpen },
+};
+function PluginMark({ review, muted }: { review: PluginReview; muted?: boolean }) {
+  const kind = pluginKind(review);
+  const Icon = kind === 'recipes' && !review.recipes.length ? LayoutPanelTop : KIND_META[kind].icon;
+  return <span className="plugin-mark" data-kind={kind} data-muted={muted || undefined} aria-hidden="true"><Icon size={18} /></span>;
+}
 
 function ContributionChips({ review }: { review: PluginReview }) {
   const chips = [
@@ -111,6 +123,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
   const [busy, setBusy] = useState<string | null>(null);
   const [reviewing, setReviewing] = useState<{ plugin: InstalledPlugin | CatalogPlugin; installed: boolean } | null>(null);
   const [confirmRemove, setConfirmRemove] = useState<InstalledPlugin | null>(null);
+  const [kind, setKind] = useState<'all' | PluginKind>('all');
   const upload = useRef<HTMLInputElement>(null);
 
   async function reload() {
@@ -129,6 +142,9 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
   const enabled = installed.filter(p => p.enabled);
   const count = (key: keyof Omit<PluginReview, 'permissions'>) => enabled.reduce((total, p) => total + (p.review[key]?.length ?? 0), 0);
   const notInstalled = catalog.filter(p => p.installed_version !== p.version);
+  const kinds = (Object.keys(KIND_META) as PluginKind[]).map(value => ({ value, count: catalog.filter(p => pluginKind(p.review) === value).length })).filter(entry => entry.count);
+  const shownCatalog = kind === 'all' ? catalog : catalog.filter(p => pluginKind(p.review) === kind);
+  const installAll = () => act('all', () => installAllBundled(token), `Installed all ${catalog.length} bundled plugins.`);
   async function saveStarter() {
     const blob = await downloadStarter(token);
     const link = document.createElement('a');
@@ -140,13 +156,13 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
   const needsCode = enabled.some(p => p.review.tools.length) && listing && !listing.code_execution;
 
   return <div className="plugins-page">
-    <StatRow>
+    {installed.length > 0 && <StatRow>
       <Stat label="Installed" value={installed.length} hint={`${enabled.length} enabled`} />
       <Stat label="Tools" value={count('tools')} hint="Offered next to MCP" />
       <Stat label="Metrics" value={count('metrics')} hint="For evaluation suites" />
       <Stat label="Training presets" value={count('training_presets')} hint="For SLM and LLM fine-tunes" />
       <Stat label="Recipes and panels" value={count('recipes') + count('panels')} hint={`${count('recipes')} ${count('recipes') === 1 ? 'recipe' : 'recipes'} · ${count('panels')} ${count('panels') === 1 ? 'panel' : 'panels'}`} />
-    </StatRow>
+    </StatRow>}
 
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
@@ -160,11 +176,12 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
         }} />
         <Button type="button" disabled={busy !== null} onClick={() => upload.current?.click()}><Upload size={16} aria-hidden="true" />{busy === 'upload' ? 'Checking…' : 'Upload .zip'}</Button>
       </>}>
-      {listing && !installed.length && <EmptyState title="No plugins yet" description="Install a bundled plugin below, or upload a .zip with a modelanvil-plugin.json manifest." />}
-      <div className="plugin-grid">
+      {listing && !installed.length && <EmptyState title="No plugins yet" description="Install a bundled plugin below, or upload a .zip with a modelanvil-plugin.json manifest."
+        action={canManage && notInstalled.length > 0 ? <Button type="button" size="sm" variant="primary" disabled={busy !== null} onClick={installAll}><PackageCheck size={14} aria-hidden="true" />{busy === 'all' ? 'Installing…' : `Install all ${notInstalled.length} bundled`}</Button> : undefined} />}
+      {installed.length > 0 && <div className="plugin-grid">
         {installed.map(plugin => <article key={plugin.id} className="plugin-card" data-enabled={plugin.enabled}>
           <header>
-            <span className="plugin-mark" aria-hidden="true"><Puzzle size={18} /></span>
+            <PluginMark review={plugin.review} muted={!plugin.enabled} />
             <div>
               <h3>{plugin.name}</h3>
               <p className="plugin-meta">v{plugin.version} · {plugin.source === 'upload' ? 'Uploaded' : 'Bundled'}{plugin.author ? ` · ${plugin.author}` : ''}</p>
@@ -175,26 +192,29 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
           <ContributionChips review={plugin.review} />
           <Permissions review={plugin.review} />
           <div className="plugin-actions">
-            <Button type="button" size="sm" variant="secondary" onClick={() => setReviewing({ plugin, installed: true })}>Review</Button>
             {canManage && <Button type="button" size="sm" variant="secondary" disabled={busy !== null}
               onClick={() => act(plugin.id, () => setPluginEnabled(token, plugin.id, !plugin.enabled), `${plugin.name} is ${plugin.enabled ? 'off' : 'on'}.`)}>
               {plugin.enabled ? 'Turn off' : 'Turn on'}</Button>}
-            {canManage && <Button type="button" size="sm" variant="quiet" disabled={busy !== null} onClick={() => setConfirmRemove(plugin)}>Uninstall</Button>}
+            <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: true })}>Review</Button>
+            {canManage && <Button type="button" size="sm" variant="quiet" className="plugin-remove" disabled={busy !== null} onClick={() => setConfirmRemove(plugin)}>Uninstall</Button>}
           </div>
         </article>)}
-      </div>
+      </div>}
     </Section>
 
     <Section title="Bundled plugins" description="Ready-made plugins that ship with ModelAnvil: data hygiene, metrics, tools, training presets and planners."
-      actions={canManage && notInstalled.length > 0 && <Button type="button" variant="secondary" disabled={busy !== null}
-        onClick={() => act('all', () => installAllBundled(token), `Installed all ${catalog.length} bundled plugins.`)}>
+      actions={canManage && installed.length > 0 && notInstalled.length > 0 && <Button type="button" variant="secondary" disabled={busy !== null}
+        onClick={installAll}>
         <PackageCheck size={16} aria-hidden="true" />{busy === 'all' ? 'Installing…' : `Install all (${notInstalled.length})`}</Button>}>
+      {kinds.length > 1 && <SegmentedControl<"all" | PluginKind> className="plugin-filter" label="Show bundled plugins" value={kind} onChange={setKind}
+        options={[{ value: 'all' as 'all' | PluginKind, label: <>All <span className="plugin-filter-count">{catalog.length}</span></> },
+          ...kinds.map(entry => ({ value: entry.value, label: <>{KIND_META[entry.value].label} <span className="plugin-filter-count">{entry.count}</span></> }))]} />}
       <div className="plugin-grid">
-        {catalog.map(plugin => {
+        {shownCatalog.map(plugin => {
           const current = plugin.installed_version === plugin.version;
           return <article key={plugin.id} className="plugin-card" data-catalog>
             <header>
-              <span className="plugin-mark" data-tone="subtle" aria-hidden="true"><Box size={18} /></span>
+              <PluginMark review={plugin.review} />
               <div>
                 <h3>{plugin.name}</h3>
                 <p className="plugin-meta">v{plugin.version}{plugin.author ? ` · ${plugin.author}` : ''}{plugin.license ? ` · ${plugin.license}` : ''}</p>
@@ -205,10 +225,10 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
             <ContributionChips review={plugin.review} />
             <Permissions review={plugin.review} />
             <div className="plugin-actions">
-              <Button type="button" size="sm" variant="secondary" onClick={() => setReviewing({ plugin, installed: current })}>Review</Button>
-              {canManage && !current && <Button type="button" size="sm" variant="primary" disabled={busy !== null}
+              {canManage && !current && <Button type="button" size="sm" variant="secondary" disabled={busy !== null} aria-label={`${plugin.installed_version ? 'Update' : 'Install'} ${plugin.name}`}
                 onClick={() => act(plugin.id, () => installBundled(token, plugin.id), `Installed ${plugin.name}: ${contributionSummary(plugin.review)}.`)}>
-                {busy === plugin.id ? 'Installing…' : plugin.installed_version ? 'Update' : 'Install'}</Button>}
+                <Download size={14} aria-hidden="true" />{busy === plugin.id ? 'Installing…' : plugin.installed_version ? 'Update' : 'Install'}</Button>}
+              <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: current })}>Review</Button>
             </div>
           </article>;
         })}
