@@ -1,10 +1,10 @@
-import { PanelRightOpen } from 'lucide-react';
+import { ListPlus, PanelRightOpen, Plus } from 'lucide-react';
 import { Identifier } from '../components/Identifier';
 import { ImprovementDecision, type Decision } from '../components/ImprovementDecision';
 import { GuidedEvaluation, type GuidedEvaluationPreparation, type GuidedEvaluationRun } from '../components/GuidedEvaluation';
 import { ImprovementReport, ReviewedModelExport, type DecisionReport } from '../components/ImprovementReport';
 import { evaluationSelection } from '../api/improvement';
-import { Button, Checkbox, Dialog, Disclosure, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
+import { Button, Checkbox, Dialog, Disclosure, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { MetricComparison } from '../components/MetricComparison';
 import { ResourcePicker } from '../components/ResourcePicker';
@@ -160,11 +160,11 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const handoffError = useResourceHandoff(token, (kind, value) => { if (kind === 'model-version') { setCandidate(String(value.id)); setSetup(true); } });
   return <div className="ml-page">
     <Section title={t('eval.comparison')} description={t('eval.comparisonHint')} actions={<>
-      <Select aria-label={t('eval.runToShow')} disabled={busy} value={selectedId} onChange={e => selectRun(e.target.value)}>
+      {runs.length > 0 && <Select aria-label={t('eval.runToShow')} disabled={busy} value={selectedId} onChange={e => selectRun(e.target.value)}>
         <option value="">{t('eval.select')}</option>{runs.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {modelName(r.candidate_model_version)} · {statusLabel(r.status)}</option>)}
-      </Select>
-      <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}>{t('eval.new')}</Button>
-      <Button type="button" disabled={loading || busy || !token.trim()} onClick={() => setShowSuiteForm(true)}>{t('eval.registerSuite')}</Button>
+      </Select>}
+      <Button type="button" variant="quiet" disabled={loading || busy || !token.trim()} onClick={() => setShowSuiteForm(true)}><ListPlus size={16} aria-hidden="true" />{t('eval.registerSuite')}</Button>
+      <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}><Plus size={16} aria-hidden="true" />{t('eval.new')}</Button>
     </>}>
       {route.trainingRun && <GuidedEvaluation key={`${token}-${route.trainingRun}-${route.suiteVersion}`} token={token} trainingRun={route.trainingRun} currentRun={selected} suites={suites} suiteVersion={route.suiteVersion} suitesLoading={loading} onPrepared={prepared} onQueued={queued} />}
       {!route.trainingRun && selected?.status === 'pending' && !selected.job && selected.decision_report?.training_run_id && <p><LinkButton variant="primary" href={`#evaluation?training_run=${encodeURIComponent(selected.decision_report.training_run_id)}${selectedSuite ? `&suite_version=${encodeURIComponent(selectedSuite.suite_version_id)}` : ''}`}>{t('eval.reviewAndRun')}</LinkButton></p>}
@@ -187,7 +187,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           { label: t('eval.scorer'), value: scorerLabel(selectedSuite?.scorer_type, selectedSuite?.scorer_config) },
           { label: t('eval.evidence'), value: `${evidenceTitle(selected.execution_evidence?.level)} · ${selected.execution_evidence?.source || t('eval.noSource')}` },
           { label: t('eval.cases'), value: t(typeof totalCases === 'number' ? 'eval.casesSummaryOf' : 'eval.casesSummary', { recorded: String(recordedCases ?? t('common.notReported')), total: String(totalCases ?? ''), missing: String(missingCases ?? t('eval.notReportedLower')), failed: String(coverage?.failed ?? t('eval.notReportedLower')) }) },
-          { label: t('eval.createdAt'), value: new Date(selected.created_at).toLocaleString() },
+          { label: t('eval.createdAt'), value: <When value={selected.created_at} /> },
         ]} />
         {canQueue && <form data-ui="form" onSubmit={e => { e.preventDefault(); void executeSelected(); }}>
           <div data-ui="field-grid">
