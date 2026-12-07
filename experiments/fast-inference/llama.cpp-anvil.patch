@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789bd7..bec66ece8 100644
+index 172789bd7..d226ee475 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -11,7 +11,7 @@ index 172789bd7..bec66ece8 100644
              )
  
          # MSVC proper (not clang-cl) has no -mcpu/-march for ARM: features can only be
-@@ -283,6 +285,11 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -283,6 +285,12 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          list(APPEND GGML_CPU_SOURCES
              ggml-cpu/arch/x86/quants.c
              ggml-cpu/arch/x86/repack.cpp
@@ -19,6 +19,7 @@ index 172789bd7..bec66ece8 100644
 +            ggml-cpu/arch/x86/anvil_ref.c
 +            ggml-cpu/arch/x86/anvil_amx_q4k.c
 +            ggml-cpu/arch/x86/anvil_amx_q6k.c
++            ggml-cpu/arch/x86/anvil_q4k_avx256.c
 +            ggml-cpu/arch/x86/anvil_sieve.c
              )
  
@@ -142,10 +143,10 @@ index 31b48506f..815abe7ce 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1cebad1..d99451c27 100644
+index af1cebad1..d2e4423b6 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-@@ -1461,7 +1461,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
+@@ -1461,7 +1461,37 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
      ggml_gemv_q4_0_8x8_q8_0_generic(n, s, bs, vx, vy, nr, nc);
  }
  
@@ -165,7 +166,17 @@ index af1cebad1..d99451c27 100644
 +#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__) && defined(__AVX512VBMI__)
 +    { static int once = 0; if (!once && std::getenv("ANVIL_TRACE")) { once = 1; fprintf(stderr, "ANVIL: q4_K gemv reached (enabled=%d)\n", (int)anvil_kernels_enabled()); } }
 +    if (anvil_kernels_enabled() && nr == 1) {
-+        anvil_gemv_q4_K_8x8_q8_K_avx512vnni(n, s, bs, vx, vy, nr, nc);
++        // ANVIL_X86_WIDTH=256 runs the ymm variant (Zen 4 executes zmm as two 256-bit halves)
++        static const bool ymm = [] { const char * v = std::getenv("ANVIL_X86_WIDTH"); return v && v[0] == '2'; }();
++        if (ymm) anvil_gemv_q4_K_8x8_q8_K_avx256(n, s, bs, vx, vy, nr, nc);
++        else     anvil_gemv_q4_K_8x8_q8_K_avx512vnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#elif defined(__AVXVNNI__) && defined(__F16C__) && defined(__FMA__)
++    // AVX-VNNI CPUs without AVX-512 (Intel Core 12th gen and later): 256-bit anvil kernel.
++    // Not used on plain AVX2, where it measured slower than ggml's kernel.
++    if (anvil_kernels_enabled() && nr == 1) {
++        anvil_gemv_q4_K_8x8_q8_K_avx256(n, s, bs, vx, vy, nr, nc);
 +        return;
 +    }
 +#endif
