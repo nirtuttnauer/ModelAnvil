@@ -22,4 +22,9 @@
   .teacher-templates-title { font-weight: 600; }
   .teacher-template-group { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--space-12); }
   .teacher-templates p { margin: 0; }
+  .teacher-dimensions { display: grid; gap: var(--space-12); list-style: none; padding: 0; }
+  .teacher-dimensions > li { display: grid; gap: var(--space-4); }
+  .teacher-value-off { text-decoration: line-through; }
+  .teacher-value-count { margin-inline-start: var(--space-8); font-variant-numeric: tabular-nums; opacity: 0.75; font-size: var(--type-12); }
+  .teacher-add-value { display: inline-flex; width: 200px; }
 }
