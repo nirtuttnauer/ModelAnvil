@@ -450,8 +450,11 @@ export function App() {
   }
 
   async function signOut() {
-    try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
-    catch (e) { setConnectionError(errorMessage(e)); return; }
+    // An API key has no server session to end: disconnecting only forgets it in this browser.
+    if (token === 'session') {
+      try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
+      catch (e) { setConnectionError(errorMessage(e)); return; }
+    }
     localStorage.removeItem('modelanvil_token'); localStorage.removeItem('modelanvil_active_project');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
@@ -737,9 +740,18 @@ export function App() {
   );
 }
 
+/** Apply the saved theme and density before first paint, so the sign-in screen and the app open in the chosen look. */
+function applySavedAppearance() {
+  const saved = localStorage.getItem('modelanvil_theme');
+  const dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.density = localStorage.getItem('modelanvil_density') === 'comfortable' ? 'comfortable' : 'compact';
+}
+
 // Storybook imports the real app without bootstrapping the production entry point.
 const rootElement = document.getElementById('root');
 if (rootElement) {
+  applySavedAppearance();
   const root =
     (import.meta.hot?.data.root as ReturnType<typeof createRoot> | undefined) ??
     createRoot(rootElement);

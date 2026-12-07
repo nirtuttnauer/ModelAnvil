@@ -38,8 +38,9 @@ export function Stat({ label, value, hint, tone, ...props }: ComponentPropsWithR
   return <div data-ui="stat" data-tone={tone} role="listitem" {...props}><span data-ui="stat-label">{label}</span><strong data-ui="stat-value">{value}</strong>{hint != null && <small>{hint}</small>}</div>;
 }
 
-export function KeyValueList({ items, columns = 1, ...props }: ComponentPropsWithRef<'dl'> & { items: { label: ReactNode; value: ReactNode; key?: string }[]; columns?: 1 | 2 }) {
-  return <dl data-ui="kv" data-columns={columns} {...props}>{items.map((item, index) => <div key={item.key ?? index}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
+/** `labels="narrow"` suits short labels in a narrow panel, leaving the room to the values. */
+export function KeyValueList({ items, columns = 1, labels, ...props }: ComponentPropsWithRef<'dl'> & { items: { label: ReactNode; value: ReactNode; key?: string }[]; columns?: 1 | 2; labels?: 'narrow' }) {
+  return <dl data-ui="kv" data-columns={columns} data-labels={labels} {...props}>{items.map((item, index) => <div key={item.key ?? index}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
 
 export function Toolbar({ label, actions, children, ...props }: ComponentPropsWithRef<'div'> & { label?: string; actions?: ReactNode }) {

@@ -104,7 +104,8 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       if (!mounted.current) return;
       if (tokenRef.current !== requestToken) { setUploadError('Credentials changed during preparation. Server resources may remain; refresh explicitly.'); return; }
       preparedToken.current = requestToken;
-      setUploadProgress(''); setStage(''); setPrepared(result);
+      // Clearing the preview disables Prepare until the user previews again, so one click cannot publish twice.
+      setUploadProgress(''); setStage(''); setPrepared(result); setPreview(null);
       void refresh();
     } catch (error) {
       if (mounted.current) {
@@ -155,7 +156,13 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   const structured = sourceFormat === 'csv' || sourceFormat === 'json';
   const needle = query.trim().toLowerCase();
   const datasets = visiblePages?.datasets.results.filter(item => `${item.name} ${item.dataset_id}`.toLowerCase().includes(needle)) ?? [];
-  const revisions = visiblePages?.revisions.results.filter(item => `${item.revision_id} ${item.dataset} ${item.revision_no}`.toLowerCase().includes(needle)) ?? [];
+  const revisions = visiblePages?.revisions.results.filter(item => `${item.revision_id} ${item.dataset} ${item.dataset_name ?? ""} ${item.revision_no}`.toLowerCase().includes(needle)) ?? [];
+  // current_revision is the revision's database key, not its version number.
+  const currentVersionLabel = (item: Dataset) => {
+    if (item.current_revision == null) return 'None';
+    const revision = visiblePages?.revisions.results.find(candidate => candidate.id === item.current_revision);
+    return revision ? `Version ${revision.revision_no}` : 'Published';
+  };
   const emptyMessage = listingLoading ? 'Loading…' : listError ? 'Could not load. Refresh to try again.' : 'Nothing loaded yet.';
 
   return <div className="datasets-page">
@@ -173,7 +180,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
               <TextControl label="Text field" id={`${formId}-text-field`} value={textField} onChange={event => setTextField(event.target.value)} required maxLength={128} />
               <TextControl label="Group field" hint="Optional. Keeps related rows in the same split." id={`${formId}-group-field`} value={groupField} onChange={event => setGroupField(event.target.value)} maxLength={128} />
             </>}
-            <FileInput className="datasets-wide" label="Source file" id={`${formId}-file`} name="dataset-file" accept={sourceFormat === 'training' ? '.jsonl,.json,.csv' : `.${sourceFormat}`}
+            <FileInput className="datasets-wide" label="Source file" selectedName={file?.name ?? null} id={`${formId}-file`} name="dataset-file" accept={sourceFormat === 'training' ? '.jsonl,.json,.csv' : `.${sourceFormat}`}
               hint="Up to 16 MiB and 10,000 examples." onChange={event => setFile(event.target.files?.[0] ?? null)} />
           </div>
           <Disclosure summary="Split and cleanup options">
@@ -212,12 +219,12 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       {stage && <p role="status" className="muted">{stage}</p>}
       {uploadError && <Notice tone="error" role="alert">{uploadError}</Notice>}
       {preview && <div className="datasets-preview">
-        <p><strong>{preview.source_group_count} source groups</strong> · {Object.entries(preview.split_counts).map(([key, value]) => `${key} ${value}`).join(' · ')}</p>
+        <p><strong>{preview.source_group_count} source {preview.source_group_count === 1 ? 'group' : 'groups'}</strong> · {Object.entries(preview.split_counts).map(([key, value]) => `${key} ${value}`).join(' · ')}</p>
         {((Number(validationPercent) > 0 && !preview.split_counts.validation) || (Number(testPercent) > 0 && !preview.split_counts.test)) && <Notice tone="caution" role="alert">The requested held-out split has no examples. Add independent source groups or lower the percentages before training.</Notice>}
         <Disclosure summary="Raw preview" variant="quiet"><DataInspector value={preview} /></Disclosure>
       </div>}
       {visiblePrepared && <Notice tone="success" role="status">
-        <span><strong>Dataset version {visiblePrepared.revision.revision_no} published</strong> · {visiblePrepared.revision.row_count?.toLocaleString() ?? 'unknown'} examples · {visiblePrepared.dataset.name}</span>
+        <span><strong>Dataset version {visiblePrepared.revision.revision_no} published</strong> {visiblePrepared.dataset.name} · {visiblePrepared.revision.row_count == null ? 'unknown number of' : visiblePrepared.revision.row_count.toLocaleString()} {visiblePrepared.revision.row_count === 1 ? 'example' : 'examples'}</span>
         <span data-ui="actions"><LinkButton variant="primary" href={`#training?dataset_revision=${encodeURIComponent(visiblePrepared.revision.revision_id)}`}>Fine-tune with this dataset</LinkButton><LinkButton href={resourceHash('dataset-revision', visiblePrepared.revision.revision_id)}>Open version</LinkButton></span>
       </Notice>}
     </Section>
@@ -227,12 +234,12 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       {listError && <Notice tone="error" role="alert">{listError}</Notice>}
       <div className="table-scroll" role="region" aria-label="Datasets table" tabIndex={0}>
         <RecordTable>
-          <caption>{visiblePages ? `${datasets.length} of ${visiblePages.datasets.results.length} loaded datasets` : 'Datasets'}</caption>
+          <caption>{visiblePages && (needle || datasets.length) ? `${datasets.length} of ${visiblePages.datasets.results.length} loaded datasets` : 'Datasets'}</caption>
           <thead><tr><th scope="col">Dataset</th><th scope="col">Current version</th><th scope="col">Created</th></tr></thead>
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
             <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
-            <td>{item.current_revision ? `Version ${item.current_revision}` : 'None'}</td><td>{new Date(item.created_at).toLocaleString()}</td>
-          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? 'No datasets match.' : emptyMessage}</td></tr>}</tbody>
+            <td>{currentVersionLabel(item)}</td><td>{new Date(item.created_at).toLocaleString()}</td>
+          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? (visiblePages.datasets.results.length ? 'No datasets match your search.' : 'No datasets yet. Upload a file above to publish your first version.') : emptyMessage}</td></tr>}</tbody>
         </RecordTable>
       </div>
       {visiblePages?.datasets.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('datasets')}>Load more datasets</Button></div>}
@@ -240,13 +247,13 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
         <div className={`datasets-split${visibleRevision ? ' datasets-split-open' : ''}`}>
           <div className="table-scroll" role="region" aria-label="Dataset versions table" tabIndex={0}>
             <RecordTable>
-              <caption>{visiblePages ? `${revisions.length} of ${visiblePages.revisions.results.length} loaded versions` : 'Dataset versions'}</caption>
+              <caption>{visiblePages && (needle || revisions.length) ? `${revisions.length} of ${visiblePages.revisions.results.length} loaded versions` : 'Dataset versions'}</caption>
               <thead><tr><th scope="col">Version</th><th scope="col">Dataset</th><th scope="col">Examples</th><th scope="col">Status</th><th scope="col">Published</th><th scope="col">Inspect</th></tr></thead>
               <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
-                <td>Version {item.revision_no}</td><td>#{item.dataset}</td><td>{item.row_count ?? 'Not prepared'}</td><td><StatusBadge status={item.state} /></td>
+                <td>Version {item.revision_no}</td><td>{item.dataset_name || `Dataset ${item.dataset}`}</td><td>{item.row_count ?? 'Not prepared'}</td><td><StatusBadge status={item.state} /></td>
                 <td>{item.published_at ? new Date(item.published_at).toLocaleString() : 'Not published'}</td>
                 <td><Button type="button" size="sm" onClick={() => setSelectedRevision(item)} aria-label={`Inspect version ${item.revision_no}`}>Inspect</Button></td>
-              </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? 'No versions match.' : emptyMessage}</td></tr>}</tbody>
+              </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? 'No versions match your search.' : 'No versions yet.') : emptyMessage}</td></tr>}</tbody>
             </RecordTable>
           </div>
           {visibleRevision && <DatasetVersionInspector key={visibleRevision.revision_id} revision={visibleRevision} onClose={() => setSelectedRevision(null)} />}
