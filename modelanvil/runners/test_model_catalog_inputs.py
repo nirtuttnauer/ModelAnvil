@@ -143,13 +143,126 @@ class SearchModelsTests(SimpleTestCase):
             downloads=5, config={"model_type": "qwen2"})]
         rows = _search_models("  smol  ", "t", "p")
         self.assertEqual(rows, [{"repo_id": "owner/model", "revision": REV, "task": "text-generation", "license": None,
-                                 "gated": True, "downloads": 5, "architecture": "qwen2"}])
-        hub.return_value.list_models.assert_called_once_with(search="smol", limit=20, cardData=True, fetch_config=True)
+                                 "gated": True, "private": False, "downloads": 5, "likes": None, "architecture": "qwen2", "parameters": None,
+                                 "context_length": None, "formats": [], "quantizations": [], "gguf_files": 0, "gguf_variants": [],
+                                 "base_model": None, "last_modified": None}])
+        hub.return_value.list_models.assert_called_once_with(search="smol", limit=30, expand=model_catalog.HUB_EXPAND, sort="downloads")
         for query in ("", "   ", "x" * 121, None):
             with self.subTest(query=query), self.assertRaisesMessage(ValueError, "1–120 characters"):
                 _search_models(query, "t", "p")
+
+    def test_filters_become_hub_parameters_and_browse_without_a_query(self, hub):
+        hub.return_value.list_models.return_value = []
+        _search_models("", "t", "p", {"task": "text-generation", "license": "apache-2.0", "format": "gguf", "size": "small", "sort": "likes"})
+        hub.return_value.list_models.assert_called_once_with(limit=30, expand=model_catalog.HUB_EXPAND, sort="likes",
+            filter=["license:apache-2.0", "gguf"], pipeline_tag="text-generation", num_parameters="min:1B,max:4B")
+        hub.reset_mock()
+        _search_models(None, "t", "p", {"sort": "trending"})
+        self.assertEqual(hub.return_value.list_models.call_args.kwargs["sort"], "trending_score")
+
+    def test_unknown_filter_values_are_refused_before_any_hub_call(self, hub):
+        for key in ("task", "license", "format", "size", "sort"):
+            with self.subTest(key=key), self.assertRaisesMessage(ValueError, f"supported {key} filter"):
+                _search_models("smol", "t", "p", {key: "../../x"})
+        hub.assert_not_called()
+
+    def test_rows_report_formats_quantizations_parameters_and_context(self, hub):
+        siblings = [SimpleNamespace(rfilename=n) for n in (
+            "Qwen3-8B-Q4_K_M.gguf", "Qwen3-8B-Q8_0.gguf", "Qwen3-8B-UD-IQ2_XXS.gguf", "Qwen3-8B-BF16.gguf", "README.md", "nested/evil.gguf",
+            "mmproj-Qwen3-8B-F16.gguf", "Qwen3-8B-Q6_K-00001-of-00002.gguf")]
+        hub.return_value.list_models.return_value = [SimpleNamespace(
+            id="unsloth/Qwen3-8B-GGUF", sha=REV, pipeline_tag="text-generation", card_data={"license": "apache-2.0", "base_model": "Qwen/Qwen3-8B"},
+            gated=False, downloads=10, likes=3, config={}, tags=["gguf", "license:apache-2.0"], siblings=siblings,
+            gguf={"total": 8190735360, "architecture": "qwen3", "context_length": 40960}, safetensors=None, library_name=None,
+            last_modified=None)]
+        row = _search_models("qwen3", "t", "p")[0]
+        self.assertEqual(row["formats"], ["gguf"])
+        self.assertEqual(row["quantizations"], ["BF16", "F16", "IQ2_XXS", "Q4_K_M", "Q6_K", "Q8_0"])
+        self.assertEqual(row["gguf_variants"][1:3], [{"quantization": "IQ2_XXS", "filename": "Qwen3-8B-UD-IQ2_XXS.gguf"},
+                                                    {"quantization": "Q4_K_M", "filename": "Qwen3-8B-Q4_K_M.gguf"}])
+        self.assertNotIn("Q6_K", [v["quantization"] for v in row["gguf_variants"]])
+        self.assertNotIn("F16", [v["quantization"] for v in row["gguf_variants"]])
+        self.assertEqual((row["gguf_files"], row["parameters"], row["context_length"], row["architecture"]), (6, 8190735360, 40960, "qwen3"))
+        self.assertEqual((row["license"], row["base_model"], row["likes"]), ("apache-2.0", "Qwen/Qwen3-8B", 3))
+
+    def test_quantization_names_are_read_from_gguf_filenames(self, hub):
+        cases = {"gemma-4-E4B-it-UD-Q4_K_XL.gguf": "Q4_K_XL", "model-q8_0.gguf": "Q8_0", "x-IQ4_XS.gguf": "IQ4_XS",
+                 "x-F16.gguf": "F16", "x-Q5_K_S-00001-of-00002.gguf": "Q5_K_S", "plain.gguf": None, "E4B.gguf": None}
+        for name, expected in cases.items():
+            with self.subTest(name=name):
+                self.assertEqual(model_catalog.quantization_of(name), expected)
+        hub.assert_not_called()
+
+    def test_staff_picks_are_local_and_well_formed(self, hub):
+        picks = model_catalog.staff_picks()
+        collections = {c["id"] for c in picks["collections"]}
+        self.assertGreaterEqual(len(picks["picks"]), 8)
+        for pick in picks["picks"]:
+            with self.subTest(pick=pick["repo_id"]):
+                repo_id(pick["repo_id"])
+                self.assertIn(pick["collection"], collections)
+                self.assertIn(pick["recommended_format"], model_catalog.HUB_FORMATS)
+                self.assertTrue(pick["summary"] and pick["license"] and pick["parameters"] > 0)
+                if pick["recommended_format"] == "gguf":
+                    repo_id(pick["gguf_repo"])
+        hub.assert_not_called()
 
     def test_search_failures_are_reported_without_details(self, hub):
         hub.return_value.list_models.side_effect = RuntimeError("boom")
         with self.assertRaisesMessage(ValueError, "Model discovery is unavailable"):
             _search_models("smol", "t", "p")
+
+
+@patch.object(model_catalog, "hub_client")
+class ModelCardTests(SimpleTestCase):
+    def card_info(self):
+        from huggingface_hub.repocard_data import EvalResult
+        return SimpleNamespace(
+            id="unsloth/Qwen3-8B-GGUF", sha=REV, pipeline_tag="text-generation", gated=False, downloads=9, likes=2,
+            card_data={"license": "apache-2.0", "language": ["en", "zh"], "datasets": "open/data", "base_model": "Qwen/Qwen3-8B"},
+            config={}, tags=["gguf", "license:apache-2.0", "conversational"], library_name=None, last_modified=None,
+            gguf={"total": 8190735360, "context_length": 40960}, safetensors=None,
+            siblings=[sibling("Qwen3-8B-Q4_K_M.gguf", 5027783488), sibling("Qwen3-8B-Q8_0.gguf", 8709519424),
+                      sibling("README.md", 900), sibling("config.json", 700)],
+            eval_results=[EvalResult(task_type="text-generation", dataset_type="mmlu", dataset_name="MMLU", metric_type="acc", metric_value=71.2, verified=True),
+                          EvalResult(task_type="text-generation", dataset_type="x", dataset_name="X", metric_type="acc", metric_value="n/a")])
+
+    def test_card_lists_files_variants_benchmarks_and_readme(self, hub):
+        hub.return_value.model_info.return_value = self.card_info()
+        with patch.object(model_catalog, "_readme", return_value=("# Qwen3", False)) as readme:
+            card = model_catalog._model_card("unsloth/Qwen3-8B-GGUF", "t", "p")
+        hub.return_value.model_info.assert_called_once_with("unsloth/Qwen3-8B-GGUF", files_metadata=True, timeout=15)
+        readme.assert_called_once_with("unsloth/Qwen3-8B-GGUF", REV, "t", "p")
+        self.assertEqual(card["gguf_variants"], [{"quantization": "Q4_K_M", "filename": "Qwen3-8B-Q4_K_M.gguf", "byte_size": 5027783488},
+                                                 {"quantization": "Q8_0", "filename": "Qwen3-8B-Q8_0.gguf", "byte_size": 8709519424}])
+        self.assertEqual(card["benchmarks"], [{"task": "text-generation", "dataset": "MMLU", "metric": "acc", "value": 71.2, "verified": True}])
+        self.assertEqual((card["languages"], card["datasets"], card["tags"]), (["en", "zh"], ["open/data"], ["gguf", "conversational"]))
+        self.assertEqual([f["kind"] for f in card["files"]], ["gguf", "gguf", "other", "config"])
+        self.assertEqual((card["readme"], card["import_limit_bytes"], card["training_supported"]), ("# Qwen3", model_catalog.MAX_BYTES, False))
+
+    def test_card_refuses_bad_ids_and_hides_hub_errors(self, hub):
+        with self.assertRaises(ValueError):
+            model_catalog._model_card("../x", "t", "p")
+        hub.assert_not_called()
+        hub.return_value.model_info.side_effect = RuntimeError("secret detail")
+        with self.assertRaisesMessage(ValueError, "Model details are unavailable"):
+            model_catalog._model_card("owner/model", "t", "p")
+
+    def test_readme_strips_front_matter_and_caps_size(self, hub):
+        class Response:
+            status_code = 200
+            def __init__(self, body): self.body = body
+            def iter_content(self, chunk_size): yield from (self.body[i:i + chunk_size] for i in range(0, len(self.body), chunk_size))
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        class Session:
+            def __init__(self, body): self.body = body
+            def get(self, *a, **k): return Response(self.body)
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with patch("modelanvil.core.privacy.guarded_session", return_value=Session(b"---\nlicense: mit\n---\n\n# Title\nBody")):
+            self.assertEqual(model_catalog._readme("owner/model", REV, "t", "p"), ("# Title\nBody", False))
+        with patch("modelanvil.core.privacy.guarded_session", return_value=Session(b"x" * (model_catalog.README_MAX_BYTES + 10))):
+            text, truncated = model_catalog._readme("owner/model", REV, "t", "p")
+        self.assertEqual((len(text), truncated), (model_catalog.README_MAX_BYTES, True))
+        hub.assert_not_called()

@@ -1,4 +1,5 @@
 import type { RegisteredModelVersion, TokenizerVersion } from './resources';
+import { t, tp } from '../i18n/index.ts';
 
 export interface SetupPool { id: number; name: string; status: string }
 export interface SetupBudget { policy_id: string; name: string; enabled: boolean; unit: string; currency: string; limit_amount: string }
@@ -46,8 +47,6 @@ export interface SetupItem {
   action: { kind: 'connection' | 'project' | 'page'; page?: 'Training' | 'Datasets' | 'Models' | 'Infrastructure' | 'Budgets'; label: string };
 }
 
-const plural = (count: number, noun: string) => `${count} ${noun}${count === 1 ? '' : 's'}`;
-
 /** One ordered list of prerequisites with one next action each. Model, compute and budget point at the
  *  training wizard, which provisions them; only a computer that cannot train points at Infrastructure. */
 export function setupItems(state: SetupReadinessState | null, activeProject: { name: string } | null, hasToken: boolean): SetupItem[] {
@@ -56,11 +55,11 @@ export function setupItems(state: SetupReadinessState | null, activeProject: { n
   const computeReady = r.workerPoolCount > 0 || r.compute?.available === true;
   const computeBlocked = !!r.compute && !r.compute.available && r.workerPoolCount === 0;
   return [
-    { id: 'connection', title: 'Connection', ready: r.hasConnection, detail: r.hasConnection ? 'API key verified' : 'Connect a workspace API key', action: { kind: 'connection', label: hasToken ? 'Switch key' : 'Connect workspace' } },
-    { id: 'project', title: 'Project', ready: !!activeProject, detail: activeProject ? activeProject.name : 'Create a project to scope your work', action: { kind: 'project', label: 'Create project' } },
-    { id: 'dataset', title: 'Dataset', ready: r.datasetCount > 0, detail: r.datasetCount > 0 ? plural(r.datasetCount, 'published dataset version') : 'Add your examples in the training wizard', action: { kind: 'page', page: 'Training', label: 'Add examples' } },
-    { id: 'model', title: 'Model', ready: modelReady, detail: modelReady ? `${r.firstModelName ?? 'Model'} with weights and tokenizer` : 'The wizard downloads a pretrained model for you', action: { kind: 'page', page: 'Training', label: 'Choose a model' } },
-    { id: 'compute', title: 'Compute', ready: computeReady, detail: computeReady ? (r.compute?.available ? 'This computer is ready to train' : plural(r.workerPoolCount, 'pool') + ' with an available worker') : computeBlocked ? r.compute!.message : 'Set up when training starts', action: computeBlocked ? { kind: 'page', page: 'Infrastructure', label: 'Set up compute' } : { kind: 'page', page: 'Training', label: 'Start training' } },
-    { id: 'budget', title: 'Budget', ready: r.budgetPolicyCount > 0, detail: r.budgetPolicyCount > 0 ? plural(r.budgetPolicyCount, 'training-step budget') : 'Reserved automatically when training starts', action: { kind: 'page', page: 'Training', label: 'Start training' } },
+    { id: 'connection', title: t('setup.connection'), ready: r.hasConnection, detail: r.hasConnection ? t('setup.connection.ready') : t('setup.connection.missing'), action: { kind: 'connection', label: hasToken ? t('setup.connection.switch') : t('setup.connection.connect') } },
+    { id: 'project', title: t('setup.project'), ready: !!activeProject, detail: activeProject ? activeProject.name : t('setup.project.missing'), action: { kind: 'project', label: t('setup.project.create') } },
+    { id: 'dataset', title: t('setup.dataset'), ready: r.datasetCount > 0, detail: r.datasetCount > 0 ? tp('setup.dataset.ready', r.datasetCount) : t('setup.dataset.missing'), action: { kind: 'page', page: 'Training', label: t('setup.dataset.add') } },
+    { id: 'model', title: t('setup.model'), ready: modelReady, detail: modelReady ? t('setup.model.ready', { name: r.firstModelName ?? t('setup.model.fallbackName') }) : t('setup.model.missing'), action: { kind: 'page', page: 'Training', label: t('setup.model.choose') } },
+    { id: 'compute', title: t('setup.compute'), ready: computeReady, detail: computeReady ? (r.compute?.available ? t('setup.compute.local') : tp('setup.compute.pools', r.workerPoolCount)) : computeBlocked ? r.compute!.message : t('setup.compute.missing'), action: computeBlocked ? { kind: 'page', page: 'Infrastructure', label: t('setup.compute.setUp') } : { kind: 'page', page: 'Training', label: t('setup.startTraining') } },
+    { id: 'budget', title: t('setup.budget'), ready: r.budgetPolicyCount > 0, detail: r.budgetPolicyCount > 0 ? tp('setup.budget.ready', r.budgetPolicyCount) : t('setup.budget.missing'), action: { kind: 'page', page: 'Training', label: t('setup.startTraining') } },
   ];
 }

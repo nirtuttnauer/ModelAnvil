@@ -260,9 +260,14 @@ class TrainingRunViewSet(TenantScopedViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        worker = request.data.get('execution_mode', 'worker') == 'worker'
+        return self._idempotent(request, lambda: self._perform_launch(request), required=worker)
+
+    def _idempotent(self, request, perform, *, required):
+        """Replay a stored response for a repeated Idempotency-Key (worker launches must send one)."""
         idempotency_key_header = (request.headers.get("Idempotency-Key") or request.META.get("HTTP_IDEMPOTENCY_KEY") or '').strip()
         tenant_id = get_active_tenant()
-        if request.data.get('execution_mode', 'worker') == 'worker' and (not idempotency_key_header or len(idempotency_key_header) > 128):
+        if required and (not idempotency_key_header or len(idempotency_key_header) > 128):
             raise serializers.ValidationError({'Idempotency-Key': 'Worker launch requires a key of 1–128 characters.'})
 
         if idempotency_key_header and tenant_id:
@@ -296,14 +301,83 @@ class TrainingRunViewSet(TenantScopedViewSet):
             if not created and idem_obj.response_status:
                 return Response(idem_obj.response_body, status=idem_obj.response_status)
 
-            response = self._perform_launch(request)
+            response = perform()
             idem_obj.response_status = response.status_code
             idem_obj.response_body = json.loads(JSONRenderer().render(response.data))
             idem_obj.completed_at = timezone.now()
             idem_obj.save(update_fields=["response_status", "response_body", "completed_at"])
             return response
 
-        return self._perform_launch(request)
+        return perform()
+
+    @action(detail=False, methods=['post'], url_path='sweep')
+    @transaction.atomic
+    def sweep(self, request):
+        """Check, then launch, a small grid of training runs that differ in learning rate, steps or seed."""
+        from modelanvil.runners.training import sweep_plan
+        if set(request.data) - {'base', 'vary', 'confirm'}:
+            raise serializers.ValidationError('Submit only base, vary and confirm.')
+        base = request.data.get('base')
+        if not isinstance(base, dict):
+            raise serializers.ValidationError({'base': 'Send the launch settings shared by every trial.'})
+        base = {k: v for k, v in base.items() if k not in ('preflight_token', 'purpose', 'setup_check')}
+        try:
+            grid = sweep_plan.expand_grid(request.data.get('vary'))
+        except sweep_plan.SweepError as exc:
+            raise serializers.ValidationError({'vary': str(exc)}) from None
+        worker = base.get('execution_mode', 'worker') == 'worker'
+        confirm = request.data.get('confirm') is True
+        if not confirm:
+            return Response(self._sweep_plan(base, grid, worker))
+        return self._idempotent(request, lambda: self._launch_sweep(request, base, grid, worker), required=worker)
+
+    def _sweep_trials(self, base, grid):
+        from modelanvil.runners.training import sweep_plan
+        for index, values in enumerate(grid):
+            serializer = self.get_serializer(data=sweep_plan.trial_payload(base, values))
+            yield index, values, sweep_plan.trial_label(values), serializer
+
+    def _sweep_plan(self, base, grid, worker):
+        trials = []
+        for index, values, label, serializer in self._sweep_trials(base, grid):
+            trial = {'index': index, 'values': values, 'label': label, 'status': 'approved', 'problems': [], 'steps': None}
+            if not serializer.is_valid():
+                trial.update(status='blocked', problems=[f'{field}: {" ".join(map(str, errors)) if isinstance(errors, list) else errors}'
+                    for field, errors in serializer.errors.items()])
+            elif worker:
+                report, _ = self._preflight_report(dict(serializer.validated_data))
+                trial['status'] = report['status']
+                trial['problems'] = [f"{c['check']}: {c['reason']}" for c in report['checks'] if c['blocking']]
+                trial['steps'] = (report.get('pins') or {}).get('steps')
+            else:
+                trial['steps'] = serializer.validated_data.get('total_steps', 100)
+            trials.append(trial)
+        known = [t['steps'] for t in trials if isinstance(t['steps'], int)]
+        return {'trials': trials, 'ready': all(t['status'] == 'approved' for t in trials),
+                'total_steps': sum(known) if len(known) == len(trials) else None, 'execution_mode': 'worker' if worker else 'simulation'}
+
+    def _launch_sweep(self, request, base, grid, worker):
+        from modelanvil.api.training_admission import admit_training
+        from modelanvil.runners.training import sweep_plan
+        sweep_id = sweep_plan.new_sweep_id()
+        runs, problems = [], []
+        for index, values, label, serializer in self._sweep_trials(base, grid):
+            if not serializer.is_valid():
+                problems.append({'trial': label, 'errors': serializer.errors})
+                continue
+            try:
+                run = admit_training(serializer, request)
+            except serializers.ValidationError as exc:
+                problems.append({'trial': label, 'errors': exc.detail})
+                continue
+            run.hardware_config = {**run.hardware_config, 'sweep': sweep_plan.sweep_tag(sweep_id, index, values, len(grid))}
+            run.save(update_fields=['hardware_config', 'updated_at'])
+            runs.append(run)
+        if problems:
+            # All or nothing: a partial grid can't be compared fairly, so roll back every trial and reservation.
+            # Raising rolls back the whole request transaction, including the stored idempotency key.
+            raise serializers.ValidationError({'detail': 'No trials started. Fix these trials and check the sweep again.', 'trials': problems})
+        return Response({'sweep_id': sweep_id, 'runs': self.get_serializer(runs, many=True).data}, status=201)
 
     def _perform_launch(self, request):
         from modelanvil.api.training_admission import admit_training
@@ -320,12 +394,12 @@ class TrainingRunViewSet(TenantScopedViewSet):
         run = self.get_queryset().select_related('job', 'dataset_revision', 'output_model_version', 'base_model_version', 'pool').get(pk=self.get_object().pk)
         if request.method == 'GET':
             return Response(comparison_preview(run))
-        if set(request.data) - {'confirm', 'max_tokens', 'questions'}:
-            raise serializers.ValidationError('Submit only confirm, max_tokens, and optional questions.')
+        if set(request.data) - {'confirm', 'max_tokens', 'questions', 'scorer'}:
+            raise serializers.ValidationError('Submit only confirm, max_tokens, and optional questions and scorer.')
         maximum = serializers.IntegerField(min_value=1, max_value=32).run_validation(request.data.get('max_tokens', 32))
         try:
             evaluation, created = queue_guided_comparison(run, questions=request.data.get('questions'),
-                confirm=request.data.get('confirm') is True, max_tokens=maximum)
+                confirm=request.data.get('confirm') is True, max_tokens=maximum, scorer=request.data.get('scorer'))
         except (ValueError, TypeError, KeyError) as exc:
             raise serializers.ValidationError({'comparison': str(exc)}) from exc
         return Response(EvaluationRunSerializer(evaluation, context={'request': request}).data, status=201 if created else 200)
@@ -334,6 +408,65 @@ class TrainingRunViewSet(TenantScopedViewSet):
     def runtime_contract(self, request):
         from modelanvil.runners.training.registry import runtime_contract
         return Response(runtime_contract(request.query_params.get('runtime')))
+
+    @action(detail=False, methods=['post'], url_path='advice')
+    def advice(self, request):
+        """Recommend training settings from the model size, the device and the dataset shape. Changes nothing."""
+        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.artifacts.models import DatasetRevision
+        from modelanvil.runners.training import advisor
+        allowed = {'base_model_version', 'parameters', 'dataset_revision', 'goal', 'task', 'hardware'}
+        if not isinstance(request.data, dict) or set(request.data) - allowed:
+            raise serializers.ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
+        data = request.data
+        parameters, context_limit, model_label = data.get('parameters'), 4096, None
+        if data.get('base_model_version') not in (None, ''):
+            version = get_accessible_queryset(ModelVersion).filter(pk=serializers.IntegerField().run_validation(data['base_model_version'])).select_related('model').first()
+            if version is None:
+                raise serializers.ValidationError({'base_model_version': 'Choose an accessible model version.'})
+            parameters = parameters or version.parameters_count or (version.metadata or {}).get('parameters')
+            context_limit = int((version.metadata or {}).get('max_position_embeddings') or context_limit)
+            model_label = version.model.name
+        if not parameters:
+            raise serializers.ValidationError({'parameters': 'This model has not reported its size. Enter the parameter count.'})
+        profile = {'examples': 0, 'mean_tokens': 0, 'p95_tokens': 0}
+        train_examples = 0
+        if data.get('dataset_revision') not in (None, ''):
+            revision = get_accessible_queryset(DatasetRevision).filter(pk=serializers.IntegerField().run_validation(data['dataset_revision'])).select_related('manifest_artifact').first()
+            if revision is None:
+                raise serializers.ValidationError({'dataset_revision': 'Choose an accessible published dataset revision.'})
+            try:
+                prepared = prepared_manifest(revision)
+            except ValueError as exc:
+                raise serializers.ValidationError({'dataset_revision': str(exc)}) from None
+            train_ids = set((prepared.get('split_manifest') or {}).get('train') or [])
+            rows = [row for row in prepared['rows'] if not train_ids or row.get('sample_id') in train_ids]
+            texts = ['\n'.join(block.get('text', '') for block in row.get('blocks') or [] if isinstance(block.get('text'), str)) for row in rows]
+            profile = advisor.dataset_profile(texts)
+            train_examples = profile['examples']
+        hardware = data.get('hardware') or {}
+        if not isinstance(hardware, dict) or set(hardware) - {'backend', 'memory_bytes', 'name'}:
+            raise serializers.ValidationError({'hardware': 'Send backend, memory_bytes and an optional name.'})
+        basis = 'reported'
+        if not hardware.get('memory_bytes'):
+            from modelanvil.runners.training.hardware import total_memory_bytes
+            hardware = {'backend': hardware.get('backend') or 'cpu', 'memory_bytes': total_memory_bytes(), 'name': 'This computer'}
+            basis = 'api_host'
+        try:
+            result = advisor.recommend(parameters=int(parameters), backend=hardware.get('backend') or 'cpu', memory_bytes=hardware.get('memory_bytes'),
+                                       examples=train_examples, mean_tokens=profile['mean_tokens'], p95_tokens=profile['p95_tokens'],
+                                       goal=data.get('goal') or 'balanced', task=data.get('task') or 'chat', context_limit=context_limit)
+        except (TypeError, ValueError) as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        plan = result['plan']
+        # This app's runtimes take one example per optimizer step, so a pass is one step per example.
+        runtime_steps = min(3000, train_examples * plan['epochs']) if train_examples else None
+        result['hardware'].update(name=hardware.get('name') or '', basis=basis)
+        result['model']['name'] = model_label
+        result['dataset'].update(max_tokens=profile.get('max_tokens', 0))
+        result['apply'] = {'recipe_type': {'full': 'full_sft', 'lora': 'lora_adapter', 'qlora': 'qlora_adapter'}[plan['method']],
+                           'total_steps': runtime_steps, 'learning_rate': plan['learning_rate']}
+        return Response(result)
 
     @action(detail=False, methods=['post'], url_path='preflight')
     def preflight(self, request):
