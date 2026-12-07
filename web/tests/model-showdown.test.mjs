@@ -62,3 +62,16 @@ test('misses are worse-graded rows with a usable big answer', async () => {
   assert.deepEqual(missedRows(rows).map(r => r.id), ['0']);
   assert.deepEqual(exampleFromMiss(rows[0], 'Big model'), { messages: [{ role: 'user', content: 'A?' }, { role: 'assistant', content: 'Big answer' }], model_name: 'Big model', edited: false, conversation_id: null });
 });
+
+test('traffic questions are distinct recent user turns on one line', async () => {
+  const { trafficQuestions } = await import('../src/api/model-showdown.ts');
+  const ex = (...turns) => ({ messages: turns.map(([role, content]) => ({ role, content })) });
+  const rows = [
+    ex(['system', 'You are a helper.'], ['user', 'Where is my\norder?']),
+    ex(['user', 'hi'], ['assistant', 'Hello!'], ['user', 'Can I change my plan?']),
+    ex(['user', 'where is my order']),
+    ex(['assistant', 'only an assistant turn']),
+  ];
+  assert.deepEqual(trafficQuestions(rows), ['Where is my order?', 'Can I change my plan?']);
+  assert.deepEqual(trafficQuestions(rows, 1), ['Where is my order?']);
+});
