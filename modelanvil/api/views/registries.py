@@ -17,6 +17,34 @@ from modelanvil.runners.models import AdapterRegistryEntry, RunnerManifest
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 
 
+def scope_serializer_relations(serializer, incoming):
+    """Limit a serializer's writable relations to what the caller can reach.
+
+    Writable foreign keys only accept rows visible in the active tenant and
+    project (including grants), and a project-scoped caller cannot erase or
+    move ownership by sending another ``project``.
+    """
+    from modelanvil.core.tenancy import get_active_project
+    from modelanvil.identity.models import Project, get_accessible_queryset
+    if not hasattr(serializer, "fields"):
+        return serializer
+    tenant = get_active_tenant()
+    project = get_active_project()
+    for name, field in serializer.fields.items():
+        qs = getattr(field, "queryset", None)
+        if qs is None or field.read_only:
+            continue
+        if qs.model is Project:
+            scoped = qs.filter(tenant_id=tenant) if tenant else qs.none()
+            field.queryset = scoped.filter(pk=project) if project else scoped
+        elif hasattr(qs.model, "tenant_id"):
+            field.queryset = get_accessible_queryset(qs.model)
+    if incoming is not None and "project" in incoming and project:
+        if str(incoming.get("project")) != str(project):
+            raise serializers.ValidationError({"project": "Resource must belong to the active project."})
+    return serializer
+
+
 class TenantScopedViewSet(viewsets.ModelViewSet):
     permission_classes = (IsAuthenticated, TenantRBAC)
     required_role = Role.VIEWER
@@ -39,28 +67,7 @@ class TenantScopedViewSet(viewsets.ModelViewSet):
 
     def get_serializer(self, *args, **kwargs):
         """Scope all writable relations, including subclass/custom-action serializers."""
-        from modelanvil.core.tenancy import get_active_project
-        from modelanvil.identity.models import Project, get_accessible_queryset
-        serializer = super().get_serializer(*args, **kwargs)
-        if not hasattr(serializer, "fields"):
-            return serializer
-        tenant = get_active_tenant()
-        project = get_active_project()
-        for name, field in serializer.fields.items():
-            qs = getattr(field, "queryset", None)
-            if qs is None or field.read_only:
-                continue
-            if qs.model is Project:
-                scoped = qs.filter(tenant_id=tenant) if tenant else qs.none()
-                field.queryset = scoped.filter(pk=project) if project else scoped
-            elif hasattr(qs.model, "tenant_id"):
-                field.queryset = get_accessible_queryset(qs.model)
-        # A scoped key cannot erase or move ownership by supplying null/project.
-        incoming = kwargs.get("data")
-        if incoming is not None and "project" in incoming and project:
-            if str(incoming.get("project")) != str(project):
-                raise serializers.ValidationError({"project": "Resource must belong to the active project."})
-        return serializer
+        return scope_serializer_relations(super().get_serializer(*args, **kwargs), kwargs.get("data"))
 
     def perform_create(self, serializer):
         kwargs = {"tenant_id": get_active_tenant()}

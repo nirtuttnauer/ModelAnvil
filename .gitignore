@@ -28,6 +28,8 @@ output/
 *.key
 *.tsbuildinfo
 .npmrc
+# Holds only engine-strict, never registry tokens.
+!/web/.npmrc
 auth.json
 credentials*
 

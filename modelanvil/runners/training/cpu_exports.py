@@ -22,7 +22,23 @@ from modelanvil.runners.training.runtime import digest
 
 PROFILE = 'modelanvil.cpu-export.v1'
 LLAMA_COMMIT = 'f5027fb21307eb264aed483242603d68c87b0fe3'
-FORMATS = {'merged': 'Merged Safetensors (ZIP)', 'gguf-q8': 'CPU GGUF Q8_0 (ZIP)'}
+# GGUF levels a trusted operator can prepare. Each entry names the llama-quantize type, the
+# general.file_type the result must declare and the tensor type at least one weight must use.
+# Small models keep some rows in fallback types when a row width is not a multiple of 256.
+GGUF_LEVELS = {
+    'gguf-f16': {'quantization': 'F16', 'file_type': 'MOSTLY_F16', 'tensor_type': 'F16', 'bits_per_weight': 16.0,
+                 'summary': 'Unquantized half precision. Largest file; matches the merged weights most closely.'},
+    'gguf-q8': {'quantization': 'Q8_0', 'file_type': 'MOSTLY_Q8_0', 'tensor_type': 'Q8_0', 'bits_per_weight': 8.5,
+                'summary': 'Near-lossless 8-bit. About half the F16 size.'},
+    'gguf-q6_k': {'quantization': 'Q6_K', 'file_type': 'MOSTLY_Q6_K', 'tensor_type': 'Q6_K', 'bits_per_weight': 6.56,
+                  'summary': '6-bit k-quant. Very close to Q8_0 at about three quarters of its size.'},
+    'gguf-q5_k_m': {'quantization': 'Q5_K_M', 'file_type': 'MOSTLY_Q5_K_M', 'tensor_type': 'Q5_K', 'bits_per_weight': 5.69,
+                    'summary': '5-bit k-quant, medium. A common quality and size balance.'},
+    'gguf-q4_k_m': {'quantization': 'Q4_K_M', 'file_type': 'MOSTLY_Q4_K_M', 'tensor_type': 'Q4_K', 'bits_per_weight': 4.89,
+                    'summary': '4-bit k-quant, medium. Smallest listed level and the usual default for laptops.'},
+}
+FORMATS = {'merged': 'Merged Safetensors (ZIP)',
+           **{name: f'CPU GGUF {level["quantization"]} (ZIP)' for name, level in GGUF_LEVELS.items()}}
 MAX_ARCHIVE_BYTES = 2 * 1024**3
 
 
@@ -155,16 +171,34 @@ def _work(run, request_digest):
         os.close(descriptor)
 
 
+def verify_quantization(reader, selected_format):
+    """Check that a GGUF declares the requested level and carries its tensor type."""
+    import gguf
+    level = GGUF_LEVELS[selected_format]
+    field = reader.fields.get('general.file_type')
+    declared = field.contents() if field is not None else None
+    if declared != int(getattr(gguf.LlamaFileType, level['file_type'])):
+        raise ValueError(f'Converter did not declare the requested {level["quantization"]} file type.')
+    counts = {}
+    for tensor in reader.tensors:
+        name = str(tensor.tensor_type.name)
+        counts[name] = counts.get(name, 0) + 1
+    if not counts.get(level['tensor_type']):
+        raise ValueError(f'Converter produced no {level["tensor_type"]} tensors for {level["quantization"]}.')
+    return {'file_type': level['file_type'], 'tensor_types': sorted(counts), 'tensor_type_counts': dict(sorted(counts.items()))}
+
+
 def prepare(run, selected_format):
     if selected_format not in FORMATS:
-        raise ValueError('Select merged or gguf-q8.')
+        raise ValueError('Select merged or one of the GGUF levels: ' + ', '.join(GGUF_LEVELS) + '.')
+    gguf_level = GGUF_LEVELS.get(selected_format)
     bundle = source_bundle(run)
     cpu_hf_runtime.require_packages()
-    installed = tools() if selected_format == 'gguf-q8' else None
+    installed = tools() if gguf_level else None
     request = {'profile': PROFILE, 'run_id': str(run.run_id), 'format': selected_format,
                'source_digest': digest(bundle), 'worker_sha256': pin(Path(__file__).with_name('cpu_export_worker.py'))['sha256'],
                'process_sha256': pin(Path(__file__).with_name('cpu_export_process.py'))['sha256'],
-               'implementation_sha256': pin(__file__)['sha256'], 'llama_commit': LLAMA_COMMIT if selected_format == 'gguf-q8' else None,
+               'implementation_sha256': pin(__file__)['sha256'], 'llama_commit': LLAMA_COMMIT if gguf_level else None,
                'tool_sha256': {name: pin(installed[name])['sha256'] for name in ('quantize', 'cli')} if installed else {}}
     key = digest(request)
     with _work(run, key) as directory, device_lease('cpu', pass_descriptor=True) as descriptor:
@@ -201,36 +235,39 @@ def prepare(run, selected_format):
                 return result
         merged, verification = phase('merged', merge)
         selected = merged
-        if selected_format == 'gguf-q8':
+        if gguf_level:
             def convert(target):
                 f16 = target / 'baseline-f16.gguf'
                 _run([sys.executable, installed['source'] / 'convert_hf_to_gguf.py', merged,
                       '--outfile', f16, '--outtype', 'f16'], descriptor=descriptor)
-                output = target / 'model-q8_0.gguf'
-                _run([installed['quantize'], f16, output, 'Q8_0', '1'], descriptor=descriptor)
+                if gguf_level['quantization'] == 'F16':
+                    output = target / 'model-f16.gguf'
+                    os.replace(f16, output)
+                else:
+                    output = target / f'model-{gguf_level["quantization"].lower()}.gguf'
+                    _run([installed['quantize'], f16, output, gguf_level['quantization'], '1'], descriptor=descriptor)
                 from modelanvil.runners.gguf_validation import validate_gguf
                 structural = validate_gguf(output)
                 import gguf
                 reader = gguf.GGUFReader(output)
-                if reader.fields['general.file_type'].contents() != int(gguf.LlamaFileType.MOSTLY_Q8_0) or not any(t.tensor_type == gguf.GGMLQuantizationType.Q8_0 for t in reader.tensors):
-                    raise ValueError('Converter did not produce the qualified Q8_0 tensor format.')
-                structural['tensor_types'] = sorted({str(t.tensor_type.name) for t in reader.tensors})
+                structural.update(verify_quantization(reader, selected_format))
                 del reader
                 text = _run([installed['cli'], '-m', output, '-ngl', '0', '-t', '1', '-c', '128',
                              '-n', '8', '--seed', '42', '--temp', '0', '--no-warmup', '--no-conversation',
                              '--no-display-prompt', '-p', 'A telescope collects'], descriptor=descriptor)
                 if not text.strip(): raise ValueError('The exported GGUF produced no decoded output.')
                 shutil.copyfile(Path(__file__).parent / 'assets' / 'Apache-2.0.txt', target / 'LICENSE.txt')
-                f16.unlink()
+                if f16.exists(): f16.unlink()
                 return {'structure': structural, 'runtime': 'independent llama.cpp completion CLI', 'decoded_output': text,
-                        'converter_revision': LLAMA_COMMIT, 'quantization': 'Q8_0', 'device': 'cpu'}
+                        'converter_revision': LLAMA_COMMIT, 'quantization': gguf_level['quantization'],
+                        'bits_per_weight': gguf_level['bits_per_weight'], 'device': 'cpu'}
             selected, verification = phase('gguf', convert)
         if digest(source_bundle(run)) != request['source_digest']:
             raise ValueError('Export source changed during conversion; publication refused.')
-        metadata = {**request, 'request_digest': key, 'files': dict(receipt['phases']['gguf' if selected_format == 'gguf-q8' else 'merged']['files']),
+        metadata = {**request, 'request_digest': key, 'files': dict(receipt['phases']['gguf' if gguf_level else 'merged']['files']),
                     'verification': verification, 'source': bundle['source'], 'production_qualified': False,
                     'quality_gate': {'state': 'not_evaluated', 'reason': 'Format loadability is separate from held-out quality and release qualification.'}}
-        if selected_format == 'gguf-q8':
+        if gguf_level:
             for name in ('config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json', 'NOTICE.txt'):
                 if (merged / name).exists(): metadata['files'][name] = pin(merged / name)
         output = directory / 'export.zip'
@@ -238,7 +275,7 @@ def prepare(run, selected_format):
             temporary = directory / 'export.pending'
             with zipfile.ZipFile(temporary, 'w', compression=zipfile.ZIP_STORED, allowZip64=True) as archive:
                 files = dict(metadata['files'])
-                if selected_format == 'gguf-q8':
+                if gguf_level:
                     for name in ('config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json', 'NOTICE.txt'):
                         if (merged / name).exists(): files[name] = pin(merged / name)
                 for name in sorted(files):

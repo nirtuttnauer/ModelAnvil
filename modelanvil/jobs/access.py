@@ -59,10 +59,18 @@ def cancellation_endpoint(job):
         return f"/api/v1/specialists/jobs/{job.payload['request_id']}/cancel/"
     if isinstance(job.payload, dict) and job.payload.get("type") == "dataset_acquisition":
         return f"/api/v1/dataset-bank/acquisitions/{job.payload['snapshot_id']}/cancel/"
-    evaluation = job.evaluation_runs.first()
+    cached = getattr(job, '_prefetched_objects_cache', {})
+    if 'evaluation_runs' in cached:  # job lists prefetch these; .first() would query per job
+        evaluation = min(cached['evaluation_runs'], key=lambda run: run.pk, default=None)
+    else:
+        evaluation = job.evaluation_runs.first()
     if evaluation:
         return f'/api/v1/evaluation-runs/{evaluation.run_id}/cancel/'
-    owner = job.training_runs.filter(hardware_config__execution_mode="worker").first()
+    if 'training_runs' in cached:
+        owner = min((run for run in cached['training_runs']
+                     if isinstance(run.hardware_config, dict) and run.hardware_config.get('execution_mode') == 'worker'), key=lambda run: run.pk, default=None)
+    else:
+        owner = job.training_runs.filter(hardware_config__execution_mode="worker").first()
     if owner:
         return f"/api/v1/training-runs/{owner.run_id}/cancel/"
     return f"/api/v1/jobs/{job.job_id}/cancel/"
