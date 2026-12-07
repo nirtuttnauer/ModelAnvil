@@ -10,7 +10,7 @@ from modelanvil.runners.training.cpu_exports import prepare, FORMATS
 
 
 class Command(BaseCommand):
-    help = 'Prepare a recoverable CPU Safetensors/LoRA-merge or Q8_0 GGUF archive for an actual completed run.'
+    help = 'Prepare a recoverable CPU Safetensors/LoRA-merge or GGUF (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M) archive for an actual completed run.'
 
     def add_arguments(self, parser):
         parser.add_argument('--project', required=True)

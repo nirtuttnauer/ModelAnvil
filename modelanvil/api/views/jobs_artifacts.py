@@ -57,6 +57,13 @@ class ScopedViewSet(viewsets.ModelViewSet):
             qs = qs.filter(pk__in=accessible_pks)
         return qs
 
+    def get_serializer(self, *args, **kwargs):
+        # Same relation scoping as TenantScopedViewSet: writable foreign keys
+        # only accept rows the caller can see, and a project-scoped caller
+        # cannot move a resource into another project.
+        from modelanvil.api.views.registries import scope_serializer_relations
+        return scope_serializer_relations(super().get_serializer(*args, **kwargs), kwargs.get("data"))
+
     def perform_create(self, serializer):
         kwargs = {"tenant_id": get_active_tenant()}
         if hasattr(serializer.Meta.model, "project"):
@@ -147,7 +154,7 @@ class JobViewSet(ScopedViewSet):
     lookup_field = "job_id"
 
     def get_queryset(self):
-        return accessible_jobs().select_related("pool").prefetch_related("training_runs")
+        return accessible_jobs().select_related("pool", "alignment_run").prefetch_related("training_runs", "evaluation_runs")
 
     def destroy(self, request, *args, **kwargs):
         job = self.get_object()
@@ -331,6 +338,14 @@ class JobAttemptViewSet(viewsets.ReadOnlyModelViewSet):
 
 
 class ArtifactSerializer(serializers.ModelSerializer):
+    def validate_object_key(self, value):
+        from modelanvil.artifacts.storage import LocalArtifactStorage
+        try:
+            LocalArtifactStorage._object_key(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return value
+
     def validate(self,attrs):
         if not isinstance(attrs.get('metadata',{}),dict):
             raise serializers.ValidationError({'metadata':'Use an object for artifact metadata.'})
@@ -347,10 +362,30 @@ class ArtifactSerializer(serializers.ModelSerializer):
         read_only_fields = ("artifact_id", "state", "committed_at", "tombstoned_at", "created_at")
 
 
+CLIENT_UPLOAD_PREFIX = "uploads"
+
+
 class ArtifactViewSet(ScopedViewSet):
     queryset = Artifact.objects.all()
     serializer_class = ArtifactSerializer
     lookup_field = "artifact_id"
+
+    def perform_create(self, serializer):
+        # Storage paths are shared by every project in a tenant, and the server
+        # writes its own objects at predictable keys (training/<run>/...).
+        # Client-registered artifacts live under their own unique prefix so a
+        # caller cannot pre-claim, or later delete, a key the server needs.
+        client_key = serializer.validated_data["object_key"]
+        object_key = f"{CLIENT_UPLOAD_PREFIX}/{uuid7()}/{client_key}"
+        if len(object_key) > Artifact._meta.get_field("object_key").max_length:
+            raise serializers.ValidationError({"object_key": "Object key is too long."})
+        serializer.validated_data["object_key"] = object_key
+        super().perform_create(serializer)
+
+    def perform_update(self, serializer):
+        if "object_key" in serializer.validated_data and serializer.validated_data["object_key"] != serializer.instance.object_key:
+            raise serializers.ValidationError({"object_key": "An artifact's storage key cannot change."})
+        super().perform_update(serializer)
 
     @staticmethod
     def _transfer_response(transfer: TransferSession) -> dict[str, Any]:
