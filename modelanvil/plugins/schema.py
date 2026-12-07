@@ -57,7 +57,7 @@ def build():
                       'recipe': {'enum': list(bundle.TRAINING_RECIPES)},
                       'steps': {'type': 'integer', 'minimum': 1, 'maximum': 3000},
                       'learning_rate': {'type': 'number', 'exclusiveMinimum': 0, 'maximum': 0.2},
-                      'validation_interval': {'type': 'integer', 'minimum': 0, 'maximum': 3000},
+                      'validation_interval': {'type': 'integer', 'minimum': 0, 'maximum': 1000},
                       'seed': {'type': 'integer', 'minimum': 0, 'maximum': 2147483647},
                       'model_size': _text(40), 'notes': _text(500)},
                      {'id', 'name', 'description', 'recipe', 'steps'})

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { contributionSummary, installBundled, panelDocument, panelResize, pluginMetricValue, sampleArguments, scorerLabel, scorerRequest, setPluginEnabled } from '../src/api/plugins.ts';
+import { contributionSummary, installAllBundled, installBundled, panelDocument, panelResize, pluginMetricValue, presetDraft, sampleArguments, scorerLabel, scorerRequest, setPluginEnabled } from '../src/api/plugins.ts';
 import { describeCall, ruleLabel } from '../src/api/tool-approvals.ts';
 
 async function capture(run) {
@@ -51,4 +51,17 @@ test('summaries, sample arguments and install calls', async () => {
     ['POST', '/api/v1/plugins/install/', '{"bundled":"qa-metrics"}'],
     ['POST', '/api/v1/plugins/qa-metrics/disable/', undefined],
   ]);
+});
+
+test('training presets fill the Fine-tune draft and never pick a method the mode cannot run', async () => {
+  const preset = { id: 'laptop-qlora', name: 'Laptop QLoRA', description: 'x', recipe: 'qlora_adapter', steps: 300, learning_rate: 0.0002, validation_interval: 25 };
+  assert.deepEqual(presetDraft(preset, 'worker'), {
+    fields: { preset: 'custom', steps: '300', recipe: 'qlora_adapter', learningRate: '0.0002', validationInterval: '25' }, unsupported: false });
+  const synthetic = presetDraft(preset, 'simulation');
+  assert.equal(synthetic.unsupported, true);
+  assert.equal(synthetic.fields.recipe, undefined);
+  assert.equal(presetDraft({ ...preset, recipe: 'full_sft', seed: 7, learning_rate: undefined }, 'simulation').fields.seed, '7');
+  assert.equal(contributionSummary({ tools: [], recipes: [], metrics: [], panels: [{}], training_presets: [{}, {}], permissions: [] }), '2 training presets · 1 panel');
+  const calls = await capture(() => installAllBundled('token'));
+  assert.deepEqual(calls.map(c => [c.method, c.url]), [['POST', '/api/v1/plugins/install-all/']]);
 });

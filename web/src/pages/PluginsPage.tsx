@@ -1,21 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
-import { BookOpen, Box, ChartNoAxesColumn, FlaskConical, LayoutPanelTop, Puzzle, ShieldCheck, Upload, Wrench } from 'lucide-react';
+import { BookOpen, Box, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, Puzzle, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
 import { Badge, Button, Dialog, MultilineControl, Notice, Section, Stat, StatRow, StatusBadge } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { errorMessage } from '../api/client';
 import {
-  PERMISSION_LABELS, contributionSummary, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
+  PERMISSION_LABELS, RECIPE_LABELS, contributionSummary, downloadStarter, installAllBundled, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
   type CatalogPlugin, type InstalledPlugin, type PluginListing, type PluginReview,
 } from '../api/plugins';
 import './plugins.css';
 
-const PLACEMENT_LABELS: Record<string, string> = { overview: 'Overview', evaluation: 'Evaluate', recipes: 'Recipes' };
+const PLACEMENT_LABELS: Record<string, string> = { overview: 'Overview', evaluation: 'Evaluate', recipes: 'Recipes', training: 'Fine-tune' };
 
 function ContributionChips({ review }: { review: PluginReview }) {
   const chips = [
     { icon: Wrench, count: review.tools.length, one: 'tool', many: 'tools' },
     { icon: BookOpen, count: review.recipes.length, one: 'recipe', many: 'recipes' },
     { icon: ChartNoAxesColumn, count: review.metrics.length, one: 'metric', many: 'metrics' },
+    { icon: SlidersHorizontal, count: review.training_presets?.length ?? 0, one: 'training preset', many: 'training presets' },
     { icon: LayoutPanelTop, count: review.panels.length, one: 'panel', many: 'panels' },
   ].filter(chip => chip.count);
   return <ul className="plugin-chips" aria-label="Adds">
@@ -83,6 +84,16 @@ function ReviewDialog({ token, plugin, installed, codeExecution, canManage, onCl
           <p>{metric.description}</p>
         </article>)}
       </section>}
+      {review.training_presets?.length > 0 && <section>
+        <h3><SlidersHorizontal size={16} aria-hidden="true" />Training presets</h3>
+        <p className="plugin-boundary">{review.training_presets[0].boundary}. Pick them in Fine-tune, under Advanced settings.</p>
+        {review.training_presets.map(preset => <article key={preset.id} className="plugin-item">
+          <header><strong>{preset.name}</strong>{preset.model_size && <Badge tone="neutral">{preset.model_size}</Badge>}</header>
+          <p>{preset.description}</p>
+          <p className="plugin-args">{RECIPE_LABELS[preset.recipe] ?? preset.recipe} · {preset.steps} steps{preset.learning_rate !== undefined ? ` · learning rate ${preset.learning_rate}` : ''}{preset.validation_interval !== undefined ? ` · validate every ${preset.validation_interval}` : ''}</p>
+          {preset.notes && <p className="plugin-args">{preset.notes}</p>}
+        </article>)}
+      </section>}
       {review.panels.length > 0 && <section>
         <h3><LayoutPanelTop size={16} aria-hidden="true" />Panels</h3>
         <p className="plugin-boundary">{review.panels[0].boundary}.</p>
@@ -116,7 +127,16 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
   const catalog = listing?.catalog ?? [];
   const canManage = !!listing?.can_manage;
   const enabled = installed.filter(p => p.enabled);
-  const count = (key: keyof Omit<PluginReview, 'permissions'>) => enabled.reduce((total, p) => total + p.review[key].length, 0);
+  const count = (key: keyof Omit<PluginReview, 'permissions'>) => enabled.reduce((total, p) => total + (p.review[key]?.length ?? 0), 0);
+  const notInstalled = catalog.filter(p => p.installed_version !== p.version);
+  async function saveStarter() {
+    const blob = await downloadStarter(token);
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = 'modelanvil-plugin-starter.zip';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+  }
   const needsCode = enabled.some(p => p.review.tools.length) && listing && !listing.code_execution;
 
   return <div className="plugins-page">
@@ -124,6 +144,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
       <Stat label="Installed" value={installed.length} hint={`${enabled.length} enabled`} />
       <Stat label="Tools" value={count('tools')} hint="Offered next to MCP" />
       <Stat label="Metrics" value={count('metrics')} hint="For evaluation suites" />
+      <Stat label="Training presets" value={count('training_presets')} hint="For SLM and LLM fine-tunes" />
       <Stat label="Recipes and panels" value={count('recipes') + count('panels')} hint={`${count('recipes')} ${count('recipes') === 1 ? 'recipe' : 'recipes'} · ${count('panels')} ${count('panels') === 1 ? 'panel' : 'panels'}`} />
     </StatRow>
 
@@ -164,7 +185,10 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
       </div>
     </Section>
 
-    <Section title="Bundled plugins" description="Examples that ship with ModelAnvil. Copy one from the plugins folder to start your own.">
+    <Section title="Bundled plugins" description="Ready-made plugins that ship with ModelAnvil: data hygiene, metrics, tools, training presets and planners."
+      actions={canManage && notInstalled.length > 0 && <Button type="button" variant="secondary" disabled={busy !== null}
+        onClick={() => act('all', () => installAllBundled(token), `Installed all ${catalog.length} bundled plugins.`)}>
+        <PackageCheck size={16} aria-hidden="true" />{busy === 'all' ? 'Installing…' : `Install all (${notInstalled.length})`}</Button>}>
       <div className="plugin-grid">
         {catalog.map(plugin => {
           const current = plugin.installed_version === plugin.version;
@@ -181,7 +205,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
             <ContributionChips review={plugin.review} />
             <Permissions review={plugin.review} />
             <div className="plugin-actions">
-              <Button type="button" size="sm" variant="secondary" onClick={() => setReviewing({ plugin, installed: false })}>Review</Button>
+              <Button type="button" size="sm" variant="secondary" onClick={() => setReviewing({ plugin, installed: current })}>Review</Button>
               {canManage && !current && <Button type="button" size="sm" variant="primary" disabled={busy !== null}
                 onClick={() => act(plugin.id, () => installBundled(token, plugin.id), `Installed ${plugin.name}: ${contributionSummary(plugin.review)}.`)}>
                 {busy === plugin.id ? 'Installing…' : plugin.installed_version ? 'Update' : 'Install'}</Button>}
@@ -190,6 +214,42 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
         })}
       </div>
       {!canManage && listing && <p className="plugin-footnote">Only project admins can install, turn off or remove plugins.</p>}
+    </Section>
+
+    <Section title="Build your own" description="A plugin is a folder with a modelanvil-plugin.json manifest. Start from the starter, check it, then upload the .zip above.">
+      <div className="plugin-build">
+        <ol className="plugin-steps">
+          <li><span className="plugin-step-mark" aria-hidden="true"><Download size={16} /></span><div>
+            <h3>Get the starter</h3>
+            <p>One example of every contribution type: a tool, a recipe, a metric, a training preset and a panel.</p>
+            <Button type="button" size="sm" variant="primary" onClick={() => saveStarter().catch(e => setError(errorMessage(e)))}><Download size={14} aria-hidden="true" />Download starter .zip</Button>
+          </div></li>
+          <li><span className="plugin-step-mark" aria-hidden="true"><FileJson size={16} /></span><div>
+            <h3>Edit the manifest</h3>
+            <p>Keep the <code>$schema</code> line and your editor completes fields and flags mistakes as you type. Delete what you don't need; permissions must match what is left.</p>
+          </div></li>
+          <li><span className="plugin-step-mark" aria-hidden="true"><Terminal size={16} /></span><div>
+            <h3>Check and pack</h3>
+            <p>From a ModelAnvil checkout:</p>
+            <pre className="plugin-commands"><code>{`python manage.py plugin new my-plugin
+python manage.py plugin validate plugins/my-plugin
+python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'
+python manage.py plugin pack plugins/my-plugin`}</code></pre>
+          </div></li>
+          <li><span className="plugin-step-mark" aria-hidden="true"><Upload size={16} /></span><div>
+            <h3>Upload and review</h3>
+            <p>Upload the .zip under Installed. ModelAnvil validates it again, shows what it can do and pins its digest.</p>
+          </div></li>
+        </ol>
+        <dl className="plugin-limits">
+          {listing && <>
+            <div><dt>Contribution types</dt><dd>Tools, recipes, metrics, training presets, panels</dd></div>
+            <div><dt>Tool code</dt><dd>Python <code>run(args)</code>, {listing.limits.handler_bytes} bytes, offline sandbox</dd></div>
+            <div><dt>Panels</dt><dd>Self-contained HTML, no network</dd></div>
+            <div><dt>Package</dt><dd>{listing.limits.files} files, {Math.round(listing.limits.zip_bytes / 1024)} KB .zip</dd></div>
+          </>}
+        </dl>
+      </div>
     </Section>
 
     {reviewing && <ReviewDialog token={token} plugin={reviewing.plugin} installed={reviewing.installed} canManage={canManage}

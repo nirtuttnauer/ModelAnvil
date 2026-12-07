@@ -35,4 +35,17 @@
   .plugin-tester-actions small { color: var(--text-muted); font-size: var(--type-12); }
   .plugin-tester-result { margin: 0; padding: var(--space-12); max-height: 220px; overflow: auto; border-radius: var(--radius-control); background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.5 var(--font-mono); white-space: pre-wrap; }
   .plugin-tester-result[data-ok="false"] { border-color: var(--error-border); }
+  .plugin-build { display: grid; grid-template-columns: minmax(0, 2fr) minmax(220px, 1fr); gap: var(--space-20); align-items: start; }
+  .plugin-steps { display: grid; gap: var(--space-16); margin: 0; padding: 0; list-style: none; counter-reset: step; }
+  .plugin-steps > li { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-12); }
+  .plugin-steps h3 { margin: 0; font-size: var(--type-14); }
+  .plugin-steps p { margin: var(--space-4) 0 var(--space-8); font-size: var(--type-13); line-height: 1.5; color: var(--text-secondary); }
+  .plugin-steps code { font-family: var(--font-mono); font-size: var(--type-12); }
+  .plugin-step-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--primary-surface); color: var(--primary-text); border: 1px solid var(--primary-border); }
+  .plugin-commands { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.6 var(--font-mono); }
+  .plugin-limits { display: grid; gap: var(--space-12); margin: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+  .plugin-limits dt { font-size: var(--type-12); font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  .plugin-limits dd { margin: 2px 0 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .plugin-limits code { font-family: var(--font-mono); font-size: var(--type-12); }
+  @media (max-width: 900px) { .plugin-build { grid-template-columns: minmax(0, 1fr); } }
 }

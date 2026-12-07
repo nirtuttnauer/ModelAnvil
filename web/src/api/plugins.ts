@@ -1,13 +1,19 @@
-import { apiRequest } from './client.ts';
+import { apiDownload, apiRequest } from './client.ts';
 import type { RecipeDefinition } from './recipes.ts';
 
-export type PanelPlacement = 'overview' | 'evaluation' | 'recipes';
+export type PanelPlacement = 'overview' | 'evaluation' | 'recipes' | 'training';
+
+export interface TrainingPreset {
+  id: string; name: string; description: string; recipe: string; steps: number;
+  learning_rate?: number; validation_interval?: number; seed?: number; model_size?: string; notes?: string;
+}
 
 export interface PluginReview {
   tools: { name: string; description: string; parameters: Record<string, unknown>; boundary: string }[];
   recipes: { id: string; name: string; description: string; boundary: string }[];
   metrics: { id: string; name: string; description: string; kind: string; options: Record<string, unknown>; boundary: string }[];
   panels: { id: string; title: string; placement: PanelPlacement; height: number; boundary: string }[];
+  training_presets: (TrainingPreset & { boundary: string })[];
   permissions: string[];
 }
 
@@ -32,6 +38,7 @@ export interface Contributions {
   recipes: (Owner & { id: string; name: string; description: string; recipe: RecipeDefinition })[];
   metrics: (Owner & { id: string; name: string; description: string; kind: string; options: Record<string, unknown> })[];
   panels: (Owner & { id: string; title: string; placement: PanelPlacement; height: number })[];
+  training_presets: (Owner & TrainingPreset)[];
 }
 
 export interface PanelContent { plugin: string; version: string; id: string; title: string; height: number; csp: string; html: string }
@@ -52,6 +59,12 @@ export function installUpload(token: string, file: File) {
   return apiRequest<InstalledPlugin>('/api/v1/plugins/install/', token, { method: 'POST', body });
 }
 
+export const installAllBundled = (token: string) =>
+  apiRequest<{ installed: InstalledPlugin[] }>('/api/v1/plugins/install-all/', token, { method: 'POST' });
+
+/** The starter plugin .zip (one example of every contribution type), fetched with the caller's token. */
+export const downloadStarter = (token: string) => apiDownload('/api/v1/plugins/starter/', token);
+
 export const setPluginEnabled = (token: string, id: string, enabled: boolean) =>
   apiRequest<InstalledPlugin>(`/api/v1/plugins/${encodeURIComponent(id)}/${enabled ? 'enable' : 'disable'}/`, token, { method: 'POST' });
 export const uninstallPlugin = (token: string, id: string) =>
@@ -69,6 +82,7 @@ export function contributionSummary(review: PluginReview): string {
   add(review.tools.length, 'tool', 'tools');
   add(review.recipes.length, 'recipe', 'recipes');
   add(review.metrics.length, 'metric', 'metrics');
+  add(review.training_presets?.length ?? 0, 'training preset', 'training presets');
   add(review.panels.length, 'panel', 'panels');
   return parts.join(' · ') || 'Nothing';
 }
@@ -122,4 +136,29 @@ export function scorerRequest(value: string): { scorer_type: string; scorer_conf
 export function scorerLabel(type: string | undefined, config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null): string {
   if (type === 'plugin_metric' && config?.metric?.name) return `${config.metric.name} (${config.plugin} ${config.plugin_version ?? ''})`.replace(' )', ')');
   return ({ exact_match: 'Exact match', substring: 'Expected text appears in output', numeric_tolerance: 'Numeric tolerance' } as Record<string, string>)[type ?? ''] ?? type ?? 'Not reported';
+}
+
+/** Recipes each execution mode offers in Fine-tune, mirroring AdvancedTrainingForm. */
+export const MODE_RECIPES: Record<string, string[]> = {
+  worker: ['full_sft', 'lora_adapter', 'qlora_adapter', 'continued_pretraining'],
+  simulation: ['full_sft', 'lora_adapter', 'continued_pretraining', 'scratch_pretraining'],
+};
+
+export const RECIPE_LABELS: Record<string, string> = {
+  full_sft: 'Full fine-tuning', lora_adapter: 'LoRA adapter', qlora_adapter: 'QLoRA adapter, 4-bit',
+  continued_pretraining: 'Continued pretraining', scratch_pretraining: 'Train from scratch',
+};
+
+/**
+ * The Fine-tune draft fields a training preset sets. Steps become a custom plan; fields the preset leaves out keep
+ * their current values. A recipe the current execution mode cannot run is reported instead of applied.
+ */
+export function presetDraft(preset: TrainingPreset, mode: string): { fields: Record<string, string>; unsupported: boolean } {
+  const unsupported = !(MODE_RECIPES[mode] ?? MODE_RECIPES.worker).includes(preset.recipe);
+  const fields: Record<string, string> = { preset: 'custom', steps: String(preset.steps) };
+  if (!unsupported) fields.recipe = preset.recipe;
+  if (preset.learning_rate !== undefined) fields.learningRate = String(preset.learning_rate);
+  if (preset.validation_interval !== undefined) fields.validationInterval = String(preset.validation_interval);
+  if (preset.seed !== undefined) fields.seed = String(preset.seed);
+  return { fields, unsupported };
 }
