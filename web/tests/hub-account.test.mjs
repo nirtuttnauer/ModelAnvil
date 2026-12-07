@@ -45,3 +45,17 @@ test('owner filter lists only owners that have models', async () => {
   const rows = [{ owner: 'nir' }, { owner: 'nir' }, { owner: 'acme' }];
   assert.deepEqual(ownerOptions(['nir', 'acme', 'empty-org'], rows).map(o => o.label), ['All (3)', 'nir (2)', 'acme (1)']);
 });
+
+test('Data Lab dataset references accept dataset links and bare IDs only', async () => {
+  const { datasetReference, defaultFile, importName, filePath } = await import('../src/api/hub-datasets.ts');
+  assert.equal(datasetReference('https://huggingface.co/datasets/HuggingFaceH4/ultrachat_200k/tree/main'), 'HuggingFaceH4/ultrachat_200k');
+  assert.equal(datasetReference('acme/support-chats'), 'acme/support-chats');
+  assert.equal(datasetReference('https://huggingface.co/Qwen/Qwen3-8B'), null);
+  assert.equal(datasetReference('https://huggingface.co/spaces/a/b'), null);
+  assert.equal(datasetReference('ultrachat'), null);
+  const dataset = { repo_id: 'acme/support-chats', revision: 'b'.repeat(40), pretty_name: null, files: [
+    { filename: 'big.csv', importable: false, split: 'train' }, { filename: 'data/test.jsonl', importable: true, split: 'test' }] };
+  assert.equal(defaultFile(dataset).filename, 'data/test.jsonl');
+  assert.equal(importName(dataset, dataset.files[1]), 'support-chats (test)');
+  assert.match(filePath(dataset, 'data/test.jsonl'), /filename=data%2Ftest\.jsonl/);
+});
