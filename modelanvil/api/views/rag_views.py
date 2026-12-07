@@ -11,6 +11,7 @@ from rest_framework import serializers, status
 
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.core.models import record_audit
+from modelanvil.identity.models import Role
 from modelanvil.rag.ingestion import index_documents
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -97,12 +98,114 @@ class RetrievalQuerySerializer(serializers.Serializer):
         return data
 
 
+class FolderInput(serializers.Serializer):
+    root = serializers.CharField(max_length=64)
+    path = serializers.CharField(max_length=1024, required=False, allow_blank=True, default="")
+    chunk_size = serializers.IntegerField(default=254, min_value=16, max_value=4096)
+    chunk_overlap = serializers.IntegerField(default=32, min_value=0, max_value=2048)
+    watch = serializers.BooleanField(default=True)
+
+    def validate(self, data):
+        if data["chunk_overlap"] > data["chunk_size"] // 2:
+            raise serializers.ValidationError({"chunk_overlap": "Overlap must be at most half the chunk size."})
+        return data
+
+
 class KnowledgeBaseViewSet(TenantScopedViewSet):
     queryset = KnowledgeBase.objects.all()
     serializer_class = KnowledgeBaseSerializer
     lookup_field = "kb_id"
     lookup_url_kwarg = "knowledge_base_id"
     http_method_names = ["get", "post", "patch", "head", "options"]
+    # Choosing a server folder is an administrator decision; re-syncing a bound folder is not.
+    action_write_roles = {"folder": Role.ADMIN, "folder_unlink": Role.ADMIN}
+
+    def _owned(self, base):
+        from modelanvil.core.tenancy import get_active_project
+        if base.project_id and str(base.project_id) != str(get_active_project()):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied("Manage folder sync from the knowledge base's own project.")
+        return base
+
+    @action(detail=False, methods=["get"], url_path="folder-roots")
+    def folder_roots(self, request):
+        from modelanvil.rag import folder_sync
+        return Response({"roots": sorted(folder_sync.roots()), "enabled": bool(folder_sync.roots()),
+                         "extensions": sorted(folder_sync.SUPPORTED_EXTENSIONS)})
+
+    @action(detail=True, methods=["get", "post"], url_path="folder")
+    def folder(self, request, knowledge_base_id=None):
+        from modelanvil.core.tenancy import get_active_project
+        from modelanvil.rag import folder_sync
+        from modelanvil.rag.models import KnowledgeFolder
+        base = self._owned(self.get_object())
+        current = KnowledgeFolder.all_objects.filter(knowledge_base=base, tenant_id=base.tenant_id).first()
+        if request.method == "GET":
+            if current is None:
+                return Response({"folder": None, "roots": sorted(folder_sync.roots())})
+            return Response({"folder": folder_sync.describe(current), "roots": sorted(folder_sync.roots())})
+        if set(request.data) - set(FolderInput().fields):
+            raise serializers.ValidationError("Submit only root, path, chunk_size, chunk_overlap and watch.")
+        form = FolderInput(data=request.data); form.is_valid(raise_exception=True); value = form.validated_data
+        try:
+            relative = folder_sync.clean_relative(value["path"])
+            folder_sync.resolve(value["root"], relative)
+        except ValueError as exc:
+            raise serializers.ValidationError({"path": str(exc)}) from None
+        with transaction.atomic():
+            if current and (current.root, current.relative_path) != (value["root"], relative):
+                # A different folder starts fresh; its old files leave the next index.
+                for document in base.documents.filter(source_uri__startswith=f"folder:{current.folder_id}/", is_deleted=False):
+                    document.is_deleted = True; document.save(update_fields=["is_deleted", "updated_at"])
+                current.delete(); current = None
+            if current is None:
+                current = KnowledgeFolder.all_objects.create(tenant_id=base.tenant_id, knowledge_base=base,
+                    project_id=base.project_id or get_active_project(), root=value["root"], relative_path=relative,
+                    chunk_size=value["chunk_size"], chunk_overlap=value["chunk_overlap"], watch=value["watch"])
+            else:
+                rechunk = (current.chunk_size, current.chunk_overlap) != (value["chunk_size"], value["chunk_overlap"])
+                current.chunk_size, current.chunk_overlap, current.watch = value["chunk_size"], value["chunk_overlap"], value["watch"]
+                if rechunk:
+                    current.last_index = None
+                current.save()
+        record_audit("update", "knowledge_folder", current.folder_id,
+                     actor_id=getattr(request, "modelanvil_actor_id", None), actor_kind=getattr(request, "modelanvil_actor_kind", "system"),
+                     input_snapshot={"knowledge_base_id": str(base.kb_id), "root": current.root, "relative_path": current.relative_path, "watch": current.watch})
+        try:
+            folder_sync.sync(current)
+        except ValueError:
+            pass  # Recorded on the binding as last_error; the binding stays so the folder can be fixed.
+        current.refresh_from_db()
+        return Response({"folder": folder_sync.describe(current), "roots": sorted(folder_sync.roots())}, status=status.HTTP_201_CREATED)
+
+    @action(detail=True, methods=["post"], url_path="folder/sync")
+    def folder_sync(self, request, knowledge_base_id=None):
+        from modelanvil.rag import folder_sync
+        from modelanvil.rag.models import KnowledgeFolder
+        base = self._owned(self.get_object())
+        current = KnowledgeFolder.all_objects.filter(knowledge_base=base, tenant_id=base.tenant_id).first()
+        if current is None:
+            raise serializers.ValidationError("Link a folder to this knowledge base first.")
+        force = request.data.get("force") is True
+        try:
+            folder_sync.sync(current, force=force)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        current.refresh_from_db()
+        return Response({"folder": folder_sync.describe(current)})
+
+    @action(detail=True, methods=["post"], url_path="folder/unlink")
+    def folder_unlink(self, request, knowledge_base_id=None):
+        from modelanvil.rag.models import KnowledgeFolder
+        base = self._owned(self.get_object())
+        deleted, _ = KnowledgeFolder.all_objects.filter(knowledge_base=base, tenant_id=base.tenant_id).delete()
+        if not deleted:
+            raise serializers.ValidationError("This knowledge base has no linked folder.")
+        record_audit("delete", "knowledge_folder", base.kb_id,
+                     actor_id=getattr(request, "modelanvil_actor_id", None), actor_kind=getattr(request, "modelanvil_actor_kind", "system"),
+                     input_snapshot={"knowledge_base_id": str(base.kb_id)})
+        # Documents and indexes stay; only automatic syncing stops.
+        return Response({"folder": None})
 
     @action(detail=True, methods=["post"], url_path="index")
     @transaction.atomic

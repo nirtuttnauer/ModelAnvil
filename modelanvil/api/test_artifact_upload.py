@@ -136,3 +136,60 @@ class ArtifactUploadApiTests(TestCase):
             HTTP_AUTHORIZATION=f"Bearer {secret}",
         )
         self.assertEqual(response.status_code, 404)
+
+
+class ClientArtifactKeyTests(TestCase):
+    """Client-registered artifacts cannot claim storage keys the server writes later."""
+
+    def setUp(self):
+        self.client = APIClient()
+        self.tenant = Tenant.objects.create(slug="artifact-keys", name="Artifact Keys")
+        secret, digest = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name="engineer", role=Role.ENGINEER, secret_hash=digest)
+        self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {secret}")
+
+    def register(self, object_key, content=b"x"):
+        return self.client.post("/api/v1/artifacts/", {
+            "storage_location_id": "local", "object_key": object_key,
+            "sha256": hashlib.sha256(content).hexdigest(), "byte_size": len(content),
+            "media_type": "application/json",
+        }, format="json")
+
+    @override_settings(ALLOWED_HOSTS=["testserver"])
+    def test_client_upload_cannot_block_a_server_owned_key(self):
+        from modelanvil.artifacts.storage import artifact_storage_backend
+        server_key = "training/00000000-0000-0000-0000-000000000001/candidate.json"
+        content = b"attacker bytes"
+        with tempfile.TemporaryDirectory() as root:
+            with override_settings(MODELANVIL={"artifact_backend": "filesystem", "artifact_root": root}):
+                response = self.register(server_key, content)
+                self.assertEqual(response.status_code, 201, response.content)
+                stored_key = response.json()["object_key"]
+                self.assertTrue(stored_key.startswith("uploads/"), stored_key)
+                self.assertTrue(stored_key.endswith("/" + server_key), stored_key)
+                artifact_id = response.json()["artifact_id"]
+                upload = self.client.post(
+                    f"/api/v1/artifacts/{artifact_id}/upload/",
+                    {"file": SimpleUploadedFile("candidate.json", content)}, format="multipart",
+                )
+                self.assertEqual(upload.status_code, 200, upload.content)
+                # The server's own write to its predictable key still succeeds.
+                import io
+                artifact_storage_backend().put(self.tenant.tenant_id, server_key, io.BytesIO(b"server bytes"))
+
+    def test_two_clients_with_the_same_key_get_distinct_storage(self):
+        first = self.register("inputs/data.jsonl").json()["object_key"]
+        second = self.register("inputs/data.jsonl").json()["object_key"]
+        self.assertNotEqual(first, second)
+
+    def test_client_key_must_be_a_safe_relative_path(self):
+        for bad in ("../escape.json", "/abs.json", "a//b.json", "a\\b.json"):
+            with self.subTest(key=bad):
+                self.assertEqual(self.register(bad).status_code, 400)
+
+    def test_storage_key_cannot_be_changed_after_registration(self):
+        artifact_id = self.register("inputs/data.jsonl").json()["artifact_id"]
+        response = self.client.patch(f"/api/v1/artifacts/{artifact_id}/", {"object_key": "training/x/candidate.json"},
+                                     format="json")
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertTrue(Artifact.objects.get(artifact_id=artifact_id).object_key.startswith("uploads/"))

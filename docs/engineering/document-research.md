@@ -21,11 +21,26 @@ Scanned PDFs are refused when a page needs OCR. Raw image input is not passed to
 
 ## Reviewed-page research
 
-An engineer may explicitly fetch one or two HTTPS HTML/plain-text page URLs per step. Each exact origin must be installed by the operator through `MODELANVIL_ACQUISITION_ORIGINS` and approved for the project in Privacy settings. Offline policy refuses network work before starting a child. No question, conversation history, model output, cookies, host credentials or ambient proxy configuration is sent to a search provider.
+An engineer may explicitly fetch one or two HTTPS HTML/plain-text page URLs per step. Each exact origin must be installed by the operator through `MODELANVIL_ACQUISITION_ORIGINS` and approved for the project in Privacy settings. Offline policy refuses network work before starting a child. No question, conversation history, model output, cookies, host credentials or ambient proxy configuration is sent to a search provider; optional web search below sends only the typed search text.
 
 The fetch child resolves public addresses, pins a checked address for the socket, verifies the original TLS hostname, refuses embedded credentials, redirects, non-200 responses, compressed bodies and unsupported media, and does not execute page scripts. Limits are 1 MiB per page, 8 seconds per page, a 20-second parent deadline and 2 MiB of child output. DNS and a blocked child are also bounded by the parent deadline. At most eight fetch steps are allowed per session. API receipts preserve actual URLs, retrieval timestamps, status, byte/text hashes, elapsed times and configured budgets.
 
-Search is lexical over the explicitly fetched pages and attached documents. It is not a global web search engine or an autonomous crawler. A bounded, quoted disjunction of question keywords avoids PostgreSQL treating every question word as required; the actual retrieval query is recorded. The existing PostgreSQL full-text ranker and explicitly labeled SQLite compatibility path execute retrieval. No semantic-vector score is manufactured.
+Answer retrieval is lexical over the explicitly fetched pages, attached documents and any indexed web search snippets. It is not an autonomous crawler. A bounded, quoted disjunction of question keywords avoids PostgreSQL treating every question word as required; the actual retrieval query is recorded. The existing PostgreSQL full-text ranker and explicitly labeled SQLite compatibility path execute retrieval. No semantic-vector score is manufactured.
+
+## Optional web search
+
+Web search is off by default. The installation owner turns it on by setting `MODELANVIL_WEB_SEARCH` to one provider, and a project uses it only when that provider's HTTPS origin is also in `MODELANVIL_ACQUISITION_ORIGINS` and approved for the project in Privacy settings. Offline policy disables it. The session payload's `web_search` field says whether search is available and, if not, why.
+
+| Provider | Configuration |
+|---|---|
+| SearXNG (self-hosted, JSON format enabled) | `{"provider": "searxng", "endpoint": "https://search.example.org"}` |
+| Brave Search API | `{"provider": "brave", "api_key": "BRAVE_API_KEY"}` (endpoint defaults to `https://api.search.brave.com`) |
+
+Add another provider by subclassing `Provider` in `modelanvil/rag/web_search.py` and registering it in `PROVIDERS`. Requests go through the same guarded acquisition transport as other downloads: GET only, no ambient proxy, and redirects rechecked against approved origins. The API key stays server-side and never appears in responses.
+
+Only the search text the person types is sent to the provider. Questions, conversation history, documents and model output are not. Each search records a research step with the provider, its origin, the exact query and its hash, `query_sent_to_provider: true`, and the normalized results. Results keep only HTTPS URLs without credentials, with plain-text titles (180 characters) and snippets (500 characters). Limits: 1–10 results, 400 query characters, 8 seconds, 1 MiB of response and eight searches per session, separate from the eight fetch steps.
+
+By default the result snippets are indexed as one cited source, so the local model can answer from them. Snippets are provider summaries, not the pages. Each result says whether its origin is approved for fetching; fetching it uses the reviewed-page path above and makes the full page text citable. Set `index_snippets` to false to only list results.
 
 ## Answers and history
 
@@ -49,6 +64,7 @@ All routes are under `/api/v1/research-sessions/` and require authenticated proj
 | Attach file | multipart `POST .../attach/` with `revision_no`, `file` |
 | Attach qualified OCR | `POST .../attach-ocr/` with `revision_no`, `request_id` |
 | Fetch explicit pages | `POST .../fetch/` with `revision_no`, `urls` |
+| Web search (when configured) | `POST .../search/` with `revision_no`, `query`, optional `count` (1–10, default 5), `index_snippets` (default true) |
 | Search and answer | `POST .../ask/` with `revision_no`, `question`, optional `max_tokens`, `memory_tokens` |
 | Remove a source | `POST .../remove-source/` with `revision_no`, `document_id` |
 | Clear saved turns/memory | `POST .../clear-memory/` with `revision_no` |

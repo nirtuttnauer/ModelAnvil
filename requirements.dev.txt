@@ -1,0 +1,5 @@
+# Developer tools: `pip install -r requirements.dev.txt`. Not part of any image.
+ruff==0.17.6
+pre-commit==4.7.0
+# Lets parallel test workers send real tracebacks for failing tests.
+tblib==3.2.2

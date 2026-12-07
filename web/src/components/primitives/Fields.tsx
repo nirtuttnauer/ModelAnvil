@@ -55,7 +55,8 @@ export function Radio({ label, hint, className, ...props }: ComponentPropsWithRe
 }
 
 /** A styled file picker. The native input stays in the tree (hidden) so uploads and tests keep working. */
-export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel = 'No file selected', onChange, className, id, ...props }: Omit<ComponentPropsWithRef<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode; buttonLabel?: string; emptyLabel?: string }) {
+/** `selectedName` shows a file the app chose for the user, such as an example file, which the native input cannot hold. */
+export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel = 'No file selected', selectedName, onChange, className, id, ...props }: Omit<ComponentPropsWithRef<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode; buttonLabel?: string; emptyLabel?: string; selectedName?: string | null }) {
   const generated = useId(); const inputId = id ?? generated;
   const [names, setNames] = useState('');
   function change(event: ChangeEvent<HTMLInputElement>) {
@@ -67,7 +68,7 @@ export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel
     <span data-ui="file-input-control">
       <input type="file" data-ui="file-input-native" id={inputId} aria-describedby={hint ? `${inputId}-hint` : undefined} onChange={change} {...props} />
       <span data-ui="button" data-variant="secondary" data-size="sm" aria-hidden="true"><Upload size={15} aria-hidden="true" />{buttonLabel}</span>
-      <span data-ui="file-input-name">{names || emptyLabel}</span>
+      <span data-ui="file-input-name">{(selectedName === undefined ? names : selectedName) || emptyLabel}</span>
     </span>
     {hint && <small data-ui="control-hint" id={`${inputId}-hint`}>{hint}</small>}
   </div>;

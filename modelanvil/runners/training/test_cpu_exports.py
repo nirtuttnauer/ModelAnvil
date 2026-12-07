@@ -1,6 +1,7 @@
 """Interruption and immutable download boundaries; numerical proofs are opt-in operator runs."""
 from contextlib import nullcontext
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import tempfile
@@ -9,10 +10,13 @@ from unittest.mock import patch
 import uuid
 import zipfile
 
+from unittest import skipUnless
 from django.test import TestCase, SimpleTestCase, override_settings
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import LocalArtifactStorage
 from modelanvil.runners.training import cpu_exports as exports
+
+HAS_GGUF = importlib.util.find_spec('gguf') is not None
 
 
 class ExportRecoveryTests(TestCase):
@@ -109,6 +113,52 @@ class ExportRecoveryTests(TestCase):
         serializer.save()
 
 
+    def gguf_run(self, calls):
+        def run(args, **kwargs):
+            calls.append([str(a) for a in args])
+            if str(args[1]).endswith('convert_hf_to_gguf.py'):
+                Path(args[args.index('--outfile') + 1]).write_bytes(b'unit-test-f16-gguf')
+            elif Path(args[0]).name == 'quantize':
+                Path(args[2]).write_bytes(b'unit-test-' + str(args[3]).encode())
+            elif Path(args[0]).name == 'cli':
+                return 'collects light'
+            else:
+                return self.build(args, **kwargs)
+            return ''
+        return run
+
+    @skipUnless(HAS_GGUF, 'requires the optional gguf reader from requirements.inference.txt')
+    def test_every_gguf_level_quantizes_verifies_and_archives_its_own_file(self):
+        tools = Path(self.directory.name) / 'tools'; tools.mkdir()
+        for name in ('quantize', 'cli'): (tools / name).write_bytes(name.encode())
+        installed = {'source': tools, 'quantize': tools / 'quantize', 'cli': tools / 'cli'}
+        for selected, level in exports.GGUF_LEVELS.items():
+            with self.subTest(level=selected):
+                calls = []
+                reader = SimpleNamespace(fields={}, tensors=[])
+                with patch.object(exports, '_run', self.gguf_run(calls)), patch.object(exports, 'tools', return_value=installed), \
+                        patch('modelanvil.runners.gguf_validation.validate_gguf', return_value={'architecture': 'llama'}), \
+                        patch.object(exports, 'verify_quantization', return_value={'file_type': level['file_type'], 'tensor_types': [level['tensor_type']]}) as verify, \
+                        patch('gguf.GGUFReader', return_value=reader):
+                    record = exports.prepare(self.run, selected)
+                quantize = [call for call in calls if Path(call[0]).name == 'quantize']
+                if level['quantization'] == 'F16':
+                    self.assertEqual(quantize, [])
+                else:
+                    self.assertEqual([call[3] for call in quantize], [level['quantization']])
+                verify.assert_called_once_with(reader, selected)
+                metadata = record.metadata['cpu_export']
+                self.assertEqual(metadata['format'], selected)
+                self.assertEqual(metadata['verification']['quantization'], level['quantization'])
+                name = f'model-{level["quantization"].lower()}.gguf'
+                self.assertIn(name, metadata['files'])
+                self.assertNotIn('baseline-f16.gguf', metadata['files'])
+                _, stream = exports.open_export(self.run, selected)
+                with stream, zipfile.ZipFile(stream) as archive:
+                    self.assertIn(name, archive.namelist())
+                    self.assertIn('config.json', archive.namelist())
+
+
 
 class ExportAdmissionTests(SimpleTestCase):
     def test_tools_must_have_exact_revision_and_binary_checksums(self):
@@ -120,6 +170,32 @@ class ExportAdmissionTests(SimpleTestCase):
                       'cli': {'path': str(binary), 'sha256': 'a'*64}}
             with override_settings(MODELANVIL_CPU_EXPORT_TOOLS=config), patch.object(exports, '_run', return_value=exports.LLAMA_COMMIT):
                 with self.assertRaisesRegex(ValueError, 'checksum changed'): exports.tools()
+
+    def test_gguf_level_catalog_names_formats_and_tensor_types(self):
+        self.assertEqual(list(exports.GGUF_LEVELS), ['gguf-f16', 'gguf-q8', 'gguf-q6_k', 'gguf-q5_k_m', 'gguf-q4_k_m'])
+        self.assertEqual(exports.FORMATS['gguf-q8'], 'CPU GGUF Q8_0 (ZIP)')
+        self.assertEqual(exports.FORMATS['gguf-q4_k_m'], 'CPU GGUF Q4_K_M (ZIP)')
+        sizes = [level['bits_per_weight'] for level in exports.GGUF_LEVELS.values()]
+        self.assertEqual(sizes, sorted(sizes, reverse=True))
+        with self.assertRaisesRegex(ValueError, 'gguf-q5_k_m'): exports.prepare(SimpleNamespace(), 'gguf-q2_k')
+
+    @skipUnless(HAS_GGUF, 'requires the optional gguf reader from requirements.inference.txt')
+    def test_quantization_check_requires_declared_type_and_matching_tensors(self):
+        gguf = __import__('gguf')
+        def reader(file_type, *types):
+            field = SimpleNamespace(contents=lambda: int(file_type))
+            return SimpleNamespace(fields={'general.file_type': field},
+                                   tensors=[SimpleNamespace(tensor_type=getattr(gguf.GGMLQuantizationType, t)) for t in types])
+        # Small models keep 576-wide rows in fallback types; the level still needs its own tensors.
+        result = exports.verify_quantization(reader(gguf.LlamaFileType.MOSTLY_Q4_K_M, 'Q4_K', 'Q5_0', 'Q6_K', 'F32', 'Q4_K'), 'gguf-q4_k_m')
+        self.assertEqual(result['tensor_type_counts'], {'F32': 1, 'Q4_K': 2, 'Q5_0': 1, 'Q6_K': 1})
+        with self.assertRaisesRegex(ValueError, 'declare the requested Q5_K_M'):
+            exports.verify_quantization(reader(gguf.LlamaFileType.MOSTLY_Q4_K_M, 'Q5_K'), 'gguf-q5_k_m')
+        with self.assertRaisesRegex(ValueError, 'no Q6_K tensors'):
+            exports.verify_quantization(reader(gguf.LlamaFileType.MOSTLY_Q6_K, 'Q8_0', 'F32'), 'gguf-q6_k')
+        with self.assertRaisesRegex(ValueError, 'declare'):
+            exports.verify_quantization(SimpleNamespace(fields={}, tensors=[]), 'gguf-q8')
+        self.assertEqual(exports.verify_quantization(reader(gguf.LlamaFileType.MOSTLY_F16, 'F16', 'F32'), 'gguf-f16')['file_type'], 'MOSTLY_F16')
 
     def test_failed_or_fixture_run_never_enters_conversion(self):
         run = SimpleNamespace(refresh_from_db=lambda: None, status='failed', hardware_config={})
