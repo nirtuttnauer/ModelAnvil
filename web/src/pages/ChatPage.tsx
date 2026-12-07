@@ -1,4 +1,6 @@
-import { Button, Disclosure, Field, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
+import { Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
+import { EmptyState } from '../components/Feedback';
+import { ContextTip } from '../components/ContextTip';
 import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
@@ -114,6 +116,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     setTemperature(0); setNextSelection(null);
   }, [nextSelection, conversationId, models]);
   useEffect(() => { if (!selectedModel) return; if (!devices.includes(device)) setDevice(devices[0]); if (selectedModel?.max_tokens) setMaxTokens(v => Math.min(v, selectedModel.max_tokens!, Math.max(1, (selectedModel.context_limit || 2048) - 8))); }, [model, models]);
+  // With exactly one chat model there is nothing to choose: select it so the first message can go straight out.
+  useEffect(() => { if (!loading && !model && models.length === 1) setModel(models[0].id); }, [loading, model, models]);
   useEffect(() => { if (!selectedCompare) return; if (!comparisonDevices.includes(compareDevice)) setCompareDevice(comparisonDevices[0]); }, [compare, models]);
   const controller = useRef<AbortController | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -410,10 +414,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
     {loading && <p className="muted" role="status">Loading models and saved conversations…</p>}
     {baseComparison && !loading && !pairReady && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
-    {!loading && !models.length && <p className="muted">Import a model from <a href="#models">Models</a> to begin.</p>}
+    {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
+    {!loading && !models.length && <EmptyState title="No chat models yet" description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
+      action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-busy={busy}>
-        {!messages.length && !answers.length && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
+        {!messages.length && !answers.length && (loading || models.length > 0) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
         {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
           const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
           const isEditing = editing?.index === index;

@@ -1,0 +1,7 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .context-tip { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
+    border: 1px dashed var(--primary-border); border-radius: var(--radius-panel); background: color-mix(in srgb, var(--primary-surface) 55%, transparent); }
+  .context-tip p { flex: 1; margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .context-tip-icon { flex-shrink: 0; color: var(--primary-text); }
+}
