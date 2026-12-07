@@ -43,8 +43,26 @@ def revision_id(value):
 
 
 def hub_token(tenant, project):
-    # Never inherit a workstation's ambient Hub token across tenants/projects.
-    return getattr(settings, 'MODELANVIL_HUB_TOKENS', {}).get(f'{tenant}:{project}', False)
+    # Never inherit a workstation's ambient Hub token across tenants/projects:
+    # an operator-installed token wins, then the account connected in this project.
+    installed = getattr(settings, 'MODELANVIL_HUB_TOKENS', {}).get(f'{tenant}:{project}')
+    if installed:
+        return installed
+    from modelanvil.runners.hub_accounts import stored_token
+    return stored_token(tenant, project) or False
+
+
+def _hub_failure(exc, tenant, project, fallback):
+    """A message that says what to do for gated and private repositories, without echoing Hub error text."""
+    from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
+    connected = bool(hub_token(tenant, project))
+    if isinstance(exc, GatedRepoError):
+        return ('This model is gated. Open it on huggingface.co with your connected account, accept its terms, then try again.'
+                if connected else 'This model is gated. Connect your Hugging Face account, accept the terms on its page, then try again.')
+    if isinstance(exc, RepositoryNotFoundError):
+        return ('Model not found. Check the name, or that your connected Hugging Face account can see this private repository.'
+                if connected else 'Model not found. If it is private, connect a Hugging Face account that can see it.')
+    return fallback
 
 
 def hub_client(tenant, project):
@@ -55,24 +73,179 @@ def hub_client(tenant, project):
     return HfApi(endpoint='https://huggingface.co', token=hub_token(tenant, project), library_name='modelanvil')
 
 
-def search_models(query, tenant, project):
+HUB_TASKS = {'text-generation', 'image-text-to-text', 'feature-extraction', 'text-classification',
+             'automatic-speech-recognition', 'text-to-speech', 'sentence-similarity', 'token-classification'}
+HUB_LICENSES = {'apache-2.0', 'mit', 'llama3.2', 'llama3.1', 'llama4', 'gemma', 'cc-by-4.0', 'cc-by-nc-4.0', 'openrail', 'other'}
+HUB_FORMATS = {'safetensors', 'gguf', 'mlx'}
+HUB_SIZES = {'tiny': 'max:1B', 'small': 'min:1B,max:4B', 'medium': 'min:4B,max:14B', 'large': 'min:14B'}
+HUB_SORTS = {'trending': 'trending_score', 'downloads': 'downloads', 'likes': 'likes', 'recent': 'last_modified'}
+HUB_EXPAND = ['sha', 'pipeline_tag', 'cardData', 'config', 'gated', 'downloads', 'likes', 'safetensors',
+              'gguf', 'siblings', 'tags', 'lastModified', 'library_name', 'private']
+QUANT = re.compile(r'(?<![A-Za-z0-9])(I?Q[1-8](?:_[0-9A-Z]{1,3}){0,2}|BF16|F16|F32)(?=[.-]|$)', re.IGNORECASE)
+STAFF_PICKS = Path(__file__).with_name('staff_picks.json')
+
+
+def staff_picks():
+    """The curated starting points shown before anyone searches; no network needed."""
+    return json.loads(STAFF_PICKS.read_text(encoding='utf-8'))
+
+
+def quantization_of(filename):
+    match = QUANT.search(filename.rsplit('/', 1)[-1])
+    return match.group(1).upper() if match else None
+
+
+def hub_row(m):
+    """Map one Hub listing to the fields the model hub shows; missing facts stay None."""
+    card = m.card_data or {}
+    card = card if isinstance(card, dict) else getattr(card, 'to_dict', dict)()
+    config = getattr(m, 'config', None) or {}
+    tags = [t for t in (getattr(m, 'tags', None) or []) if isinstance(t, str)]
+    names = [s.rfilename for s in (getattr(m, 'siblings', None) or []) if isinstance(getattr(s, 'rfilename', None), str)]
+    gguf_files = [n for n in names if n.endswith('.gguf') and filename_allowed(n)]
+    quants = sorted({q for q in map(quantization_of, gguf_files) if q})
+    variants = {}
+    for name in gguf_files:
+        quant = quantization_of(name)
+        if quant and not re.search(r'-\d{5}-of-\d{5}\.gguf$', name) and 'mmproj' not in name.lower():
+            variants.setdefault(quant, name)
+    formats = [f for f in ('safetensors', 'gguf', 'mlx') if f in tags or f == 'safetensors' and any(n.endswith('.safetensors') for n in names)
+               or f == 'gguf' and gguf_files or f == 'mlx' and getattr(m, 'library_name', None) == 'mlx']
+    gguf = getattr(m, 'gguf', None) or {}
+    safetensors = getattr(m, 'safetensors', None)
+    parameters = getattr(safetensors, 'total', None) or (gguf.get('total') if isinstance(gguf, dict) else None)
+    context = (gguf.get('context_length') if isinstance(gguf, dict) else None) or config.get('max_position_embeddings')
+    modified = getattr(m, 'last_modified', None)
+    license_value = card.get('license')
+    return {'repo_id': m.id, 'revision': m.sha, 'task': m.pipeline_tag,
+            'license': license_value if isinstance(license_value, str) else None, 'gated': bool(m.gated), 'private': bool(getattr(m, 'private', False)),
+            'downloads': getattr(m, 'downloads', None), 'likes': getattr(m, 'likes', None),
+            'architecture': config.get('model_type') or (gguf.get('architecture') if isinstance(gguf, dict) else None),
+            'parameters': parameters if type(parameters) is int and parameters > 0 else None,
+            'context_length': context if type(context) is int and context > 0 else None,
+            'formats': formats, 'quantizations': quants, 'gguf_files': len(gguf_files),
+            'gguf_variants': [{'quantization': q, 'filename': variants[q]} for q in sorted(variants)],
+            'base_model': card.get('base_model') if isinstance(card.get('base_model'), str) else None,
+            'last_modified': modified.isoformat() if hasattr(modified, 'isoformat') else None}
+
+
+def search_models(query, tenant, project, filters=None):
     from modelanvil.core.privacy import acquisition_scope
     with acquisition_scope(tenant, project):
-        return _search_models(query, tenant, project)
+        return _search_models(query, tenant, project, filters)
 
 
-def _search_models(query, tenant, project):
-    if not isinstance(query, str) or not 1 <= len(query.strip()) <= 120:
-        raise ValueError('Search with 1–120 characters.')
+def _search_models(query, tenant, project, filters=None):
+    filters = {k: v for k, v in (filters or {}).items() if v not in (None, '')}
+    query = query.strip() if isinstance(query, str) else ''
+    if len(query) > 120 or not query and not filters:
+        raise ValueError('Search with 1–120 characters or choose a filter.')
+    for key, allowed in (('task', HUB_TASKS), ('license', HUB_LICENSES), ('format', HUB_FORMATS), ('size', HUB_SIZES), ('sort', HUB_SORTS)):
+        if key in filters and filters[key] not in allowed:
+            raise ValueError(f'Choose a supported {key} filter.')
+    tags = [f"license:{filters['license']}"] if 'license' in filters else []
+    if 'format' in filters:
+        tags.append(filters['format'])
+    kwargs = {'limit': 30, 'expand': HUB_EXPAND, 'sort': HUB_SORTS[filters.get('sort', 'trending' if not query else 'downloads')]}
+    if query:
+        kwargs['search'] = query
+    if tags:
+        kwargs['filter'] = tags
+    if 'task' in filters:
+        kwargs['pipeline_tag'] = filters['task']
+    if 'size' in filters:
+        kwargs['num_parameters'] = HUB_SIZES[filters['size']]
     try:
-        rows = hub_client(tenant, project).list_models(search=query.strip(), limit=20, cardData=True, fetch_config=True)
-        return [{'repo_id': m.id, 'revision': m.sha, 'task': m.pipeline_tag,
-                 'license': (m.card_data or {}).get('license'), 'gated': bool(m.gated),
-                 'downloads': m.downloads, 'architecture': (m.config or {}).get('model_type')} for m in rows]
+        return [hub_row(m) for m in hub_client(tenant, project).list_models(**kwargs)]
     except PrivacyRefused:
         raise
     except Exception as exc:
         raise ValueError('Model discovery is unavailable; check Hub access and connectivity.') from exc
+
+
+README_MAX_BYTES = 256 * 1024
+TRAINING_SOURCES = {hf_runtime.SOURCE['repo_id'], hf_runtime.GUIDED_SOURCE['repo_id'], hf_runtime.LARGE_GUIDED_SOURCE['repo_id']}
+
+
+def model_card(identifier, tenant, project):
+    from modelanvil.core.privacy import acquisition_scope
+    with acquisition_scope(tenant, project):
+        return _model_card(identifier, tenant, project)
+
+
+def _benchmarks(info):
+    rows = []
+    for item in (getattr(info, 'eval_results', None) or [])[:60]:
+        value = getattr(item, 'metric_value', None)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        rows.append({'task': getattr(item, 'task_name', None) or getattr(item, 'task_type', None),
+                     'dataset': getattr(item, 'dataset_name', None) or getattr(item, 'dataset_type', None),
+                     'metric': getattr(item, 'metric_name', None) or getattr(item, 'metric_type', None),
+                     'value': value, 'verified': bool(getattr(item, 'verified', False))})
+    return rows
+
+
+def _readme(identifier, revision, tenant, project):
+    """The model card text at the pinned commit, capped and without YAML front matter. Missing is not an error."""
+    from modelanvil.core.privacy import guarded_session
+    from huggingface_hub import hf_hub_url
+    token = hub_token(tenant, project)
+    headers = {'Authorization': f'Bearer {token}'} if token else {}
+    url = hf_hub_url(identifier, 'README.md', revision=revision, endpoint='https://huggingface.co')
+    try:
+        with guarded_session() as session, session.get(url, headers=headers, stream=True, timeout=(10, 10)) as response:
+            if response.status_code != 200:
+                return None, False
+            body, truncated = b'', False
+            for block in response.iter_content(chunk_size=64 * 1024):
+                body += block
+                if len(body) > README_MAX_BYTES:
+                    body, truncated = body[:README_MAX_BYTES], True
+                    break
+    except PrivacyRefused:
+        raise
+    except Exception:
+        return None, False
+    text = body.decode('utf-8', errors='replace')
+    if text.startswith('---'):
+        end = text.find('\n---', 3)
+        if end != -1:
+            text = text[end + 4:].lstrip('\n')
+    return text, truncated
+
+
+def _model_card(identifier, tenant, project):
+    identifier = repo_id(identifier)
+    try:
+        info = hub_client(tenant, project).model_info(identifier, files_metadata=True, timeout=15)
+    except PrivacyRefused:
+        raise
+    except Exception as exc:
+        raise ValueError(_hub_failure(exc, tenant, project, 'Model details are unavailable; check the repository name, Hub access and connectivity.')) from exc
+    row = hub_row(info)
+    files, variant_sizes, weights = [], {}, 0
+    for item in (info.siblings or [])[:400]:
+        name, size = item.rfilename, item.size if type(item.size) is int else None
+        allowed = filename_allowed(name)
+        quant = quantization_of(name) if name.endswith('.gguf') else None
+        kind = 'gguf' if name.endswith('.gguf') else 'weights' if name.endswith('.safetensors') else 'config' if allowed else 'other'
+        if kind == 'weights' and size:
+            weights += size
+        if quant and size:
+            variant_sizes.setdefault(name, size)
+        files.append({'filename': name, 'byte_size': size, 'kind': kind, 'quantization': quant, 'importable': allowed})
+    for variant in row['gguf_variants']:
+        variant['byte_size'] = variant_sizes.get(variant['filename'])
+    readme, truncated = _readme(identifier, info.sha, tenant, project)
+    card = info.card_data or {}
+    card = card if isinstance(card, dict) else getattr(card, 'to_dict', dict)()
+    listed = lambda key: [v for v in (card.get(key) if isinstance(card.get(key), list) else [card.get(key)]) if isinstance(v, str)][:12]
+    return {**row, 'tags': [t for t in (info.tags or []) if isinstance(t, str) and ':' not in t][:24],
+            'languages': listed('language'), 'datasets': listed('datasets'),
+            'files': files, 'safetensors_bytes': weights or None, 'import_limit_bytes': MAX_BYTES,
+            'benchmarks': _benchmarks(info), 'readme': readme, 'readme_truncated': truncated,
+            'training_supported': identifier in TRAINING_SOURCES}
 
 
 def filename_allowed(name):
@@ -98,7 +271,7 @@ def _inspect_model(identifier, revision, tenant, project, *, format='safetensors
     except PrivacyRefused:
         raise
     except Exception as exc:
-        raise ValueError('Pinned model metadata is unavailable; check revision and scoped Hub access.') from exc
+        raise ValueError(_hub_failure(exc, tenant, project, 'Pinned model metadata is unavailable; check revision and scoped Hub access.')) from exc
     if info.sha != revision:
         raise ValueError('Hub returned a different model revision.')
     files = {}
@@ -161,6 +334,7 @@ def launch_import(plan, *, name, tenant, project, pool, idempotency_key, accepte
     if str(pool.tenant_id) != str(tenant) or pool.status != 'active' or not Worker.all_objects.filter(
             tenant_id=tenant, pool=pool, status__in=['available', 'busy'], capabilities__model_import=True).exists():
         raise ValueError('Select an active pool with a model-import worker.')
+    require_disk_space(plan['files'], tenant, project_id)
     item = ModelImport.all_objects.create(tenant_id=tenant, project_id=project_id, name=name.strip(),
         repo_id=plan['repo_id'], revision=plan['revision'], format=plan['format'], license_expression=plan['license'],
         files=plan['files'], input_digest=fingerprint, idempotency_key=idempotency_key)
@@ -284,17 +458,45 @@ def publish_files(files, *, tenant, project, name, source, format, license_expre
                   'license_expression': license_expression, 'imported': True, 'load_tested': False, 'format_validation':format_validation})
 
 
-def download_file(item, name, pin, context):
-    """Resume pinned HTTP bytes; short read timeouts keep cancellation bounded."""
-    from modelanvil.core.privacy import guarded_session, acquisition_scope
-    from filelock import FileLock
-    from huggingface_hub import hf_hub_url
+GIB = 1024**3
+
+
+def _cache_dir(item):
     backend = artifact_storage_backend()
     if not hasattr(backend, 'root'):
         raise ValueError('Model acquisition requires local filesystem storage.')
-    cache = backend.root / '.model-cache' / str(item.tenant_id) / str(item.project_id) / item.revision
+    return backend.root / '.model-cache' / str(item.tenant_id) / str(item.project_id) / item.revision
+
+
+def partial_bytes(item, name):
+    try:
+        path = _cache_dir(item) / (name + '.partial')
+        return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+    except (OSError, ValueError):
+        return 0
+
+
+class _HeartbeatStop:
+    """Ask the job lease every two seconds whether a single-file transfer should stop."""
+
+    def __init__(self, context):
+        self.context, self.last, self.stopped = context, 0.0, False
+
+    def is_set(self):
+        if not self.stopped and time.monotonic() - self.last > 2:
+            self.last = time.monotonic()
+            self.stopped = not self.context.heartbeat()
+        return self.stopped
+
+
+def fetch_partial(item, name, pin, stop, tracker=None):
+    """Network only: resume pinned HTTP bytes into the per-file cache until it reaches the pinned size."""
+    from modelanvil.core.privacy import guarded_session, acquisition_scope
+    from filelock import FileLock
+    from huggingface_hub import hf_hub_url
+    cache = _cache_dir(item)
     cache.mkdir(parents=True, exist_ok=True)
-    if not cache.resolve().is_relative_to(backend.root):
+    if not cache.resolve().is_relative_to(artifact_storage_backend().root):
         raise ValueError('Model cache escapes its storage boundary.')
     partial = cache / (name + '.partial')
     if partial.is_symlink():
@@ -306,6 +508,8 @@ def download_file(item, name, pin, context):
         offset = partial.stat().st_size if partial.exists() else 0
         if offset > pin['byte_size']:
             partial.unlink(); offset = 0
+        if tracker:
+            tracker.update(name, offset)
         if offset < pin['byte_size']:
             if offset:
                 headers['Range'] = f'bytes={offset}-'
@@ -318,24 +522,114 @@ def download_file(item, name, pin, context):
                     offset = 0
                 else:
                     raise ValueError('Hub download returned an unsupported response.')
-                last_check = 0
                 with partial.open('ab' if offset else 'wb') as stream:
                     for block in response.iter_content(chunk_size=256 * 1024):
-                        if time.monotonic() - last_check > 2:
-                            last_check = time.monotonic()
-                            if not context.heartbeat():
-                                raise ValueError('Model download cancelled or lease lost.')
+                        if stop.is_set():
+                            raise ValueError('Model download cancelled or lease lost.')
                         offset += len(block)
                         if offset > pin['byte_size']:
                             raise ValueError('Downloaded bytes exceed the pinned file size.')
                         stream.write(block)
-        try:
-            with partial.open('rb') as stream:
-                return _store(stream, tenant=item.tenant_id, project=item.project_id, name=name,
-                              expected=pin['sha256'], size=pin['byte_size'])
-        except ValueError:
-            partial.unlink(missing_ok=True)
-            raise
+                        if tracker:
+                            tracker.update(name, offset)
+    return partial
+
+
+def download_file(item, name, pin, context):
+    """Resume pinned HTTP bytes, then verify and store them; short read timeouts keep cancellation bounded."""
+    tracker = getattr(context, 'tracker', None)
+    partial = fetch_partial(item, name, pin, _HeartbeatStop(context), tracker)
+    try:
+        with partial.open('rb') as stream:
+            ref = _store(stream, tenant=item.tenant_id, project=item.project_id, name=name,
+                         expected=pin['sha256'], size=pin['byte_size'])
+    except ValueError:
+        partial.unlink(missing_ok=True)
+        raise
+    # Verified bytes now live in artifact storage; the cache copy would only double disk use.
+    partial.unlink(missing_ok=True)
+    return ref
+
+
+class DownloadTracker:
+    """Display-only byte progress for one import, saved at most once a second."""
+
+    def __init__(self, item):
+        self.item = item
+        self.totals = {name: pin['byte_size'] for name, pin in item.files.items()}
+        self.bytes = {name: (size if name in item.acquired_files else min(partial_bytes(item, name), size))
+                      for name, size in self.totals.items()}
+        self.rate, self.saved_at, self.saved_bytes, self.parallel = 0.0, 0.0, sum(self.bytes.values()), 1
+
+    def update(self, name, offset):
+        self.bytes[name] = min(offset, self.totals.get(name, offset))
+
+    def fraction(self):
+        total = sum(self.totals.values())
+        return min(1.0, sum(self.bytes.values()) / total) if total else 0.0
+
+    def snapshot(self):
+        done, total = sum(self.bytes.values()), sum(self.totals.values())
+        return {'bytes_done': done, 'bytes_total': total, 'rate_bps': round(self.rate),
+                'eta_seconds': round((total - done) / self.rate) if self.rate > 0 and done < total else None,
+                'parallel': self.parallel, 'files': {n: {'bytes': self.bytes[n], 'total': t} for n, t in self.totals.items()},
+                'updated_at': timezone.now().isoformat()}
+
+    def save(self, force=False):
+        now = time.monotonic()
+        if not force and now - self.saved_at < 1:
+            return
+        done = sum(self.bytes.values())
+        if self.saved_at:
+            instant = max(0, done - self.saved_bytes) / max(now - self.saved_at, 1e-3)
+            self.rate = instant if not self.rate else 0.3 * instant + 0.7 * self.rate
+        self.saved_at, self.saved_bytes = now, done
+        ModelImport.all_objects.filter(pk=self.item.pk).update(progress=self.snapshot())
+
+
+class _TrackedContext:
+    """The job context plus the tracker, so download_file can report bytes without a new signature."""
+
+    def __init__(self, context, tracker):
+        self.context, self.tracker = context, tracker
+
+    def heartbeat(self, progress=None):
+        alive = self.context.heartbeat(progress=self.tracker.fraction() if progress is None else progress)
+        self.tracker.save()
+        return alive
+
+    def __getattr__(self, name):
+        return getattr(self.context, name)
+
+
+def _fetch_in_thread(item, name, pin, stop, tracker):
+    from django.db import connections
+    try:
+        fetch_partial(item, name, pin, stop, tracker)
+    finally:
+        connections.close_all()
+
+
+def prefetch_files(item, pending, context, tracker):
+    """Fetch several files at once (network only). Failures are left to the verified sequential pass."""
+    import contextvars
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, wait
+    stop = threading.Event()
+    workers = min(getattr(settings, 'MODELANVIL_MODEL_IMPORT_PARALLEL', 4), len(pending))
+    tracker.parallel = workers
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='model-import') as pool:
+        futures = [pool.submit(contextvars.copy_context().run, _fetch_in_thread, item, name, pin, stop, tracker)
+                   for name, pin in pending]
+        while True:
+            _, running = wait(futures, timeout=2)
+            if not context.heartbeat(progress=tracker.fraction()):
+                stop.set()
+            tracker.save()
+            if not running:
+                break
+    tracker.parallel = 1
+    return not stop.is_set()
 
 
 def model_import_executor(descriptor, context):
@@ -343,21 +637,32 @@ def model_import_executor(descriptor, context):
     item = ModelImport.all_objects.select_related('project').get(import_id=identifier, job=context.attempt.job, tenant_id=context.attempt.tenant_id)
     if not context.heartbeat():
         return None
+    tracker = DownloadTracker(item)
+    tracked = _TrackedContext(context, tracker)
+    pending = [(name, pin) for name, pin in item.files.items() if name not in item.acquired_files]
+    large = [(name, pin) for name, pin in pending if pin['byte_size'] >= 8 * 1024**2]
+    if getattr(settings, 'MODELANVIL_MODEL_IMPORT_PARALLEL', 4) > 1 and len(large) > 1:
+        if not prefetch_files(item, large, context, tracker):
+            return None
     for index, (name, pin) in enumerate(item.files.items()):
-        if not context.heartbeat(progress=index / len(item.files)):
+        if not context.heartbeat(progress=tracker.fraction() or index / len(item.files)):
             return None
         if name in item.acquired_files:
             continue
         # Per-file cache supports resume; no shared cross-tenant authenticated cache.
         try:
-            ref = download_file(item, name, pin, context)
+            ref = download_file(item, name, pin, tracked)
         except Exception:
+            tracker.save(force=True)
             raise ValueError('Pinned model download failed; retry with scoped Hub access. Partial cache remains resumable.') from None
+        tracker.update(name, pin['byte_size'])
         with transaction.atomic():
             item = _locked_live_import(context, identifier)
             item.acquired_files = {**item.acquired_files, name: ref}
             item.status = 'running'
             item.save(update_fields=['acquired_files', 'status', 'updated_at'])
+        tracker.item = item
+        tracker.save(force=True)
     if not context.heartbeat(progress=1):
         return None
     with transaction.atomic():
@@ -370,6 +675,62 @@ def model_import_executor(descriptor, context):
             item.status = 'completed'
             item.save(update_fields=['candidate', 'status', 'updated_at'])
     return None
+
+
+def storage_status(tenant, project):
+    """Disk the model library can use: free space, verified model bytes and resumable partial downloads."""
+    import shutil
+    from django.db.models import Sum
+    backend = artifact_storage_backend()
+    root = getattr(backend, 'root', None)
+    models_bytes = Artifact.all_objects.filter(tenant_id=tenant, project_id=project, object_key__startswith='model-imports/').aggregate(total=Sum('byte_size'))['total'] or 0
+    status = {'filesystem': root is not None, 'free_bytes': None, 'total_bytes': None, 'models_bytes': models_bytes, 'partial_bytes': 0, 'partial_files': 0}
+    if root is None:
+        return status
+    try:
+        usage = shutil.disk_usage(root if Path(root).exists() else Path(root).parent)
+        status.update(free_bytes=usage.free, total_bytes=usage.total)
+    except OSError:
+        pass
+    cache = Path(root) / '.model-cache' / str(tenant) / str(project)
+    if cache.is_dir() and not cache.is_symlink():
+        for path in cache.rglob('*.partial'):
+            if path.is_file() and not path.is_symlink():
+                status['partial_bytes'] += path.stat().st_size
+                status['partial_files'] += 1
+    return status
+
+
+def require_disk_space(files, tenant, project):
+    """Refuse a download that cannot finish: the cache plus the verified copy of the largest file must fit."""
+    status = storage_status(tenant, project)
+    if status['free_bytes'] is None or not files:
+        return
+    sizes = [pin['byte_size'] for pin in files.values()]
+    needed = sum(sizes) + max(sizes) + GIB // 2
+    if status['free_bytes'] < needed:
+        raise ValueError(f'Not enough disk space: this download needs about {needed / GIB:.1f} GiB and '
+                         f'{status["free_bytes"] / GIB:.1f} GiB is free. Clear partial downloads or free disk space first.')
+
+
+def clear_partial_downloads(tenant, project):
+    """Delete resumable partial files that no queued or running import still needs."""
+    backend = artifact_storage_backend()
+    root = getattr(backend, 'root', None)
+    if root is None:
+        return {'removed_files': 0, 'removed_bytes': 0}
+    live = set(ModelImport.all_objects.filter(tenant_id=tenant, project_id=project, job__status__in=['queued', 'running']).values_list('revision', flat=True))
+    cache = Path(root) / '.model-cache' / str(tenant) / str(project)
+    removed, freed = 0, 0
+    if cache.is_dir() and not cache.is_symlink():
+        for folder in cache.iterdir():
+            if folder.name in live or folder.is_symlink() or not folder.is_dir():
+                continue
+            for path in folder.glob('*.partial'):
+                if path.is_file() and not path.is_symlink():
+                    freed += path.stat().st_size; removed += 1
+                    path.unlink(missing_ok=True)
+    return {'removed_files': removed, 'removed_bytes': freed}
 
 
 def finalize_import(job, status):

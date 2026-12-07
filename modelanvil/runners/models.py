@@ -237,6 +237,38 @@ class ChatConversation(TenantContextModel):
     revision_no = models.PositiveIntegerField(default=1)
 
 
+class ChatPreset(TenantContextModel):
+    """A named system prompt and generation settings that anyone in the project can reuse in chat."""
+    preset_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='chat_presets')
+    name = models.CharField(max_length=80)
+    description = models.CharField(max_length=240, blank=True)
+    system_prompt = models.TextField(blank=True)
+    temperature = models.FloatField(default=0)
+    max_tokens = models.PositiveIntegerField(default=128)
+    seed = models.PositiveIntegerField(default=42)
+    prompt_format = models.CharField(max_length=16, default='model')
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('project', 'name'), name='chat_preset_name_unique')]
+        ordering = ('name',)
+
+
+class ChatExample(TenantContextModel):
+    """A chat turn someone marked as a good answer, kept as a role-preserving training record."""
+    example_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='chat_examples')
+    messages = models.JSONField(default=list)
+    conversation = models.ForeignKey(ChatConversation, on_delete=models.SET_NULL, null=True, blank=True, related_name='examples')
+    model_name = models.CharField(max_length=180, blank=True)
+    edited = models.BooleanField(default=False)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+
+
 class ChatComparison(TenantContextModel):
     review_campaign = models.ForeignKey('annotation.LabelingCampaign', on_delete=models.PROTECT,
         null=True, blank=True, related_name='arena_comparisons')
@@ -270,6 +302,8 @@ class ModelImport(TenantContextModel):
     license_expression = models.CharField(max_length=200)
     files = models.JSONField(default=dict)
     acquired_files = models.JSONField(default=dict)
+    # Display-only transfer progress (bytes per file, rate); never trusted for publication.
+    progress = models.JSONField(default=dict, blank=True)
     job = models.OneToOneField("jobs.Job", on_delete=models.PROTECT, null=True, related_name="model_import")
     candidate = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, null=True, related_name="imports")
     status = models.CharField(max_length=20, default="queued")
@@ -278,6 +312,20 @@ class ModelImport(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("tenant_id", "project", "idempotency_key"), name="model_import_idempotency")]
+
+
+class HubCredential(TenantContextModel):
+    """One project's Hugging Face access token, encrypted at rest and never returned by the API."""
+
+    project = models.OneToOneField("identity.Project", on_delete=models.CASCADE, related_name="hub_credential")
+    token_ciphertext = models.TextField()
+    token_hint = models.CharField(max_length=8, blank=True)
+    username = models.CharField(max_length=120, blank=True)
+    token_name = models.CharField(max_length=120, blank=True)
+    token_role = models.CharField(max_length=40, blank=True)
+    organizations = models.JSONField(default=list, blank=True)
+    connected_by = models.CharField(max_length=200, blank=True)
+    verified_at = models.DateTimeField(null=True)
 
 
 def validate_model_tokenizer_compatibility(model_version: ModelVersion, tokenizer_version: TokenizerVersion) -> None:
