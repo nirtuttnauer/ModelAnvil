@@ -67,3 +67,11 @@ export function tokenProblem(token: string): string {
   if (/\s/.test(text) || text.length < 8 || text.length > 200) return 'That token looks incomplete. Copy it again in full.';
   return '';
 }
+
+export const ACCOUNT_MODELS_PATH = '/api/v1/hub-connection/models/';
+
+/** Owner filter for "Your models": everyone first, then owners in the account's order with how many models each has. */
+export function ownerOptions(owners: string[], rows: { owner?: string }[]): { value: string; label: string }[] {
+  const count = (owner: string) => rows.filter(row => row.owner === owner).length;
+  return [{ value: '', label: `All (${rows.length})` }, ...owners.filter(owner => count(owner) > 0).map(owner => ({ value: owner, label: `${owner} (${count(owner)})` }))];
+}
