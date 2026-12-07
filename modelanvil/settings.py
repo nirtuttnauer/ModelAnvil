@@ -14,6 +14,9 @@ import json
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
+# checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
+MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
 
 # Operator-owned allowlist; entries bind installed code and secret references to tenants.
 MODELANVIL_PLUGINS = json.loads(os.environ.get("MODELANVIL_PLUGINS") or "{}")
@@ -82,7 +85,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / os.environ.get("DATABASE_NAME", "modelanvil.db"),
+            "NAME": MODELANVIL_HOME / os.environ.get("DATABASE_NAME", "modelanvil.db"),
             # Acquire the writer lock before reads so worker heartbeats cannot
             # invalidate a later lock upgrade in a local API write transaction.
             "OPTIONS": {"transaction_mode": "IMMEDIATE"},
@@ -241,7 +244,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = MODELANVIL_HOME / "media"
 
 # ---------------------------------------------------------------------------
 # ModelAnvil platform settings
@@ -251,7 +254,7 @@ MEDIA_ROOT = BASE_DIR / "media"
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(
-        "MODELANVIL_ARTIFACT_ROOT", str(BASE_DIR / "storage" / "artifacts")
+        "MODELANVIL_ARTIFACT_ROOT", str(MODELANVIL_HOME / "storage" / "artifacts")
     ),
     "s3_endpoint_url": os.environ.get("MODELANVIL_S3_ENDPOINT", ""),
     "s3_bucket": os.environ.get("MODELANVIL_S3_BUCKET", ""),
