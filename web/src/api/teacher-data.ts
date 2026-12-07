@@ -10,7 +10,8 @@ import type { ChatMessage } from './inference.ts';
 
 export type TeacherMode = 'assistant' | 'guardrail';
 export type TeacherBrief = { mode: TeacherMode; task: string; rules: string; count: number; offTopicShare: number };
-export type Dimension = { name: string; values: string[] };
+/** `weights` (aligned with `values`) set how often each value is sampled: 0 off, 1 normal, 3 more often. */
+export type Dimension = { name: string; values: string[]; weights?: number[] };
 /** assistant: help or decline. guardrail: the label the small model should output. */
 export type Target = 'help' | 'decline' | 'allowed' | 'violation';
 export type SamplePlan = { dimension: string; value: string; target: Target };
@@ -82,10 +83,62 @@ export function planSamples(dimensions: Dimension[], brief: TeacherBrief, seed =
     ? Array.from({ length: brief.count }, (_, i) => (i % 2 ? 'violation' : 'allowed'))
     : Array.from({ length: brief.count }, (_, i) => (i < Math.round(brief.count * brief.offTopicShare) ? 'decline' : 'help'));
   for (let i = targets.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [targets[i], targets[j]] = [targets[j], targets[i]]; }
+  const active = dimensions.filter(d => d.values.some((_, i) => weightOf(d, i) > 0));
+  if (!active.length) return [];
   return targets.map(target => {
-    const dimension = dimensions[Math.floor(random() * dimensions.length)];
-    return { dimension: dimension.name, value: dimension.values[Math.floor(random() * dimension.values.length)], target };
+    const dimension = active[Math.floor(random() * active.length)];
+    return { dimension: dimension.name, value: dimension.values[pickWeighted(dimension, random())], target };
   });
+}
+
+export const WEIGHTS = { off: 0, normal: 1, more: 3 } as const;
+export type WeightLevel = keyof typeof WEIGHTS;
+
+export function weightOf(dimension: Dimension, index: number): number {
+  const value = dimension.weights?.[index];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1;
+}
+
+export function levelOf(dimension: Dimension, index: number): WeightLevel {
+  const value = weightOf(dimension, index);
+  return value === 0 ? 'off' : value > 1 ? 'more' : 'normal';
+}
+
+function pickWeighted(dimension: Dimension, roll: number): number {
+  const total = dimension.values.reduce((sum, _, i) => sum + weightOf(dimension, i), 0);
+  let left = roll * total;
+  for (let i = 0; i < dimension.values.length; i++) { left -= weightOf(dimension, i); if (left < 0 && weightOf(dimension, i) > 0) return i; }
+  for (let i = dimension.values.length - 1; i >= 0; i--) if (weightOf(dimension, i) > 0) return i;
+  return 0;
+}
+
+/** Normal → more often → off → normal, so one control covers boosting rare cases and dropping irrelevant ones. */
+export function cycleWeight(dimensions: Dimension[], name: string, index: number): Dimension[] {
+  return dimensions.map(d => {
+    if (d.name !== name) return d;
+    const next: Record<WeightLevel, number> = { normal: WEIGHTS.more, more: WEIGHTS.off, off: WEIGHTS.normal };
+    const weights = d.values.map((_, i) => (i === index ? next[levelOf(d, i)] : weightOf(d, i)));
+    return { ...d, weights };
+  });
+}
+
+export function addValue(dimensions: Dimension[], name: string, value: string): Dimension[] {
+  const clean = value.trim().slice(0, 80);
+  return dimensions.map(d => (d.name !== name || !clean || d.values.some(v => v.toLowerCase() === clean.toLowerCase()) || d.values.length >= 12 ? d
+    : { ...d, values: [...d.values, clean], weights: [...d.values.map((_, i) => weightOf(d, i)), WEIGHTS.more] }));
+}
+
+export const countKey = (dimension: string, value: string) => `${dimension}\u0000${value}`;
+
+/** Expected number of examples per value, so people see what their weights will produce. */
+export function expectedCounts(dimensions: Dimension[], count: number): Map<string, number> {
+  const active = dimensions.filter(d => d.values.some((_, i) => weightOf(d, i) > 0));
+  const result = new Map<string, number>();
+  for (const d of active) {
+    const total = d.values.reduce((sum, _, i) => sum + weightOf(d, i), 0);
+    d.values.forEach((v, i) => result.set(countKey(d.name, v), (count / active.length) * (weightOf(d, i) / total)));
+  }
+  return result;
 }
 
 const TARGET_TEXT: Record<Target, string> = {

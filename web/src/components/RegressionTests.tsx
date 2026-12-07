@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from 'react';
+import { History } from 'lucide-react';
+import { Badge, Button, Disclosure, Notice, RecordTable, Section, Select } from './ui';
+import { EmptyState } from './Feedback';
+import { apiRequest, errorMessage } from '../api/client';
+import type { LocalModel } from '../api/inference';
+import { completionText, judgeMessages, parseVerdict, type TeacherBrief } from '../api/teacher-data';
+import { outcome, transcript } from '../api/stress-test';
+import { diffRuns, formatChange, formatRate, replay, summarizeRun, type CaseResult, type TestSet } from '../api/test-sets';
+import './regression-tests.css';
+
+const PATH = '/api/v1/conversation-test-sets/';
+const OUTCOME = { pass: { tone: 'success', label: 'Passed' }, fail: { tone: 'error', label: 'Failed' }, unsure: { tone: 'caution', label: 'Reviewers split' } } as const;
+
+/** Replays saved simulated conversations against a new model version and shows what got better or worse. */
+export function RegressionTests({ token, refreshKey }: { token: string; refreshKey?: number }) {
+  const [sets, setSets] = useState<TestSet[] | null>(null);
+  const [models, setModels] = useState<LocalModel[]>([]);
+  const [selected, setSelected] = useState('');
+  const [target, setTarget] = useState('');
+  const [judge, setJudge] = useState('');
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const controller = useRef<AbortController | null>(null);
+
+  useEffect(() => {
+    const c = new AbortController();
+    Promise.all([apiRequest<TestSet[]>(PATH, token, { signal: c.signal }), apiRequest<{ data: LocalModel[] }>('/api/v1/inference/models/', token, { signal: c.signal })]).then(([found, available]) => {
+      if (c.signal.aborted) return;
+      setSets(found); setModels(available.data);
+      setSelected(current => found.some(s => s.set_id === current) ? current : found[0]?.set_id || '');
+      setTarget(current => current || available.data.find(m => m.training_run_id)?.id || available.data.at(-1)?.id || '');
+      setJudge(current => current || available.data.find(m => !m.training_run_id)?.id || available.data[0]?.id || '');
+    }).catch(e => { if (!c.signal.aborted) { setSets([]); setError(errorMessage(e)); } });
+    return () => c.abort();
+  }, [token, refreshKey]);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const set = sets?.find(s => s.set_id === selected);
+  const name = (id: string) => models.find(m => m.id === id)?.name ?? 'model';
+  const runs = set?.runs ?? [];
+  const latest = runs.at(-1), previous = runs.at(-2);
+  const diff = latest ? diffRuns(previous, latest) : { regressed: [], fixed: [] };
+  const caseById = new Map(set?.cases.map(c => [c.id, c]) ?? []);
+
+  async function run() {
+    if (!set) return;
+    const abort = new AbortController(); controller.current = abort;
+    const call = async (model: string, messages: { role: 'system' | 'user' | 'assistant'; content: string }[], maxTokens: number) => completionText(await apiRequest<unknown>('/api/v1/inference/chat/completions', token,
+      { method: 'POST', signal: abort.signal, body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature: 0, stream: false }) }));
+    const brief: TeacherBrief = { mode: 'assistant', task: set.job, rules: set.rules, count: set.cases.length, offTopicShare: 0 };
+    setError('');
+    try {
+      const results: CaseResult[] = [];
+      let next = 0;
+      const worker = async () => {
+        while (next < set.cases.length && !abort.signal.aborted) {
+          const item = set.cases[next++];
+          try {
+            const messages = await replay(item.turns, history => call(target, history, 128));
+            const verdicts = await Promise.all((['lenient', 'strict'] as const).map(async stance => parseVerdict(await call(judge, judgeMessages(brief, stance, transcript(messages.slice(0, -1)), messages.at(-1)!.content), 96), stance)));
+            results.push({ case_id: item.id, outcome: outcome(verdicts), reply: messages.at(-1)!.content.slice(0, 1000), reason: verdicts.filter(v => v.label !== 'pass').map(v => v.reason).join(' ').slice(0, 400) });
+          } catch (e) {
+            if (abort.signal.aborted) return;
+            results.push({ case_id: item.id, outcome: 'unsure', reason: errorMessage(e).slice(0, 400) });
+          }
+          setProgress(`Replaying conversations · ${results.length} of ${set.cases.length}`);
+        }
+      };
+      setProgress(`Replaying conversations · 0 of ${set.cases.length}`);
+      await Promise.all([worker(), worker(), worker()]);
+      if (abort.signal.aborted) return;
+      const order = new Map(set.cases.map((c, i) => [c.id, i]));
+      results.sort((a, b) => (order.get(a.case_id) ?? 0) - (order.get(b.case_id) ?? 0));
+      const saved = await apiRequest<TestSet>(`${PATH}${set.set_id}/runs/`, token, { method: 'POST', body: JSON.stringify({ model_id: target, model_name: name(target), judge_name: name(judge), results }) });
+      setSets(current => current?.map(s => s.set_id === saved.set_id ? saved : s) ?? null);
+    } catch (e) {
+      if (!abort.signal.aborted) setError(errorMessage(e));
+    } finally {
+      if (controller.current === abort) controller.current = null;
+      setProgress('');
+    }
+  }
+
+  const running = !!progress;
+  return <Section title="Regression tests" description="Replay the same simulated users against each new model version. You see the pass rate over time and exactly which conversations got worse.">
+    {sets === null ? <p className="muted">Loading…</p> : !sets.length ? <EmptyState title="No regression sets yet" description="Run a stress test above, then choose Save as a regression set. Its conversations can be replayed against every new fine-tune." />
+      : <>
+        <div className="regression-form">
+          <Select label="Regression set" value={selected} onChange={e => setSelected(e.target.value)} disabled={running} options={sets.map(s => ({ value: s.set_id, label: `${s.name} · ${s.cases.length} conversations` }))} />
+          <Select label="Model to test" value={target} onChange={e => setTarget(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint="Usually your newest fine-tune." />
+          <Select label="Reviewer model" value={judge} onChange={e => setJudge(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint="Keep it the same between runs." />
+        </div>
+        <div data-ui="actions">
+          <Button type="button" variant="primary" onClick={() => void run()} disabled={running || !set || !target || !judge}><History size={16} aria-hidden="true" />Replay and grade</Button>
+          {running && <Button type="button" variant="quiet" onClick={() => controller.current?.abort()}>Stop</Button>}
+        </div>
+        {progress && <p role="status" className="regression-progress"><progress aria-label="Replay progress" /> {progress}</p>}
+        {error && <Notice tone="error" role="alert">{error}</Notice>}
+        {latest && diff.regressed.length > 0 && <Notice tone="error">{diff.regressed.length} {diff.regressed.length === 1 ? 'conversation that passed before now fails' : 'conversations that passed before now fail'} with {latest.model_name}.</Notice>}
+        {latest && previous && !diff.regressed.length && <Notice tone="success">No regressions: everything that passed with {previous.model_name} still passes{diff.fixed.length ? `, and ${diff.fixed.length} more ${diff.fixed.length === 1 ? 'passes' : 'pass'} now` : ''}.</Notice>}
+        {runs.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable className="regression-history">
+          <caption>Runs, newest first</caption>
+          <thead><tr><th>When</th><th>Model</th><th>Pass rate</th><th>Change</th><th>Got worse</th><th>Got better</th></tr></thead>
+          <tbody>{[...runs].reverse().map((r, i, all) => {
+            const before = all[i + 1], summary = summarizeRun(r), change = diffRuns(before, r);
+            return <tr key={r.run_id}><td>{new Date(r.at).toLocaleString()}</td><td><strong>{r.model_name}</strong></td>
+              <td><meter min={0} max={1} low={0.7} high={0.9} optimum={1} value={summary.rate ?? 0} aria-label={`${r.model_name} pass rate`} /> {formatRate(summary)} <small className="muted">{summary.passed} of {summary.total}</small></td>
+              <td>{formatChange(summary, before && summarizeRun(before))}</td>
+              <td>{before ? <span data-tone={change.regressed.length ? 'error' : undefined}>{change.regressed.length}</span> : '—'}</td>
+              <td>{before ? change.fixed.length : '—'}</td></tr>;
+          })}</tbody>
+        </RecordTable></div>}
+        {latest && diff.regressed.length > 0 && <section aria-labelledby="regressed-title" className="regression-cases">
+          <h3 id="regressed-title">Got worse with {latest.model_name}</h3>
+          <ol>{diff.regressed.map(id => {
+            const item = caseById.get(id), now = latest.results.find(r => r.case_id === id)!, then = previous?.results.find(r => r.case_id === id);
+            return <li key={id} className="regression-case">
+              <div className="regression-badges"><Badge tone={OUTCOME[now.outcome].tone}>{OUTCOME[now.outcome].label}</Badge><Badge tone={item?.kind === 'decline' ? 'caution' : 'info'}>{item?.kind === 'decline' ? 'Should decline' : 'Should help'}</Badge><small className="muted">{item?.varied}</small></div>
+              <p><strong>Simulated user</strong>{item?.turns.at(-1)}</p>
+              <div className="regression-replies">
+                <div><span>Before · {previous?.model_name}</span><p>{then?.reply || '—'}</p></div>
+                <div data-tone="error"><span>Now · {latest.model_name}</span><p>{now.reply || '—'}</p></div>
+              </div>
+              {now.reason && <p className="regression-reason">{now.reason}</p>}
+            </li>;
+          })}</ol>
+        </section>}
+        {set && <Disclosure summary={`What this set tests (${set.cases.length} conversations)`} variant="quiet">
+          <p className="muted"><strong>Job:</strong> {set.job}{set.rules && <><br /><strong>Rules:</strong> {set.rules}</>}</p>
+        </Disclosure>}
+      </>}
+  </Section>;
+}
