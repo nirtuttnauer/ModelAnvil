@@ -5,6 +5,7 @@ import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
 import { runDistillation } from '../../api/distillation';
+import { DeployModel } from '../DeployModel';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -28,6 +29,9 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
       </div>
     </div>}
     {children}
+    {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}
+      modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}
+      plainPrompt={['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(run.runtime?.pins?.runtime || '')} />}
     {variant === 'history' && summary && <p>Selected checkpoint: step {summary.selected_step} of {run.total_steps}.{summary.validation_loss != null && summary.baseline_loss != null ? ` Validation loss ${summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} → ${summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} on ${summary.validation_examples} examples.` : ' No validation examples were available.'}</p>}
     <KeyValueList columns={2} items={[
       { label: 'Run ID', value: <Identifier value={run.run_id} label="Run ID" display="code" /> },

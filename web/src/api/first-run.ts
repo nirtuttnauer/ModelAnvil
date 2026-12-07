@@ -40,7 +40,7 @@ export function markFirstRun(record: FirstRunRecord, milestone: Milestone, now: 
 
 /** Chat-ready models: eligible for text chat on at least one device. */
 export function chatModels(models: LocalModel[]): LocalModel[] {
-  return models.filter(model => (model.devices?.length ?? 0) > 0 && (model.modalities ?? ['text']).includes('text'));
+  return models.filter(model => !model.deployment && (model.devices?.length ?? 0) > 0 && (model.modalities ?? ['text']).includes('text'));
 }
 
 /** The step to show open: the first one whose prerequisite is missing. Fine-tuning is optional. */
