@@ -356,6 +356,20 @@ def evaluation_worker_executor(descriptor, context):
     # Job result commit below determines terminal state and settles recorded cases.
 
 
+def before_after_report(run, baseline):
+    """Task metrics for the candidate and, when recorded, the base model on the same cases."""
+    from modelanvil.runners.task_metrics import task_report
+    by_case = {row['case_id']: row for row in baseline or []}
+    rows = []
+    for result in run.case_results.order_by('case_id'):
+        base = by_case.get(result.case_id)
+        rows.append({'case_id': result.case_id, 'expected': result.expected_output, 'candidate': result.candidate_output,
+                     'candidate_score': result.score if result.score is not None else float(result.passed), 'candidate_passed': result.passed,
+                     'baseline': base['candidate_output'] if base else None,
+                     'baseline_score': base['score'] if base else None, 'baseline_passed': base['passed'] if base else None})
+    return task_report(rows, run.suite_version.scorer_type, run.suite_version.scorer_config)
+
+
 @transaction.atomic
 def finalize_evaluation(job, status):
     run = EvaluationRun.all_objects.select_for_update().filter(job=job, tenant_id=job.tenant_id).first()
@@ -372,6 +386,7 @@ def finalize_evaluation(job, status):
                 key=metric['key'], slice_name=metric['slice_name'], defaults={k:v for k,v in metric.items() if k not in ('key','slice_name')})
         baseline = run.protocol_ref['baseline_results']
         run.protocol_ref['baseline_metrics'] = _aggregate_metrics(baseline) if baseline else []
+        run.protocol_ref['task_report'] = before_after_report(run, baseline)
     run.status = terminal; run.completed_at = timezone.now()
     run.save(update_fields=['status', 'completed_at', 'protocol_ref', 'updated_at'])
     reservation = BudgetReservation.all_objects.get(job_id=job.job_id, tenant_id=run.tenant_id)
