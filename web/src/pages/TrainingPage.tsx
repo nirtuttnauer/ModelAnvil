@@ -27,6 +27,7 @@ import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
 import { PREPARE_STEPS } from '../api/journey';
+import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
 
@@ -334,6 +335,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
             onLaunched={launched => { setRuns(current => [...launched, ...current]); setNotice(`Started ${launched.length} runs. Their results appear side by side here.`); navigateTab('sweeps'); }} />}
           <Disclosure summary="Saved configuration" variant="quiet"><DraftIndicator draft={draft} disabled={locked || preflightBusy} /></Disclosure>
         </div>
+        {!showSummary && mode === 'worker' && <GuidedTrainingAside current={guidedStage} />}
         {showSummary && <RunSummary model={base ? modelLabel || `Model #${base}` : recipe === 'scratch_pretraining' ? 'Random initialization' : 'Choose a model'}
           dataset={selectedDataset ? datasetLabel || `Version #${selectedDataset}` : 'Choose a dataset'} recipe={recipe}
           compute={mode === 'simulation' ? 'Synthetic run' : pools.find(pool => String(pool.id) === selectedPool)?.name || 'Set up when training starts'}

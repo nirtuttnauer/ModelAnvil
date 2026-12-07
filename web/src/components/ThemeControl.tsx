@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { SunMoon, SlidersHorizontal } from 'lucide-react';
+import { Monitor, Moon, Sun } from 'lucide-react';
+import { SegmentedControl } from './primitives';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -22,7 +23,13 @@ export function ThemeControl() {
     return () => media.removeEventListener('change', apply);
   }, [theme]);
   return <>
-    <label className="theme-control"><SunMoon size={16} aria-hidden="true" /><span>Theme</span><select aria-label="Color theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
-    <label className="theme-control"><SlidersHorizontal size={16} aria-hidden="true" /><span>Density</span><select aria-label="Layout density" value={density} onChange={e => setDensity(e.target.value as 'compact' | 'comfortable')}><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
+    <div className="theme-control"><span>Theme</span><SegmentedControl<Theme> label="Color theme" value={theme} onChange={setTheme} options={[
+      { value: 'light', label: <><Sun size={14} aria-hidden="true" />Light</> },
+      { value: 'dark', label: <><Moon size={14} aria-hidden="true" />Dark</> },
+      { value: 'system', label: <><Monitor size={14} aria-hidden="true" />System</> },
+    ]} /></div>
+    <div className="theme-control"><span>Density</span><SegmentedControl<'compact' | 'comfortable'> label="Layout density" value={density} onChange={setDensity} options={[
+      { value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' },
+    ]} /></div>
   </>;
 }
