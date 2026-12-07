@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Bot, PlugZap, ShieldCheck, Unplug } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import {
@@ -6,8 +6,41 @@ import {
   type AgentAccessInfo, type AgentActivity, type AgentClientId, type AgentGrant,
 } from '../api/agent-access';
 import { CopyResponseButton } from './MarkdownResponse';
-import { Badge, Button, Checkbox, Disclosure, Notice, Select } from './ui';
+import { RemoteServers } from './RemoteServers';
+import { Badge, Button, Checkbox, Disclosure, Notice, Select, Tab, TabList } from './ui';
 import './agent-access.css';
+
+export type ConnectTab = 'agents' | 'servers';
+const CONNECT_TABS: { value: ConnectTab; label: string }[] = [
+  { value: 'agents', label: 'Agents using ModelAnvil' },
+  { value: 'servers', label: 'MCP servers for chat' },
+];
+
+/** Settings → Connect agents, both directions: agents that drive ModelAnvil, and MCP servers ModelAnvil's chat uses. */
+export function ConnectAgentsPanel({ token, initialTab = 'agents', returned, projectKey }: {
+  token: string; initialTab?: ConnectTab; returned?: { connected?: string; error?: string } | null; projectKey?: string | null;
+}) {
+  const [tab, setTab] = useState<ConnectTab>(initialTab);
+  const refs = useRef<(HTMLButtonElement | null)[]>([]);
+  return <div className="agent-connect-panel">
+    <TabList label="Connection direction">
+      {CONNECT_TABS.map((item, index) => <Tab key={item.value} ref={element => { refs.current[index] = element; }}
+        id={`connect-tab-${item.value}`} aria-controls={`connect-panel-${item.value}`} aria-selected={tab === item.value}
+        tabIndex={tab === item.value ? 0 : -1} onClick={() => setTab(item.value)}
+        onKeyDown={event => {
+          if (event.key !== 'ArrowRight' && event.key !== 'ArrowLeft') return;
+          event.preventDefault(); const next = (index + 1) % CONNECT_TABS.length;
+          setTab(CONNECT_TABS[next].value); refs.current[next]?.focus();
+        }}>{item.label}</Tab>)}
+    </TabList>
+    <div id={`connect-panel-${tab}`} role="tabpanel" aria-labelledby={`connect-tab-${tab}`}>
+      {tab === 'agents' ? <AgentConnections token={token} />
+        // Servers belong to the open project; wait for it on a fresh load (the sign-in return is one).
+        : projectKey ? <RemoteServers key={projectKey} token={token} returned={returned} />
+        : <p role="status" className="muted">Loading project…</p>}
+    </div>
+  </div>;
+}
 
 /** Settings → Connect agents: the MCP address, setup snippets, and every agent connected to this workspace. */
 export function AgentConnections({ token }: { token: string }) {

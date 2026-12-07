@@ -46,7 +46,30 @@
   .agent-tools h4 { margin: 0 0 var(--space-4); font-size: var(--type-13); }
   .agent-tools ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); font-size: var(--type-13); }
   .agent-tools li { display: grid; grid-template-columns: minmax(170px, auto) 1fr; gap: var(--space-8); color: var(--text-secondary); }
+  /* Connect agents: both directions in tabs */
+  .agent-connect-panel { display: grid; gap: var(--space-20); min-width: 0; }
+
+  /* MCP servers for chat */
+  .remote-add-button { margin-left: auto; }
+  .remote-add { display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .remote-add-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-12); align-items: start; }
+  .remote-add-advanced { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
+  .remote-add-advanced p { margin: 0; font-size: var(--type-13); }
+  .remote-add-advanced code { overflow-wrap: anywhere; font-size: var(--type-12); }
+  .remote-add-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+  .remote-server .agent-grant-meta svg { vertical-align: -2px; margin-right: var(--space-4); }
+  .remote-error { margin: 0; font-size: var(--type-13); color: var(--caution); }
+  .remote-tools { border: 0; margin: 0; padding: var(--space-8) 0 0; display: grid; gap: var(--space-4); min-width: 0; }
+  .remote-tools legend { padding: 0; margin-bottom: var(--space-8); font-size: var(--type-13); }
+  .remote-tools > label { padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .remote-tools > label small { overflow-wrap: anywhere; }
+  .remote-tool-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .remote-tools-actions { display: flex; align-items: center; gap: var(--space-12); padding-top: var(--space-8); }
+  .remote-server-actions { display: grid; gap: var(--space-4); justify-items: end; }
+  .remote-limit { margin: 0; font-size: var(--type-13); }
   @media (max-width: 640px) {
+    .remote-add-grid { grid-template-columns: 1fr; }
+    .remote-server-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-items: start; }
     .agent-grant { grid-template-columns: auto 1fr; }
     .agent-grant-disconnect { grid-column: 1 / -1; justify-self: start; }
     .agent-tools li { grid-template-columns: 1fr; }
