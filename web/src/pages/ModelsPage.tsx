@@ -15,6 +15,7 @@ import { useModelImports } from '../components/models/useModelImports';
 import { RegisterTokenizerModal, RegisterModelVersionModal } from '../components/PrerequisiteModals';
 import type { Model, ModelVersion } from '../api/models';
 import './models.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 const endpoint = '/api/v1/models/';
 type ModelsTab = 'discover' | 'library';
@@ -26,6 +27,7 @@ function initialTab(): ModelsTab | null {
 }
 
 export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
+  const funTitle = useFunTitle();
   const [models, setModels] = useState<Model[]>([]);
   const [versions, setVersions] = useState<ModelVersion[]>([]);
   const [next, setNext] = useState<string | null>(null);
@@ -102,7 +104,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
       <div className={current ? 'models-split models-split-open' : 'models-split'}>
         <div className="models-main">
           {count && <p className="muted models-count">{count}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={models.length ? 'No models match your search.' : 'No models yet'} description={models.length ? 'Try a shorter name, or clear the search.' : 'Start with the model recommended for this computer, or add any model from Hugging Face or local files.'}
+          {!loading && !error && !filtered.length && <EmptyState title={models.length ? 'No models match your search.' : funTitle('No models yet', 'fun.empty.models')} description={models.length ? 'Try a shorter name, or clear the search.' : 'Start with the model recommended for this computer, or add any model from Hugging Face or local files.'}
             action={models.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>Clear search</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">Set up the recommended model</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>Add a model</Button></>} />}
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>Load more models</Button>}

@@ -33,8 +33,10 @@ import { PREPARE_STEPS } from '../api/journey';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
+  const funTitle = useFunTitle();
   const hardware = useHardwareInventory(token, refreshKey);
   const [runs, setRuns] = useState<TrainingRun[]>([]);
   const [runsRefreshedAt, setRunsRefreshedAt] = useState(0);
@@ -357,7 +359,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
           <option value="">Select a run</option>{historicalRuns.map(run => <option key={run.run_id} value={run.run_id}>{runLabel(run.run_id)} · {trainingMethodLabel(run.recipe_type)} · {run.status}</option>)}
         </Select>
       </div></div>
-      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : 'No training run yet'} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
+      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : funTitle('No training run yet', 'fun.empty.trainingRun')} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
       {focusRun && tab === 'current-run' && <CurrentRun run={focusRun} label={runLabel(focusRun.run_id)} refreshedAt={runsRefreshedAt} progressError={progressError} onRefresh={() => void refreshProgress()} onCancel={cancelRun} busy={busy} token={token} tokenizers={tokenizers} models={models} />}
     </div>
 
