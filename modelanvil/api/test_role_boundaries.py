@@ -150,3 +150,17 @@ class RoleBoundaryTests(TestCase):
         response = self.client.post("/api/v1/memberships/", {"email": "Owner@Example.com", "role": "owner"}, format="json", **self.owner_key)
         self.assertEqual(response.status_code, 201, response.content)
         self.assertEqual(User.objects.filter(email__iexact="owner@example.com").count(), 1)
+
+    def test_project_scoped_key_cannot_mint_wider_key(self) -> None:
+        from modelanvil.identity.models import ApiKey, generate_api_key
+
+        secret, digest = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name="scoped", role="engineer", secret_hash=digest, project=self.project)
+        scoped = {"HTTP_AUTHORIZATION": f"Bearer {secret}"}
+        response = self.client.post("/api/v1/api-keys/", {"name": "wider"}, format="json", **scoped)
+        self.assertEqual(response.status_code, 201, response.content)
+        self.assertEqual(response.json()["project"], str(self.project.id))
+        response = self.client.post(
+            "/api/v1/api-keys/", {"name": "other", "project": str(self.project_2.id)}, format="json", **scoped,
+        )
+        self.assertEqual(response.status_code, 403, response.content)
