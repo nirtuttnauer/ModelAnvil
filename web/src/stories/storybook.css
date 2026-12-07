@@ -4,3 +4,4 @@
   #storybook-root:has(.chat-page-comparison) > .storybook-demo-banner { flex-shrink: 0; }
   #storybook-root:has(.chat-page-comparison[data-options-open="false"]) > .layout { flex: 1; min-height: 0; }
 }
+.storybook-panel-frame { min-height: 100vh; padding: 32px; background: var(--canvas, var(--surface-subtle)); color: var(--text); box-sizing: border-box; max-width: 1180px; }
