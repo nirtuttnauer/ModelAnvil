@@ -282,3 +282,155 @@ class GrantActivity(_Signed):
         events = AuditEvent.all_objects.filter(tenant_id=grant.tenant_id, resource_type="agent_grant", resource_id=grant.pk)[:50]
         return Response({"results": [{"action": e.action, "tool": e.input_snapshot.get("tool"), "result": e.result,
                                       "error": e.input_snapshot.get("error"), "at": e.created_at} for e in events]})
+
+
+# ---------------------------------------------------------------------------
+# Remote MCP servers this project connects to
+
+
+def _server_error(message: str, status_code: int = 400):
+    return Response({"error": {"code": "invalid", "message": message}}, status=status_code)
+
+
+class _ProjectServers(_Signed):
+    def _project(self, request):
+        from modelanvil.core.tenancy import get_active_project
+        project = get_active_project()
+        key_project = getattr(request.auth, "project_id", None)
+        if project is None or key_project and str(key_project) != str(project):
+            return None
+        return project
+
+    def _admin(self, request) -> bool:
+        return role_at_least(request.modelanvil_role, Role.ADMIN)
+
+    def _row(self, request, server_id):
+        from modelanvil.agent_access.models import RemoteMcpServer
+        project = self._project(request)
+        return RemoteMcpServer.objects.filter(pk=server_id, tenant_id=request.modelanvil_tenant, project_id=project).first() if project else None
+
+
+class RemoteServerList(_ProjectServers):
+    def get(self, request):
+        from modelanvil.agent_access import remote
+        from modelanvil.agent_access.models import RemoteMcpServer
+        project = self._project(request)
+        if project is None:
+            return _server_error("Choose a project first.")
+        rows = RemoteMcpServer.objects.filter(tenant_id=request.modelanvil_tenant, project_id=project).select_related("created_by")
+        return Response({"results": [remote.public(r) for r in rows], "can_manage": self._admin(request),
+                         "limit": RemoteMcpServer.MAX_PER_PROJECT, "tool_limit": RemoteMcpServer.MAX_ALLOWED_TOOLS,
+                         "callback_url": remote.callback_url(oauth.base_url(request))})
+
+    def post(self, request):
+        from modelanvil.agent_access import remote
+        project = self._project(request)
+        if project is None:
+            return _server_error("Choose a project first.")
+        if not self._admin(request):
+            return _server_error("Ask a workspace admin to connect MCP servers.", 403)
+        data = request.data if isinstance(request.data, dict) else {}
+        text = {k: data.get(k) if isinstance(data.get(k), str) else "" for k in
+                ("name", "endpoint", "auth", "header_name", "header_value", "client_id", "client_secret")}
+        try:
+            row, authorize_url = remote.create(tenant=request.modelanvil_tenant, project=project, user=oauth.approver(request)["user"],
+                                               name=text["name"], endpoint=text["endpoint"], auth=text["auth"] or "auto",
+                                               header_name=text["header_name"], header_value=text["header_value"],
+                                               client_id=text["client_id"], client_secret=text["client_secret"],
+                                               base=oauth.base_url(request))
+        except (remote.ConnectError, remote.RemoteError) as exc:
+            return _server_error(str(exc))
+        record_audit("mcp_server.connect", "remote_mcp_server", row.pk, actor_id=request.modelanvil_actor_id, actor_kind="api_key",
+                     input_snapshot={"endpoint": row.endpoint, "auth": row.auth_kind})
+        return Response({"server": remote.public(row), "authorize_url": authorize_url}, status=201)
+
+
+class RemoteServerDetail(_ProjectServers):
+    def patch(self, request, server_id):
+        from modelanvil.agent_access import remote
+        row = self._row(request, server_id)
+        if row is None:
+            return _server_error("Server not found.", 404)
+        if not self._admin(request):
+            return _server_error("Ask a workspace admin to change MCP servers.", 403)
+        data = request.data if isinstance(request.data, dict) else {}
+        try:
+            if "name" in data:
+                name = data["name"].strip() if isinstance(data["name"], str) else ""
+                if not 1 <= len(name) <= 80:
+                    raise remote.ConnectError("Use a name of 1 to 80 characters.")
+                row.name = name
+                row.save(update_fields=["name", "updated_at"])
+            if "header_value" in data and row.auth_kind == row.Auth.HEADER:
+                row.header_name, value = remote.validate_header(data.get("header_name") or row.header_name, data["header_value"])
+                from modelanvil.agent_access import secret_box
+                row.sealed = secret_box.seal({"header_value": value})
+                row.credential_epoch += 1
+                row.save(update_fields=["header_name", "sealed", "credential_epoch", "updated_at"])
+                remote.refresh_tools(row)
+            if "allowed_tools" in data:
+                remote.set_allowed_tools(row, data["allowed_tools"])
+        except (remote.ConnectError, remote.RemoteError) as exc:
+            return _server_error(str(exc))
+        record_audit("mcp_server.update", "remote_mcp_server", row.pk, actor_id=request.modelanvil_actor_id, actor_kind="api_key",
+                     input_snapshot={"allowed_tools": row.allowed_tools})
+        return Response(remote.public(row))
+
+    def delete(self, request, server_id):
+        from modelanvil.agent_access import remote
+        row = self._row(request, server_id)
+        if row is None:
+            return _server_error("Server not found.", 404)
+        if not self._admin(request):
+            return _server_error("Ask a workspace admin to remove MCP servers.", 403)
+        pk, endpoint = row.pk, row.endpoint
+        remote.disconnect(row)
+        record_audit("mcp_server.disconnect", "remote_mcp_server", pk, actor_id=request.modelanvil_actor_id, actor_kind="api_key",
+                     input_snapshot={"endpoint": endpoint})
+        return Response(status=status.HTTP_204_NO_CONTENT)
+
+
+class RemoteServerAction(_ProjectServers):
+    def post(self, request, server_id, action):
+        from modelanvil.agent_access import remote
+        row = self._row(request, server_id)
+        if row is None:
+            return _server_error("Server not found.", 404)
+        if not self._admin(request):
+            return _server_error("Ask a workspace admin to sign in to MCP servers.", 403)
+        try:
+            if action == "sign-in":
+                return Response({"authorize_url": remote.begin_sign_in(row)})
+            if action == "refresh":
+                remote.refresh_tools(row)
+                return Response(remote.public(row))
+        except (remote.ConnectError, remote.RemoteError) as exc:
+            return _server_error(str(exc))
+        return _server_error("Unknown action.", 404)
+
+
+@require_http_methods(["GET"])
+def mcp_callback(request):
+    """The sign-in server sends the browser back here with a code."""
+    from urllib.parse import quote
+
+    from modelanvil.agent_access import remote
+    try:
+        row = remote.complete_sign_in(state=request.GET.get("state", ""), code=request.GET.get("code", ""),
+                                      iss=request.GET.get("iss", ""), error=request.GET.get("error", ""))
+        target = f"/#settings/mcp-servers?connected={row.pk}"
+    except (remote.ConnectError, remote.RemoteError) as exc:
+        target = f"/#settings/mcp-servers?error={quote(str(exc)[:300])}"
+    response = HttpResponseRedirect(target)
+    response["Cache-Control"] = "no-store"
+    response["Referrer-Policy"] = "no-referrer"
+    return response
+
+
+@require_http_methods(["GET"])
+def mcp_client_document(request):
+    """ModelAnvil's own client ID metadata document, for servers that accept them."""
+    from modelanvil.agent_access import remote
+    response = _json(remote.client_document(oauth.base_url(request)))
+    response["Cache-Control"] = "public, max-age=3600"
+    return response
