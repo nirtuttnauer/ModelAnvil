@@ -9,6 +9,7 @@ on:
   push:
     paths:
       - "experiments/fast-inference/**"
+      - "!experiments/fast-inference/README.md"
       - ".github/workflows/fast-inference-arm.yml"
 
 permissions:
