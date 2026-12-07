@@ -5,6 +5,7 @@ import { errorMessage } from '../api/client';
 import { downloadModelExport, exportBytes, type ExportProgress, type ModelExportOption } from '../api/model-export';
 import './model-export.css';
 import { EvidenceLabel, type EvidenceRecord } from './EvidenceLabel';
+import { HubPublish } from './HubPublish';
 
 export function ModelExport({ runId, options, token, checkpointStep, synthetic = false, evaluationRun, evidence }: {
   runId: string; options: ModelExportOption[]; token: string; checkpointStep?: number; synthetic?: boolean; evaluationRun?: string; evidence?: EvidenceRecord | null;
@@ -47,5 +48,6 @@ export function ModelExport({ runId, options, token, checkpointStep, synthetic =
     </div>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
+    {!synthetic && <HubPublish runId={runId} token={token} />}
   </section>;
 }
