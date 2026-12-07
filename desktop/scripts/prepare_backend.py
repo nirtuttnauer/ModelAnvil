@@ -173,10 +173,39 @@ def prune_site_packages(site: Path, target_platform: str) -> int:
     return saved
 
 
+def load_segments_aligned(path: Path) -> bool:
+    """True when every PT_LOAD segment's address and file offset agree modulo
+    the page size, which glibc's loader requires.
+
+    Older binutils (Ubuntu 22.04's strip) can break this on libraries that
+    auditwheel already rewrote with patchelf, leaving "ELF load command
+    address/offset not page-aligned" at import time.
+    """
+    data = path.read_bytes()
+    if data[:4] != b'\x7fELF' or data[4] != 2:  # only 64-bit ELF is checked
+        return True
+    order = 'little' if data[5] == 1 else 'big'
+    phoff = int.from_bytes(data[0x20:0x28], order)
+    phentsize = int.from_bytes(data[0x36:0x38], order)
+    phnum = int.from_bytes(data[0x38:0x3A], order)
+    for index in range(phnum):
+        header = data[phoff + index * phentsize: phoff + (index + 1) * phentsize]
+        if len(header) < 56:
+            return False
+        if int.from_bytes(header[0:4], order) != 1:  # PT_LOAD
+            continue
+        offset = int.from_bytes(header[8:16], order)
+        vaddr = int.from_bytes(header[16:24], order)
+        if (vaddr - offset) % 4096:
+            return False
+    return True
+
+
 def strip_shared_libraries(root: Path) -> int:
     """Drop symbol tables from Linux shared libraries; the dynamic symbols stay.
 
     Several manylinux wheels (Arrow among them) ship unstripped libraries.
+    A library that strip would leave unloadable is put back as it was.
     macOS is left alone: stripping a signed Mach-O breaks its signature.
     """
     saved = 0
@@ -186,9 +215,14 @@ def strip_shared_libraries(root: Path) -> int:
         with library.open('rb') as handle:
             if handle.read(4) != b'\x7fELF':
                 continue
-        before = library.stat().st_size
-        if subprocess.call(['strip', '--strip-unneeded', str(library)], stderr=subprocess.DEVNULL) == 0:
-            saved += before - library.stat().st_size
+        original = library.read_bytes()
+        if subprocess.call(['strip', '--strip-unneeded', str(library)], stderr=subprocess.DEVNULL) != 0:
+            library.write_bytes(original)
+            continue
+        if not load_segments_aligned(library):
+            library.write_bytes(original)
+            continue
+        saved += len(original) - library.stat().st_size
     return saved
 
 

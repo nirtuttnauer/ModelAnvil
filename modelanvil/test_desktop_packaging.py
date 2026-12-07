@@ -65,3 +65,50 @@ class PruneSitePackagesTests(SimpleTestCase):
         self.assertTrue((site / "pyarrow/libarrow_python.so").exists())
         self.assertFalse((site / "pyarrow/libarrow_s3.so.2600").exists())
         self.assertFalse((site / "botocore/data/ec2").exists())
+
+
+def elf_with_load_segment(offset, vaddr):
+    header = bytearray(64)
+    header[:6] = b"\x7fELF\x02\x01"
+    header[0x20:0x28] = (64).to_bytes(8, "little")
+    header[0x36:0x38] = (56).to_bytes(2, "little")
+    header[0x38:0x3A] = (1).to_bytes(2, "little")
+    segment = bytearray(56)
+    segment[0:4] = (1).to_bytes(4, "little")
+    segment[8:16] = offset.to_bytes(8, "little")
+    segment[16:24] = vaddr.to_bytes(8, "little")
+    segment[48:56] = (4096).to_bytes(8, "little")
+    return bytes(header + segment)
+
+
+class StripSafetyTests(SimpleTestCase):
+    def test_load_segment_alignment(self):
+        root = Path(tempfile.mkdtemp())
+        good = root / "good.so"
+        good.write_bytes(elf_with_load_segment(0x1F000, 0x21F000))
+        bad = root / "bad.so"
+        bad.write_bytes(elf_with_load_segment(0x1E800, 0x21F000))
+        self.assertTrue(prepare_backend.load_segments_aligned(good))
+        self.assertFalse(prepare_backend.load_segments_aligned(bad))
+
+    def test_real_libraries_stay_loadable_after_stripping(self):
+        import ctypes
+        import shutil
+
+        import numpy
+
+        source = Path(numpy.__file__).parent
+        if not shutil.which("strip") or not any(source.rglob("*.so")):
+            self.skipTest("needs strip and a numpy with shared libraries")
+        root = Path(tempfile.mkdtemp())
+        copy = root / "numpy"
+        shutil.copytree(source, copy)
+        libs = source.parent / "numpy.libs"
+        if libs.is_dir():
+            shutil.copytree(libs, root / "numpy.libs")
+        prepare_backend.strip_shared_libraries(root)
+        for library in (
+            sorted((root / "numpy.libs").glob("*.so*")) if libs.is_dir() else []
+        ):
+            self.assertTrue(prepare_backend.load_segments_aligned(library), library)
+            ctypes.CDLL(str(library))
