@@ -47,6 +47,34 @@ def source_records(raw):
     return records
 
 
+def drop_source_rows(raw, rows):
+    """Return the training file without the given 1-based record numbers, in its original format.
+
+    Record numbers match validation: JSON array items, nonblank JSONL lines, or CSV data rows.
+    """
+    if not isinstance(rows, list) or not rows or len(rows) > 1000 or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in rows):
+        raise SourceImportError('Choose between 1 and 1,000 row numbers to remove.')
+    records = source_records(raw)  # Same parsing and limits as validation.
+    drop = set(rows)
+    if max(drop) > len(records):
+        raise SourceImportError('A row to remove is past the end of the file.')
+    text = raw.decode('utf-8-sig')
+    if text.lstrip().startswith('['):
+        kept = [record for number, record in enumerate(json.loads(text), 1) if number not in drop]
+        return json.dumps(kept, ensure_ascii=False, indent=1) + '\n', 'application/json'
+    if text.lstrip().startswith('{'):
+        lines = [line for line in text.splitlines() if line.strip()]
+        return '\n'.join(line for number, line in enumerate(lines, 1) if number not in drop) + '\n', 'application/x-ndjson'
+    reader = csv.reader(io.StringIO(text, newline=''), strict=True)
+    out = io.StringIO()
+    writer = csv.writer(out, lineterminator='\n')
+    writer.writerow(next(reader))
+    for number, row in enumerate(reader, 1):
+        if number not in drop:
+            writer.writerow(row)
+    return out.getvalue(), 'text/csv'
+
+
 def training_mapping(value):
     if value is None or value == {} or value == {'mode': 'auto'}:
         return None
