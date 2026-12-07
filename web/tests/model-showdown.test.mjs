@@ -51,3 +51,14 @@ test('reads the judge verdict and counts kept quality', () => {
   assert.equal(parseGrade('Maybe').grade, null);
   assert.deepEqual(qualityKept([{ grade: 'kept' }, { grade: 'worse' }, { grade: null }, { grade: 'kept' }]), { kept: 2, graded: 3 });
 });
+
+test('misses are worse-graded rows with a usable big answer', async () => {
+  const { missedRows, exampleFromMiss } = await import('../src/api/model-showdown.ts');
+  const rows = [
+    { id: '0', question: 'A?', status: 'done', grade: 'worse', big: { text: ' Big answer ', promptTokens: null, completionTokens: null, totalSeconds: 1 } },
+    { id: '1', question: 'B?', status: 'done', grade: 'kept', big: { text: 'ok', promptTokens: null, completionTokens: null, totalSeconds: 1 } },
+    { id: '2', question: 'C?', status: 'done', grade: 'worse', big: { text: '', promptTokens: null, completionTokens: null, totalSeconds: 1, error: 'failed' } },
+  ];
+  assert.deepEqual(missedRows(rows).map(r => r.id), ['0']);
+  assert.deepEqual(exampleFromMiss(rows[0], 'Big model'), { messages: [{ role: 'user', content: 'A?' }, { role: 'assistant', content: 'Big answer' }], model_name: 'Big model', edited: false, conversation_id: null });
+});
