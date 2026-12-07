@@ -172,7 +172,7 @@ class AccountPasswordReset(APIView):
                 except Exception:
                     code = None
             payload['delivery'] = 'If this address has an account, reset instructions were emailed.'
-        elif code and settings.DEBUG:
+        elif code and settings.DEBUG and getattr(settings, 'MODELANVIL_SHOW_RESET_CODE', False):
             payload['reset_code'] = code
             payload['delivery'] = 'This installation has no email delivery. Use the reset code below.'
         else:

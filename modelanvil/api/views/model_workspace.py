@@ -797,6 +797,10 @@ class InferenceViewSet(TenantScopedViewSet):
                     configuration=record.configuration, **provider_evidence)
                 if changed:
                     inference_replay.finish(replay, completion_body(final) if status == 'completed' else None)
+            if changed:
+                from modelanvil.ops.inference_telemetry import record_completion
+                record_completion(record, status, final, provider=provider is not None,
+                                  device=(session.get('fallback') or {}).get('actual_device') or options.get('device'))
 
         try:
             if provider is not None:

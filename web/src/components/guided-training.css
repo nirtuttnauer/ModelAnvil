@@ -15,9 +15,14 @@
 .guided-training > h2:focus { outline: none; }
 .guided-training h3 { font-size: var(--type-16); }
 .guided-progress { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); }
-.guided-model { display: grid; gap: var(--space-6); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--primary-surface); }
+.guided-training > * { animation: surface-in var(--duration) var(--ease-out); }
+.guided-progress svg { animation: feedback-spin 900ms linear infinite; }
+.guided-model { display: flex; align-items: flex-start; gap: var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--primary-surface); }
+.guided-model-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-control); background: var(--primary-gradient); color: var(--on-primary); box-shadow: var(--primary-shadow); }
+.guided-model-body { display: grid; gap: var(--space-6); min-width: 0; }
 .guided-model strong { font-size: var(--type-16); }
 .guided-model p { margin: 0; }
+@media (prefers-reduced-motion: reduce) { .guided-training > *, .guided-progress svg { animation: none; } }
 .guided-compute { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); }
 .guided-starters { display: grid; gap: var(--space-8); }
 .guided-starters h3 { margin: 0; font-size: var(--type-14); color: var(--text-secondary); font-weight: 600; }

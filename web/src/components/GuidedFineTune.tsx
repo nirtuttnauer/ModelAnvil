@@ -1,6 +1,6 @@
 import { Badge, Button, Disclosure, FileInput, KeyValueList, Notice, StatusBadge, TextControl } from './ui';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
+import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
 import { chatExamplesFile } from '../api/chat-examples';
 import { apiRequest, errorMessage } from '../api/client';
 import { prepareUploadedDataset, type PrepareUploadedDatasetOptions } from '../api/datasets';
@@ -139,9 +139,12 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     {busy && <p role="status" className="guided-progress"><LoaderCircle size={16} aria-hidden="true" /> {progress || 'Working…'}</p>}
     {stage === 0 && (options ? <>
       <div className="guided-model">
-        <div><strong>{options.model.name}</strong> <Badge tone="info">Recommended for this computer</Badge></div>
-        <p>{options.model.description}</p>
-        <p className="muted">{options.model.parameters >= 1000000000 ? '1.7 billion' : '135 million'} parameters · {options.model.license} · up to {options.model.max_tokens} tokens per example · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Model license</a></p>
+        <span className="guided-model-glyph" aria-hidden="true"><Cpu size={20} /></span>
+        <div className="guided-model-body">
+          <div><strong>{options.model.name}</strong> <Badge tone="info">Recommended for this computer</Badge></div>
+          <p>{options.model.description}</p>
+          <p className="muted">{options.model.parameters >= 1000000000 ? '1.7 billion' : '135 million'} parameters · {options.model.license} · up to {options.model.max_tokens} tokens per example · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Model license</a></p>
+        </div>
       </div>
       <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? 'Ready' : 'Not available'} /><span>{options.compute.message} Tokenizer, settings and compute are set up for you.</span></p>
       <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>Use this model <ArrowRight size={16} aria-hidden="true" /></Button></div>
