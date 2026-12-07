@@ -1,3 +1,4 @@
+import { tp } from '../i18n/index.ts';
 export interface HeadToHead { model: string; name: string; battles: number; score: number }
 export interface ArenaRow { rank: number; model: string; name: string; rating: number; battles: number; wins: number; losses: number; ties: number; neither: number; win_rate: number | null; provisional: boolean; head_to_head: HeadToHead[] }
 export interface Arena { models: ArenaRow[]; votes: number; method: { rating: string; start: number; k: number; provisional_below: number } }
@@ -22,5 +23,5 @@ export function record(row: ArenaRow): string {
 export function rivalry(row: ArenaRow): string {
   const top = row.head_to_head[0];
   if (!top) return '';
-  return `${percent(top.score)} against ${top.name} over ${top.battles} ${top.battles === 1 ? 'vote' : 'votes'}`;
+  return tp('arena.rivalry', top.battles, { score: percent(top.score), name: top.name });
 }

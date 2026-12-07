@@ -1,4 +1,5 @@
 // Regression sets: replay the same simulated users against every model version and see what changed.
+import { t } from '../i18n/index.ts';
 import type { ChatMessage } from './inference.ts';
 import type { Outcome, StressResult } from './stress-test.ts';
 
@@ -48,9 +49,9 @@ export function formatRate(summary: RunSummary): string {
 }
 
 export function formatChange(current: RunSummary, previous?: RunSummary): string {
-  if (!previous || current.rate === null || previous.rate === null) return 'First run';
+  if (!previous || current.rate === null || previous.rate === null) return t('regress.firstRun');
   const points = Math.round((current.rate - previous.rate) * 100);
-  return points === 0 ? 'No change' : `${points > 0 ? '+' : '−'}${Math.abs(points)} points`;
+  return points === 0 ? t('report.noChange') : t('report.points', { points: `${points > 0 ? '+' : '−'}${Math.abs(points)}` });
 }
 
 /** Replays a case turn by turn; `reply` answers with the model under test. */

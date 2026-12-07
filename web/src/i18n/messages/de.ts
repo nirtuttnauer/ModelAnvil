@@ -1,4 +1,11 @@
 import type { Messages } from './en.ts';
+import { column } from './areas/column.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
 export const de: Messages = {
@@ -294,4 +301,10 @@ export const de: Messages = {
   'fun.empty.models': 'Deine Werkstatt ist leer',
   'fun.empty.logs': 'Alles ruhig in den Protokollen',
   'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
+  ...column(training, 3),
+  ...column(releases, 3),
+  ...column(evaluation, 3),
+  ...column(models, 3),
+  ...column(data, 3),
+  ...column(runs, 3),
 };

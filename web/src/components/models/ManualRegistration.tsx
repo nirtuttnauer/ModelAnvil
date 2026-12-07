@@ -3,6 +3,7 @@ import { Button, Disclosure, MultilineField, Select, TextControl } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import { parseTasks, type ModelVersion } from '../../api/models';
 import { ModelCapabilities } from '../ModelCapabilities';
+import { t } from '../../i18n';
 
 type Form = 'model' | 'cpu' | null;
 
@@ -26,50 +27,50 @@ export function ManualRegistration({ token, versions, onRegistered, onRegisterTo
     event.preventDefault(); setSubmitting(true); setError('');
     try {
       await apiRequest('/api/v1/models/', token, { method: 'POST', body: JSON.stringify({ name: name.trim(), description: description.trim(), intended_tasks: parseTasks(tasks) }) });
-      onRegistered(`Model “${name.trim()}” registered.`); setForm(null); setName(''); setDescription('');
+      onRegistered(t('manual.modelRegistered', { name: name.trim() })); setForm(null); setName(''); setDescription('');
     } catch (e) { setError(errorMessage(e)); } finally { setSubmitting(false); }
   }
   async function initializeCpu(event: React.FormEvent) {
     event.preventDefault(); setSubmitting(true); setError('');
     try {
       const initialized = await apiRequest<{ execution_evidence?: { level: string } }>('/api/v1/model-versions/initialize-cpu/', token, { method: 'POST', body: JSON.stringify({ name: cpuName.trim(), seed: Number(cpuSeed), profile: cpuProfile }) });
-      onRegistered(initialized.execution_evidence?.level === 'fixture' ? `Demo CPU base “${cpuName.trim()}” registered in this Storybook session.` : `Untrained CPU base “${cpuName.trim()}” initialized with real pinned weights and its compatible tokenizer.`);
+      onRegistered(initialized.execution_evidence?.level === 'fixture' ? t('manual.demoCpu', { name: cpuName.trim() }) : t('manual.cpuInitialized', { name: cpuName.trim() }));
       setForm(null); setCpuName('');
     } catch (e) { setError(errorMessage(e)); } finally { setSubmitting(false); }
   }
-  return <Disclosure summary="Advanced" variant="card" className="models-advanced">
-    <p className="muted">Register metadata by hand, or create an untrained CPU base for local experiments.</p>
+  return <Disclosure summary={t('manual.advanced')} variant="card" className="models-advanced">
+    <p className="muted">{t('manual.intro')}</p>
     <div data-ui="actions">
-      <Button type="button" disabled={!ready} aria-expanded={form === 'model'} onClick={() => toggle('model')}>Register model</Button>
-      <Button type="button" disabled={!ready} onClick={onRegisterTokenizer}>Register tokenizer</Button>
-      <Button type="button" disabled={!ready} onClick={onRegisterModelVersion}>Register model version</Button>
-      <Button type="button" disabled={!ready} aria-expanded={form === 'cpu'} onClick={() => toggle('cpu')}>Initialize CPU base</Button>
+      <Button type="button" disabled={!ready} aria-expanded={form === 'model'} onClick={() => toggle('model')}>{t('manual.registerModel')}</Button>
+      <Button type="button" disabled={!ready} onClick={onRegisterTokenizer}>{t('manual.registerTokenizer')}</Button>
+      <Button type="button" disabled={!ready} onClick={onRegisterModelVersion}>{t('manual.registerVersion')}</Button>
+      <Button type="button" disabled={!ready} aria-expanded={form === 'cpu'} onClick={() => toggle('cpu')}>{t('manual.initCpu')}</Button>
     </div>
     {error && <p className="error-text" role="alert">{error}</p>}
     {form === 'model' && <form data-ui="form" onSubmit={registerModel}>
       <div data-ui="field-grid">
-        <TextControl label="Model name" required maxLength={200} value={name} onChange={event => setName(event.target.value)} autoFocus />
-        <TextControl label="Intended tasks" hint="Comma-separated, for example text_generation, reasoning." value={tasks} onChange={event => setTasks(event.target.value)} />
-        <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={descriptionId}>Description</label><MultilineField id={descriptionId} rows={3} value={description} onChange={event => setDescription(event.target.value)} /></div>
+        <TextControl label={t('manual.modelName')} required maxLength={200} value={name} onChange={event => setName(event.target.value)} autoFocus />
+        <TextControl label={t('models.tasks')} hint={t('manual.tasksHint')} value={tasks} onChange={event => setTasks(event.target.value)} />
+        <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={descriptionId}>{t('manual.description')}</label><MultilineField id={descriptionId} rows={3} value={description} onChange={event => setDescription(event.target.value)} /></div>
       </div>
       <div data-ui="actions">
-        <Button variant="primary" disabled={submitting || !name.trim()}>{submitting ? 'Registering…' : 'Save model'}</Button>
-        <Button type="button" disabled={submitting} onClick={() => setForm(null)}>Cancel</Button>
+        <Button variant="primary" disabled={submitting || !name.trim()}>{submitting ? t('manual.registering') : t('manual.saveModel')}</Button>
+        <Button type="button" disabled={submitting} onClick={() => setForm(null)}>{t('common.cancel')}</Button>
       </div>
     </form>}
     {form === 'cpu' && <form data-ui="form" onSubmit={initializeCpu}>
       <div data-ui="field-grid">
-        <TextControl label="CPU base model name" required maxLength={180} value={cpuName} onChange={event => setCpuName(event.target.value)} autoFocus />
-        <Select label="CPU runtime profile" value={cpuProfile} onChange={event => setCpuProfile(event.target.value)}
-          options={[{ value: 'cpu-character', label: 'CPU character SFT' }, { value: 'cpu-transformer', label: 'Small CPU transformer SFT' }]} />
-        <TextControl label="Initialization seed" required type="number" min="0" max="2147483647" value={cpuSeed} onChange={event => setCpuSeed(event.target.value)} />
+        <TextControl label={t('manual.cpuName')} required maxLength={180} value={cpuName} onChange={event => setCpuName(event.target.value)} autoFocus />
+        <Select label={t('manual.cpuProfile')} value={cpuProfile} onChange={event => setCpuProfile(event.target.value)}
+          options={[{ value: 'cpu-character', label: t('manual.profileCharacter') }, { value: 'cpu-transformer', label: t('manual.profileTransformer') }]} />
+        <TextControl label={t('manual.seed')} required type="number" min="0" max="2147483647" value={cpuSeed} onChange={event => setCpuSeed(event.target.value)} />
       </div>
-      <p className="muted">Creates untrained weights and a matching character or byte tokenizer for a bounded CPU run.</p>
+      <p className="muted">{t('manual.cpuHint')}</p>
       <div data-ui="actions">
-        <Button variant="primary" disabled={submitting || !cpuName.trim()}>{submitting ? 'Initializing…' : 'Create pinned CPU base'}</Button>
-        <Button type="button" disabled={submitting} onClick={() => setForm(null)}>Cancel</Button>
+        <Button variant="primary" disabled={submitting || !cpuName.trim()}>{submitting ? t('manual.initializing') : t('manual.createCpu')}</Button>
+        <Button type="button" disabled={submitting} onClick={() => setForm(null)}>{t('common.cancel')}</Button>
       </div>
     </form>}
-    <Disclosure summary="Model runtime compatibility" variant="quiet"><ModelCapabilities versions={versions} /></Disclosure>
+    <Disclosure summary={t('manual.compatibility')} variant="quiet"><ModelCapabilities versions={versions} /></Disclosure>
   </Disclosure>;
 }

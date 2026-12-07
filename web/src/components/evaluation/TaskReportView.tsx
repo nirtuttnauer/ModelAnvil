@@ -2,6 +2,7 @@ import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { Badge, RecordTable, Section } from '../ui';
 import { HEADLINE_LABELS, SCORER_LABELS, confusionGrid, deltaTone, percent, reportTiles, signedPoints, type TaskReport } from '../../api/task-report';
 import '../task-report.css';
+import { t, tp } from '../../i18n';
 
 /** Before/after numbers for one comparison: the task's headline metric, what changed, and per-label detail for classifiers. */
 export function TaskReportView({ report }: { report: TaskReport }) {
@@ -10,7 +11,7 @@ export function TaskReportView({ report }: { report: TaskReport }) {
   const tiles = reportTiles(report);
   const grid = report.candidate.confusion ? confusionGrid(report.candidate.confusion) : null;
   const baseLabels = new Map((report.baseline?.per_label ?? []).map(item => [item.label, item]));
-  return <Section level={3} title="Before and after" description={`Scored with ${SCORER_LABELS[report.scorer_type].toLowerCase()} on ${report.cases} held-out ${report.cases === 1 ? 'case' : 'cases'}.`}>
+  return <Section level={3} title={t('report.title')} description={tp('report.scoredWith', report.cases, { scorer: SCORER_LABELS[report.scorer_type] })}>
     <div className="task-report">
       <div className={`task-report-hero task-report-${tone}`}>
         <span className="task-report-hero-label">{HEADLINE_LABELS[report.headline]}</span>
@@ -23,12 +24,12 @@ export function TaskReportView({ report }: { report: TaskReport }) {
       </div>
       <dl className="task-report-tiles">
         {tiles.slice(1).map(tile => <div key={tile.key}><dt>{tile.label}</dt><dd><span className="muted">{percent(tile.before)}</span> → <strong>{percent(tile.after)}</strong></dd></div>)}
-        {report.baseline && <div><dt>Cases</dt><dd><span className="task-report-up">{report.changes.improved} better</span> · <span className="task-report-down">{report.changes.regressed} worse</span> · {report.changes.unchanged} same</dd></div>}
+        {report.baseline && <div><dt>{t('eval.cases')}</dt><dd><span className="task-report-up">{t('report.better', { count: String(report.changes.improved) })}</span> · <span className="task-report-down">{t('report.worse', { count: String(report.changes.regressed) })}</span> · {t('report.same', { count: String(report.changes.unchanged) })}</dd></div>}
       </dl>
     </div>
     {report.candidate.per_label && <div className="task-report-labels">
-      <div className="table-scroll" tabIndex={0}><RecordTable><caption>Per-label results for the fine-tuned model, with the base model in brackets.</caption>
-        <thead><tr><th>Label</th><th>Precision</th><th>Recall</th><th>F1</th><th>Cases</th></tr></thead>
+      <div className="table-scroll" tabIndex={0}><RecordTable><caption>{t('report.perLabel')}</caption>
+        <thead><tr><th>{t('report.label')}</th><th>{t('report.precision')}</th><th>{t('report.recall')}</th><th>F1</th><th>{t('eval.cases')}</th></tr></thead>
         <tbody>{report.candidate.per_label.map(item => { const base = baseLabels.get(item.label); return <tr key={item.label}>
           <td>{item.label}</td>
           <td>{percent(item.precision)}{base && <span className="muted"> ({percent(base.precision)})</span>}</td>
@@ -37,9 +38,9 @@ export function TaskReportView({ report }: { report: TaskReport }) {
           <td>{item.support}</td></tr>; })}</tbody>
       </RecordTable></div>
       {grid && report.candidate.confusion && <figure className="task-report-confusion">
-        <figcaption>Confusion matrix · rows are the expected label, columns the fine-tuned model’s answer</figcaption>
+        <figcaption>{t('report.confusion')}</figcaption>
         <table>
-          <thead><tr><th scope="col"><span className="task-report-sr">Expected</span></th>{grid.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
+          <thead><tr><th scope="col"><span className="task-report-sr">{t('report.expected')}</span></th>{grid.columns.map(column => <th key={column} scope="col">{column}</th>)}</tr></thead>
           <tbody>{grid.rows.map(row => <tr key={row}><th scope="row">{row}</th>{grid.columns.map(column => {
             const count = report.candidate.confusion![row][column] ?? 0;
             return <td key={column} className={row === column ? 'task-report-diagonal' : count ? 'task-report-miss' : ''} style={{ ['--cell-strength' as string]: String(count / grid.max) }}>{count}</td>;

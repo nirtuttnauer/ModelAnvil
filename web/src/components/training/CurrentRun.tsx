@@ -12,6 +12,7 @@ import { useState } from 'react';
 import { finishHeadline, smarterReveal } from '../../api/delight';
 import { useFun } from '../delight/useFun';
 import { Embers, FinishKicker, LossReveal, useCelebrateOnce } from '../delight/Celebration';
+import { t } from '../../i18n';
 
 const number = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 4 });
 
@@ -37,21 +38,21 @@ export function CurrentRun({ run, label, refreshedAt, progressError, onRefresh, 
         <strong className="finish-headline">{finishHeadline(trained, reveal, fun)}</strong>
         {reveal && <LossReveal reveal={reveal} examples={summary?.validation_examples} />}
         {summary && (summary.validation_loss != null && summary.baseline_loss != null
-          ? <>{!reveal && <p>Validation loss: {number(summary.baseline_loss)} before training → {number(summary.validation_loss)} for the selected model. Lower is better.</p>}<p>{summary.validation_loss < summary.baseline_loss ? 'Validation improved' : 'Validation did not improve'} on {summary.validation_examples} examples; check real answers too. Selected checkpoint: step {summary.selected_step} of {run.total_steps}.</p></>
-          : <p>No validation examples were available. Test the model on independent examples before relying on it. Selected checkpoint: step {summary.selected_step} of {run.total_steps}.</p>)}
+          ? <>{!reveal && <p>{t('train.current.lossChange', { before: number(summary.baseline_loss), after: number(summary.validation_loss) })}</p>}<p>{t(summary.validation_loss < summary.baseline_loss ? 'train.current.improved' : 'train.current.notImproved', { count: summary.validation_examples })} {t('train.current.checkpoint', { step: summary.selected_step, total: run.total_steps })}</p></>
+          : <p>{t('train.current.noValidation')} {t('train.current.checkpoint', { step: summary.selected_step, total: run.total_steps })}</p>)}
       </div>
       {trained && <div data-ui="actions">
-        {run.guided_evaluation?.eligible && run.base_model_version && <LinkButton variant="primary" href={evaluationHash(run.run_id)}>Compare on held-out examples</LinkButton>}
-        <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}`}>Try your model</LinkButton>
-        {run.base_model_version && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}&compare_base=1`}>Try base vs trained</LinkButton>}
+        {run.guided_evaluation?.eligible && run.base_model_version && <LinkButton variant="primary" href={evaluationHash(run.run_id)}>{t('train.current.compare')}</LinkButton>}
+        <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}`}>{t('train.current.try')}</LinkButton>
+        {run.base_model_version && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}&compare_base=1`}>{t('train.current.tryBoth')}</LinkButton>}
       </div>}
     </Notice>}
     {run.status === 'completed' && <ModelExport key={`export-${run.run_id}`} runId={run.run_id} options={run.export_options || []} token={token} evidence={run.execution_evidence} checkpointStep={summary?.selected_step ?? run.total_steps} synthetic={run.runtime?.execution_mode === 'simulation'} />}
-    {run.status === 'completed' && !/^modelanvil\.(smolvlm-|speecht5-)/.test(runtimePin) && <Disclosure summary="Compare and decide" variant="card" open={decisionOpen} onToggle={event => setDecisionOpen(event.currentTarget.open)}>{decisionOpen && <GuidedDecision key={`${token}:${run.run_id}`} token={token} runId={run.run_id} />}</Disclosure>}
-    <Section title="Loss & checkpoint activity" level={2} description={`${label} · ${run.execution_evidence?.level || 'unknown evidence'} · recorded values`}>
-      {series.length ? <LineChart key={run.run_id} series={series} xLabel="Committed step" yLabel="Loss" /> : <ChartEmpty message={run.status === 'pending' ? 'This run is queued. Loss appears after the first measured checkpoint.' : 'No loss measurements have been recorded for this run.'} />}
+    {run.status === 'completed' && !/^modelanvil\.(smolvlm-|speecht5-)/.test(runtimePin) && <Disclosure summary={t('train.current.decide')} variant="card" open={decisionOpen} onToggle={event => setDecisionOpen(event.currentTarget.open)}>{decisionOpen && <GuidedDecision key={`${token}:${run.run_id}`} token={token} runId={run.run_id} />}</Disclosure>}
+    <Section title={t('train.current.lossTitle')} level={2} description={`${label} · ${run.execution_evidence?.level || t('train.current.unknownEvidence')} · ${t('train.current.recorded')}`}>
+      {series.length ? <LineChart key={run.run_id} series={series} xLabel={t('train.current.step')} yLabel={t('train.current.loss')} /> : <ChartEmpty message={run.status === 'pending' ? t('train.current.queued') : t('train.current.noLoss')} />}
     </Section>
-    <Disclosure summary="Details" variant="card">
+    <Disclosure summary={t('train.current.details')} variant="card">
       <RunDetailsPanel run={run} label={label} tokenizers={tokenizers} models={models} token={token} variant="current" busy={busy} onCancel={onCancel}>
         <GpuTelemetry metrics={run.metrics_log} profile={run.runtime?.pins?.optimization} />
       </RunDetailsPanel>

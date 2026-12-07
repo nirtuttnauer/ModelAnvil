@@ -1,4 +1,11 @@
 import type { Messages } from './en.ts';
+import { column } from './areas/column.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
 export const he: Messages = {
@@ -294,4 +301,10 @@ export const he: Messages = {
   'fun.empty.models': 'הסדנה שלך ריקה',
   'fun.empty.logs': 'שקט ביומנים',
   'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
+  ...column(training, 1),
+  ...column(releases, 1),
+  ...column(evaluation, 1),
+  ...column(models, 1),
+  ...column(data, 1),
+  ...column(runs, 1),
 };
