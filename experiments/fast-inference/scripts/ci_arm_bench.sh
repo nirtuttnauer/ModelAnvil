@@ -37,8 +37,8 @@ c++ -O2 -w logits_check.cpp -I$L/include -I$L/ggml/include -L$L/build/bin -lllam
   -Wl,-rpath,$L/build/bin -o "$L/build/bin/logits_check"
 M=$WORK/models/llama1b-Q4_K_M.gguf
 MODELANVIL_EXPERIMENTAL_KERNELS=0 "$L/build/bin/logits_check" "$M" "$WORK/lg0.bin" 2>/dev/null
-MODELANVIL_EXPERIMENTAL_KERNELS=1 "$L/build/bin/logits_check" "$M" "$WORK/lgb.bin" 2>/dev/null
-ANVIL_NEON_VARIANT=a MODELANVIL_EXPERIMENTAL_KERNELS=1 "$L/build/bin/logits_check" "$M" "$WORK/lga.bin" 2>/dev/null
+MODELANVIL_EXPERIMENTAL_KERNELS=1 "$L/build/bin/logits_check" "$M" "$WORK/lga.bin" 2>/dev/null
+ANVIL_NEON_VARIANT=b MODELANVIL_EXPERIMENTAL_KERNELS=1 "$L/build/bin/logits_check" "$M" "$WORK/lgb.bin" 2>/dev/null
 "$WORK/venv/bin/python" -I - <<'PY' | tee -a "$SUMMARY"
 import numpy as np, os
 w = os.environ["WORK"]
@@ -53,8 +53,8 @@ N=$(getconf _NPROCESSORS_ONLN)
 export BENCH=$L/build/bin/llama-bench
 echo "### Decode tg64, Q4_K_M 1.1B ($LABEL)" >> "$SUMMARY"
 for t in 1 $N; do
-  say "threads=$t variant B: $(scripts/ab.sh "$M" $t 5)"
-  say "threads=$t variant A: $(ANVIL_NEON_VARIANT=a scripts/ab.sh "$M" $t 5)"
+  say "threads=$t variant A (default): $(scripts/ab.sh "$M" $t 5)"
+  say "threads=$t variant B: $(ANVIL_NEON_VARIANT=b scripts/ab.sh "$M" $t 5)"
 done
 echo "### Auto-tuner ($LABEL)" >> "$SUMMARY"
 "$WORK/venv/bin/python" -I scripts/autotune.py "$M" --cache "$WORK/tune.json" --budget 60 | tee -a "$SUMMARY"
