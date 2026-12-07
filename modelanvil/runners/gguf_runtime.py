@@ -10,7 +10,9 @@ from urllib.parse import urlsplit
 
 MAX_WEIGHT_BYTES = 1024**3
 # Engine knobs the inference benchmark (scripts/inference_bench) may vary. Defaults are the shipped settings.
-DEFAULT_TUNING = {'threads': 1, 'threads_batch': 1, 'cache_prompt': False, 'flash_attn': 'auto',
+# 'auto' threads let llama.cpp use every physical (performance) core: about 3x the decode speed of one thread
+# on the benchmark (docs/engineering/inference-benchmark). The CPU device lease keeps it to one job at a time.
+DEFAULT_TUNING = {'threads': 'auto', 'threads_batch': 'auto', 'cache_prompt': False, 'flash_attn': 'auto',
                   'n_batch': 2048, 'n_ubatch': 512}
 _FLASH = {'auto': -1, 'off': 0, 'on': 1}
 
