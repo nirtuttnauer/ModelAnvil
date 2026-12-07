@@ -80,5 +80,40 @@
       "threads_batch": "auto",
       "flash_attn": "off"
     }
+  },
+  "warm-cache-threads-ubatch256": {
+    "description": "warm-cache-threads with n_ubatch 256",
+    "engine": "xllamacpp",
+    "serving": "warm",
+    "tuning": {
+      "cache_prompt": true,
+      "threads": "auto",
+      "threads_batch": "auto",
+      "n_ubatch": 256
+    }
+  },
+  "warm-cache-threads-ubatch1024": {
+    "description": "warm-cache-threads with n_batch/n_ubatch 1024",
+    "engine": "xllamacpp",
+    "serving": "warm",
+    "tuning": {
+      "cache_prompt": true,
+      "threads": "auto",
+      "threads_batch": "auto",
+      "n_batch": 2048,
+      "n_ubatch": 1024
+    }
+  },
+  "warm-cache-threads-ubatch2048": {
+    "description": "warm-cache-threads with n_batch/n_ubatch 2048",
+    "engine": "xllamacpp",
+    "serving": "warm",
+    "tuning": {
+      "cache_prompt": true,
+      "threads": "auto",
+      "threads_batch": "auto",
+      "n_batch": 2048,
+      "n_ubatch": 2048
+    }
   }
 }
