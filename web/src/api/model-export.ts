@@ -1,6 +1,9 @@
 import { ApiRequestError, apiPath, authHeaders, getActiveProjectId } from './client.ts';
 
-export interface ModelExportOption { format: 'native' | 'adapter' | 'json' | 'merged' | 'gguf-q8'; label: string; extension: 'zip' | 'json'; description: string; method?: 'GET' | 'POST' }
+export const GGUF_EXPORT_FORMATS = ['gguf-f16', 'gguf-q8', 'gguf-q6_k', 'gguf-q5_k_m', 'gguf-q4_k_m'] as const;
+export type GgufExportFormat = typeof GGUF_EXPORT_FORMATS[number];
+const EXPORT_FORMATS: readonly string[] = ['native', 'adapter', 'json', 'merged', ...GGUF_EXPORT_FORMATS];
+export interface ModelExportOption { format: 'native' | 'adapter' | 'json' | 'merged' | GgufExportFormat; label: string; extension: 'zip' | 'json'; description: string; method?: 'GET' | 'POST' }
 export interface ExportProgress { phase: 'choosing' | 'preparing' | 'downloading' | 'complete'; received: number; total: number | null }
 export const EXPORT_BUFFER_LIMIT = 256 * 1024**2;
 export function exportBytes(bytes: number): string {
@@ -15,7 +18,7 @@ export async function downloadModelExport(runId: string, option: ModelExportOpti
   signal: AbortSignal, onProgress: (progress: ExportProgress) => void,
   resource: 'training-runs' | 'alignment-runs' = 'training-runs', evaluationRun?: string): Promise<'saved' | 'browser'> {
   if (!token.trim()) throw new Error('Connect to your workspace before downloading.');
-  if (!['native', 'adapter', 'json', 'merged', 'gguf-q8'].includes(option.format)) throw new Error('Unsupported export format.');
+  if (!EXPORT_FORMATS.includes(option.format)) throw new Error('Unsupported export format.');
   if (!['training-runs', 'alignment-runs'].includes(resource) || (resource === 'alignment-runs' && option.format !== 'adapter')) throw new Error('Unsupported export resource or format.');
   const project = getActiveProjectId();
   const filename = `modelanvil-${runId}-${option.format}.${option.extension}`;
