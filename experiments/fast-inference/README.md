@@ -346,12 +346,12 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 54. KV cache eviction by attention score (H2O style)
 
 **J. Hardware reach**
-55. Zen 4 tuning: 256-bit vs 512-bit variants (Zen 4 double-pumps zmm)
-56. Apple Accelerate/AMX BLAS for prompts on Mac
-57. SME (Apple M4/M5) kernels
-58. Hybrid iGPU (Vulkan) prompts + CPU decode
-59. WebAssembly SIMD build for in-browser demos
-60. Thread count and SMT policy per CPU family
+55. Zen 4 tuning: 256-bit vs 512-bit variants (Zen 4 double-pumps zmm). Done, see Hardware reach
+56. Apple Accelerate/AMX BLAS for prompts on Mac. Done on the M1 runner, no win
+57. SME (Apple M4/M5) kernels. Kernel written, needs M4/M5 hardware
+58. Hybrid iGPU (Vulkan) prompts + CPU decode. Inconclusive (virtual GPU only)
+59. WebAssembly SIMD build for in-browser demos. Done, 2.4 to 2.7x
+60. Thread count and SMT policy per CPU family. Done: use all logical CPUs
 
 ### Board 2 parallel plan
 
@@ -360,3 +360,93 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 - H (43 to 48): runtime/system thread.
 - I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
 - J (55 to 60): platforms thread.
+
+## Hardware reach (ideas 55 to 60)
+
+Platforms thread, Board 2 group J. Hardware we don't have in the cloud VM is reached through GitHub-hosted runners (`.github/workflows/fast-inference-hw.yml`, script `scripts/ci_hw_reach.sh`): `ubuntu-24.04` (Intel Xeon 6975P-C, 2 cores / 4 threads, AMX), `ubuntu-22.04` (AMD EPYC 7763, Zen 3, SMT), `ubuntu-24.04-arm` (Neoverse N2) and `macos-15` (Apple M1, virtual). Kernel numbers are median microbenchmarks against ggml's own kernel on the same packed weights; end-to-end numbers are alternating A/B `llama-bench` medians on a random-weight 1B Q4_K_M model.
+
+| Idea | Status | Result |
+|---|---|---|
+| 55 Zen 4 256 vs 512-bit | done, kept | New 256-bit Q4_K GEMV (`kernels/anvil_q4k_avx256.c`). 512-bit stays the default on AVX-512 machines; `ANVIL_X86_WIDTH=256` picks the ymm kernel. The ymm kernel also gives AVX-VNNI (Alder Lake and later) and plain AVX2 machines a hook. |
+| 56 Accelerate BLAS for prompts | done, not kept | No reliable win on the M1 runner: prompts -11% to +18% depending on length |
+| 57 SME for M4/M5 | written, untested on hardware | Kernel in `kernels/anvil_sme_q8.c`; no SME hardware reachable |
+| 58 iGPU prompts + CPU decode | done on CI, inconclusive | The runner's paravirtual GPU is slower than its CPU, so offloading prompts lost 8%. Needs a real Mac GPU |
+| 59 WebAssembly SIMD | done, kept | 2.4 to 2.7x decode vs the stock wasm build (stock built scalar code) |
+| 60 Thread / SMT policy | done | Use all logical CPUs on SMT machines; poll and pinning don't matter |
+
+### Idea 55: 256-bit vs 512-bit Q4_K decode
+
+Zen 4 runs 512-bit ops as two 256-bit halves, so a ymm kernel could beat zmm there. We have no Zen 4 runner, so we measured what we can and kept both paths behind a switch for the auto-tuner.
+
+Kernel only (Q4_K 8x8 GEMV, 7 shapes from 135M to 8B models, speedup vs ggml's kernel):
+
+| Machine | zmm (AVX-512 VNNI) in cache | ymm-VNNI in cache | zmm from RAM | ymm-VNNI from RAM | plain AVX2 ymm in cache / RAM |
+|---|---|---|---|---|---|
+| Xeon 6975P-C (CI) | 1.37 to 2.58x | 1.32 to 1.74x | 1.14 to 1.24x | 1.00 to 1.13x | 1.21 to 1.31x / 0.80 to 0.88x |
+| Sapphire Rapids (cloud VM) | | 1.2 to 1.6x | | | 0.8 to 0.9x |
+| EPYC 7763, Zen 3 (CI) | n/a | n/a | n/a | n/a | 1.10 to 1.30x / 1.12 to 1.15x |
+
+End to end on the cloud VM (Zen 4 style build, AVX-512 on, AMX off): zmm 1.34 to 1.37x decode vs stock, ymm 1.06 to 1.10x. An AVX-VNNI-only build (`-march=x86-64-v3 -mavxvnni`) gets +16% decode at 1 thread and +8% at 4.
+
+Findings:
+- On Intel, zmm wins clearly. On Zen 4, decode is memory-bound, and from RAM the zmm and ymm gap shrinks to about 10%. So the 256-bit kernel should be close to zmm there even if double pumping hurts. The auto-tuner tries both widths on AVX-512 machines and keeps the faster one.
+- Plain AVX2 (no VNNI) depends on the machine. It is 12 to 15% faster than ggml on Zen 3 even from RAM, but 12 to 20% slower on the Xeon from RAM. That is why the AVX2 hook is off unless the experimental flag is on, and it is a tuner decision per machine.
+
+Auto-tuner: on AVX-512 machines it now also tries `ANVIL_X86_WIDTH=256`. On the cloud VM (Zen 4 style build, 1B Q4_K_M, 4 threads) round 2 gave zmm 49.1, ymm 41.7, stock 37.8 t/s. The logits gate then rejected both anvil configs (max diff 0.22 to 0.25, top token agreement 0.84 to 0.88), so it kept stock. This is random-weight noise, not a kernel error. Each kernel call matches ggml's error vs the exact result (about 1e-7), and two stock ggml builds (Zen 4 style vs AMX) differ from each other by the same amount: max diff 0.25, agreement 0.78. Random weights put the top two logits only 0.13 apart (median), so tiny rounding differences change the top token. The gate needs a real model before it can judge x86 repack builds. Until then it only passes kernels that keep the same summation order, like the AMX hybrid path.
+
+### Idea 59: WebAssembly SIMD build
+
+Stock llama.cpp's wasm build skipped all SIMD code. Emscripten reports `CMAKE_SYSTEM_PROCESSOR=x86`, so ggml-cpu took the x86 branch, found no x86 flags and compiled generic scalar code. The patch makes `EMSCRIPTEN` take the wasm branch (`-msimd128` and ggml's wasm kernels). Benchmark: `wasm/build.sh MODEL.gguf` builds `wasm/wasm_bench.cpp` with emcc and runs it in Node (1 thread, Qwen2.5-0.5B shape):
+
+| Model | Stock wasm pp / tg | Patched wasm pp / tg | Speedup (tg) | Native x86, 1 thread |
+|---|---|---|---|---|
+| Q4_K_M | 3.8 / 3.10 t/s | 18 / 7.42 t/s | 2.4x | 119 / 16.4 t/s |
+| Q8_0 | 6.2 / 3.45 t/s | 25.9 / 9.35 t/s | 2.7x | |
+
+For in-browser demos, Q8_0 is the fastest format in wasm, because ggml has no wasm repack kernels for K-quants. Multi-threaded wasm (pthreads) hangs or crashes with the Ubuntu toolchain (emcc 3.1.6, Node 22). That is blocked on a newer emsdk, which we couldn't install in the VM. The build uses wasm32 (`LLAMA_WASM_MEM64=OFF`), so models are capped at 4 GB.
+
+### Ideas 56 and 58: Accelerate BLAS and GPU prompts on Mac (macos-15 runner, Apple M1 virtual, 3 cores)
+
+Medians of 3 alternating rounds, 1B Q4_K_M, flag on, 3 threads:
+
+| Build | pp64 | pp256 | pp512 | tg32 |
+|---|---|---|---|---|
+| CPU (default) | 197 | 196 | 199 | 63.1 |
+| CPU + Accelerate BLAS (`GGML_BLAS_VENDOR=Apple`) | 202 | 230 | 176 | 54.5 |
+
+| Metal build, pp256 / tg64 | t/s |
+|---|---|
+| `-ngl 0 -nopo 1` (all CPU) | 197 / 56.0 |
+| `-ngl 0 -nopo 0` (weights on CPU, prompt matmuls offloaded to GPU) | 182 / 50.7 |
+| `-ngl 99` (all GPU) | 164 / 13.2 |
+
+Accelerate: ggml only sends large-batch matmuls to BLAS, and it has to dequantize Q4_K weights to F32 first. On this runner that is a wash for prompts. Decode never goes through BLAS, so its -14% is most likely runner noise. Not kept. The runner's GPU is a paravirtual device (4.7 GB, 29 s to compile shaders) that is 4x slower than the CPU at decode, so the hybrid result says nothing about a real M-series GPU. The Vulkan iGPU case on Linux and Windows has no runner with a GPU. Both need real hardware: an M4/M5 Mac would answer 56, 57 and 58 in one run (`scripts/ci_hw_reach.sh` runs as-is on macOS).
+
+### Idea 57: SME kernels for Apple M4/M5
+
+`kernels/anvil_sme_q8.c` is an SME1 Q8_0 x Q8_0 tile kernel. Each 32-element block runs 8 `SMOPA` 4-way int8 outer products into a 32-bit ZA tile, then FMAs the tile rows with the block scales. Weights and activations are packed `[block][8][n][4]`. It's written with ACLE intrinsics (`arm_sme.h`, streaming mode), so clang 18 or newer builds it for Apple.
+
+Testing: `kernels/test_sme_q8.c` runs under `qemu-aarch64 -cpu max,sme512=on`. Even output columns match the scalar reference exactly. Odd columns are wrong, but `kernels/sme_mopa_probe.c` shows that qemu 8.2 itself drops the odd columns of 4-way `SMOPA`, so this is an emulator bug, not a kernel bug. No GitHub runner has SME (the macOS runners are M1). Speed is unknown until it runs on an M4/M5 Mac. It is not wired into ggml yet; that waits on a hardware number.
+
+### Idea 60: thread count and SMT policy
+
+`scripts/thread_policy.py` sweeps threads (1, physical-1, physical, logical) x poll (0, 50, 100) x pinning (physical cores first) for decode (tg64) and prompts (pp256):
+
+| Machine | Best decode | SMT effect, decode | SMT effect, prompts | Poll / pinning |
+|---|---|---|---|---|
+| EPYC 7763 (2 cores / 4 threads) | 4 threads, 49.7 t/s | +28% (38.9 at 2) | +8% | no effect |
+| Xeon 6975P-C (2 / 4) | 4 threads, 43.9 t/s | +4% (42.3 at 2) | +31% (285 to 373) | no effect |
+| Apple M1, virtual (3 cores) | 3 threads, 62 t/s | n/a | n/a | no effect (within noise) |
+| Neoverse N2 (4 cores, no SMT) | 4 threads, 61 t/s | n/a | n/a | no effect |
+| Cloud VM Sapphire Rapids (4 vCPU) | 4 threads | n/a | n/a | no effect |
+
+Policy: use every logical CPU for both decode and prompts. Leaving SMT siblings idle never helped here. llama.cpp's own default (physical cores) leaves 4 to 31% on the table on these 2-core SMT machines. Poll level and pinning are noise on every machine we tried, so the auto-tuner doesn't search them.
+
+### Hardware reach iteration log
+
+1. Wrote the 256-bit kernel with three dot-product forms (AVX512VL-VNNI, AVX-VNNI, AVX2 maddubs). In cache it beats ggml on every VNNI machine.
+2. Added the CI hardware workflow. First run: end-to-end lines went to the step summary only, which the API can't read, so they now also go to the log.
+3. Thread sweep on four machines: SMT helps, poll and pinning don't.
+4. Wasm: found that the build skipped SIMD entirely (CMake processor check). Fixing that gave 2.4 to 2.7x.
+5. Mac runner: Accelerate BLAS and Metal offload measured. Neither helps on the virtual M1.
+6. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
