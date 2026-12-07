@@ -1,3 +1,4 @@
+import { ContextTip } from '../components/ContextTip';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
 import { resourceHash } from '../api/resource-routes';
@@ -166,6 +167,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   const emptyMessage = listingLoading ? 'Loading…' : listError ? 'Could not load. Refresh to try again.' : 'Nothing loaded yet.';
 
   return <div className="datasets-page">
+    <ContextTip id="datalab-versions">Every time you prepare a dataset, ModelAnvil saves a new version. Training records the exact version it used, so you can always reproduce a result.</ContextTip>
     <Section variant="card" title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
