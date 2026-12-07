@@ -52,7 +52,7 @@ class PremergeTests(unittest.TestCase):
     def test_linux_host_excludes_only_pg(self):
         self.assertEqual(
             premerge.backend_command("python", "linux"),
-            ["python", "manage.py", "test", "--noinput", "--exclude-tag=pg", "-v", "1"],
+            ["python", "manage.py", "test", "--noinput", "--parallel", "auto", "--exclude-tag=pg", "-v", "1"],
         )
 
     def test_other_hosts_also_exclude_linux_only_tests(self):

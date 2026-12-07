@@ -9,16 +9,16 @@ import sys
 import tempfile
 import time
 from django.conf import settings
-from modelanvil.core.privacy import require_destination
+from modelanvil.core.privacy import project_policy,require_destination
 from modelanvil.core.tenancy import get_active_project,get_active_tenant
 from modelanvil.identity.models import check_resource_access
-from modelanvil.rag import generation
+from modelanvil.rag import generation,web_search
 from modelanvil.rag.ingestion import index_documents
 from modelanvil.rag.models import SourceDocument,RAGGeneration
 from modelanvil.runners.training.runtime import digest
 
 FETCHER=Path(__file__).resolve().parents[2]/'scripts/research_fetch.py'
-LIMITS={'pages_per_step':2,'page_bytes':1024**2,'page_seconds':8,'fetch_wall_seconds':20,'research_steps_per_session':8,
+LIMITS={'searches_per_session':8,'search_results':web_search.MAX_RESULTS,'pages_per_step':2,'page_bytes':1024**2,'page_seconds':8,'fetch_wall_seconds':20,'research_steps_per_session':8,
     'answer_tokens':128,'generation_cooperative_seconds':30,'memory_tokens':512,'conversation_turns':20,'index_utf8_bytes':2000000,'cpu_device':'cpu'}
 
 
@@ -52,6 +52,7 @@ def payload(session):
             documents.append({'document_id':str(d.doc_id),'title':d.title if d.pk in eligible else 'Unavailable source',
                 'available':d.pk in eligible,'source_uri':d.source_uri if d.pk in eligible else '',
                 'metadata':d.metadata if d.pk in eligible else {}})
+    search_state=web_search.status(session.tenant_id,session.project_id)
     turns=[]
     if valid:
         for t in session.turns:
@@ -62,7 +63,9 @@ def payload(session):
         'turns':turns,'memory':session.memory if valid else {},'evidence_available':valid,'documents':documents,
         'research_steps':session.research_steps if valid else [],'limits':LIMITS,
         'unsupported_inputs':['raw image without qualified OCR','audio without qualified ASR'],
-        'search_scope':'Lexical search of explicitly fetched reviewed pages and attached documents; no global search engine or background browsing.'}
+        'web_search':search_state,
+        'search_scope':('Lexical search of attached documents, fetched reviewed pages and web search snippets you requested; no background browsing.'
+            if search_state['available'] else 'Lexical search of explicitly fetched reviewed pages and attached documents; no global search engine or background browsing.')}
 
 
 def attach(session,documents):
@@ -77,7 +80,8 @@ def attach(session,documents):
 
 
 def pages(session,urls):
-    if not isinstance(urls,list) or not 1<=len(urls)<=2 or len(set(urls))!=len(urls) or len(session.research_steps)>=8:
+    fetches=sum(1 for step in session.research_steps if step.get('operation')=='fetch')
+    if not isinstance(urls,list) or not 1<=len(urls)<=2 or len(set(urls))!=len(urls) or fetches>=8:
         raise ValueError('Fetch1–2 distinct reviewed page URLs per step, at most8 steps per session.')
     for url in urls:require_destination(url)
     started=time.monotonic()
@@ -99,6 +103,30 @@ def pages(session,urls):
         'elapsed_seconds':time.monotonic()-started,'wall_budget_seconds':20,'page_byte_budget':1024**2,
         'conversation_or_question_sent':False,'receipts':[d['metadata'] for d in documents]})
     return attach(session,documents)
+
+
+def search(session,query,*,count=5,index_snippets=True):
+    """Send only the typed search text to the installed provider, then keep results as session evidence."""
+    if sum(1 for step in session.research_steps if step.get('operation')=='search')>=LIMITS['searches_per_session']:
+        raise ValueError('This session reached8 web searches; start a new isolated session.')
+    state=web_search.status(session.tenant_id,session.project_id)
+    if not state['available']:raise ValueError(state['reason'])
+    found=web_search.search(query,count=count)
+    allowed=set(project_policy(session.tenant_id,session.project_id)['acquisition_origins'])
+    results=[row|{'fetchable':row['origin'] in allowed} for row in found['results']]
+    step={'operation':'search','provider':found['provider'],'provider_origin':found['provider_origin'],'query':found['query'],
+        'query_sha256':hashlib.sha256(found['query'].encode()).hexdigest(),'query_sent_to_provider':True,
+        'conversation_or_question_sent':False,'results':results,'elapsed_seconds':found['elapsed_seconds'],
+        'snippets_indexed':bool(index_snippets and results)}
+    session.research_steps.append(step)
+    if index_snippets and results:
+        text='\n\n'.join(f"[{r['rank']}] {r['title']}\n{r['url']}\n{r['snippet']}".strip() for r in results)
+        return attach(session,[{'title':('Web search: '+found['query'])[:180],'source_uri':'search:'+step['query_sha256'][:16]+':'+str(len(session.research_steps)),
+            'content':text,'metadata':{'extraction':'web-search-snippets-v1','provider':found['provider'],'provider_origin':found['provider_origin'],
+                'query':found['query'],'result_urls':[r['url'] for r in results],
+                'note':'Snippets are provider summaries, not the pages themselves. Fetch a page to cite its full text.'}}])
+    session.revision_no+=1;session.save()
+    return payload(session)
 
 
 def ask(session,question,*,max_tokens=64,memory_tokens=256):

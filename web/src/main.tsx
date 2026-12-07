@@ -8,6 +8,7 @@ import { DraftScope } from './components/Draft';
 import { ScreenBoundary } from './components/ScreenBoundary';
 import { NavigationRail } from './components/NavigationRail';
 import { SettingsMenu } from './components/SettingsMenu';
+import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
@@ -15,6 +16,7 @@ import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
 import { ActiveJobs } from './components/ActiveJobs';
+import { SystemMonitor } from './components/SystemMonitor';
 import { startActivation } from './api/activation';
 import { BuildIdentity } from './components/BuildIdentity';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
@@ -217,6 +219,7 @@ export function App() {
   const [projectLoading, setProjectLoading] = React.useState(true);
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
+  const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
 
   const currentOrganization =
     organizationConnection?.token === token ? organizationConnection.organization : null;
@@ -453,8 +456,11 @@ export function App() {
   }
 
   async function signOut() {
-    try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
-    catch (e) { setConnectionError(errorMessage(e)); return; }
+    // An API key has no server session to end: disconnecting only forgets it in this browser.
+    if (token === 'session') {
+      try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
+      catch (e) { setConnectionError(errorMessage(e)); return; }
+    }
     localStorage.removeItem('modelanvil_token'); localStorage.removeItem('modelanvil_active_project');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
@@ -523,6 +529,7 @@ export function App() {
           <div className="header-actions" id="workspace-actions">
             <WorkspaceSearch pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name) })))} onNavigate={(name) => load(name as Page)} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
+            {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
               tenantName={tenantName}
               organizations={organizationConnections.map((connection) => connection.organization)}
@@ -536,6 +543,7 @@ export function App() {
               onSignOut={() => void signOut()}
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
+              onConnectApps={() => setConnectAppsOpen(true)}
               about={<BuildIdentity token={token} refreshKey={refreshKey} />}
             />
           </div>
@@ -583,6 +591,10 @@ export function App() {
         <Dialog title="Workspace settings" description="Privacy policy and local measurements for this project." size="lg" open={workspaceSettingsOpen} onClose={() => setWorkspaceSettingsOpen(false)}>
           <PrivacySettings token={token} />
           <LocalMeasurements token={token} />
+        </Dialog>
+
+        <Dialog title="Connect apps" description="Use this project's models from editors, agents and chat apps." size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
+          {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
         </Dialog>
 
         <CreateProjectModal
@@ -739,9 +751,18 @@ export function App() {
   );
 }
 
+/** Apply the saved theme and density before first paint, so the sign-in screen and the app open in the chosen look. */
+function applySavedAppearance() {
+  const saved = localStorage.getItem('modelanvil_theme');
+  const dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.dataset.density = localStorage.getItem('modelanvil_density') === 'comfortable' ? 'comfortable' : 'compact';
+}
+
 // Storybook imports the real app without bootstrapping the production entry point.
 const rootElement = document.getElementById('root');
 if (rootElement) {
+  applySavedAppearance();
   const root =
     (import.meta.hot?.data.root as ReturnType<typeof createRoot> | undefined) ??
     createRoot(rootElement);
