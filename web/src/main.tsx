@@ -8,6 +8,7 @@ import { DraftScope } from './components/Draft';
 import { ScreenBoundary } from './components/ScreenBoundary';
 import { NavigationRail } from './components/NavigationRail';
 import { SettingsMenu } from './components/SettingsMenu';
+import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic } from 'lucide-react';
@@ -212,6 +213,7 @@ export function App() {
   const [projectLoading, setProjectLoading] = React.useState(true);
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
+  const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
 
   const currentOrganization =
     organizationConnection?.token === token ? organizationConnection.organization : null;
@@ -529,6 +531,7 @@ export function App() {
               onSignOut={() => void signOut()}
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
+              onConnectApps={() => setConnectAppsOpen(true)}
               about={<BuildIdentity token={token} refreshKey={refreshKey} />}
             />
           </div>
@@ -576,6 +579,10 @@ export function App() {
         <Dialog title="Workspace settings" description="Privacy policy and local measurements for this project." size="lg" open={workspaceSettingsOpen} onClose={() => setWorkspaceSettingsOpen(false)}>
           <PrivacySettings token={token} />
           <LocalMeasurements token={token} />
+        </Dialog>
+
+        <Dialog title="Connect apps" description="Use this project's models from editors, agents and chat apps." size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
+          {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
         </Dialog>
 
         <CreateProjectModal

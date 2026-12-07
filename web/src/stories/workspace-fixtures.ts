@@ -125,6 +125,7 @@ export const workspaceActions: Record<string, (body: Record<string, unknown>) =>
     const run = workspaceResponses[`/api/v1/tools/jobs/${waitingToolRunId}/`] as Record<string, unknown>;
     run.awaiting_approval = null; return { request_id: waitingToolRunId, call_id: body.call_id, decision: body.decision };
   },
+  '/api/v1/api-keys/': body => ({ id: 'a0000000-0000-4000-8000-000000000001', name: body.name, role: body.role, project: body.project, secret: 'ma_demo_synthetic_key_not_valid' }),
   '/api/v1/tools/jobs/': body => {
     const runs = workspaceResponses['/api/v1/tools/jobs/'] as Array<Record<string, unknown>>;
     const run = { request_id: `b1000000-0000-4000-8000-${String(100 + runs.length).padStart(12, '0')}`, job_id: `40000000-0000-4000-8000-${String(200 + runs.length).padStart(12, '0')}`, status: 'queued', desired_action: 'run', attempt_count: 0, prompt: body.prompt, targets: body.targets, code_execution: body.code_execution };
