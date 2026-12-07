@@ -1,6 +1,8 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .ml-page { display: grid; gap: var(--space-24); min-width: 0; }
+  /* The page grid already spaces its children, so sections only add the difference to 40px. */
+  .ml-page > section + section { margin-top: var(--space-16); }
   .ml-page > p { margin: 0; }
   .ml-search { width: 240px; max-width: 100%; }
   .ml-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); min-width: 0; }
