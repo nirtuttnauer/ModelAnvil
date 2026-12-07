@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { fileURLToPath } from 'node:url';
 import { build } from 'rolldown';
+import { t } from '../src/i18n/index.ts';
 const bundle = await build({ input: fileURLToPath(new URL('../src/pages/DatasetBankPage.tsx', import.meta.url)), external: () => true, output: { format: 'cjs' }, write: false });
 const compiled = bundle.output.find(item => item.type === 'chunk').code;
 const source = { id:'qualified-source', name:'Verified source', category:'text', source_kind:'repository', description:'Actual source', source_url:'https://example.org', modalities:['text'], use_cases:['training'], license:'MIT', eligibility:'eligible', download_enabled:true, acquisition_available:true, pinned_revision:'abcdef', size_bytes:42, is_size_measured:true, acquisition_record_limit:2 };
@@ -19,6 +20,7 @@ async function fixture({policies=[], policyId='', estimate='', existing=null, ba
   const module={exports:{}};
   vm.runInNewContext(compiled,{module,exports:module.exports,AbortController,console,require(name){
     if(name==='react')return React;
+    if(name.endsWith('/i18n'))return {t};
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
     // This fixture tests acquisition behavior through the shared button boundary.
     if(name.endsWith('/components/ui'))return {Button:'button'};

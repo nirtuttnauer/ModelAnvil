@@ -1,4 +1,9 @@
 import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
@@ -311,6 +316,11 @@ export const en = {
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
   ...column(training, 0),
+  ...column(workbench, 0),
+  ...column(observe, 0),
+  ...column(plugins, 0),
+  ...column(ops, 0),
+  ...column(setup, 0),
   ...column(releases, 0),
   ...column(evaluation, 0),
   ...column(models, 0),

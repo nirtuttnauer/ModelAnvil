@@ -1,5 +1,10 @@
 import type { Messages } from './en.ts';
 import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
@@ -302,6 +307,11 @@ export const he: Messages = {
   'fun.empty.logs': 'שקט ביומנים',
   'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
   ...column(training, 1),
+  ...column(workbench, 1),
+  ...column(observe, 1),
+  ...column(plugins, 1),
+  ...column(ops, 1),
+  ...column(setup, 1),
   ...column(releases, 1),
   ...column(evaluation, 1),
   ...column(models, 1),
