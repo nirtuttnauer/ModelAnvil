@@ -6,6 +6,7 @@ export interface TrainingProgressRun {
   status: string; current_step: number; progress_step?: number; total_steps: number;
   latest_loss: number | null; metrics_log?: TrainingMetric[];
   runtime?: { execution_mode?: string }; started_at?: string | null; completed_at?: string | null;
+  economics?: import('./training-costs').RunEconomics;
 }
 
 function timestamp(value: string | null | undefined): number | null {
