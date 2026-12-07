@@ -25,6 +25,7 @@ from modelanvil.api.views import identity as identity_views
 from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
 from modelanvil.api.views import model_workspace
+from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
 from modelanvil.api.views import recipes as recipe_views
 from modelanvil.api.views import openapi as openapi_views
@@ -136,6 +137,9 @@ urlpatterns = [
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
     path('build/', api_health.build, name='api-build'),
+    path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
+    path("observability/inference/", observability.InferenceMetricsView.as_view(), name="observability-inference"),
+    path("observability/timeline/", observability.TimelineView.as_view(), name="observability-timeline"),
     path("inference/models", model_workspace.InferenceViewSet.as_view({'get': 'list'}), name="local-inference-models"),
     path("inference/chat/completions", model_workspace.InferenceViewSet.as_view({'post': 'completions'}), name="local-chat-completions"),
     path("health/", api_health.health, name="api-health"),
