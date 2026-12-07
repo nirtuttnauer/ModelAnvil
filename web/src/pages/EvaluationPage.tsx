@@ -26,6 +26,7 @@ import { DecisionReport as DecisionGateReport, type DecisionReportData } from '.
 import { DevelopmentHandoff } from '../components/DevelopmentHandoff';
 import { evidenceTitle } from '../api/evidence-label';
 import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
+import { RegressionTests } from '../components/RegressionTests';
 import { StressTest } from '../components/StressTest';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; protected_role: string }
@@ -52,6 +53,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const selected = runs.find(r => r.run_id === selectedId);
   const [generatedMax, setGeneratedMax] = useState(32);
   const [gateReport, setGateReport] = useState<DecisionReportData | null>(null);
+  const [testSetsKey, setTestSetsKey] = useState(0);
   useEffect(() => { const c = new AbortController();
     apiRequest<{ generated_tokens?: number }>('/api/v1/capability-ledger/', token, { signal: c.signal }).then(result => { if (!c.signal.aborted && Number.isInteger(result.generated_tokens) && (result.generated_tokens || 0) >= 1) setGeneratedMax(result.generated_tokens as number); }).catch(() => {});
     return () => c.abort();
@@ -211,7 +213,8 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         </div></Disclosure>
       </div>}
     </Section>
-    <StressTest token={token} />
+    <StressTest token={token} onSavedSet={() => setTestSetsKey(v => v + 1)} />
+    <RegressionTests token={token} refreshKey={testSetsKey} />
     <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>

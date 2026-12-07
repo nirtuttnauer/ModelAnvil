@@ -255,6 +255,25 @@ class ChatPreset(TenantContextModel):
         ordering = ('name',)
 
 
+class ConversationTestSet(TenantContextModel):
+    """Saved simulated-user conversations replayed against each new model version to catch regressions.
+
+    ``cases`` holds the user turns of each conversation; ``runs`` keeps the most recent graded replays.
+    """
+    set_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='conversation_test_sets')
+    name = models.CharField(max_length=80)
+    job = models.TextField(max_length=1500)
+    rules = models.TextField(max_length=2000, blank=True)
+    cases = models.JSONField(default=list)
+    runs = models.JSONField(default=list)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('project', 'name'), name='conversation_test_set_name_unique')]
+        ordering = ('name',)
+
+
 class ChatExample(TenantContextModel):
     """A chat turn someone marked as a good answer, kept as a role-preserving training record."""
     example_id = models.UUIDField(default=uuid7, unique=True, editable=False)

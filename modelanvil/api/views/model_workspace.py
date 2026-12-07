@@ -20,7 +20,7 @@ from modelanvil.identity.models import Project
 from modelanvil.jobs.models import WorkerPool
 from modelanvil.runners import model_catalog
 from modelanvil.runners.inference import generate, local_session, validate_messages
-from modelanvil.runners.models import ChatComparison, ChatConversation, ChatExample, ChatPreset, InferenceRequest, ModelImport, ModelVersion
+from modelanvil.runners.models import ChatComparison, ChatConversation, ChatExample, ChatPreset, ConversationTestSet, InferenceRequest, ModelImport, ModelVersion
 from modelanvil.identity.models import get_accessible_queryset
 
 
@@ -319,6 +319,110 @@ class PresetViewSet(TenantScopedViewSet):
 
     def perform_update(self, serializer):
         self._save(serializer)
+
+
+MAX_TEST_SETS = 50
+MAX_TEST_CASES = 50
+MAX_TEST_RUNS = 20
+OUTCOMES = ('pass', 'fail', 'unsure')
+
+
+def _clean_text(value, limit, label):
+    if not isinstance(value, str) or not value.strip() or len(value) > limit:
+        raise serializers.ValidationError(f'{label} must be text of 1 to {limit:,} characters.')
+    return value.strip()
+
+
+class TestSetSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=80, trim_whitespace=True)
+    job = serializers.CharField(max_length=1500, trim_whitespace=True)
+    rules = serializers.CharField(max_length=2000, allow_blank=True, required=False, trim_whitespace=True)
+    cases = serializers.JSONField()
+
+    class Meta:
+        model = ConversationTestSet
+        fields = ['set_id', 'name', 'job', 'rules', 'cases', 'runs', 'created_at', 'updated_at']
+        read_only_fields = ['set_id', 'runs', 'created_at', 'updated_at']
+
+    def validate_cases(self, value):
+        if not isinstance(value, list) or not 1 <= len(value) <= MAX_TEST_CASES:
+            raise serializers.ValidationError(f'A test set holds 1 to {MAX_TEST_CASES} conversations.')
+        cases, seen = [], set()
+        for item in value:
+            if not isinstance(item, dict) or set(item) - {'id', 'kind', 'varied', 'turns'}:
+                raise serializers.ValidationError('Each conversation has id, kind, varied and turns.')
+            identifier = _clean_text(item.get('id'), 40, 'Conversation id')
+            if identifier in seen:
+                raise serializers.ValidationError('Conversation ids must be unique.')
+            seen.add(identifier)
+            turns = item.get('turns')
+            if not isinstance(turns, list) or not 1 <= len(turns) <= 3:
+                raise serializers.ValidationError('Each conversation has 1 to 3 user turns.')
+            kind = item.get('kind', 'help')
+            if kind not in ('help', 'decline'):
+                raise serializers.ValidationError('Conversation kind is help or decline.')
+            cases.append({'id': identifier, 'kind': kind, 'varied': str(item.get('varied', ''))[:200],
+                          'turns': [_clean_text(turn, 2000, 'A user turn') for turn in turns]})
+        return cases
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError('Unsupported test set fields: ' + ', '.join(sorted(unknown)))
+        return attrs
+
+
+class TestRunInput(serializers.Serializer):
+    model_id = serializers.CharField(max_length=64)
+    model_name = serializers.CharField(max_length=180)
+    judge_name = serializers.CharField(max_length=180, required=False, allow_blank=True)
+    results = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=MAX_TEST_CASES)
+
+
+class TestSetViewSet(TenantScopedViewSet):
+    """Regression sets: the same simulated conversations, replayed and graded for every model version."""
+    queryset = ConversationTestSet.objects.all()
+    serializer_class = TestSetSerializer
+    lookup_field = 'set_id'
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(project=selected_project())
+
+    def perform_create(self, serializer):
+        if self.get_queryset().count() >= MAX_TEST_SETS:
+            raise serializers.ValidationError(f'A project keeps at most {MAX_TEST_SETS} test sets.')
+        from django.db import transaction
+        try:
+            with transaction.atomic():
+                serializer.save(tenant_id=get_active_tenant(), project=selected_project(), created_by=str(self.request.user.pk))
+        except IntegrityError:
+            raise serializers.ValidationError('A test set with this name already exists in this project.') from None
+
+    @action(detail=True, methods=['post'])
+    def runs(self, request, set_id=None):
+        """Record one graded replay. Keeps the most recent runs only."""
+        from django.db import transaction
+        from django.utils import timezone
+        from modelanvil.core.ids import uuid7
+        form = TestRunInput(data=request.data); form.is_valid(raise_exception=True)
+        data = form.validated_data
+        with transaction.atomic():
+            test_set = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+            known = {case['id'] for case in test_set.cases}
+            results, seen = [], set()
+            for item in data['results']:
+                identifier, outcome = item.get('case_id'), item.get('outcome')
+                if identifier not in known or identifier in seen or outcome not in OUTCOMES:
+                    raise serializers.ValidationError('Each result names a conversation in this set once, with outcome pass, fail or unsure.')
+                seen.add(identifier)
+                results.append({'case_id': identifier, 'outcome': outcome, 'reply': str(item.get('reply', ''))[:1000], 'reason': str(item.get('reason', ''))[:400]})
+            run = {'run_id': str(uuid7()), 'model_id': data['model_id'], 'model_name': data['model_name'], 'judge_name': data.get('judge_name', ''),
+                   'at': timezone.now().isoformat(), 'results': results}
+            test_set.runs = [*test_set.runs, run][-MAX_TEST_RUNS:]
+            test_set.save(update_fields=['runs', 'updated_at'])
+        return Response(self.get_serializer(test_set).data, status=201)
 
 
 MAX_CHAT_EXAMPLES = 1000
