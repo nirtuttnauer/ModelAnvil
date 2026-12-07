@@ -24,7 +24,7 @@ import { useDraft, DraftIndicator } from '../components/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Paperclip, Check, X } from 'lucide-react';
 import { apiRequest, errorMessage } from '../api/client';
-import { ChatMessage, LocalModel, streamCompletion, TokenUsage } from '../api/inference';
+import { ChatMessage, LocalModel, streamCompletion, TokenUsage, versionModels } from '../api/inference';
 import './chat-page.css';
 
 interface Conversation { conversation_id: string; title: string; revision_no: number; messages: ChatMessage[]; configuration: Record<string, unknown> }
@@ -126,7 +126,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       allResources<Conversation>('/api/v1/chat-conversations/', token, signal).then(results => ({ results })),
       allResources<Comparison>('/api/v1/chat-comparisons/', token, signal).then(results => ({ results })),
     ]);
-    if (!signal?.aborted) { setModels(catalog.data); setConversations(history.results); setComparisons(pairs.results); }
+    if (!signal?.aborted) { setModels(versionModels(catalog.data)); setConversations(history.results); setComparisons(pairs.results); }
   }, [token]);
   useEffect(() => {
     if (!token.trim()) return;
