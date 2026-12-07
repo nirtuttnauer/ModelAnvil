@@ -10,6 +10,7 @@ import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { ChartPanel, ChartEmpty, BarChart, SegmentBar, EventTimeline } from '../components/Charts';
+import { t } from '../i18n';
 import './operations.css';
 
 interface Event { event_id: string; actor_id: string | null; actor_kind: string; action: string; resource_type: string; resource_id: string | null; result: string; created_at: string; input_snapshot: Record<string, unknown> }
@@ -50,7 +51,7 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
     }
     return counts;
   }, {});
-  const outcomes = [...new Set(events.map(e => e.result))].map(label => ({ label: label || 'Not reported', value: events.filter(e => e.result === label).length }));
+  const outcomes = [...new Set(events.map(e => e.result))].map(label => ({ label: label || t('common.notReported'), value: events.filter(e => e.result === label).length }));
   const related = selected ? events.filter(e => e.resource_type === selected.resource_type && e.resource_id === selected.resource_id).sort((a, b) => Date.parse(a.created_at) - Date.parse(b.created_at)) : [];
   useEffect(() => {
     const c = new AbortController(); setResourceState(null);
@@ -73,34 +74,34 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
         const response: { results: Event[]; next_cursor: string | null; metadata: Record<string, unknown> } = await apiRequest(`${endpoint}export/${cursor ? '?cursor='+encodeURIComponent(cursor) : appliedQuery}`, token, { signal: c.signal });
         if (c.signal.aborted) return;
         rows.push(...response.results); metadata = response.metadata; cursor = response.next_cursor;
-        setExportNotice(`Exported ${rows.length} of ${String(metadata.total_count)} scoped snapshot events…`);
+        setExportNotice(t('audit.exporting', { done: String(rows.length), total: String(metadata.total_count) }));
       } while (cursor);
       const url = URL.createObjectURL(new Blob([JSON.stringify({ metadata, events: rows }, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a'); link.href = url; link.download = `modelanvil-audit-${metadata.complete ? 'complete' : 'PARTIAL'}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setExportNotice(`${metadata.complete ? 'Complete' : 'Partial'} audit snapshot exported: ${rows.length} events, with period, filters and scope metadata.`);
+      setExportNotice(t('audit.exported', { kind: metadata.complete ? t('ledger.complete') : t('ledger.partial'), n: String(rows.length) }));
     } catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); } finally { if (!c.signal.aborted) setExportBusy(false); }
   }
   const resourceHref = selected ? auditResourceHash(selected.resource_type, selected.resource_id || '') : null;
 
   return <div className="ops-page">
-    <Section title="Events" description="Recorded actions, actors and outcomes for this tenant." actions={<Button type="button" disabled={loading || exportBusy || !!error} onClick={() => void exportEvents()}>Export snapshot</Button>}>
+    <Section title={t('audit.events')} description={t('audit.eventsHint')} actions={<Button type="button" disabled={loading || exportBusy || !!error} onClick={() => void exportEvents()}>{t('audit.export')}</Button>}>
       <form onSubmit={applyFilters} data-ui="form">
-        <Toolbar label="Audit filters" actions={<Button type="submit" disabled={exportBusy}>Apply filters</Button>}>
-          <Field aria-label="Search audit events" placeholder="Search actions or resource types" value={query} onChange={e => setQuery(e.target.value)} />
-          <Select aria-label="Filter audit outcome" value={resultFilter} onChange={e => setResultFilter(e.target.value)}>
-            <option value="all">All outcomes</option>{['ok', 'denied', 'error'].map(r => <option key={r} value={r}>{statusLabel(r)}</option>)}
+        <Toolbar label={t('audit.filters')} actions={<Button type="submit" disabled={exportBusy}>{t('audit.apply')}</Button>}>
+          <Field aria-label={t('audit.search')} placeholder={t('audit.searchPlaceholder')} value={query} onChange={e => setQuery(e.target.value)} />
+          <Select aria-label={t('audit.filterOutcome')} value={resultFilter} onChange={e => setResultFilter(e.target.value)}>
+            <option value="all">{t('audit.allOutcomes')}</option>{['ok', 'denied', 'error'].map(r => <option key={r} value={r}>{statusLabel(r)}</option>)}
           </Select>
         </Toolbar>
-        <Disclosure summary="More audit filters" variant="quiet">
+        <Disclosure summary={t('audit.moreFilters')} variant="quiet">
           <div data-ui="field-grid">
-            <Select label="Audit scope" value={scope} onChange={e => setScope(e.target.value)} options={[{ value: 'project', label: 'Current project and shared setup events' }, { value: 'tenant', label: 'Tenant-wide (unrestricted keys only)' }]} />
-            <TextControl label="Actor ID" value={actor} onChange={e => setActor(e.target.value)} />
-            <TextControl label="Exact action" value={action} onChange={e => setAction(e.target.value)} />
-            <TextControl label="Resource type" value={resourceType} onChange={e => setResourceType(e.target.value)} />
-            <TextControl label="Exact resource ID" value={resourceId} onChange={e => setResourceId(e.target.value)} />
-            <TextControl label="Project ID" value={project} onChange={e => setProject(e.target.value)} />
-            <TextControl label="From (UTC)" type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
-            <TextControl label="Through (UTC)" type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
+            <Select label={t('audit.scope')} value={scope} onChange={e => setScope(e.target.value)} options={[{ value: 'project', label: t('audit.scopeProject') }, { value: 'tenant', label: t('budget.scopeTenant') }]} />
+            <TextControl label={t('ledger.actorId')} value={actor} onChange={e => setActor(e.target.value)} />
+            <TextControl label={t('audit.exactAction')} value={action} onChange={e => setAction(e.target.value)} />
+            <TextControl label={t('audit.resourceType')} value={resourceType} onChange={e => setResourceType(e.target.value)} />
+            <TextControl label={t('audit.exactResource')} value={resourceId} onChange={e => setResourceId(e.target.value)} />
+            <TextControl label={t('ledger.projectId')} value={project} onChange={e => setProject(e.target.value)} />
+            <TextControl label={t('budget.from')} type="date" value={dateFrom} onChange={e => setDateFrom(e.target.value)} />
+            <TextControl label={t('budget.through')} type="date" value={dateTo} onChange={e => setDateTo(e.target.value)} />
           </div>
         </Disclosure>
       </form>
@@ -108,40 +109,40 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
       <ResourceState loading={loading && !events.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && <p className="ops-count">{events.length} events loaded{next ? ' · more available' : ''}</p>}
-          {!loading && !error && !events.length && <EmptyState title="No audit events match" description="The server applies your filters across all authorized records." />}
+          {!loading && !error && <p className="ops-count">{t('audit.loaded', { n: String(events.length) })}{next ? t('audit.moreAvailable') : ''}</p>}
+          {!loading && !error && !events.length && <EmptyState title={t('audit.empty')} description={t('audit.emptyHint')} />}
           {!!events.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Actor</th><th>Outcome</th></tr></thead>
+            <thead><tr><th>{t('audit.col.time')}</th><th>{t('audit.col.action')}</th><th>{t('audit.col.resource')}</th><th>{t('audit.col.actor')}</th><th>{t('audit.col.outcome')}</th></tr></thead>
             <tbody>{events.map(e => <tr key={e.event_id} aria-selected={selected?.event_id === e.event_id || undefined}>
               <td><When value={e.created_at} /></td>
               <td><Button type="button" variant="quiet" size="sm" onClick={() => { setSelected(e); setSelectedId(e.event_id); }}>{e.action}</Button></td>
               <td>{e.resource_type}</td>
               <td>{e.actor_kind}</td>
-              <td><StatusBadge status={e.result} label={e.result ? statusLabel(e.result) : 'Not reported'} /></td>
+              <td><StatusBadge status={e.result} label={e.result ? statusLabel(e.result) : t('common.notReported')} /></td>
             </tr>)}</tbody>
           </RecordTable></div>}
-          {next && <Button type="button" disabled={loading} onClick={() => void more()}>Load more events</Button>}
+          {next && <Button type="button" disabled={loading} onClick={() => void more()}>{t('audit.loadMore')}</Button>}
         </div>
-        {selected && <InspectorPanel key={selected.event_id} eyebrow="Event" title={selected.action} closeLabel="Close event details" onClose={() => { setSelected(null); setSelectedId(''); }}>
-          <div data-ui="actions"><StatusBadge status={selected.result} label={selected.result ? statusLabel(selected.result) : 'Not reported'} /></div>
+        {selected && <InspectorPanel key={selected.event_id} eyebrow={t('audit.event')} title={selected.action} closeLabel={t('audit.closeEvent')} onClose={() => { setSelected(null); setSelectedId(''); }}>
+          <div data-ui="actions"><StatusBadge status={selected.result} label={selected.result ? statusLabel(selected.result) : t('common.notReported')} /></div>
           <KeyValueList items={[
-            { label: 'Time', value: new Date(selected.created_at).toLocaleString() },
-            { label: 'Actor', value: <>{selected.actor_kind}{selected.actor_id && <> <Identifier value={selected.actor_id} label="Actor ID" display="code" /></>}</> },
-            { label: 'Resource', value: <>{selected.resource_type}{selected.resource_id && <> <Identifier value={selected.resource_id} label="Resource ID" display="code" /></>}</> },
-            { label: 'Event ID', value: <Identifier value={selected.event_id} label="Audit event ID" display="code" /> },
+            { label: t('audit.col.time'), value: new Date(selected.created_at).toLocaleString() },
+            { label: t('audit.col.actor'), value: <>{selected.actor_kind}{selected.actor_id && <> <Identifier value={selected.actor_id} label={t('ledger.actorId')} display="code" /></>}</> },
+            { label: t('audit.col.resource'), value: <>{selected.resource_type}{selected.resource_id && <> <Identifier value={selected.resource_id} label={t('audit.resourceId')} display="code" /></>}</> },
+            { label: t('audit.eventId'), value: <Identifier value={selected.event_id} label={t('audit.auditEventId')} display="code" /> },
           ]} />
-          {resourceHref ? <div data-ui="actions"><LinkButton href={resourceHref}>Open resource</LinkButton></div> : <p className="muted">This resource type has no detail view.</p>}
+          {resourceHref ? <div data-ui="actions"><LinkButton href={resourceHref}>{t('audit.openResource')}</LinkButton></div> : <p className="muted">{t('audit.noDetail')}</p>}
           {resourceState && <p role="status">{statusLabel(resourceState.state)}: {resourceState.reason}</p>}
-          <h3>Activity for this resource</h3>
+          <h3>{t('audit.activity')}</h3>
           <EventTimeline events={related.map(e => ({ label: e.action, detail: `${new Date(e.created_at).toLocaleString()} · ${e.actor_kind}`, status: e.result }))} />
-          <Disclosure summary="Recorded input snapshot" variant="quiet" open><DataInspector value={selected.input_snapshot} /></Disclosure>
-          <Disclosure summary="Exact event record" variant="quiet"><DataInspector value={selected} /></Disclosure>
+          <Disclosure summary={t('audit.inputSnapshot')} variant="quiet" open><DataInspector value={selected.input_snapshot} /></Disclosure>
+          <Disclosure summary={t('audit.exactRecord')} variant="quiet"><DataInspector value={selected} /></Disclosure>
         </InspectorPanel>}
       </div>
     </Section>
-    <Disclosure summary="Activity overview" variant="card"><div className="ops-charts">
-      <ChartPanel title="Event volume" description={`${events.length} loaded events by UTC date.`}><BarChart data={Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value, color: 0 }))} unit="loaded events" emptyMessage="Load audit events to display observed event volume." /></ChartPanel>
-      <ChartPanel title="Recorded outcomes" description="Distribution across the loaded events.">{events.length ? <SegmentBar data={outcomes} unit="events" /> : <ChartEmpty message="Recorded outcomes will appear when audit events are available." />}</ChartPanel>
+    <Disclosure summary={t('audit.overview')} variant="card"><div className="ops-charts">
+      <ChartPanel title={t('audit.volume')} description={t('audit.volumeHint', { n: String(events.length) })}><BarChart data={Object.entries(days).sort(([a], [b]) => a.localeCompare(b)).map(([label, value]) => ({ label, value, color: 0 }))} unit={t('audit.unitLoaded')} emptyMessage={t('audit.volumeEmpty')} /></ChartPanel>
+      <ChartPanel title={t('audit.outcomes')} description={t('audit.outcomesHint')}>{events.length ? <SegmentBar data={outcomes} unit={t('audit.unitEvents')} /> : <ChartEmpty message={t('audit.outcomesEmpty')} />}</ChartPanel>
     </div></Disclosure>
   </div>;
 }

@@ -11,6 +11,7 @@ import { allResources } from '../api/resources';
 import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { ChartPanel, BarChart } from '../components/Charts';
+import { t, tp } from '../i18n';
 import './operations.css';
 import { ExternalCompute } from '../components/ExternalCompute';
 
@@ -52,83 +53,83 @@ export function InfrastructurePage({ token, refreshKey }: { token: string; refre
   }
   const filtered = workers.filter(w => (poolFilter === 'all' || String(w.pool) === poolFilter) && `${w.name} ${w.pool_name} ${w.status}`.toLowerCase().includes(query.toLowerCase()));
   const configured = (w: Worker) => w.capacity?.configured_slots ?? w.slots;
-  const slotInventory = pools.map(p => ({ label: p.name, value: workers.filter(w => w.pool === p.id).reduce((total, w) => total + configured(w), 0), detail: `${workers.filter(w => w.pool === p.id).length} registered workers`, color: 0 }));
+  const slotInventory = pools.map(p => ({ label: p.name, value: workers.filter(w => w.pool === p.id).reduce((total, w) => total + configured(w), 0), detail: t('infra.registeredWorkers', { n: String(workers.filter(w => w.pool === p.id).length) }), color: 0 }));
   const workerCounts = pools.map(p => ({ label: p.name, value: workers.filter(w => w.pool === p.id).length, color: 0 }));
   const capacity = selectedWorker?.capacity;
-  const drainText = capacity ? capacity.drain_requested ? capacity.drain_acknowledged_at ? 'Drain acknowledged. Active jobs finish under their existing leases.' : 'Drain requested; new claims are blocked until the worker acknowledges.' : 'New claims are enabled while the worker is connected and its pool is active.' : null;
+  const drainText = capacity ? capacity.drain_requested ? capacity.drain_acknowledged_at ? t('infra.drainAck') : t('infra.drainRequested') : t('infra.claimsEnabled') : null;
 
   return <div className="ops-page">
-    <Section title="Workers" description="Registration state and last reported heartbeat." actions={<>
-      <Field className="ops-search" aria-label="Search workers" placeholder="Search workers" value={query} onChange={e => setQuery(e.target.value)} />
-      <Select aria-label="Filter worker pool" value={poolFilter} onChange={e => setPoolFilter(e.target.value)}><option value="all">All pools</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-      {canAdmin && <Button type="button" variant="primary" onClick={() => setSetupOpen(true)}>Register local worker</Button>}
-      <Button type="button" variant="quiet" disabled={loading} onClick={() => setRetry(v => v + 1)}>Refresh</Button>
+    <Section title={t('infra.workers')} description={t('infra.workersHint')} actions={<>
+      <Field className="ops-search" aria-label={t('infra.search')} placeholder={t('infra.search')} value={query} onChange={e => setQuery(e.target.value)} />
+      <Select aria-label={t('infra.filterPool')} value={poolFilter} onChange={e => setPoolFilter(e.target.value)}><option value="all">{t('infra.allPools')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+      {canAdmin && <Button type="button" variant="primary" onClick={() => setSetupOpen(true)}>{t('infra.register')}</Button>}
+      <Button type="button" variant="quiet" disabled={loading} onClick={() => setRetry(v => v + 1)}>{t('common.refresh')}</Button>
     </>}>
       <ResourceState loading={loading && !workers.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {actionError && <p role="alert" className="error-text">{actionError}</p>}
       <div data-ui="split" data-open={selectedWorker ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && <p className="ops-count">{filtered.length} of {workers.length} workers · {pools.length} {pools.length === 1 ? 'pool' : 'pools'}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={workers.length ? 'No matching workers' : 'No workers registered'} description={workers.length ? 'Adjust the search or choose another pool.' : 'Register a local worker to run jobs on this computer.'} />}
+          {!loading && !error && <p className="ops-count">{t('infra.count', { shown: String(filtered.length), total: String(workers.length) })} · {tp('infra.poolCount', pools.length)}</p>}
+          {!loading && !error && !filtered.length && <EmptyState title={workers.length ? t('infra.noMatch') : t('infra.noWorkers')} description={workers.length ? t('infra.noMatchHint') : t('infra.noWorkersHint')} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>Worker</th><th>Pool</th><th>State</th><th>Slots</th><th>Last heartbeat</th></tr></thead>
+            <thead><tr><th>{t('infra.worker')}</th><th>{t('infra.pool')}</th><th>{t('common.state')}</th><th>{t('infra.slots')}</th><th>{t('infra.lastHeartbeat')}</th></tr></thead>
             <tbody>{filtered.map(w => <tr key={w.id} aria-selected={selectedWorker?.id === w.id || undefined}>
               <td><Button type="button" variant="quiet" size="sm" onClick={() => setSelectedWorker(w)}>{w.name}</Button></td>
-              <td>{w.pool_name || 'Worker pool'}</td>
+              <td>{w.pool_name || t('infra.workerPool')}</td>
               <td><StatusBadge status={w.status} /></td>
-              <td>{configured(w)} configured<small>{w.capacity?.allocated_slots ?? 'unknown'} allocated · {w.capacity?.free_slots ?? 'unknown'} free</small></td>
-              <td>{w.last_heartbeat_at ? new Date(w.last_heartbeat_at).toLocaleString() : 'Not reported'}</td>
+              <td>{t('infra.configured', { n: String(configured(w)) })}<small>{t('infra.allocFree', { allocated: String(w.capacity?.allocated_slots ?? t('common.unknown')), free: String(w.capacity?.free_slots ?? t('common.unknown')) })}</small></td>
+              <td>{w.last_heartbeat_at ? new Date(w.last_heartbeat_at).toLocaleString() : t('common.notReported')}</td>
             </tr>)}</tbody>
           </RecordTable></div>}
         </div>
-        {selectedWorker && <InspectorPanel key={selectedWorker.id} eyebrow="Worker" title={selectedWorker.name} closeLabel="Close worker details" onClose={() => setSelectedWorker(null)}>
+        {selectedWorker && <InspectorPanel key={selectedWorker.id} eyebrow={t('infra.worker')} title={selectedWorker.name} closeLabel={t('infra.closeWorker')} onClose={() => setSelectedWorker(null)}>
           <div data-ui="actions"><StatusBadge status={selectedWorker.status} /><span className="muted">{computeReadiness(selectedWorker)}</span></div>
           <KeyValueList items={[
-            { label: 'Pool', value: selectedWorker.pool_name },
-            { label: 'Configured slots', value: configured(selectedWorker) },
-            { label: 'Allocated', value: capacity?.allocated_slots ?? 'Unknown' },
-            { label: 'Free', value: capacity?.free_slots ?? 'Unknown' },
-            { label: 'Active jobs', value: capacity?.active_jobs ?? 'Unknown' },
-            { label: 'Last heartbeat', value: selectedWorker.last_heartbeat_at ? new Date(selectedWorker.last_heartbeat_at).toLocaleString() : 'Not reported' },
-            { label: 'Result egress', value: pools.find(p => p.id === selectedWorker.pool)?.result_egress || 'Not reported' },
-            { label: 'Worker ID', value: <Identifier value={selectedWorker.id} label="Worker record ID" display="code" /> },
+            { label: t('infra.pool'), value: selectedWorker.pool_name },
+            { label: t('infra.configuredSlots'), value: configured(selectedWorker) },
+            { label: t('infra.allocated'), value: capacity?.allocated_slots ?? t('common.unknown') },
+            { label: t('infra.free'), value: capacity?.free_slots ?? t('common.unknown') },
+            { label: t('infra.activeJobs'), value: capacity?.active_jobs ?? t('common.unknown') },
+            { label: t('infra.lastHeartbeat'), value: selectedWorker.last_heartbeat_at ? new Date(selectedWorker.last_heartbeat_at).toLocaleString() : t('common.notReported') },
+            { label: t('infra.egress'), value: pools.find(p => p.id === selectedWorker.pool)?.result_egress || t('common.notReported') },
+            { label: t('infra.workerId'), value: <Identifier value={selectedWorker.id} label={t('infra.workerRecordId')} display="code" /> },
           ]} />
           {drainText && <p role="status">{drainText}</p>}
           {canAdmin && <div data-ui="actions">
-            {capacity && <Button type="button" disabled={actionBusy} onClick={() => void drain('worker-inventory', selectedWorker.id, !capacity.drain_requested)}>{capacity.drain_requested ? 'Enable new worker claims' : 'Drain worker'}</Button>}
-            <Button type="button" disabled={actionBusy} onClick={() => void revoke(selectedWorker)}>{actionBusy ? 'Revoking…' : 'Revoke worker credential'}</Button>
+            {capacity && <Button type="button" disabled={actionBusy} onClick={() => void drain('worker-inventory', selectedWorker.id, !capacity.drain_requested)}>{capacity.drain_requested ? t('infra.enableClaims') : t('infra.drainWorker')}</Button>}
+            <Button type="button" disabled={actionBusy} onClick={() => void revoke(selectedWorker)}>{actionBusy ? t('infra.revoking') : t('infra.revoke')}</Button>
           </div>}
-          <Disclosure summary="Capabilities" variant="quiet"><DataInspector value={selectedWorker.capabilities} /></Disclosure>
-          {capacity && <Disclosure summary="Observed capacity" variant="quiet"><DataInspector value={capacity} /></Disclosure>}
-          <p className="ops-footnote">Slot counts describe configured inventory. Free slots need a fresh connection and current allocations.</p>
+          <Disclosure summary={t('infra.capabilities')} variant="quiet"><DataInspector value={selectedWorker.capabilities} /></Disclosure>
+          {capacity && <Disclosure summary={t('infra.observed')} variant="quiet"><DataInspector value={capacity} /></Disclosure>}
+          <p className="ops-footnote">{t('infra.slotNote')}</p>
         </InspectorPanel>}
       </div>
     </Section>
-    <Disclosure summary="External compute" variant="card" open={externalOpen} onToggle={event => setExternalOpen(event.currentTarget.open)}>{externalOpen && <ExternalCompute key={token} token={token} refreshKey={refreshKey} onChange={() => setRetry(v => v + 1)} />}</Disclosure>
-    <Disclosure summary="Pools" variant="card">
-      {!loading && !error && !pools.length && <p className="muted">No pools registered.</p>}
+    <Disclosure summary={t('infra.external')} variant="card" open={externalOpen} onToggle={event => setExternalOpen(event.currentTarget.open)}>{externalOpen && <ExternalCompute key={token} token={token} refreshKey={refreshKey} onChange={() => setRetry(v => v + 1)} />}</Disclosure>
+    <Disclosure summary={t('infra.pools')} variant="card">
+      {!loading && !error && !pools.length && <p className="muted">{t('infra.noPools')}</p>}
       {!!pools.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-        <thead><tr><th>Pool</th><th>State</th><th>Queue</th><th>Result egress</th>{canAdmin && <th>Actions</th>}</tr></thead>
-        <tbody>{pools.map(p => <tr key={p.id}><td>{p.name}</td><td><StatusBadge status={p.status} /></td><td>{p.queue_name || 'Default'}</td><td>{statusLabel(p.result_egress)}</td>
+        <thead><tr><th>{t('infra.pool')}</th><th>{t('common.state')}</th><th>{t('infra.queue')}</th><th>{t('infra.egress')}</th>{canAdmin && <th>{t('common.actions')}</th>}</tr></thead>
+        <tbody>{pools.map(p => <tr key={p.id}><td>{p.name}</td><td><StatusBadge status={p.status} /></td><td>{p.queue_name || t('infra.default')}</td><td>{statusLabel(p.result_egress)}</td>
           {canAdmin && <td><div data-ui="actions">
-            <Button type="button" size="sm" disabled={actionBusy} onClick={() => void drain('worker-pools', p.id, p.status === 'active')}>{p.status === 'active' ? 'Drain pool' : 'Enable pool claims'}</Button>
-            <Select aria-label={`Result policy for ${p.name}`} disabled={actionBusy} value={p.result_egress} onChange={e => void changeEgress(p, e.target.value)} options={[{ value: 'envelope', label: 'Envelope' }, { value: 'metadata_only', label: 'Metadata only' }]} />
+            <Button type="button" size="sm" disabled={actionBusy} onClick={() => void drain('worker-pools', p.id, p.status === 'active')}>{p.status === 'active' ? t('infra.drainPool') : t('infra.enablePool')}</Button>
+            <Select aria-label={t('infra.resultPolicy', { name: p.name })} disabled={actionBusy} value={p.result_egress} onChange={e => void changeEgress(p, e.target.value)} options={[{ value: 'envelope', label: t('infra.envelope') }, { value: 'metadata_only', label: t('infra.metadataOnly') }]} />
           </div></td>}
         </tr>)}</tbody>
       </RecordTable></div>}
     </Disclosure>
-    <Disclosure summary="Queued jobs" variant="card">
+    <Disclosure summary={t('infra.queued')} variant="card">
       {queueError && <p role="alert" className="error-text">{queueError}</p>}
-      {queue.length ? <div className="ops-queue">{queue.map(job => <div key={job.job_id}><a href={`#runs/job/${job.job_id}`}>{job.name}</a><p>{job.queue_age_seconds} seconds queued · {job.reason}</p><Disclosure summary="Requirements" variant="quiet"><DataInspector value={job.requirements} /></Disclosure></div>)}</div>
-        : !queueError && <p className="muted">No accessible queued work in this snapshot.</p>}
+      {queue.length ? <div className="ops-queue">{queue.map(job => <div key={job.job_id}><a href={`#runs/job/${job.job_id}`}>{job.name}</a><p>{t('infra.queuedFor', { n: String(job.queue_age_seconds), reason: job.reason })}</p><Disclosure summary={t('infra.requirements')} variant="quiet"><DataInspector value={job.requirements} /></Disclosure></div>)}</div>
+        : !queueError && <p className="muted">{t('infra.noQueue')}</p>}
     </Disclosure>
-    <Disclosure summary="Runner manifests" variant="card">
-      {!loading && !error && !runners.length && <p className="muted">No runner manifests registered.</p>}
-      {runners.map(r => <Disclosure key={r.manifest_id} summary={`${r.name} · ${r.version} · ${r.enabled ? 'Enabled' : 'Disabled'}`} variant="quiet"><DataInspector value={r.compatibility} /></Disclosure>)}
+    <Disclosure summary={t('infra.runners')} variant="card">
+      {!loading && !error && !runners.length && <p className="muted">{t('infra.noRunners')}</p>}
+      {runners.map(r => <Disclosure key={r.manifest_id} summary={`${r.name} · ${r.version} · ${r.enabled ? t('common.enabled') : t('common.disabled')}`} variant="quiet"><DataInspector value={r.compatibility} /></Disclosure>)}
     </Disclosure>
-    <Disclosure summary="Insights" variant="card"><div className="ops-charts">
-      <ChartPanel title="Workers by pool" description="Registered workers in each pool."><BarChart data={workerCounts} unit="workers" emptyMessage="No pool registrations are available." /></ChartPanel>
-      <ChartPanel title="Configured slot inventory" description="Sum of registered worker slots by pool."><BarChart data={slotInventory} unit="configured slots" emptyMessage="No pool registrations are available." /></ChartPanel>
+    <Disclosure summary={t('common.insights')} variant="card"><div className="ops-charts">
+      <ChartPanel title={t('infra.byPool')} description={t('infra.byPoolHint')}><BarChart data={workerCounts} unit={t('infra.unitWorkers')} emptyMessage={t('infra.noPoolData')} /></ChartPanel>
+      <ChartPanel title={t('infra.slotInventory')} description={t('infra.slotInventoryHint')}><BarChart data={slotInventory} unit={t('infra.unitSlots')} emptyMessage={t('infra.noPoolData')} /></ChartPanel>
     </div></Disclosure>
     <ComputeSetup token={token} open={setupOpen} onClose={() => setSetupOpen(false)} onPermission={setCanAdmin} onRegistered={() => setRetry(v => v + 1)} />
   </div>;
