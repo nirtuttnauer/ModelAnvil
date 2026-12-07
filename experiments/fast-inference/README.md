@@ -70,7 +70,11 @@ per-token GEMV, but below AMX's ~470. Quality at density < 1 is still unmeasured
 ### Sieve end to end on the Zen 4 class build (first version: Q4_K tensors only)
 
 `MODELANVIL_EXPERIMENTAL_KERNELS=1 MODELANVIL_SIEVE_DENSITY=<d>`: each Q4_K matmul
-reads only the input quads in the top `d` fraction by magnitude. 6 alternating
+reads only the input quads in the top `d` fraction by magnitude. Sieve needs
+AVX-512 F/BW/VL/VNNI at build time; other x86 builds (plain AVX2, AVX-VNNI
+laptops) compile it as stubs and fall back to stock ggml. `MODELANVIL_SIEVE_EVAL=1`
+sparsifies every token of a batch too, so `llama-perplexity` can measure the
+quality cost of a density. 6 alternating
 rounds, medians, Zen 4 class build:
 
 | Config | 1 thread | 4 threads |
@@ -151,9 +155,6 @@ Prompt (pp256, llama1b, 4 threads; the GEMM path): Q8_0 191 -> 398 t/s (2.08x), 
 loss left: stock ggml's 16x16 tiled single-row dot is already efficient for prompts, and
 VPDPBUSD at 512 bits is the bottleneck at the same 64 multiply-adds per cycle. For a chat turn
 (100-token prompt, 200-token reply) Q5_K_M is still 1.7x faster overall.
-
-Build note: the laptop-class build (no AVX-512) currently needs `anvil_sieve.c` guarded for
-AVX-512 (it uses AVX-512 intrinsics unconditionally); the numbers above used a local stub.
 
 Not done here: on AMX Xeons (the native build) ggml's AMX buffer claims Q4_0, Q8_0 and Q5_K
 weights first, so these kernels only engage there for Q5_0 and IQ4_NL. An AMX step-aside for
