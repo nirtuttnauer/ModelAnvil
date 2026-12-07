@@ -1,7 +1,8 @@
 """GGUF admission and accounting regressions; native execution is a separate bounded check."""
+import importlib.util
 import os
 import tempfile
-from unittest import TestCase
+from unittest import skipUnless, TestCase
 from unittest.mock import Mock
 
 from django.test import tag
@@ -24,6 +25,7 @@ class GGUFGuards(TestCase):
             with self.assertRaises(ValueError):
                 resolve_tuning(bad)
 
+    @skipUnless(importlib.util.find_spec('requests'), 'requests ships with requirements.inference.txt')
     def test_read_only_requests_retry_once_after_a_dropped_keep_alive_connection(self):
         import requests
         session = self.session()
