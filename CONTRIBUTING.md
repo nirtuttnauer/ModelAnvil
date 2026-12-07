@@ -2,7 +2,7 @@
 
 Bug reports and pull requests are welcome. For a bug report, include reproduction steps, expected behavior, and your Python/Node versions. Remove credentials, private datasets, and identifying logs before sharing them.
 
-Follow the [local setup](README.md#local-development), then install the developer tools and the pre-commit hooks once:
+Follow the [local setup](README.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:
 
 ```sh
 .venv/bin/pip install -r requirements.dev.txt
@@ -14,11 +14,14 @@ Before opening a pull request, run:
 ```sh
 make lint check test migration-check smoke
 cd web
-npm ci
 npm test
 npm run build
 npm run build-storybook
 ```
+
+`make premerge` runs the backend suite, the web tests and builds, and the PostgreSQL-tagged tests on the CI Docker images in one command. It needs Docker.
+
+If you add or change an API route, run `.venv/bin/python scripts/api_routes.py` to refresh the route index in [docs/api.md](docs/api.md), and describe the route in the OpenAPI document. If you change the capability table in the README, run `python scripts/capability_labels.py --check-readme`.
 
 Keep changes focused. Add a regression test for substantive behavior changes and update API contracts when request or response fields change. Use Storybook's synthetic fixtures for UI examples.
 

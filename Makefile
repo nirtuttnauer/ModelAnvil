@@ -1,6 +1,17 @@
 PYTHON ?= .venv/bin/python
 # Test processes for `make test`. `auto` uses one per CPU core; set 1 for a serial run.
 TEST_PARALLEL ?= auto
+PYTHON3 ?= python3.12
+
+# First-time local setup: Python venv, migrations, dev workspace, web packages.
+.PHONY: setup
+setup:
+	test -x $(PYTHON) || $(PYTHON3) -m venv .venv
+	$(PYTHON) -m pip install -r requirements.txt
+	$(MAKE) migrate
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py bootstrap_dev
+	$(MAKE) check
+	cd web && npm ci
 
 .PHONY: test-production
 test-production:
