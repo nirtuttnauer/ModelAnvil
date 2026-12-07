@@ -1157,7 +1157,7 @@ class InferenceViewSet(TenantScopedViewSet):
                     temperature=options['temperature'], seed=options['seed'], prompt_format=options['prompt_format'], device=options['device']))
             else:
                 session = stack.enter_context(local_session(version, tenant=tenant, project=project.pk, device=options['device'],
-                    allow_cpu_fallback=True, **({'image_id': image_id} if image_id is not None else {})))
+                    allow_cpu_fallback=True, keep_warm=True, **({'image_id': image_id} if image_id is not None else {})))
                 measurement = session.setdefault('measurement', {})
                 parts = generate(session, options['messages'], max_tokens=options['max_tokens'],
                                  temperature=options['temperature'], seed=options['seed'], prompt_format=options['prompt_format'])
