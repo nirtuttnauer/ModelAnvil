@@ -159,7 +159,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   const emptyMessage = listingLoading ? 'Loading…' : listError ? 'Could not load. Refresh to try again.' : 'Nothing loaded yet.';
 
   return <div className="datasets-page">
-    <Section title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
+    <Section variant="card" title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
         <fieldset disabled={uploadLoading} className="datasets-fieldset">
