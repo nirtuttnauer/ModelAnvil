@@ -200,6 +200,8 @@ The database owns workflow state. Broker notifications can be delivered more tha
 | `web/` | React app, API clients, Storybook and frontend tests |
 | `contracts/`, `docs/engineering/` | Schemas, implementation guides and dated evidence |
 
+The [HTTP API reference](docs/api.md) covers authentication, pagination, the error envelope and an index of every route.
+
 ### Compose reference
 
 ```sh

@@ -906,7 +906,7 @@
         }
       }
     },
-    "/dataset-bank/": {
+    "/dataset-bank/presets/": {
       "get": {
         "tags": [
           "Dataset Bank"
@@ -4710,7 +4710,7 @@
         }
       }
     },
-    "/api/v1/chat-comparisons/": {
+    "/chat-comparisons/": {
       "get": {
         "tags": [
           "Local inference"
@@ -4817,7 +4817,7 @@
         ]
       }
     },
-    "/api/v1/chat-comparisons/{comparison_id}/": {
+    "/chat-comparisons/{comparison_id}/": {
       "get": {
         "tags": [
           "Local inference"
@@ -4856,7 +4856,7 @@
         }
       }
     },
-    "/api/v1/chat-comparisons/{comparison_id}/vote/": {
+    "/chat-comparisons/{comparison_id}/vote/": {
       "post": {
         "tags": [
           "Local inference"
