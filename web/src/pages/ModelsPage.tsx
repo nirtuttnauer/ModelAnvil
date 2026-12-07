@@ -112,7 +112,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
     </Section>
     <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />
     </div>
-    <ModelImports imports={imports.imports} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} />
+    <ModelImports imports={imports.imports} storage={imports.storage} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} onClearPartials={imports.clearPartials} />
     {notice && tab === 'discover' && <Notice tone="success" role="status">{notice}</Notice>}
     <Dialog title={preset ? `Download ${preset.name}` : 'Add a model'} description={preset ? 'We pinned the latest commit and checked the files. Choose where to download it and accept the licence.' : 'Search Hugging Face or import local model files into this project.'} open={adding} onClose={() => { setAdding(false); setPreset(undefined); }} size="lg">
       {adding && <AddModelForm token={token} onImported={registered} preset={preset} />}

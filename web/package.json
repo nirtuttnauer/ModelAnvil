@@ -11,6 +11,7 @@
     "build": "npm run tokens:check && tsc -b && vite build",
     "test": "node --test tests/*.test.mjs",
     "test:browser": "vitest run --config vitest.config.ts",
+    "test:e2e": "playwright test",
     "preview": "vite preview --host 0.0.0.0",
     "storybook": "storybook dev --host 127.0.0.1 -p 6006 --no-open --ci",
     "build-storybook": "storybook build",
@@ -31,6 +32,7 @@
     "vite": "latest"
   },
   "devDependencies": {
+    "@playwright/test": "^1.64.1",
     "@storybook/addon-a11y": "10.6.5",
     "@storybook/addon-vitest": "10.6.5",
     "@storybook/react-vite": "10.6.5",
