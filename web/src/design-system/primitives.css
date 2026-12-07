@@ -93,7 +93,7 @@
   /* Badges and status */
   [data-ui="badge"] { display: inline-flex; align-items: center; gap: var(--space-6); min-height: 22px; padding: 0 var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface-subtle); color: var(--text-secondary); font-size: var(--type-12); font-weight: 500; line-height: 1.2; letter-spacing: normal; white-space: nowrap; vertical-align: middle; }
   [data-ui="badge"] svg { flex-shrink: 0; width: 13px; height: 13px; }
-  [data-ui="badge"][data-tone]:not(:has(svg))::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
+  [data-ui="badge"]:is([data-tone="success"], [data-tone="caution"], [data-tone="error"], [data-tone="info"], [data-tone="running"]):not(:has(svg))::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex-shrink: 0; }
   [data-ui="badge"][data-tone="running"]:not(:has(svg))::before { box-shadow: 0 0 0 0 currentColor; animation: badge-pulse 1.6s var(--ease-out) infinite; }
   @keyframes badge-pulse { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, currentColor 60%, transparent); } 100% { box-shadow: 0 0 0 6px transparent; } }
   [data-ui="badge"][data-tone="success"] { background: var(--success-surface); border-color: var(--success-border); color: var(--success); }
@@ -163,6 +163,8 @@
   [data-ui="table"] th { position: sticky; top: 0; z-index: 1; padding: var(--space-10) var(--space-16); border-bottom: 1px solid var(--border); background: var(--surface-subtle); color: var(--text-muted); font-size: 11px; font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; white-space: nowrap; text-align: left; }
   [data-ui="table"] td { padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border); vertical-align: middle; line-height: 1.45; }
   [data-ui="table"] tbody tr { transition: background-color var(--duration-fast) var(--ease-out); }
+  [data-ui="table"] tbody th { position: static; padding: var(--space-12) var(--space-16); border-bottom: 1px solid var(--border); background: transparent; color: var(--text); font-size: var(--type-14); font-weight: 500; letter-spacing: normal; text-transform: none; white-space: normal; vertical-align: middle; }
+  [data-ui="table"] tbody tr:last-child th { border-bottom: 0; }
   [data-ui="table"] tr:last-child td { border-bottom: 0; }
   [data-ui="table"] tbody tr:hover { background: var(--surface-subtle); }
   [data-ui="table"] tbody tr:focus-within { background: var(--surface-subtle); }
