@@ -29,9 +29,18 @@ Useful flags: `npx playwright test e2e/chat.spec.ts`, `--headed`, `--ui`, `--deb
 
 ## Visual baselines
 
-Baselines live in `web/e2e/__screenshots__/` and are rendered in the pinned `mcr.microsoft.com/playwright:v1.64.1-noble` container that CI uses, so fonts and rendering match from run to run. Screenshots taken on a laptop will differ, so don't commit locally rendered baselines.
+Baselines live in `web/e2e/__screenshots__/` and are rendered in the pinned `mcr.microsoft.com/playwright:v1.64.1-noble` container that CI uses, so fonts and rendering match from run to run. Screenshots rendered by a browser outside that container will differ, so don't commit them. `e2e/screenshot.css` hides live readings (the system monitor) while snapshots are taken.
 
-When a screen changes on purpose:
+When a screen changes on purpose, either render the baselines in that container from your machine:
+
+```sh
+cd web
+docker run --rm --network host --init -v "$PWD/node_modules:/app/node_modules:ro" -w /app \
+  mcr.microsoft.com/playwright:v1.64.1-noble node node_modules/playwright/cli.js run-server --port 3000 --host 127.0.0.1 &
+E2E_WS_ENDPOINT=ws://127.0.0.1:3000/ npx playwright test e2e/visual.spec.ts --update-snapshots=all
+```
+
+or let CI render them:
 
 1. Add the `update-snapshots` label to the pull request (or run the **E2E** workflow by hand with **update snapshots** checked).
 2. Download the `e2e-snapshots` artifact from that run and copy the images into `web/e2e/__screenshots__/`.
@@ -41,4 +50,4 @@ A screenshot that has no baseline yet is written on the first CI run and uploade
 
 ## CI
 
-`.github/workflows/e2e.yml` runs the suite on every pull request and on pushes to `main`, in about five minutes. On failure it uploads the HTML report and traces as `playwright-report`. Open a trace with `npx playwright show-trace <trace.zip>`.
+`.github/workflows/e2e.yml` runs the suite on every pull request and on pushes to `main`, in under two minutes. On failure it uploads the HTML report and traces as `playwright-report`. Open a trace with `npx playwright show-trace <trace.zip>`.

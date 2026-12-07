@@ -1,0 +1,3 @@
+/* Applied only while taking visual snapshots: hide live readings that change between runs. */
+.system-monitor-chip { display: none !important; }
+.system-monitor-trigger svg { visibility: hidden !important; }
