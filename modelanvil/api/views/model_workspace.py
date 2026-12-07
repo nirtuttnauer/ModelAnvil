@@ -396,6 +396,25 @@ class ComparisonViewSet(TenantScopedViewSet):
                 input_snapshot={'campaign_id': str(campaign.campaign_id), 'qualification': 'awaiting_independent_human_review'})
         return Response({'campaign_id': str(campaign.campaign_id), 'status': 'awaiting_independent_human_review'}, status=201 if created else 200)
 
+    @action(detail=False, methods=['get'])
+    def leaderboard(self, request):
+        """Rank models by the blind votes this person can see in the project."""
+        from modelanvil.runners.arena import Battle, leaderboard
+        def identity(record):
+            if record.model_version_id is not None:
+                version = record.model_version
+                return str(version.model_version_id), f'{version.model.name} · v{version.revision_no}' if version.revision_no > 1 else version.model.name
+            return record.provider_snapshot['id'], record.provider_snapshot.get('name') or record.provider_snapshot['id']
+        names, battles = {}, []
+        for comparison in self.get_queryset().exclude(vote='').order_by('voted_at', 'pk'):
+            (first, first_name), (second, second_name) = identity(comparison.first_request), identity(comparison.second_request)
+            names[first], names[second] = first_name, second_name
+            vote = comparison.vote
+            if vote in ('A', 'B'):
+                vote = 'first' if (vote == 'A') == comparison.first_is_a else 'second'
+            battles.append(Battle(first, second, vote, comparison.voted_at))
+        return Response(leaderboard(battles, names))
+
     @action(detail=True, methods=['post'])
     def vote(self, request, *args, **kwargs):
         from django.db import transaction

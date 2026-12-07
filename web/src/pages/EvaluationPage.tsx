@@ -25,6 +25,7 @@ import './improvement.css';
 import { DecisionReport as DecisionGateReport, type DecisionReportData } from '../components/DecisionReport';
 import { DevelopmentHandoff } from '../components/DevelopmentHandoff';
 import { evidenceTitle } from '../api/evidence-label';
+import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
@@ -208,6 +209,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         </div></Disclosure>
       </div>}
     </Section>
+    <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>Run</th><th>Candidate</th><th>Baseline</th><th>Suite</th><th>State</th></tr></thead>
