@@ -302,6 +302,8 @@ class ModelImport(TenantContextModel):
     license_expression = models.CharField(max_length=200)
     files = models.JSONField(default=dict)
     acquired_files = models.JSONField(default=dict)
+    # Display-only transfer progress (bytes per file, rate); never trusted for publication.
+    progress = models.JSONField(default=dict, blank=True)
     job = models.OneToOneField("jobs.Job", on_delete=models.PROTECT, null=True, related_name="model_import")
     candidate = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, null=True, related_name="imports")
     status = models.CharField(max_length=20, default="queued")
@@ -310,6 +312,20 @@ class ModelImport(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("tenant_id", "project", "idempotency_key"), name="model_import_idempotency")]
+
+
+class HubCredential(TenantContextModel):
+    """One project's Hugging Face access token, encrypted at rest and never returned by the API."""
+
+    project = models.OneToOneField("identity.Project", on_delete=models.CASCADE, related_name="hub_credential")
+    token_ciphertext = models.TextField()
+    token_hint = models.CharField(max_length=8, blank=True)
+    username = models.CharField(max_length=120, blank=True)
+    token_name = models.CharField(max_length=120, blank=True)
+    token_role = models.CharField(max_length=40, blank=True)
+    organizations = models.JSONField(default=list, blank=True)
+    connected_by = models.CharField(max_length=200, blank=True)
+    verified_at = models.DateTimeField(null=True)
 
 
 def validate_model_tokenizer_compatibility(model_version: ModelVersion, tokenizer_version: TokenizerVersion) -> None:
