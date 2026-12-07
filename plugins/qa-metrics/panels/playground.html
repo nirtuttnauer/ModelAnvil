@@ -7,7 +7,7 @@
   :root { --bg:#ffffff; --fg:#1c1917; --muted:#6b6560; --line:#e7e2dc; --field:#faf8f6; --accent:#cc4a22; --pass:#0e9384; --fail:#b42318; color-scheme: light; }
   :root[data-theme="dark"] { --bg:#1b1a19; --fg:#f2efec; --muted:#a8a29c; --line:#34312e; --field:#232120; --accent:#ff7a4a; --pass:#22a892; --fail:#f97066; color-scheme: dark; }
   * { box-sizing: border-box; }
-  body { margin:0; padding:2px; background:var(--bg); color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+  body { margin:0; padding:2px; background:transparent; color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
   .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
   label { display:grid; gap:4px; font-weight:600; font-size:12px; color:var(--muted); }
   textarea { width:100%; min-height:64px; resize:vertical; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--fg); font:inherit; }
@@ -68,9 +68,10 @@
       tr.innerHTML = `<td></td><td class="num">${s.toFixed(2)}</td><td><div class="bar"><span style="width:${Math.round(s * 100)}%"></span></div></td><td><span class="pill ${pass ? 'pass' : 'fail'}">${pass ? 'Pass' : 'Fail'}</span></td>`;
       tr.firstChild.textContent = m.name; return tr;
     }));
-    parent.postMessage({ type: 'modelanvil:resize', height: document.body.scrollHeight + 8 }, '*');
   }
   document.querySelectorAll('textarea').forEach(t => t.addEventListener('input', render));
+  // Tell the host how tall the content is whenever layout changes.
+  new ResizeObserver(() => parent.postMessage({ type: 'modelanvil:resize', height: Math.ceil(document.body.getBoundingClientRect().height) + 8 }, '*')).observe(document.body);
   addEventListener('message', (event) => {
     if (event.source === parent && event.data && event.data.type === 'modelanvil:context') {
       document.documentElement.dataset.theme = event.data.theme === 'dark' ? 'dark' : 'light';

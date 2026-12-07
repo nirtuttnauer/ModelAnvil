@@ -124,7 +124,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
       <Stat label="Installed" value={installed.length} hint={`${enabled.length} enabled`} />
       <Stat label="Tools" value={count('tools')} hint="Offered next to MCP" />
       <Stat label="Metrics" value={count('metrics')} hint="For evaluation suites" />
-      <Stat label="Recipes and panels" value={count('recipes') + count('panels')} hint={`${count('recipes')} recipes · ${count('panels')} panels`} />
+      <Stat label="Recipes and panels" value={count('recipes') + count('panels')} hint={`${count('recipes')} ${count('recipes') === 1 ? 'recipe' : 'recipes'} · ${count('panels')} ${count('panels') === 1 ? 'panel' : 'panels'}`} />
     </StatRow>
 
     {error && <Notice tone="error" role="alert">{error}</Notice>}
