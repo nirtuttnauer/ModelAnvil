@@ -51,6 +51,66 @@ def remove_membership(membership):
         membership.delete()
 
 
+def _role_change_refusal(caller_role, requested_role, current_role=None):
+    """Return a 403 response when the caller may not make this role change.
+
+    A caller can only grant roles up to their own, and can only change an
+    existing assignment that is not above their own role (an admin can neither
+    promote someone to owner nor demote an owner).
+    """
+    if not role_at_least(caller_role, requested_role):
+        message = "Cannot grant a role above your own."
+    elif current_role is not None and not role_at_least(caller_role, current_role):
+        message = "Cannot change the role of someone above your own role."
+    else:
+        return None
+    return Response({"error": {"code": "forbidden", "message": message}}, status=status.HTTP_403_FORBIDDEN)
+
+
+def _last_owner_refusal(membership, requested_role):
+    """Return a 409 response when this change would leave the tenant without an owner."""
+    if membership.role != Role.OWNER or requested_role == Role.OWNER:
+        return None
+    other_owners = Membership.objects.filter(tenant_id=membership.tenant_id, role=Role.OWNER).exclude(pk=membership.pk)
+    if other_owners.exists():
+        return None
+    return Response(
+        {"error": {"code": "conflict", "message": "A workspace needs at least one owner."}},
+        status=status.HTTP_409_CONFLICT,
+    )
+
+
+def _assign_tenant_role(request, tenant, validated):
+    """Create or update a tenant membership from validated user-create data.
+
+    Returns ``(membership, None)`` on success or ``(None, response)`` when the
+    change is refused.
+    """
+    # Sign-up, sign-in and password reset all use lowercase emails.
+    email = validated["email"].lower()
+    role = validated["role"]
+    caller_role = getattr(request, "modelanvil_role", None)
+    refusal = _role_change_refusal(caller_role, role)
+    if refusal is not None:
+        return None, refusal
+    with transaction.atomic():
+        Tenant.objects.select_for_update().get(pk=tenant)
+        user, _ = User.objects.get_or_create(
+            email=email,
+            defaults={"name": validated.get("name") or email.split("@")[0]},
+        )
+        membership, created = Membership.objects.get_or_create(
+            tenant_id=tenant, user=user, defaults={"role": role}
+        )
+        if not created and membership.role != role:
+            refusal = _role_change_refusal(caller_role, role, membership.role) or _last_owner_refusal(membership, role)
+            if refusal is not None:
+                return None, refusal
+            membership.role = role
+            membership.save(update_fields=["role", "role_rank"])
+    return membership, None
+
+
 # ---------------------------------------------------------------------------
 # Shared RBAC-aware ViewSet base
 # ---------------------------------------------------------------------------
@@ -136,6 +196,10 @@ class UserViewSet(_TenantRBACViewSet):
 
     serializer_class = UserSerializer
     lookup_field = "id"
+    # A user row is shared by every tenant the person belongs to, so a tenant
+    # admin must not edit it (email, name or active state). Roles change
+    # through /memberships/.
+    http_method_names = ["get", "post", "delete", "head", "options"]
 
     def get_queryset(self):
         tenant = _active_tenant()
@@ -148,20 +212,10 @@ class UserViewSet(_TenantRBACViewSet):
         tenant = _active_tenant()
         ser = UserCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        email = ser.validated_data["email"]
-        role = ser.validated_data["role"]
-        with transaction.atomic():
-            user, _ = User.objects.get_or_create(
-                email=email,
-                defaults={"name": ser.validated_data.get("name") or email.split("@")[0]},
-            )
-            membership, created = Membership.objects.get_or_create(
-                tenant_id=tenant, user=user, defaults={"role": role}
-            )
-            if not created and membership.role != role:
-                membership.role = role
-                membership.save(update_fields=["role", "role_rank"])
-        return Response(UserSerializer(user).data, status=status.HTTP_201_CREATED)
+        membership, refusal = _assign_tenant_role(request, tenant, ser.validated_data)
+        if refusal is not None:
+            return refusal
+        return Response(UserSerializer(membership.user).data, status=status.HTTP_201_CREATED)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
         tenant = _active_tenant()
@@ -283,19 +337,9 @@ class MembershipViewSet(_TenantRBACViewSet):
         tenant = _active_tenant()
         ser = UserCreateSerializer(data=request.data)
         ser.is_valid(raise_exception=True)
-        email = ser.validated_data["email"]
-        role = ser.validated_data["role"]
-        with transaction.atomic():
-            user, _ = User.objects.get_or_create(
-                email=email,
-                defaults={"name": ser.validated_data.get("name") or email.split("@")[0]},
-            )
-            membership, created = Membership.objects.get_or_create(
-                tenant_id=tenant, user=user, defaults={"role": role}
-            )
-            if not created and membership.role != role:
-                membership.role = role
-                membership.save(update_fields=["role", "role_rank"])
+        membership, refusal = _assign_tenant_role(request, tenant, ser.validated_data)
+        if refusal is not None:
+            return refusal
         return Response(
             MembershipSerializer(membership).data, status=status.HTTP_201_CREATED
         )
@@ -306,16 +350,20 @@ class MembershipViewSet(_TenantRBACViewSet):
         ser = MembershipUpdateSerializer(data=request.data, partial=partial)
         ser.is_valid(raise_exception=True)
         if "role" in ser.validated_data:
-            # Never permit role escalation beyond the caller's own authority.
+            # Never permit role escalation beyond the caller's own authority,
+            # nor changes to someone above it, nor removing the last owner.
             requested_role = ser.validated_data["role"]
             caller_role = getattr(request, "modelanvil_role", None)
-            if not role_at_least(caller_role, requested_role):
-                return Response(
-                    {"error": {"code": "forbidden", "message": "Cannot grant a role above your own."}},
-                    status=status.HTTP_403_FORBIDDEN,
+            with transaction.atomic():
+                Tenant.objects.select_for_update().get(pk=instance.tenant_id)
+                instance.refresh_from_db()
+                refusal = _role_change_refusal(caller_role, requested_role, instance.role) or _last_owner_refusal(
+                    instance, requested_role
                 )
-            instance.role = requested_role
-            instance.save()
+                if refusal is not None:
+                    return refusal
+                instance.role = requested_role
+                instance.save()
         return Response(MembershipSerializer(instance).data)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
@@ -534,8 +582,12 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
                 {"error": {"code": "not_found", "message": f"{self._owner_label} not found in this tenant."}},
                 status=status.HTTP_404_NOT_FOUND,
             )
-        email = ser.validated_data["user"]
+        email = ser.validated_data["user"].lower()
         role = ser.validated_data["role"]
+        caller_role = getattr(request, "modelanvil_role", None)
+        refusal = _role_change_refusal(caller_role, role)
+        if refusal is not None:
+            return refusal
         with transaction.atomic():
             user, _ = User.objects.get_or_create(
                 email=email,
@@ -548,6 +600,9 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
                 defaults={"role": role},
             )
             if not created and membership.role != role:
+                refusal = _role_change_refusal(caller_role, role, membership.role)
+                if refusal is not None:
+                    return refusal
                 membership.role = role
                 membership.save(update_fields=["role", "role_rank"])
         return Response(self.get_serializer(membership).data, status=status.HTTP_201_CREATED)
@@ -561,17 +616,21 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
             # Never permit role escalation beyond the caller's own authority.
             requested_role = ser.validated_data["role"]
             caller_role = getattr(request, "modelanvil_role", None)
-            if not role_at_least(caller_role, requested_role):
-                return Response(
-                    {"error": {"code": "forbidden", "message": "Cannot grant a role above your own."}},
-                    status=status.HTTP_403_FORBIDDEN,
-                )
+            refusal = _role_change_refusal(caller_role, requested_role, instance.role)
+            if refusal is not None:
+                return refusal
             instance.role = requested_role
             instance.save()
         return Response(self.get_serializer(instance).data)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
-        self.get_object().delete()
+        instance = self.get_object()
+        if not role_at_least(getattr(request, "modelanvil_role", None), instance.role):
+            return Response(
+                {"error": {"code": "forbidden", "message": "Cannot remove a grant above your own role."}},
+                status=status.HTTP_403_FORBIDDEN,
+            )
+        instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -781,6 +840,9 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
                 {"error": {"code": "not_found", "message": "Project not found in this tenant."}},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        refusal = _role_change_refusal(getattr(request, "modelanvil_role", None), ser.validated_data.get("role", Role.VIEWER))
+        if refusal is not None:
+            return refusal
         if owner_proj.id == target_proj.id:
             return Response(
                 {"error": {"code": "bad_request", "message": "Cannot grant a project access to itself."}},
@@ -795,3 +857,19 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
             defaults={"role": ser.validated_data.get("role", Role.VIEWER)},
         )
         return Response(ProjectGrantSerializer(grant).data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args: object, **kwargs: object) -> Response:
+        """Change only a grant's role; its projects and resource stay fixed."""
+        partial = kwargs.pop("partial", False)
+        instance = self.get_object()
+        ser = _RoleUpdateSerializer(data=request.data, partial=partial)
+        ser.is_valid(raise_exception=True)
+        if "role" in ser.validated_data:
+            refusal = _role_change_refusal(
+                getattr(request, "modelanvil_role", None), ser.validated_data["role"], instance.role
+            )
+            if refusal is not None:
+                return refusal
+            instance.role = ser.validated_data["role"]
+            instance.save(update_fields=["role"])
+        return Response(ProjectGrantSerializer(instance).data)
