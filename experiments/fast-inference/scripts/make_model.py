@@ -5,8 +5,16 @@ import sys, numpy as np, gguf
 out, preset = sys.argv[1], sys.argv[2]
 P = {
  "llama1b": dict(embd=2048, layers=16, heads=32, kv=8, ff=8192, vocab=32000),
+ "smol135": dict(embd=576, layers=30, heads=9, kv=3, ff=1536, vocab=49152),
  "qwen05b": dict(embd=896, layers=24, heads=14, kv=2, ff=4864, vocab=32000),
+ "qwen25_05b": dict(embd=896, layers=24, heads=14, kv=2, ff=4864, vocab=151936),
+ "smol135": dict(embd=576, layers=30, heads=9, kv=3, ff=1536, vocab=49152),
+ "smol360": dict(embd=960, layers=32, heads=15, kv=5, ff=2560, vocab=49152),
+ "smol135m": dict(embd=576, layers=30, heads=9, kv=3, ff=1536, vocab=49152),
 }[preset]
+# Optional overrides such as layers=15 or vocab=8192, used to measure the speed ceiling of
+# early exit (fewer layers) and vocabulary pruning (smaller lm_head) on the same shapes.
+P = {**P, **{k: int(v) for k, v in (a.split("=") for a in sys.argv[3:])}}
 rng = np.random.default_rng(0)
 w = gguf.GGUFWriter(out, "llama")
 E, H, KV, F, V = P["embd"], P["heads"], P["kv"], P["ff"], P["vocab"]
