@@ -211,3 +211,58 @@ class SearchModelsTests(SimpleTestCase):
         hub.return_value.list_models.side_effect = RuntimeError("boom")
         with self.assertRaisesMessage(ValueError, "Model discovery is unavailable"):
             _search_models("smol", "t", "p")
+
+
+@patch.object(model_catalog, "hub_client")
+class ModelCardTests(SimpleTestCase):
+    def card_info(self):
+        from huggingface_hub.repocard_data import EvalResult
+        return SimpleNamespace(
+            id="unsloth/Qwen3-8B-GGUF", sha=REV, pipeline_tag="text-generation", gated=False, downloads=9, likes=2,
+            card_data={"license": "apache-2.0", "language": ["en", "zh"], "datasets": "open/data", "base_model": "Qwen/Qwen3-8B"},
+            config={}, tags=["gguf", "license:apache-2.0", "conversational"], library_name=None, last_modified=None,
+            gguf={"total": 8190735360, "context_length": 40960}, safetensors=None,
+            siblings=[sibling("Qwen3-8B-Q4_K_M.gguf", 5027783488), sibling("Qwen3-8B-Q8_0.gguf", 8709519424),
+                      sibling("README.md", 900), sibling("config.json", 700)],
+            eval_results=[EvalResult(task_type="text-generation", dataset_type="mmlu", dataset_name="MMLU", metric_type="acc", metric_value=71.2, verified=True),
+                          EvalResult(task_type="text-generation", dataset_type="x", dataset_name="X", metric_type="acc", metric_value="n/a")])
+
+    def test_card_lists_files_variants_benchmarks_and_readme(self, hub):
+        hub.return_value.model_info.return_value = self.card_info()
+        with patch.object(model_catalog, "_readme", return_value=("# Qwen3", False)) as readme:
+            card = model_catalog._model_card("unsloth/Qwen3-8B-GGUF", "t", "p")
+        hub.return_value.model_info.assert_called_once_with("unsloth/Qwen3-8B-GGUF", files_metadata=True, timeout=15)
+        readme.assert_called_once_with("unsloth/Qwen3-8B-GGUF", REV, "t", "p")
+        self.assertEqual(card["gguf_variants"], [{"quantization": "Q4_K_M", "filename": "Qwen3-8B-Q4_K_M.gguf", "byte_size": 5027783488},
+                                                 {"quantization": "Q8_0", "filename": "Qwen3-8B-Q8_0.gguf", "byte_size": 8709519424}])
+        self.assertEqual(card["benchmarks"], [{"task": "text-generation", "dataset": "MMLU", "metric": "acc", "value": 71.2, "verified": True}])
+        self.assertEqual((card["languages"], card["datasets"], card["tags"]), (["en", "zh"], ["open/data"], ["gguf", "conversational"]))
+        self.assertEqual([f["kind"] for f in card["files"]], ["gguf", "gguf", "other", "config"])
+        self.assertEqual((card["readme"], card["import_limit_bytes"], card["training_supported"]), ("# Qwen3", model_catalog.MAX_BYTES, False))
+
+    def test_card_refuses_bad_ids_and_hides_hub_errors(self, hub):
+        with self.assertRaises(ValueError):
+            model_catalog._model_card("../x", "t", "p")
+        hub.assert_not_called()
+        hub.return_value.model_info.side_effect = RuntimeError("secret detail")
+        with self.assertRaisesMessage(ValueError, "Model details are unavailable"):
+            model_catalog._model_card("owner/model", "t", "p")
+
+    def test_readme_strips_front_matter_and_caps_size(self, hub):
+        class Response:
+            status_code = 200
+            def __init__(self, body): self.body = body
+            def iter_content(self, chunk_size): yield from (self.body[i:i + chunk_size] for i in range(0, len(self.body), chunk_size))
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        class Session:
+            def __init__(self, body): self.body = body
+            def get(self, *a, **k): return Response(self.body)
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+        with patch("modelanvil.core.privacy.guarded_session", return_value=Session(b"---\nlicense: mit\n---\n\n# Title\nBody")):
+            self.assertEqual(model_catalog._readme("owner/model", REV, "t", "p"), ("# Title\nBody", False))
+        with patch("modelanvil.core.privacy.guarded_session", return_value=Session(b"x" * (model_catalog.README_MAX_BYTES + 10))):
+            text, truncated = model_catalog._readme("owner/model", REV, "t", "p")
+        self.assertEqual((len(text), truncated), (model_catalog.README_MAX_BYTES, True))
+        hub.assert_not_called()

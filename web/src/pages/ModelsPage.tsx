@@ -6,7 +6,7 @@ import { ResourceState } from '../components/ResourceState';
 import { EmptyState } from '../components/Feedback';
 import { AddModelForm } from '../components/models/AddModelForm';
 import { ModelHub } from '../components/models/ModelHub';
-import { presetFor, type HubSelection, type ModelPreset } from '../api/model-hub';
+import type { ModelPreset } from '../api/model-hub';
 import { ModelList } from '../components/models/ModelList';
 import { ModelInspector } from '../components/models/ModelInspector';
 import { ModelImports } from '../components/models/ModelImports';
@@ -60,7 +60,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
     const [page] = window.location.hash.split('?');
     window.history.replaceState(null, '', `${page || '#models'}?tab=${value}`);
   }
-  function download(selection: HubSelection) { setPreset(presetFor(selection)); setAdding(true); }
+  function download(next: ModelPreset) { setPreset(next); setAdding(true); }
   async function more() {
     if (!next) return;
     setLoading(true); setError(null);
