@@ -268,6 +268,8 @@ def _worker_can_evaluate(worker, requirements, memory, connection_state):
 
 
 EVAL_CHUNK_CASES = 16
+# CPU GGUF evaluations decode this many cases together through llama.cpp's parallel slots.
+EVAL_PARALLEL_SLOTS = 4
 
 
 @contextmanager
@@ -281,13 +283,22 @@ def predictor(version, inputs, run, max_tokens, context):
         else:
             yield lambda prompt: generate_completion(inputs['bundle'], prompt, max_new_tokens=max_tokens)['completion']
     else:
-        from modelanvil.runners.inference import generate, local_session
+        from modelanvil.runners.inference import generate, local_session, validate_messages
         prompt_format = 'model' if run.protocol_ref['pins'].get('prompt_format') == 'native_template' else 'plain'
-        with local_session(version, tenant=run.tenant_id, project=run.project_id, device=inputs.get('device', 'cpu')) as session:
+        with local_session(version, tenant=run.tenant_id, project=run.project_id, device=inputs.get('device', 'cpu'),
+                           gguf_tuning={'n_parallel': EVAL_PARALLEL_SLOTS}) as session:
             def predict(prompt):
                 return ''.join(part.get('text', '') for part in generate(session,
                     [{'role': 'user', 'content': prompt}], max_tokens=max_tokens, temperature=0, prompt_format=prompt_format,
                     cancelled=lambda: not context.heartbeat()))
+            many = getattr(session.get('model'), 'complete_many', None) if session.get('format') == 'gguf' else None
+            if many is not None and getattr(session['model'], 'tuning', {}).get('n_parallel', 1) > 1:
+                def predict_many(prompts):
+                    for prompt in prompts:
+                        validate_messages([{'role': 'user', 'content': prompt}])
+                    return many([[{'role': 'user', 'content': prompt}] for prompt in prompts], max_tokens=max_tokens,
+                                temperature=0, seed=42, prompt_format=prompt_format, cancelled=lambda: not context.heartbeat())
+                predict.many = predict_many
             yield predict
 
 
@@ -347,6 +358,10 @@ def predict_chunk(native_predict, version, model_inputs, run, max_tokens, contex
             outputs.append(native_predict(case, baseline=True) if baseline else native_predict(case))
         return outputs
     with predictor(version, model_inputs, run, max_tokens, context) as predict:
+        if hasattr(predict, 'many'):
+            if not context.heartbeat(progress):
+                return None
+            return predict.many([case['input_prompt'] for case in chunk])
         for case in chunk:
             if not context.heartbeat(progress):
                 return None

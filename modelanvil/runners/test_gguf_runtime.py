@@ -20,7 +20,7 @@ class GGUFGuards(TestCase):
     def test_tuning_defaults_and_validation(self):
         self.assertEqual(resolve_tuning(), DEFAULT_TUNING)
         self.assertEqual(resolve_tuning({'threads': 4})['threads'], 4)
-        for bad in ({'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
+        for bad in ({'n_parallel': 9}, {'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
                     {'flash_attn': 'maybe'}, {'surprise': True}):
             with self.assertRaises(ValueError):
                 resolve_tuning(bad)
@@ -40,6 +40,29 @@ class GGUFGuards(TestCase):
         session.http.request.side_effect = [requests.ConnectionError('closed'), ok]
         with self.assertRaisesRegex(ValueError, 'unavailable'):
             session._request('/v1/completions', {'prompt': 'x'})  # generation is never sent twice
+
+    def test_complete_many_returns_replies_in_input_order_across_slots(self):
+        session = self.session()
+        session.tuning = resolve_tuning({'n_parallel': 3})
+        session._json = Mock(return_value={'tokens': [1, 2]})
+
+        def request(path, body, timeout=None):
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            response.json.return_value = {'choices': [{'text': body['prompt'].upper()}]}
+            return response
+        session._request = Mock(side_effect=request)
+        conversations = [[{'role': 'user', 'content': f'case {i}'}] for i in range(5)]
+        kwargs = dict(max_tokens=8, temperature=0, seed=42, prompt_format='plain')
+        self.assertEqual(session.complete_many(conversations, cancelled=lambda: False, **kwargs),
+                         [f'CASE {i}' for i in range(5)])
+        self.assertIsNone(session.complete_many(conversations, cancelled=lambda: True, **kwargs))
+        session._json = Mock(return_value={'tokens': list(range(2045))})
+        with self.assertRaisesRegex(ValueError, 'prompt and output'):
+            session.complete_many(conversations, cancelled=lambda: False, **kwargs)
+        with self.assertRaises(ValueError):
+            session.complete_many(conversations, cancelled=lambda: False, **{**kwargs, 'max_tokens': 999})
 
     def session(self):
         session = GGUFSession.__new__(GGUFSession)
