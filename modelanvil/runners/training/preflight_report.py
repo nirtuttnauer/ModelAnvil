@@ -55,10 +55,12 @@ def estimate_from_pilot(inputs, *, tenant, pool, project):
     if not inputs:
         return estimate
     pins = inputs['pins']
-    if pins.get('accelerator', {}).get('device', {}).get('backend') not in (None, 'cpu'):
+    gpu = pins.get('accelerator', {}).get('device', {}).get('backend') not in (None, 'cpu')
+    if gpu:
         estimate['units']['duration'] = 'GPU wall seconds (unknown until a matching GPU pilot is qualified)'
         estimate['source'] = 'GPU estimate unavailable; CPU process time is not GPU elapsed time.'
-        return estimate
+        if 'sequences' not in inputs:
+            return estimate
     seqs = inputs['sequences']
     vision = pins.get('config', {}).get('model_role') == 'vision_language'
     pairs = sum(len(seqs[i % len(seqs)]) - (inputs['samples'][i % len(seqs)]['prompt_tokens'] if vision else 1) for i in range(pins['steps']))
@@ -67,6 +69,8 @@ def estimate_from_pilot(inputs, *, tenant, pool, project):
         pairs=sum(inputs['samples'][training_sample_index(i+1,len(inputs['samples']),pins)]['mel_frames'] for i in range(pins['steps']))
         estimate['units']['tokens']='target mel frames'
     estimate['total_tokens'] = pairs
+    if gpu:
+        return _with_cost(_similar_gpu_estimate(estimate, pins, pairs, tenant=tenant, project=project, pool=pool), tenant, pool)
     estimate['assumptions'] = ['One step passes one encoded sample; samples cycle in manifest order.',
         'Queue time, database writes, checkpoint storage and retries are excluded.',
         'Linear scaling by next-token pairs assumes the pilot worker hardware; placement and timing variation are unmeasured.']
@@ -99,6 +103,34 @@ def estimate_from_pilot(inputs, *, tenant, pool, project):
             pilot={'run_id': str(run.run_id), 'cpu_seconds': cpu, 'training_pairs': measured_pairs},
             estimated_duration_seconds=cpu * pairs / measured_pairs)
         break
+    return _with_cost(estimate, tenant, pool)
+
+
+def _similar_gpu_estimate(estimate, pins, pairs, *, tenant, project, pool):
+    from modelanvil.runners.training.economics import similar_run_estimate
+    similar = similar_run_estimate(pins, tenant=tenant, project=project, pool=pool)
+    if similar:
+        estimate.update(known=True, source=f'Wall-clock rate of similar completed run {similar["run_id"]} on this pool',
+            units={**estimate['units'], 'duration': 'wall seconds'}, similar_run=similar,
+            estimated_duration_seconds=similar['seconds_per_pair'] * pairs,
+            uncertainty='Scaled from one similar run; data, sequence lengths and device load can change it.',
+            assumptions=['Same runtime, base model, recipe and device as the measured run.',
+                         'Time scales with next-token pairs, including validation and checkpoint overhead seen in that run.'])
+    return estimate
+
+
+def _with_cost(estimate, tenant, pool):
+    from modelanvil.runners.training.economics import estimated_cost
+    seconds = estimate.get('estimated_duration_seconds') if estimate.get('known') else None
+    if seconds is not None and 'wall' not in (estimate['units'].get('duration') or ''):
+        seconds = None  # CPU process time is not what a rented machine bills.
+    cost, currency = estimated_cost(seconds, tenant, getattr(pool, 'pk', None))
+    if seconds is None and cost['known'] is False and estimated_cost(0, tenant, getattr(pool, 'pk', None))[0]['known']:
+        cost['reason'] = 'Needs a wall-clock time estimate from a similar completed run on this pool.'
+    estimate['estimated_cost'] = cost
+    if currency:
+        estimate['currency'] = currency
+        estimate['units']['currency'] = currency
     return estimate
 
 

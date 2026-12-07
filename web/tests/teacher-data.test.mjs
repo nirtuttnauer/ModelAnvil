@@ -73,7 +73,7 @@ test('writes guardrail labels and assistant answers as chat JSONL', () => {
 
 test('summarises verification and names datasets', () => {
   const rows = [row('1', 'violation', 'a', ''), row('2', 'allowed', 'b', '', { rewritten: true }), row('3', 'allowed', 'c', '', { status: 'rejected' })];
-  assert.deepEqual(verificationSummary(rows), { verified: 2, rewritten: 1, rejected: 1, balance: '1 violation · 1 allowed' });
+  assert.deepEqual(verificationSummary(rows), { verified: 2, rewritten: 1, rejected: 1, repeats: 0, balance: '1 violation · 1 allowed' });
   assert.equal(datasetName(guardrail), 'Guardrail examples: Flag messages that ask for medical');
   assert.equal(cleanMessage('Message: "Hi there"'), 'Hi there');
   assert.equal(completionText({ choices: [{ message: { content: 'hi' } }] }), 'hi');

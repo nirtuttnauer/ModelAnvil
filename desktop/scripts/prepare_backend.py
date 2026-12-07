@@ -47,10 +47,11 @@ APP_PATHS = [
     'docs/engineering/verification/sequence-envelope-2026-10-28',
 ]
 # Installed files the backend never loads: build headers and Cython sources,
-# package test suites, Arrow Flight (RPC), and pip itself. psycopg's binary
+# package test suites and Arrow Flight (RPC). pip stays: the app installs the
+# optional training runtime with it. psycopg's binary
 # stays: pgvector's Django fields import the PostgreSQL backend even on SQLite.
 SITE_PRUNE = ['pyarrow/include', 'pyarrow/src', 'pyarrow/tests', 'pyarrow/*flight*', 'pyarrow/**/*.pxd',
-              'pyarrow/**/*.pyx', 'numpy/*/tests', 'numpy/tests', 'pip', 'pip-*.dist-info']
+              'pyarrow/**/*.pyx', 'numpy/*/tests', 'numpy/tests']
 # Parts of the standard library a server never imports.
 STDLIB_PRUNE = ['test', 'idlelib', 'tkinter', 'turtledemo', 'ensurepip', 'lib2to3']
 
