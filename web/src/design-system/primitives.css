@@ -68,6 +68,7 @@
   [data-ui="section"][data-variant="card"] { padding: var(--space-24); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm); }
   [data-ui="section-header"] { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8) var(--space-16); min-width: 0; }
   [data-ui="section-header"] > div:first-child { min-width: 0; flex: 1 1 240px; }
+  [data-ui="section-header"] > [data-ui="actions"] { min-width: 0; max-width: 100%; }
   [data-ui="section-header"] p { margin: var(--space-4) 0 0; font-size: var(--type-14); color: var(--text-secondary); max-width: 70ch; }
   [data-ui="page-header"] { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: var(--space-12) var(--space-16); margin-bottom: var(--space-24); padding-bottom: var(--space-20); border-bottom: 1px solid var(--border); min-width: 0; }
   [data-ui="page-header"] h1 { font-size: var(--type-30); }
@@ -268,6 +269,8 @@
     [data-ui="journey"] > li + li::after { display: none; }
     [data-ui="section"][data-variant="card"], [data-ui="card"][data-padded] { padding: var(--space-16); }
     [data-ui="journey"] { gap: var(--space-8) var(--space-16); }
+    /* Compact step lists keep only the current label on phones; the others stay readable to screen readers. */
+    [data-ui="journey"][data-compact] > li:not([aria-current]) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
     [data-ui="page-header"] h1 { font-size: var(--type-24); }
     [data-ui="page-header"] { padding-bottom: var(--space-16); margin-bottom: var(--space-16); }
     [data-ui="page-header"] p { font-size: var(--type-14); }
