@@ -3,6 +3,8 @@ import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
 import { SavedConversations } from '../components/chat/SavedConversations';
+import { VersionSwitcher } from '../components/chat/VersionSwitcher';
+import { BranchState, addVersion, chooseVersion, readBranches, variantsAt } from '../api/chat-branches';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -11,7 +13,7 @@ import { TextContent } from '../components/DataInspector';
 import { ChatResponseContent, CopyResponseButton } from '../components/MarkdownResponse';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Check, X } from 'lucide-react';
 import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, TokenUsage } from '../api/inference';
 import './chat-page.css';
@@ -70,6 +72,9 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
+  const [branches, setBranches] = useState<ChatMessage[][]>([]);
+  const [branchSlot, setBranchSlot] = useState(0);
+  const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const stream = useRef<HTMLDivElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
@@ -124,11 +129,13 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   }, [baseComparison, token, refreshKey]);
   function select(value: Conversation | null) {
     setOptionsOpen(false); setRenameOpen(false); setDeleteOpen(false);
-    controller.current?.abort(); controller.current = null; setBusy(false); setConversationId(value?.conversation_id || ''); setMessages(value?.messages || []); setAnswers([]); setNotice(''); setError('');
+    controller.current?.abort(); controller.current = null; setBusy(false); setConversationId(value?.conversation_id || ''); setMessages(value?.messages || []); setAnswers([]); setNotice(''); setError(''); setEditing(null);
+    const saved = readBranches(value?.configuration); setBranches(saved.branches); setBranchSlot(saved.slot);
     setComparison(comparisons.find(c => c.conversation_id === value?.conversation_id) || null);
   }
   useEffect(() => {
     setMessages(conversation?.messages || []);
+    const saved = readBranches(conversation?.configuration); setBranches(saved.branches); setBranchSlot(saved.slot);
     if (!conversation || draft.status !== 'empty') return;
     const config = conversation.configuration;
     setComparisonMode(config.comparison_mode === 'base-trained' ? 'base-trained' : 'blind');
@@ -136,7 +143,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     setSystem(String(config.system_prompt || '')); setTemperature(Number(config.temperature || 0)); setMaxTokens(Number(config.max_tokens || 128)); setSeed(Number(config.seed ?? 42)); setPromptFormat(String(config.prompt_format || 'model'));
   }, [conversation?.conversation_id]);
 
-  async function run(history: ChatMessage[]) {
+  async function run(history: ChatMessage[], fork?: BranchState) {
     if (controller.current || baseComparison && !pairReady) return;
     const generationHistory = comparisonInput(history, baseComparison);
     const inputMessages = system.trim() ? [{ role: 'system', content: system }, ...generationHistory] : generationHistory;
@@ -145,7 +152,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     followOutput.current = true;
     setBusy(true); setError(''); setNotice(''); setComparison(null);
     const c = new AbortController(); controller.current = c;
-    const configuration = { model, compare_model: compare || null, comparison_mode: comparisonMode, compare_device: compareDevice, device, temperature, max_tokens: maxTokens, seed, system_prompt: system, prompt_format: promptFormat };
+    const versions = fork || { messages: history, branches, slot: branchSlot };
+    if (fork) { setBranches(fork.branches); setBranchSlot(fork.slot); }
+    const configuration = { model, compare_model: compare || null, comparison_mode: comparisonMode, compare_device: compareDevice, device, temperature, max_tokens: maxTokens, seed, system_prompt: system, prompt_format: promptFormat,
+      ...(versions.branches.length ? { branches: versions.branches, branch_slot: versions.slot } : {}) };
     const input = system.trim() ? [{ role: 'system' as const, content: system }, ...generationHistory] : generationHistory;
     setAnswerInput(input);
     const identifiers = baseComparison ? [compare, model] : [model, ...(compare ? [compare] : [])];
@@ -206,7 +216,27 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   }
   function regenerate() {
     const history = messages.at(-1)?.role === 'assistant' ? messages.slice(0, -1) : messages;
-    if (history.at(-1)?.role === 'user') void run(history);
+    if (history.at(-1)?.role !== 'user') return;
+    void run(history, messages.at(-1)?.role === 'assistant' && !baseComparison ? addVersion({ messages, branches, slot: branchSlot }, history) : undefined);
+  }
+  function submitEdit(event: React.FormEvent) {
+    event.preventDefault(); if (!editing || locked || !model) return;
+    const text = editing.text.trim(); const original = messages[editing.index];
+    if (!text || !original) return;
+    setEditing(null);
+    if (text === original.content) return;
+    const history = [...messages.slice(0, editing.index), { role: 'user' as const, content: text }];
+    void run(history, addVersion({ messages, branches, slot: branchSlot }, history));
+  }
+  async function switchVersion(target: number) {
+    if (locked || !conversation) return;
+    const next = chooseVersion({ messages, branches, slot: branchSlot }, target);
+    setMessages(next.messages); setBranches(next.branches); setBranchSlot(next.slot); setAnswers([]); setComparison(null); setEditing(null);
+    try {
+      const saved = await apiRequest<Conversation>(`/api/v1/chat-conversations/${conversation.conversation_id}/`, token, { method: 'PATCH',
+        body: JSON.stringify({ messages: next.messages, revision_no: conversation.revision_no, configuration: { ...conversation.configuration, branches: next.branches, branch_slot: next.slot } }) });
+      setConversations(prior => prior.map(c => c.conversation_id === saved.conversation_id ? saved : c));
+    } catch (e) { setError(errorMessage(e)); }
   }
   function exportConversation() {
     const blob = new Blob([JSON.stringify({ conversation, messages, answers, comparisons: comparisons.filter(c => c.conversation_id === conversation?.conversation_id) }, null, 2)], { type: 'application/json' });
@@ -341,12 +371,28 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-busy={busy}>
         {!messages.length && !answers.length && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
-        {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => <article key={index} className={`chat-message chat-${message.role}`}>
-          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong></header>
-          {message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : <TextContent text={message.content} />}
-        </article>)}
+        {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
+          const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
+          const isEditing = editing?.index === index;
+          return <article key={index} className={`chat-message chat-${message.role}`} data-editing={isEditing || undefined}>
+          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong>
+            <span className="chat-message-tools">
+              {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label={message.role === 'user' ? 'message' : 'response'}
+                onChange={position => void switchVersion(variants.targets[position])} />}
+              {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label="Edit message" title="Edit and resend" disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
+            </span></header>
+          {isEditing ? <form className="chat-edit-form" onSubmit={submitEdit}>
+            <MultilineField aria-label="Edit message" autoFocus rows={3} maxLength={16000} value={editing.text} onChange={event => setEditing({ index, text: event.target.value })}
+              onKeyDown={event => { if (event.key === 'Escape') setEditing(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
+            <div data-ui="actions"><Button type="button" size="sm" onClick={() => setEditing(null)}><X size={14} aria-hidden="true" />Cancel</Button>
+              <Button type="submit" size="sm" variant="primary" disabled={!editing.text.trim()}><Check size={14} aria-hidden="true" />Save and resend</Button></div>
+            <p className="muted">The earlier version is kept. Use the arrows to switch back.</p>
+          </form> : message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : <TextContent text={message.content} />}
+        </article>; })}
         {singleAnswer && <article className="chat-message chat-assistant" aria-label="Assistant response">
-          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span></header>
+          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
+            {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
+              return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
           <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
           {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
