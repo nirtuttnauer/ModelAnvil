@@ -72,6 +72,7 @@ export const he: Messages = {
   'settings.workspace': 'סביבת עבודה',
   'settings.refresh': 'רענון סביבת העבודה',
   'settings.workspaceSettings': 'הגדרות סביבת עבודה',
+  'settings.connectAgents': 'חיבור סוכנים',
   'settings.connectApps': 'חיבור אפליקציות',
   'settings.shortcuts': 'קיצורי מקלדת',
   'settings.signOut': 'התנתקות',

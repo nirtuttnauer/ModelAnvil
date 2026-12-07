@@ -40,6 +40,15 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
     keyword = "Bearer"
 
     def authenticate(self, request: Request) -> Optional[tuple[object, ApiKey]]:
+        # Agent tool calls are dispatched in-process by the MCP endpoint, which
+        # pins the grant's backing key on the Django request. No header or
+        # cookie can set this attribute.
+        agent_key_id = getattr(getattr(request, "_request", request), "modelanvil_agent_key_id", None)
+        if agent_key_id is not None:
+            key = ApiKey.objects.filter(pk=agent_key_id).first()
+            if key is None:
+                raise exceptions.AuthenticationFailed("Agent connection is no longer available.")
+            return self._authenticate_key(request, key, cookie=None)
         auth = authentication.get_authorization_header(request)
         cookie = request.COOKIES.get("modelanvil_session") if not auth else None
         if cookie:
@@ -64,6 +73,9 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
         key = ApiKey.objects.filter(secret_hash=digest).first()
         if key is None:
             raise exceptions.AuthenticationFailed("Invalid API key.")
+        return self._authenticate_key(request, key, cookie=cookie)
+
+    def _authenticate_key(self, request: Request, key: ApiKey, *, cookie) -> tuple[object, ApiKey]:
         if not key.is_active or key.is_expired():
             raise exceptions.AuthenticationFailed("API key is inactive or expired.")
 

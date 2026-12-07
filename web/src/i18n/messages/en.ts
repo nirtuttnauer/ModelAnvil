@@ -74,6 +74,7 @@ export const en = {
   'settings.workspace': 'Workspace',
   'settings.refresh': 'Refresh workspace',
   'settings.workspaceSettings': 'Workspace settings',
+  'settings.connectAgents': 'Connect agents',
   'settings.connectApps': 'Connect apps',
   'settings.shortcuts': 'Keyboard shortcuts',
   'settings.signOut': 'Sign out',
