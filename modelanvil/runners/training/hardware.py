@@ -75,6 +75,17 @@ def physical_cores() -> Optional[int]:
 
 
 def total_memory_bytes() -> Optional[int]:
+    if sys.platform == "win32":
+        import ctypes
+
+        class MemoryStatus(ctypes.Structure):
+            _fields_ = [("length", ctypes.c_ulong), ("load", ctypes.c_ulong), ("total_physical", ctypes.c_ulonglong),
+                        ("available_physical", ctypes.c_ulonglong), ("total_page_file", ctypes.c_ulonglong),
+                        ("available_page_file", ctypes.c_ulonglong), ("total_virtual", ctypes.c_ulonglong),
+                        ("available_virtual", ctypes.c_ulonglong), ("available_extended_virtual", ctypes.c_ulonglong)]
+
+        status = MemoryStatus(length=ctypes.sizeof(MemoryStatus))
+        return int(status.total_physical) if ctypes.windll.kernel32.GlobalMemoryStatusEx(ctypes.byref(status)) else None
     if sys.platform == "darwin":
         result = subprocess.run(["sysctl", "-n", "hw.memsize"],
                                 capture_output=True, text=True, check=False)
