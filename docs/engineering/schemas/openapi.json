@@ -9238,6 +9238,214 @@
           }
         }
       }
+    },
+    "/knowledge-bases/folder-roots/": {
+      "get": {
+        "tags": [
+          "RAG"
+        ],
+        "operationId": "listKnowledgeFolderRoots",
+        "summary": "List folder roots the installation owner allows knowledge bases to sync from",
+        "responses": {
+          "200": {
+            "description": "Root names (from MODELANVIL_KNOWLEDGE_FOLDER_ROOTS), whether folder sync is enabled and supported file extensions"
+          }
+        }
+      }
+    },
+    "/knowledge-bases/{knowledge_base_id}/folder/": {
+      "get": {
+        "tags": [
+          "RAG"
+        ],
+        "operationId": "getKnowledgeFolder",
+        "summary": "Read the knowledge base's folder binding and last sync result",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Folder binding state: folder (null when unlinked) with root, relative_path, watch, chunk settings, file_count, last_index_id, last_checked_at, last_synced_at, last_result (added/changed/removed/unchanged/skipped/index_built) and last_error, plus configured root names. Absolute server paths are never returned."
+          },
+          "400": {
+            "description": "Invalid input or unsupported mode"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Resource unavailable in current scope"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "operationId": "linkKnowledgeFolder",
+        "summary": "Link or change the synced folder (Admin) and run the first sync",
+        "description": "The path must resolve inside a configured root without links, hidden folders or '..'. Linking a different folder marks the old folder's documents deleted. Sync failures are recorded in last_error and leave the binding in place.",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "root"
+                ],
+                "properties": {
+                  "root": {
+                    "type": "string",
+                    "maxLength": 64
+                  },
+                  "path": {
+                    "type": "string",
+                    "maxLength": 1024,
+                    "default": ""
+                  },
+                  "chunk_size": {
+                    "type": "integer",
+                    "minimum": 16,
+                    "maximum": 4096,
+                    "default": 254
+                  },
+                  "chunk_overlap": {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 2048,
+                    "default": 32
+                  },
+                  "watch": {
+                    "type": "boolean",
+                    "default": true
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Folder binding state: folder (null when unlinked) with root, relative_path, watch, chunk settings, file_count, last_index_id, last_checked_at, last_synced_at, last_result (added/changed/removed/unchanged/skipped/index_built) and last_error, plus configured root names. Absolute server paths are never returned."
+          },
+          "400": {
+            "description": "Invalid input or unsupported mode"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Resource unavailable in current scope"
+          }
+        }
+      }
+    },
+    "/knowledge-bases/{knowledge_base_id}/folder/sync/": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "operationId": "syncKnowledgeFolder",
+        "summary": "Re-index files that changed since the last sync",
+        "description": "Unchanged files (same size and mtime, or same SHA-256) are skipped; a new index is built only when files were added, changed or removed. force re-extracts every file.",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                  "force": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Folder binding state: folder (null when unlinked) with root, relative_path, watch, chunk settings, file_count, last_index_id, last_checked_at, last_synced_at, last_result (added/changed/removed/unchanged/skipped/index_built) and last_error, plus configured root names. Absolute server paths are never returned."
+          },
+          "400": {
+            "description": "Invalid input or unsupported mode"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Resource unavailable in current scope"
+          }
+        }
+      }
+    },
+    "/knowledge-bases/{knowledge_base_id}/folder/unlink/": {
+      "post": {
+        "tags": [
+          "RAG"
+        ],
+        "operationId": "unlinkKnowledgeFolder",
+        "summary": "Stop syncing (Admin); documents and indexes stay",
+        "parameters": [
+          {
+            "name": "knowledge_base_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "folder is null"
+          },
+          "400": {
+            "description": "Invalid input or unsupported mode"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Resource unavailable in current scope"
+          }
+        }
+      }
     }
   },
   "components": {

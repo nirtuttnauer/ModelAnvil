@@ -14,6 +14,7 @@ import './ml-pages.css';
 import { EmbeddingIndexBuild } from '../components/EmbeddingIndexBuild';
 import { RAGAnswers } from '../components/RAGAnswers';
 import { RetrievalComparison } from '../components/RetrievalComparison';
+import { FolderSync } from '../components/FolderSync';
 
 interface KB { id?: number; knowledge_base_id: string; name: string; description: string }
 interface Index { index_id: string; knowledge_base: number; revision_no: number; status: string; chunk_count: number; source_pins?: { embeddings_generated?: boolean } & Record<string, unknown> }
@@ -49,7 +50,7 @@ export function ClusterExplorerPage({ token = '', refreshKey = 0 }: { token?: st
   const selectedRank = results.findIndex(chunk => chunk.chunk_id === selectedId) + 1;
   const selectedIndex = indexes.find(item => item.index_id === index);
   const [mode, setMode] = useState('lexical'); const [evidenceRefresh, setEvidenceRefresh] = useState(0);
-  const [embeddingsOpen, setEmbeddingsOpen] = useState(false); const [answersOpen, setAnswersOpen] = useState(false); const [comparisonOpen, setComparisonOpen] = useState(false);
+  const [embeddingsOpen, setEmbeddingsOpen] = useState(false); const [answersOpen, setAnswersOpen] = useState(false); const [comparisonOpen, setComparisonOpen] = useState(false); const [folderOpen, setFolderOpen] = useState(false);
   const semantic = !!selectedIndex?.source_pins?.embeddings_generated; const queryMode = semantic ? mode : 'lexical';
 
   useEffect(() => { setNotice(''); }, [token]);
@@ -139,6 +140,7 @@ export function ClusterExplorerPage({ token = '', refreshKey = 0 }: { token?: st
     <Disclosure summary="Embeddings" variant="card" open={embeddingsOpen} onToggle={event => setEmbeddingsOpen(event.currentTarget.open)}>{embeddingsOpen && <EmbeddingIndexBuild key={token} token={token} source={selectedIndex} refreshKey={refreshKey} onReady={id => { setIndex(id); clearResults(); setRetry(v => v + 1); }} />}</Disclosure>
     {selectedIndex && <Disclosure summary="Grounded answers" variant="card" open={answersOpen} onToggle={event => setAnswersOpen(event.currentTarget.open)}>{answersOpen && <RAGAnswers key={`generation:${token}:${selectedIndex.index_id}`} token={token} indexId={selectedIndex.index_id} semantic={semantic} refreshKey={refreshKey + evidenceRefresh} />}</Disclosure>}
     {selectedIndex && <Disclosure summary="Retrieval comparison" variant="card" open={comparisonOpen} onToggle={event => setComparisonOpen(event.currentTarget.open)}>{comparisonOpen && <RetrievalComparison key={`${token}:${selectedIndex.index_id}`} token={token} index={selectedIndex} indexes={indexes} query={query} cutoff={Number(topK)} mode={queryMode} refreshKey={refreshKey + evidenceRefresh} knowledgeBaseId={bases.find(base => base.id === selectedIndex.knowledge_base)?.knowledge_base_id} onSourcesChanged={() => { clearResults(); setRetry(v => v + 1); setEvidenceRefresh(v => v + 1); }} />}</Disclosure>}
+    <Disclosure summary="Sync from a folder" variant="card" open={folderOpen} onToggle={event => setFolderOpen(event.currentTarget.open)}>{folderOpen && <FolderSync key={token} token={token} bases={bases} onIndex={id => { setIndex(id); clearResults(); setRetry(v => v + 1); setNotice('Folder synced; the new index is selected.'); }} />}</Disclosure>
     <Disclosure summary="Knowledge bases" variant="card">
       {!loading && !error && !bases.length && <p className="muted">No knowledge bases yet. Create a collection to get started.</p>}
       {bases.length > 0 && <div className="ml-cards">{bases.map(base => <article className="ml-card" key={base.knowledge_base_id}><h3>{base.name}</h3><p>{base.description || 'No description provided.'}</p><Identifier value={base.knowledge_base_id} label="Knowledge base ID" display="code" /></article>)}</div>}
