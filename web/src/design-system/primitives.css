@@ -146,6 +146,7 @@
   /* Key/value list */
   [data-ui="kv"] { display: grid; gap: var(--space-10); margin: 0; min-width: 0; }
   [data-ui="kv"] > div { display: grid; grid-template-columns: minmax(120px, 160px) minmax(0, 1fr); gap: var(--space-4) var(--space-12); align-items: baseline; }
+  [data-ui="kv"][data-labels="narrow"] > div { grid-template-columns: 76px minmax(0, 1fr); }
   [data-ui="kv"][data-columns="2"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-12) var(--space-24); }
   [data-ui="kv"][data-columns="2"] > div { grid-template-columns: minmax(0, 1fr); }
   [data-ui="kv"] dt { font-size: var(--type-13); font-weight: 500; color: var(--text-muted); }
@@ -255,6 +256,9 @@
     [data-ui="page-header"] h1 { font-size: var(--type-24); }
     [data-ui="page-header"] { padding-bottom: var(--space-16); margin-bottom: var(--space-16); }
     [data-ui="page-header"] p { font-size: var(--type-14); }
+    /* Long option labels wrap inside the control instead of running past the screen edge. */
+    [data-ui="segmented"] { display: flex; width: 100%; }
+    [data-ui="segmented"] > button { flex: 1 1 0; min-width: 0; padding-inline: var(--space-6); white-space: normal; line-height: 1.2; }
     [data-ui="toolbar-actions"] { margin-left: 0; width: 100%; }
     [data-ui="toolbar-actions"] > * { flex: 1 1 auto; }
     [data-ui="dialog"] { width: calc(100% - 16px); max-height: calc(100dvh - 16px); }

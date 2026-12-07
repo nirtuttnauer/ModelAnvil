@@ -6,7 +6,7 @@ export function RunSummary({ model, dataset, recipe, compute, steps, synthetic, 
 }) {
   return <aside className="training-run-preview" aria-label="Run summary">
     <h2>Your training run</h2>
-    <KeyValueList items={[
+    <KeyValueList labels="narrow" items={[
       { label: 'Model', value: model }, { label: 'Dataset', value: dataset }, { label: 'Method', value: trainingMethodLabel(recipe) },
       { label: 'Compute', value: compute }, { label: 'Steps', value: steps > 0 ? steps : 'Add a dataset' },
     ]} />
