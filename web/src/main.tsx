@@ -9,6 +9,8 @@ import { ScreenBoundary } from './components/ScreenBoundary';
 import { NavigationRail } from './components/NavigationRail';
 import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
+import { announce } from './components/primitives';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
@@ -225,6 +227,7 @@ export function App() {
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
 
   const currentOrganization =
     organizationConnection?.token === token ? organizationConnection.organization : null;
@@ -330,6 +333,13 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // A client-side page change is silent to screen readers; say where the user landed (not on first load).
+  const announcedPage = React.useRef<Page | null>(null);
+  React.useEffect(() => {
+    if (announcedPage.current && announcedPage.current !== active) announce(`${pageTitle(active)} page`);
+    announcedPage.current = active;
+  }, [active]);
+
   React.useEffect(() => {
     document.title = active === 'Run Detail' && runRoute
       ? `Run details · ModelAnvil`
@@ -353,7 +363,8 @@ export function App() {
   function load(page: Page) {
     setActive(page);
     setNavigationOpen(false);
-    if (navigationOpen) document.getElementById('workspace-content')?.focus();
+    // Wait for the rail to close: the content is inert until then and cannot take focus.
+    if (navigationOpen) requestAnimationFrame(() => document.getElementById('workspace-content')?.focus());
     window.scrollTo(0, 0);
     window.location.hash = slugFor(page);
     if (page === 'Datasets') setDatasetRefreshKey((value) => value + 1);
@@ -507,7 +518,7 @@ export function App() {
           <a className="brand-compact" href="#overview" aria-label="ModelAnvil overview">
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
-          <div className="scope" id="workspace-context">
+          <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
             <span className="scope-org" title={tenantName}>{tenantName}</span>
             <ChevronRight size={14} aria-hidden="true" />
             <label className="organization-select">
@@ -531,7 +542,7 @@ export function App() {
               </select>
             </label>
           </div>
-          <div className="header-actions" id="workspace-actions">
+          <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
             <WorkspaceSearch pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name) })))} onNavigate={(name) => load(name as Page)} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
@@ -549,6 +560,7 @@ export function App() {
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
               onConnectApps={() => setConnectAppsOpen(true)}
+              onShortcuts={() => setShortcutsOpen(true)}
               about={<BuildIdentity token={token} refreshKey={refreshKey} />}
             />
           </div>
@@ -602,6 +614,8 @@ export function App() {
           {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
         </Dialog>
 
+        <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+
         <CreateProjectModal
           token={token}
           isOpen={showCreateProjectModal}
@@ -612,7 +626,8 @@ export function App() {
           }}
         />
 
-        <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1}>
+        {/* While the phone navigation covers the page, only the rail and its toggle stay reachable. */}
+        <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}
