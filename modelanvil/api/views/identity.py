@@ -19,6 +19,7 @@ import uuid
 from typing import Optional
 
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from rest_framework import serializers, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
@@ -38,6 +39,7 @@ from modelanvil.identity.models import (
     Tenant,
     User,
     generate_api_key,
+    key_project_restriction,
     role_at_least,
 )
 
@@ -79,6 +81,24 @@ class _TenantRBACViewSet(viewsets.ModelViewSet):
 
 def _active_tenant() -> Optional[uuid.UUID]:
     return get_active_tenant()
+
+
+def _outside_key_project(request, project_id) -> bool:
+    """True when a key locked to one project targets a different project.
+
+    A tenant-wide key may manage any project in the tenant. A key restricted
+    to one project may only change that project, never another project in the
+    same tenant.
+    """
+    restricted = key_project_restriction(request)
+    return restricted is not None and str(restricted) != str(project_id)
+
+
+def _other_project_refusal() -> Response:
+    return Response(
+        {"error": {"code": "forbidden", "message": "This key can only manage its own project."}},
+        status=status.HTTP_403_FORBIDDEN,
+    )
 
 
 # ---------------------------------------------------------------------------
@@ -426,6 +446,16 @@ class ProjectViewSet(_TenantRBACViewSet):
             return Project.objects.none()
         return Project.objects.filter(tenant_id=tenant).select_related("team")
 
+    def update(self, request, *args: object, **kwargs: object) -> Response:
+        if _outside_key_project(request, self.get_object().id):
+            return _other_project_refusal()
+        return super().update(request, *args, **kwargs)
+
+    def destroy(self, request, *args: object, **kwargs: object) -> Response:
+        if _outside_key_project(request, self.get_object().id):
+            return _other_project_refusal()
+        return super().destroy(request, *args, **kwargs)
+
     def create(self, request, *args: object, **kwargs: object) -> Response:
         tenant = _active_tenant()
         ser = ProjectCreateSerializer(data=request.data)
@@ -672,6 +702,9 @@ class ProjectConfigViewSet(_TenantRBACViewSet):
         if tenant is None:
             return ProjectConfig.objects.none()
         queryset = ProjectConfig.objects.filter(project__tenant_id=tenant).select_related("project", "created_by")
+        restricted = key_project_restriction(self.request)
+        if restricted is not None:
+            queryset = queryset.filter(project_id=restricted)
         project_id = self.request.query_params.get("project")
         if project_id:
             queryset = queryset.filter(project_id=project_id)
@@ -687,6 +720,8 @@ class ProjectConfigViewSet(_TenantRBACViewSet):
                 {"error": {"code": "not_found", "message": "Project not found in this tenant."}},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        if _outside_key_project(request, project.id):
+            return _other_project_refusal()
         for attempt in range(3):
             try:
                 with transaction.atomic():
@@ -768,7 +803,16 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
         tenant = _active_tenant()
         if tenant is None:
             return ProjectGrant.objects.none()
-        return ProjectGrant.objects.filter(tenant_id=tenant).select_related("project", "granted_to_project")
+        queryset = ProjectGrant.objects.filter(tenant_id=tenant).select_related("project", "granted_to_project")
+        restricted = key_project_restriction(self.request)
+        if restricted is not None:
+            # A project-restricted key sees grants into or out of its project,
+            # but can only change the grants its own project gave out.
+            if self.request.method in ("GET", "HEAD", "OPTIONS"):
+                queryset = queryset.filter(Q(project_id=restricted) | Q(granted_to_project_id=restricted))
+            else:
+                queryset = queryset.filter(project_id=restricted)
+        return queryset
 
     def create(self, request, *args: object, **kwargs: object) -> Response:
         tenant = _active_tenant()
@@ -781,6 +825,10 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
                 {"error": {"code": "not_found", "message": "Project not found in this tenant."}},
                 status=status.HTTP_404_NOT_FOUND,
             )
+        if _outside_key_project(request, owner_proj.id):
+            # Otherwise a key scoped to one project could grant itself access
+            # to every other project in the tenant.
+            return _other_project_refusal()
         if owner_proj.id == target_proj.id:
             return Response(
                 {"error": {"code": "bad_request", "message": "Cannot grant a project access to itself."}},

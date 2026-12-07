@@ -447,6 +447,18 @@ def _model_uuid_field_name(model_cls: Any) -> str:
     return "pk"
 
 
+def key_project_restriction(request: Any) -> Optional[uuid.UUID]:
+    """Return the project an API key is locked to, or ``None`` if it is not.
+
+    This is the key's own restriction, not the ``X-Project-ID`` header: a
+    tenant-wide key that sends the header is choosing a view, and could drop
+    the header at any time, so it is not a security boundary.
+    """
+    if getattr(request, "modelanvil_actor_kind", None) != "api_key":
+        return None
+    return getattr(getattr(request, "auth", None), "project_id", None)
+
+
 def check_resource_access(
     resource: Any,
     project_id: Optional[uuid.UUID] = None,
