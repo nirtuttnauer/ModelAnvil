@@ -18,13 +18,10 @@ concurrency:
   group: fast-inference-arm-${{ github.ref }}
   cancel-in-progress: true
 
+# One job per runner with a literal runs-on label (repo policy: no expression runners).
 jobs:
-  bench:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-24.04-arm, macos-14, macos-15]
-    runs-on: ${{ matrix.os }}
+  bench-linux-arm:
+    runs-on: ubuntu-24.04-arm
     timeout-minutes: 60
     env:
       WORK: ${{ github.workspace }}/../k
@@ -47,11 +44,11 @@ jobs:
           CC=cc; FLAGS="-O3 -mcpu=native"
           $CC $FLAGS -DHAVE_GGML -I$L/ggml/include bench_q4k_arm.c anvil_q4k_neon.c anvil_ref.c repack_q4k.c \
             -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o $WORK/bench_arm
-          echo '### Kernel microbenchmark (${{ matrix.os }}, in cache)' >> $GITHUB_STEP_SUMMARY
+          echo '### Kernel microbenchmark (ubuntu-24.04-arm, in cache)' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           $WORK/bench_arm | tee -a $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
-          echo '### Kernel microbenchmark (${{ matrix.os }}, from RAM)' >> $GITHUB_STEP_SUMMARY
+          echo '### Kernel microbenchmark (ubuntu-24.04-arm, from RAM)' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           $WORK/bench_arm stream | tee -a $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
@@ -78,7 +75,131 @@ jobs:
           M=$WORK/models/llama1b-Q4_K_M.gguf
           N=$(getconf _NPROCESSORS_ONLN)
           export BENCH=$WORK/llama.cpp/build/bin/llama-bench
-          echo '### Decode tg64, Q4_K_M 1.1B (${{ matrix.os }})' >> $GITHUB_STEP_SUMMARY
+          echo '### Decode tg64, Q4_K_M 1.1B (ubuntu-24.04-arm)' >> $GITHUB_STEP_SUMMARY
+          for t in 1 $N; do
+            echo -n "threads=$t variant B: " | tee -a $GITHUB_STEP_SUMMARY
+            scripts/ab.sh $M $t 5 | tee -a $GITHUB_STEP_SUMMARY
+            echo -n "threads=$t variant A: " | tee -a $GITHUB_STEP_SUMMARY
+            ANVIL_NEON_VARIANT=a scripts/ab.sh $M $t 5 | tee -a $GITHUB_STEP_SUMMARY
+          done
+  bench-macos-14:
+    runs-on: macos-14
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/../k
+      QUANTS: Q4_K_M
+    steps:
+      - uses: actions/checkout@v4
+      - name: CPU
+        run: |
+          if [ "$(uname)" = Darwin ]; then
+            sysctl -n machdep.cpu.brand_string hw.ncpu hw.perflevel0.physicalcpu hw.memsize || true
+            sysctl hw.optional.arm.FEAT_DotProd hw.optional.arm.FEAT_I8MM hw.optional.arm.FEAT_SME 2>/dev/null || true
+          else
+            lscpu
+          fi
+      - name: Build llama.cpp with the patch and make the test model
+        run: experiments/fast-inference/scripts/setup.sh
+      - name: Kernel correctness and microbenchmark
+        run: |
+          L=$WORK/llama.cpp; cd experiments/fast-inference/kernels
+          CC=cc; FLAGS="-O3 -mcpu=native"
+          $CC $FLAGS -DHAVE_GGML -I$L/ggml/include bench_q4k_arm.c anvil_q4k_neon.c anvil_ref.c repack_q4k.c \
+            -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o $WORK/bench_arm
+          echo '### Kernel microbenchmark (macos-14, in cache)' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          $WORK/bench_arm | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo '### Kernel microbenchmark (macos-14, from RAM)' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          $WORK/bench_arm stream | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: Logits match stock ggml
+        run: |
+          L=$WORK/llama.cpp; cd experiments/fast-inference/kernels
+          c++ -O2 -w logits_check.cpp -I$L/include -I$L/ggml/include -L$L/build/bin -lllama -lggml -lggml-base \
+            -Wl,-rpath,$L/build/bin -o $WORK/logits_check
+          M=$WORK/models/llama1b-Q4_K_M.gguf
+          MODELANVIL_EXPERIMENTAL_KERNELS=0 $WORK/logits_check $M $WORK/lg0.bin 2>/dev/null
+          MODELANVIL_EXPERIMENTAL_KERNELS=1 $WORK/logits_check $M $WORK/lg1.bin 2>/dev/null
+          ANVIL_NEON_VARIANT=a MODELANVIL_EXPERIMENTAL_KERNELS=1 $WORK/logits_check $M $WORK/lga.bin 2>/dev/null
+          $WORK/venv/bin/python - <<'EOF' | tee -a $GITHUB_STEP_SUMMARY
+          import numpy as np, os
+          w = os.environ["WORK"]
+          a = np.fromfile(f"{w}/lg0.bin", dtype=np.float32).reshape(32, -1)
+          for name in ("lg1", "lga"):
+              b = np.fromfile(f"{w}/{name}.bin", dtype=np.float32).reshape(32, -1)
+              print(f"logits {name}: max abs diff {abs(a - b).max():.4f} (range {a.min():.2f}..{a.max():.2f}), argmax agree {(a.argmax(1) == b.argmax(1)).mean():.2f}")
+          EOF
+      - name: End-to-end decode, flag off vs on
+        run: |
+          cd experiments/fast-inference
+          M=$WORK/models/llama1b-Q4_K_M.gguf
+          N=$(getconf _NPROCESSORS_ONLN)
+          export BENCH=$WORK/llama.cpp/build/bin/llama-bench
+          echo '### Decode tg64, Q4_K_M 1.1B (macos-14)' >> $GITHUB_STEP_SUMMARY
+          for t in 1 $N; do
+            echo -n "threads=$t variant B: " | tee -a $GITHUB_STEP_SUMMARY
+            scripts/ab.sh $M $t 5 | tee -a $GITHUB_STEP_SUMMARY
+            echo -n "threads=$t variant A: " | tee -a $GITHUB_STEP_SUMMARY
+            ANVIL_NEON_VARIANT=a scripts/ab.sh $M $t 5 | tee -a $GITHUB_STEP_SUMMARY
+          done
+  bench-macos-15:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/../k
+      QUANTS: Q4_K_M
+    steps:
+      - uses: actions/checkout@v4
+      - name: CPU
+        run: |
+          if [ "$(uname)" = Darwin ]; then
+            sysctl -n machdep.cpu.brand_string hw.ncpu hw.perflevel0.physicalcpu hw.memsize || true
+            sysctl hw.optional.arm.FEAT_DotProd hw.optional.arm.FEAT_I8MM hw.optional.arm.FEAT_SME 2>/dev/null || true
+          else
+            lscpu
+          fi
+      - name: Build llama.cpp with the patch and make the test model
+        run: experiments/fast-inference/scripts/setup.sh
+      - name: Kernel correctness and microbenchmark
+        run: |
+          L=$WORK/llama.cpp; cd experiments/fast-inference/kernels
+          CC=cc; FLAGS="-O3 -mcpu=native"
+          $CC $FLAGS -DHAVE_GGML -I$L/ggml/include bench_q4k_arm.c anvil_q4k_neon.c anvil_ref.c repack_q4k.c \
+            -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o $WORK/bench_arm
+          echo '### Kernel microbenchmark (macos-15, in cache)' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          $WORK/bench_arm | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo '### Kernel microbenchmark (macos-15, from RAM)' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          $WORK/bench_arm stream | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+      - name: Logits match stock ggml
+        run: |
+          L=$WORK/llama.cpp; cd experiments/fast-inference/kernels
+          c++ -O2 -w logits_check.cpp -I$L/include -I$L/ggml/include -L$L/build/bin -lllama -lggml -lggml-base \
+            -Wl,-rpath,$L/build/bin -o $WORK/logits_check
+          M=$WORK/models/llama1b-Q4_K_M.gguf
+          MODELANVIL_EXPERIMENTAL_KERNELS=0 $WORK/logits_check $M $WORK/lg0.bin 2>/dev/null
+          MODELANVIL_EXPERIMENTAL_KERNELS=1 $WORK/logits_check $M $WORK/lg1.bin 2>/dev/null
+          ANVIL_NEON_VARIANT=a MODELANVIL_EXPERIMENTAL_KERNELS=1 $WORK/logits_check $M $WORK/lga.bin 2>/dev/null
+          $WORK/venv/bin/python - <<'EOF' | tee -a $GITHUB_STEP_SUMMARY
+          import numpy as np, os
+          w = os.environ["WORK"]
+          a = np.fromfile(f"{w}/lg0.bin", dtype=np.float32).reshape(32, -1)
+          for name in ("lg1", "lga"):
+              b = np.fromfile(f"{w}/{name}.bin", dtype=np.float32).reshape(32, -1)
+              print(f"logits {name}: max abs diff {abs(a - b).max():.4f} (range {a.min():.2f}..{a.max():.2f}), argmax agree {(a.argmax(1) == b.argmax(1)).mean():.2f}")
+          EOF
+      - name: End-to-end decode, flag off vs on
+        run: |
+          cd experiments/fast-inference
+          M=$WORK/models/llama1b-Q4_K_M.gguf
+          N=$(getconf _NPROCESSORS_ONLN)
+          export BENCH=$WORK/llama.cpp/build/bin/llama-bench
+          echo '### Decode tg64, Q4_K_M 1.1B (macos-15)' >> $GITHUB_STEP_SUMMARY
           for t in 1 $N; do
             echo -n "threads=$t variant B: " | tee -a $GITHUB_STEP_SUMMARY
             scripts/ab.sh $M $t 5 | tee -a $GITHUB_STEP_SUMMARY
