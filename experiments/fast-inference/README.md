@@ -18,6 +18,15 @@ Kernel microbenchmarks (single thread; `stream` = weights larger than cache, rea
 L=/tmp/k/llama.cpp; cd experiments/fast-inference/kernels
 gcc -O3 -march=native -I$L/ggml/include bench_q4k.c anvil_ref.c anvil_q4k_avx512.c repack_q4k.c \
   -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o /tmp/bench_q4k && /tmp/bench_q4k stream
+F="-I$L/ggml/include -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm"
+gcc -O3 -march=native bench_b32.c anvil_q4b32_avx512.c $F -o /tmp/bench_b32 && /tmp/bench_b32 q4_0   # or iq4_nl
+gcc -O3 -march=native bench_x8.c anvil_x8_avx512.c $F -o /tmp/bench_x8 && /tmp/bench_x8 q8_0       # or q5_0
+gcc -O3 -march=native bench_q5k.c anvil_q5k_x8_avx512.c $F -o /tmp/bench_q5k && /tmp/bench_q5k
+# laptop-class kernels, built without AVX-512:
+gcc -O3 -mavx2 -mfma -mf16c -mavxvnni bench_avxvnni.c anvil_avxvnni.c anvil_q4b32_avx512.c anvil_x8_avx512.c $F -o /tmp/bench_avv && /tmp/bench_avv
+# prompt speed A/B and the laptop build:
+AB_ARGS="-p 256 -n 0" ../scripts/ab.sh /tmp/k/models/llama1b-Q8_0.gguf 4 4
+BENCH=$L/build-avxvnni/bin/llama-bench ../scripts/ab.sh /tmp/k/models/smol135-Q5_0.gguf 1 4
 ```
 
 Hugging Face is blocked in the cloud sandbox, so speed tests use random-weight
@@ -82,6 +91,86 @@ Correctness: kernel outputs match a scalar reference to float rounding. End-to-e
 logits with the flag on differ from stock ggml by as much as ggml's own AVX2 and AMX
 backends differ from each other (max abs 0.25 vs 0.20 on a 4.8-scale logit range).
 
+### More formats: Q8_0, Q5_0, Q5_K, Q4_0, IQ4_NL, and AVX-VNNI laptops (ideas 3 to 6)
+
+Small models are often shipped as Q8_0, Q5_0 or Q4_0, and models whose width isn't a
+multiple of 256 (SmolLM2-135M is 576 wide) can't use K-quants for most tensors. Stock ggml
+has no x86 repack for Q8_0, Q5_0 and Q5_K, so a token's matrix-vector product runs one
+weight row at a time. These kernels interleave 8 rows so one 64-byte load feeds 8 rows,
+the activation is a single 64-bit broadcast, and the 8 row sums stay in one register:
+
+- `anvil_q4b32_avx512.c`: Q4_0 / IQ4_NL GEMV on ggml's own 8x8 repack. A 16-entry VPSHUFB
+  table turns each 4-bit code into an unsigned byte (value + offset), so VPDPBUSD needs no
+  sign trick; the offset is removed once per block with a shared activation sum.
+- `anvil_x8_avx512.c`: new 8-row layouts for Q8_0 (stored as w + 128) and Q5_0 (nibbles plus
+  the 5th bits as 64-bit masks, applied with one masked byte add), with GEMV and a GEMM for
+  prompts (4 activation rows per pass, cache-blocked).
+- `anvil_q5k_x8_avx512.c`: 8-row Q5_K: 6-bit scales/mins packed to the same 96 bytes, unpacked
+  with two shifts; GEMV, plus a GEMM that runs 16 activation rows per pass over a weight tile.
+- `anvil_avxvnni.c`: the Q4_0, IQ4_NL, Q8_0 and Q5_0 kernels at 256 bits with VEX VPDPBUSD,
+  for Intel Core 12th gen+ CPUs that lack AVX-512 (built as `build-avxvnni`; tested here, since
+  this Xeon also has AVX-VNNI).
+
+All are wired through ggml's CPU_REPACK buffer with tag types (`anvil_x8_*`), only when
+`MODELANVIL_EXPERIMENTAL_KERNELS=1`; otherwise stock ggml runs. Every kernel is checked
+against a scalar reference in its microbenchmark (`bench_b32.c`, `bench_x8.c`, `bench_q5k.c`,
+`bench_avxvnni.c`; max error about 1e-6 of the output's RMS). End to end
+(`logits_check_batch.cpp`: 150-token prompt through the GEMM path, then 16 decode steps),
+flag on vs off differs by max 0.03 (135M) and 0.16 to 0.26 (1B) on a 4 to 4.5 logit range,
+the same as ggml's own AVX-512 vs AMX backends differ (0.03 and 0.16 to 0.25).
+
+Decode (tg64), flag off vs on, median of 4 to 6 alternating rounds. `smol135` = SmolLM2-135M
+shapes, `llama1b` = Llama-3.2-1B shapes:
+
+| Build | Model | Format | 1 thread | 4 threads |
+|---|---|---|---|---|
+| Zen 4 class (AVX-512) | smol135 | Q8_0 | 51.9 -> 71.9 (1.39x) | 152.9 -> 236.0 (1.54x) |
+| | smol135 | Q5_0 | 51.2 -> 100.5 (1.96x) | 187.6 -> 309.2 (1.65x) |
+| | smol135 | Q4_0 | 85.2 -> 118.9 (1.40x) | 307.1 -> 413.1 (1.35x) |
+| | smol135 | IQ4_NL | 83.8 -> 117.5 (1.40x) | 304.0 -> 388.9 (1.28x) |
+| | llama1b | Q8_0 | 7.5 -> 9.1 (1.22x) | 24.6 -> 30.3 (1.23x) |
+| | llama1b | Q5_0 | 6.4 -> 13.0 (2.03x) | 19.6 -> 39.8 (2.03x) |
+| | llama1b | Q5_K_M | 7.3 -> 12.6 (1.72x) | 23.1 -> 42.2 (1.83x) |
+| | llama1b | Q4_0 | 12.8 -> 15.5 (1.21x) | 28.2 -> 45.4 (1.61x) |
+| | llama1b | IQ4_NL | 12.3 -> 15.1 (1.23x) | 33.8 -> 47.0 (1.39x) |
+| AVX-VNNI laptop class | smol135 | Q8_0 | 55.8 -> 83.0 (1.49x) | 169.7 -> 231.2 (1.36x) |
+| | smol135 | Q5_0 | 60.4 -> 117.3 (1.94x) | 241.2 -> 323.3 (1.34x) |
+| | smol135 | Q4_0 | 122.8 -> 140.3 (1.14x) | 334.6 -> 389.3 (1.16x) |
+| | smol135 | IQ4_NL | 122.0 -> 126.3 (1.04x) | 267.0 -> 316.2 (1.18x) |
+| | llama1b | Q8_0 | 8.4 -> 11.0 (1.31x) | 23.5 -> 31.7 (1.35x) |
+| | llama1b | Q5_0 | 6.0 -> 11.3 (1.89x) | 19.6 -> 30.4 (1.55x) |
+| | llama1b | Q4_0 | 11.9 -> 15.5 (1.30x) | 27.9 -> 43.7 (1.56x) |
+| | llama1b | IQ4_NL | 9.9 -> 12.1 (1.23x) | 28.5 -> 43.6 (1.53x) |
+
+Smol135 Q5_K_M gains only 1.07x to 1.14x: at 576 wide most of its tensors fall back to non-K formats.
+
+Prompt (pp256, llama1b, 4 threads; the GEMM path): Q8_0 191 -> 398 t/s (2.08x), Q5_0 168 -> 276
+(1.64x, measured before the last tile-size fix, which lifted Q8_0 from 1.21x), Q4_0 unchanged
+(1.01x, ggml's GEMM is kept), **Q5_K_M 462 -> 436 (0.94x)**. Laptop-class build: Q8_0 166 -> 356
+(2.14x), Q5_0 110 -> 241 (2.20x). The Q5_K GEMM is the one honest
+loss left: stock ggml's 16x16 tiled single-row dot is already efficient for prompts, and
+VPDPBUSD at 512 bits is the bottleneck at the same 64 multiply-adds per cycle. For a chat turn
+(100-token prompt, 200-token reply) Q5_K_M is still 1.7x faster overall.
+
+Build note: the laptop-class build (no AVX-512) currently needs `anvil_sieve.c` guarded for
+AVX-512 (it uses AVX-512 intrinsics unconditionally); the numbers above used a local stub.
+
+Not done here: on AMX Xeons (the native build) ggml's AMX buffer claims Q4_0, Q8_0 and Q5_K
+weights first, so these kernels only engage there for Q5_0 and IQ4_NL. An AMX step-aside for
+decode like the Sieve one would be the next step.
+
+Iteration log for this section:
+
+| # | Experiment | Result | Kept? |
+|---|---|---|---|
+| F1 | Q4_0 / IQ4_NL 8x8 GEMV, AVX-512 VNNI, unsigned table + shared activation sums | kernel 1.3x to 2.0x; decode 1.2x to 1.6x | yes |
+| F2 | Single-row AVX-512 dot for Q8_0, Q5_0, Q5_K (2 blocks per register, qh as a byte mask) | 0.8x to 1.0x vs ggml: per-row overhead (scale conversion, horizontal sums, 34-byte misaligned blocks) dominates | no (kept as `anvil_vecdot_avx512.c` for the record) |
+| F3 | 8-row Q8_0 / Q5_0 repack + GEMV + 4-row GEMM | kernel 1.3x to 2.9x; decode Q8_0 1.2x to 1.5x, Q5_0 1.6x to 2.0x; prompts 2.2x / 2.5x | yes |
+| F4 | 8-row Q5_K (scales and mins unpacked from 96 bytes with two shifts) | kernel 1.4x to 2.6x; decode 1.7x to 1.8x; prompts 0.81x | yes |
+| F5 | Q5_K GEMM: float sub-block scales (no VPMULLD), 8 then 16 activation rows per weight decode | prompts 0.81x -> 0.88x | yes |
+| F6 | Cache blocking: 64-row activation tiles x 256 KB weight tiles | Q5_K prompts 0.94x; a tile-size bug (tiles 8x too small) first cost Q8_0 half its prompt gain | yes (fixed) |
+| F7 | AVX-VNNI 256-bit versions (Q4_0, IQ4_NL, Q8_0, Q5_0) | decode 1.04x to 1.94x on the laptop-class build | yes |
+
 ### Iteration log
 
 | # | Experiment | Result | Kept? |
@@ -127,10 +216,10 @@ Status: done, wip, todo. Owner groups are listed under "Parallel plan".
 **A. x86 kernels**
 1. Q4_K AVX-512 VNNI GEMV (done)
 2. Q6_K 8-row repacked AVX-512 GEMV (the other 25% of a Q4_K_M model, plus lm_head)
-3. Q8_0 multi-row VNNI GEMV (unsigned-offset trick, shared activation sums)
-4. Q4_0 / IQ4_NL AVX-512 GEMV (replaces ggml's AVX2 LUT path)
-5. Q5_K / Q5_0 AVX-512 GEMV
-6. AVX-VNNI (256-bit) variants for Intel Core 12th gen+ laptops without AVX-512
+3. Q8_0 multi-row VNNI GEMV (unsigned-offset trick, shared activation sums) (done: 8-row repack, decode 1.2x to 1.5x, prompts 2.1x)
+4. Q4_0 / IQ4_NL AVX-512 GEMV (replaces ggml's AVX2 LUT path) (done: decode 1.2x to 1.6x)
+5. Q5_K / Q5_0 AVX-512 GEMV (done: Q5_0 decode 2x; Q5_K decode 1.8x, prompts 0.94x)
+6. AVX-VNNI (256-bit) variants for Intel Core 12th gen+ laptops without AVX-512 (done for Q4_0, IQ4_NL, Q8_0, Q5_0; Q4_K and Q5_K still AVX-512 only)
 7. Quantize each activation once per layer and reuse it for Q/K/V and gate/up
 8. Fused FFN: gate+up in one pass, SiLU*mul fused, result kept in L1
 9. Fused QKV projection

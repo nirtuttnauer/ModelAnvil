@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789b..bec66ec 100644
+index 172789bd7..f6c9ed0ab 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -11,7 +11,7 @@ index 172789b..bec66ec 100644
              )
  
          # MSVC proper (not clang-cl) has no -mcpu/-march for ARM: features can only be
-@@ -283,6 +285,11 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -283,6 +285,15 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          list(APPEND GGML_CPU_SOURCES
              ggml-cpu/arch/x86/quants.c
              ggml-cpu/arch/x86/repack.cpp
@@ -20,11 +20,15 @@ index 172789b..bec66ec 100644
 +            ggml-cpu/arch/x86/anvil_amx_q4k.c
 +            ggml-cpu/arch/x86/anvil_amx_q6k.c
 +            ggml-cpu/arch/x86/anvil_sieve.c
++            ggml-cpu/arch/x86/anvil_q4b32_avx512.c
++            ggml-cpu/arch/x86/anvil_x8_avx512.c
++            ggml-cpu/arch/x86/anvil_q5k_x8_avx512.c
++            ggml-cpu/arch/x86/anvil_avxvnni.c
              )
  
          if (MSVC)
 diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
-index 554a206..f1807f3 100644
+index 554a2066a..f1807f311 100644
 --- a/ggml/src/ggml-cpu/amx/amx.cpp
 +++ b/ggml/src/ggml-cpu/amx/amx.cpp
 @@ -143,12 +143,21 @@ static size_t ggml_backend_amx_buffer_type_get_alignment(ggml_backend_buffer_typ
@@ -50,7 +54,7 @@ index 554a206..f1807f3 100644
          auto * src1 = op->src[1];
  
 diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
-index 9f3a744..585b482 100644
+index 9f3a744b5..585b482fd 100644
 --- a/ggml/src/ggml-cpu/amx/mmq.cpp
 +++ b/ggml/src/ggml-cpu/amx/mmq.cpp
 @@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
@@ -96,7 +100,7 @@ index 9f3a744..585b482 100644
          constexpr int COLS = BLOCK_N / 16;
          const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index 31b4850..1d57fee 100644
+index 31b48506f..1d57feebd 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
 @@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
@@ -142,10 +146,31 @@ index 31b4850..1d57fee 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1ceba..d99451c 100644
+index af1cebad1..e7daf3432 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-@@ -1461,7 +1461,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
+@@ -1445,7 +1445,20 @@ static void gemm_q4_b32_8x8_q8_0_lut_avx(int n, float * GGML_RESTRICT s, size_t
+ 
+ #endif // defined(__AVX2__) || defined(__AVX512F__)
+ 
++#include "anvil_kernels.h" // ModelAnvil experimental kernels (MODELANVIL_EXPERIMENTAL_KERNELS=1)
++
+ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc) {
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
++    if (anvil_flag_on() && nr == 1) { // ModelAnvil experimental kernel
++        anvil_gemv_q4_0_8x8_q8_0_avx512vnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#elif defined(__AVXVNNI__) && defined(__AVX2__) && defined(__F16C__)
++    if (anvil_flag_on() && nr == 1) { // ModelAnvil experimental kernel (AVX-VNNI, no AVX-512)
++        anvil_gemv_q4_0_8x8_q8_0_avxvnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#endif
+ #if defined(__AVX2__) || defined(__AVX512F__)
+     {
+         // Lookup table to convert signed nibbles to signed bytes
+@@ -1461,7 +1474,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
      ggml_gemv_q4_0_8x8_q8_0_generic(n, s, bs, vx, vy, nr, nc);
  }
  
@@ -173,11 +198,111 @@ index af1ceba..d99451c 100644
      const int qk = QK_K;
      const int nb = n / qk;
      const int ncols_interleaved = 8;
+@@ -1685,6 +1718,17 @@ void ggml_gemv_q4_K_8x8_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const vo
+ }
+ 
+ void ggml_gemv_iq4_nl_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc) {
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
++    if (anvil_flag_on() && nr == 1) { // ModelAnvil experimental kernel
++        anvil_gemv_iq4_nl_8x8_q8_0_avx512vnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#elif defined(__AVXVNNI__) && defined(__AVX2__) && defined(__F16C__)
++    if (anvil_flag_on() && nr == 1) { // ModelAnvil experimental kernel (AVX-VNNI, no AVX-512)
++        anvil_gemv_iq4_nl_8x8_q8_0_avxvnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#endif
+ #if defined(__AVX2__)
+     __m256i signextendlut = _mm256_castsi128_si256(_mm_loadu_si128((const __m128i*)kvalues_iq4nl));
+     signextendlut = _mm256_permute2f128_si256(signextendlut, signextendlut, 0);
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c57..7ccad04 100644
+index f515c577c..3edae4bd3 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
-@@ -4927,7 +4927,95 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+@@ -17,6 +17,20 @@
+ #include <cstdio>  // for GGML_ASSERT
+ 
+ #include "repack.h"
++#include "arch/x86/anvil_kernels.h" // ModelAnvil experimental kernels
++// ModelAnvil: eight-row Q8_0 / Q5_0 (AVX-512 VNNI or AVX-VNNI) and Q5_K (AVX-512 VNNI + VBMI).
++// Tag types keep these layouts apart from ggml's own repacked formats.
++struct anvil_x8_q8_0; struct anvil_x8_q5_0; struct anvil_x8_q5_K;
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
++#define ANVIL_X8 1
++#define ANVIL_X8_FN(name) name##_avx512vnni
++#if defined(__AVX512VBMI__)
++#define ANVIL_Q5K 1
++#endif
++#elif defined(__AVXVNNI__) && defined(__AVX2__) && defined(__F16C__)
++#define ANVIL_X8 1
++#define ANVIL_X8_FN(name) name##_avxvnni
++#endif
+ 
+ #if defined(__GNUC__)
+ #pragma GCC diagnostic ignored "-Woverlength-strings"
+@@ -4337,6 +4351,30 @@ template <> int repack<block_q2_K, 1, 16>(struct ggml_tensor * t, const void * d
+ }
+ #endif
+ 
++#if defined(ANVIL_X8)
++// ModelAnvil experimental: eight-row interleaved Q8_0 / Q5_0 / Q5_K (MODELANVIL_EXPERIMENTAL_KERNELS=1).
++template <> int repack<anvil_x8_q8_0, 8, 8>(struct ggml_tensor * t, const void * data, size_t data_size) {
++    GGML_ASSERT(t->type == GGML_TYPE_Q8_0 && data_size == ggml_nbytes(t));
++    if (t->ne[1] % 8 != 0 || !anvil_x8_supported(t->ne[0])) return -1;
++    anvil_repack_q8_0_x8(data, t->data, ggml_nrows(t), t->ne[0]);
++    return 0;
++}
++template <> int repack<anvil_x8_q5_0, 8, 8>(struct ggml_tensor * t, const void * data, size_t data_size) {
++    GGML_ASSERT(t->type == GGML_TYPE_Q5_0 && data_size == ggml_nbytes(t));
++    if (t->ne[1] % 8 != 0 || !anvil_x8_supported(t->ne[0])) return -1;
++    anvil_repack_q5_0_x8(data, t->data, ggml_nrows(t), t->ne[0]);
++    return 0;
++}
++#if defined(ANVIL_Q5K)
++template <> int repack<anvil_x8_q5_K, 8, 8>(struct ggml_tensor * t, const void * data, size_t data_size) {
++    GGML_ASSERT(t->type == GGML_TYPE_Q5_K && data_size == ggml_nbytes(t));
++    if (t->ne[1] % 8 != 0 || t->ne[0] % QK_K != 0) return -1;
++    anvil_repack_q5_K_x8(data, t->data, ggml_nrows(t), t->ne[0]);
++    return 0;
++}
++#endif
++#endif
++
+ // gemv
+ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PARAM_TYPE>
+ void gemv(int, float *, size_t, const void *, const void *, int, int);
+@@ -4552,6 +4590,29 @@ class tensor_traits_base : public ggml::cpu::tensor_traits {
+     virtual int repack(struct ggml_tensor * t, const void * data, size_t data_size) = 0;
+ };
+ 
++#if defined(ANVIL_X8)
++template <> void gemv<anvil_x8_q8_0, 8, 8, GGML_TYPE_Q8_0>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    ANVIL_X8_FN(anvil_gemv_q8_0_x8)(n, s, bs, vx, vy, nr, nc);
++}
++template <> void gemv<anvil_x8_q5_0, 8, 8, GGML_TYPE_Q8_0>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    ANVIL_X8_FN(anvil_gemv_q5_0_x8)(n, s, bs, vx, vy, nr, nc);
++}
++template <> void gemm<anvil_x8_q8_0, 8, 8, GGML_TYPE_Q8_0>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    ANVIL_X8_FN(anvil_gemm_q8_0_x8)(n, s, bs, vx, vy, nr, nc);
++}
++template <> void gemm<anvil_x8_q5_0, 8, 8, GGML_TYPE_Q8_0>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    ANVIL_X8_FN(anvil_gemm_q5_0_x8)(n, s, bs, vx, vy, nr, nc);
++}
++#endif
++#if defined(ANVIL_Q5K)
++template <> void gemv<anvil_x8_q5_K, 8, 8, GGML_TYPE_Q8_K>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    anvil_gemv_q5_K_x8_avx512vnni(n, s, bs, vx, vy, nr, nc);
++}
++template <> void gemm<anvil_x8_q5_K, 8, 8, GGML_TYPE_Q8_K>(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
++    anvil_gemm_q5_K_x8_avx512vnni(n, s, bs, vx, vy, nr, nc);
++}
++#endif
++
+ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PARAM_TYPE> class tensor_traits : public tensor_traits_base {
+ 
+     bool work_size(int /* n_threads */, const struct ggml_tensor * op, size_t & size) override {
+@@ -4927,7 +4988,95 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
  
  }  // namespace ggml::cpu::repack
  
@@ -273,7 +398,41 @@ index f515c57..7ccad04 100644
      // instance for Q1_0
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 4, 4, GGML_TYPE_Q8_0> q1_0_4x4_q8_0;
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 8, 4, GGML_TYPE_Q8_0> q1_0_4x8_q8_0;
-@@ -5203,6 +5291,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+@@ -5062,6 +5211,12 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+             #endif
+         }
+     } else if (cur->type == GGML_TYPE_Q5_K) {
++#if defined(ANVIL_Q5K)
++        static const ggml::cpu::repack::tensor_traits<anvil_x8_q5_K, 8, 8, GGML_TYPE_Q8_K> anvil_q5_K_x8;
++        if (anvil_flag_on() && cur->ne[1] % 8 == 0 && cur->ne[0] % QK_K == 0) {
++            return &anvil_q5_K_x8;
++        }
++#endif
+         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
+             if (cur->ne[1] % 8 == 0) {
+                 return &q5_K_8x8_q8_K;
+@@ -5116,7 +5271,20 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+                 return &mxfp4_4x4_q8_0;
+             }
+         }
++    } else if (cur->type == GGML_TYPE_Q5_0) {
++#if defined(ANVIL_X8)
++        static const ggml::cpu::repack::tensor_traits<anvil_x8_q5_0, 8, 8, GGML_TYPE_Q8_0> anvil_q5_0_x8;
++        if (anvil_flag_on() && cur->ne[1] % 8 == 0 && anvil_x8_supported(cur->ne[0])) {
++            return &anvil_q5_0_x8;
++        }
++#endif
+     } else if (cur->type == GGML_TYPE_Q8_0) {
++#if defined(ANVIL_X8)
++        static const ggml::cpu::repack::tensor_traits<anvil_x8_q8_0, 8, 8, GGML_TYPE_Q8_0> anvil_q8_0_x8;
++        if (anvil_flag_on() && cur->ne[1] % 8 == 0 && anvil_x8_supported(cur->ne[0])) {
++            return &anvil_q8_0_x8;
++        }
++#endif
+         if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
+             if (cur->ne[1] % 4 == 0) {
+                 return &q8_0_4x8_q8_0;
+@@ -5203,6 +5371,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
      return buffer;
  }
  
@@ -292,7 +451,7 @@ index f515c57..7ccad04 100644
  static size_t ggml_backend_cpu_repack_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
      return TENSOR_ALIGNMENT;
  
-@@ -5266,7 +5366,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
+@@ -5266,7 +5446,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
                             /* .alloc_buffer_n       = */ nullptr,
                             /* .get_alignment        = */ ggml_backend_cpu_repack_buffer_type_get_alignment,
                             /* .get_max_size         = */ nullptr,  // defaults to SIZE_MAX

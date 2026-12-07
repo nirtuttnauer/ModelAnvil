@@ -60,7 +60,7 @@ int main(int argc, char ** argv) {
         char * yq = aligned_alloc(64, arow * 4 + 64);
         for (int j = 0; j < 4; j++) ggml_get_type_traits_cpu(GGML_TYPE_Q8_K)->from_float(xf + j * n, yq + j * arow, n);
         // block_q8_Kx4 from the same 4 rows (layout of ggml_quantize_mat_q8_K_4x8)
-        int nb = n / 256; char * y4 = aligned_alloc(64, arow * 4 + 64);
+        int nb = n / 256; char * y4 = aligned_alloc(64, arow * 16 + 64);
         for (int b = 0; b < nb; b++) {
             float * od = (float *)(y4 + (size_t)b * (16 + 1024 + 128)); int8_t * oq = (int8_t *)(od + 4); int16_t * ob = (int16_t *)(oq + 1024);
             for (int j = 0; j < 4; j++) {
@@ -70,9 +70,10 @@ int main(int argc, char ** argv) {
                 for (int g16 = 0; g16 < 16; g16++) ob[(g16 / 4) * 16 + j * 4 + g16 % 4] = r->bsums[g16];
             }
         }
-        float * o_ref = malloc(4 * nc * 4), * o_g = malloc(4 * nc), * o_a = malloc(4 * nc), * o_m = malloc(4 * nc * 4);
+        for (int c = 1; c < 4; c++) memcpy(y4 + arow * 4 * c, y4, arow * 4);  // groups 2-4 = same 4 rows (tests the 16-row path)
+        float * o_ref = malloc(4 * nc * 4), * o_g = malloc(4 * nc), * o_a = malloc(4 * nc), * o_m = malloc(4 * nc * 16);
         for (int j = 0; j < 4; j++) fr(n, o_ref + j * nc, 0, W[0], yq + j * arow, 1, nc);
-        fm(n, o_m, nc, W[0], y4, 4, nc);
+        fm(n, o_m, nc, W[0], y4, 16, nc);
         ggml_gemv(n, o_g, 0, WQ[0], yq, 1, nc);
         fa(n, o_a, 0, W[0], yq, 1, nc);
         double err = 0, errm = 0;
@@ -81,10 +82,12 @@ int main(int argc, char ** argv) {
             if (e > err) err = e;
             double eg = fabs(o_g[i] - o_ref[i]) / sc; if (eg > 1e-2) { printf("ggml mismatch %d\n", i); break; }
         }
-        for (int i = 0; i < 4 * nc; i++) { double e = fabs(o_m[i] - o_ref[i]) / (fabs(o_ref[i]) + 1e-3); if (e > errm) errm = e; }
+        for (int i = 0; i < 16 * nc; i++) { double e = fabs(o_m[i] - o_ref[i % (4 * nc)]) / (fabs(o_ref[i]) + 1e-3); if (e > errm) errm = e; }
         int reps = streaming ? 5 : 300;
         double tg = time_kernel(ggml_gemv, n, nc, WQ, ncopies, yq, o_g, reps);
         double ta = time_kernel(fa, n, nc, W, ncopies, yq, o_a, reps);
+        double tm = 1e9; for (int r = 0; r < reps; r++) { double t0 = now(); fm(n, o_m, nc, W[0], y4, 16, nc); t0 = now() - t0; if (t0 < tm) tm = t0; }
+        printf("   gemm 16 rows: %.1f us (%.2fx the time of one gemv)\n", tm * 1e6, tm / ta);
         char nm[32]; snprintf(nm, sizeof nm, "%dx%d", n, nc);
         printf("%-14s %10.1f %10.1f %10.1f %10.1f %7.2fx %10.2e %10.2e\n", nm, tg * 1e6, ta * 1e6, bytes / tg / 1e9, bytes / ta / 1e9, tg / ta, err, errm);
         for (int c = 0; c < ncopies; c++) { free(W[c]); free(WQ[c]); }

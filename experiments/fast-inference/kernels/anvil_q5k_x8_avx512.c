@@ -187,56 +187,84 @@ void anvil_gemv_q5_K_x8_avx512vnni(int n, float * s, size_t bs, const void * vx,
     }
 }
 
+// R activation rows (R = 4, 8 or 16: 1, 2 or 4 block_q8_Kx4 groups) per pass over a weight group,
+// so each decoded weight register feeds R rows.
+static inline __attribute__((always_inline)) void gemm_rows(int R, int nb, float * s, size_t bs, const anvil_block_q5_Kx8 * X,
+                                                              const q8_Kx4_t * A0, int nc) {
+    const __mmask64 dmask = 0x1111111111111111ULL, wmask = 0x5555555555555555ULL;
+    for (int g = 0; g < nc / 8; g++) {
+        __m512 acc[16];
+        for (int j = 0; j < R; j++) acc[j] = _mm512_setzero_ps();
+        for (int b = 0; b < nb; b++) {
+            const anvil_block_q5_Kx8 * x = X + (size_t)g * nb + b;
+            const q8_Kx4_t * ab[4] = { A0 + b, A0 + nb + b, A0 + 2 * nb + b, A0 + 3 * nb + b };
+            __m512i S, M; unpack_sm(x, &S, &M);
+            const __m512 dv = dup8(x->d), mv = dup8(x->dmin);
+            __m512 fsum[16];
+            // mins first: fsum = -sum_sub M * bsum(sub) * dmin  (in units of the activation scale)
+            {
+                const __m512i Ma = _mm512_maskz_permutexvar_epi8(wmask, idx_ma, M);
+                const __m512i Mb = _mm512_maskz_permutexvar_epi8(wmask, idx_mb, M);
+                for (int j = 0; j < R; j++) {
+                    const int16_t * bsm = ab[j >> 2]->bsums + (j & 3) * 4;
+                    const __m128i g0 = _mm_loadl_epi64((const __m128i *)(bsm + 0));
+                    const __m128i g1 = _mm_loadl_epi64((const __m128i *)(bsm + 16));
+                    const __m128i g2 = _mm_loadl_epi64((const __m128i *)(bsm + 32));
+                    const __m128i g3 = _mm_loadl_epi64((const __m128i *)(bsm + 48));
+                    // 16-element groups g16 sit at bsums[(g16/4)*16 + row*4 + g16%4]; VPHADDW pairs them into sub-blocks 0..7.
+                    const __m128i b8 = _mm_hadd_epi16(_mm_unpacklo_epi64(g0, g1), _mm_unpacklo_epi64(g2, g3));
+                    __m512i imin = _mm512_dpwssd_epi32(_mm512_setzero_si512(), Ma, _mm512_set1_epi64(_mm_cvtsi128_si64(b8)));
+                    imin = _mm512_dpwssd_epi32(imin, Mb, _mm512_set1_epi64(_mm_extract_epi64(b8, 1)));
+                    fsum[j] = _mm512_mul_ps(_mm512_cvtepi32_ps(imin), _mm512_sub_ps(_mm512_setzero_ps(), mv));
+                }
+            }
+            for (int p = 0; p < 4; p++) {
+                // Float sub-block scales times the rows' super-block scale.
+                const __m512 Wlo = _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_maskz_permutexvar_epi8(dmask, idx_sc[2 * p], S)), dv);
+                const __m512 Whi = _mm512_mul_ps(_mm512_cvtepi32_ps(_mm512_maskz_permutexvar_epi8(dmask, idx_sc[2 * p + 1], S)), dv);
+                __m512i lo[4], hi[4];
+                for (int l = 0; l < 4; l++) decode(x, p, l, &lo[l], &hi[l]);
+                for (int j = 0; j < R; j++) {
+                    const int64_t * aq = (const int64_t *)ab[j >> 2]->qs;  // chunk (e/8)*4 + row: elements e..e+7
+                    const int r = j & 3;
+                    __m512i dlo = _mm512_setzero_si512(), dhi = _mm512_setzero_si512();
+                    for (int l = 0; l < 4; l++) {
+                        dlo = _mm512_dpbusd_epi32(dlo, lo[l], _mm512_set1_epi64(aq[(8 * p + l) * 4 + r]));
+                        dhi = _mm512_dpbusd_epi32(dhi, hi[l], _mm512_set1_epi64(aq[(8 * p + 4 + l) * 4 + r]));
+                    }
+                    fsum[j] = _mm512_fmadd_ps(_mm512_cvtepi32_ps(dlo), Wlo, fsum[j]);
+                    fsum[j] = _mm512_fmadd_ps(_mm512_cvtepi32_ps(dhi), Whi, fsum[j]);
+                }
+            }
+            for (int j = 0; j < R; j++) acc[j] = _mm512_fmadd_ps(fsum[j], _mm512_set1_ps(ab[j >> 2]->d[j & 3]), acc[j]);
+        }
+        for (int j = 0; j < R; j++) store_rows(s + (size_t)j * bs + g * 8, acc[j]);
+    }
+}
+
 void anvil_gemm_q5_K_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
     if (!__atomic_load_n(&tables_ready, __ATOMIC_ACQUIRE)) build_tables();
     const int nb = n / ANVIL_QK_K;
+    const q8_Kx4_t * A = vy;
     const anvil_block_q5_Kx8 * X = vx;
-    const __mmask64 dmask = 0x1111111111111111ULL, wmask = 0x5555555555555555ULL;
-    for (int yg = 0; yg < nr / 4; yg++) {
-        const q8_Kx4_t * A = (const q8_Kx4_t *)vy + (size_t)yg * nb;
-        for (int g = 0; g < nc / 8; g++) {
-            __m512 acc[4], accm[4];
-            for (int j = 0; j < 4; j++) { acc[j] = _mm512_setzero_ps(); accm[j] = _mm512_setzero_ps(); }
-            for (int b = 0; b < nb; b++) {
-                const anvil_block_q5_Kx8 * x = X + (size_t)g * nb + b;
-                const q8_Kx4_t * a = A + b;
-                const int64_t * aq = (const int64_t *)a->qs;  // chunk (e/8)*4 + j: row j, elements e..e+7
-                __m512i S, M; unpack_sm(x, &S, &M);
-                const __m512i Ma = _mm512_maskz_permutexvar_epi8(wmask, idx_ma, M);
-                const __m512i Mb = _mm512_maskz_permutexvar_epi8(wmask, idx_mb, M);
-                __m512i SC[8];
-                for (int sub = 0; sub < 8; sub++) SC[sub] = _mm512_maskz_permutexvar_epi8(dmask, idx_sc[sub], S);
-                __m512i isum[4] = { _mm512_setzero_si512(), _mm512_setzero_si512(), _mm512_setzero_si512(), _mm512_setzero_si512() };
-                for (int p = 0; p < 4; p++) {
-                    __m512i lo[4], hi[4];
-                    for (int l = 0; l < 4; l++) decode(x, p, l, &lo[l], &hi[l]);
-                    for (int j = 0; j < 4; j++) {
-                        __m512i dlo = _mm512_setzero_si512(), dhi = _mm512_setzero_si512();
-                        for (int l = 0; l < 4; l++) {
-                            dlo = _mm512_dpbusd_epi32(dlo, lo[l], _mm512_set1_epi64(aq[(8 * p + l) * 4 + j]));
-                            dhi = _mm512_dpbusd_epi32(dhi, hi[l], _mm512_set1_epi64(aq[(8 * p + 4 + l) * 4 + j]));
-                        }
-                        isum[j] = _mm512_add_epi32(isum[j], _mm512_mullo_epi32(dlo, SC[2 * p]));
-                        isum[j] = _mm512_add_epi32(isum[j], _mm512_mullo_epi32(dhi, SC[2 * p + 1]));
-                    }
-                }
-                const __m512 dv = dup8(x->d), mv = dup8(x->dmin);
-                for (int j = 0; j < 4; j++) {
-                    // sub-block sums of row j: groups g16 = 2sub, 2sub+1 at bsums[(g16/4)*16 + j*4 + g16%4]
-                    int16_t b8[8];
-                    for (int sub = 0; sub < 8; sub++) {
-                        const int g0 = 2 * sub, g1 = 2 * sub + 1;
-                        b8[sub] = (int16_t)(a->bsums[(g0 / 4) * 16 + j * 4 + g0 % 4] + a->bsums[(g1 / 4) * 16 + j * 4 + g1 % 4]);
-                    }
-                    int64_t blo, bhi; memcpy(&blo, b8, 8); memcpy(&bhi, b8 + 4, 8);
-                    __m512i imin = _mm512_dpwssd_epi32(_mm512_setzero_si512(), Ma, _mm512_set1_epi64(blo));
-                    imin = _mm512_dpwssd_epi32(imin, Mb, _mm512_set1_epi64(bhi));
-                    const __m512 yd = _mm512_set1_ps(a->d[j]);
-                    acc[j]  = _mm512_fmadd_ps(_mm512_cvtepi32_ps(isum[j]), _mm512_mul_ps(dv, yd), acc[j]);
-                    accm[j] = _mm512_fmadd_ps(_mm512_cvtepi32_ps(imin), _mm512_mul_ps(mv, yd), accm[j]);
-                }
-            }
-            for (int j = 0; j < 4; j++) store_rows(s + (size_t)(yg * 4 + j) * bs + g * 8, _mm512_sub_ps(acc[j], accm[j]));
+    // Cache blocking: an activation tile (up to 64 rows, about 512 KB) stays in L2 while the
+    // weights stream past in tiles of about 256 KB; each weight tile is reused by every row of the
+    // activation tile, so weights are read nr / 64 times instead of nr / 16 times.
+    const size_t arow = sizeof(q8_Kx4_t) * nb / 4;
+    int Ta = (int)((512 * 1024) / arow) & ~15;
+    if (Ta < 16) Ta = 16;
+    if (Ta > 64) Ta = 64;
+    int T = (int)((256 * 1024) / ((size_t)nb * sizeof(anvil_block_q5_Kx8))) * 8;  // rows (8 per block group)
+    if (T < 8) T = 8;
+    for (int y0 = 0; y0 < nr; y0 += Ta) {
+        const int yend = nr - y0 < Ta ? nr : y0 + Ta;
+        for (int g0 = 0; g0 < nc; g0 += T) {
+            const int tn = nc - g0 < T ? nc - g0 : T;
+            const anvil_block_q5_Kx8 * Xt = X + (size_t)(g0 / 8) * nb;
+            int y = y0;
+            for (; y + 16 <= yend; y += 16) gemm_rows(16, nb, s + (size_t)y * bs + g0, bs, Xt, A + (size_t)(y / 4) * nb, tn);
+            for (; y + 8 <= yend; y += 8)   gemm_rows(8,  nb, s + (size_t)y * bs + g0, bs, Xt, A + (size_t)(y / 4) * nb, tn);
+            for (; y + 4 <= yend; y += 4)   gemm_rows(4,  nb, s + (size_t)y * bs + g0, bs, Xt, A + (size_t)(y / 4) * nb, tn);
         }
     }
 }
