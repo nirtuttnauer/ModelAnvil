@@ -10,6 +10,8 @@ import { RunSummary } from '../components/training/RunSummary';
 import { CurrentRun } from '../components/training/CurrentRun';
 import { RunDetailsPanel } from '../components/training/RunDetailsPanel';
 import { RunHistory } from '../components/training/RunHistory';
+import { SweepPlanner } from '../components/training/SweepPlanner';
+import { SweepResults } from '../components/training/SweepResults';
 import { ModelExport } from '../components/ModelExport';
 import { useHardwareInventory } from '../components/useHardwareInventory';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from '../api/guided-training';
@@ -23,6 +25,7 @@ import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
 import { PREPARE_STEPS } from '../api/journey';
+import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
 
@@ -274,7 +277,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     else { setSelectedDataset(String(value.id)); setGuidedStage(base ? 2 : 0); }
     setModelName(''); setPreset('recommended'); setAdvanced(false); setPreflight(null);
   });
-  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: 'Configure' }, { value: 'current-run', label: 'Current run' }, { value: 'history', label: 'History' }];
+  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: 'Configure' }, { value: 'current-run', label: 'Current run' }, { value: 'history', label: 'History' }, { value: 'sweeps', label: 'Sweeps' }];
   const locked = busy || setupBusy || pilotBusy;
   const historicalRuns = [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const runLabel = (id: string) => trainingRunLabel(runs, id);
@@ -318,8 +321,11 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
             <div data-ui="actions"><Button type="button" disabled={locked || !canReview} onClick={() => void previewPilot()}>Run pilot preflight</Button></div>
             {pilotReport && <PreflightChecklist report={pilotReport} busy={locked} title="Pilot preflight" launchLabel="Start pilot run" onLaunch={() => void launchPilot()} onRefresh={() => void previewPilot()} />}
           </Disclosure>}
+          {advanced && <SweepPlanner token={token} basePayload={launchPayload} allowLearningRate={mode === 'simulation' || referenceRuntime} disabled={locked || !canReview}
+            onLaunched={launched => { setRuns(current => [...launched, ...current]); setNotice(`Started ${launched.length} runs. Their results appear side by side here.`); navigateTab('sweeps'); }} />}
           <Disclosure summary="Saved configuration" variant="quiet"><DraftIndicator draft={draft} disabled={locked || preflightBusy} /></Disclosure>
         </div>
+        {!showSummary && mode === 'worker' && <GuidedTrainingAside current={guidedStage} />}
         {showSummary && <RunSummary model={base ? modelLabel || `Model #${base}` : recipe === 'scratch_pretraining' ? 'Random initialization' : 'Choose a model'}
           dataset={selectedDataset ? datasetLabel || `Version #${selectedDataset}` : 'Choose a dataset'} recipe={recipe}
           compute={mode === 'simulation' ? 'Synthetic run' : pools.find(pool => String(pool.id) === selectedPool)?.name || 'Set up when training starts'}
@@ -336,6 +342,10 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       </div></div>
       {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : 'No training run yet'} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
       {focusRun && tab === 'current-run' && <CurrentRun run={focusRun} label={runLabel(focusRun.run_id)} refreshedAt={runsRefreshedAt} progressError={progressError} onRefresh={() => void refreshProgress()} onCancel={cancelRun} busy={busy} token={token} tokenizers={tokenizers} models={models} />}
+    </div>
+
+    <div id="training-panel-sweeps" role="tabpanel" aria-labelledby="training-tab-sweeps" hidden={tab !== 'sweeps'}>
+      {tab === 'sweeps' && <SweepResults runs={historicalRuns} runHref={runHref} onStart={() => { setAdvanced(true); navigateTab('configure'); }} />}
     </div>
 
     <div id="training-panel-history" role="tabpanel" aria-labelledby="training-tab-history" hidden={tab !== 'history'}>
