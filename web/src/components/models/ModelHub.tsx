@@ -200,7 +200,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
       </div>
       <Badge tone={FIT_TONE[fit]} title={required ? t('hub.about', { memory: formatMemory(required), quantization }) : undefined}>{FIT_LABEL[fit]}</Badge>
     </header>
-    {pick ? <p className="hub-card-summary">{pick.summary}</p> : <p className="hub-card-summary muted">{[model.task?.replace(/-/g, ' '), model.architecture, model.base_model && t('hub.from', { model: model.base_model })].filter(Boolean).join(' · ') || t('hub.noTask')}</p>}
+    {pick ? <p className="hub-card-summary" dir="auto">{pick.summary}</p> : <p className="hub-card-summary muted">{[model.task?.replace(/-/g, ' '), model.architecture, model.base_model && t('hub.from', { model: model.base_model })].filter(Boolean).join(' · ') || t('hub.noTask')}</p>}
     <ul className="hub-facts" aria-label={t('hub.facts')}>
       {params && <li><strong>{params}</strong> {t('hub.params')}{pick?.effective_parameters ? ` ${t('hub.effective', { count: compactParameters(pick.effective_parameters) })}` : ''}</li>}
       {context && <li>{context}</li>}

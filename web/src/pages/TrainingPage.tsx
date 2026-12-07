@@ -29,7 +29,6 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
-import { PREPARE_STEPS } from '../api/journey';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
@@ -310,7 +309,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
 
     <div id="training-panel-configure" role="tabpanel" aria-labelledby="training-tab-configure" hidden={tab !== 'configure'}>
       <div className="training-config-toolbar" data-ui="toolbar">
-        <div data-ui="toolbar-filters">{!advanced && mode === 'worker' && <JourneySteps steps={PREPARE_STEPS} current={guidedStage} compact label={t('train.prepareSteps')} />}</div>
+        <div data-ui="toolbar-filters">{!advanced && mode === 'worker' && <JourneySteps steps={[t('train.guide.model'), t('train.guide.examples'), t('train.guide.plan')]} current={guidedStage} compact label={t('train.prepareSteps')} />}</div>
         <div data-ui="toolbar-actions"><Button type="button" aria-expanded={advanced} aria-controls="training-advanced-settings" disabled={locked || preflightBusy}
           onClick={() => { setAdvanced(value => !value); if (advanced) setGuidedStage(base && selectedDataset ? 2 : base ? 1 : 0); }}>{advanced ? t('train.hideAdvanced') : t('train.advanced')}</Button></div>
       </div>

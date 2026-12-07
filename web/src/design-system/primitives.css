@@ -106,7 +106,7 @@
   [data-ui="badge"]:is([data-tone="info"], [data-tone="running"]) { background: var(--info-surface); border-color: var(--info-border); color: var(--info); }
 
   /* Notices */
-  [data-ui="notice"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-left-width: 3px; border-radius: var(--radius-panel); background: var(--surface-subtle); color: var(--text); font-size: var(--type-14); line-height: 1.5; overflow-wrap: anywhere; }
+  [data-ui="notice"] { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-inline-start-width: 3px; border-radius: var(--radius-panel); background: var(--surface-subtle); color: var(--text); font-size: var(--type-14); line-height: 1.5; overflow-wrap: anywhere; }
   [data-ui="notice"] > [data-ui="notice-body"] { flex: 1 1 240px; min-width: 0; display: flex; gap: var(--space-10); align-items: flex-start; }
   [data-ui="notice"] > [data-ui="notice-body"] > svg { flex-shrink: 0; margin-top: 2px; }
   [data-ui="notice"] strong { display: block; }
