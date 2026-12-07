@@ -26,6 +26,7 @@ from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.training.runtime import digest, read_artifact, _locked_live_run, _finalize_worker_job
+from modelanvil.runners.training import early_stopping as stopping
 
 RUNTIME_ID = 'modelanvil.smollm2-gpu-sft.v1'
 SOURCE = {'repo_id': 'HuggingFaceTB/SmolLM2-135M', 'revision': '93efa2f097d58c2a74874c7e644dbc9b0cee75a2', 'license': 'Apache-2.0'}
@@ -354,10 +355,11 @@ def _training_samples(dataset, tokenizer, tenant, project, *, split='train', seq
 
 
 def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, steps, require_capacity=True,
-                   recipe_type='full_sft', initialization_seed=42, profile=None):
+                   recipe_type='full_sft', initialization_seed=42, profile=None, early_stopping=None):
     import sys
     profile = profile or sys.modules[__name__]
     from modelanvil.jobs.models import Worker
+    early_stopping = stopping.validate_spec(early_stopping)
     profile.require_packages()
     if recipe_type not in profile.CONTRACT['recipes'] or type(initialization_seed) is not int or not 0 <= initialization_seed <= 2147483647:
         raise ValueError('Select a supported runtime recipe with a seed from 0 to 2147483647.')
@@ -446,6 +448,12 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
             corpus={**corpus, 'source_pin_digest':digest(corpus), 'sample_count':len(samples),
                 'sample_order_digest':digest([r['sample_id'] for r in samples]), 'validation_digest':digest(validation),
                 'rng_envelope':'Frozen sampled order and zero dropout; no stochastic updates or runtime sampler RNG.'})
+    if early_stopping:
+        if not validation:
+            raise ValueError('Early stopping needs held-out validation examples; use an instruction model or add a validation split.')
+        if steps < early_stopping['evaluations']:
+            raise ValueError('Early stopping needs at least as many steps as evaluations.')
+        pins.update(early_stopping=early_stopping, checkpoint_interval=stopping.checkpoint_interval(steps, early_stopping['evaluations']))
     # BF16 base becomes FP32 weights + two FP32 Adam moments, with staging/candidate headroom.
     checkpoint_bytes = 6 * files['model.safetensors']['byte_size'] + 1024**2
     if recipe_type in {'lora_adapter', 'qlora_adapter'}:
@@ -574,7 +582,8 @@ def execute_training(run, context, *, profile=None):
     runner = RunnerManifest.all_objects.get(manifest_id=pins['runner_id'], tenant_id=run.tenant_id)
     inputs = resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
         runner=runner, pool=run.pool, tenant=run.tenant_id, project=run.project_id, steps=run.total_steps, require_capacity=False,
-        recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, profile=profile)
+        recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, profile=profile,
+        early_stopping=(run.hyperparameters or {}).get('early_stopping'))
     if inputs['pins'] != pins or context.attempt.worker_id != pins['worker_id']:
         raise ValueError('Pinned GPU inputs, placement or runtime changed; create a new run.')
     latest = run.checkpoints.order_by('-step').first()
@@ -747,7 +756,13 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                     locked.current_step, locked.latest_loss = step, metrics['loss']
                     locked.metrics_log = [*locked.metrics_log, metrics]; locked.status = TrainingRun.Status.RUNNING
                     locked.started_at = locked.started_at or timezone.now()
-                    locked.save(update_fields=['current_step', 'latest_loss', 'metrics_log', 'status', 'started_at', 'updated_at'])
+                    stop = stopping.stop_record([(c.step, c.metrics.get('validation_loss')) for c in locked.checkpoints.order_by('step')],
+                        pins.get('early_stopping'), run.total_steps) if pins.get('early_stopping') else None
+                    if stop:
+                        locked.hardware_config = {**locked.hardware_config, 'early_stop': stop}
+                    locked.save(update_fields=['current_step', 'latest_loss', 'metrics_log', 'status', 'started_at', 'updated_at', 'hardware_config'])
+                if stop:
+                    return
 
     except Exception as exc:
         import traceback
