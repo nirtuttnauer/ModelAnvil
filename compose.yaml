@@ -28,7 +28,7 @@ services:
       AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-local-dev-only}
       S3_BUCKET: modelanvil
     volumes: [object_data:/data]
-    ports: ["8333:8333"]
+    ports: ["${MODELANVIL_BIND_ADDRESS:-127.0.0.1}:8333:8333"]
   api:
     build: .
     environment:
@@ -49,7 +49,7 @@ services:
       MODELANVIL_S3_SECRET_KEY: ${S3_SECRET_KEY:-local-dev-only}
       MODELANVIL_PLUGINS: ${MODELANVIL_PLUGINS:-}
       MODELANVIL_RUNPOD_API_KEY: ${MODELANVIL_RUNPOD_API_KEY:-}
-    ports: ["8000:8000"]
+    ports: ["${MODELANVIL_BIND_ADDRESS:-127.0.0.1}:8000:8000"]
     depends_on:
       db: {condition: service_healthy}
       rabbitmq: {condition: service_healthy}
@@ -99,7 +99,7 @@ services:
     command: sh -c "npm ci && npm run dev -- --host 0.0.0.0"
     environment:
       VITE_API_URL: http://api:8000
-    ports: ["5173:5173"]
+    ports: ["${MODELANVIL_BIND_ADDRESS:-127.0.0.1}:5173:5173"]
     volumes: [.:/app, /app/web/node_modules]
     depends_on: [api]
   compute-reconciler:
