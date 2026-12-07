@@ -394,12 +394,12 @@ class TrainingRunViewSet(TenantScopedViewSet):
         run = self.get_queryset().select_related('job', 'dataset_revision', 'output_model_version', 'base_model_version', 'pool').get(pk=self.get_object().pk)
         if request.method == 'GET':
             return Response(comparison_preview(run))
-        if set(request.data) - {'confirm', 'max_tokens', 'questions'}:
-            raise serializers.ValidationError('Submit only confirm, max_tokens, and optional questions.')
+        if set(request.data) - {'confirm', 'max_tokens', 'questions', 'scorer'}:
+            raise serializers.ValidationError('Submit only confirm, max_tokens, and optional questions and scorer.')
         maximum = serializers.IntegerField(min_value=1, max_value=32).run_validation(request.data.get('max_tokens', 32))
         try:
             evaluation, created = queue_guided_comparison(run, questions=request.data.get('questions'),
-                confirm=request.data.get('confirm') is True, max_tokens=maximum)
+                confirm=request.data.get('confirm') is True, max_tokens=maximum, scorer=request.data.get('scorer'))
         except (ValueError, TypeError, KeyError) as exc:
             raise serializers.ValidationError({'comparison': str(exc)}) from exc
         return Response(EvaluationRunSerializer(evaluation, context={'request': request}).data, status=201 if created else 200)
