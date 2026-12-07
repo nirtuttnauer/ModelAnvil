@@ -760,7 +760,7 @@ class AlignmentRunSerializer(serializers.ModelSerializer):
     def get_execution_evidence(self, obj):
         if obj.execution_pins:
             result = evidence('integrated_execution' if obj.current_step else 'configuration_only',
-                ('Bounded pretrained CPU reward/RLOO stages with separate resource budgets and independent qualification gates.' if obj.algorithm in ('reward_model', 'rloo') else 'Bounded Apple GPU DPO on pinned preference bytes and model weights; independent qualification gates apply.') if obj.job_id else
+                ('Bounded pretrained CPU reward/RLOO/checked-answer RL stages with separate resource budgets and independent qualification gates.' if obj.algorithm in ('reward_model', 'rloo', 'grpo') else 'Bounded Apple GPU DPO on pinned preference bytes and model weights; independent qualification gates apply.') if obj.job_id else
                 'Bounded CPU character alignment on pinned preference bytes and model weights; no hardware or production qualification.')
             result['runtime_scope'] = obj.execution_pins.get('runtime')
             return result
@@ -930,7 +930,7 @@ class AlignmentRunViewSet(TenantScopedViewSet):
         if not run.job_id or run.status != 'completed' or not run.output_model_version_id:
             raise serializers.ValidationError('Complete a pretrained worker alignment run before downloading its weights.')
         try:
-            module = hf_rlhf if run.algorithm in ('reward_model', 'rloo') else mps_dpo
+            module = hf_rlhf if run.algorithm in ('reward_model', 'rloo', 'grpo') else mps_dpo
             if module is mps_dpo:
                 snapshot(run.output_model_version, run.tenant_id, run.project_id)
             bundle = module.candidate_bundle(run.output_model_version, run.tenant_id, run.project_id)
