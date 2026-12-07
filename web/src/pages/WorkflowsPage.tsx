@@ -166,7 +166,7 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
       <ResourceState loading={loading && !jobs.length} error={error} onRetry={() => void load()} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && <p className="ops-count">{filtered.length} of {jobs.length} loaded jobs</p>}
+          {!loading && !error && jobs.length > 0 && <p className="ops-count">{filtered.length} of {jobs.length} loaded jobs</p>}
           {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? 'No jobs match these filters.' : 'No jobs yet'} description={jobs.length ? undefined : 'Create a job to start.'} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>Job</th><th>Status</th><th>Pool</th><th>Attempts</th><th>Updated</th></tr></thead>

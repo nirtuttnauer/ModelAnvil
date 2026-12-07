@@ -301,7 +301,7 @@ def stream_prepare_envelopes(
     dedup: Any = None,
     protected: Any = None,
     near_threshold: int = 3,
-    min_text_chars: Optional[int] = None,
+    min_text_chars: int | None = None,
 ) -> Generator[tuple[str, Any, Any], None, None]:
     """Streaming sample-envelope preparation.
 

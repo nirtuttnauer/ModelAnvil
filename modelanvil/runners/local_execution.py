@@ -1,15 +1,47 @@
 """Bounded local CPU inference using scoped, checksum-verified weight artifacts."""
 from __future__ import annotations
 
+import copy
+import hashlib
 import json
+import threading
 import uuid
+from collections import OrderedDict
+
 from modelanvil.artifacts.models import Artifact
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.training import runtime
 from modelanvil.runners.training.engine import TrainingEngine
 
 
-def load_character_bundle(model_version, *, tenant, project):
+_VERIFIED: OrderedDict = OrderedDict()
+_VERIFIED_LOCK = threading.Lock()
+_VERIFIED_MAX = 256
+
+
+def _verify(verifier, raw, bundle, memoize):
+    """Run the loadability smoke check, reusing a result for identical bytes when memoize is set.
+
+    The check is a deterministic forward pass over the exact artifact bytes, so a
+    result keyed by the verifier and the content digest stays valid. Listings use it;
+    execution paths keep verifying every time.
+    """
+    if not memoize:
+        return verifier(bundle)
+    key = (verifier, hashlib.sha256(raw if isinstance(raw, bytes) else str(raw).encode()).hexdigest())
+    with _VERIFIED_LOCK:
+        if key in _VERIFIED:
+            _VERIFIED.move_to_end(key)
+            return copy.deepcopy(_VERIFIED[key])
+    result = verifier(bundle)
+    with _VERIFIED_LOCK:
+        _VERIFIED[key] = copy.deepcopy(result)
+        while len(_VERIFIED) > _VERIFIED_MAX:
+            _VERIFIED.popitem(last=False)
+    return result
+
+
+def load_character_bundle(model_version, *, tenant, project, memoize=False):
     if not check_resource_access(model_version, project, tenant):
         raise ValueError('Model version is unavailable in this project.')
     if model_version.architecture_ref != runtime.RUNTIME_ID:
@@ -35,27 +67,28 @@ def load_character_bundle(model_version, *, tenant, project):
     spec = runtime.tokenizer_spec(model_version.tokenizer)
     if bundle.get('tokenizer_config.json') != spec or config.get('vocab_size') != len(spec['tokens']):
         raise ValueError('Bundle tokenizer/configuration does not match the registered tokenizer.')
-    verification = TrainingEngine.verify_external_loadable(bundle)
+    verification = _verify(TrainingEngine.verify_external_loadable, raw, bundle, memoize)
     return bundle, artifact, verification
 
 
-def load_reference_bundle(model_version, *, tenant, project):
+def load_reference_bundle(model_version, *, tenant, project, memoize=False):
     """Verify either shipped CPU bundle without assuming metadata is execution."""
     from modelanvil.runners.training import general_runtime
     if model_version.architecture_ref == runtime.RUNTIME_ID:
-        return load_character_bundle(model_version, tenant=tenant, project=project)
+        return load_character_bundle(model_version, tenant=tenant, project=project, memoize=memoize)
     if model_version.architecture_ref != general_runtime.RUNTIME_ID:
         raise ValueError('Select a supported CPU reference model bundle.')
     if not check_resource_access(model_version, project, tenant) or not check_resource_access(model_version.tokenizer, project, tenant):
         raise ValueError('Model and tokenizer must be accessible in this project.')
     try:
         artifact = Artifact.all_objects.get(tenant_id=tenant, artifact_id=uuid.UUID(str(model_version.artifact_manifest_id)))
-        bundle = json.loads(runtime.read_artifact(artifact, tenant, project))
+        raw = runtime.read_artifact(artifact, tenant, project)
+        bundle = json.loads(raw)
     except (Artifact.DoesNotExist, ValueError, UnicodeDecodeError, RecursionError) as exc:
         raise ValueError('A verified committed CPU bundle is required.') from exc
     if not isinstance(bundle, dict) or bundle.get('tokenizer_config.json') != general_runtime.tokenizer_spec(model_version.tokenizer):
         raise ValueError('Bundle tokenizer differs from its pinned version.')
-    return bundle, artifact, general_runtime.verify_external_loadable(bundle)
+    return bundle, artifact, _verify(general_runtime.verify_external_loadable, raw, bundle, memoize)
 
 
 def initialize_character_base(*, tenant, project, name, seed, profile='cpu-character'):

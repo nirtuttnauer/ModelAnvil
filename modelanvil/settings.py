@@ -24,6 +24,8 @@ MODELANVIL_DEVICE_LOCK_ROOT = os.environ.get('MODELANVIL_DEVICE_LOCK_ROOT',
 
 # Trusted local CPU conversion tools; paths and SHA-256 pins never come from HTTP.
 MODELANVIL_CPU_EXPORT_TOOLS = json.loads(os.environ.get("MODELANVIL_CPU_EXPORT_TOOLS") or "{}")
+# Folders knowledge bases may sync from, as JSON {"name": "/absolute/path"}. Empty disables folder sync.
+MODELANVIL_KNOWLEDGE_FOLDER_ROOTS = json.loads(os.environ.get('MODELANVIL_KNOWLEDGE_FOLDER_ROOTS') or '{}')
 # TASK-41 inference-only llama.cpp Vulkan server (MoltenVK on the qualified Apple GPU) and the
 # operator's explicit CPU fallback opt-in; never supplied over HTTP.
 MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFERENCE") or "{}")
@@ -231,6 +233,9 @@ MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
     'https://huggingface.co,https://us.aws.cdn.hf.co,https://us.gcp.cdn.hf.co,https://cdn-lfs.huggingface.co,https://cdn-lfs-us-1.hf.co,https://cas-bridge.xethub.hf.co,https://cdn-lfs.hf.co,https://api.github.com,https://raw.githubusercontent.com,https://github.com,https://archive.ics.uci.edu').split(',') if v.strip()]
+# Optional research web search, off by default. JSON such as {"provider": "searxng", "endpoint": "https://search.example"}
+# or {"provider": "brave", "api_key": "..."}. Projects must also approve the provider origin in Privacy settings.
+MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')
 os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'
 os.environ['DO_NOT_TRACK'] = '1'
@@ -248,6 +253,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 # ---------------------------------------------------------------------------
 # Where immutable artifacts live. In production this is object storage; the
 # filesystem backend is the dev/test default.
+# Live host CPU/memory/disk/GPU readings for engineers. Turn off (0) on a host
+# shared by several organizations, where host load is not one tenant's data.
+MODELANVIL_SYSTEM_MONITOR = os.environ.get("MODELANVIL_SYSTEM_MONITOR", "1") != "0"
+
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(

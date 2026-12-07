@@ -5,10 +5,13 @@ code, or a non-zero skip count fails validation.
 """
 
 import importlib.util
+import inspect
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -229,3 +232,26 @@ def _git(root: Path, *args: str) -> str:
         env=os.environ.copy(),
     )
     return completed.stdout
+
+
+def _unittest_method(function):
+    def run(self):
+        if "tmp_path" not in inspect.signature(function).parameters:
+            return function()
+        with tempfile.TemporaryDirectory() as scratch:
+            return function(tmp_path=Path(scratch))
+    run.__name__ = function.__name__
+    run.__doc__ = function.__doc__
+    return run
+
+
+class LocalEvidenceFunctions(unittest.TestCase):
+    """Runs the pytest-style functions above under unittest, so `manage.py test` and CI collect them.
+
+    A module-level TestCase (not FunctionTestCase with closures) so `--parallel` can pickle it.
+    """
+
+
+for _name, _function in sorted(list(globals().items())):
+    if _name.startswith("test_") and inspect.isfunction(_function):
+        setattr(LocalEvidenceFunctions, _name, _unittest_method(_function))

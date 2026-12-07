@@ -1,0 +1,20 @@
+# Install once with `pip install pre-commit && pre-commit install`.
+# Hooks run on staged files only. `pre-commit run --all-files` checks the tree.
+repos:
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.17.6  # keep in step with the ruff pin in requirements.dev.txt
+    hooks:
+      - id: ruff-check
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-yaml
+        args: [--allow-multiple-documents]
+        exclude: ^deploy/helm/templates/  # Go templates, not plain YAML
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+  - repo: https://github.com/gitleaks/gitleaks
+    rev: v8.30.0
+    hooks:
+      - id: gitleaks

@@ -170,7 +170,7 @@ def host_excluded_tags(platform: str | None = None) -> list[str]:
 
 def backend_command(python: str, platform: str | None = None) -> list[str]:
     excludes = [f"--exclude-tag={tag}" for tag in host_excluded_tags(platform)]
-    return [python, "manage.py", "test", "--noinput", *excludes, "-v", "1"]
+    return [python, "manage.py", "test", "--noinput", "--parallel", "auto", *excludes, "-v", "1"]
 
 
 def frontend_commands() -> list[list[str]]:
