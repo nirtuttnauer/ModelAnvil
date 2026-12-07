@@ -14,9 +14,10 @@ import { DatasetValidationWarnings, PreparedDatasetPreview, TrainingSourcePrevie
 import { columnMappingError, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../api/training-dataset';
 import { memoryBytes, type HardwareTarget } from '../api/model-hardware';
 import { STARTER_DATASETS, type StarterDataset } from '../api/starter-datasets';
+import { t, tp } from '../i18n';
 import './guided-training.css';
 
-const titles = ['Choose your pretrained model', 'Add your training examples', 'Model and dataset selected'];
+const titles = () => [t('guided.title.model'), t('guided.title.examples'), t('guided.title.selected')];
 
 /** The three Prepare steps: model, examples, review. Edits the same draft as the advanced form. */
 export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, datasetRevisionId, onModelPrepared, onDatasetPrepared, onBusyChange }: {
@@ -51,7 +52,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
   }
   async function useChatExamples() {
     setError('');
-    try { const value = await chatExamplesFile(token); if (!name.trim()) setName('Examples saved from chat'); changeFile(value); }
+    try { const value = await chatExamplesFile(token); if (!name.trim()) setName(t('guided.chatDatasetName')); changeFile(value); }
     catch (e) { setError(errorMessage(e)); }
   }
   useEffect(() => { onBusyChange(busy || checkingValidation); }, [busy, checkingValidation, onBusyChange]);
@@ -60,7 +61,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
   useEffect(() => {
     const controller = new AbortController(); setInspection(null); setPreview(null);
     if (!file) return () => controller.abort();
-    setBusy(true); setError(''); setProgress('Inspecting source rows and columns…');
+    setBusy(true); setError(''); setProgress(t('guided.inspecting'));
     const body = new FormData(); body.append('file', file);
     void apiRequest<TrainingSourceInspection>('/api/v1/fine-tuning/inspect-source/', token, { method: 'POST', body, signal: controller.signal })
       .then(value => { if (!controller.signal.aborted) { setInspection(value); setMappingJson(JSON.stringify(value.recommended_mapping)); } })
@@ -95,7 +96,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     return () => { controller.abort(); clearInterval(timer); };
   }, [token, retry]);
   async function prepareModel() {
-    setBusy(true); setError(''); setProgress('Preparing pretrained weights and matching training resources…');
+    setBusy(true); setError(''); setProgress(t('guided.preparing'));
     try { const result = await apiRequest<{ inputs: GuidedInputs }>('/api/v1/fine-tuning/setup/', token,
       { method: 'POST', body: JSON.stringify({ model: options?.model.id }) }); onModelPrepared(result.inputs, options?.model.name || 'SmolLM2 Instruct'); setStage(selectedDataset ? 2 : 1); }
     catch (e) { setError(errorMessage(e)); }
@@ -112,7 +113,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     try { const result = await prepareUploadedDataset({ file, name: name.trim(), token, sourceFormat: 'training', sourceMapping: mapping,
       dedup: { exact: true, near: false }, resume: readGuidedValue<PrepareUploadedDatasetOptions['resume']>(resumeJson) ?? undefined,
       onProgress: (value, message) => { setResumeJson(JSON.stringify(value)); setProgress(message); } });
-      if (result.revision.recipe_digest !== preview.recipe_digest) throw new Error('The published recipe differs from your preview. Review the dataset again before training.');
+      if (result.revision.recipe_digest !== preview.recipe_digest) throw new Error(t('guided.recipeMismatch'));
       const value = await apiRequest<GuidedRevision>(`/api/v1/dataset-revisions/${result.revision.revision_id}/`, token);
       onDatasetPrepared(value); setStage(2);
     } catch (e) { setError(errorMessage(e)); }
@@ -128,56 +129,56 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     if (starter) loadStarter(starter);
   }, [stage]);
   function changeFile(value: File | null) { setFile(value); setPreview(null); setError(''); setResumeJson(''); if (value && !name.trim()) setName(value.name.replace(/\.[^.]+$/, '')); }
-  const target: HardwareTarget | null = options ? { id: 'managed-local', name: 'This computer',
+  const target: HardwareTarget | null = options ? { id: 'managed-local', name: t('guided.thisComputer'),
     hostBytes: memoryBytes(options.compute.memory_bytes), acceleratorBytes: null,
     backend: options.compute.device?.split(':')[0] || '', runtimeContract: options.model.memory_requirements?.training?.runtime_contract || '',
     connected: options.compute.available, busy: options.compute.busy,
     observedAt: Date.parse(options.compute.memory_observed_at || ''), maxAgeSeconds: 15 } : null;
-  return <section className="guided-training" aria-label="Guided fine-tuning" aria-busy={busy}>
-    <h2 ref={heading} tabIndex={-1}>{titles[stage]}</h2>
-    {chatExamples > 0 && stage !== 1 && <Notice tone="info" className="guided-chat-examples"><GraduationCap size={16} aria-hidden="true" /><span>You saved {chatExamples === 1 ? 'a reply' : `${chatExamples} replies`} from Playground as {chatExamples === 1 ? 'a training example' : 'training examples'}. Add examples offers them as a ready-made file.</span>
-      <Button type="button" size="sm" variant="quiet" onClick={() => void downloadChatExamples()}>Download JSONL</Button></Notice>}
-    {error && <Notice tone="error" role="alert">{error}<Button type="button" disabled={busy} onClick={() => { setError(''); if (stage === 1 && file && !inspection) setInspectionRetry(value => value + 1); else setRetry(v => v + 1); }}>Try again</Button></Notice>}
-    {busy && <p role="status" className="guided-progress"><LoaderCircle size={16} aria-hidden="true" /> {progress || 'Working…'}</p>}
+  return <section className="guided-training" aria-label={t('guided.label')} aria-busy={busy}>
+    <h2 ref={heading} tabIndex={-1}>{titles()[stage]}</h2>
+    {chatExamples > 0 && stage !== 1 && <Notice tone="info" className="guided-chat-examples"><GraduationCap size={16} aria-hidden="true" /><span>{tp('guided.savedReplies', chatExamples)}</span>
+      <Button type="button" size="sm" variant="quiet" onClick={() => void downloadChatExamples()}>{t('guided.downloadJsonl')}</Button></Notice>}
+    {error && <Notice tone="error" role="alert">{error}<Button type="button" disabled={busy} onClick={() => { setError(''); if (stage === 1 && file && !inspection) setInspectionRetry(value => value + 1); else setRetry(v => v + 1); }}>{t('common.tryAgain')}</Button></Notice>}
+    {busy && <p role="status" className="guided-progress"><LoaderCircle size={16} aria-hidden="true" /> {progress || t('guided.working')}</p>}
     {stage === 0 && (options ? <>
       <div className="guided-model">
         <span className="guided-model-glyph" aria-hidden="true"><Cpu size={20} /></span>
         <div className="guided-model-body">
-          <div><strong>{options.model.name}</strong> <Badge tone="info">Recommended for this computer</Badge></div>
+          <div><strong>{options.model.name}</strong> <Badge tone="info">{t('guided.recommended')}</Badge></div>
           <p>{options.model.description}</p>
-          <p className="muted">{options.model.parameters >= 1000000000 ? '1.7 billion' : '135 million'} parameters · {options.model.license} · up to {options.model.max_tokens} tokens per example · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Model license</a></p>
+          <p className="muted">{t(options.model.parameters >= 1000000000 ? 'guided.params1700m' : 'guided.params135m')} · {options.model.license} · {t('guided.maxTokens', { count: options.model.max_tokens })} · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">{t('guided.license')}</a></p>
         </div>
       </div>
-      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? 'Ready' : 'Not available'} /><span>{options.compute.message} Tokenizer, settings and compute are set up for you.</span></p>
+      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? t('guided.ready') : t('guided.notAvailable')} /><span>{options.compute.message} {t('guided.setUpForYou')}</span></p>
       {options.compute.desktop_runtime && <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} onChange={() => setRetry(v => v + 1)} />}
-      <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>Use this model <ArrowRight size={16} aria-hidden="true" /></Button></div>
-      <Disclosure summary="Computer requirements"><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>
-    </> : <p role="status" className="muted">Checking this computer…</p>)}
+      <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>{t('guided.useModel')} <ArrowRight size={16} aria-hidden="true" /></Button></div>
+      <Disclosure summary={t('guided.requirements')}><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>
+    </> : <p role="status" className="muted">{t('guided.checkingComputer')}</p>)}
     {stage === 1 && <>
-      <p className="muted">JSONL, JSON or CSV · up to 1,000 examples, 16 MiB. Use chat <code>messages</code>, <code>prompt</code>/<code>response</code> pairs or a <code>text</code> column.</p>
+      <p className="muted">{t('guided.formats')} <code>messages</code>, <code>prompt</code>/<code>response</code>, <code>text</code>.</p>
       <div className="guided-form">
-        <TextControl label="Dataset name" value={name} onChange={e => { setName(e.target.value); setResumeJson(''); setError(''); }} maxLength={200} required disabled={busy} />
-        <FileInput label="Training file" selectedName={file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={inspection ? 'training-dataset-validation' : undefined} aria-invalid={validation && !validation.can_prepare ? true : undefined} onChange={e => { setStarterId(''); changeFile(e.target.files?.[0] ?? null); }} disabled={busy} hint="Varied examples teach more than repeated copies." />
+        <TextControl label={t('guided.datasetName')} value={name} onChange={e => { setName(e.target.value); setResumeJson(''); setError(''); }} maxLength={200} required disabled={busy} />
+        <FileInput label={t('guided.file')} selectedName={file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={inspection ? 'training-dataset-validation' : undefined} aria-invalid={validation && !validation.can_prepare ? true : undefined} onChange={e => { setStarterId(''); changeFile(e.target.files?.[0] ?? null); }} disabled={busy} hint={t('guided.fileHint')} />
       </div>
       <section className="guided-starters" aria-labelledby="guided-starters-title">
-        <h3 id="guided-starters-title">No data yet? Start with a sample</h3>
+        <h3 id="guided-starters-title">{t('guided.starters')}</h3>
         <div className="guided-starter-list">{STARTER_DATASETS.map(starter => <button key={starter.id} type="button" className="guided-starter" aria-pressed={starterId === starter.id} disabled={busy} onClick={() => loadStarter(starter)}>
-          <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">After training: {starter.tryAfter}</small>}</span>
+          <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">{t('guided.afterTraining', { text: starter.tryAfter })}</small>}</span>
         </button>)}</div>
       </section>
       <TeacherDataset token={token} disabled={busy} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
       {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
       {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} />}
-      <Disclosure summary="Format help" variant="quiet"><p className="muted">One JSON object per line, or a CSV with prompt and response columns. An optional <code>group_id</code> keeps related examples in the same split.</p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">Chat examples train on assistant responses only. Examples over 128 model tokens are refused with a repair message.</p></Disclosure>
-      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>Back</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !file || !name.trim() || !inspection || !!mappingProblem || checkingValidation || !validation?.can_prepare}>Preview dataset</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />Use {chatExamples} {chatExamples === 1 ? 'example' : 'examples'} saved from chat</Button>}</div>
-      {preview && <div className="guided-preview"><h3>{preview.row_count} examples ready</h3><p className="muted">{preview.dropped_count} duplicate examples removed. Training learns {preview.objectives.join(' and ')}. Related examples stay in the same split.</p><SplitCounts splits={preview.split_counts} />{preview.warnings.map(w => <Notice tone="caution" as="p" key={w}>{w}</Notice>)}<TrainingSampleRows rows={preview.sample_rows || preview.examples.map(blocks => ({ blocks }))} caption="First validated examples, with the exact input and target text used for training." /><div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void publish()} disabled={busy}>Use this dataset <ArrowRight size={16} aria-hidden="true" /></Button></div></div>}
+      <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat')}</p></Disclosure>
+      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !file || !name.trim() || !inspection || !!mappingProblem || checkingValidation || !validation?.can_prepare}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>
+      {preview && <div className="guided-preview"><h3>{t('guided.examplesReady', { count: preview.row_count })}</h3><p className="muted">{t('guided.previewSummary', { dropped: preview.dropped_count, objectives: preview.objectives.join(', ') })}</p><SplitCounts splits={preview.split_counts} />{preview.warnings.map(w => <Notice tone="caution" as="p" key={w}>{w}</Notice>)}<TrainingSampleRows rows={preview.sample_rows || preview.examples.map(blocks => ({ blocks }))} caption={t('guided.sampleCaption')} /><div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void publish()} disabled={busy}>{t('guided.useDataset')} <ArrowRight size={16} aria-hidden="true" /></Button></div></div>}
     </>}
     {stage === 2 && <>
-      <KeyValueList items={[{ label: 'Model', value: modelLabel || 'Choose a model' }, { label: 'Dataset', value: datasetLabel || 'Choose a dataset' }]} />
-      {datasetRevisionId && <Disclosure summary="Review prepared examples" variant="quiet"><PreparedDatasetPreview revisionId={datasetRevisionId} token={token} /></Disclosure>}
-      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>Change model</Button><Button type="button" disabled={busy} onClick={() => { setStage(1); setPreview(null); }}>Change dataset</Button></div>
+      <KeyValueList items={[{ label: t('train.summary.model'), value: modelLabel || t('train.summary.chooseModel') }, { label: t('train.summary.dataset'), value: datasetLabel || t('train.summary.chooseDataset') }]} />
+      {datasetRevisionId && <Disclosure summary={t('guided.reviewPrepared')} variant="quiet"><PreparedDatasetPreview revisionId={datasetRevisionId} token={token} /></Disclosure>}
+      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.changeModel')}</Button><Button type="button" disabled={busy} onClick={() => { setStage(1); setPreview(null); }}>{t('guided.changeDataset')}</Button></div>
     </>}
   </section>;
 }
 
-function SplitCounts({ splits }: { splits: Record<string, number> }) { return <dl className="guided-splits">{[['train', 'Training'], ['validation', 'Validation'], ['test', 'Test']].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{splits[key] ?? 0}</dd></div>)}</dl>; }
+function SplitCounts({ splits }: { splits: Record<string, number> }) { return <dl className="guided-splits">{[['train', t('guided.split.train')], ['validation', t('guided.split.validation')], ['test', t('guided.split.test')]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{splits[key] ?? 0}</dd></div>)}</dl>; }

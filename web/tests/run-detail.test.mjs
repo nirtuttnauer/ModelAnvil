@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { en } from '../src/i18n/messages/en.ts';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { attemptsPath, detailPath, parseRunRoute, runHash, runRoute } from '../src/api/runs.ts';
@@ -69,7 +70,8 @@ test('the run view reports recovery blockers instead of implying a resume it can
   assert.match(source, /detail\?\.actions\.cancel\.endpoint/);
   assert.match(source, /method:\s*'POST'/);
   assert.match(source, /setCancelRequested\(true\)/);
-  assert.match(source, /Requested — not yet acknowledged by the worker/);
+  assert.match(source, /t\('run\.requestedPending'\)/);
+  assert.equal(en['run.requestedPending'], 'Requested — not yet acknowledged by the worker');
   // No invented resume/retry write endpoint.
   assert.doesNotMatch(source, /\/resume\/|\/retry\//);
 });
@@ -84,7 +86,7 @@ test('the run view keeps polling bounded, visible and non-destructive', () => {
   // Drafts and the selected run survive a failed refresh.
   assert.match(source, /useDraft\('run-note'/);
   assert.match(source, /if \(quiet && hasDetail\.current\)/);
-  assert.match(source, /Last successful update/);
+  assert.match(source, /t\('run\.lastUpdate'\)/);
 });
 
 test('the job list keeps its filters in the address across back/forward navigation', () => {
@@ -101,7 +103,7 @@ test('the run view stays usable at narrow widths and exposes attempt history', (
   assert.match(css, /@media \(max-width: 900px\)/);
   assert.match(css, /\.runs-page \.runs-states,[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
   const source = readFileSync(new URL('../src/pages/RunDetailPage.tsx', import.meta.url), 'utf8');
-  assert.match(source, /Load more attempts/);
+  assert.match(source, /t\('run\.loadMore'\)/);
   assert.match(source, /nextPagePath\(attemptsNext, attemptsPath\(kind, runId\)\)/);
   assert.match(source, /aria-live="polite"/);
 });

@@ -1,5 +1,6 @@
 import type { Messages } from './en.ts';
 import { column } from './areas/column.ts';
+import { runs } from './areas/runs.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
@@ -264,4 +265,5 @@ export const he: Messages = {
   'fun.empty.logs': 'שקט ביומנים',
   'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
   ...column(training, 1),
+  ...column(runs, 1),
 };
