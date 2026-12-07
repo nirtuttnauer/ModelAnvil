@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import gc
 import json
+import os
 import secrets
 import time
 from pathlib import Path
@@ -10,7 +11,9 @@ from urllib.parse import urlsplit
 
 MAX_WEIGHT_BYTES = 1024**3
 # Engine knobs the inference benchmark (scripts/inference_bench) may vary. Defaults are the shipped settings.
-DEFAULT_TUNING = {'threads': 1, 'threads_batch': 1, 'cache_prompt': False, 'flash_attn': 'auto',
+# 'auto' threads let llama.cpp use every physical (performance) core: about 3x the decode speed of one thread
+# on the benchmark (docs/engineering/inference-benchmark). The CPU device lease keeps it to one job at a time.
+DEFAULT_TUNING = {'threads': 'auto', 'threads_batch': 'auto', 'cache_prompt': False, 'flash_attn': 'auto',
                   'n_batch': 2048, 'n_ubatch': 512, 'n_parallel': 1}
 _FLASH = {'auto': -1, 'off': 0, 'on': 1}
 
@@ -34,22 +37,90 @@ def resolve_tuning(tuning=None):
     return value
 
 
+_SCALARS = {0: 'B', 1: 'b', 2: 'H', 3: 'h', 4: 'I', 5: 'i', 6: 'f', 7: '?', 10: 'Q', 11: 'q', 12: 'd'}
+_MAX_STRING = 16 * 1024**2
+
+
+def _header_fields(path, wanted):
+    """Values of the wanted GGUF metadata keys, read without loading tensors or vocabularies.
+
+    The pinned gguf.GGUFReader maps every tensor and decodes every vocabulary string in Python, which took
+    about 1.2 s of each 1.5 s model load for a 49k-token vocabulary. This reader walks the key/value section
+    and seeks past values it does not need. The file was structurally validated at import and is hash-checked
+    before every load; the bounds below still refuse a malformed header instead of reading past it.
+    """
+    import struct
+    found = {}
+    with open(path, 'rb') as stream:
+        size = os.fstat(stream.fileno()).st_size
+
+        def read(count):
+            data = stream.read(count)
+            if len(data) != count:
+                raise ValueError('truncated')
+            return data
+
+        def string():
+            length = struct.unpack(endian + 'Q', read(8))[0]
+            if length > _MAX_STRING or stream.tell() + length > size:
+                raise ValueError('string bound')
+            return read(length)
+
+        def skip(kind, count=1):
+            if kind in _SCALARS:
+                width = struct.calcsize(_SCALARS[kind]) * count
+                if stream.tell() + width > size:
+                    raise ValueError('value bound')
+                stream.seek(width, 1)
+            elif kind == 8:
+                for _ in range(count):
+                    length = struct.unpack(endian + 'Q', read(8))[0]
+                    if stream.tell() + length > size:
+                        raise ValueError('string bound')
+                    stream.seek(length, 1)
+            elif kind == 9 and count == 1:
+                inner, length = struct.unpack(endian + 'IQ', read(12))
+                if inner == 9 or length > size:
+                    raise ValueError('array bound')
+                skip(inner, length)
+            else:
+                raise ValueError('value type')
+
+        if read(4) != b'GGUF':
+            raise ValueError('magic')
+        endian = '<' if int.from_bytes(read(4), 'little') in (2, 3) else '>'
+        stream.seek(8)
+        _tensors, fields = struct.unpack(endian + 'QQ', read(16))
+        if not 1 <= fields <= 100000:
+            raise ValueError('field count')
+        for _ in range(fields):
+            key = string().decode('utf-8')
+            kind = struct.unpack(endian + 'I', read(4))[0]
+            if key in wanted and kind in _SCALARS:
+                found[key] = struct.unpack(endian + _SCALARS[kind], read(struct.calcsize(_SCALARS[kind])))[0]
+            elif key in wanted and kind == 8:
+                found[key] = string().decode('utf-8')
+            else:
+                skip(kind)
+            if len(found) == len(wanted):
+                break
+    return found
+
+
 def read_metadata(path):
     """Bounded GGUF header facts shared by the CPU and Vulkan sessions."""
-    import gguf
     try:
-        reader = gguf.GGUFReader(str(path))
-        architecture = reader.fields['general.architecture'].contents()
-        context = reader.fields.get(f'{architecture}.context_length')
-        context = context.contents() if context else 2048
-        file_type = reader.fields.get('general.file_type')
-        file_type = file_type.contents() if file_type else None
-        has_chat_template = bool(reader.fields.get('tokenizer.chat_template'))
-    except (KeyError, TypeError, ValueError, OverflowError):
+        fields = _header_fields(path, {'general.architecture'})
+        architecture = fields['general.architecture']
+        fields = _header_fields(path, {f'{architecture}.context_length', 'general.file_type', 'tokenizer.chat_template'}
+                                | {'general.architecture'})
+        context = fields.get(f'{architecture}.context_length', 2048)
+        file_type = fields.get('general.file_type')
+        has_chat_template = bool(fields.get('tokenizer.chat_template'))
+    except (KeyError, TypeError, ValueError, OverflowError, UnicodeDecodeError, OSError):
         raise ValueError('GGUF model metadata is invalid or unsupported.') from None
     if type(context) is not int or context < 1:
         raise ValueError('GGUF model has an invalid context limit.')
-    del reader
     return {'architecture': architecture, 'context_limit': min(context, 2048), 'file_type': file_type,
             'has_chat_template': has_chat_template}
 

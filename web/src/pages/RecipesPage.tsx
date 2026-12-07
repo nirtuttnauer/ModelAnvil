@@ -5,6 +5,8 @@ import { apiRequest, errorMessage } from '../api/client';
 import { allResources } from '../api/resources';
 import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
+import { pluginContributions, type Contributions } from '../api/plugins';
+import { PluginPanels } from '../components/PluginPanels';
 import { documentQaRecipe, graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
 import './ml-pages.css';
 import './recipes.css';
@@ -24,8 +26,16 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
   const [protectedOptions,setProtectedOptions] = useState<{artifact_id:string;object_key:string;sha256:string;metadata:{kind?:string}}[]>([]);
   const [preview,setPreview] = useState(''); const [reviewed,setReviewed] = useState(false); const [addType,setAddType] = useState<RecipeKind>('validate');
   const [busy,setBusy] = useState(false); const [error,setError] = useState(''); const [notice,setNotice] = useState('');
+  const [plugins,setPlugins] = useState<Contributions|null>(null);
   const lock = useRef(false); const delivery = useRef(''); const ordinal = useRef(1);
   const needsModel = recipe.steps.some(s => s.type === 'generate'); const errors = graphErrors(recipe);
+
+  useEffect(() => {
+    if (!token.trim()) return;
+    let live = true;
+    pluginContributions(token).then(value => { if (live) setPlugins(value); }).catch(() => { if (live) setPlugins(null); });
+    return () => { live = false; };
+  }, [token,refreshKey]);
 
   useEffect(() => {
     if (!token.trim()) return;
@@ -119,6 +129,11 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
       <Button type="button" disabled={busy} onClick={() => change(documentQaRecipe())}>Q&amp;A from documents</Button>
       <Button type="button" variant="quiet" disabled={busy} onClick={exportDefinition}>Export definition</Button>
     </>}>
+      {!!plugins?.recipes.length && <div className="recipe-plugins" role="group" aria-label="Recipes from plugins">
+        <span>From plugins</span>
+        {plugins.recipes.map(item => <Button key={`${item.plugin}/${item.id}`} type="button" size="sm" variant="secondary" disabled={busy} title={`${item.description} (${item.plugin_name} ${item.version})`}
+          onClick={() => { change(item.recipe); setNotice(`Loaded ${item.name} from the ${item.plugin_name} plugin.`); }}>{item.name}</Button>)}
+      </div>}
       {error && <Notice tone="error" role="alert">{error}</Notice>}
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <fieldset disabled={busy} className="recipe-step">
@@ -215,5 +230,6 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
         </>}
       </div> : <p className="muted">{recent.length ? 'Select a run to follow its progress.' : 'Queue a preview to start a run.'}</p>}
     </Section>
+    <PluginPanels token={token} placement="recipes" contributions={plugins} />
   </div>;
 }

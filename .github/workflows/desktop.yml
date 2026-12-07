@@ -8,6 +8,7 @@ on:
     paths:
       - 'desktop/**'
       - 'modelanvil/desktop.py'
+      - 'modelanvil/desktop_runtime.py'
       - 'modelanvil/test_desktop.py'
       - 'requirements.txt'
       - 'requirements.desktop.txt'

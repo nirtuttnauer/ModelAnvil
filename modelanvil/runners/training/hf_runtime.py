@@ -26,6 +26,8 @@ from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.training.runtime import digest, read_artifact, _locked_live_run, _finalize_worker_job
+from modelanvil.runners.training import distillation as distillation_rules
+from modelanvil.runners.training.distillation import validate_spec as validate_distillation
 
 RUNTIME_ID = 'modelanvil.smollm2-gpu-sft.v1'
 SOURCE = {'repo_id': 'HuggingFaceTB/SmolLM2-135M', 'revision': '93efa2f097d58c2a74874c7e644dbc9b0cee75a2', 'license': 'Apache-2.0'}
@@ -354,10 +356,13 @@ def _training_samples(dataset, tokenizer, tenant, project, *, split='train', seq
 
 
 def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, steps, require_capacity=True,
-                   recipe_type='full_sft', initialization_seed=42, profile=None):
+                   recipe_type='full_sft', initialization_seed=42, profile=None, distillation=None):
     import sys
     profile = profile or sys.modules[__name__]
     from modelanvil.jobs.models import Worker
+    distillation = validate_distillation(distillation)
+    if distillation and profile.RUNTIME_ID != RUNTIME_ID:
+        raise ValueError('Distillation from a bigger teacher needs the GPU training runtime.')
     profile.require_packages()
     if recipe_type not in profile.CONTRACT['recipes'] or type(initialization_seed) is not int or not 0 <= initialization_seed <= 2147483647:
         raise ValueError('Select a supported runtime recipe with a seed from 0 to 2147483647.')
@@ -459,10 +464,50 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     if recipe_type == 'qlora_adapter':
         pins.update(adapter=profile.LORA, quantization=profile.QUANTIZATION, initialization_seed=initialization_seed, adapter_package=profile.PACKAGES)
         checkpoint_bytes += files['model.safetensors']['byte_size']
-    return {'pins': pins, 'bundle': bundle, 'tokenizer': {'kind': 'huggingface', 'source': source},
+    teacher_bundle = None
+    if distillation:
+        teacher_bundle, pins['distillation'] = _resolve_teacher(distillation, student_source=source, student_config=config,
+            recipe_type=recipe_type, worker=worker, tenant=tenant, project=project)
+    return {'pins': pins, 'teacher_bundle': teacher_bundle, 'bundle': bundle, 'tokenizer': {'kind': 'huggingface', 'source': source},
             'samples': samples, 'sequences': [s['token_ids'] for s in samples], 'validation_samples': validation, 'checkpoint_bytes': checkpoint_bytes,
             'checkpoint_count': (steps + pins.get('checkpoint_interval', 1) - 1) // pins.get('checkpoint_interval', 1),
-            'staging_bytes': 2 * files['model.safetensors']['byte_size'] if recipe_type == 'lora_adapter' else 0}
+            'staging_bytes': (2 * files['model.safetensors']['byte_size'] if recipe_type == 'lora_adapter' else 0)
+                + (teacher_bundle['files']['model.safetensors']['byte_size'] if teacher_bundle else 0)}
+
+
+def _resolve_teacher(spec, *, student_source, student_config, recipe_type, worker, tenant, project):
+    """Verify the teacher snapshot byte for byte and return (bundle, pins['distillation'])."""
+    from modelanvil.runners.models import ModelVersion
+    teacher = ModelVersion.all_objects.filter(tenant_id=tenant, pk=spec['teacher_model_version']).first()
+    if teacher is None or not check_resource_access(teacher, project, tenant):
+        raise ValueError('The teacher model is unavailable in this project.')
+    teacher_source = (teacher.metadata or {}).get('source')
+    if teacher.architecture_ref != RUNTIME_ID:
+        raise ValueError('Use the pinned SmolLM2 1.7B Instruct model as the teacher.')
+    manifest = teacher.metadata.get('snapshot_manifest', {})
+    artifact = _artifact({'artifact_id': str(teacher.artifact_manifest_id),
+                          'sha256': manifest.get('sha256'), 'byte_size': manifest.get('byte_size')}, tenant, project)
+    raw = read_artifact(artifact, tenant, project)
+    bundle = json.loads(raw)
+    files = bundle.get('files', {}) if isinstance(bundle, dict) else {}
+    if (not isinstance(bundle, dict) or bundle.get('source') != teacher_source or not isinstance(files, dict)
+            or set(files) != set(LARGE_GUIDED_FILE_HASHES)
+            or any(not isinstance(files[n], dict) or files[n].get('sha256') != h for n, h in LARGE_GUIDED_FILE_HASHES.items())):
+        raise ValueError('The teacher must contain the exact immutable SmolLM2 1.7B snapshot files.')
+    with staged_files({'config.json': files['config.json']}, tenant, project) as directory:
+        teacher_config = json.loads((directory / 'config.json').read_text())
+    distillation_rules.check_pair(student_source=student_source, teacher_source=teacher_source,
+        student_config=student_config, teacher_config=teacher_config, recipe_type=recipe_type,
+        sources=(SOURCE, GUIDED_SOURCE, LARGE_GUIDED_SOURCE))
+    if worker.capabilities.get('memory_bytes', 0) < distillation_rules.TEACHER_MIN_MEMORY_BYTES:
+        raise ValueError('Distilling from the 1.7B teacher needs a worker with at least 16 GiB of memory.')
+    if worker.capabilities.get('gpu_backend') == 'cpu':
+        raise ValueError('Distilling from the 1.7B teacher needs a GPU worker.')
+    pins = {'method': distillation_rules.METHOD, 'teacher_id': str(teacher.model_version_id),
+            'teacher_artifact_id': str(artifact.artifact_id), 'teacher_digest': hashlib.sha256(raw).hexdigest(),
+            'teacher_source': teacher_source, 'temperature': spec['temperature'], 'alpha': spec['alpha'],
+            'teacher_precision': 'fp16'}
+    return bundle, pins
 
 
 def is_worker_run(run):
@@ -574,7 +619,8 @@ def execute_training(run, context, *, profile=None):
     runner = RunnerManifest.all_objects.get(manifest_id=pins['runner_id'], tenant_id=run.tenant_id)
     inputs = resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
         runner=runner, pool=run.pool, tenant=run.tenant_id, project=run.project_id, steps=run.total_steps, require_capacity=False,
-        recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, profile=profile)
+        recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, profile=profile,
+        distillation=(run.hyperparameters or {}).get('distillation'))
     if inputs['pins'] != pins or context.attempt.worker_id != pins['worker_id']:
         raise ValueError('Pinned GPU inputs, placement or runtime changed; create a new run.')
     latest = run.checkpoints.order_by('-step').first()
@@ -630,8 +676,10 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
     from safetensors.torch import save_file
     from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
     pins = run.hardware_config['pins']
-    model = optimizer = loss = ids = None
+    model = optimizer = loss = ids = teacher = None
     trainable = []
+    distill = pins.get('distillation')
+    teacher_stage = contextlib.ExitStack()
     try:
         with transaction.atomic():
             locked = _locked_live_run(context, run.run_id)
@@ -641,6 +689,9 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
         with staged_files(recovery, run.tenant_id, run.project_id) as directory:
             model = _recipe_model(directory, run.recipe_type, run.initialization_seed, training=True, source=pins.get('source'), adapter=pins.get('adapter')).to(device)
             trainable = [p for p in model.parameters() if p.requires_grad]
+            if distill:
+                teacher_directory = teacher_stage.enter_context(staged_files(inputs['teacher_bundle']['files'], run.tenant_id, run.project_id))
+                teacher = distillation_rules.load_teacher(teacher_directory, device)
             optimizer_spec = pins['optimizer']
             optimizer = torch.optim.AdamW(trainable, lr=optimizer_spec['learning_rate'],
                 betas=(optimizer_spec['beta1'], optimizer_spec['beta2']), eps=optimizer_spec['epsilon'], weight_decay=optimizer_spec['weight_decay'], foreach=False)
@@ -663,7 +714,16 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                     api.reset_peak_memory_stats(device)
                 cpu_started, wall_started = time.process_time(), time.perf_counter()
                 optimizer.zero_grad()
-                loss = model(input_ids=ids, labels=torch.tensor([sample.get('labels', sample['token_ids'])], device=device, dtype=torch.long)).loss
+                labels = torch.tensor([sample.get('labels', sample['token_ids'])], device=device, dtype=torch.long)
+                parts = None
+                if teacher is not None:
+                    with torch.no_grad():
+                        teacher_logits = teacher(input_ids=ids).logits
+                    parts = distillation_rules.kd_loss(model(input_ids=ids).logits, teacher_logits, labels,
+                        temperature=distill['temperature'], alpha=distill['alpha'])
+                    loss = parts['loss']
+                else:
+                    loss = model(input_ids=ids, labels=labels).loss
                 loss.backward()
                 if loss.device != device or not torch.isfinite(loss).item() or any(
                         p.device != device or p.grad is None or not torch.isfinite(p.grad).all().item() for p in trainable):
@@ -679,7 +739,7 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                     raise ValueError('Training update produced non-finite loss.')
                 if backend != 'cpu':
                     api.synchronize() if backend == 'mps' else api.synchronize(device)
-                metrics = {'step': step, 'loss': loss.item(), 'post_update_loss': post_loss, 'sample_id': sample['sample_id'],
+                metrics = {'step': step, 'loss': parts['ce'].item() if parts else loss.item(), 'post_update_loss': post_loss, 'sample_id': sample['sample_id'],
                            'training_pairs': sum(label != -100 for label in sample.get('labels', sample['token_ids'])[1:]), 'cpu_seconds': time.process_time() - cpu_started,
                            'engine_wall_seconds': time.perf_counter() - wall_started, 'gpu_backend': backend,
                            'gpu_device': str(device), 'device_residency_checked': True,
@@ -691,6 +751,9 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                 if run.recipe_type == 'continued_pretraining':
                     metrics.update(corpus_revision_id=pins['dataset_id'],source_revision_id=sample.get('source_revision',pins['dataset_id']),
                         corpus_recipe_digest=pins['corpus'].get('recipe_digest'),data_cursor=continued_cursor(step,pins))
+                if parts:
+                    # 'loss' stays the plain next-token loss so runs with and without a teacher compare directly.
+                    metrics.update(distillation_loss=loss.item(), distillation_kl=parts['kd'].item())
                 metrics['tokens_per_second'] = metrics['training_pairs'] / metrics['engine_wall_seconds']
                 metrics['gpu_utilization_percent'] = None  # No portable utilization measurement is available in this runtime.
                 if backend == 'mps':
@@ -758,7 +821,8 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
             optimizer.state.clear()
             optimizer.param_groups.clear()
         trainable.clear()
-        model = optimizer = loss = ids = None
+        model = optimizer = loss = ids = teacher = None
+        teacher_stage.close()
 
 
 def finalize_job(job, status):

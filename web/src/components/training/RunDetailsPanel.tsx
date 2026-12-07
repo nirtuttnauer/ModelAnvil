@@ -4,6 +4,9 @@ import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
+import { runDistillation } from '../../api/distillation';
+import { DeployModel } from '../DeployModel';
+import { RunCost } from './RunCost';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -13,6 +16,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
   const active = run.status === 'running' || run.status === 'pending';
   const trained = run.status === 'completed' && !!run.output_model_version_uuid;
   const summary = run.quality_summary;
+  const teacher = runDistillation(run.runtime);
   return <div className="training-run-details">
     {variant === 'history' && <div className="training-run-details-head">
       <div><h2>{label}</h2><StatusBadge status={run.status} /></div>
@@ -25,11 +29,16 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
         {onClose && <Button type="button" variant="quiet" onClick={onClose}>Close details</Button>}
       </div>
     </div>}
+    {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
+    {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}
+      modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}
+      plainPrompt={['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(run.runtime?.pins?.runtime || '')} />}
     {variant === 'history' && summary && <p>Selected checkpoint: step {summary.selected_step} of {run.total_steps}.{summary.validation_loss != null && summary.baseline_loss != null ? ` Validation loss ${summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} → ${summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} on ${summary.validation_examples} examples.` : ' No validation examples were available.'}</p>}
     <KeyValueList columns={2} items={[
       { label: 'Run ID', value: <Identifier value={run.run_id} label="Run ID" display="code" /> },
       { label: 'Method', value: trainingMethodLabel(run.recipe_type) },
+      ...(teacher ? [{ label: 'Learned from', value: `${teacher.teacher} · temperature ${teacher.temperature} · ${Math.round(teacher.alpha * 100)}% teacher` }] : []),
       { label: 'Base model', value: run.base_model_version ? <>{models.find(m => m.id === run.base_model_version)?.model_name || 'Pinned version'} <Identifier value={String(run.base_model_version)} label="Base model record ID" /></> : 'Random initialization' },
       { label: 'Tokenizer', value: <>{tokenizers.find(t => t.id === run.tokenizer_version)?.name || 'Version'} <Identifier value={String(run.tokenizer_version)} label="Tokenizer record ID" /></> },
       { label: run.runtime?.execution_mode === 'worker' ? 'Weights' : 'Seed', value: run.runtime?.execution_mode === 'worker' ? 'Pinned base weights' : String(run.initialization_seed) },
