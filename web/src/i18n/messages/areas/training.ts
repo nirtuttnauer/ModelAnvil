@@ -3,6 +3,9 @@ import type { Rows } from './column.ts';
 /** Fine-tune page, run details, training advice, sweeps, distillation and early stopping. [en, he, es, de] */
 export const training = {
   'common.cancel': ['Cancel', 'ביטול', 'Cancelar', 'Abbrechen'],
+  'common.chooseFile': ['Choose file', 'בחירת קובץ', 'Elegir archivo', 'Datei wählen'],
+  'common.noFile': ['No file selected', 'לא נבחר קובץ', 'Ningún archivo seleccionado', 'Keine Datei ausgewählt'],
+  'common.dropFile': ['or drop a file here', 'או גררו קובץ לכאן', 'o suelta un archivo aquí', 'oder Datei hierher ziehen'],
   'common.remove': ['Remove', 'הסרה', 'Quitar', 'Entfernen'],
   'common.checking': ['Checking…', 'בודק…', 'Comprobando…', 'Wird geprüft…'],
   'common.saving': ['Saving…', 'שומר…', 'Guardando…', 'Wird gespeichert…'],
