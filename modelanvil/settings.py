@@ -24,6 +24,8 @@ MODELANVIL_DEVICE_LOCK_ROOT = os.environ.get('MODELANVIL_DEVICE_LOCK_ROOT',
 
 # Trusted local CPU conversion tools; paths and SHA-256 pins never come from HTTP.
 MODELANVIL_CPU_EXPORT_TOOLS = json.loads(os.environ.get("MODELANVIL_CPU_EXPORT_TOOLS") or "{}")
+# Folders knowledge bases may sync from, as JSON {"name": "/absolute/path"}. Empty disables folder sync.
+MODELANVIL_KNOWLEDGE_FOLDER_ROOTS = json.loads(os.environ.get('MODELANVIL_KNOWLEDGE_FOLDER_ROOTS') or '{}')
 # TASK-41 inference-only llama.cpp Vulkan server (MoltenVK on the qualified Apple GPU) and the
 # operator's explicit CPU fallback opt-in; never supplied over HTTP.
 MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFERENCE") or "{}")
