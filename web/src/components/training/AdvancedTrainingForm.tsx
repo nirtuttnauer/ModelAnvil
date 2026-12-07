@@ -75,6 +75,6 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       <TextControl label="Learning rate" type="number" min="0.000001" max="0.2" step="any" value={learningRate} placeholder="Runtime default" onChange={e => setLearningRate(e.target.value)} />
       <TextControl label="Validation interval" hint="0 disables validation." required type="number" min="0" max="1000" value={validationInterval} onChange={e => setValidationInterval(e.target.value)} />
     </>}
-    {worker && !referenceRuntime && selectedModel && <DistillationPanel draft={draft} models={models} disabled={busy} />}
+    {worker && !referenceRuntime && selectedModel && models.some(model => model.capabilities?.distillation) && <DistillationPanel draft={draft} models={models} disabled={busy} />}
   </div>;
 }

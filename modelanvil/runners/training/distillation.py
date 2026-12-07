@@ -22,10 +22,17 @@ ALPHA_RANGE = (0.0, 1.0)
 TEACHER_MIN_MEMORY_BYTES = 16 * 1024**3
 
 
+def enabled():
+    from django.conf import settings
+    return bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_DISTILLATION', False))
+
+
 def validate_spec(spec):
     """Normalise a ``hyperparameters['distillation']`` value or raise ValueError."""
     if spec in (None, {}):
         return None
+    if not enabled():
+        raise ValueError('Learning from a bigger model is experimental; set MODELANVIL_EXPERIMENTAL_DISTILLATION=1 to turn it on.')
     if not isinstance(spec, dict):
         raise ValueError('Distillation settings must be an object with a teacher model.')
     unknown = set(spec) - {'teacher_model_version', 'temperature', 'alpha'}
@@ -140,6 +147,8 @@ def load_teacher(directory, device):
 def distillation_role(version):
     """'teacher', 'student' or None for a model version, from its pinned source only (no file reads)."""
     from modelanvil.runners.training.hf_runtime import GUIDED_SOURCE, LARGE_GUIDED_SOURCE, RUNTIME_ID, SOURCE
+    if not enabled():
+        return None
     if getattr(version, 'architecture_ref', None) != RUNTIME_ID or getattr(version, 'state', None) in ('archived', 'rejected'):
         return None
     source = (version.metadata or {}).get('source', SOURCE)

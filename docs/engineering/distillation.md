@@ -5,6 +5,10 @@ SmolLM2 1.7B Instruct model at the same time as it learns from your examples.
 Both models share one tokenizer, so the teacher's full next-token distribution
 lines up with the student's token by token.
 
+It is off by default. Set `MODELANVIL_EXPERIMENTAL_DISTILLATION=1` on the server to turn it
+on; until then the API refuses `hyperparameters.distillation`, model versions report
+no distillation role, and the Fine-tune page hides the panel.
+
 ## Request
 
 Send it with the run (and its preflight) as the only hyperparameter the GPU
