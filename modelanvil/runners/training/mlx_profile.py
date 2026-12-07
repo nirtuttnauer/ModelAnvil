@@ -51,6 +51,7 @@ CONTRACT = {'version': PROFILE_VERSION, 'default': DEFAULT_PROFILE, 'compute_pre
     'adapter_and_optimizer_precision': 'fp32',
     'bf16': 'quantization scales/biases and block matmul inputs BF16; residual stream, norms, embeddings, logits FP32',
     'loss': 'mean cross-entropy over supervised next-token pairs in the step, FP32 logits',
+    'chat_sft': 'conversation labels from the shared tokenizer; system and user tokens (-100) are context, assistant tokens supervised',
     'packing': 'block-diagonal causal mask; boundary pairs unsupervised; relative RoPE positions',
     'padding': 'right padding with causal mask; padded targets unsupervised',
     'gradient_checkpointing': 'mx.checkpoint per transformer block', 'unavailable_metrics': UNAVAILABLE_METRICS,
@@ -106,20 +107,47 @@ def step_samples(samples, step, batch_samples):
     return [samples[(start + offset) % len(samples)] for offset in range(batch_samples)]
 
 
+IGNORE_LABEL = -100  # Hugging Face convention: this position is context, not a prediction target.
+
+
+def supervision(sample):
+    """Per next-token pair weights: 1.0 where the target token is learned, 0.0 where it is context.
+
+    Plain text learns every next token. A conversation carries labels from the shared tokenizer
+    (hf_runtime/training_import.tokenize_blocks) that mark system and user turns with -100, so only the
+    assistant replies are supervised, exactly like the managed GPU profile.
+    """
+    tokens = list(sample['token_ids'])
+    if len(tokens) < 2:
+        raise ValueError('Each training sample needs at least two tokens.')
+    labels = sample.get('labels')
+    if labels is None:
+        return [1.0] * (len(tokens) - 1)
+    labels = list(labels)
+    if len(labels) != len(tokens) or any(label != IGNORE_LABEL and label != token for label, token in zip(labels, tokens)):
+        raise ValueError('Conversation labels must match the token IDs, with -100 marking context tokens.')
+    weights = [0.0 if label == IGNORE_LABEL else 1.0 for label in labels[1:]]
+    if not any(weights):
+        raise ValueError('Each conversation needs assistant tokens to train on.')
+    return weights
+
+
 def build_batch(samples, layout):
     """Encode whole samples so no loss or attention crosses a sample boundary."""
     import mlx.core as mx
     sequences = [list(sample['token_ids']) for sample in samples]
     if not sequences or any(len(tokens) < 2 for tokens in sequences):
         raise ValueError('Each training sample needs at least two tokens.')
-    pairs = sum(len(tokens) - 1 for tokens in sequences)
+    supervised = [supervision(sample) for sample in samples]
+    real_pairs = sum(len(tokens) - 1 for tokens in sequences)
+    pairs = int(sum(sum(row) for row in supervised))
     ids = [sample['sample_id'] for sample in samples]
     if layout == 'padded':
         width = max(len(tokens) for tokens in sequences) - 1
         pad = [width - len(tokens) + 1 for tokens in sequences]
         inputs = [tokens[:-1] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad)]
         targets = [tokens[1:] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad)]
-        weights = [[1.0] * (len(tokens) - 1) + [0.0] * extra for tokens, extra in zip(sequences, pad)]
+        weights = [row + [0.0] * extra for row, extra in zip(supervised, pad)]
         # Right padding under a causal mask: real positions never attend to later padding.
         mask = 'causal' if width > 1 else None
         positions = len(sequences) * width
@@ -127,8 +155,9 @@ def build_batch(samples, layout):
         row = [token for tokens in sequences for token in tokens]
         segment = [index for index, tokens in enumerate(sequences) for _ in tokens]
         inputs, targets = [row[:-1]], [row[1:]]
-        # The pair joining two samples is never supervised.
-        weights = [[1.0 if segment[j] == segment[j + 1] else 0.0 for j in range(len(row) - 1)]]
+        # The pair joining two samples is never supervised; inside a sample its own weights apply.
+        flat = [weight for weights_row in supervised for weight in [*weights_row, 0.0]][:-1]
+        weights = [[flat[j] if segment[j] == segment[j + 1] else 0.0 for j in range(len(row) - 1)]]
         segments = mx.array(segment[:-1])
         order = mx.arange(len(row) - 1)
         mask = (segments[:, None] == segments[None, :]) & (order[:, None] >= order[None, :])
@@ -136,8 +165,8 @@ def build_batch(samples, layout):
     else:
         raise ValueError('Select sequence_layout padded or packed.')
     return {'inputs': mx.array(inputs), 'targets': mx.array(targets), 'weights': mx.array(weights, dtype=mx.float32),
-        'mask': mask, 'pairs': pairs, 'positions': positions, 'padding_positions': positions - pairs - (
-            len(sequences) - 1 if layout == 'packed' else 0), 'sample_ids': ids}
+        'mask': mask, 'pairs': pairs, 'positions': positions, 'padding_positions': positions - real_pairs - (
+            len(sequences) - 1 if layout == 'packed' else 0), 'context_positions': real_pairs - pairs, 'sample_ids': ids}
 
 
 def _attention(attention, x, mask, force_fused):

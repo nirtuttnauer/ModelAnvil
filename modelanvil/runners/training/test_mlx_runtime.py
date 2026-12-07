@@ -1,4 +1,5 @@
 """Native quantized-adapter boundaries; real model checks require an explicit local fixture."""
+import importlib.util
 import json
 import os
 from pathlib import Path
@@ -7,6 +8,7 @@ import tempfile
 from types import SimpleNamespace
 import uuid
 from unittest.mock import patch
+from unittest import skipUnless
 from django.test import SimpleTestCase, TestCase, tag
 
 from modelanvil.runners.training import hf_runtime, mlx_profile as profiles, mlx_runtime as runtime, registry
@@ -101,6 +103,57 @@ class OptimizationProfileTests(SimpleTestCase):
         self.assertEqual(inputs['pins']['optimizer'], profiles.ADAMW)
         self.assertEqual(inputs['pins']['optimization'], {**profiles.DEFAULT_PROFILE, 'compute_precision': 'bf16', 'batch_samples': 2})
         self.assertNotIn('hyperparameters', resolved.call_args.kwargs)
+
+    def test_conversations_learn_assistant_tokens_only(self):
+        plain = {'sample_id': 'p', 'token_ids': [5, 6, 7]}
+        chat = {'sample_id': 'c', 'token_ids': [1, 2, 3, 4, 5], 'labels': [-100, -100, 3, 4, 5]}
+        self.assertEqual(profiles.supervision(plain), [1.0, 1.0])
+        # Pair j predicts token j + 1: the prompt token 2 is context, the reply tokens 3, 4 and 5 are learned.
+        self.assertEqual(profiles.supervision(chat), [0.0, 1.0, 1.0, 1.0])
+        for bad, message in (({**chat, 'labels': [-100, -100, 3, 4]}, 'must match'), ({**chat, 'labels': [-100, -100, 9, 4, 5]}, 'must match'),
+                             ({**chat, 'labels': [1, -100, -100, -100, -100]}, 'assistant tokens'), ({'token_ids': [1]}, 'two tokens')):
+            with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, message):
+                profiles.supervision(bad)
+        self.assertIn('chat_sft', profiles.CONTRACT)
+
+    def test_native_profile_accepts_conversations_and_refuses_broken_labels_before_device_work(self):
+        chat = {'sample_id': 'c', 'token_ids': [1, 2, 3, 4], 'labels': [-100, -100, 3, 4]}
+        args = dict(dataset=None, base=None, tokenizer=None, runner=None, pool=None, tenant=None, project=None, steps=1)
+        with patch.object(runtime.hf, 'resolve_inputs', return_value={'pins': {'chat_sft': True}, 'samples': [chat]}):
+            inputs = runtime.resolve_inputs(**args)
+        self.assertTrue(inputs['pins']['chat_sft'])
+        self.assertEqual(inputs['pins']['optimization'], profiles.DEFAULT_PROFILE)
+        with patch.object(runtime.hf, 'resolve_inputs', return_value={'pins': {}, 'samples': [{**chat, 'labels': [-100] * 4}]}), \
+                self.assertRaisesRegex(ValueError, 'assistant tokens'):
+            runtime.resolve_inputs(**args)
+
+    @skipUnless(importlib.util.find_spec('mlx'), 'MLX is not installed')
+    def test_padded_and_packed_batches_mask_prompt_tokens(self):
+        chat = {'sample_id': 'c', 'token_ids': [1, 2, 3, 4, 5], 'labels': [-100, -100, 3, 4, 5]}
+        plain = {'sample_id': 'p', 'token_ids': [6, 7, 8]}
+        padded = profiles.build_batch([chat, plain], 'padded')
+        self.assertEqual(padded['weights'].tolist(), [[0.0, 1.0, 1.0, 1.0], [1.0, 1.0, 0.0, 0.0]])
+        self.assertEqual((padded['pairs'], padded['padding_positions'], padded['context_positions']), (5, 2, 1))
+        packed = profiles.build_batch([chat, plain], 'packed')
+        # The boundary pair (5 -> 6) and the prompt pair (1 -> 2) carry no loss.
+        self.assertEqual(packed['weights'].tolist(), [[0.0, 1.0, 1.0, 1.0, 0.0, 1.0, 1.0]])
+        self.assertEqual((packed['pairs'], packed['padding_positions'], packed['context_positions']), (5, 0, 1))
+
+    @skipUnless(importlib.util.find_spec('mlx'), 'MLX is not installed')
+    def test_chat_loss_averages_over_reply_tokens_and_ignores_the_prompt(self):
+        import mlx.core as mx
+        import mlx.nn as nn
+        mx.random.seed(0)
+        model = SimpleNamespace(model=SimpleNamespace(embed_tokens=nn.Embedding(16, 8), layers=[], norm=nn.RMSNorm(8)))
+        chat = {'sample_id': 'c', 'token_ids': [1, 2, 3, 4, 5], 'labels': [-100, -100, 3, 4, 5]}
+        loss = profiles.batch_loss(model, profiles.build_batch([chat], 'padded'), profiles.DEFAULT_PROFILE).item()
+        per_pair = profiles.batch_loss(model, profiles.build_batch([{**chat, 'labels': None}], 'padded'),
+            profiles.DEFAULT_PROFILE, reduction='none')[0].tolist()
+        self.assertAlmostEqual(loss, sum(per_pair[1:]) / 3, places=5)
+        # Changing the prompt target token changes nothing the model is trained on.
+        other = {**chat, 'token_ids': [1, 9, 3, 4, 5], 'labels': [-100, -100, 3, 4, 5]}
+        weights = profiles.build_batch([other], 'padded')['weights'].tolist()
+        self.assertEqual(weights, [[0.0, 1.0, 1.0, 1.0]])
 
     def test_registry_forwards_hyperparameters_only_to_the_native_profile(self):
         with patch.object(runtime, 'resolve_inputs', return_value='resolved') as native:
