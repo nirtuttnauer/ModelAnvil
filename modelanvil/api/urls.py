@@ -93,6 +93,7 @@ router.register("chat-conversations", model_workspace.ConversationViewSet, basen
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
 router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
 router.register("deployments", model_workspace.DeploymentViewSet, basename="model-deployment")
+router.register("compute-prices", training_views.ComputePriceViewSet, basename="compute-price")
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
 router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
