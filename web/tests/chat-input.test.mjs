@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
+import { modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
 test('guided candidates have readable names without changing other model names', () => {
  assert.equal(modelDisplayName('smollm2-gpu-sft-a83fc687-c592-44bf-a7ff-dc114baa4773'), 'SmolLM2 fine-tune · a83fc687');
  assert.equal(modelDisplayName('My custom model'), 'My custom model');
@@ -26,4 +26,11 @@ test('vision questions preserve processor bounds and do not accept text override
  assert.match(referenceInputError(model,[{role:'user',content:'What color?'}],8,0,'plain'),/native processor/);
  assert.match(referenceInputError(model,[{role:'system',content:'Rules'},{role:'user',content:'What color?'}],8,0,'model'),/one visual question/);
  assert.match(referenceInputError(model,[{role:'user',content:'x'.repeat(513)}],8,0,'model'),/512/);
+});
+test('external providers default to their own device and native formatting', () => {
+ assert.deepEqual(modelDefaults({ format: 'external', devices: ['external'], chat_template: '' }), { device: 'external', promptFormat: 'model' });
+ assert.deepEqual(modelDefaults({ format: 'mlx', devices: ['mlx:0'], chat_template: '{{x}}' }), { device: 'mlx:0', promptFormat: 'model' });
+ assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['cpu', 'vulkan:0'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
+ assert.deepEqual(modelDefaults({ format: 'vision', devices: ['mps:0'] }), { device: 'mps:0', promptFormat: 'plain' });
+ assert.deepEqual(modelDefaults(undefined), { device: 'cpu', promptFormat: 'plain' });
 });

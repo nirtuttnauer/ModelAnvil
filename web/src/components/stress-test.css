@@ -1,0 +1,21 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .stress-summary { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .stress-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12); margin-bottom: var(--space-12); }
+  .stress-progress { display: flex; align-items: center; gap: var(--space-8); color: var(--text-secondary); }
+  .stress-breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-16); margin-block: var(--space-16); }
+  .stress-breakdowns caption { text-align: start; font-weight: 600; padding-bottom: var(--space-8); }
+  .stress-breakdowns meter { width: 72px; vertical-align: middle; }
+  .stress-results { display: grid; gap: var(--space-12); }
+  .stress-results header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .stress-results h3 { margin: 0; font-size: var(--type-16); }
+  .stress-list { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+  .stress-item { display: grid; gap: var(--space-8); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .stress-badges { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); }
+  .stress-transcript { display: grid; gap: var(--space-4); }
+  .stress-transcript p { margin: 0; display: grid; gap: 2px; padding: var(--space-8) var(--space-12); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .stress-transcript p[data-role="user"] { background: transparent; border: 1px dashed var(--border); }
+  .stress-transcript strong { font-size: var(--type-13); color: var(--text-secondary); }
+  .stress-reason { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .stress-fix { display: grid; gap: var(--space-8); }
+}

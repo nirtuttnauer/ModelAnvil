@@ -12,7 +12,10 @@ import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
 import { nextExperimentAction, type ImprovementTraining, type OverviewEvaluation } from '../api/improvement';
+import { ForgeRecord } from '../components/delight/ForgeRecord';
+import type { MilestoneRun } from '../api/delight';
 import './overview.css';
+import { t, tp } from '../i18n';
 
 export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onProjectCreated, onPrerequisiteAdded, onCreateProject }: {
   token: string; refreshKey: number; activeProject: Project | null; onNavigate: (page: string) => void;
@@ -46,7 +49,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const reviewOnly = useReviewOnly();
   const [teamOpen, setTeamOpen] = useState(false);
   return <div className="overview-page">
-    {reviewOnly ? <p className="muted">Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.</p> : <>
+    {reviewOnly ? <p className="muted">{t('overview.reviewOnly')}</p> : <>
     <GetStartedCard onNavigate={onNavigate} />
     <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />
     <OnboardingChecklist
@@ -64,12 +67,13 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
       <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={onNavigate} />
       <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={onNavigate} />
     </div>
-    <Disclosure summary="Team access" variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
+    {!reviewOnly && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
+    <Disclosure summary={t('overview.team')} variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
     <p className="overview-usage">
-      {errors.usage ? errors.usage : loading.usage ? 'Loading recorded usage…' : usage
-        ? `${usage.active_reservations_count} active ${usage.active_reservations_count === 1 ? 'reservation' : 'reservations'} · ${usage.total_policies} budget ${usage.total_policies === 1 ? 'policy' : 'policies'}`
-        : 'Usage unavailable'}
-      <Button type="button" variant="quiet" size="sm" onClick={() => onNavigate('Budgets')}>Budgets</Button>
+      {errors.usage ? errors.usage : loading.usage ? t('overview.loadingUsage') : usage
+        ? `${tp('overview.reservations', usage.active_reservations_count)} · ${tp('overview.policies', usage.total_policies)}`
+        : t('overview.usageUnavailable')}
+      <Button type="button" variant="quiet" size="sm" onClick={() => onNavigate('Budgets')}>{t('nav.budgets')}</Button>
     </p>
   </div>;
 }

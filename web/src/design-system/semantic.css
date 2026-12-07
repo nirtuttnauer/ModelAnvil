@@ -57,7 +57,8 @@
   --highlight: inset 0 1px 0 rgb(255 255 255 / .7);
   --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
   --ring-error: 0 0 0 3px color-mix(in srgb, var(--error) 22%, transparent);
-  --primary-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, white) 0%, var(--primary) 100%);
+  /* White label text: the gradient only darkens from the action colour, so every point keeps at least 4.6:1. */
+  --primary-gradient: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 90%, black) 100%);
   --primary-shadow: 0 1px 2px rgb(16 24 40 / .12), inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .08);
   --backdrop: rgb(10 12 16 / .42);
   --glass: color-mix(in srgb, var(--surface) 82%, transparent);
