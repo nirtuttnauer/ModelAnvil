@@ -260,9 +260,14 @@ class TrainingRunViewSet(TenantScopedViewSet):
 
     @transaction.atomic
     def create(self, request, *args, **kwargs):
+        worker = request.data.get('execution_mode', 'worker') == 'worker'
+        return self._idempotent(request, lambda: self._perform_launch(request), required=worker)
+
+    def _idempotent(self, request, perform, *, required):
+        """Replay a stored response for a repeated Idempotency-Key (worker launches must send one)."""
         idempotency_key_header = (request.headers.get("Idempotency-Key") or request.META.get("HTTP_IDEMPOTENCY_KEY") or '').strip()
         tenant_id = get_active_tenant()
-        if request.data.get('execution_mode', 'worker') == 'worker' and (not idempotency_key_header or len(idempotency_key_header) > 128):
+        if required and (not idempotency_key_header or len(idempotency_key_header) > 128):
             raise serializers.ValidationError({'Idempotency-Key': 'Worker launch requires a key of 1–128 characters.'})
 
         if idempotency_key_header and tenant_id:
@@ -296,14 +301,83 @@ class TrainingRunViewSet(TenantScopedViewSet):
             if not created and idem_obj.response_status:
                 return Response(idem_obj.response_body, status=idem_obj.response_status)
 
-            response = self._perform_launch(request)
+            response = perform()
             idem_obj.response_status = response.status_code
             idem_obj.response_body = json.loads(JSONRenderer().render(response.data))
             idem_obj.completed_at = timezone.now()
             idem_obj.save(update_fields=["response_status", "response_body", "completed_at"])
             return response
 
-        return self._perform_launch(request)
+        return perform()
+
+    @action(detail=False, methods=['post'], url_path='sweep')
+    @transaction.atomic
+    def sweep(self, request):
+        """Check, then launch, a small grid of training runs that differ in learning rate, steps or seed."""
+        from modelanvil.runners.training import sweep_plan
+        if set(request.data) - {'base', 'vary', 'confirm'}:
+            raise serializers.ValidationError('Submit only base, vary and confirm.')
+        base = request.data.get('base')
+        if not isinstance(base, dict):
+            raise serializers.ValidationError({'base': 'Send the launch settings shared by every trial.'})
+        base = {k: v for k, v in base.items() if k not in ('preflight_token', 'purpose', 'setup_check')}
+        try:
+            grid = sweep_plan.expand_grid(request.data.get('vary'))
+        except sweep_plan.SweepError as exc:
+            raise serializers.ValidationError({'vary': str(exc)}) from None
+        worker = base.get('execution_mode', 'worker') == 'worker'
+        confirm = request.data.get('confirm') is True
+        if not confirm:
+            return Response(self._sweep_plan(base, grid, worker))
+        return self._idempotent(request, lambda: self._launch_sweep(request, base, grid, worker), required=worker)
+
+    def _sweep_trials(self, base, grid):
+        from modelanvil.runners.training import sweep_plan
+        for index, values in enumerate(grid):
+            serializer = self.get_serializer(data=sweep_plan.trial_payload(base, values))
+            yield index, values, sweep_plan.trial_label(values), serializer
+
+    def _sweep_plan(self, base, grid, worker):
+        trials = []
+        for index, values, label, serializer in self._sweep_trials(base, grid):
+            trial = {'index': index, 'values': values, 'label': label, 'status': 'approved', 'problems': [], 'steps': None}
+            if not serializer.is_valid():
+                trial.update(status='blocked', problems=[f'{field}: {" ".join(map(str, errors)) if isinstance(errors, list) else errors}'
+                    for field, errors in serializer.errors.items()])
+            elif worker:
+                report, _ = self._preflight_report(dict(serializer.validated_data))
+                trial['status'] = report['status']
+                trial['problems'] = [f"{c['check']}: {c['reason']}" for c in report['checks'] if c['blocking']]
+                trial['steps'] = (report.get('pins') or {}).get('steps')
+            else:
+                trial['steps'] = serializer.validated_data.get('total_steps', 100)
+            trials.append(trial)
+        known = [t['steps'] for t in trials if isinstance(t['steps'], int)]
+        return {'trials': trials, 'ready': all(t['status'] == 'approved' for t in trials),
+                'total_steps': sum(known) if len(known) == len(trials) else None, 'execution_mode': 'worker' if worker else 'simulation'}
+
+    def _launch_sweep(self, request, base, grid, worker):
+        from modelanvil.api.training_admission import admit_training
+        from modelanvil.runners.training import sweep_plan
+        sweep_id = sweep_plan.new_sweep_id()
+        runs, problems = [], []
+        for index, values, label, serializer in self._sweep_trials(base, grid):
+            if not serializer.is_valid():
+                problems.append({'trial': label, 'errors': serializer.errors})
+                continue
+            try:
+                run = admit_training(serializer, request)
+            except serializers.ValidationError as exc:
+                problems.append({'trial': label, 'errors': exc.detail})
+                continue
+            run.hardware_config = {**run.hardware_config, 'sweep': sweep_plan.sweep_tag(sweep_id, index, values, len(grid))}
+            run.save(update_fields=['hardware_config', 'updated_at'])
+            runs.append(run)
+        if problems:
+            # All or nothing: a partial grid can't be compared fairly, so roll back every trial and reservation.
+            # Raising rolls back the whole request transaction, including the stored idempotency key.
+            raise serializers.ValidationError({'detail': 'No trials started. Fix these trials and check the sweep again.', 'trials': problems})
+        return Response({'sweep_id': sweep_id, 'runs': self.get_serializer(runs, many=True).data}, status=201)
 
     def _perform_launch(self, request):
         from modelanvil.api.training_admission import admit_training
