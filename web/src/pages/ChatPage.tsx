@@ -3,6 +3,8 @@ import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
 import { SavedConversations } from '../components/chat/SavedConversations';
+import { AttachmentTray, UserMessageContent, extractDocument, questionText } from '../components/chat/ChatAttachments';
+import { ATTACHMENT_ACCEPT, CONVERSATION_CHARACTER_LIMIT, ChatAttachment, composeMessage, estimateTokens, fitAttachments, formatCount } from '../api/chat-attachments';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -11,7 +13,7 @@ import { TextContent } from '../components/DataInspector';
 import { ChatResponseContent, CopyResponseButton } from '../components/MarkdownResponse';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2 } from 'lucide-react';
+import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Paperclip } from 'lucide-react';
 import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, TokenUsage } from '../api/inference';
 import './chat-page.css';
@@ -70,6 +72,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
+  const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
+  const [attaching, setAttaching] = useState(false);
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
   const stream = useRef<HTMLDivElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
@@ -177,7 +183,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       const next = [...history, { role: 'assistant' as const, content: primary.text || '[Empty completion]' }];
       setMessages(next);
       const saved = await apiRequest<Conversation>(conversation ? `/api/v1/chat-conversations/${conversation.conversation_id}/` : '/api/v1/chat-conversations/', token,
-        { method: conversation ? 'PATCH' : 'POST', signal: c.signal, body: JSON.stringify({ title: history.find(m => m.role === 'user')?.content.slice(0, 180) || 'Conversation',
+        { method: conversation ? 'PATCH' : 'POST', signal: c.signal, body: JSON.stringify({ title: questionText(history.find(m => m.role === 'user')?.content || '').slice(0, 180) || 'Conversation',
           messages: next, configuration, ...(conversation ? { revision_no: conversation.revision_no } : {}) }) });
       if (c.signal.aborted || controller.current !== c) return;
       saveState = 'Conversation saved. Comparison save has not been confirmed.';
@@ -201,12 +207,29 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     } finally { if (controller.current === c) { controller.current = null; setBusy(false); } }
   }
   function send(event: React.FormEvent) {
-    event.preventDefault(); const text = prompt.trim(); if (!text || busy || voteBusy || !model || baseComparison && !pairReady) return;
+    event.preventDefault(); const question = prompt.trim(); if (!question || busy || voteBusy || attaching || !model || baseComparison && !pairReady) return;
+    const text = composeMessage(question, fittedAttachments);
+    if (attachments.length) setAttachments([]);
     void run(messages.at(-1)?.role === 'user' && messages.at(-1)?.content === text ? messages : [...messages, { role: 'user', content: text }]);
   }
   function regenerate() {
     const history = messages.at(-1)?.role === 'assistant' ? messages.slice(0, -1) : messages;
     if (history.at(-1)?.role === 'user') void run(history);
+  }
+  async function attachFiles(files: FileList | File[] | null) {
+    const list = Array.from(files || []).slice(0, 4);
+    if (!list.length || busy || attaching) return;
+    setAttaching(true); setError('');
+    try {
+      const added: ChatAttachment[] = [];
+      for (const file of list) {
+        if (file.size > 1024 * 1024) throw new Error(`${file.name} is larger than 1 MiB. Attach a smaller file.`);
+        added.push(await extractDocument(token, file));
+      }
+      setAttachments(prior => [...prior, ...added]);
+      setNotice(added.length === 1 ? `${added[0].name} is attached. Ask a question about it.` : `${added.length} documents are attached. Ask a question about them.`);
+    } catch (e) { setError(errorMessage(e)); }
+    finally { setAttaching(false); }
   }
   function exportConversation() {
     const blob = new Blob([JSON.stringify({ conversation, messages, answers, comparisons: comparisons.filter(c => c.conversation_id === conversation?.conversation_id) }, null, 2)], { type: 'application/json' });
@@ -284,6 +307,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const view: 'chat' | 'compare' = baseComparison ? 'compare' : 'chat';
   const [workspace, setWorkspace] = useState<'conversation' | 'tools' | 'research'>('conversation');
   const locked = busy || voteBusy;
+  const usedCharacters = messages.reduce((total, message) => total + message.content.length, 0) + system.length + prompt.trim().length + 2;
+  const replyReserve = Math.min(4000, maxTokens * 8);
+  const fittedAttachments = fitAttachments(attachments, CONVERSATION_CHARACTER_LIMIT - usedCharacters - replyReserve);
+  const attachedCharacters = fittedAttachments.reduce((total, attachment) => total + attachment.text.length, 0);
+  const contextWarning = attachments.length && selectedModel?.context_limit && estimateTokens(attachedCharacters + prompt.length) > selectedModel.context_limit
+    ? `About ${formatCount(estimateTokens(attachedCharacters + prompt.length))} tokens, but ${modelDisplayName(selectedModel.name)} reads ${formatCount(selectedModel.context_limit)}. Generation may refuse it or cut it off.` : '';
   const deviceOptions = (values: string[]) => values.map(value => ({ value, label: DEVICE_LABELS[value] || value }));
 
   return <div className={`chat-page${baseComparison ? ' chat-page-comparison' : ''}`} data-options-open={showOptions}>
@@ -343,7 +372,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         {!messages.length && !answers.length && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
         {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => <article key={index} className={`chat-message chat-${message.role}`}>
           <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong></header>
-          {message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : <TextContent text={message.content} />}
+          {message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : message.role === 'user' ? <UserMessageContent content={message.content} /> : <TextContent text={message.content} />}
         </article>)}
         {singleAnswer && <article className="chat-message chat-assistant" aria-label="Assistant response">
           <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span></header>
@@ -354,8 +383,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       </div>}
       {baseComparison && <section className="chat-model-comparison" aria-label="Base and trained model responses">
         <div className="chat-comparison-heading"><h2>Base vs trained responses</h2><p>Same prompt and settings in a fresh context. Answers generate one at a time.</p></div>
-        {comparisonInputMessages.length > 0 && <Disclosure className="chat-comparison-input" variant="quiet" summary={<span>Prompt: {comparisonInputMessages.filter(message => message.role === 'user').at(-1)?.content}</span>}>
-          <div role="group" aria-label="Shared comparison input">{comparisonInputMessages.map((message, index) => <article className="chat-message chat-user" key={index}><strong>{message.role === 'system' ? 'System instructions' : 'Shared prompt'}</strong><TextContent text={message.content} /></article>)}</div>
+        {comparisonInputMessages.length > 0 && <Disclosure className="chat-comparison-input" variant="quiet" summary={<span>Prompt: {questionText(comparisonInputMessages.filter(message => message.role === 'user').at(-1)?.content || '')}</span>}>
+          <div role="group" aria-label="Shared comparison input">{comparisonInputMessages.map((message, index) => <article className="chat-message chat-user" key={index}><strong>{message.role === 'system' ? 'System instructions' : 'Shared prompt'}</strong>{message.role === 'user' ? <UserMessageContent content={message.content} /> : <TextContent text={message.content} />}</article>)}</div>
           {!answers.length && savedNamed && <Select label="Saved prompt comparison" value={savedNamed.comparison_id} disabled={busy} onChange={event => setComparison(namedComparisons.find(pair => pair.comparison_id === event.target.value) || null)}
             options={namedComparisons.filter(pair => pair.conversation_id === conversationId && pair.sides.some(side => side.role)).map(pair => ({ value: pair.comparison_id, label: new Date(pair.created_at).toLocaleString() }))} />}
         </Disclosure>}
@@ -382,17 +411,27 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       </section>}
       {!comparison && !baseComparison && answers.length > 1 && <div className="chat-arena chat-arena-pair">{answers.map((answer, index) => <article className="chat-message chat-comparison-card" key={answer.model}><h2>Response {index + 1}</h2><ChatResponseContent copyable={!!answer.text} text={answerText(answer, '')} /><p className="muted" role="status">{answerMeta(answer)}</p></article>)}</div>}
     </div>
-    <form className="chat-composer" onSubmit={send}>
+    <form className="chat-composer" onSubmit={send} data-dragging={dragging || undefined}
+      onDragOver={event => { if (event.dataTransfer.types.includes('Files') && !locked) { event.preventDefault(); setDragging(true); } }}
+      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+      onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); void attachFiles(event.dataTransfer.files); }}>
+      <AttachmentTray attachments={attachments} fitted={fittedAttachments} disabled={locked || attaching} onRemove={index => setAttachments(prior => prior.filter((_, i) => i !== index))} />
+      {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
+      {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />Drop to attach</div>}
       <label className="chat-composer-box"><span className="chat-visually-hidden">Message</span>
-        <MultilineField aria-label="Message" aria-describedby="chat-keyboard-hint" placeholder={baseComparison ? 'Ask both models…' : 'Message your model…'} value={prompt} onChange={event => setPrompt(event.target.value)}
+        <MultilineField aria-label="Message" aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? 'Ask about the attached document…' : baseComparison ? 'Ask both models…' : 'Message your model…'} value={prompt} onChange={event => setPrompt(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} disabled={busy} required rows={1} />
       </label>
       <div className="chat-composer-footer">
-        <small id="chat-keyboard-hint">Enter to send · Shift + Enter for a new line</small>
+        <div className="chat-composer-tools">
+          <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void attachFiles(files); }} />
+          <Button type="button" variant="quiet" icon aria-label="Attach a document" title="Attach a document (PDF, DOCX or text, up to 1 MiB)" disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
+          <small id="chat-keyboard-hint">{attaching ? 'Reading document…' : 'Enter to send · Shift + Enter for a new line · Drop a file to attach'}</small>
+        </div>
         <div data-ui="actions">
           {busy ? <Button type="button" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" />Stop</Button>
             : <Button type="button" variant="quiet" title="Regenerate" disabled={voteBusy || !messages.length || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />Regenerate</Button>}
-          <Button variant="primary" aria-label="Send message" disabled={locked || !model || !prompt.trim() || baseComparison && !pairReady}>Send<ArrowUp size={17} aria-hidden="true" /></Button>
+          <Button variant="primary" aria-label="Send message" disabled={locked || attaching || !model || !prompt.trim() || baseComparison && !pairReady}>Send<ArrowUp size={17} aria-hidden="true" /></Button>
         </div>
       </div>
     </form>

@@ -5,6 +5,7 @@ import json
 import math
 import time
 import uuid
+from pathlib import Path
 
 from django.db import IntegrityError
 from django.http import StreamingHttpResponse
@@ -470,6 +471,23 @@ class InferenceViewSet(TenantScopedViewSet):
         except (ValueError, OSError):
             raise serializers.ValidationError('Image is malformed or exceeds the supported PNG/JPEG limits.') from None
         return Response({**ref, 'image': pin}, status=201)
+
+    @action(detail=False, methods=['post'], url_path='extract-document')
+    def extract_document(self, request):
+        """Return a document's text so chat can include it in a message. Nothing is stored."""
+        from modelanvil.rag import attachments
+        selected_project()
+        if set(request.data) - {'file'}:
+            raise serializers.ValidationError('Submit only one file.')
+        file = request.data.get('file')
+        if file is None or not hasattr(file, 'read') or not 0 < file.size <= 1024**2:
+            raise serializers.ValidationError('Attach one PDF, DOCX or UTF-8 text file of at most 1 MiB.')
+        try:
+            text, metadata = attachments.extract(file.read(1024**2 + 1), file.name)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return Response({'name': Path(file.name).name[:180], 'text': text, 'characters': len(text),
+            'source_sha256': metadata['source_sha256'], 'extraction': metadata['extraction']})
 
     def list(self, request):
         selected_project()
