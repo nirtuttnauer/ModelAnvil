@@ -2,6 +2,8 @@ import type { Rows } from './column.ts';
 
 /** Fine-tune page, run details, training advice, sweeps, distillation and early stopping. [en, he, es, de] */
 export const training = {
+  'common.cancel': ['Cancel', 'ביטול', 'Cancelar', 'Abbrechen'],
+  'common.remove': ['Remove', 'הסרה', 'Quitar', 'Entfernen'],
   'common.checking': ['Checking…', 'בודק…', 'Comprobando…', 'Wird geprüft…'],
   'common.saving': ['Saving…', 'שומר…', 'Guardando…', 'Wird gespeichert…'],
   'common.none': ['None', 'אין', 'Ninguno', 'Keine'],

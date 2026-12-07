@@ -1,4 +1,5 @@
 /** Display helpers for Hub downloads: bytes, rate, time left and disk use. */
+import { t } from '../i18n/index.ts';
 export interface DownloadProgress {
   bytes_done?: number; bytes_total?: number; rate_bps?: number; eta_seconds?: number | null; parallel?: number;
   files?: Record<string, { bytes: number; total: number }>; updated_at?: string;
@@ -24,10 +25,10 @@ export function formatRate(bps: number | null | undefined): string {
 
 export function formatEta(seconds: number | null | undefined): string {
   if (seconds == null || !Number.isFinite(seconds) || seconds < 0) return '';
-  if (seconds < 60) return 'less than a minute left';
-  if (seconds < 3600) return `${Math.round(seconds / 60)} min left`;
+  if (seconds < 60) return t('dl.eta.underMinute');
+  if (seconds < 3600) return t('dl.eta.minutes', { minutes: String(Math.round(seconds / 60)) });
   const hours = Math.floor(seconds / 3600), minutes = Math.round((seconds % 3600) / 60);
-  return minutes ? `${hours} h ${minutes} min left` : `${hours} h left`;
+  return minutes ? t('dl.eta.hoursMinutes', { hours: String(hours), minutes: String(minutes) }) : t('dl.eta.hours', { hours: String(hours) });
 }
 
 export type DownloadPhase = 'queued' | 'downloading' | 'verifying' | 'paused' | 'failed' | 'done';
@@ -45,7 +46,10 @@ export function downloadPhase(item: ImportLike): DownloadPhase {
   return item.status === 'cancelled' ? 'paused' : 'queued';
 }
 
-export const PHASE_LABEL: Record<DownloadPhase, string> = { queued: 'Waiting', downloading: 'Downloading', verifying: 'Verifying', paused: 'Paused', failed: 'Failed', done: 'Ready' };
+export const PHASE_LABEL: Record<DownloadPhase, string> = {
+  get queued() { return t('dl.phase.queued'); }, get downloading() { return t('dl.phase.downloading'); }, get verifying() { return t('dl.phase.verifying'); },
+  get paused() { return t('dl.phase.paused'); }, get failed() { return t('dl.phase.failed'); }, get done() { return t('dl.phase.done'); },
+};
 
 /** Bytes done out of total, falling back to whole verified files when no byte progress was recorded. */
 export function importProgress(item: ImportLike): { done: number; total: number; fraction: number; byFiles: boolean } {
