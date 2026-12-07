@@ -147,7 +147,7 @@ class JobViewSet(ScopedViewSet):
     lookup_field = "job_id"
 
     def get_queryset(self):
-        return accessible_jobs().select_related("pool").prefetch_related("training_runs")
+        return accessible_jobs().select_related("pool", "alignment_run").prefetch_related("training_runs", "evaluation_runs")
 
     def destroy(self, request, *args, **kwargs):
         job = self.get_object()
