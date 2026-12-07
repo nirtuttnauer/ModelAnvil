@@ -91,11 +91,7 @@ GPU detection does not establish that a device can run a particular recipe. The 
 
 New users can create an account and use **Fine-tune → Model → Data Lab → Review → Train**. The guided path prepares pretrained SmolLM2-135M and its local execution resources automatically, accepts ordinary chat JSONL and prompt/response CSV, and provides progress, a trained-model download and a chat link.
 
-For the installation owner, start the API and managed training service together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
-
-## Guided fine-tuning
-
-New users can create an account and use **Training → Model → Dataset → Review → Train → Evaluate against base**. The guided classification path prepares the supported SmolLM2-1.7B Apple adapter and local execution resources automatically, accepts ordinary chat JSONL and prompt/response CSV, and provides progress, a protected comparison, an explicit decision and a reviewed export. A classification starter explains source groups and separate train/validation/test splits. The existing bounded 135M and CPU profiles remain available through their supported paths.
+The guided classification path adds **Evaluate against base** after training. It prepares the supported SmolLM2-1.7B Apple adapter, and provides a protected comparison, an explicit decision and a reviewed export. Its classification starter explains source groups and separate train/validation/test splits. The bounded 135M and CPU profiles remain available through their supported paths.
 
 For the installation owner, start the API and managed training service together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
 
