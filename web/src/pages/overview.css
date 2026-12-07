@@ -46,4 +46,8 @@
   .work-rows li > small { color: var(--text-muted); }
   .work-rows progress { height: 4px; }
   @media (max-width: 900px) { .overview-page .overview-columns { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 600px) {
+    .overview-page .next-step { padding: var(--space-20); }
+    .overview-page .next-step h2 { font-size: var(--type-20); }
+  }
 }
