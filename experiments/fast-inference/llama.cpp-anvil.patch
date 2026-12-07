@@ -174,13 +174,19 @@ index af1cebad1..d99451c27 100644
      const int nb = n / qk;
      const int ncols_interleaved = 8;
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c577c..ff2652dfd 100644
+index f515c577c..ee1542d84 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
-@@ -4927,7 +4927,109 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+@@ -4927,7 +4927,132 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
  
  }  // namespace ggml::cpu::repack
  
++
++#if defined(_WIN32)
++#define ANVIL_EXPORT __declspec(dllexport)
++#else
++#define ANVIL_EXPORT __attribute__((visibility("default")))
++#endif
 +
 +// ---- ModelAnvil Sieve (experimental): activation-sparse Q4_K decode ----
 +// Enabled with MODELANVIL_EXPERIMENTAL_KERNELS=1 and MODELANVIL_SIEVE_DENSITY=<0..1>.
@@ -188,9 +194,19 @@ index f515c577c..ff2652dfd 100644
 +// reading the weights of inputs whose magnitude is below a per-token threshold.
 +#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
 +#include "arch/x86/anvil_sieve.h"
++#include <atomic>
 +#include <cstdlib>
 +namespace ggml::cpu::repack {
++// idea 52: the decode loop can change the density between tokens (adaptive density).
++// <= 0 means "use MODELANVIL_SIEVE_DENSITY"; only applies when Sieve is on.
++static std::atomic<float> anvil_sieve_override{0.0f};
++static float anvil_sieve_env_density();
 +static float anvil_sieve_density() {
++    const float o = anvil_sieve_override.load(std::memory_order_relaxed);
++    const float d = anvil_sieve_env_density();
++    return (o > 0.0f && d <= 1.0f) ? (o < 1.0f ? o : 1.0f) : d;
++}
++static float anvil_sieve_env_density() {
 +    static const float d = [] {
 +        const char * on = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
 +        const char * v  = std::getenv("MODELANVIL_SIEVE_DENSITY");
@@ -200,6 +216,11 @@ index f515c577c..ff2652dfd 100644
 +    }();
 +    return d;
 +}
++}  // namespace ggml::cpu::repack
++extern "C" ANVIL_EXPORT void ggml_anvil_sieve_set_density(float d) {
++    ggml::cpu::repack::anvil_sieve_override.store(d, std::memory_order_relaxed);
++}
++namespace ggml::cpu::repack {
 +static bool anvil_sieve_wants(const struct ggml_tensor * t) {
 +    return anvil_sieve_supported() && anvil_sieve_density() <= 1.0f && (t->type == GGML_TYPE_Q4_K || t->type == GGML_TYPE_Q6_K) && ggml_n_dims(t) == 2 &&
 +           t->ne[1] % ANVIL_SIEVE_TILE == 0 && t->ne[0] % 256 == 0;
@@ -274,6 +295,8 @@ index f515c577c..ff2652dfd 100644
 +// Used by the AMX buffer type to step aside so Sieve can take these weights.
 +bool ggml_anvil_sieve_wants(const struct ggml_tensor * t) { return ggml::cpu::repack::anvil_sieve_wants(t); }
 +#define ANVIL_HAVE_SIEVE 1
++#else
++extern "C" ANVIL_EXPORT void ggml_anvil_sieve_set_density(float) {}
 +#endif
 +
  static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(const struct ggml_tensor * cur) {
@@ -287,7 +310,7 @@ index f515c577c..ff2652dfd 100644
      // instance for Q1_0
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 4, 4, GGML_TYPE_Q8_0> q1_0_4x4_q8_0;
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 8, 4, GGML_TYPE_Q8_0> q1_0_4x8_q8_0;
-@@ -5203,6 +5305,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+@@ -5203,6 +5328,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
      return buffer;
  }
  
@@ -306,7 +329,7 @@ index f515c577c..ff2652dfd 100644
  static size_t ggml_backend_cpu_repack_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
      return TENSOR_ALIGNMENT;
  
-@@ -5266,7 +5380,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
+@@ -5266,7 +5403,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
                             /* .alloc_buffer_n       = */ nullptr,
                             /* .get_alignment        = */ ggml_backend_cpu_repack_buffer_type_get_alignment,
                             /* .get_max_size         = */ nullptr,  // defaults to SIZE_MAX
@@ -315,3 +338,174 @@ index f515c577c..ff2652dfd 100644
                             /* .get_alloc_size_n     = */ NULL,
                             /* .is_host              = */ nullptr,
                             },
+diff --git a/src/llama-hparams.h b/src/llama-hparams.h
+index bc93fe591..65dad852a 100644
+--- a/src/llama-hparams.h
++++ b/src/llama-hparams.h
+@@ -566,9 +566,17 @@ struct llama_hparams {
+     // note: inlined on purpose for performance reasons
+     // TODO: think of a better place for this function
+     // TODO: pack the SWA params in a struct?
++    // ModelAnvil experiment: positions below this always stay visible to
++    // standard sliding-window layers (attention sinks). 0 = off.
++    static inline uint32_t swa_sinks = 0;
++
+     static bool is_masked_swa(uint32_t n_swa, llama_swa_type swa_type, llama_pos p0, llama_pos p1) {
+         assert(p0 >= 0 && p1 >= 0);
+ 
++        if (swa_type == LLAMA_SWA_TYPE_STANDARD && p0 < (llama_pos) swa_sinks) {
++            return false;
++        }
++
+         switch (swa_type) {
+             case LLAMA_SWA_TYPE_NONE:
+                 {
+diff --git a/src/llama-kv-cache-iswa.cpp b/src/llama-kv-cache-iswa.cpp
+index 8ce8e0165..e00384a3a 100644
+--- a/src/llama-kv-cache-iswa.cpp
++++ b/src/llama-kv-cache-iswa.cpp
+@@ -70,7 +70,7 @@ llama_kv_cache_iswa::llama_kv_cache_iswa(
+ 
+     // note: the SWA cache is always padded to 256 for performance
+     //       https://github.com/ggml-org/llama.cpp/issues/17037
+-    uint32_t size_swa = GGML_PAD(std::min(size_base, hparams.n_swa*(unified ? n_seq_max : 1) + n_ubatch), 256);
++    uint32_t size_swa = GGML_PAD(std::min(size_base, (hparams.n_swa + llama_hparams::swa_sinks)*(unified ? n_seq_max : 1) + n_ubatch), 256);
+ 
+     // when using full-size SWA cache, we set the SWA cache size to be equal to the base cache size
+     if (swa_full) {
+diff --git a/src/models/llama.cpp b/src/models/llama.cpp
+index 8e1dbed90..2ac05b7ea 100644
+--- a/src/models/llama.cpp
++++ b/src/models/llama.cpp
+@@ -1,5 +1,15 @@
+ #include "models.h"
+ 
++#include <cstdlib>
++
++// ModelAnvil experiment (idea 51): compute logits only for the first N token ids
++// (byte-pair vocabularies list frequent tokens first); the rest get -inf. 0 = off.
++static int64_t anvil_vocab_head = 0;
++
++// ModelAnvil experiment (idea 49): run only the first N layers, then the output norm
++// and head (static early exit, also usable as a self-draft). 0 = all layers.
++static int anvil_exit_layer = 0;
++
+ void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
+     uint32_t n_vocab = 0;
+     ml.get_key(LLM_KV_VOCAB_SIZE, n_vocab, false) || ml.get_arr_n(LLM_KV_TOKENIZER_LIST, n_vocab, false);
+@@ -29,6 +39,25 @@ void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
+             default: type = LLM_TYPE_UNKNOWN;
+         }
+     }
++
++    // ModelAnvil experiment (ideas 53/54): force a sliding attention window with
++    // attention sinks on plain llama models. Off unless both env vars are set.
++    const char * anvil_on  = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++    const char * anvil_swa = getenv("MODELANVIL_SWA");
++    if (anvil_on && atoi(anvil_on) > 0 && anvil_swa && atoi(anvil_swa) > 0) {
++        hparams.swa_type = LLAMA_SWA_TYPE_STANDARD;
++        hparams.n_swa    = (uint32_t) atoi(anvil_swa);
++        hparams.set_swa_pattern(0);
++        hparams.rope_freq_base_train_swa  = hparams.rope_freq_base_train;
++        hparams.rope_freq_scale_train_swa = hparams.rope_freq_scale_train;
++        const char * anvil_sinks = getenv("MODELANVIL_SINKS");
++        llama_hparams::swa_sinks = anvil_sinks ? (uint32_t) atoi(anvil_sinks) : 0;
++    }
++    const char * anvil_head = getenv("MODELANVIL_VOCAB_HEAD");
++    anvil_vocab_head = (anvil_on && atoi(anvil_on) > 0 && anvil_head) ? atoll(anvil_head) : 0;
++    anvil_vocab_head -= anvil_vocab_head % 256; // repacked weights need whole row blocks
++    const char * anvil_exit = getenv("MODELANVIL_EXIT_LAYER");
++    anvil_exit_layer = (anvil_on && atoi(anvil_on) > 0 && anvil_exit) ? atoi(anvil_exit) : 0;
+ }
+ 
+ void llama_model_llama::load_arch_tensors(llama_model_loader &) {
+@@ -92,11 +121,14 @@ void llama_model_llama::load_arch_tensors(llama_model_loader &) {
+ }
+ 
+ std::unique_ptr<llm_graph_context> llama_model_llama::build_arch_graph(const llm_graph_params & params) const {
++    if (hparams.swa_type != LLAMA_SWA_TYPE_NONE) {
++        return std::make_unique<graph<false, true>>(params);
++    }
+     return std::make_unique<graph<false>>(params);
+ }
+ 
+-template <bool embed>
+-llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_graph_context(params) {
++template <bool embed, bool iswa>
++llama_model_llama::graph<embed, iswa>::graph(const llm_graph_params & params) : llm_graph_context(params) {
+     const int64_t n_embd_head = hparams.n_embd_head_v();
+ 
+     GGML_ASSERT(n_embd_head == hparams.n_embd_head_k());
+@@ -110,11 +142,14 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+     // inp_pos - contains the positions
+     ggml_tensor * inp_pos = build_inp_pos();
+ 
+-    using inp_attn_type = std::conditional_t<embed, llm_graph_input_attn_no_cache, llm_graph_input_attn_kv>;
++    using inp_attn_type = std::conditional_t<embed, llm_graph_input_attn_no_cache,
++          std::conditional_t<iswa, llm_graph_input_attn_kv_iswa, llm_graph_input_attn_kv>>;
+ 
+     inp_attn_type * inp_attn = nullptr;
+     if constexpr (embed) {
+         inp_attn = build_attn_inp_no_cache();
++    } else if constexpr (iswa) {
++        inp_attn = build_attn_inp_kv_iswa();
+     } else {
+         inp_attn = build_attn_inp_kv();
+     }
+@@ -123,7 +158,9 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+ 
+     ggml_tensor * inp_out_ids = build_inp_out_ids();
+ 
+-    for (int il = 0; il < n_layer; ++il) {
++    const int n_layer_run = (anvil_exit_layer > 0 && anvil_exit_layer < n_layer) ? anvil_exit_layer : n_layer;
++
++    for (int il = 0; il < n_layer_run; ++il) {
+         res->t_layer_inp[il] = inpL;
+ 
+         ggml_tensor * inpSA = inpL;
+@@ -159,7 +196,7 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+                     Qcur, Kcur, Vcur, nullptr, nullptr, nullptr, kq_scale, il);
+             cb(cur, "attn_out", il);
+         }
+-        if (il == n_layer - 1 && inp_out_ids) {
++        if (il == n_layer_run - 1 && inp_out_ids) {
+             cur   = ggml_get_rows(ctx0,   cur, inp_out_ids);
+             inpSA = ggml_get_rows(ctx0, inpSA, inp_out_ids);
+         }
+@@ -221,7 +258,17 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+ 
+     if constexpr (!embed) {
+         // lm_head
+-        cur = build_lora_mm(model.output, cur);
++        const int64_t n_vocab_out = model.output->ne[1];
++        if (anvil_vocab_head > 0 && anvil_vocab_head < n_vocab_out) {
++            ggml_tensor * head = ggml_view_2d(ctx0, model.output, model.output->ne[0], anvil_vocab_head,
++                    model.output->nb[1], 0);
++            ggml_tensor * logits = ggml_mul_mat(ctx0, head, cur);
++            ggml_tensor * tail = ggml_new_tensor_2d(ctx0, GGML_TYPE_F32, n_vocab_out - anvil_vocab_head, logits->ne[1]);
++            tail = ggml_fill(ctx0, tail, -INFINITY);
++            cur = ggml_concat(ctx0, logits, tail, 0);
++        } else {
++            cur = build_lora_mm(model.output, cur);
++        }
+ 
+         cb(cur, "result_output", -1);
+         res->t_logits = cur;
+@@ -230,3 +277,4 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+ 
+ template struct llama_model_llama::graph<false>;
+ template struct llama_model_llama::graph<true>;
++template struct llama_model_llama::graph<false, true>;
+diff --git a/src/models/models.h b/src/models/models.h
+index ebb1f2113..fc8ce4ef7 100644
+--- a/src/models/models.h
++++ b/src/models/models.h
+@@ -174,7 +174,7 @@ struct llama_model_llama : public llama_model_base {
+     void load_arch_hparams(llama_model_loader & ml) override;
+     void load_arch_tensors(llama_model_loader & ml) override;
+ 
+-    template <bool embed>
++    template <bool embed, bool iswa = false>
+     struct graph : public llm_graph_context {
+         graph(const llm_graph_params & params);
+     };
