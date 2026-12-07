@@ -76,7 +76,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
         {current && <ModelInspector key={current.model_id} model={current} versions={versions} onClose={() => setSelected(null)} />}
       </div>
     </Section>
-    <ModelImports imports={imports.imports} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} />
+    <ModelImports imports={imports.imports} storage={imports.storage} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} onClearPartials={imports.clearPartials} />
     <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />
     <Dialog title="Add a model" description="Search Hugging Face or import local model files into this project." open={adding} onClose={() => setAdding(false)} size="lg">
       {adding && <AddModelForm token={token} onImported={registered} />}
