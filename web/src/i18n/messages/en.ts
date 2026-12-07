@@ -1,4 +1,5 @@
 import { column } from './areas/column.ts';
+import { observe } from './areas/observe.ts';
 import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
@@ -314,6 +315,7 @@ export const en = {
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
   ...column(training, 0),
+  ...column(observe, 0),
   ...column(plugins, 0),
   ...column(ops, 0),
   ...column(setup, 0),
