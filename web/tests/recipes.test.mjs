@@ -38,3 +38,17 @@ test('recipe source upload preserves bytes and chosen parser and refuses oversiz
     assert.equal(calls.length,1);
   } finally {globalThis.fetch=original;}
 });
+
+test('the documents Q&A starter is a valid chat-output graph and chat output requires JSON pairs', async () => {
+  const { documentQaRecipe, QA_PROMPT } = await import('../src/api/recipes.ts');
+  const graph = documentQaRecipe();
+  assert.deepEqual(graphErrors(graph), []);
+  assert.deepEqual(graph.steps.map(s => s.type), ['source', 'chunk', 'sample', 'template', 'generate', 'validate', 'output']);
+  assert.equal(graph.steps.at(-1).format, 'chat');
+  assert.ok(QA_PROMPT.includes('{{value}}') && QA_PROMPT.includes('"pairs"'));
+  assert.ok(new TextEncoder().encode(JSON.stringify(graph)).length < 64000);
+  assert.deepEqual(importRecipe(JSON.stringify(graph)), graph);
+  const text = documentQaRecipe(); text.steps[4].output = 'text';
+  assert.ok(graphErrors(text).some(s => s.includes('Chat output')));
+  assert.equal(newStep('chunk', 'passages', 'documents').max_characters, 1200);
+});

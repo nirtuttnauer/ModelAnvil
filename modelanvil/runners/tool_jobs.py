@@ -2,6 +2,7 @@
 import io
 import json
 import tempfile
+import time
 from django.db import transaction
 from django.utils import timezone
 from modelanvil.artifacts.models import Artifact
@@ -11,7 +12,7 @@ from modelanvil.core.models import IdempotencyKey
 from modelanvil.core.privacy import project_policy
 from modelanvil.identity.models import Tenant
 from modelanvil.jobs.models import Job,JobAttempt,Worker
-from modelanvil.runners.models import InferenceRequest
+from modelanvil.runners.models import InferenceRequest,ToolApprovalRule
 from modelanvil.runners.inference import runtime_input_identity,verified_artifact,copy_verified
 from modelanvil.runners.model_catalog import _store
 from modelanvil.runners import tool_runtime as runtime,tool_schema,mcp_connections as mcp,tool_sandbox
@@ -19,6 +20,11 @@ from modelanvil.runners.training.runtime import digest
 
 TYPE='qualified_tool_chat'
 UNIT='generated_tokens'
+APPROVAL_MODES=('ask','auto')
+APPROVAL_DECISIONS=('approve','always','deny')
+APPROVAL_SECONDS=600
+APPROVAL_POLL_SECONDS=1.0
+DENIED='The person denied this tool call. Answer without its result, and say what you could not check.'
 PYTHON={'type':'function','function':{'name':'python','description':'Execute bounded Python in a disposable offline sandbox. Print the result.',
     'parameters':{'type':'object','properties':{'code':{'type':'string','maxLength':4096}},'required':['code'],'additionalProperties':False}}}
 
@@ -44,13 +50,14 @@ def catalog(tenant,project,identifiers,code):
 
 
 @transaction.atomic
-def queue(*,tenant,project,principal,version,prompt,max_tokens,targets,code,pool,policy_id,key):
+def queue(*,tenant,project,principal,version,prompt,max_tokens,targets,code,pool,policy_id,key,approval='auto'):
+    if approval not in APPROVAL_MODES:raise ValueError('Select ask or auto tool approval.')
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>2048:raise ValueError('Use1–2048 prompt characters.')
     runtime.require_packages();plan=runtime.candidate_bundle(version,tenant,project.pk)
     tools=catalog(tenant,project.pk,targets,code);messages=[{'role':'user','content':prompt}]
     runtime.native_input(messages,tools['tools'],max_tokens)
     frozen={'model_id':str(version.model_version_id),'model_identity':runtime_input_identity(version),'plan':plan,
-        'catalog':tools,'messages':messages,'max_tokens':max_tokens,'build_digest':runtime.build_digest(),'accelerator':runtime.observed_device()}
+        'catalog':tools,'messages':messages,'max_tokens':max_tokens,'approval':approval,'build_digest':runtime.build_digest(),'accelerator':runtime.observed_device()}
     fingerprint=digest({'frozen':frozen,'pool':pool.pk,'policy_id':str(policy_id)})
     admission,created=IdempotencyKey.all_objects.select_for_update().get_or_create(tenant_id=tenant,principal=str(principal),
         http_method='POST',path=f'/tools/{project.pk}/jobs',key=key,defaults={'request_hash':fingerprint})
@@ -134,6 +141,53 @@ def _cancelled(context):
     return False
 
 
+def binding_key(binding):
+    return 'python' if binding['kind']=='python' else str(binding['server_id'])
+
+
+def _approval(context,record,identifier,call,binding):
+    """Ask the run's owner before dispatch when the run was admitted with approval=ask.
+
+    Returns True to dispatch. A standing rule approves at once; no answer within
+    APPROVAL_SECONDS counts as a denial. Every outcome is a committed trace event.
+    """
+    if record.configuration['frozen'].get('approval','auto')!='ask':return True
+    if ToolApprovalRule.all_objects.filter(tenant_id=record.tenant_id,project_id=record.project_id,principal_id=record.principal_id,
+            binding=binding_key(binding),tool_name=call['name']).exists():
+        with transaction.atomic():
+            record,job=live(context);_save(record,{'kind':'approval','id':identifier,'decision':'always','source':'rule'})
+        return True
+    with transaction.atomic():
+        record,job=live(context);_save(record,{'kind':'approval_requested','id':identifier,'call':call},
+            awaiting_approval={'id':identifier,'call':call,'binding':binding})
+    deadline=time.monotonic()+APPROVAL_SECONDS
+    while True:
+        if _cancelled(context):raise ValueError('Tool job cancelled while waiting for approval.')
+        with transaction.atomic():
+            record,job=live(context);decision=record.configuration.get('approvals',{}).get(identifier)
+            if decision in APPROVAL_DECISIONS or time.monotonic()>=deadline:
+                decision=decision if decision in APPROVAL_DECISIONS else 'timeout'
+                _save(record,{'kind':'approval','id':identifier,'decision':decision,'source':'timeout' if decision=='timeout' else 'person'},awaiting_approval=None)
+                return decision in ('approve','always')
+        time.sleep(APPROVAL_POLL_SECONDS)
+
+
+@transaction.atomic
+def decide(record,*,principal,call_id,decision):
+    """Record the owner's answer for the call the run is waiting on."""
+    if decision not in APPROVAL_DECISIONS:raise ValueError('Choose approve, always or deny.')
+    record=InferenceRequest.all_objects.select_for_update().get(pk=record.pk)
+    if str(principal)!=record.principal_id:raise PermissionError('Only the person who started this run can answer its tool requests.')
+    waiting=record.configuration.get('awaiting_approval')
+    if not waiting or waiting['id']!=call_id:raise ValueError('This run is not waiting for that tool call.')
+    if decision=='always':
+        ToolApprovalRule.all_objects.get_or_create(tenant_id=record.tenant_id,project_id=record.project_id,principal_id=record.principal_id,
+            binding=binding_key(waiting['binding']),tool_name=waiting['call']['name'])
+    record.configuration={**record.configuration,'approvals':{**record.configuration.get('approvals',{}),call_id:decision}}
+    record.save(update_fields=['configuration','updated_at'])
+    return record
+
+
 def tool_executor(descriptor,context):
     if descriptor.get('payload',{}).get('type')!=TYPE:raise ValueError('This installed executor accepts typed tool chats only.')
     try:
@@ -141,6 +195,7 @@ def tool_executor(descriptor,context):
             record,job=live(context)
             if record.configuration.get('complete'):return
             if record.configuration.get('pending_call'):raise ValueError('A prior tool call has an unknown result and will not be replayed.')
+            if record.configuration.get('awaiting_approval'):raise ValueError('A tool approval was interrupted; start a new run.')
             frozen=current_inputs(record,job)
         from modelanvil.device_admission import device_lease
         with device_lease('cpu',pass_descriptor=True) as fd,runtime.staged_files(frozen['plan']['files'],record.tenant_id,record.project_id) as directory:
@@ -175,10 +230,15 @@ def tool_executor(descriptor,context):
                     messages=[*messages,{'role':'assistant','content':'','tool_calls':[{'id':identifier,'type':'function','function':call} for identifier,call in zip(ids,reply['calls'])]}]
                     _save(record,messages=messages)
                 for identifier,call in zip(ids,reply['calls']):
+                    binding=frozen['catalog']['bindings'][call['name']]
+                    if not _approval(context,record,identifier,call,binding):
+                        with transaction.atomic():
+                            record,job=live(context);messages=[*messages,{'role':'tool','tool_call_id':identifier,'name':call['name'],'content':json.dumps({'denied':True,'reason':DENIED})}]
+                            _save(record,{'kind':'tool_denied','id':identifier,'name':call['name']},messages=messages)
+                        continue
                     with transaction.atomic():
                         record,job=live(context);_save(record,{'kind':'tool_started','id':identifier,'call':call},pending_call=identifier,
                             tool_calls=record.configuration['tool_calls']+1)
-                    binding=frozen['catalog']['bindings'][call['name']]
                     if binding['kind']=='mcp':
                         server=binding['server_id'];pin=frozen['catalog']['servers'][server]
                         result=mcp.call(server,record.tenant_id,record.project_id,name=call['name'],arguments=call['arguments'],
@@ -204,8 +264,9 @@ def tool_executor(descriptor,context):
 
 
 def validate_trace(record):
-    config=record.configuration;frozen=config['frozen'];trace=config['trace'];started={};results={};answers=[];models={}
-    if not config.get('complete') or config.get('pending_call') or not isinstance(trace,list) or len(trace)>20:raise ValueError('Tool chat has no complete committed trace.')
+    config=record.configuration;frozen=config['frozen'];trace=config['trace'];started={};results={};answers=[];models={};approvals={}
+    ask=frozen.get('approval','auto')=='ask'
+    if not config.get('complete') or config.get('pending_call') or config.get('awaiting_approval') or not isinstance(trace,list) or len(trace)>32:raise ValueError('Tool chat has no complete committed trace.')
     if type(config.get('model_turns')) is not int or not 1<=config['model_turns']<=3:raise ValueError('Invalid model turn count.')
     for event in trace:
         kind=event.get('kind')
@@ -225,6 +286,12 @@ def validate_trace(record):
             if model.get('finish_reason')!='stop' or index>=len(native['calls']) or native['calls'][index]!=event['call']:
                 raise ValueError('Tool dispatch differs from the actual validated model call.')
             tool_schema.arguments(event['call']['name'],event['call']['arguments'],frozen['catalog']['tools']);started[event['id']]=event
+            if ask and approvals.get(event['id']) not in ('approve','always'):raise ValueError('Tool dispatch has no recorded approval.')
+        elif kind=='approval':
+            if not ask or event['id'] in approvals or event.get('decision') not in (*APPROVAL_DECISIONS,'timeout'):raise ValueError('Invalid tool approval event.')
+            approvals[event['id']]=event['decision']
+        elif kind=='tool_denied':
+            if not ask or approvals.get(event['id']) not in ('deny','timeout') or event['id'] in started:raise ValueError('Denied tool has no recorded denial.')
         elif kind=='tool_result':
             if event['id'] not in started or event['id'] in results or event['successful'] is not True:raise ValueError('Tool result has no successful unique committed call.')
             name=started[event['id']]['call']['name']

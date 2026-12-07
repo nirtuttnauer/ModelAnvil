@@ -91,29 +91,59 @@ GPU detection does not establish that a device can run a particular recipe. The 
 
 New users can create an account and use **Fine-tune → Model → Data Lab → Review → Train**. The guided path prepares pretrained SmolLM2-135M and its local execution resources automatically, accepts ordinary chat JSONL and prompt/response CSV, and provides progress, a trained-model download and a chat link.
 
-For the installation owner, start the API and managed training service together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
-
-## Guided fine-tuning
-
-New users can create an account and use **Training → Model → Dataset → Review → Train → Evaluate against base**. The guided classification path prepares the supported SmolLM2-1.7B Apple adapter and local execution resources automatically, accepts ordinary chat JSONL and prompt/response CSV, and provides progress, a protected comparison, an explicit decision and a reviewed export. A classification starter explains source groups and separate train/validation/test splits. The existing bounded 135M and CPU profiles remain available through their supported paths.
+The guided classification path adds **Evaluate against base** after training. It prepares the supported SmolLM2-1.7B Apple adapter, and provides a protected comparison, an explicit decision and a reviewed export. Its classification starter explains source groups and separate train/validation/test splits. The bounded 135M and CPU profiles remain available through their supported paths.
 
 For the installation owner, start the API and managed training service together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
 
 ## Local development
 
-Use Python 3.12, Node.js 24 and npm to match CI. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
+Use Python 3.12, Node.js 24 and npm to match CI. `.nvmrc` pins Node 24, so `nvm use` picks it up; Node 22's npm rejects the lockfile. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
 
 From a new checkout:
 
 ```sh
 git clone https://github.com/nirtuttnauer/ModelAnvil.git
 cd ModelAnvil
+make setup
+```
+
+`make setup` runs these steps, which you can also run by hand:
+
+```sh
 python3.12 -m venv .venv
 .venv/bin/python -m pip install -r requirements.txt
 make migrate
 .venv/bin/python manage.py bootstrap_dev
 make check
+npm --prefix web ci
 ```
+
+`bootstrap_dev` creates a local tenant, an admin user (`admin@modelanvil.local`, password `admin12345`), an empty project and a development API key for optional API-key connections. The guided browser flow starts with account creation instead. Run bootstrap only against a local development database; its shared defaults are deliberately insecure for public hosting. It does not create datasets, trained models or execution evidence. Use Storybook for populated demo screens.
+
+Start the API in one terminal, from the repository root:
+
+```sh
+.venv/bin/python manage.py runserver 127.0.0.1:8000
+```
+
+In another terminal, also from the repository root:
+
+```sh
+npm --prefix web run dev -- --host 127.0.0.1
+```
+
+Open [localhost:5173](http://localhost:5173) and create an account, or sign in as the bootstrap admin. Vite proxies `/api` to the local Django server. The unauthenticated health endpoint is available while the API is running:
+
+```sh
+curl --fail http://127.0.0.1:8000/api/v1/health/
+```
+
+### Troubleshooting
+
+- **`python3.12: command not found`**: install Python 3.12 (for example `brew install python@3.12`, `apt install python3.12-venv`, or `uv python install 3.12`), or run `make setup PYTHON3=/path/to/python3.12`.
+- **`npm ci` says the lockfile is out of sync, or warns `EBADENGINE`**: you are on an older Node. Run `nvm use` or install Node.js 24.
+- **Port 8000 or 5173 is busy**: pass another port to `runserver`. Vite picks the next free port and prints it. The Vite proxy sends `/api` to `http://127.0.0.1:8000` unless you set `VITE_API_URL` to the API's address.
+- **Start over with an empty database**: stop the API, delete `modelanvil.db` and `storage/artifacts/`, then run `make migrate` and `bootstrap_dev` again.
 
 ### Bounded CPU SmolLM2 checkout
 
@@ -135,27 +165,6 @@ make check
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false .venv/bin/python scripts/golden_path.py --train --steps 3
 ```
 <!-- golden-path-train:end -->
-
-`bootstrap_dev` creates a local tenant, an admin user, an empty project and a development API key for optional API-key connections. The guided browser flow starts with account creation instead. Run bootstrap only against a local development database; its shared defaults are deliberately insecure for public hosting. It does not create datasets, trained models or execution evidence. Use Storybook for populated demo screens.
-
-Start the API in one terminal, from the repository root:
-
-```sh
-.venv/bin/python manage.py runserver 127.0.0.1:8000
-```
-
-In another terminal, also from the repository root:
-
-```sh
-npm --prefix web ci
-npm --prefix web run dev -- --host 127.0.0.1
-```
-
-Open [localhost:5173](http://localhost:5173) and create an account for the browser workflow. Vite proxies `/api` to the local Django server. The unauthenticated health endpoint is available while the API is running:
-
-```sh
-curl --fail http://127.0.0.1:8000/api/v1/health/
-```
 
 ### Development-only container
 
@@ -199,6 +208,8 @@ The database owns workflow state. Broker notifications can be delivered more tha
 | `modelanvil/jobs/`, `modelanvil/artifacts/`, `modelanvil/budgets/` | Durable execution, stored artifacts and accounting |
 | `web/` | React app, API clients, Storybook and frontend tests |
 | `contracts/`, `docs/engineering/` | Schemas, implementation guides and dated evidence |
+
+The [HTTP API reference](docs/api.md) covers authentication, pagination, the error envelope and an index of every route.
 
 ### Compose reference
 
