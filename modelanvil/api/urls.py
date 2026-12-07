@@ -87,6 +87,7 @@ router.register("model-imports", model_workspace.ModelImportViewSet, basename="m
 router.register("chat-conversations", model_workspace.ConversationViewSet, basename="chat-conversation")
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
 router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
+router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")
