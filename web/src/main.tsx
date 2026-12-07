@@ -9,6 +9,9 @@ import { ScreenBoundary } from './components/ScreenBoundary';
 import { NavigationRail } from './components/NavigationRail';
 import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
+import { AgentConnections } from './components/AgentConnections';
+import { AgentConsent } from './components/AgentConsent';
+import { PENDING_KEY, agentRequestFromHash } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
@@ -225,6 +228,15 @@ export function App() {
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
+  const [connectAgentsOpen, setConnectAgentsOpen] = React.useState(() => window.location.hash === '#settings/agents');
+  // An agent's sign-in lands on #authorize-agent?request=…; keep it through sign-in, which changes the hash.
+  const [agentRequest, setAgentRequest] = React.useState<string | null>(() => {
+    const fromHash = agentRequestFromHash(window.location.hash);
+    try {
+      if (fromHash) sessionStorage.setItem(PENDING_KEY, fromHash);
+      return fromHash ?? sessionStorage.getItem(PENDING_KEY);
+    } catch { return fromHash; }
+  });
 
   const currentOrganization =
     organizationConnection?.token === token ? organizationConnection.organization : null;
@@ -322,6 +334,9 @@ export function App() {
 
   React.useEffect(() => {
     const onHashChange = () => {
+      const request = agentRequestFromHash(window.location.hash);
+      if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }
+      if (window.location.hash === '#settings/agents') setConnectAgentsOpen(true);
       setRunRoute(parseRunRoute(window.location.hash));
       setResourceRoute(parseResourceRoute(window.location.hash));
       setActive(currentPage());
@@ -471,6 +486,10 @@ export function App() {
   }
 
   if (!token || (!organizationLoading && !currentOrganization)) return <Welcome onConnected={welcomeConnected} />;
+  if (agentRequest && currentOrganization) return <AgentConsent token={token} handle={agentRequest} onDone={() => {
+    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* storage blocked */ }
+    setAgentRequest(null); load('Overview');
+  }} />;
 
   const reviewOnly = access?.token === token && ['reviewer', 'viewer'].includes(access.role);
   // The guide stays in the rail until it reaches a first reply or someone hides it.
@@ -549,6 +568,7 @@ export function App() {
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
               onConnectApps={() => setConnectAppsOpen(true)}
+              onConnectAgents={() => setConnectAgentsOpen(true)}
               about={<BuildIdentity token={token} refreshKey={refreshKey} />}
             />
           </div>
@@ -600,6 +620,13 @@ export function App() {
 
         <Dialog title="Connect apps" description="Use this project's models from editors, agents and chat apps." size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
           {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
+        </Dialog>
+
+        <Dialog title="Connect agents" description="Let AI agents use ModelAnvil's tools, with the permissions you approve." size="lg" open={connectAgentsOpen} onClose={() => {
+          setConnectAgentsOpen(false);
+          if (window.location.hash === '#settings/agents') window.history.replaceState(null, '', '#overview');
+        }}>
+          {connectAgentsOpen && <AgentConnections token={token} />}
         </Dialog>
 
         <CreateProjectModal
