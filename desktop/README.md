@@ -42,7 +42,9 @@ as a server install, on your own computer, signed in to a private workspace.
   and platform specific. Get started and Fine-tune offer **Install training
   runtime**, which installs `requirements.gpu.txt` into
   `runtime/` in the data folder with the bundled pip (about 300 MB on an Apple
-  silicon Mac, about 3 GB on Linux with an NVIDIA GPU). The backend keeps the
+  silicon Mac, about 3 GB on Linux or Windows with an NVIDIA GPU; on Windows,
+  PyTorch comes from PyTorch's CUDA 12.6 index, which
+  `MODELANVIL_DESKTOP_TORCH_INDEX` overrides). The backend keeps the
   managed training service running beside the API (`run_managed_training`,
   on `mps:0` or `cuda:0`), restarts it if it stops, and starts it as soon as the
   install finishes. Set `MODELANVIL_DESKTOP_TRAINING_DEVICE` to another device
@@ -95,7 +97,6 @@ xvfb-run -a python3 desktop/scripts/launch_installed.py /usr/bin/modelanvil-desk
   first open (Control-click > Open), and Windows SmartScreen shows a warning.
 - No automatic updates yet.
 - Intel Macs, Linux on ARM and an AppImage are not built yet.
-- Training on Windows isn't supported yet (it needs the CUDA build of PyTorch
-  from PyTorch's own package index). Recipe and specialist workers are not
+- Recipe and specialist workers are not
   started by the app yet, and other optional runtimes (MLX, llama.cpp, embedding
   models) can't be installed from the app yet.

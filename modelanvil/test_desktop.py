@@ -161,11 +161,50 @@ class TrainingSupervisorTests(TestCase):
                 mock.patch('modelanvil.desktop_runtime.sys.platform', 'darwin'), mock.patch('modelanvil.desktop_runtime.platform.machine', return_value='arm64'):
             self.assertEqual(desktop.training_device(), 'mps:0')
         with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
-                mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'):
-            self.assertIsNone(desktop.training_device())
+                mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'), \
+                mock.patch('modelanvil.desktop_runtime.shutil.which', return_value=None):
+            self.assertIsNone(desktop.training_device(), 'Windows without an NVIDIA driver')
 
     def test_the_service_runs_as_a_child_of_this_backend(self):
         command = desktop.TrainingSupervisor(Path('/data'), 'mps:0').command()
         self.assertEqual(command[1:4], ['-s', '-m', 'modelanvil.desktop'])
         self.assertEqual(command[-4:], ['--service', 'training', '--device', 'mps:0'])
         self.assertNotIn('--no-stdin-watch', command, 'the service must exit with the backend')
+
+
+class WindowsTrainingTests(TestCase):
+    """Windows trains on NVIDIA GPUs with PyTorch's own CUDA builds."""
+
+    def test_windows_with_an_nvidia_driver_trains_on_cuda(self):
+        from modelanvil import desktop_runtime
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
+                mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'), \
+                mock.patch('modelanvil.desktop_runtime.platform.machine', return_value='AMD64'), \
+                mock.patch('modelanvil.desktop_runtime.shutil.which', return_value='C:\\Windows\\System32\\nvidia-smi.exe'):
+            self.assertEqual(desktop_runtime.training_device(), 'cuda:0')
+            self.assertTrue(desktop_runtime.platform_support()[0])
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
+                mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'), \
+                mock.patch('modelanvil.desktop_runtime.shutil.which', return_value=None):
+            supported, reason = desktop_runtime.platform_support()
+        self.assertFalse(supported)
+        self.assertIn('NVIDIA', reason)
+
+    def test_the_windows_install_adds_the_pytorch_cuda_index(self):
+        from modelanvil import desktop_runtime
+        with mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'), mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TORCH_INDEX': ''}):
+            command = desktop_runtime._pip_command(Path('runtime'))
+        self.assertEqual(command[command.index('--extra-index-url') + 1], desktop_runtime.WINDOWS_TORCH_INDEX)
+        self.assertIn('-r', command, 'every other package still comes from the pinned requirements on PyPI')
+        with mock.patch('modelanvil.desktop_runtime.sys.platform', 'darwin'):
+            self.assertNotIn('--extra-index-url', desktop_runtime._pip_command(Path('runtime')))
+
+    def test_the_device_namespace_works_without_getuid(self):
+        from modelanvil import device_admission
+        with mock.patch.object(device_admission.os, 'getuid', create=True) as getuid:
+            getuid.return_value = 501
+            posix = device_admission.host_key()
+        with mock.patch.object(device_admission, 'os', mock.Mock(wraps=os, spec=['path', 'environ', 'name'])), \
+                mock.patch('getpass.getuser', return_value='dana'):
+            self.assertEqual(device_admission._account(), 'dana')
+        self.assertEqual(len(posix), 64)
