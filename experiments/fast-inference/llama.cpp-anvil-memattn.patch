@@ -1,0 +1,124 @@
+diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
+index f6c9ed0..b085a00 100644
+--- a/ggml/src/ggml-cpu/CMakeLists.txt
++++ b/ggml/src/ggml-cpu/CMakeLists.txt
+@@ -294,6 +294,7 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+             ggml-cpu/arch/x86/anvil_x8_avx512.c
+             ggml-cpu/arch/x86/anvil_q5k_x8_avx512.c
+             ggml-cpu/arch/x86/anvil_avxvnni.c
++            ggml-cpu/arch/x86/anvil_attn_decode.c
+             )
+ 
+         if (MSVC)
+diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
+index d960e94..e5ef16e 100644
+--- a/ggml/src/ggml-cpu/ops.cpp
++++ b/ggml/src/ggml-cpu/ops.cpp
+@@ -7,6 +7,9 @@
+ #include "ggml.h"
+ #include "unary-ops.h"
+ #include "vec.h"
++#if defined(__AVX512F__)
++#include "arch/x86/anvil_attn.h"
++#endif
+ 
+ #include <algorithm>
+ #include <cfloat>
+@@ -9636,6 +9639,57 @@ static void ggml_compute_forward_flash_attn_ext_f16(
+     const bool kv_is_f32_or_f16 = (k->type == GGML_TYPE_F32 || k->type == GGML_TYPE_F16);
+     const bool use_split_kv_path = !use_ref && !kv_rows && (neq1 == 1 && neq3 == 1) && kv_is_f32_or_f16 && (k->type == v->type) && q->type == GGML_TYPE_F32 && nek1 >= 512;
+ 
++#if defined(__AVX512F__)
++    // ModelAnvil experimental (MODELANVIL_EXPERIMENTAL_KERNELS=1): grouped-query
++    // flash-decoding. Threads own KV chunks; each reads a K/V row once for all
++    // query heads of its group. Partials go through the reduction below.
++    {
++        static const int anvil_on = [] {
++            const char * e = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++            const char * a = getenv("ANVIL_ATTN");
++            return (e && e[0] == '1' && !(a && a[0] == '0')) ? 1 : 0;
++        }();
++        const ggml_tensor * mask  = dst->src[3];
++        float scale = 1.0f, max_bias = 0.0f, softcap = 0.0f;
++        memcpy(&scale,    (float *) dst->op_params + 0, sizeof(float));
++        memcpy(&max_bias, (float *) dst->op_params + 1, sizeof(float));
++        memcpy(&softcap,  (float *) dst->op_params + 2, sizeof(float));
++        const int64_t G = nek2 > 0 ? neq2 / nek2 : 0;
++        if (anvil_on && !use_ref && !kv_rows && neq1 == 1 && neq3 == 1 && nek3 == 1 && nev3 == 1 &&
++            k->type == v->type && (k->type == GGML_TYPE_F16 || k->type == GGML_TYPE_Q8_0) && DK == DV && nek2 == nev2 &&
++            G * nek2 == neq2 && max_bias == 0.0f && softcap == 0.0f &&
++            !dst->src[4] && !dst->src[6] && (!mask || (mask->ne[2] == 1 && mask->ne[3] == 1)) &&
++            anvil_attn_decode_f16_supported((int) G, (int) DK)) {
++            static double anvil_t_kern = 0, anvil_t_all = 0; static long anvil_calls = 0;
++            static const bool anvil_trace = getenv("ANVIL_TRACE") != nullptr;
++            if (anvil_trace && ith == 0 && anvil_calls == 0) atexit([] { fprintf(stderr, "ANVIL attn: %ld calls, kernel %.3f ms/call, op %.3f ms/call\n", anvil_calls, anvil_t_kern / anvil_calls * 1e3, anvil_t_all / anvil_calls * 1e3); });
++            const double anvil_t0 = anvil_trace ? ggml_time_us() * 1e-6 : 0;
++            const int64_t partial_size = 2 + DV;
++            float * partials_base = (float *) params->wdata + nth * (DK + 2*DV + CACHE_LINE_SIZE_F32);
++            const int64_t partial_stride = nth * partial_size;
++            int64_t chunk = (nek1 + nth - 1) / nth;
++            chunk = (chunk + 15) & ~(int64_t) 15;
++            const int64_t ic0 = std::min<int64_t>(ith * chunk, nek1);
++            const int64_t ic1 = std::min<int64_t>(ic0 + chunk, nek1);
++            const ggml_fp16_t * mp = mask ? (const ggml_fp16_t *) mask->data : nullptr;
++            for (int64_t hk = 0; hk < nek2; hk++) {
++                float * out = partials_base + (hk * G * nth + ith) * partial_size;
++                anvil_attn_partials_init((int) G, (int) DV, out, partial_stride);
++                anvil_attn_decode(k->type == GGML_TYPE_Q8_0 ? ANVIL_KV_Q8_0 : ANVIL_KV_F16, (int) G, (int) DK,
++                    (const float *) ((const char *) q->data + hk * G * nbq2), nbq2 / sizeof(float),
++                    (const char *) k->data + hk * nbk2, nbk1,
++                    (const char *) v->data + hk * nbv2, nbv1,
++                    (const uint16_t *) mp, ic0, ic1, scale, out, partial_stride);
++            }
++            const double anvil_t1 = anvil_trace ? ggml_time_us() * 1e-6 : 0;
++            ggml_barrier(params->threadpool);
++            ggml_flash_attn_ext_reduce_partials(params, dst, nth, chunk);
++            if (anvil_trace && ith == 0) { anvil_calls++; anvil_t_kern += anvil_t1 - anvil_t0; anvil_t_all += ggml_time_us() * 1e-6 - anvil_t0; }
++            return;
++        }
++    }
++#endif
++
+     if (use_split_kv_path) {
+         const int64_t chunk_size = (nek1 + nth - 1) / nth;
+ 
+diff --git a/ggml/src/ggml.c b/ggml/src/ggml.c
+index dff1f31..c1cf3db 100644
+--- a/ggml/src/ggml.c
++++ b/ggml/src/ggml.c
+@@ -7,6 +7,9 @@
+ #include "ggml-threading.h"
+ #include "ggml-cpu.h"
+ #include "ggml.h"
++#if defined(__linux__)
++#include <sys/mman.h>
++#endif
+ 
+ // FIXME: required here for quantization functions
+ #include "ggml-quants.h"
+@@ -379,7 +382,24 @@ void * ggml_aligned_malloc(size_t size) {
+             break;
+     }
+   #else
+-    int result = posix_memalign(&aligned_memory, alignment, size);
++    int result;
++    #if defined(__linux__)
++    // ModelAnvil experimental (MODELANVIL_EXPERIMENTAL_KERNELS=1): back big buffers
++    // (weights, KV cache) with 2 MiB transparent huge pages to cut TLB misses.
++    static int anvil_thp = -1;
++    if (anvil_thp < 0) {
++        const char * v = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        const char * t = getenv("ANVIL_THP");
++        anvil_thp = (v && v[0] == '1' && !(t && t[0] == '0')) ? 1 : 0;
++    }
++    if (anvil_thp && size >= (2u << 20)) {
++        result = posix_memalign(&aligned_memory, 2u << 20, size);
++        if (result == 0) {
++            madvise(aligned_memory, size, MADV_HUGEPAGE);
++        }
++    } else
++    #endif
++    result = posix_memalign(&aligned_memory, alignment, size);
+   #endif
+     if (result != 0) {
+         // Handle allocation failure
