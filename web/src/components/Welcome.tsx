@@ -5,7 +5,7 @@ import './guided-training.css';
 import { t, useLocale } from '../i18n';
 import { LanguageControl } from './LanguageControl';
 
-export function Welcome({ onConnected }: { onConnected: (token: string) => void }) {
+export function Welcome({ onConnected }: { onConnected: (token: string, newAccount?: boolean) => void }) {
   useLocale();
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
   const [name, setName] = useState('');
@@ -40,7 +40,7 @@ export function Welcome({ onConnected }: { onConnected: (token: string) => void 
         throw new Error(result.error?.message ? result.error.message + (Array.isArray(detail) ? ' ' + detail.map((d: { message: string }) => d.message).join(' ') : '')
           : typeof result.detail === 'string' ? result.detail : t('welcome.signInFailed'));
       }
-      setPassword(''); onConnected(result.token);
+      setPassword(''); onConnected(result.token, mode === 'signup');
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }

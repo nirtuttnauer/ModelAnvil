@@ -5,6 +5,7 @@ import { useReviewOnly } from '../components/Access';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { NextStepCard } from '../components/overview/NextStepCard';
+import { GetStartedCard } from '../components/overview/GetStartedCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
 import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
@@ -47,6 +48,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const [teamOpen, setTeamOpen] = useState(false);
   return <div className="overview-page">
     {reviewOnly ? <p className="muted">{t('overview.reviewOnly')}</p> : <>
+    <GetStartedCard onNavigate={onNavigate} />
     <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />
     <OnboardingChecklist
       token={token}
