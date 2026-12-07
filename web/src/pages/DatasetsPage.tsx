@@ -7,6 +7,7 @@ import { useDraft, DraftIndicator } from '../components/Draft';
 import { DataInspector } from '../components/DataInspector';
 import { SegmentBar } from '../components/Charts';
 import { DatasetVersionInspector } from '../components/datasets/DatasetVersionInspector';
+import { HubDatasetImport } from '../components/datasets/HubDatasetImport';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } from '../api/datasets';
@@ -169,6 +170,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
 
   return <div className="datasets-page">
     <ContextTip id="datalab-versions">Every time you prepare a dataset, ModelAnvil saves a new version. Training records the exact version it used, so you can always reproduce a result.</ContextTip>
+    <HubDatasetImport token={token} disabled={uploadLoading} onUse={(hubFile, hubName) => { setUploadProgress(''); setStage(''); setSourceFormat('training'); setFile(hubFile); setName(hubName); }} />
     <Section variant="card" title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
