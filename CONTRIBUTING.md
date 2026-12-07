@@ -6,6 +6,7 @@ Follow the [local setup](README.md#local-development), then run:
 
 ```sh
 make check test migration-check smoke
+make test-e2e   # browser journeys, see docs/engineering/e2e-tests.md
 cd web
 npm ci
 npm test
