@@ -32,3 +32,7 @@
 .response-markdown .contains-task-list { list-style: none; padding-inline-start: 0; }
 .response-markdown .task-list-item input { margin-inline-end: 8px; }
 .response-markdown :is(a, pre, .response-table-scroll):focus-visible, .response-copy button:focus-visible { outline: 2px solid var(--primary); outline-offset: 3px; }
+.response-previewable .response-code-toolbar { padding-block: var(--space-4); }
+.response-view-toggle button { display: inline-flex; align-items: center; gap: var(--space-4); }
+.response-preview-frame { display: block; width: 100%; border: 0; background: var(--surface); }
+.response-preview-note { margin: 0; padding: var(--space-4) var(--space-12); border-top: 1px solid var(--border); color: var(--text-muted); font-size: var(--type-12); background: var(--surface-subtle); }
