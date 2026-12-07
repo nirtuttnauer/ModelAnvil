@@ -5,6 +5,7 @@ import json
 import math
 import time
 import uuid
+from pathlib import Path
 
 from django.db import IntegrityError
 from django.http import StreamingHttpResponse
@@ -19,7 +20,7 @@ from modelanvil.identity.models import Project
 from modelanvil.jobs.models import WorkerPool
 from modelanvil.runners import model_catalog
 from modelanvil.runners.inference import generate, local_session, validate_messages
-from modelanvil.runners.models import ChatComparison, ChatConversation, InferenceRequest, ModelImport, ModelVersion
+from modelanvil.runners.models import ChatComparison, ChatConversation, ChatExample, ChatPreset, InferenceRequest, ModelImport, ModelVersion
 from modelanvil.identity.models import get_accessible_queryset
 
 
@@ -201,6 +202,17 @@ class ConversationSerializer(serializers.ModelSerializer):
         data.pop('system_prompt', None)
         data.pop('compare_model', None)
         data.pop('compare_device', None)
+        branches = data.pop('branches', [])
+        slot = data.pop('branch_slot', len(branches) if isinstance(branches, list) else 0)
+        if not isinstance(branches, list) or len(branches) > 8:
+            raise serializers.ValidationError('Keep at most 8 earlier conversation versions.')
+        try:
+            for version in branches:
+                validate_messages(version)
+        except ValueError as exc:
+            raise serializers.ValidationError('Earlier conversation version: ' + str(exc)) from exc
+        if type(slot) is not int or not 0 <= slot <= len(branches):
+            raise serializers.ValidationError('branch_slot must point inside the conversation versions.')
         serializers.ChoiceField(choices=['blind', 'base-trained']).run_validation(data.pop('comparison_mode', 'blind'))
         form = CompletionInput(data=data); form.is_valid(raise_exception=True)
         models = [value.get('model'), value.get('compare_model')]
@@ -255,6 +267,120 @@ class ConversationViewSet(TenantScopedViewSet):
                 raise WorkflowConflict('This conversation changed; refresh before saving.')
             serializer.instance = current
             serializer.save(revision_no=current.revision_no + 1)
+
+
+class PresetSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=80, trim_whitespace=True)
+    system_prompt = serializers.CharField(max_length=8000, allow_blank=True, required=False, trim_whitespace=False)
+    temperature = serializers.FloatField(min_value=0, max_value=2, required=False)
+    max_tokens = serializers.IntegerField(min_value=1, max_value=256, required=False)
+    seed = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
+    prompt_format = serializers.ChoiceField(choices=['model', 'plain', 'chatml'], required=False)
+
+    class Meta:
+        model = ChatPreset
+        fields = ['preset_id', 'name', 'description', 'system_prompt', 'temperature', 'max_tokens', 'seed', 'prompt_format', 'created_at', 'updated_at']
+        read_only_fields = ['preset_id', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError('Unsupported preset fields: ' + ', '.join(sorted(unknown)))
+        if 'temperature' in attrs and not math.isfinite(attrs['temperature']):
+            raise serializers.ValidationError('Temperature must be finite.')
+        if not attrs.get('name', getattr(self.instance, 'name', '')).strip():
+            raise serializers.ValidationError('Name the preset.')
+        return attrs
+
+
+class PresetViewSet(TenantScopedViewSet):
+    """Named chat settings shared within the active project."""
+    queryset = ChatPreset.objects.all()
+    serializer_class = PresetSerializer
+    lookup_field = 'preset_id'
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(project=selected_project())
+
+    def _save(self, serializer, **extra):
+        from django.db import transaction
+        try:
+            with transaction.atomic():
+                serializer.save(**extra)
+        except IntegrityError:
+            raise serializers.ValidationError('A preset with this name already exists in this project.') from None
+
+    def perform_create(self, serializer):
+        if self.get_queryset().count() >= 100:
+            raise serializers.ValidationError('A project can keep at most 100 chat presets.')
+        self._save(serializer, tenant_id=get_active_tenant(), project=selected_project(), created_by=str(self.request.user.pk))
+
+    def perform_update(self, serializer):
+        self._save(serializer)
+
+
+MAX_CHAT_EXAMPLES = 1000
+
+
+class ExampleSerializer(serializers.ModelSerializer):
+    conversation_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    source_conversation_id = serializers.UUIDField(source='conversation.conversation_id', read_only=True, allow_null=True)
+    model_name = serializers.CharField(max_length=180, allow_blank=True, required=False)
+
+    class Meta:
+        model = ChatExample
+        fields = ['example_id', 'messages', 'conversation_id', 'source_conversation_id', 'model_name', 'edited', 'created_at']
+        read_only_fields = ['example_id', 'source_conversation_id', 'created_at']
+
+    def validate_messages(self, value):
+        try:
+            messages = validate_messages(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        if messages[-1]['role'] != 'assistant' or not any(m['role'] == 'user' for m in messages):
+            raise serializers.ValidationError('A training example needs at least one user message and ends with the assistant reply.')
+        return messages
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError('Unsupported example fields: ' + ', '.join(sorted(unknown)))
+        identifier = attrs.pop('conversation_id', None)
+        if identifier is not None:
+            conversation = ConversationViewSet.queryset.filter(tenant_id=get_active_tenant(), project=selected_project(), conversation_id=identifier).first()
+            if conversation is None:
+                raise serializers.ValidationError('Select a conversation in this project.')
+            attrs['conversation'] = conversation
+        return attrs
+
+
+class ExampleViewSet(TenantScopedViewSet):
+    """Chat replies saved as training records, ready to download or fine-tune on."""
+    queryset = ChatExample.objects.select_related('conversation')
+    serializer_class = ExampleSerializer
+    lookup_field = 'example_id'
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(project=selected_project())
+
+    def perform_create(self, serializer):
+        if self.get_queryset().count() >= MAX_CHAT_EXAMPLES:
+            raise serializers.ValidationError(f'A project keeps at most {MAX_CHAT_EXAMPLES:,} saved examples. Download and remove some first.')
+        serializer.save(tenant_id=get_active_tenant(), project=selected_project(), created_by=str(self.request.user.pk))
+
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        """JSONL in the role-preserving {"messages": [...]} shape the fine-tuning import accepts."""
+        from django.http import HttpResponse
+        rows = self.get_queryset().order_by('created_at', 'pk')
+        body = ''.join(json.dumps({'messages': row.messages}, ensure_ascii=False) + '\n' for row in rows)
+        response = HttpResponse(body.encode(), content_type='application/x-ndjson; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="chat-examples.jsonl"'
+        return response
 
 
 class ComparisonInput(serializers.Serializer):
@@ -384,6 +510,25 @@ class ComparisonViewSet(TenantScopedViewSet):
                 input_snapshot={'campaign_id': str(campaign.campaign_id), 'qualification': 'awaiting_independent_human_review'})
         return Response({'campaign_id': str(campaign.campaign_id), 'status': 'awaiting_independent_human_review'}, status=201 if created else 200)
 
+    @action(detail=False, methods=['get'])
+    def leaderboard(self, request):
+        """Rank models by the blind votes this person can see in the project."""
+        from modelanvil.runners.arena import Battle, leaderboard
+        def identity(record):
+            if record.model_version_id is not None:
+                version = record.model_version
+                return str(version.model_version_id), f'{version.model.name} · v{version.revision_no}' if version.revision_no > 1 else version.model.name
+            return record.provider_snapshot['id'], record.provider_snapshot.get('name') or record.provider_snapshot['id']
+        names, battles = {}, []
+        for comparison in self.get_queryset().exclude(vote='').order_by('voted_at', 'pk'):
+            (first, first_name), (second, second_name) = identity(comparison.first_request), identity(comparison.second_request)
+            names[first], names[second] = first_name, second_name
+            vote = comparison.vote
+            if vote in ('A', 'B'):
+                vote = 'first' if (vote == 'A') == comparison.first_is_a else 'second'
+            battles.append(Battle(first, second, vote, comparison.voted_at))
+        return Response(leaderboard(battles, names))
+
     @action(detail=True, methods=['post'])
     def vote(self, request, *args, **kwargs):
         from django.db import transaction
@@ -470,6 +615,23 @@ class InferenceViewSet(TenantScopedViewSet):
         except (ValueError, OSError):
             raise serializers.ValidationError('Image is malformed or exceeds the supported PNG/JPEG limits.') from None
         return Response({**ref, 'image': pin}, status=201)
+
+    @action(detail=False, methods=['post'], url_path='extract-document')
+    def extract_document(self, request):
+        """Return a document's text so chat can include it in a message. Nothing is stored."""
+        from modelanvil.rag import attachments
+        selected_project()
+        if set(request.data) - {'file'}:
+            raise serializers.ValidationError('Submit only one file.')
+        file = request.data.get('file')
+        if file is None or not hasattr(file, 'read') or not 0 < file.size <= 1024**2:
+            raise serializers.ValidationError('Attach one PDF, DOCX or UTF-8 text file of at most 1 MiB.')
+        try:
+            text, metadata = attachments.extract(file.read(1024**2 + 1), file.name)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return Response({'name': Path(file.name).name[:180], 'text': text, 'characters': len(text),
+            'source_sha256': metadata['source_sha256'], 'extraction': metadata['extraction']})
 
     def list(self, request):
         selected_project()
@@ -635,6 +797,10 @@ class InferenceViewSet(TenantScopedViewSet):
                     configuration=record.configuration, **provider_evidence)
                 if changed:
                     inference_replay.finish(replay, completion_body(final) if status == 'completed' else None)
+            if changed:
+                from modelanvil.ops.inference_telemetry import record_completion
+                record_completion(record, status, final, provider=provider is not None,
+                                  device=(session.get('fallback') or {}).get('actual_device') or options.get('device'))
 
         try:
             if provider is not None:
