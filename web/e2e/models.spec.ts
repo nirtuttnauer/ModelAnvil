@@ -5,7 +5,8 @@ test('import a local GGUF model', async ({ page }) => {
   await openPage(page, 'models', 'Models');
   // With no models the page opens on Discover; the library lives under "My models".
   await page.getByRole('tab', { name: /My models/ }).click();
-  await expect(page.getByText('No models yet')).toBeVisible();
+  // Fun touches are on by default, so empty states show their playful title.
+  await expect(page.getByText('Your workshop is empty')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add model' }).first().click();
   const dialog = page.getByRole('dialog', { name: 'Add a model' });
@@ -18,5 +19,5 @@ test('import a local GGUF model', async ({ page }) => {
 
   await expect(dialog).toBeHidden({ timeout: 30_000 });
   await expect(page.getByText('Tiny E2E GGUF').first()).toBeVisible();
-  await expect(page.getByText('No models yet')).toHaveCount(0);
+  await expect(page.getByText('Your workshop is empty')).toHaveCount(0);
 });
