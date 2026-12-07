@@ -73,14 +73,14 @@
   :is(input, select, textarea)[aria-invalid="true"] { border-color: var(--error); box-shadow: inset 0 0 0 1px var(--error); }
   :is(input, select, textarea)[aria-invalid="true"]:focus-visible { box-shadow: var(--ring-error); }
   ::placeholder { color: var(--text-muted); opacity: 1; }
-  select { appearance: none; padding-right: var(--space-32); background: var(--surface) var(--select-chevron) no-repeat right var(--space-10) center; cursor: pointer; }
-  select[multiple], select[size] { background-image: none; padding-right: var(--space-12); }
+  select { appearance: none; padding-inline-end: var(--space-32); background: var(--surface) var(--select-chevron) no-repeat right var(--space-10) center; cursor: pointer; }
+  select[multiple], select[size] { background-image: none; padding-inline-end: var(--space-12); }
   textarea { resize: vertical; line-height: 1.5; }
   input[type="checkbox"], input[type="radio"] { width: 18px; height: 18px; min-height: 0; margin: 0; accent-color: var(--primary); flex-shrink: 0; cursor: pointer; }
   input[type="file"] { font-size: var(--type-13); color: var(--text-secondary); }
   :is(table, td, th, [data-ui="stat-value"]) { font-variant-numeric: tabular-nums; }
   input[type="file"]::file-selector-button {
-    margin-right: var(--space-12); min-height: var(--control-height-sm); padding: 0 var(--space-12);
+    margin-inline-end: var(--space-12); min-height: var(--control-height-sm); padding: 0 var(--space-12);
     border: 1px solid var(--control-border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-13); font-weight: 500; cursor: pointer;
   }
 
@@ -94,6 +94,16 @@
   progress::-webkit-progress-bar { background: var(--border); border-radius: 999px; }
   progress::-webkit-progress-value { background: var(--primary-gradient); border-radius: 999px; transition: width var(--duration) var(--ease-out); }
   progress::-moz-progress-bar { background: var(--primary); }
+
+  /* Right-to-left: layout uses logical properties; these are the few physical leftovers. */
+  [dir="rtl"] select { background-position: left var(--space-10) center; }
+  [dir="rtl"] :is(.lucide-chevron-right, .lucide-chevron-left, .lucide-arrow-right, .lucide-arrow-left, .lucide-arrow-up-right) { transform: scaleX(-1); }
+  /* Charts keep a left-to-right axis in every language. */
+  [dir="rtl"] .chart svg, [dir="rtl"] svg[role="group"] { direction: ltr; }
+  /* Code, identifiers and model output stay left-to-right; plain prose follows the page. */
+  [dir="rtl"] :is(code, pre, kbd, samp) { direction: ltr; unicode-bidi: isolate; }
+  /* Messages that may arrive untranslated from the server take their direction from their own text. */
+  [dir="rtl"] :is(.error-text, .chat-notice, .muted, [role="alert"], [role="status"]) { unicode-bidi: plaintext; }
 
   @media (forced-colors: active) {
     :where(a, button, input, select, textarea, summary, [tabindex]):focus-visible { outline: 2px solid Highlight; outline-offset: 2px; }

@@ -8,6 +8,7 @@ import { runHash } from '../api/runs';
 import { InspectorPanel } from './InspectorPanel';
 import { useFocusReturn } from './primitives';
 import './active-jobs.css';
+import { t } from '../i18n';
 
 export function ActiveJobs({ token, refreshKey }: { token: string; refreshKey: number }) {
   const [open, setOpen] = useState(false), id = useId();
@@ -50,7 +51,7 @@ export function ActiveJobs({ token, refreshKey }: { token: string; refreshKey: n
     const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void refresh(); }, 5000);
     return () => { controller.abort(); window.clearInterval(timer); };
   }, [open, token, refreshKey, retry]);
-  return <><Button type="button" variant="quiet" icon className="active-jobs-trigger" aria-label="Active jobs" title="Active jobs" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}><Activity size={18} aria-hidden="true" />{open && !loading && !error && <span className="active-jobs-count" aria-hidden="true">{jobs.length}</span>}</Button>
+  return <><Button type="button" variant="quiet" icon className="active-jobs-trigger" aria-label={t('jobs.label')} title={t('jobs.label')} aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}><Activity size={18} aria-hidden="true" />{open && !loading && !error && <span className="active-jobs-count" aria-hidden="true">{jobs.length}</span>}</Button>
     {open && <dialog ref={drawer} className="active-jobs-drawer" id={id} aria-label="Active jobs" onCancel={() => setOpen(false)} onClick={event => { if (event.target === event.currentTarget) setOpen(false); }}><InspectorPanel title="Active jobs" eyebrow="This project" closeLabel="Close active jobs" onClose={() => setOpen(false)}>
       <div className="active-jobs-summary"><p role="status">{loading ? 'Loading active jobs…' : error ? 'Live updates unavailable' : `${jobs.length} active ${jobs.length === 1 ? 'job' : 'jobs'}`}</p><Button type="button" variant="quiet" icon disabled={fetching} aria-label="Refresh active jobs" onClick={() => setRetry(value => value + 1)}><RefreshCw size={16} aria-hidden="true" /></Button></div>
       <p className="active-jobs-muted">Refreshes every 5 seconds while open.</p>

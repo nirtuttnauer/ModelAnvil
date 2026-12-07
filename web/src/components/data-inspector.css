@@ -36,14 +36,14 @@
 .evaluation-case[open] > summary::before { transform: rotate(90deg); }
 .evaluation-case > summary strong { overflow-wrap: anywhere; }
 .evaluation-case-slice { color: var(--text-muted); }
-.evaluation-case-score { color: var(--text-secondary); margin-left: auto; font-variant-numeric: tabular-nums; }
+.evaluation-case-score { color: var(--text-secondary); margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .evaluation-case-body { padding: var(--space-18); border-top: 1px solid var(--border); display: grid; gap: 14px; }
 .response-comparison { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .response-card { min-width: 0; padding: var(--space-16) var(--space-18); border: 1px solid var(--border); border-radius: var(--radius-7); }
 .response-card h3 { display: flex; justify-content: space-between; flex-wrap: wrap; gap: var(--space-8); margin: 0 0 var(--space-12); font-size: var(--type-12); color: var(--text-secondary); }
 .response-card h3 span { font-weight: 400; }
 .response-input { background: var(--surface-subtle); }
-.response-failure { border-left: 3px solid var(--error); background: var(--error-surface); padding: var(--space-12) var(--space-16); border-radius: 4px; }
+.response-failure { border-inline-start: 3px solid var(--error); background: var(--error-surface); padding: var(--space-12) var(--space-16); border-radius: 4px; }
 .response-failure > strong { display: block; color: var(--error); font-size: var(--type-12); margin-bottom: var(--space-6); }
 @media (max-width: 600px) {
   .data-inspector { padding: var(--space-16); }
@@ -51,7 +51,7 @@
   .data-group { padding: var(--space-12); }
   .response-comparison { grid-template-columns: minmax(0, 1fr); }
   .evaluation-case-body { padding: var(--space-12); }
-  .evaluation-case-score { margin-left: 0; }
+  .evaluation-case-score { margin-inline-start: 0; }
 }
 
 @container (max-width: 380px) {

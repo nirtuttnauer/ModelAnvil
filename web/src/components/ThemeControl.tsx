@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { SunMoon, SlidersHorizontal } from 'lucide-react';
+import { t } from '../i18n';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -22,7 +23,7 @@ export function ThemeControl() {
     return () => media.removeEventListener('change', apply);
   }, [theme]);
   return <>
-    <label className="theme-control"><SunMoon size={16} aria-hidden="true" /><span>Theme</span><select aria-label="Color theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
-    <label className="theme-control"><SlidersHorizontal size={16} aria-hidden="true" /><span>Density</span><select aria-label="Layout density" value={density} onChange={e => setDensity(e.target.value as 'compact' | 'comfortable')}><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
+    <label className="theme-control"><SunMoon size={16} aria-hidden="true" /><span>{t('theme.label')}</span><select aria-label={t('theme.aria')} value={theme} onChange={e => setTheme(e.target.value as Theme)}><option value="light">{t('theme.light')}</option><option value="dark">{t('theme.dark')}</option><option value="system">{t('theme.system')}</option></select></label>
+    <label className="theme-control"><SlidersHorizontal size={16} aria-hidden="true" /><span>{t('density.label')}</span><select aria-label={t('density.aria')} value={density} onChange={e => setDensity(e.target.value as 'compact' | 'comfortable')}><option value="compact">{t('density.compact')}</option><option value="comfortable">{t('density.comfortable')}</option></select></label>
   </>;
 }
