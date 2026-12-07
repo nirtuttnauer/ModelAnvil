@@ -81,7 +81,8 @@ class ModelVersionSerializer(serializers.ModelSerializer):
 
     def get_capabilities(self, obj):
         from modelanvil.runners.capabilities import model_capabilities
-        return model_capabilities(obj)
+        from modelanvil.runners.training.distillation import distillation_role
+        return {**model_capabilities(obj), 'distillation': distillation_role(obj)}
 
     def get_execution_evidence(self, obj):
         return self._evidence(obj)
