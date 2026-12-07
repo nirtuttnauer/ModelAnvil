@@ -358,5 +358,65 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 - F (31 to 36): kernels thread.
 - G (37 to 42): needs training runs; a thread with the SLM training context.
 - H (43 to 48): runtime/system thread.
-- I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
+- I (49 to 54): the "Make local inference faster" thread (owns decoding strategies). Results: "Board 2 group I" below.
 - J (55 to 60): platforms thread.
+
+## Board 2 group I: algorithmic decoding (ideas 49 to 54)
+
+Everything here is off unless `MODELANVIL_EXPERIMENTAL_KERNELS=1` is set together with the
+idea's own variable. Native build (`build/`), 4 threads, tg64, alternating medians of 3 to 5
+rounds (`scripts/abm.sh`). Models are random-weight GGUFs with SmolLM2-135M/360M shapes
+(`make_model.py smol135` / `smol360`, plus `layers=` and `vocab=` overrides for ceilings).
+Fidelity: `scripts/anvil_fidelity.cpp` feeds a fixed token-id prompt (the synthetic models
+have no tokenizer), greedily decodes and dumps logits; `scripts/fidelity.py` compares two dumps.
+Random weights can show whether a change is exact, not how much quality an approximation costs:
+every "needs real weights" below is waiting on a real SmolLM2 checkpoint.
+
+| Idea | Switch | Result | Fidelity |
+|---|---|---|---|
+| 53 sliding window + sinks | `MODELANVIL_SWA=<window>` `MODELANVIL_SINKS=<n>` | smol135 Q8_0 at 4k context: 78 to 178 t/s with a 512 window (**2.27x**), 220 t/s with 256 (2.81x); at 2k context 1.48x (512). smol135 Q4_K_M 4k: 2.31x. smol360 Q8_0 4k: 2.04x | bit-exact when window ≥ context; approximate beyond it (4 sinks lower step-0 KL from 0.169 to 0.156 on random weights). Needs real weights |
+| 51 vocabulary head | `MODELANVIL_VOCAB_HEAD=<n>` (rounded down to 256) | short context: Q8_0 327 to 395 t/s (**1.21x**), Q4_K_M 238 to 330 t/s (**1.38x**) at 8,192 of 49,152 tokens; same speed as a model built with an 8k vocab | logits of kept tokens exact (max diff 0); other tokens get -inf. Needs real weights for "mass outside the head" |
+| 49 early exit (static) | `MODELANVIL_EXIT_LAYER=<n>` | smol135 Q8_0: 286 to 616 t/s at 15 of 30 layers (**2.15x**), 472 t/s at 20 (1.65x) | exact when n = all layers; without a trained exit head the output is a different model, so it's mainly a self-speculative draft (idea 24) |
+| 52 adaptive Sieve density | `ggml_anvil_sieve_set_density(d)` from the decode loop; `anvil_fidelity` has `ANVIL_ADAPT_P` and `ANVIL_DENSE_EVERY` | 1.1B Q4_K_M: anvil kernels 60 t/s, Sieve 0.3 70 to 80 t/s; switching costs nothing, but a dense token on the Sieve layout runs at ~40 t/s. 1 in 4 dense: 63 t/s; 1 in 2: 52 to 55 t/s | the policy only beats plain anvil kernels while under about 25% of tokens go dense. Side finding: Sieve's dense prompt path is not bit-exact with stock (step-0 KL 0.018) |
+| 54 H2O eviction | not built | at the same KV budget the speed equals idea 53 (decode cost follows the number of cached cells, and new tokens refill evicted cells). It can only win on quality, which random weights can't show | needs real weights; design below |
+| 50 Medusa heads | not built | verify cost of k tokens in one pass: smol135 Q8_0 1.17x (2), 1.28x (4), 1.47x (8) a single token; 1.1B Q4_K_M 1.30x / 1.73x / 1.85x | acceptance needs trained heads; see notes |
+
+Stacking 53 and 51 at 4k context: smol135 Q4_K_M 67 to 168 t/s (2.52x). On smol360 Q8_0 the
+vocab head added nothing over the window (76 vs 70 t/s, within noise), because the head is a
+smaller share of a 360M step.
+
+How 53 works: when the variables are set, plain llama models load as sliding-window models
+(every layer, standard window), so llama.cpp uses its existing sliding-window KV cache. That cache holds
+window + sinks + one batch of cells instead of the whole context, so decode attention stops
+growing with the chat. Sink positions (the first n tokens) are never masked or evicted.
+Positions stay absolute (no re-numbering), so this is the simpler "window attention with
+sinks" variant, not StreamingLLM's re-positioning.
+
+Notes for the ideas that need real weights:
+
+- 54 (H2O): read the attention probabilities with an eval callback on the non-flash-attention
+  path, keep a running score per cell, and evict the lowest-scoring cells with
+  `llama_memory_seq_rm(mem, seq, p, p + 1)`. Evicted holes are reused by new tokens, so the
+  cache stays at the budget. The callback forces a sync per layer, so compare it against 53
+  at the same budget on a real model before building it into the runtime.
+- 50 (Medusa): each head needs its own output projection. On a 135M model the output
+  matrix is about a fifth of the weights (49k × 576), so three full heads cost more per step than
+  the verification saves. Heads should use the idea 51 vocabulary head (8k tokens), which makes
+  each head about 6x cheaper. With 3 heads and 1.5 accepted tokens per step, the verify cost
+  above gives about 1.9x on smol135. Training the heads belongs in the SLM training recipes.
+- 49 (adaptive early exit): a per-token exit needs the upper layers' KV for the skipped
+  tokens, which a static graph can't skip. The workable version is the static exit as a draft
+  plus a full-model verify (self-speculative decoding).
+
+### Group I iteration log
+
+| # | Change | Result | Kept |
+|---|---|---|---|
+| 1 | Ceilings: models with half the layers / 8k vocab | 1.8 to 1.9x / 1.24x | measurement |
+| 2 | Decode vs context depth | 294 t/s at 0, 110 at 2k, 74 at 4k: attention dominates long chats | measurement |
+| 3 | Forced sliding window on llama arch | 2.3 to 2.8x at 4k | yes (flagged) |
+| 4 | Attention sinks in the window mask and cache size | same speed, lower drift | yes (flagged) |
+| 5 | Runtime vocabulary head (view of the output matrix, -inf fill) | 1.21x / 1.38x | yes (flagged) |
+| 6 | Unaligned head size (49,151 rows) | broke repacked weights ("Unexpected n block size") | fixed: round down to 256 |
+| 7 | Static early exit | 2.15x at half the layers | yes (flagged, draft use) |
+| 8 | Runtime Sieve density setter | free switching, dense-on-Sieve tokens 0.65x of anvil | yes (hook only) |
