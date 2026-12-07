@@ -351,13 +351,23 @@ class PluginApprovalTests(TestCase):
         from modelanvil.runners.test_tool_approvals import report
         call = '<tool_call>{"name":"count_words","arguments":{"text":"three short words"}}</tool_call>'
         job, record, worker, frozen = self.request()
+        problems, original = [], registry.run_tool
+
+        def recorded(*args, **kwargs):
+            # The executor keeps failures out of job logs, so keep the reason for the assertion message.
+            try:
+                return original(*args, **kwargs)
+            except Exception as exc:
+                problems.append(repr(exc))
+                raise
         with patch.object(runtime, 'generate', side_effect=[report(call), report('It has 3 words.')]), \
-                patch.object(tool_jobs.tool_sandbox, 'run', side_effect=sandbox_stand_in) as run, self.answer(record, 'always'):
+                patch.object(tool_jobs.tool_sandbox, 'run', side_effect=sandbox_stand_in) as run, \
+                patch.object(registry, 'run_tool', side_effect=recorded), self.answer(record, 'always'):
             self.run_job(job, worker, frozen)
-        run.assert_called_once()
         record.refresh_from_db()
         kinds = [event['kind'] for event in record.configuration['trace']]
-        self.assertEqual(kinds, ['model', 'approval_requested', 'approval', 'tool_started', 'tool_result', 'model', 'answer'])
+        self.assertEqual(kinds, ['model', 'approval_requested', 'approval', 'tool_started', 'tool_result', 'model', 'answer'], problems)
+        run.assert_called_once()
         result = next(e for e in record.configuration['trace'] if e['kind'] == 'tool_result')
         self.assertTrue(result['successful'])
         self.assertEqual(json.loads(next(m for m in record.configuration['messages'] if m['role'] == 'tool')['content'])['words'], 3)
