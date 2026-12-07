@@ -168,7 +168,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <p className="muted">{options.model.parameters >= 1000000000 ? '1.7 billion' : '135 million'} parameters · {options.model.license} · up to {options.model.max_tokens} tokens per example · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">Model license</a></p>
         </div>
       </div>
-      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? 'Ready' : 'Not available'} /><span>{options.compute.message} Tokenizer, settings and compute are set up for you.</span></p>
+      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? 'Ready' : 'Not available'} /><span><ComputeMessage text={options.compute.message} />{options.compute.available ? ' Tokenizer, settings and compute are set up for you.' : ''}</span></p>
       {options.compute.desktop_runtime && <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} onChange={() => setRetry(v => v + 1)} />}
       <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>Use this model <ArrowRight size={16} aria-hidden="true" /></Button></div>
       <Disclosure summary="Computer requirements"><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>
@@ -202,3 +202,10 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
 }
 
 function SplitCounts({ splits }: { splits: Record<string, number> }) { return <dl className="guided-splits">{[['train', 'Training'], ['validation', 'Validation'], ['test', 'Test']].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{splits[key] ?? 0}</dd></div>)}</dl>; }
+
+/** A message that ends in a shell command shows the command as code, so it reads as something to run. */
+function ComputeMessage({ text }: { text: string }) {
+  const match = /^(.*?:)\s*((?:python|python3|make|npm) [^\s].*)$/.exec(text ?? '');
+  if (!match) return <>{text}</>;
+  return <>{match[1]} <code className="guided-command">{match[2].replace(/\.$/, '')}</code></>;
+}
