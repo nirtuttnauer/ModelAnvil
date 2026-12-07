@@ -1,0 +1,45 @@
+diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
+index 172789b..262b198 100644
+--- a/ggml/src/ggml-cpu/CMakeLists.txt
++++ b/ggml/src/ggml-cpu/CMakeLists.txt
+@@ -283,6 +283,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+         list(APPEND GGML_CPU_SOURCES
+             ggml-cpu/arch/x86/quants.c
+             ggml-cpu/arch/x86/repack.cpp
++            ggml-cpu/arch/x86/anvil_q4k_avx512.c
++            ggml-cpu/arch/x86/anvil_ref.c
+             )
+ 
+         if (MSVC)
+diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
+index af1ceba..d99451c 100644
+--- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
++++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
+@@ -1461,7 +1461,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
+     ggml_gemv_q4_0_8x8_q8_0_generic(n, s, bs, vx, vy, nr, nc);
+ }
+ 
++
++// ModelAnvil experimental kernels: opt-in with MODELANVIL_EXPERIMENTAL_KERNELS=1.
++#include "anvil_kernels.h"
++#include <cstdlib>
++static bool anvil_kernels_enabled() {
++    static const bool on = [] {
++        const char * v = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        return v != nullptr && v[0] == '1';
++    }();
++    return on;
++}
++
+ void ggml_gemv_q4_K_8x8_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc) {
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__) && defined(__AVX512VBMI__)
++    { static int once = 0; if (!once && std::getenv("ANVIL_TRACE")) { once = 1; fprintf(stderr, "ANVIL: q4_K gemv reached (enabled=%d)\n", (int)anvil_kernels_enabled()); } }
++    if (anvil_kernels_enabled() && nr == 1) {
++        anvil_gemv_q4_K_8x8_q8_K_avx512vnni(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#endif
++
+     const int qk = QK_K;
+     const int nb = n / qk;
+     const int ncols_interleaved = 8;
