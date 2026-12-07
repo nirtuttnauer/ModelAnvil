@@ -144,3 +144,64 @@ class AgentToken(models.Model):
 
     def usable(self) -> bool:
         return self.revoked_at is None and self.rotated_at is None and timezone.now() < self.expires_at
+
+
+class RemoteMcpServer(models.Model):
+    """A remote MCP server this project connects to, with its sign-in.
+
+    Credentials (access and refresh tokens, header values, PKCE verifiers) are kept
+    sealed in ``sealed`` (see :mod:`modelanvil.agent_access.secret_box`) and never
+    leave the server. ``credential_epoch`` changes when someone signs in or out or
+    changes the tool list, so chat runs pinned to the old setup stop; routine token
+    refresh keeps the epoch.
+    """
+
+    class Auth(models.TextChoices):
+        OAUTH = "oauth", "Sign in (OAuth)"
+        HEADER = "header", "API key or header"
+        NONE = "none", "No sign-in"
+
+    class Status(models.TextChoices):
+        PENDING = "pending", "Waiting for sign-in"
+        CONNECTED = "connected", "Connected"
+        NEEDS_SIGN_IN = "needs_sign_in", "Needs sign-in"
+        ERROR = "error", "Error"
+
+    MAX_PER_PROJECT = 8
+    MAX_ALLOWED_TOOLS = 8
+    PENDING_TTL = timedelta(minutes=10)
+
+    id = models.UUIDField(primary_key=True, default=uuid7, editable=False)
+    tenant = models.ForeignKey("identity.Tenant", on_delete=models.CASCADE, related_name="remote_mcp_servers")
+    project = models.ForeignKey("identity.Project", on_delete=models.CASCADE, related_name="remote_mcp_servers")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL, null=True, blank=True,
+                                   related_name="+")
+    name = models.CharField(max_length=80)
+    endpoint = models.CharField(max_length=2048)
+    auth_kind = models.CharField(max_length=8, choices=Auth.choices)
+    header_name = models.CharField(max_length=64, blank=True, default="")
+    sealed = models.TextField(blank=True, default="")
+    token_expires_at = models.DateTimeField(null=True, blank=True)
+    oauth = models.JSONField(default=dict, blank=True)
+    pending_state = models.CharField(max_length=64, blank=True, default="", db_index=True)
+    pending_expires_at = models.DateTimeField(null=True, blank=True)
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.PENDING)
+    last_error = models.CharField(max_length=500, blank=True, default="")
+    server_info = models.JSONField(default=dict, blank=True)
+    catalog = models.JSONField(default=list, blank=True)
+    allowed_tools = models.JSONField(default=list, blank=True)
+    credential_epoch = models.PositiveIntegerField(default=0)
+    connected_at = models.DateTimeField(null=True, blank=True)
+    last_used_at = models.DateTimeField(null=True, blank=True)
+    created_at = models.DateTimeField(default=timezone.now)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ("name", "created_at")
+        constraints = [models.UniqueConstraint(fields=("project", "endpoint"), name="remote_mcp_unique_endpoint")]
+
+    @property
+    def read_only(self) -> bool:
+        """True when every allowed tool says it only reads."""
+        by_name = {tool.get("name"): tool for tool in self.catalog}
+        return all(by_name.get(name, {}).get("read_only") is True for name in self.allowed_tools)

@@ -71,3 +71,58 @@ export function relativeTime(value: string | null, now = Date.now()): string {
   if (hours < 24) return `${hours} h ago`;
   return `${Math.round(hours / 24)} d ago`;
 }
+
+// ---- Remote MCP servers this project's chat can use (project scope: they belong to the open project).
+
+export interface RemoteTool { name: string; title: string; description: string; read_only: boolean; destructive: boolean }
+export type RemoteServerStatus = 'pending' | 'connected' | 'needs_sign_in' | 'error';
+export interface RemoteServer {
+  id: string; name: string; endpoint: string; auth: 'oauth' | 'header' | 'none'; header_name: string;
+  status: RemoteServerStatus; last_error: string; sign_in_server: string; client_kind: string; scope: string;
+  token_expires_at: string | null; server_info: { name?: string; version?: string; protocol_version?: string };
+  tools: RemoteTool[]; allowed_tools: string[]; read_only: boolean;
+  connected_at: string | null; last_used_at: string | null; created_by: string;
+}
+export interface RemoteServerList { results: RemoteServer[]; can_manage: boolean; limit: number; tool_limit: number; callback_url: string }
+export interface NewRemoteServer {
+  name?: string; endpoint: string; auth: 'auto' | 'header' | 'none';
+  header_name?: string; header_value?: string; client_id?: string; client_secret?: string;
+}
+
+export const loadRemoteServers = (token: string, signal?: AbortSignal) => apiRequest<RemoteServerList>(`${BASE}/servers/`, token, { signal });
+
+export const addRemoteServer = (token: string, body: NewRemoteServer) =>
+  apiRequest<{ server: RemoteServer; authorize_url: string }>(`${BASE}/servers/`, token, { method: 'POST', body: JSON.stringify(body) });
+
+export const updateRemoteServer = (token: string, id: string, body: { allowed_tools?: string[]; name?: string; header_name?: string; header_value?: string }) =>
+  apiRequest<RemoteServer>(`${BASE}/servers/${id}/`, token, { method: 'PATCH', body: JSON.stringify(body) });
+
+export const remoteServerAction = <T,>(token: string, id: string, action: 'sign-in' | 'refresh') =>
+  apiRequest<T>(`${BASE}/servers/${id}/${action}/`, token, { method: 'POST', body: '{}' });
+
+export const removeRemoteServer = (token: string, id: string) => apiRequest<void>(`${BASE}/servers/${id}/`, token, { method: 'DELETE' });
+
+/** `#settings/mcp-servers?connected=<id>` or `?error=<message>` after the sign-in server sends the browser back. */
+export function remoteServerReturn(hash: string): { connected?: string; error?: string } | null {
+  const [route, query = ''] = hash.replace(/^#/, '').split('?');
+  if (route !== 'settings/mcp-servers') return null;
+  const params = new URLSearchParams(query);
+  const connected = params.get('connected') ?? undefined;
+  const error = params.get('error')?.slice(0, 300) ?? undefined;
+  return { connected: connected && /^[0-9a-f-]{36}$/i.test(connected) ? connected : undefined, error };
+}
+
+/** Only follow sign-in links to http(s) pages; a server can't send the browser to javascript: or data: URLs. */
+export function safeAuthorizeUrl(value: string): string | null {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url.toString() : null;
+  } catch { return null; }
+}
+
+export const REMOTE_STATUS: Record<RemoteServerStatus, { label: string; tone: 'success' | 'caution' | 'error' | 'neutral' }> = {
+  connected: { label: 'Connected', tone: 'success' },
+  pending: { label: 'Waiting for sign-in', tone: 'neutral' },
+  needs_sign_in: { label: 'Needs sign-in', tone: 'caution' },
+  error: { label: 'Can’t connect', tone: 'error' },
+};

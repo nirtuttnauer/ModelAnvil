@@ -1,6 +1,8 @@
 import { useEffect, useState, type CSSProperties } from 'react';
 import { Sparkles } from 'lucide-react';
-import { celebratedKey, shouldCelebrate, type Reveal } from '../../api/delight';
+import { celebratedKey, readSmallWin, shouldCelebrate, smallWinKey, type Reveal, type SmallWin } from '../../api/delight';
+import { getActiveProjectId } from '../../api/client';
+import { Notice } from '../ui';
 import { prefersReducedMotion, useFun } from './useFun';
 import { playChime } from './chime';
 import './delight.css';
@@ -53,4 +55,29 @@ export function LossReveal({ reveal, examples }: { reveal: Reveal; examples?: nu
     <p className="loss-reveal-change"><strong>{reveal.improved ? `${change}% lower loss` : change === 0 ? 'No change in loss' : `${change}% higher loss`}</strong>
       <span>{examples ? `validation loss on ${examples} examples, lower is better` : 'validation loss, lower is better'}{fun && reveal.improved ? ' · fewer mistakes than where you started' : ''}</span></p>
   </div>;
+}
+
+export function loadSmallWin(): SmallWin | null {
+  try { return readSmallWin(localStorage.getItem(smallWinKey(getActiveProjectId()))); } catch { return null; }
+}
+
+/** Remembers the first time a small model held its own against a big one, for the Giant slayer milestone. */
+export function saveSmallWin(win: Omit<SmallWin, 'at'>) {
+  if (loadSmallWin()) return;
+  try { localStorage.setItem(smallWinKey(getActiveProjectId()), JSON.stringify({ ...win, at: Date.now() })); } catch { /* storage blocked */ }
+}
+
+/** "Small but mighty": a short celebration when a small model keeps up with a big one. Hidden when fun touches are off. */
+export function SmallWinBanner({ id, title, detail }: { id: string; title: string; detail: string }) {
+  const { fun } = useFun();
+  const celebrating = useCelebrateOnce(id, true);
+  if (!fun) return null;
+  return <Notice tone="success" className="celebrate-card small-win" data-fun-glow="" data-celebrating={celebrating ? '' : undefined} role="status">
+    {celebrating && <Embers />}
+    <div>
+      <span className="finish-kicker"><Sparkles size={14} aria-hidden="true" />Small but mighty</span>
+      <strong className="finish-headline">{title}</strong>
+      <p>{detail}</p>
+    </div>
+  </Notice>;
 }

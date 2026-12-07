@@ -1,9 +1,10 @@
-import { Button, Disclosure, KeyValueList, LinkButton, StatusBadge } from '../ui';
+import { Button, Disclosure, KeyValueList, LinkButton, Notice, StatusBadge } from '../ui';
 import { Identifier } from '../Identifier';
 import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
+import { earlyStopSummary, type EarlyStopRecord } from '../../api/early-stopping';
 import { runDistillation } from '../../api/distillation';
 import { DeployModel } from '../DeployModel';
 import { RunCost } from './RunCost';
@@ -16,6 +17,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
   const active = run.status === 'running' || run.status === 'pending';
   const trained = run.status === 'completed' && !!run.output_model_version_uuid;
   const summary = run.quality_summary;
+  const earlyStop = (run.runtime as { early_stop?: EarlyStopRecord } | undefined)?.early_stop;
   const teacher = runDistillation(run.runtime);
   return <div className="training-run-details">
     {variant === 'history' && <div className="training-run-details-head">
@@ -29,6 +31,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
         {onClose && <Button type="button" variant="quiet" onClick={onClose}>Close details</Button>}
       </div>
     </div>}
+    {earlyStop && <Notice tone="success" className="training-early-stop-note">{earlyStopSummary(earlyStop)}</Notice>}
     {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
     {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}

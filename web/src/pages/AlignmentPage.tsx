@@ -13,9 +13,10 @@ import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart } from '../components/Charts';
 import { numericEntries } from '../components/chart-data';
+import { CheckedAnswers } from '../components/alignment/CheckedAnswers';
 import './ml-pages.css';
 
-const algorithms = [['dpo', 'Direct preference optimization'], ['reward_model', 'Bradley–Terry reward model'], ['ppo_rlhf', 'PPO RLHF'], ['verifier_rl', 'Verifier guided RL']];
+const algorithms = [['dpo', 'Direct preference optimization'], ['reward_model', 'Bradley–Terry reward model'], ['ppo_rlhf', 'PPO RLHF'], ['verifier_rl', 'Verifier guided RL'], ['grpo', 'Group-relative RL with checked answers']];
 type ModelInput = RegisteredModel & { metadata?: { model_role?: string } };
 interface StepBudget { policy_id: string; name: string; unit: string; enabled: boolean }
 
@@ -155,6 +156,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
           { label: 'Stop reason', value: run.stop_reason || 'None' },
           { label: 'Run ID', value: <Identifier value={run.run_id} label="Run ID" display="code" /> },
         ]} />
+        <CheckedAnswers run={run} />
         <ChartPanel title={points.length ? 'Recorded optimizer history' : 'Latest metric snapshot'} description={run ? `${runLabel(run.run_id)} · ${run.algorithm}` : 'Metrics appear after execution.'} action={recordedMetrics.length > 0 && <Select aria-label="Alignment metric to visualize" value={focusedMetric?.label || ''} onChange={e => setMetricKey(e.target.value)}>{recordedMetrics.map(m => <option key={m.label}>{m.label}</option>)}</Select>}>
           {points.length ? <LineChart series={[{ name: focusedMetric?.label || 'Metric', points }]} yLabel={focusedMetric?.label} /> : <BarChart data={focusedMetric ? [focusedMetric] : []} unit={focusedMetric?.label || 'Recorded value'} emptyMessage="No numeric alignment metrics have been recorded. Pending plans have no measured preference scores." />}
         </ChartPanel>
@@ -193,7 +195,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
           </Select>
         </div>
         <ConfigFields title="Optimizer settings" fields={alignmentFields(algorithm)} value={hyperparameters} onChange={setHyperparameters} disabled={busy} />
-        {algorithm === 'verifier_rl' && <VerifierFields value={verifier} onChange={setVerifier} disabled={busy} />}
+        {['verifier_rl', 'grpo'].includes(algorithm) && <VerifierFields value={verifier} onChange={setVerifier} disabled={busy} />}
         <p className="muted">CPU execution supports 1–100 steps. Learning rate 0.000001–0.2; DPO beta 0.001–1. PPO needs a trained reward model with the same tokenizer.</p>
       </form>
     </Dialog>

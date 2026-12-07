@@ -27,6 +27,7 @@ import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, TokenUsage, versionModels } from '../api/inference';
 import { t, useLocale } from '../i18n';
 import './chat-page.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 interface Conversation { conversation_id: string; title: string; revision_no: number; messages: ChatMessage[]; configuration: Record<string, unknown> }
 interface Answer { model: string; text: string; usage: TokenUsage | null; seconds: number; status: string; timing?: Timing; requestId?: string; error?: string; role?: 'base' | 'trained'; name?: string }
@@ -52,6 +53,7 @@ function replyLabel(answer: Answer, count: number): string {
 }
 
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
+  const funTitle = useFunTitle();
   useLocale();
   const [models, setModels] = useState<LocalModel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -435,7 +437,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {loading && <p className="muted" role="status">{t('chat.loading')}</p>}
     {baseComparison && !loading && !pairReady && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
-    {!loading && !models.length && <EmptyState title="No chat models yet" description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
+    {!loading && !models.length && <EmptyState title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <div className="chat-transcript" role="log" aria-label={t('chat.conversation')} aria-live="off" aria-busy={busy}>

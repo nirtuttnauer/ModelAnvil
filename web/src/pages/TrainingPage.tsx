@@ -18,6 +18,7 @@ import { adviceHardware } from '../api/training-advice';
 import { ModelExport } from '../components/ModelExport';
 import { useHardwareInventory } from '../components/useHardwareInventory';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from '../api/guided-training';
+import { earlyStopBlocker } from '../api/early-stopping';
 import { distillationRole } from '../api/distillation';
 import { trainingDefaults, legacyGuidedDefaults, preparedTrainingFields, migrateGuidedTraining, trainingStepCount, trainingLaunchPayload, trainingTab, latestTrainingRun, type TrainingTab } from '../api/training-workspace';
 import { comparisonBlockers } from '../api/run-comparison';
@@ -32,8 +33,10 @@ import { PREPARE_STEPS } from '../api/journey';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
+  const funTitle = useFunTitle();
   const hardware = useHardwareInventory(token, refreshKey);
   const [runs, setRuns] = useState<TrainingRun[]>([]);
   const [runsRefreshedAt, setRunsRefreshedAt] = useState(0);
@@ -103,11 +106,12 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const registeredRevision = datasetRevisions.find(revision => String(revision.id) === selectedDataset);
   const revision = uploadedRevision && String(uploadedRevision.id) === selectedDataset ? uploadedRevision :
     registeredRevision?.metadata && registeredRevision.row_count != null ? registeredRevision as GuidedRevision : null;
+  const [earlyStop, setEarlyStop] = draft.field('earlyStop'), [earlyPatience, setEarlyPatience] = draft.field('earlyPatience');
   const [teacher] = draft.field('teacher'), [distillTemperature] = draft.field('distillTemperature'), [distillAlpha] = draft.field('distillAlpha');
   const selectedModel = models.find(model => String(model.id) === base);
   // A teacher only applies to a model that can learn from one; switching models drops it from the request.
   const configuration = { ...trainingDefaults, mode, recipe, base, tokenizer, runner, selectedDataset, selectedPool, selectedPolicy,
-    seed, steps: manualSteps, learningRate, validationInterval, preset, project,
+    seed, steps: manualSteps, learningRate, validationInterval, preset, project, earlyStop, earlyPatience,
     teacher: distillationRole(selectedModel) === 'student' ? teacher : '', distillTemperature, distillAlpha };
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
@@ -204,7 +208,8 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   }, [hasActiveRuns, refreshProgress]);
 
   const referenceRuntime = ['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(selectedModel?.architecture_ref || '');
-  function launchPayload() { return trainingLaunchPayload(configuration, steps, referenceRuntime); }
+  const validationExamples = revision?.metadata.split_counts.validation ?? 0;
+  function launchPayload() { return trainingLaunchPayload(configuration, steps, referenceRuntime, validationExamples); }
   function requestKey(inputs: Record<string, unknown>) {
     const fingerprint = JSON.stringify(inputs);
     if (launchKey && launchInputs === fingerprint) return launchKey;
@@ -316,7 +321,9 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
             <fieldset disabled={locked || preflightBusy} className="training-fieldset">
               <div id="training-advanced-settings">{advanced && <AdvancedTrainingForm draft={draft} tokenizers={tokenizers} models={models} datasetRevisions={datasetRevisions} pools={pools} policies={policies} runners={runners}
                 loading={loading} busy={busy || preflightBusy} hardware={hardware} referenceRuntime={referenceRuntime} token={token} refreshKey={refreshKey} />}</div>
-              {(advanced || selectedDataset) && <TrainingPlanPicker preset={preset} onPreset={setPreset} manualSteps={manualSteps} onSteps={setSteps} steps={steps} revision={revision} plan={plan} synthetic={mode === 'simulation'} canReview={canReview} />}
+              {(advanced || selectedDataset) && <TrainingPlanPicker preset={preset} onPreset={setPreset} manualSteps={manualSteps} onSteps={setSteps} steps={steps} revision={revision} plan={plan} synthetic={mode === 'simulation'} canReview={canReview}
+                earlyStop={{ enabled: earlyStop === 'on', patience: earlyPatience, onEnabled: value => setEarlyStop(value ? 'on' : ''), onPatience: setEarlyPatience,
+                  blocker: earlyStopBlocker({ synthetic: mode === 'simulation', referenceRuntime, preset, validation: validationExamples, steps }) }} />}
             </fieldset>
           </form>
           {base && recipe !== 'scratch_pretraining' && <TrainingAdvice token={token} base={base} dataset={selectedDataset} hardware={adviceHardware(hardware.workers)}
@@ -352,7 +359,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
           <option value="">Select a run</option>{historicalRuns.map(run => <option key={run.run_id} value={run.run_id}>{runLabel(run.run_id)} · {trainingMethodLabel(run.recipe_type)} · {run.status}</option>)}
         </Select>
       </div></div>
-      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : 'No training run yet'} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
+      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : funTitle('No training run yet', 'fun.empty.trainingRun')} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
       {focusRun && tab === 'current-run' && <CurrentRun run={focusRun} label={runLabel(focusRun.run_id)} refreshedAt={runsRefreshedAt} progressError={progressError} onRefresh={() => void refreshProgress()} onCancel={cancelRun} busy={busy} token={token} tokenizers={tokenizers} models={models} />}
     </div>
 

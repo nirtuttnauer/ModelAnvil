@@ -62,6 +62,8 @@ def training_device() -> str | None:
         return 'mps:0'
     if sys.platform.startswith('linux') and platform.machine().lower() in ('x86_64', 'amd64') and shutil.which('nvidia-smi'):
         return 'cuda:0'
+    if sys.platform == 'win32' and platform.machine().lower() in ('amd64', 'x86_64') and shutil.which('nvidia-smi'):
+        return 'cuda:0'
     return None
 
 
@@ -78,7 +80,7 @@ def platform_support() -> tuple[bool, str]:
         return False, 'Training on this computer needs a Mac with Apple silicon.'
     if sys.platform.startswith('linux'):
         return False, 'Training on Linux needs an NVIDIA GPU with its driver installed.'
-    return False, 'Training on Windows isn\'t supported in the desktop app yet. Use a Mac with Apple silicon or Linux with an NVIDIA GPU.'
+    return False, 'Training on Windows needs an NVIDIA GPU with its driver installed.'
 
 
 def _state_file() -> Path:
@@ -115,10 +117,19 @@ def on_installed(callback) -> None:
     _listeners.append(callback)
 
 
+# PyPI's Windows torch wheels are CPU-only; PyTorch publishes CUDA builds on its
+# own index. CUDA 12.6 works with the widest range of NVIDIA drivers.
+WINDOWS_TORCH_INDEX = 'https://download.pytorch.org/whl/cu126'
+
+
 def _pip_command(target: Path) -> list[str]:
-    return [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
-            '--only-binary=:all:', '--no-warn-script-location', '--upgrade', '--target', str(target),
-            '-r', str(REQUIREMENTS)]
+    command = [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
+               '--only-binary=:all:', '--no-warn-script-location', '--upgrade', '--target', str(target),
+               '-r', str(REQUIREMENTS)]
+    if sys.platform == 'win32':
+        # torch comes from PyTorch's index; everything else still resolves from PyPI.
+        command += ['--extra-index-url', os.environ.get('MODELANVIL_DESKTOP_TORCH_INDEX') or WINDOWS_TORCH_INDEX]
+    return command
 
 
 def start_install() -> dict:

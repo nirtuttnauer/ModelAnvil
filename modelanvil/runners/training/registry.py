@@ -48,12 +48,15 @@ def resolve_inputs(**kwargs):
         raise ValueError('The selected base model architecture is not a supported training runtime.')
     # Native MLX accepts only its validated optimization profile; the other pretrained profiles accept nothing.
     if module is hf_runtime:
-        # The GPU profile accepts one experimental setting: a bigger teacher to distill from.
+        # The GPU profile accepts only run-shape settings that leave the optimizer pinned: early stopping,
+        # and one experimental setting, a bigger teacher to distill from.
         distillation, rest = split_hyperparameters(kwargs.pop('hyperparameters', None))
-        if rest:
+        if set(rest) - {'early_stopping'}:
             raise ValueError('This pinned pretrained profile does not expose custom optimizer or validation settings.')
         if distillation:
             kwargs['distillation'] = distillation
+        if rest.get('early_stopping'):
+            kwargs['early_stopping'] = rest['early_stopping']
     if module in (cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime) and kwargs.pop('hyperparameters', None):
         raise ValueError('This pinned pretrained profile does not expose custom optimizer or validation settings.')
     if module not in (hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime):

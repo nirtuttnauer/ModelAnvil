@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { t, useLocale, type MessageKey } from '../../i18n';
 import { FUN_EVENT, FUN_KEY, SOUND_KEY, readFunPrefs, type FunPrefs } from '../../api/delight';
 
 function read(): FunPrefs {
@@ -30,4 +31,13 @@ export function useFun(): FunPrefs {
 
 export function prefersReducedMotion(): boolean {
   return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+}
+
+type FunEmptyKey = Extract<MessageKey, `fun.empty.${string}`>;
+
+/** Picks a playful empty-state title while fun touches are on, and the plain one otherwise. The description stays plain either way. */
+export function useFunTitle(): (plain: string, key: FunEmptyKey) => string {
+  const { fun } = useFun();
+  useLocale();
+  return (plain, key) => (fun ? t(key) : plain);
 }

@@ -251,4 +251,14 @@ export const es: Messages = {
   'chat.sendMessage': 'Enviar mensaje',
   'chat.loading': 'Cargando modelos y conversaciones guardadas…',
   'chat.replied.assistant': 'El asistente respondió', 'chat.replied.base': 'El modelo base respondió', 'chat.replied.trained': 'El modelo entrenado respondió', 'chat.replied.anonymous': 'Una respuesta ha terminado',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'El yunque está en silencio',
+  'fun.empty.comparisons': 'Todavía no hay nada en la balanza',
+  'fun.empty.runs': 'Todavía no hay chispas',
+  'fun.empty.arena': 'La arena está vacía',
+  'fun.empty.evaluations': 'Todavía no se ha puesto nada a prueba',
+  'fun.empty.chatModels': 'Todavía no hay modelos en el banco',
+  'fun.empty.models': 'Tu taller está vacío',
+  'fun.empty.logs': 'Todo tranquilo en los registros',
+  'fun.empty.trainingRun': 'Todavía no hay nada en el yunque',
 };

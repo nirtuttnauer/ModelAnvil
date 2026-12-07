@@ -29,12 +29,15 @@ PYTHON={'type':'function','function':{'name':'python','description':'Execute bou
     'parameters':{'type':'object','properties':{'code':{'type':'string','maxLength':4096}},'required':['code'],'additionalProperties':False}}}
 
 
-def catalog(tenant,project,identifiers,code,plugin_tools=()):
+def catalog(tenant,project,identifiers,code,plugin_tools=(),approval='auto'):
     if (not isinstance(identifiers,list) or len(identifiers)>3 or any(not isinstance(i,str) for i in identifiers)
             or len(set(identifiers))!=len(identifiers) or type(code) is not bool):raise ValueError('Select at most3 installed MCP targets and an explicit code grant.')
     offered=[];bindings={};servers={}
     for identifier in identifiers:
-        listing=mcp.discover(identifier,tenant,project);servers[identifier]={'catalog_digest':listing['result']['catalog_digest'],
+        listing=mcp.discover(identifier,tenant,project)
+        if listing['server'].get('read_only') is not True and approval!='ask':
+            raise ValueError(f"{listing['server']['name']} has tools that change data. Turn on Ask before each tool call to use it.")
+        servers[identifier]={'catalog_digest':listing['result']['catalog_digest'],
             'configuration_signature':listing['configuration_signature'],'server':listing['server']}
         for name,item in listing['result']['tools'].items():
             if name in bindings or name=='python':raise ValueError('Selected MCP tool names conflict; select a distinct allowlist.')
@@ -62,7 +65,7 @@ def queue(*,tenant,project,principal,version,prompt,max_tokens,targets,code,pool
     if approval not in APPROVAL_MODES:raise ValueError('Select ask or auto tool approval.')
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>2048:raise ValueError('Use1–2048 prompt characters.')
     runtime.require_packages();plan=runtime.candidate_bundle(version,tenant,project.pk)
-    tools=catalog(tenant,project.pk,targets,code,plugin_tools);messages=[{'role':'user','content':prompt}]
+    tools=catalog(tenant,project.pk,targets,code,plugin_tools,approval);messages=[{'role':'user','content':prompt}]
     runtime.native_input(messages,tools['tools'],max_tokens)
     frozen={'model_id':str(version.model_version_id),'model_identity':runtime_input_identity(version),'plan':plan,
         'catalog':tools,'messages':messages,'max_tokens':max_tokens,'approval':approval,'build_digest':runtime.build_digest(),'accelerator':runtime.observed_device()}
@@ -254,7 +257,8 @@ def tool_executor(descriptor,context):
                     if binding['kind']=='mcp':
                         server=binding['server_id'];pin=frozen['catalog']['servers'][server]
                         result=mcp.call(server,record.tenant_id,record.project_id,name=call['name'],arguments=call['arguments'],
-                            catalog_digest=pin['catalog_digest'],configuration_signature=pin['configuration_signature'],cancelled=lambda:_cancelled(context),lease_descriptor=fd)
+                            catalog_digest=pin['catalog_digest'],configuration_signature=pin['configuration_signature'],cancelled=lambda:_cancelled(context),lease_descriptor=fd,
+                            consequential_ok=frozen.get('approval')=='ask')
                         result.pop('configuration_signature',None)
                         okay=result['result'].get('is_error') is False
                         content=json.dumps(result['result'].get('structured_content') or result['result']['content'],allow_nan=False)
@@ -316,7 +320,7 @@ def validate_trace(record):
             result=event['result']
             if event['binding']['kind'] in ('python','plugin'):
                 if result.get('status')!='completed' or result.get('exit_code')!=0 or result.get('container_removed') is not True or result.get('isolation',{}).get('network')!='none':raise ValueError('Sandbox evidence is incomplete.')
-            elif result.get('status')!='completed' or result.get('result',{}).get('is_error') is not False or result.get('protocol',{}).get('protocol_version')!=mcp.PROTOCOL:
+            elif result.get('status')!='completed' or result.get('result',{}).get('is_error') is not False or result.get('protocol',{}).get('protocol_version') not in mcp.CONNECTED_PROTOCOLS:
                 raise ValueError('MCP execution evidence is incomplete.')
             results[event['id']]=event
         elif kind=='answer':
