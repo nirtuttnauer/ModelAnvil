@@ -2,7 +2,7 @@
 
 Speed depends on shapes and quantization, not on weight values, so this stands in for the real
 checkpoint without a download. Outputs are meaningless text; the benchmark only compares them for
-equality between engine settings. Usage: make_model.py OUT.gguf [f16|q8]
+equality between engine settings. Usage: make_model.py OUT.gguf [f16|q8] [smol135|smol360|llama1b]
 """
 import sys
 
@@ -11,7 +11,10 @@ from gguf.quants import quantize
 import numpy as np
 
 out, qtype = sys.argv[1], sys.argv[2] if len(sys.argv) > 2 else 'f16'
-E, L, H, KV, FF, V = 576, 30, 9, 3, 1536, 49152
+SHAPES = {'smol135': (576, 30, 9, 3, 1536, 49152),   # SmolLM2-135M
+          'smol360': (960, 32, 15, 5, 2560, 49152),   # SmolLM2-360M
+          'llama1b': (2048, 16, 32, 8, 8192, 32000)}  # Llama-3.2-1B body, 32k vocab
+E, L, H, KV, FF, V = SHAPES[sys.argv[3] if len(sys.argv) > 3 else 'smol135']
 rng = np.random.default_rng(0)
 SCALE = 0.06  # large enough that greedy output does not collapse into one repeated token
 w = gguf.GGUFWriter(out, 'llama')
