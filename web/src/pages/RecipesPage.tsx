@@ -5,11 +5,11 @@ import { apiRequest, errorMessage } from '../api/client';
 import { allResources } from '../api/resources';
 import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
-import { graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
+import { documentQaRecipe, graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
 import './ml-pages.css';
 import './recipes.css';
 
-const STEP_KINDS: RecipeKind[] = ['source', 'sample', 'expression', 'template', 'generate', 'validate', 'merge'];
+const STEP_KINDS: RecipeKind[] = ['source', 'sample', 'chunk', 'expression', 'template', 'generate', 'validate', 'merge'];
 
 export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number}) {
   const [recipe,setRecipe] = useState<RecipeDefinition>(() => starterRecipe());
@@ -116,6 +116,7 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
     <Section title="Recipe" description="Compose typed source, transform and generation steps, preview a sample, then publish through a worker job." actions={<>
       <Button type="button" disabled={busy} onClick={() => change(starterRecipe(false))}>Prepare documents</Button>
       <Button type="button" disabled={busy} onClick={() => change(starterRecipe())}>Generate summaries</Button>
+      <Button type="button" disabled={busy} onClick={() => change(documentQaRecipe())}>Q&amp;A from documents</Button>
       <Button type="button" variant="quiet" disabled={busy} onClick={exportDefinition}>Export definition</Button>
     </>}>
       {error && <Notice tone="error" role="alert">{error}</Notice>}
@@ -156,6 +157,8 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
                 }} />
               </>}
               {step.type==='sample' && <><TextControl label="Sample limit" type="number" min={1} max={32} value={step.limit} onChange={e => update(index,{limit:Number(e.target.value)})} /><TextControl label="Sampler seed" type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}
+              {step.type==='chunk' && <><TextControl label="Passage characters" hint="Passages split at paragraph, sentence or word boundaries." type="number" min={200} max={4000} value={step.max_characters} onChange={e => update(index,{max_characters:Number(e.target.value)})} /><TextControl label="Overlap characters" type="number" min={0} max={Math.floor((step.max_characters || 200)/2)} value={step.overlap || 0} onChange={e => update(index,{overlap:Number(e.target.value)})} /></>}
+              {step.type==='output' && <Select label="Publish as" hint={step.format==='chat' ? 'Each question/answer pair becomes a user/assistant conversation ready for fine-tuning. Rows without both fields are rejected.' : undefined} value={step.format || 'sample'} onChange={e => update(index,{format:e.target.value === 'sample' ? undefined : e.target.value})} options={[{ value: 'sample', label: 'Generated rows' }, { value: 'chat', label: 'Chat training pairs (question → answer)' }]} />}
               {step.type==='expression' && <><Select label="Text operation" value={step.operation} onChange={e => update(index,{operation:e.target.value})} options={['strip','lower','upper','replace'].map(v => ({ value: v, label: v }))} />{step.operation==='replace' && <><TextControl label="Find literal" value={step.find || ''} onChange={e => update(index,{find:e.target.value})} /><TextControl label="Replacement" value={step.replace || ''} onChange={e => update(index,{replace:e.target.value})} /></>}</>}
               {step.type==='template' && <div data-span="full"><MultilineControl label="Prompt template" hint={`Literal placeholders: {{value}} and {{source}}.`} rows={3} value={step.template} onChange={e => update(index,{template:e.target.value})} /></div>}
               {step.type==='generate' && <><Select label="Generated output" value={step.output} onChange={e => update(index,{output:e.target.value})} options={[{ value: 'text', label: 'Text' }, { value: 'json', label: 'Finite JSON' }, { value: 'code', label: 'Python code' }]} /><TextControl label="Maximum new tokens" type="number" min={1} max={256} value={step.max_tokens} onChange={e => update(index,{max_tokens:Number(e.target.value)})} /><TextControl label="Generation seed" hint="JSON must parse completely. Python output is checked for syntax and kept as data." type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}

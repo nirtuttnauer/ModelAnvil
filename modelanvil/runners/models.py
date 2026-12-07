@@ -211,6 +211,23 @@ class InferenceRequest(TenantContextModel):
     completed_at = models.DateTimeField(null=True)
 
 
+class ToolApprovalRule(TenantContextModel):
+    """A person's standing "always approve" for one tool in one project.
+
+    ``binding`` is ``python`` for the sandbox or the installed MCP target UUID.
+    Rules apply only to that person's tool runs; deleting one restores asking.
+    """
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='tool_approval_rules')
+    principal_id = models.CharField(max_length=128)
+    binding = models.CharField(max_length=64)
+    tool_name = models.CharField(max_length=128)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('tenant_id', 'project', 'principal_id', 'binding', 'tool_name'),
+                                               name='tool_approval_rule_unique')]
+        ordering = ('tool_name',)
+
+
 class ChatConversation(TenantContextModel):
     conversation_id = models.UUIDField(default=uuid7, unique=True, editable=False)
     project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='chat_conversations')

@@ -84,12 +84,18 @@ class ModelVersionSerializer(serializers.ModelSerializer):
         return model_capabilities(obj)
 
     def get_execution_evidence(self, obj):
-        return model_evidence(obj)
+        return self._evidence(obj)
+
+    def _evidence(self, obj):
+        # Computed once per instance: both the field and the state check need it.
+        if not hasattr(obj, '_model_evidence'):
+            obj._model_evidence = model_evidence(obj)
+        return obj._model_evidence
 
     def to_representation(self, instance):
         data = super().to_representation(instance)
         data["recorded_state"] = data["state"]
-        if data["state"] in ("ready", "qualified") and not model_evidence(instance)["production_qualified"]:
+        if data["state"] in ("ready", "qualified") and not self._evidence(instance)["production_qualified"]:
             data["state"] = ModelVersion.State.DRAFT
         return data
 
@@ -330,7 +336,11 @@ class EvaluationRunSerializer(serializers.ModelSerializer):
         from modelanvil.core.models import ImprovementDecision
         from modelanvil.core.tenancy import get_active_project
         project = get_active_project() or obj.project_id
-        decision = ImprovementDecision.all_objects.filter(tenant_id=obj.tenant_id, project_id=project, evaluation=obj).first()
+        cached = getattr(obj, 'prefetched_decisions', None)
+        if cached is None:
+            decision = ImprovementDecision.all_objects.filter(tenant_id=obj.tenant_id, project_id=project, evaluation=obj).first()
+        else:
+            decision = next((item for item in cached if item.tenant_id == obj.tenant_id and item.project_id == project), None)
         return {'outcome': decision.outcome, 'decision_id': str(decision.decision_id)} if decision else None
 
     job = serializers.UUIDField(source='job.job_id', read_only=True, default=None)
@@ -393,7 +403,31 @@ class EvaluationRunSerializer(serializers.ModelSerializer):
 
 class EvaluationRunViewSet(TenantScopedViewSet):
     action_write_roles = {"record_decision": Role.REVIEWER}
-    queryset = EvaluationRun.objects.prefetch_related("metrics")
+    queryset = EvaluationRun.objects.select_related(
+        "suite_version", "job", "candidate_model_version__model", "baseline_model_version__model",
+    )
+
+    def get_queryset(self):
+        from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery
+        from django.db.models.functions import Coalesce
+        from modelanvil.core.models import ImprovementDecision
+        from modelanvil.runners.models import EvaluationCaseResult
+
+        def case_count(**filters):
+            counts = (EvaluationCaseResult.all_objects.filter(run=OuterRef('pk'), **filters).order_by()
+                      .values('run').annotate(total=Count('pk')).values('total'))
+            return Coalesce(Subquery(counts, output_field=IntegerField()), 0)
+
+        queryset = super().get_queryset().prefetch_related("metrics")
+        if self.action != 'list':
+            return queryset  # actions may change cases or decisions after loading the run
+        # Coverage counts and decisions load per page, not per listed run.
+        return queryset.annotate(
+            case_completed=case_count(), case_failed=case_count(passed=False),
+        ).prefetch_related(
+            Prefetch("improvementdecision_set", queryset=ImprovementDecision.all_objects.all(),
+                     to_attr="prefetched_decisions"),
+        )
     serializer_class = EvaluationRunSerializer
     lookup_field = "run_id"
 

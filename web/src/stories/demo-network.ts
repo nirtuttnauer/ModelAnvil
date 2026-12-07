@@ -77,7 +77,7 @@ export function demoHandlers(state: DemoState = 'populated') {
       if (Array.isArray(value)) value = [];
       else if (path === '/api/v1/dataset-bank/sources/') value = { sources: [] };
     }
-    return respond(Array.isArray(value) && !['/api/v1/recipes/', '/api/v1/recipes/runs/', '/api/v1/specialists/jobs/', '/api/v1/audio/jobs/', '/api/v1/tools/jobs/'].includes(path) ? { results: value, count: value.length, next: null, previous: null } : value as never);
+    return respond(Array.isArray(value) && !['/api/v1/recipes/', '/api/v1/recipes/runs/', '/api/v1/specialists/jobs/', '/api/v1/audio/jobs/', '/api/v1/tools/jobs/', '/api/v1/tools/approval-rules/'].includes(path) ? { results: value, count: value.length, next: null, previous: null } : value as never);
   })];
 }
 

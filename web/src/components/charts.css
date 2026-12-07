@@ -1,7 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .chart-panel { min-width: 0; }
-  .chart-panel[data-bordered] { padding: var(--space-16) var(--space-20); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+  .chart-panel[data-bordered] { padding: var(--space-20) var(--space-24); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm); }
   .chart-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8) var(--space-16); margin-bottom: var(--space-12); }
   .chart-heading > div { min-width: 0; flex: 1 1 200px; }
   .chart-heading h3 { margin: 0; font-size: var(--type-16); }
@@ -11,7 +11,8 @@
   .visualization-grid.equal { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .visualization-grid > .chart-panel:only-child { grid-column: 1 / -1; }
   .chart > svg { display: block; width: 100%; overflow: visible; }
-  .chart-grid { stroke: var(--chart-grid); stroke-width: 1; }
+  .chart-grid { stroke: var(--chart-grid); stroke-width: 1; stroke-dasharray: 2 4; }
+  .chart-area { pointer-events: none; }
   .chart-tick { fill: var(--text-muted); font: var(--type-12) var(--font-mono); }
   .chart-axis { fill: var(--text-muted); font-size: var(--type-12); }
   .chart-row-label { fill: var(--text-secondary); font-size: var(--type-13); }
@@ -20,8 +21,8 @@
   .chart-crosshair { stroke: var(--text-muted); stroke-dasharray: 5 4; pointer-events: none; }
   .chart circle[role="button"] { cursor: crosshair; }
   .chart circle:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }
-  .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-4); margin-bottom: var(--space-8); }
-  .chart-legend button { min-height: var(--control-height-sm); padding: 0 var(--space-8); border: 0; background: transparent; font-size: var(--type-13); font-weight: 400; color: var(--text-secondary); }
+  .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-bottom: var(--space-8); }
+  .chart-legend button { min-height: var(--control-height-sm); padding: 0 var(--space-10); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); box-shadow: none; font-size: var(--type-13); font-weight: 500; color: var(--text-secondary); }
   .chart-legend button:hover:not(:disabled) { background: var(--surface-subtle); border-color: transparent; }
   .chart-legend button span, .segment-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .chart-legend button.series-hidden { opacity: .5; text-decoration: line-through; }
@@ -30,13 +31,13 @@
   .chart-unit { color: var(--text-muted); font-size: var(--type-12); text-align: center; margin: var(--space-4) 0 var(--space-8); }
   .chart-data { margin-top: var(--space-4); }
   .chart-data .table-scroll { max-height: 260px; margin-top: var(--space-8); }
-  .chart-empty { min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8); padding: var(--space-24); text-align: center; background: var(--surface-subtle); border-radius: var(--radius-panel); color: var(--text-muted); }
+  .chart-empty { min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8); padding: var(--space-24); text-align: center; background: repeating-linear-gradient(0deg, transparent 0 39px, color-mix(in srgb, var(--border) 70%, transparent) 39px 40px), var(--surface-subtle); border: 1px dashed var(--border); border-radius: var(--radius-panel); color: var(--text-muted); }
   .chart-empty svg { color: var(--text-muted); }
   .chart-empty strong { color: var(--text-secondary); font-size: var(--type-14); font-weight: 500; }
   .chart-empty p { max-width: 370px; font-size: var(--type-13); margin: 0; }
   .segment-total { display: flex; justify-content: space-between; align-items: baseline; color: var(--text-muted); font-size: var(--type-12); margin: var(--space-8) 0 var(--space-12); }
   .segment-total strong { font: 600 var(--type-20) var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text); }
-  .segment-track { display: flex; height: 16px; gap: 2px; border-radius: var(--radius-control); overflow: hidden; background: var(--surface-subtle); }
+  .segment-track { display: flex; height: 14px; gap: 2px; border-radius: var(--radius-pill); overflow: hidden; background: var(--color-chart-track); }
   .segment-track span { min-width: 0; }
   .segment-legend { display: grid; gap: 0; margin: var(--space-12) 0 0; }
   .segment-legend > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-8) 0; border-bottom: 1px solid var(--border); font-size: var(--type-13); }

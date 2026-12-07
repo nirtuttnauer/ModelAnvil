@@ -371,11 +371,11 @@ class ProjectBoundariesAndAuthorizationTests(TestCase):
         self.assertEqual(str(res.data["project"]), str(self.proj_a1.id))
 
     def test_project_grants_api_crud(self):
-        """Manager can manage ProjectGrants via REST API."""
+        """Manager can manage ProjectGrants for its own project via REST API."""
         self.client.credentials(HTTP_AUTHORIZATION=f"Bearer {self.raw_key_a_mgr}")
         res = self.client.post("/api/v1/project-grants/", {
-            "project": str(self.proj_a2.id),
-            "granted_to_project": str(self.proj_a1.id),
+            "project": str(self.proj_a1.id),
+            "granted_to_project": str(self.proj_a2.id),
             "resource_type": "all",
             "role": Role.VIEWER,
         })
