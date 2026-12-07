@@ -11,7 +11,7 @@ export function dataLabel(key: string) {
 }
 
 export function TextContent({ text, label }: { text: string | null | undefined; label?: string }) {
-  return <div className="readable-text" role={label ? 'region' : undefined} aria-label={label}>
+  return <div className="readable-text" dir="auto" role={label ? 'region' : undefined} aria-label={label}>
     {text === null || text === undefined
       ? <span className="data-empty">Not reported</span>
       : text === '' ? <span className="data-empty">Empty text</span>
