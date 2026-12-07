@@ -9,7 +9,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("identity", "0007_reviewer_invitations"),
-        ("runners", "0025_chat_examples"),
+        ("runners", "0026_model_import_progress"),
     ]
 
     operations = [

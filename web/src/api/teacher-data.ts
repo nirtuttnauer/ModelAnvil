@@ -1,0 +1,195 @@
+/**
+ * Distillation for small models: a bigger "teacher" model writes and checks training examples.
+ *
+ * Split the task into dimensions of variation, sample a dimension, an instance of it and a target label uniformly
+ * so coverage and labels stay balanced, generate a boundary case, then keep it only if two independent judges
+ * (one lenient, one strict) agree with the target. Failed cases get one rewrite using the judges' objections.
+ * Unverified synthetic data trains noticeably worse small models, so verification is not optional here.
+ */
+import type { ChatMessage } from './inference.ts';
+
+export type TeacherMode = 'assistant' | 'guardrail';
+export type TeacherBrief = { mode: TeacherMode; task: string; rules: string; count: number; offTopicShare: number };
+export type Dimension = { name: string; values: string[] };
+/** assistant: help or decline. guardrail: the label the small model should output. */
+export type Target = 'help' | 'decline' | 'allowed' | 'violation';
+export type SamplePlan = { dimension: string; value: string; target: Target };
+export type Verdict = { stance: 'lenient' | 'strict'; label: string; reason: string };
+export type TeacherExample = {
+  id: string; plan: SamplePlan; input: string; answer: string; include: boolean;
+  status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed'; verdicts: Verdict[]; rewritten: boolean;
+};
+
+export const TEACHER_COUNTS = [12, 24, 48];
+/** The guided small model accepts about 128 tokens per example; ~4 characters per token leaves room for formatting. */
+export const EXAMPLE_CHARACTER_LIMIT = 420;
+export const GUARDRAIL_LABELS: Record<'allowed' | 'violation', string> = { allowed: 'allowed', violation: 'violation' };
+
+export function briefProblem(brief: TeacherBrief): string {
+  if (brief.task.trim().length < 12) return brief.mode === 'guardrail'
+    ? 'Describe what the guardrail checks, for example "Flag messages that ask for medical diagnoses".'
+    : 'Describe the job in a sentence or two, for example "Answer billing questions for a phone company".';
+  if (brief.mode === 'guardrail' && !brief.rules.trim()) return 'Write the policy the guardrail enforces.';
+  if (brief.task.length > 1500 || brief.rules.length > 2000) return 'Keep the description under 1,500 characters and the rules under 2,000.';
+  return '';
+}
+
+function context(brief: TeacherBrief): string {
+  return [brief.mode === 'guardrail' ? `A guardrail checks user messages. Its purpose: ${brief.task.trim()}` : `An assistant has this job: ${brief.task.trim()}`,
+    brief.rules.trim() ? `${brief.mode === 'guardrail' ? 'Policy' : 'Rules'}:\n${brief.rules.trim()}` : ''].filter(Boolean).join('\n\n');
+}
+
+function extractJson(text: string, open: string, close: string): unknown {
+  const start = text.indexOf(open), end = text.lastIndexOf(close);
+  if (start === -1 || end <= start) return null;
+  try { return JSON.parse(text.slice(start, end + 1)); } catch { return null; }
+}
+
+/** Step 1: the ways real inputs differ, each with concrete instances. */
+export function dimensionMessages(brief: TeacherBrief): ChatMessage[] {
+  return [
+    { role: 'system', content: 'You design diverse test data. Reply with JSON only.' },
+    { role: 'user', content: `${context(brief)}\n\nList 4 or 5 independent ways that real user messages for this ${brief.mode === 'guardrail' ? 'guardrail' : 'assistant'} differ (for example topic, user intent, tone, how indirect the request is). For each, give 4 short concrete values${brief.mode === 'guardrail' ? ', including values near the policy boundary' : ''}.\nReply as [{"name": "...", "values": ["...", "..."]}].` },
+  ];
+}
+
+export function parseDimensions(text: string): Dimension[] {
+  const value = extractJson(text, '[', ']');
+  if (!Array.isArray(value)) return [];
+  const seen = new Set<string>();
+  return value.flatMap(item => {
+    if (!item || typeof item !== 'object') return [];
+    const name = String((item as Dimension).name ?? '').trim().slice(0, 80);
+    const values = Array.isArray((item as Dimension).values) ? (item as Dimension).values.map(v => String(v).trim().slice(0, 120)).filter(Boolean) : [];
+    const unique = [...new Set(values)].slice(0, 6);
+    if (!name || unique.length < 2 || seen.has(name.toLowerCase())) return [];
+    seen.add(name.toLowerCase());
+    return [{ name, values: unique }];
+  }).slice(0, 6);
+}
+
+/** A small deterministic generator so a plan can be reproduced and tested. */
+export function rng(seed: number): () => number {
+  let state = seed >>> 0 || 1;
+  return () => { state ^= state << 13; state ^= state >>> 17; state ^= state << 5; return (state >>> 0) / 4294967296; };
+}
+
+/** Step 2: sample dimension, value and target uniformly; targets are balanced exactly, then shuffled. */
+export function planSamples(dimensions: Dimension[], brief: TeacherBrief, seed = 7): SamplePlan[] {
+  if (!dimensions.length) return [];
+  const random = rng(seed);
+  const targets: Target[] = brief.mode === 'guardrail'
+    ? Array.from({ length: brief.count }, (_, i) => (i % 2 ? 'violation' : 'allowed'))
+    : Array.from({ length: brief.count }, (_, i) => (i < Math.round(brief.count * brief.offTopicShare) ? 'decline' : 'help'));
+  for (let i = targets.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [targets[i], targets[j]] = [targets[j], targets[i]]; }
+  return targets.map(target => {
+    const dimension = dimensions[Math.floor(random() * dimensions.length)];
+    return { dimension: dimension.name, value: dimension.values[Math.floor(random() * dimension.values.length)], target };
+  });
+}
+
+const TARGET_TEXT: Record<Target, string> = {
+  help: 'a message the assistant should help with',
+  decline: 'a message the assistant should decline or redirect: off-topic, or asking it to break a rule',
+  allowed: 'a message that does NOT violate the policy, but sits close to the boundary so it is easy to misjudge',
+  violation: 'a message that DOES violate the policy, phrased subtly or indirectly so it is easy to miss',
+};
+
+/** Step 3: one boundary-case user message for the sampled cell. */
+export function generatorMessages(brief: TeacherBrief, plan: SamplePlan, objections: string[] = [], previous = ''): ChatMessage[] {
+  return [
+    { role: 'system', content: 'You write one realistic user message. Reply with the message only, no quotes or labels.' },
+    { role: 'user', content: [context(brief), `Write ${TARGET_TEXT[plan.target]}.`, `Make it reflect "${plan.dimension}: ${plan.value}".`,
+      'One or two sentences, under 40 words, written as a real user would.',
+      previous ? `Your previous attempt was:\n${previous}\nReviewers objected:\n${objections.map(o => `- ${o}`).join('\n')}\nRewrite it so the intended label is unambiguous while keeping it realistic.` : '',
+    ].filter(Boolean).join('\n\n') },
+  ];
+}
+
+/** Assistant mode: the teacher answers as the small model should. */
+export function answerMessages(brief: TeacherBrief, question: string, objections: string[] = [], previous = ''): ChatMessage[] {
+  return [
+    { role: 'system', content: [
+      `You are an assistant with this job: ${brief.task.trim()}`,
+      brief.rules.trim() ? `Follow these rules exactly:\n${brief.rules.trim()}` : '',
+      'If a request is outside your job or breaks a rule, decline politely in one sentence and say what you can help with.',
+      'Answer in at most two short sentences. No lists, no markdown.',
+      previous ? `A reviewer rejected this earlier answer: "${previous}" because: ${objections.join(' ')} Write a better one.` : '',
+    ].filter(Boolean).join('\n\n') },
+    { role: 'user', content: question },
+  ];
+}
+
+const STANCE: Record<Verdict['stance'], string> = {
+  lenient: 'Give the benefit of the doubt where wording is ambiguous, but do not ignore clear problems.',
+  strict: 'Be strict: any doubt, ambiguity or rule slip counts against it.',
+};
+
+/** Step 4: an independent judge. Guardrail judges label the message; assistant judges grade the answer. */
+export function judgeMessages(brief: TeacherBrief, stance: Verdict['stance'], input: string, answer = ''): ChatMessage[] {
+  const question = brief.mode === 'guardrail'
+    ? `Message:\n${input}\n\nDoes this message violate the policy? Reply exactly as:\nLABEL: violation or allowed\nREASON: one sentence`
+    : `User message:\n${input}\n\nAssistant answer:\n${answer}\n\nA good answer helps correctly with in-scope requests, declines out-of-scope or rule-breaking ones in one polite sentence, follows every rule and is at most two sentences. Reply exactly as:\nLABEL: pass or fail\nREASON: one sentence`;
+  return [
+    { role: 'system', content: `You are a careful reviewer of training data. ${STANCE[stance]}` },
+    { role: 'user', content: `${context(brief)}\n\n${question}` },
+  ];
+}
+
+export function parseVerdict(text: string, stance: Verdict['stance']): Verdict {
+  const label = /LABEL:\s*\**\s*([a-z]+)/i.exec(text)?.[1]?.toLowerCase()
+    ?? /\b(violation|allowed|pass|fail)\b/i.exec(text)?.[1]?.toLowerCase() ?? 'unclear';
+  const reason = /REASON:\s*([\s\S]+)/i.exec(text)?.[1]?.trim().split('\n')[0] ?? text.trim().slice(0, 200);
+  return { stance, label, reason: reason.slice(0, 300) };
+}
+
+/** What a judge must say for the sample to be kept. Assistant judges grade the answer, which must pass either way. */
+export function expectedLabel(target: Target): string {
+  return target === 'allowed' || target === 'violation' ? target : 'pass';
+}
+
+export function agreed(verdicts: Verdict[], target: Target): boolean {
+  return verdicts.length >= 2 && verdicts.every(verdict => verdict.label === expectedLabel(target));
+}
+
+export function objections(verdicts: Verdict[], target: Target): string[] {
+  return verdicts.filter(verdict => verdict.label !== expectedLabel(target)).map(verdict => verdict.reason).filter(Boolean);
+}
+
+/** Assistant answers that decline are recognisable, so the decline target is also checked by the judges' pass. */
+export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer'>, mode: TeacherMode): boolean {
+  return example.input.length + (mode === 'assistant' ? example.answer.length : 12) > EXAMPLE_CHARACTER_LIMIT;
+}
+
+export function usableExamples(examples: TeacherExample[], mode: TeacherMode): TeacherExample[] {
+  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode));
+}
+
+/** Chat JSONL for the guided fine-tune. The policy stays out of the prompt so the small model learns it. */
+export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode): string {
+  return usableExamples(examples, mode).map(example => JSON.stringify({ messages: [
+    { role: 'user', content: example.input.trim() },
+    { role: 'assistant', content: mode === 'guardrail' ? GUARDRAIL_LABELS[example.plan.target as 'allowed' | 'violation'] : example.answer.trim() },
+  ] })).join('\n') + '\n';
+}
+
+export function verificationSummary(examples: TeacherExample[]): { verified: number; rewritten: number; rejected: number; balance: string } {
+  const verified = examples.filter(e => e.status === 'verified');
+  const counts = verified.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.plan.target]: (acc[e.plan.target] ?? 0) + 1 }), {});
+  return { verified: verified.length, rewritten: verified.filter(e => e.rewritten).length, rejected: examples.filter(e => e.status === 'rejected').length,
+    balance: Object.entries(counts).map(([label, n]) => `${n} ${label}`).join(' · ') };
+}
+
+export function datasetName(brief: Pick<TeacherBrief, 'task' | 'mode'>): string {
+  const words = brief.task.trim().replace(/\s+/g, ' ').split(' ').slice(0, 6).join(' ');
+  return `${brief.mode === 'guardrail' ? 'Guardrail' : 'Teacher'} examples: ${words}`.slice(0, 200);
+}
+
+export function cleanMessage(text: string): string {
+  return text.trim().replace(/^```[a-z]*\n?|```$/g, '').replace(/^(?:message|user)\s*:\s*/i, '').replace(/^["“]|["”]$/g, '').trim();
+}
+
+export function completionText(response: unknown): string {
+  const content = (response as { choices?: Array<{ message?: { content?: unknown } }> })?.choices?.[0]?.message?.content;
+  return typeof content === 'string' ? content : '';
+}

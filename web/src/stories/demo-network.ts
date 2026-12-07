@@ -3,6 +3,7 @@ import { dataActions, dataResponses } from './data-fixtures';
 import { mlActions, mlResponses } from './ml-fixtures';
 import { operationsActions, operationsResponses } from './operations-fixtures';
 import { workspaceActions, workspaceResponses } from './workspace-fixtures';
+import { observabilityInference, observabilityLogs, observabilityTimeline } from './observability-fixtures';
 
 export const demoRequests: Array<{ path: string; method: string; status: number; body?: Record<string, unknown> }> = [];
 export const resetDemoRequests = () => { demoRequests.length = 0; };
@@ -67,6 +68,9 @@ export function demoHandlers(state: DemoState = 'populated') {
         ? { available: false, reason: 'Synthetic preview: no measured embedding projection has been supplied.' }
         : { results: [], total: 0, next_offset: null, limit: 50 });
     }
+    if (request.method === 'GET' && path === '/api/v1/observability/logs/') return respond(state === 'empty' ? { ...observabilityLogs(), results: [], latest_seq: 0 } : observabilityLogs());
+    if (request.method === 'GET' && path === '/api/v1/observability/inference/') return respond(observabilityInference(new URL(request.url).searchParams.get('window') || '24h'));
+    if (request.method === 'GET' && path === '/api/v1/observability/timeline/') return respond(observabilityTimeline(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/context-experiments/') return respond({ results: [], next: null, count: 0 });
     let value = request.method === 'GET' ? responses[path] : undefined;
     if (value === undefined) {
