@@ -1,0 +1,29 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .deploy-model { display: grid; gap: var(--space-16); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); min-width: 0; }
+  .deploy-model-head { display: flex; gap: var(--space-12); align-items: start; }
+  .deploy-model-head > div { flex: 1; min-width: 0; }
+  .deploy-model-head h3 { margin: 0 0 var(--space-4); font-size: var(--type-16); }
+  .deploy-model-head p { margin: 0; color: var(--text-secondary); max-width: 70ch; }
+  .deploy-model-icon { display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--chart-1); }
+  .deploy-model-form { display: grid; grid-template-columns: minmax(0, 360px) max-content; justify-content: start; align-items: start; gap: var(--space-12); }
+  .deploy-model-form > button { margin-top: calc(var(--type-14) * 1.5 + var(--space-6)); }
+  .deploy-model-intent { margin: calc(var(--space-8) * -1) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
+  .deploy-model-defaults { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); gap: var(--space-16); }
+  .deploy-model-live { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr); gap: var(--space-20); padding-top: var(--space-16); border-top: 1px solid var(--border); }
+  .deploy-model-facts { display: grid; gap: var(--space-12); margin: 0; align-content: start; }
+  .deploy-model-facts > div { display: grid; gap: var(--space-4); }
+  .deploy-model-facts dt { font-weight: 600; font-size: var(--type-13); }
+  .deploy-model-facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+  .deploy-model-facts code { overflow-wrap: anywhere; }
+  .deploy-model-facts small { flex-basis: 100%; color: var(--text-muted); }
+  .deploy-model-snippet { display: grid; gap: var(--space-8); min-width: 0; align-content: start; }
+  .deploy-model-snippet-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }
+  .deploy-model-snippet pre { margin: 0; overflow-x: auto; }
+  .deploy-model-history { grid-column: 1 / -1; display: grid; gap: var(--space-8); justify-items: start; }
+  .deploy-model-history h4 { display: inline-flex; align-items: center; gap: var(--space-6); margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .deploy-model-history ol { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; justify-self: stretch; }
+  .deploy-model-history li { display: flex; justify-content: space-between; gap: var(--space-12); font-size: var(--type-13); }
+  .deploy-model-history time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  @media (max-width: 900px) { .deploy-model-live, .deploy-model-defaults { grid-template-columns: minmax(0, 1fr); } .deploy-model-form { grid-template-columns: minmax(0, 1fr); } .deploy-model-form > button { margin-top: 0; justify-self: start; } }
+}

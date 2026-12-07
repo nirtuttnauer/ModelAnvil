@@ -1,0 +1,16 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "training-planner",
+  "name": "Training planner",
+  "version": "1.0.0",
+  "description": "Estimate GPU memory and time before you fine-tune, and preview how a conversation looks in common chat templates.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["ui_panel"],
+  "contributes": {
+    "panels": [
+      {"id": "memory-planner", "title": "Memory and time planner", "placement": "training", "entry": "panels/memory-planner.html", "height": 420},
+      {"id": "chat-templates", "title": "Chat template preview", "placement": "recipes", "entry": "panels/chat-templates.html", "height": 420}
+    ]
+  }
+}

@@ -8,9 +8,32 @@ from modelanvil.runners.evidence import training_evidence
 from modelanvil.runners.models import EvaluationRun, EvaluationSuite, EvaluationSuiteVersion
 
 
-METRIC = ('Accuracy is the share of cases whose generated answer equals the expected answer after trimming whitespace. '
+METRIC = ('Each held-out case is scored with the measure that fits the task: labels for classification, field matches for JSON, '
+          'word overlap for free text, exact match for short answers. Accuracy is the share of cases that pass. '
           'An accept counts as an improvement only when candidate accuracy is higher than the base model. '
           'Recording a choice does not deploy the model.')
+SCORER_LABELS = {'exact_match': 'Exact match', 'substring': 'Contains the answer', 'numeric_tolerance': 'Number within tolerance',
+                 'label': 'Classification labels', 'json_match': 'JSON fields', 'token_f1': 'Word overlap (F1)', 'regex': 'Pattern'}
+
+
+def resolve_scorer(cases, scorer=None):
+    """'auto' (or nothing) picks the scorer from the expected answers; otherwise validate the chosen one."""
+    from modelanvil.runners.task_metrics import suggest_scorer
+    suggestion = suggest_scorer(cases)
+    if scorer in (None, '', 'auto'):
+        choice = suggestion
+    elif isinstance(scorer, str):
+        config = suggestion['scorer_config'] if scorer == suggestion['scorer_type'] else {}
+        if scorer == 'label' and not config:
+            from modelanvil.runners.task_metrics import normalize
+            config = {'labels': sorted({normalize(case['expected_output']): case['expected_output'] for case in cases}.values(), key=str.lower)}
+        choice = {'scorer_type': scorer, 'scorer_config': config, 'reason': 'Chosen by you.'}
+    elif isinstance(scorer, dict) and set(scorer) <= {'scorer_type', 'scorer_config'}:
+        choice = {'scorer_type': scorer.get('scorer_type'), 'scorer_config': scorer.get('scorer_config') or {}, 'reason': 'Chosen by you.'}
+    else:
+        raise ValueError('Choose auto or a scorer type.')
+    validate_local_suite(cases, choice['scorer_type'], choice['scorer_config'])
+    return choice
 
 
 def cases_from_manifest(prepared):
@@ -96,7 +119,14 @@ def comparison_preview(run):
     except ValueError as exc:
         cases, reason, eligible = [], str(exc), False
     current = existing_comparison(run) if run.output_model_version_id else None
+    suggestion = None
+    if cases:
+        try:
+            suggestion = resolve_scorer(cases)
+        except ValueError:
+            suggestion = None
     return {'eligible': eligible, 'reason': reason, 'setup_check': bool((run.hardware_config or {}).get('setup_check')),
+            'suggested_scorer': suggestion, 'scorer_labels': SCORER_LABELS,
             'synthetic': (run.hardware_config or {}).get('execution_mode') == 'simulation' or training_evidence(run)['level'] == 'simulation',
             'held_out_count': len(cases), 'held_out_preview': cases[:5], 'metric': METRIC,
             'existing_run_id': str(current.run_id) if current else None,
@@ -112,7 +142,7 @@ def _evaluation_policy(tenant):
 
 
 @transaction.atomic
-def queue_guided_comparison(run, *, questions=None, confirm=False, max_tokens=32):
+def queue_guided_comparison(run, *, questions=None, confirm=False, max_tokens=32, scorer=None):
     if confirm is not True:
         raise ValueError('Confirm the questions before comparing the candidate with the base model.')
     _guard(run)
@@ -122,6 +152,7 @@ def queue_guided_comparison(run, *, questions=None, confirm=False, max_tokens=32
     cases = normalize_questions(questions) if questions else held_out_cases(run)
     if not cases:
         raise ValueError('This dataset has no held-out questions. Confirm a short list of questions and the answers you expect.')
+    choice = resolve_scorer(cases, scorer)
     from modelanvil.runners.eval_worker import queue_evaluation
     from modelanvil.runners.training.managed import host_status, refresh_evaluation_capabilities
     from modelanvil.runners.models import LocalTrainingHost
@@ -143,10 +174,10 @@ def queue_guided_comparison(run, *, questions=None, confirm=False, max_tokens=32
         suite = EvaluationSuite.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, name=suite_name,
             description='Confirmed comparison for one guided candidate and its base model.')
     version = suite.versions.order_by('-revision_no').first()
-    if version is None or version.cases != cases:
+    if version is None or version.cases != cases or version.scorer_type != choice['scorer_type'] or version.scorer_config != choice['scorer_config']:
         revision_no = (version.revision_no + 1) if version else 1
         version = EvaluationSuiteVersion.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, suite=suite,
-            revision_no=revision_no, cases=cases, scorer_type='exact_match', scorer_config={}, protected_role='held_out')
+            revision_no=revision_no, cases=cases, scorer_type=choice['scorer_type'], scorer_config=choice['scorer_config'], protected_role='held_out')
     evaluation = EvaluationRun.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, suite_version=version,
         candidate_model_version=run.output_model_version, baseline_model_version=run.base_model_version, status='pending')
     policy = _evaluation_policy(run.tenant_id)

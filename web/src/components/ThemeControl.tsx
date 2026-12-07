@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
-import { SunMoon, SlidersHorizontal } from 'lucide-react';
+import { Monitor, Moon, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
+import { setFunPref, useFun } from './delight/useFun';
+import { SegmentedControl } from './primitives';
+import { t } from '../i18n';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -22,7 +25,27 @@ export function ThemeControl() {
     return () => media.removeEventListener('change', apply);
   }, [theme]);
   return <>
-    <label className="theme-control"><SunMoon size={16} aria-hidden="true" /><span>Theme</span><select aria-label="Color theme" value={theme} onChange={e => setTheme(e.target.value as Theme)}><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label>
-    <label className="theme-control"><SlidersHorizontal size={16} aria-hidden="true" /><span>Density</span><select aria-label="Layout density" value={density} onChange={e => setDensity(e.target.value as 'compact' | 'comfortable')}><option value="compact">Compact</option><option value="comfortable">Comfortable</option></select></label>
+    <div className="theme-control"><span>{t('theme.label')}</span><SegmentedControl<Theme> label={t('theme.aria')} value={theme} onChange={setTheme} options={[
+      { value: 'light', label: <><Sun size={14} aria-hidden="true" />{t('theme.light')}</> },
+      { value: 'dark', label: <><Moon size={14} aria-hidden="true" />{t('theme.dark')}</> },
+      { value: 'system', label: <><Monitor size={14} aria-hidden="true" />{t('theme.system')}</> },
+    ]} /></div>
+    <div className="theme-control"><span>{t('density.label')}</span><SegmentedControl<'compact' | 'comfortable'> label={t('density.aria')} value={density} onChange={setDensity} options={[
+      { value: 'compact', label: t('density.compact') }, { value: 'comfortable', label: t('density.comfortable') },
+    ]} /></div>
+    <FunControl />
+  </>;
+}
+
+/** Celebrations, milestones and playful copy. Sounds stay off until someone turns them on. */
+function FunControl() {
+  const { fun, sounds } = useFun();
+  return <>
+    <div className="theme-control"><span>Fun touches</span><SegmentedControl<'on' | 'off'> label="Fun touches" value={fun ? 'on' : 'off'} onChange={value => setFunPref('fun', value === 'on')} options={[
+      { value: 'on', label: <><Sparkles size={14} aria-hidden="true" />On</> }, { value: 'off', label: 'Off' },
+    ]} /></div>
+    <div className="theme-control"><span>Sounds</span><SegmentedControl<'on' | 'off'> label="Celebration sounds" value={sounds ? 'on' : 'off'} onChange={value => setFunPref('sounds', value === 'on')} options={[
+      { value: 'on', label: <><Volume2 size={14} aria-hidden="true" />On</>, disabled: !fun }, { value: 'off', label: <><VolumeX size={14} aria-hidden="true" />Off</> },
+    ]} /></div>
   </>;
 }

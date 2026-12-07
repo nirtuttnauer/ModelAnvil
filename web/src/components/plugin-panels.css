@@ -1,0 +1,10 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .plugin-panels { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(460px, 100%), 1fr)); gap: var(--space-16); min-width: 0; }
+  .plugin-panel { display: grid; gap: var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }
+  .plugin-panel > header { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .plugin-panel h2 { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-16); }
+  .plugin-panel h2 svg { color: var(--primary); }
+  .plugin-panel-frame { display: block; width: 100%; border: 0; background: transparent; color-scheme: normal; transition: height var(--duration-fast) var(--ease-out); }
+  .plugin-panel-loading { margin: 0; color: var(--text-muted); font-size: var(--type-13); }
+}

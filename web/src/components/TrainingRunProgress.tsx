@@ -1,5 +1,8 @@
 import { Button, Stat, StatRow, StatusBadge } from './ui';
 import { useEffect, useState } from 'react';
+import { trainingLine } from '../api/delight';
+import { useFun } from './delight/useFun';
+import './delight/delight.css';
 import { trainingDuration, trainingProgress, type TrainingProgressRun } from '../api/training-progress';
 
 export function TrainingRunProgress({ run, label = 'Training progress', refreshedAt, refreshError, onRefresh, onCancel, cancelBusy = false }: {
@@ -8,6 +11,7 @@ export function TrainingRunProgress({ run, label = 'Training progress', refreshe
   const [now, setNow] = useState(Date.now());
   useEffect(() => { const timer = setInterval(() => setNow(Date.now()), 5000); return () => clearInterval(timer); }, []);
   const active = ['pending', 'running'].includes(run.status);
+  const { fun } = useFun();
   const fresh = !refreshError && refreshedAt > 0 && (!active || now - refreshedAt <= 15000);
   const progress = trainingProgress(run, Math.max(now, Date.now()), fresh);
   const latestValidation = [...(run.metrics_log || [])].reverse().find(row => typeof row.validation_loss === 'number' && Number.isFinite(row.validation_loss))?.validation_loss;
@@ -16,6 +20,7 @@ export function TrainingRunProgress({ run, label = 'Training progress', refreshe
       <div><h2>{label}</h2><StatusBadge status={run.status} /><span className="training-progress-feed" role="status">{!fresh ? 'Updates interrupted' : active ? 'Live · refreshes every 3 seconds' : 'Final recorded state'}</span></div>
       <div data-ui="actions">{onCancel && active && <Button type="button" size="sm" disabled={cancelBusy} onClick={onCancel}>Cancel run</Button>}<Button type="button" variant="quiet" size="sm" onClick={onRefresh}>Refresh progress</Button></div>
     </header>
+    {fun && active && fresh && <p className="fun-line">{trainingLine(progress.percent, run.status, now)}</p>}
     {refreshError && <p role="alert">Could not refresh training progress: {refreshError}. Displaying the last received state.</p>}
     <div className="training-progress-bar"><strong>{progress.percent === null ? 'Progress not reported' : `${progress.percent}% complete`}</strong><span className="muted">{progress.reported} / {progress.total || 'unknown'} steps reported</span>
       {progress.total > 0 && <progress value={progress.reported} max={progress.total} aria-label="Training completion" />}

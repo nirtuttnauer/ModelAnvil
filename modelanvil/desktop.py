@@ -1,0 +1,217 @@
+"""Run ModelAnvil as the backend of the desktop app.
+
+The desktop shell (desktop/src-tauri) starts this module as a child process::
+
+    python -m modelanvil.desktop --data-dir <per-user data folder>
+
+It keeps all writable state in the data folder, migrates the SQLite database,
+creates a private single-user workspace on first launch, and serves the API and
+the built web app on one loopback port. When the server is accepting requests it
+prints one line to stdout that the shell waits for::
+
+    MODELANVIL_DESKTOP_READY {"url": "http://127.0.0.1:47860/", "token": "mkv_..."}
+
+The token is a per-install owner API key. Only its hash is stored in the
+database; the secret lives in ``desktop-key`` in the data folder (mode 0600) so
+the shell can sign the window in. The process exits when stdin closes, so the
+backend never outlives the app, even if the app is killed.
+"""
+from __future__ import annotations
+
+import argparse
+import json
+import os
+import secrets
+import socket
+import sys
+import threading
+from pathlib import Path
+
+READY_PREFIX = 'MODELANVIL_DESKTOP_READY '
+DEFAULT_PORT = 47860
+KEY_NAME = 'desktop-app'
+ROOT = Path(__file__).resolve().parent.parent
+
+
+def _write_private(path: Path, value: str) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(descriptor, 'w', encoding='utf-8') as handle:
+        handle.write(value)
+
+
+def _read_or_create_secret(path: Path, factory) -> str:
+    try:
+        value = path.read_text(encoding='utf-8').strip()
+        if value:
+            return value
+    except FileNotFoundError:
+        pass
+    value = factory()
+    _write_private(path, value)
+    return value
+
+
+def configure_environment(data_dir: Path) -> None:
+    """Point every writable path at the data folder before Django loads settings."""
+    data_dir.mkdir(parents=True, exist_ok=True)
+    secret = _read_or_create_secret(data_dir / 'secret-key', lambda: secrets.token_urlsafe(50))
+    os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
+    os.environ['MODELANVIL_HOME'] = str(data_dir)
+    os.environ['DJANGO_SECRET_KEY'] = secret
+    os.environ['DJANGO_DEBUG'] = '0'
+    os.environ['MODELANVIL_SELF_SERVICE_ACCOUNTS'] = '0'
+    os.environ['DJANGO_ALLOWED_HOSTS'] = '127.0.0.1,localhost'
+    os.environ.setdefault('MODELANVIL_DEVICE_LOCK_ROOT', str(data_dir / 'device-locks'))
+    # Installed builds carry no .git; desktop/scripts/prepare_backend.py records the revision.
+    revision = ROOT / 'BUILD_REVISION'
+    if revision.is_file():
+        os.environ.setdefault('MODELANVIL_BUILD_REVISION', revision.read_text().strip())
+
+
+def _port_is_free(port: int) -> bool:
+    with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        try:
+            probe.bind(('127.0.0.1', port))
+        except OSError:
+            return False
+    return True
+
+
+def choose_port(data_dir: Path, requested: int | None) -> int:
+    """Reuse the last port so the web app's saved preferences (per origin) survive restarts."""
+    if requested:
+        return requested
+    remembered = data_dir / 'port'
+    candidates = []
+    try:
+        candidates.append(int(remembered.read_text().strip()))
+    except (FileNotFoundError, ValueError):
+        pass
+    candidates.append(DEFAULT_PORT)
+    for port in candidates:
+        if 1024 <= port <= 65535 and _port_is_free(port):
+            break
+    else:
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+            probe.bind(('127.0.0.1', 0))
+            port = probe.getsockname()[1]
+    remembered.write_text(str(port))
+    return port
+
+
+def ensure_workspace(data_dir: Path) -> str:
+    """Create the single-user workspace once and return a working owner API key."""
+    from django.db import transaction
+
+    from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, hash_api_key
+
+    key_file = data_dir / 'desktop-key'
+    with transaction.atomic():
+        user = User.objects.filter(email='you@desktop.modelanvil.local').first()
+        if user is None:
+            user = User(email='you@desktop.modelanvil.local', name='You')
+            user.set_unusable_password()
+            user.save()
+        membership = Membership.objects.filter(user=user, role=Role.OWNER).select_related('tenant').first()
+        if membership is None:
+            tenant = Tenant.objects.create(slug='desktop', name='My workspace')
+            Membership.objects.create(tenant=tenant, user=user, role=Role.OWNER)
+        else:
+            tenant = membership.tenant
+        if not Project.objects.filter(tenant_id=tenant.pk).exists():
+            team, _ = Team.objects.get_or_create(tenant_id=tenant.pk, slug='local', defaults={'name': 'Local models'})
+            Project.objects.create(tenant_id=tenant.pk, team=team, name='My first project', slug='my-first-project')
+
+        secret = None
+        try:
+            secret = key_file.read_text(encoding='utf-8').strip() or None
+        except FileNotFoundError:
+            pass
+        current = secret and ApiKey.objects.filter(
+            tenant=tenant, secret_hash=hash_api_key(secret), role=Role.OWNER, is_active=True, expires_at__isnull=True
+        ).exists()
+        if not current:
+            # A missing, revoked or foreign key is replaced; old desktop keys stop working.
+            ApiKey.objects.filter(tenant=tenant, name=KEY_NAME).update(is_active=False)
+            secret = 'mkv_' + secrets.token_urlsafe(32)
+            ApiKey.objects.create(tenant=tenant, name=KEY_NAME, secret_hash=hash_api_key(secret),
+                                  role=Role.OWNER, created_by=user)
+            _write_private(key_file, secret)
+    return secret
+
+
+def build_application():
+    """Django plus the built web app (web/dist) on one origin, as the Vite dev proxy does."""
+    from django.core.wsgi import get_wsgi_application
+    from whitenoise import WhiteNoise
+
+    dist = Path(os.environ.get('MODELANVIL_WEB_DIST') or ROOT / 'web' / 'dist')
+    if not (dist / 'index.html').is_file():
+        raise SystemExit(f'The built web app is missing at {dist}. Run "npm run build" in web/.')
+    # Hashed Vite bundles can be cached forever; index.html must not be.
+    return WhiteNoise(get_wsgi_application(), root=str(dist), index_file=True, autorefresh=False,
+                      immutable_file_test=lambda _path, url: url.startswith('/assets/'))
+
+
+def watch_parent() -> None:
+    """Exit when the desktop shell closes our stdin, which it does when it quits or dies.
+
+    The pipe moves to a private descriptor and stdin becomes the null device. On
+    Windows a thread blocked reading the inherited pipe would otherwise stall
+    every subprocess the backend starts, because each one inherits stdin.
+    """
+    pipe = os.dup(0)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    if os.name == 'nt':
+        import ctypes
+        import msvcrt
+        ctypes.windll.kernel32.SetStdHandle(-10, msvcrt.get_osfhandle(0))  # STD_INPUT_HANDLE
+
+    def wait() -> None:
+        try:
+            while os.read(pipe, 4096):
+                pass
+        except OSError:
+            pass
+        os._exit(0)
+
+    threading.Thread(target=wait, name='parent-watch', daemon=True).start()
+
+
+def main(argv: list[str] | None = None) -> None:
+    parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
+    parser.add_argument('--data-dir', type=Path, required=True, help='Per-user folder for the database, artifacts and models.')
+    parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
+    parser.add_argument('--threads', type=int, default=8)
+    parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
+    args = parser.parse_args(argv)
+
+    data_dir = args.data_dir.expanduser().resolve()
+    if not args.no_stdin_watch:
+        watch_parent()
+    configure_environment(data_dir)
+    sys.path.insert(0, str(ROOT))
+
+    import django
+    from django.core.management import call_command
+
+    django.setup()
+    call_command('migrate', interactive=False, verbosity=0)
+    token = ensure_workspace(data_dir)
+    application = build_application()
+    port = choose_port(data_dir, args.port)
+
+    from waitress import create_server
+
+    # send_bytes=1 flushes each chunk, so streamed chat tokens reach the window as they arrive.
+    server = create_server(application, host='127.0.0.1', port=port, threads=args.threads,
+                           send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
+    print(READY_PREFIX + json.dumps({'url': f'http://127.0.0.1:{port}/', 'token': token, 'data_dir': str(data_dir)}), flush=True)
+    server.run()
+
+
+if __name__ == '__main__':
+    main()

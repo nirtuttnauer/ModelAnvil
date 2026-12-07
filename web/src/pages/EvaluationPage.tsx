@@ -20,15 +20,19 @@ import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, ChartEmpty, MetricsChart, SegmentBar } from '../components/Charts';
+import { pluginContributions, pluginMetricValue, scorerLabel, scorerRequest, type Contributions } from '../api/plugins';
+import { PluginPanels } from '../components/PluginPanels';
 import './ml-pages.css';
 import './improvement.css';
 import { DecisionReport as DecisionGateReport, type DecisionReportData } from '../components/DecisionReport';
 import { DevelopmentHandoff } from '../components/DevelopmentHandoff';
 import { evidenceTitle } from '../api/evidence-label';
 import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
+import { RegressionTests } from '../components/RegressionTests';
 import { StressTest } from '../components/StressTest';
+import { ModelShowdown } from '../components/ModelShowdown';
 
-interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; protected_role: string }
+interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; scorer_config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
 interface Coverage { completed: number; missing: number | null; failed: number; total: number | null }
 interface Comparison { compatible: boolean; reason: string }
@@ -52,6 +56,9 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const selected = runs.find(r => r.run_id === selectedId);
   const [generatedMax, setGeneratedMax] = useState(32);
   const [gateReport, setGateReport] = useState<DecisionReportData | null>(null);
+  const [plugins, setPlugins] = useState<Contributions | null>(null);
+  useEffect(() => { let live = true; pluginContributions(token).then(value => { if (live) setPlugins(value); }).catch(() => { if (live) setPlugins(null); }); return () => { live = false; }; }, [token, refreshKey]);
+  const [testSetsKey, setTestSetsKey] = useState(0);
   useEffect(() => { const c = new AbortController();
     apiRequest<{ generated_tokens?: number }>('/api/v1/capability-ledger/', token, { signal: c.signal }).then(result => { if (!c.signal.aborted && Number.isInteger(result.generated_tokens) && (result.generated_tokens || 0) >= 1) setGeneratedMax(result.generated_tokens as number); }).catch(() => {});
     return () => c.abort();
@@ -110,7 +117,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     e.preventDefault(); setBusy(true); setError(null);
     try {
       const parsed = recordsInput(suiteCases, evaluationFields, 64, 'case_id');
-      const version = await apiRequest<Suite>('/api/v1/evaluation-suites/register-cpu/', token, { method: 'POST', body: JSON.stringify({ name: suiteName.trim(), protected_role: suiteRole, scorer_type: suiteScorer, cases: parsed, ...(suiteTarget ? { suite: Number(suiteTarget) } : {}) }) });
+      const version = await apiRequest<Suite>('/api/v1/evaluation-suites/register-cpu/', token, { method: 'POST', body: JSON.stringify({ name: suiteName.trim(), protected_role: suiteRole, ...scorerRequest(suiteScorer), cases: parsed, ...(suiteTarget ? { suite: Number(suiteTarget) } : {}) }) });
       setSuites(current => [version, ...current.filter(item => item.id !== version.id)]); setSuite(String(version.id)); setShowSuiteForm(false); if (!route.trainingRun) setSetup(true); const groupCount = version.source_group_count;
       const groupLabel = groupCount == null ? 'unreported source groups' : `${groupCount} source ${groupCount === 1 ? 'group' : 'groups'}`;
       setNotice(`Suite r${version.revision_no} pinned as ${version.protected_role === 'development' ? 'development evaluation' : 'protected evaluation'} with ${groupLabel}.`);
@@ -172,7 +179,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           { label: 'Candidate model', value: modelName(selected.candidate_model_version) },
           { label: 'Baseline model', value: modelName(selected.baseline_model_version) },
           { label: 'Evaluation suite', value: selectedSuite ? `${selectedSuite.suite_name} · r${selectedSuite.revision_no}` : 'Suite unavailable' },
-          { label: 'Scorer', value: selectedSuite?.scorer_type || 'Not reported' },
+          { label: 'Scorer', value: scorerLabel(selectedSuite?.scorer_type, selectedSuite?.scorer_config) },
           { label: 'Evidence', value: `${evidenceTitle(selected.execution_evidence?.level)} · ${selected.execution_evidence?.source || 'No execution source reported'}` },
           { label: 'Cases', value: `${recordedCases ?? 'Not reported'} recorded${typeof totalCases === 'number' ? ` of ${totalCases}` : ''} · missing ${missingCases ?? 'not reported'} · failed ${coverage?.failed ?? 'not reported'}` },
           { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
@@ -211,7 +218,9 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         </div></Disclosure>
       </div>}
     </Section>
-    <StressTest token={token} />
+    <StressTest token={token} onSavedSet={() => setTestSetsKey(v => v + 1)} />
+    <RegressionTests token={token} refreshKey={testSetsKey} />
+    <ModelShowdown token={token} />
     <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
@@ -247,12 +256,15 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           </Select>
           <TextControl label="Suite name" required maxLength={200} readOnly={Boolean(suiteTarget)} value={suiteName} onChange={e => setSuiteName(e.target.value)} />
           <Select label="Protected evaluation role" required value="protected_eval" onChange={() => undefined} options={[{ value: 'protected_eval', label: 'Protected evaluation — held out from training' }]} />
-          <Select label="Scoring method" value={suiteScorer} onChange={e => setSuiteScorer(e.target.value)} options={[{ value: 'exact_match', label: 'Exact match' }, { value: 'substring', label: 'Expected text appears in output' }, { value: 'numeric_tolerance', label: 'Numeric tolerance (0.0001)' }]} />
+          <Select label="Scoring method" value={suiteScorer} onChange={e => setSuiteScorer(e.target.value)} options={[{ value: 'exact_match', label: 'Exact match' }, { value: 'substring', label: 'Expected text appears in output' }, { value: 'numeric_tolerance', label: 'Numeric tolerance (0.0001)' },
+            ...(plugins?.metrics ?? []).map(metric => ({ value: pluginMetricValue(metric.plugin, metric.id), label: `${metric.name} · ${metric.plugin_name} plugin` }))]}
+            hint={plugins?.metrics.find(metric => pluginMetricValue(metric.plugin, metric.id) === suiteScorer)?.description} />
           <Select label="Suite role" value={suiteRole} onChange={e => setSuiteRole(e.target.value)} options={[{ value: 'protected_eval', label: 'Protected evaluation' }, { value: 'development', label: 'Development (corrections can hand off to training data)' }]} />
         </div>
         <RecordListEditor title="Evaluation cases" itemName="Case" fields={evaluationFields} maximum={64} uniqueKey="case_id" value={suiteCases} onChange={setSuiteCases} disabled={busy} description="Write the prompt, expected response and source group for each case. IDs must be unique; slices group related cases." />
         <p className="muted">Pin 1–64 held-out cases. A new version keeps the protected role and does not rewrite earlier revisions.</p>
       </form>
     </Dialog>
+    <PluginPanels token={token} placement="evaluation" contributions={plugins} />
   </div>;
 }
