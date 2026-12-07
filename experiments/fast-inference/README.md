@@ -690,6 +690,11 @@ Notes for the ideas that need real weights:
   the verification saves. Heads should use the idea 51 vocabulary head (8k tokens), which makes
   each head about 6x cheaper. With 3 heads and 1.5 accepted tokens per step, the verify cost
   above gives about 1.9x on smol135. Training the heads belongs in the SLM training recipes.
+  Rerun with the idea 22 few-token kernels (zen4 build, flag on, 5 runs): smol135 Q4_K_M
+  verifies 2 / 4 / 8 tokens for 1.00x / 1.15x / 2.14x a single step (stock zen4: 0.94x /
+  1.09x / 2.13x, but each step is 1.8x slower). 1.1B Q4_K_M: 1.18x / 1.36x / 2.24x (stock
+  1.43x / 1.39x / 2.78x). So keep drafts at 4 tokens or fewer; past that the cost doubles.
+  With 3 heads and 1.5 accepted tokens per step, that's about 2.2x on smol135 before head cost.
 - 49 (adaptive early exit): a per-token exit needs the upper layers' KV for the skipped
   tokens, which a static graph can't skip. The workable version is the static exit as a draft
   plus a full-model verify (self-speculative decoding).
