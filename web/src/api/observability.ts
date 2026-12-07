@@ -1,4 +1,5 @@
 /** Observability: live logs, inference metrics and the run timeline. Pure helpers, no React. */
+import { t } from '../i18n/index.ts';
 
 export type LogLevel = 'DEBUG' | 'INFO' | 'WARNING' | 'ERROR' | 'CRITICAL';
 export type LogSource = 'http' | 'inference' | 'training' | 'evaluation' | 'jobs' | 'system';
@@ -34,14 +35,15 @@ export interface Timeline { window: MetricsWindow; start: string; end: string; r
 
 export type MetricsWindow = '1h' | '24h' | '7d';
 export const WINDOWS: { value: MetricsWindow; label: string }[] = [
-  { value: '1h', label: 'Last hour' }, { value: '24h', label: 'Last 24 hours' }, { value: '7d', label: 'Last 7 days' },
+  { value: '1h', get label() { return t('obs.win.1h'); } }, { value: '24h', get label() { return t('obs.win.24h'); } }, { value: '7d', get label() { return t('obs.win.7d'); } },
 ];
 
 export const LOG_LEVELS: { value: string; label: string }[] = [
-  { value: '', label: 'All levels' }, { value: 'WARNING,ERROR,CRITICAL', label: 'Warnings and errors' }, { value: 'ERROR,CRITICAL', label: 'Errors only' },
+  { value: '', get label() { return t('obs.lvl.all'); } }, { value: 'WARNING,ERROR,CRITICAL', get label() { return t('obs.lvl.warn'); } }, { value: 'ERROR,CRITICAL', get label() { return t('obs.lvl.error'); } },
 ];
 export const SOURCE_LABELS: Record<string, string> = {
-  http: 'Requests', inference: 'Inference', training: 'Training', evaluation: 'Evaluation', jobs: 'Jobs', system: 'System',
+  get http() { return t('obs.src.http'); }, get inference() { return t('obs.src.inference'); }, get training() { return t('obs.src.training'); },
+  get evaluation() { return t('obs.src.evaluation'); }, get jobs() { return t('obs.src.jobs'); }, get system() { return t('obs.src.system'); },
 };
 
 /** How many entries the live view keeps in memory. */
@@ -154,7 +156,7 @@ export function spanGeometry(item: TimelineItem, windowStart: string, windowEnd:
 
 export function spanDuration(item: TimelineItem, now = Date.now()): string {
   const began = Date.parse(item.started_at ?? '');
-  if (!Number.isFinite(began)) return 'Waiting to start';
+  if (!Number.isFinite(began)) return t('obs.waitingStart');
   const finished = item.ended_at ? Date.parse(item.ended_at) : now;
   return formatSeconds(Math.max(0, (finished - began) / 1000));
 }
