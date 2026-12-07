@@ -1,3 +1,4 @@
+import { RefreshCw } from 'lucide-react';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
 import { resourceHash } from '../api/resource-routes';
@@ -229,8 +230,10 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       </Notice>}
     </Section>
 
-    <Section title="Datasets" aria-busy={listingLoading} actions={<Button type="button" variant="quiet" onClick={() => void refresh()} disabled={busy || !token.trim()}>{listingLoading ? 'Loading…' : 'Refresh'}</Button>}>
-      <label className="datasets-search">Search datasets and versions<Field value={query} onChange={e => setQuery(e.target.value)} /></label>
+    <Section title="Datasets" description="Every dataset and the immutable versions published from it." aria-busy={listingLoading} actions={<>
+      <div className="datasets-toolbar"><label className="datasets-search"><span className="datasets-visually-hidden">Search datasets and versions</span><Field type="search" placeholder="Search datasets and versions" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <Button type="button" onClick={() => void refresh()} disabled={busy || !token.trim()}><RefreshCw size={15} aria-hidden="true" />{listingLoading ? 'Loading…' : 'Refresh'}</Button></div>
+    </>}>
       {listError && <Notice tone="error" role="alert">{listError}</Notice>}
       <div className="table-scroll" role="region" aria-label="Datasets table" tabIndex={0}>
         <RecordTable>
