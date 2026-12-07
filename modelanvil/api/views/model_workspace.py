@@ -9,18 +9,20 @@ from pathlib import Path
 
 from django.db import IntegrityError
 from django.http import StreamingHttpResponse
+from django.core.exceptions import ValidationError as DjangoValidationError
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 from rest_framework.renderers import JSONRenderer
 
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import Project
 from modelanvil.jobs.models import WorkerPool
 from modelanvil.runners import model_catalog
 from modelanvil.runners.inference import generate, local_session, validate_messages
-from modelanvil.runners.models import CapturedExchange, ChatComparison, ChatConversation, ChatExample, ChatPreset, ConversationTestSet, InferenceRequest, ModelImport, ModelVersion, TrafficCapture
+from modelanvil.runners.models import CapturedExchange, ChatComparison, ChatConversation, ChatExample, ChatPreset, ConversationTestSet, InferenceRequest, ModelDeployment, ModelImport, ModelVersion, TrafficCapture
 from modelanvil.runners import traffic_capture
 from modelanvil.identity.models import get_accessible_queryset
 
@@ -456,6 +458,107 @@ class TestSetViewSet(TenantScopedViewSet):
 
 
 
+def _deployment_json(item, request=None):
+    from modelanvil.runners.deployments import previous_version_id
+    version = item.model_version
+    return {'deployment_id': str(item.deployment_id), 'name': item.name, 'model': item.name,
+            'model_version_id': str(version.model_version_id), 'model_version': version.pk, 'model_name': version.model.name,
+            'revision_no': version.revision_no, 'system_prompt': item.system_prompt, 'temperature': item.temperature,
+            'max_tokens': item.max_tokens, 'history': list(reversed(item.history)), 'can_roll_back': previous_version_id(item) is not None,
+            'created_at': item.created_at.isoformat(), 'updated_at': item.updated_at.isoformat()}
+
+
+class DeploymentViewSet(TenantScopedViewSet):
+    """Named deployments: apps call a stable name on the chat completions route; redeploy swaps the version."""
+    queryset = ModelDeployment.objects.all()
+    serializer_class = None
+    pagination_class = None
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+    lookup_field = 'name'
+    lookup_value_regex = '[a-z0-9-]{1,48}'
+
+    def _queryset(self):
+        from modelanvil.runners.models import ModelDeployment
+        return ModelDeployment.all_objects.select_related('model_version__model').filter(
+            tenant_id=get_active_tenant(), project=selected_project())
+
+    def _require_engineer(self):
+        from modelanvil.identity.models import role_at_least, Role
+        if not role_at_least(getattr(self.request, 'modelanvil_role', None), Role.ENGINEER):
+            from rest_framework.exceptions import PermissionDenied
+            raise PermissionDenied('Engineer role is required to change deployments.')
+
+    def _get(self, name):
+        item = self._queryset().filter(name=name).first()
+        if item is None:
+            from rest_framework.exceptions import NotFound
+            raise NotFound('No deployment with this name in the project.')
+        return item
+
+    def _chat_version(self, identifier):
+        from modelanvil.runners.capabilities import model_capabilities
+        try:
+            version = get_accessible_queryset(ModelVersion).select_related('model').filter(model_version_id=identifier).first()
+        except (ValueError, DjangoValidationError):
+            version = None
+        if version is None:
+            raise serializers.ValidationError({'model_version': 'Choose a model in this project.'})
+        chat = model_capabilities(version)['chat']
+        if not chat['eligible']:
+            raise serializers.ValidationError({'model_version': f'This model cannot answer chat requests yet: {chat["reason"]}'})
+        return version
+
+    def list(self, request):
+        return Response({'results': [_deployment_json(item) for item in self._queryset()]})
+
+    def retrieve(self, request, name=None):
+        return Response(_deployment_json(self._get(name)))
+
+    def create(self, request):
+        """Deploy in one step: create the name, or point an existing name at this version."""
+        from modelanvil.runners import deployments
+        self._require_engineer()
+        data = request.data if isinstance(request.data, dict) else {}
+        unknown = set(data) - {'name', 'model_version', 'system_prompt', 'temperature', 'max_tokens'}
+        if unknown:
+            raise serializers.ValidationError('Unsupported deployment fields: ' + ', '.join(sorted(unknown)))
+        version = self._chat_version(data.get('model_version'))
+        from modelanvil.runners.capabilities import model_capabilities
+        if (data.get('system_prompt') or '').strip() and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
+            raise serializers.ValidationError({'system_prompt': 'This model answers one plain prompt; leave the system prompt empty.'})
+        try:
+            item, created = deployments.deploy(tenant=get_active_tenant(), project=selected_project(), name=data.get('name'),
+                version=version, actor=request.user.pk, system_prompt=data.get('system_prompt', ''),
+                temperature=data.get('temperature'), max_tokens=data.get('max_tokens'))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
+            input_snapshot={'name': item.name, 'model_version': str(version.model_version_id), 'created': created})
+        return Response(_deployment_json(item), status=201 if created else 200)
+
+    @action(detail=True, methods=['post'], url_path='rollback')
+    def rollback(self, request, name=None):
+        from modelanvil.runners import deployments
+        self._require_engineer()
+        item = self._get(name)
+        def resolve_version(identifier):
+            return get_accessible_queryset(ModelVersion).filter(model_version_id=identifier).first()
+        try:
+            deployments.rollback(item, actor=request.user.pk, resolve_version=resolve_version)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit('deployment.rollback', 'model_deployment', item.deployment_id,
+            input_snapshot={'name': item.name, 'model_version': str(item.model_version.model_version_id)})
+        return Response(_deployment_json(self._get(name)))
+
+    def destroy(self, request, name=None):
+        self._require_engineer()
+        item = self._get(name)
+        record_audit('deployment.remove', 'model_deployment', item.deployment_id, input_snapshot={'name': item.name})
+        item.delete()
+        return Response(status=204)
+
+
 MAX_CHAT_EXAMPLES = 1000
 
 
@@ -867,18 +970,43 @@ class InferenceViewSet(TenantScopedViewSet):
         from modelanvil.runners.inference import model_chat_template
         eligible = [(v, model_capabilities(v)['chat']) for v in rows]
         eligible_ids = {str(v.model_version_id) for v, capability in eligible if capability['eligible']}
-        return Response({'object': 'list', 'data': [{'id': str(v.model_version_id), 'object': 'model',
+        entries = [{'id': str(v.model_version_id), 'object': 'model',
             'created': int(v.created_at.timestamp()), 'owned_by': 'modelanvil', 'name': v.model.name,
             'format': capability.get('format', v.metadata.get('format', 'safetensors')), 'load_tested': bool(capability.get('load_tested_devices')), 'load_tested_devices': capability.get('load_tested_devices', []),
             'devices': capability['devices'], 'max_tokens': capability['max_tokens'], 'context_limit': capability['context_limit'],
             'tokenizer_kind': capability.get('tokenizer_kind'), 'modalities': capability.get('modalities', ['text']),
             'training_run_id': str(lineage[v.pk].run_id) if v.pk in lineage else None,
             'base_model_id': str(lineage[v.pk].base_model_version.model_version_id) if v.pk in lineage and str(lineage[v.pk].base_model_version.model_version_id) in eligible_ids else None,
-            'has_chat_template': bool(model_chat_template(v)), 'chat_template': model_chat_template(v)} for v, capability in eligible if capability['eligible']] + _external_inference().catalog(get_active_tenant(), get_active_project())})
+            'has_chat_template': bool(model_chat_template(v)), 'chat_template': model_chat_template(v)} for v, capability in eligible if capability['eligible']]
+        # Deployment names come first: apps should call the stable name, not a version ID.
+        by_id = {entry['id']: entry for entry in entries}
+        named = [{**by_id[str(item.model_version.model_version_id)], 'id': item.name, 'name': item.name,
+                  'deployment': {'name': item.name, 'model_version_id': str(item.model_version.model_version_id), 'model_name': item.model_version.model.name}}
+                 for item in ModelDeployment.all_objects.select_related('model_version__model').filter(tenant_id=get_active_tenant(), project=selected_project())
+                 if str(item.model_version.model_version_id) in by_id]
+        return Response({'object': 'list', 'data': named + entries + _external_inference().catalog(get_active_tenant(), get_active_project())})
 
     @action(detail=False, methods=['post'], url_path='chat/completions')
     def completions(self, request):
         project = selected_project()
+        deployment = self._apply_deployment(request, project)
+        response = self._completions(request, project)
+        if deployment is not None:
+            response['X-ModelAnvil-Deployment'] = f'{deployment.name}; model={deployment.model_version.model_version_id}'
+        return response
+
+    def _apply_deployment(self, request, project):
+        """A deployment name in ``model`` becomes its version, with the deployment's prompt and defaults."""
+        from modelanvil.runners import deployments
+        data = request.data
+        if not isinstance(data, dict):
+            return None
+        deployment = deployments.resolve(data.get('model'), tenant=get_active_tenant(), project=project)
+        if deployment is not None:
+            request._full_data = deployments.apply(dict(data), deployment)
+        return deployment
+
+    def _completions(self, request, project):
         if 'tools' in request.data or 'tool_choice' in request.data:
             from modelanvil.api.views.tools import compatible_completion
             return compatible_completion(self,request,project)
