@@ -190,7 +190,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
             </div>
             <StatusBadge status={plugin.enabled ? 'enabled' : 'disabled'} tone={plugin.enabled ? 'success' : 'neutral'} label={plugin.enabled ? t('plug.on') : t('plug.off')} />
           </header>
-          <p className="plugin-description">{plugin.description}</p>
+          <p className="plugin-description" dir="auto">{plugin.description}</p>
           <ContributionChips review={plugin.review} />
           <Permissions review={plugin.review} />
           <div className="plugin-actions">
@@ -223,7 +223,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
               </div>
               {plugin.installed_version && <Badge tone={current ? 'success' : 'caution'}>{current ? t('plug.installed') : t('plug.versionInstalled', { version: plugin.installed_version })}</Badge>}
             </header>
-            <p className="plugin-description">{plugin.description}</p>
+            <p className="plugin-description" dir="auto">{plugin.description}</p>
             <ContributionChips review={plugin.review} />
             <Permissions review={plugin.review} />
             <div className="plugin-actions">

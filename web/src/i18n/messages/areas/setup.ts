@@ -63,4 +63,7 @@ export const setup = {
   'start.cpuOnly': ['CPU only', 'CPU בלבד', 'Solo CPU', 'Nur CPU'],
   'start.paramsB': ['{n}B parameters', '{n}B פרמטרים', '{n}B parámetros', '{n} Mrd. Parameter'],
   'start.paramsM': ['{n}M parameters', '{n}M פרמטרים', '{n}M parámetros', '{n} Mio. Parameter'],
+  'start.unit.s': ['s', 'שנ׳', 's', 's'],
+  'start.unit.min': ['min', 'דק׳', 'min', 'min'],
+  'start.unit.h': ['h', 'שע׳', 'h', 'Std.'],
 } as const satisfies Rows;

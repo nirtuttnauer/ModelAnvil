@@ -59,11 +59,12 @@ export function stepIndex(step: FirstRunStep): number {
 /** "48 s", "2 min 41 s", "1 h 5 min", with no-break spaces so a number never wraps away from its unit. */
 export function formatDuration(milliseconds: number): string {
   const seconds = Math.max(0, Math.round(milliseconds / 1000));
-  if (seconds < 60) return `${seconds}\u00a0s`;
+  const s = t('start.unit.s'), min = t('start.unit.min'), h = t('start.unit.h');
+  if (seconds < 60) return `${seconds}\u00a0${s}`;
   const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return seconds % 60 ? `${minutes}\u00a0min\u00a0${seconds % 60}\u00a0s` : `${minutes}\u00a0min`;
+  if (minutes < 60) return seconds % 60 ? `${minutes}\u00a0${min}\u00a0${seconds % 60}\u00a0${s}` : `${minutes}\u00a0${min}`;
   const hours = Math.floor(minutes / 60);
-  return minutes % 60 ? `${hours}\u00a0h\u00a0${minutes % 60}\u00a0min` : `${hours}\u00a0h`;
+  return minutes % 60 ? `${hours}\u00a0${h}\u00a0${minutes % 60}\u00a0${min}` : `${hours}\u00a0${h}`;
 }
 
 /** A running clock for the header: "0:42", "12:05", "1:02:09". */
