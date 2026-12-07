@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BarChart3, ChevronDown } from 'lucide-react';
 import { chartRange, formatValue, interval, validPoints, type BarDatum, type Point } from './chart-data';
 import './charts.css';
+import { t } from '../i18n';
 
 
 function usePlotWidth() {
@@ -28,7 +29,7 @@ export function ChartPanel({ title, description, children, action, bordered = fa
 }
 
 export function ChartEmpty({ message = 'No measurements recorded yet.' }: { message?: string }) {
-  return <div className="chart-empty"><BarChart3 size={28} aria-hidden="true" /><strong>Waiting for recorded data</strong><p>{message}</p></div>;
+  return <div className="chart-empty"><BarChart3 size={28} aria-hidden="true" /><strong>{t('chart.waiting')}</strong><p>{message}</p></div>;
 }
 
 function DataTable({ children }: { children: ReactNode }) {

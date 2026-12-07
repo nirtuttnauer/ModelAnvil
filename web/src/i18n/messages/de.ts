@@ -1,5 +1,10 @@
 import type { Messages } from './en.ts';
 import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
@@ -302,6 +307,11 @@ export const de: Messages = {
   'fun.empty.logs': 'Alles ruhig in den Protokollen',
   'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
   ...column(training, 3),
+  ...column(workbench, 3),
+  ...column(observe, 3),
+  ...column(plugins, 3),
+  ...column(ops, 3),
+  ...column(setup, 3),
   ...column(releases, 3),
   ...column(evaluation, 3),
   ...column(models, 3),

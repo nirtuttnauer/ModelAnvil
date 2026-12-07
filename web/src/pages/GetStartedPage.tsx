@@ -6,6 +6,7 @@ import { streamCompletion, type LocalModel, type TokenUsage } from '../api/infer
 import type { GuidedOptions } from '../api/guided-training';
 import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
 import { DesktopRuntimeSetup } from '../components/DesktopRuntimeSetup';
+import { t, tp } from '../i18n';
 import './get-started.css';
 
 const START_COMMAND = 'python manage.py run_local';
@@ -25,7 +26,7 @@ function Step({ step, open, done, icon, title, summary, children }: { step: Firs
   return <li className="first-run-step" data-state={done ? 'done' : open ? 'open' : 'waiting'} aria-current={open ? 'step' : undefined} id={`first-run-${step}`}>
     <span className="first-run-marker" aria-hidden="true">{done ? <Check size={16} strokeWidth={2.5} /> : icon}</span>
     <div className="first-run-body">
-      <h2>{title}{done && <span className="sr-only"> (done)</span>}</h2>
+      <h2>{title}{done && <span className="sr-only">{t('start.done')}</span>}</h2>
       {summary && <div className="first-run-summary">{summary}</div>}
       {open && children && <div className="first-run-content">{children}</div>}
     </div>
@@ -37,7 +38,7 @@ function CopyCommand({ command }: { command: string }) {
   return <div className="first-run-command">
     <code>{command}</code>
     <Button type="button" variant="quiet" size="sm" onClick={() => { void navigator.clipboard?.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }}>
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? 'Copied' : 'Copy'}
+      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? t('start.copied') : t('start.copy')}
     </Button>
   </div>;
 }
@@ -98,7 +99,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
     try {
       await apiRequest('/api/v1/fine-tuning/setup/', token, { method: 'POST', body: JSON.stringify({ model: options.model.id }) });
       const list = await loadModels();
-      if (list && !list.length) setSetupError('The model is registered but is not ready for chat yet. It will appear here as soon as your computer has loaded it.');
+      if (list && !list.length) setSetupError(t('start.notReady'));
     } catch (e) { setSetupError(errorMessage(e)); }
     finally { setSetupBusy(false); }
   }
@@ -135,94 +136,93 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
   return <div className="first-run">
     <header className="first-run-hero">
       <div>
-        <p className="first-run-eyebrow"><Sparkles size={14} aria-hidden="true" /> Get started</p>
-        <h1>{finished ? 'Your model is talking.' : 'From zero to your first reply in a few minutes.'}</h1>
-        <p>{finished ? `You went from sign-up to a working model in ${formatDuration(elapsed)}. Keep chatting below or in the Playground, or teach the model your own style with a fine-tune.`
-          : 'ModelAnvil checks your computer, sets up a model that fits it, and lets you chat with it right here. Nothing leaves this machine.'}</p>
+        <p className="first-run-eyebrow"><Sparkles size={14} aria-hidden="true" /> {t('start.eyebrow')}</p>
+        <h1>{finished ? t('start.titleDone') : t('start.title')}</h1>
+        <p>{finished ? t('start.leadDone', { duration: formatDuration(elapsed) }) : t('start.lead')}</p>
       </div>
       <div className="first-run-clock" data-finished={finished || undefined} aria-live="off">
         <Timer size={16} aria-hidden="true" />
-        <span><small>{finished ? 'First reply after' : 'Setup time'}</small><strong>{finished ? formatDuration(elapsed) : formatClock(elapsed)}</strong></span>
+        <span><small>{finished ? t('start.firstReplyAfter') : t('start.setupTime')}</small><strong>{finished ? formatDuration(elapsed) : formatClock(elapsed)}</strong></span>
       </div>
     </header>
 
-    {loading && <p className="first-run-loading"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> Checking your computer…</p>}
+    {loading && <p className="first-run-loading"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> {t('start.checking')}</p>}
 
-    <ol className="first-run-steps" aria-label="Setup steps">
-      <Step step="computer" open={open('computer')} done={done('computer') || ready} icon={<Cpu size={16} />} title="Check your computer"
+    <ol className="first-run-steps" aria-label={t('start.steps')}>
+      <Step step="computer" open={open('computer')} done={done('computer') || ready} icon={<Cpu size={16} />} title={t('start.computer')}
         summary={ready ? <span className="first-run-facts">
-          <Badge tone="success">Ready</Badge>
-          <span><small>Accelerator</small>{deviceLabel(options?.compute.device)}</span>
-          <span><small>Memory</small>{memoryLabel(options?.compute.memory_bytes)}</span>
-          {record.computerAt && <span><small>Detected after</small>{formatDuration(record.computerAt - record.startedAt)}</span>}
-        </span> : !open('computer') && hasModel ? <span className="muted">The training service is offline, but you already have a model to chat with.</span> : undefined}>
+          <Badge tone="success">{t('start.ready')}</Badge>
+          <span><small>{t('start.accelerator')}</small>{deviceLabel(options?.compute.device)}</span>
+          <span><small>{t('start.memory')}</small>{memoryLabel(options?.compute.memory_bytes)}</span>
+          {record.computerAt && <span><small>{t('start.detectedAfter')}</small>{formatDuration(record.computerAt - record.startedAt)}</span>}
+        </span> : !open('computer') && hasModel ? <span className="muted">{t('start.offlineHasModel')}</span> : undefined}>
         {options?.compute.desktop_runtime ? <>
           {/* The desktop app runs the service itself; it may only need the training runtime. */}
           <p>{options.compute.message}</p>
           <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} />
-          {options.compute.desktop_runtime.state === 'installed' && <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Waiting for your computer. This step finishes by itself.</p>}
+          {options.compute.desktop_runtime.state === 'installed' && <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> {t('start.waitingDesktop')}</p>}
         </> : <>
-          <p>ModelAnvil runs models with a small service on this computer. Start it in a terminal from the ModelAnvil folder:</p>
+          <p>{t('start.runService')}</p>
           <CopyCommand command={START_COMMAND} />
-          <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Waiting for your computer. This step finishes by itself once the service is running.</p>
+          <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> {t('start.waitingService')}</p>
           {options && !options.compute.available && options.compute.message && !options.compute.message.includes('run_local') && <Notice tone="caution" as="p">{options.compute.message}</Notice>}
         </>}
         {optionsError && <Notice tone="error" role="alert">{optionsError}</Notice>}
       </Step>
 
-      <Step step="model" open={open('model')} done={done('model') || hasModel} icon={<Package size={16} />} title="Get a model that fits"
+      <Step step="model" open={open('model')} done={done('model') || hasModel} icon={<Package size={16} />} title={t('start.model')}
         summary={hasModel ? <span className="first-run-facts">
-          <Badge tone="success">Ready</Badge>
-          <span><small>Model</small>{available.length === 1 ? available[0].name : `${available.length} models`}</span>
-          {record.modelAt && <span><small>Ready after</small>{formatDuration(record.modelAt - record.startedAt)}</span>}
+          <Badge tone="success">{t('start.ready')}</Badge>
+          <span><small>{t('start.modelLabel')}</small>{available.length === 1 ? available[0].name : tp('start.modelCount', available.length)}</span>
+          {record.modelAt && <span><small>{t('start.readyAfter')}</small>{formatDuration(record.modelAt - record.startedAt)}</span>}
         </span> : undefined}>
         {options && <div className="first-run-model">
-          <div className="first-run-model-head"><strong>{options.model.name}</strong><Badge tone="info">Recommended for this computer</Badge></div>
+          <div className="first-run-model-head"><strong>{options.model.name}</strong><Badge tone="info">{t('start.recommended')}</Badge></div>
           <p>{options.model.description}</p>
-          <p className="muted">{parameterLabel(options.model.parameters)} · {options.model.license} license · fits this computer ({deviceLabel(options.compute.device)}, {memoryLabel(options.compute.memory_bytes)})</p>
+          <p className="muted">{t('start.modelFacts', { params: parameterLabel(options.model.parameters), license: options.model.license, device: deviceLabel(options.compute.device), memory: memoryLabel(options.compute.memory_bytes) })}</p>
           <div className="first-run-actions">
             <Button type="button" variant="primary" size="lg" disabled={setupBusy || !ready} onClick={() => void setUpModel()}>
-              {setupBusy ? <><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> Setting up…</> : <>Set up this model <ArrowRight size={16} aria-hidden="true" /></>}
+              {setupBusy ? <><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> {t('start.settingUp')}</> : <>{t('start.setUp')} <ArrowRight size={16} aria-hidden="true" /></>}
             </Button>
-            <Button type="button" variant="quiet" onClick={() => onNavigate('Models')}>Choose a different model</Button>
+            <Button type="button" variant="quiet" onClick={() => onNavigate('Models')}>{t('start.otherModel')}</Button>
           </div>
         </div>}
         {setupError && <Notice tone="error" role="alert">{setupError}</Notice>}
         {modelsError && <Notice tone="error" role="alert">{modelsError}</Notice>}
       </Step>
 
-      <Step step="chat" open={!loading && hasModel && (step === 'chat' || step === 'tune')} done={done('chat') || replied} icon={<MessageSquare size={16} />} title="Say hello"
+      <Step step="chat" open={!loading && hasModel && (step === 'chat' || step === 'tune')} done={done('chat') || replied} icon={<MessageSquare size={16} />} title={t('start.chat')}
         summary={replied ? <span className="first-run-facts">
-          <Badge tone="success">Done</Badge>
-          <span><small>First reply after</small>{formatDuration((record.replyAt ?? 0) - record.startedAt)}</span>
-          {reply.firstTokenMs !== undefined && <span><small>First word in</small>{(reply.firstTokenMs / 1000).toFixed(1)} s</span>}
+          <Badge tone="success">{t('start.doneBadge')}</Badge>
+          <span><small>{t('start.firstReplyAfter')}</small>{formatDuration((record.replyAt ?? 0) - record.startedAt)}</span>
+          {reply.firstTokenMs !== undefined && <span><small>{t('start.firstWordIn')}</small>{t('start.seconds', { n: (reply.firstTokenMs / 1000).toFixed(1) })}</span>}
         </span> : undefined}>
-        {(asked || reply.status !== 'idle') && <div className="first-run-transcript" aria-label="Your first conversation" aria-live="polite">
-          <div className="first-run-bubble" data-role="user">{asked}</div>
-          <div className="first-run-bubble" data-role="assistant" aria-busy={reply.status === 'waiting' || reply.status === 'streaming'}>
-            {reply.status === 'waiting' ? <span className="first-run-typing" aria-label="Loading the model">Loading the model and thinking<span>.</span><span>.</span><span>.</span></span> : reply.text}
+        {(asked || reply.status !== 'idle') && <div className="first-run-transcript" aria-label={t('start.conversation')} aria-live="polite">
+          <div className="first-run-bubble" data-role="user" dir="auto">{asked}</div>
+          <div className="first-run-bubble" data-role="assistant" dir="auto" aria-busy={reply.status === 'waiting' || reply.status === 'streaming'}>
+            {reply.status === 'waiting' ? <span className="first-run-typing" aria-label={t('start.loadingModel')}>{t('start.thinking')}<span>.</span><span>.</span><span>.</span></span> : reply.text}
             {reply.status === 'failed' && <Notice tone="error" role="alert">{reply.error}</Notice>}
-            {reply.status === 'done' && <small className="first-run-meta">{selectedModel?.name}{reply.firstTokenMs !== undefined && ` · first word in ${(reply.firstTokenMs / 1000).toFixed(1)} s`}{reply.usage && ` · ${reply.usage.completion_tokens} tokens`}{reply.totalMs && reply.usage ? ` · ${(reply.usage.completion_tokens / (reply.totalMs / 1000)).toFixed(1)} tokens/s` : ''}</small>}
+            {reply.status === 'done' && <small className="first-run-meta">{selectedModel?.name}{reply.firstTokenMs !== undefined && t('start.metaFirstWord', { n: (reply.firstTokenMs / 1000).toFixed(1) })}{reply.usage && t('start.metaTokens', { n: String(reply.usage.completion_tokens) })}{reply.totalMs && reply.usage ? t('start.metaRate', { n: (reply.usage.completion_tokens / (reply.totalMs / 1000)).toFixed(1) }) : ''}</small>}
           </div>
         </div>}
-        {available.length > 1 && <Select label="Model" value={selected} onChange={e => setSelected(e.target.value)} options={available.map(m => ({ value: m.id, label: m.name }))} />}
-        {!asked && <div className="first-run-suggestions" role="group" aria-label="Suggested prompts">
-          {STARTER_PROMPTS.map(text => <Button key={text} type="button" variant="secondary" size="sm" disabled={!selectedModel || reply.status === 'waiting' || reply.status === 'streaming'} onClick={() => void send(undefined, text)}>{text}</Button>)}
+        {available.length > 1 && <Select label={t('start.modelLabel')} value={selected} onChange={e => setSelected(e.target.value)} options={available.map(m => ({ value: m.id, label: m.name }))} />}
+        {!asked && <div className="first-run-suggestions" role="group" aria-label={t('start.suggested')}>
+          {STARTER_PROMPTS.map(text => <Button key={text} type="button" variant="secondary" size="sm" disabled={!selectedModel || reply.status === 'waiting' || reply.status === 'streaming'} onClick={() => void send(undefined, text)}><span dir="auto">{text}</span></Button>)}
         </div>}
         <form className="first-run-composer" onSubmit={send}>
-          <MultilineField aria-label="Message" placeholder={selectedModel ? `Message ${selectedModel.name}…` : 'Message your model…'} rows={2} value={prompt}
+          <MultilineField aria-label={t('start.message')} placeholder={selectedModel ? t('start.messageModel', { name: selectedModel.name }) : t('start.messageYourModel')} rows={2} value={prompt}
             onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
-          <Button type="submit" variant="primary" icon aria-label="Send" disabled={!prompt.trim() || !selectedModel || reply.status === 'waiting' || reply.status === 'streaming'}><ArrowUp size={16} aria-hidden="true" /></Button>
+          <Button type="submit" variant="primary" icon aria-label={t('start.send')} disabled={!prompt.trim() || !selectedModel || reply.status === 'waiting' || reply.status === 'streaming'}><ArrowUp size={16} aria-hidden="true" /></Button>
         </form>
       </Step>
 
-      <Step step="tune" open={open('tune')} done={done('tune')} icon={<Flame size={16} />} title="Make it yours (optional)"
-        summary={!open('tune') ? <span className="muted">Fine-tune the model on your own examples so it answers your way.</span> : undefined}>
-        <p>Fine-tuning teaches the model from examples of the answers you want. A first run on {options?.model.name ?? 'the recommended model'} takes a few minutes on this computer. No data yet? The sample teaches the model a friendly tone with a sign-off you can spot in chat afterwards.</p>
+      <Step step="tune" open={open('tune')} done={done('tune')} icon={<Flame size={16} />} title={t('start.tune')}
+        summary={!open('tune') ? <span className="muted">{t('start.tuneSummary')}</span> : undefined}>
+        <p>{t('start.tuneBody', { model: options?.model.name ?? t('start.recommendedModel') })}</p>
         <div className="first-run-actions">
-          <Button type="button" variant="primary" onClick={() => { try { sessionStorage.setItem('modelanvil_starter_dataset', 'voice'); } catch { /* storage blocked */ } mark('fineTuneAt'); onNavigate('Training'); }}>Try it with a sample dataset <ArrowRight size={16} aria-hidden="true" /></Button>
-          <Button type="button" variant="secondary" onClick={() => { mark('fineTuneAt'); onNavigate('Training'); }}>Use my own examples</Button>
-          <Button type="button" variant="quiet" onClick={() => onNavigate('Chat')}>Keep chatting in the Playground</Button>
+          <Button type="button" variant="primary" onClick={() => { try { sessionStorage.setItem('modelanvil_starter_dataset', 'voice'); } catch { /* storage blocked */ } mark('fineTuneAt'); onNavigate('Training'); }}>{t('start.trySample')} <ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button type="button" variant="secondary" onClick={() => { mark('fineTuneAt'); onNavigate('Training'); }}>{t('start.ownExamples')}</Button>
+          <Button type="button" variant="quiet" onClick={() => onNavigate('Chat')}>{t('start.keepChatting')}</Button>
         </div>
       </Step>
     </ol>
@@ -231,8 +231,8 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
 
     <footer className="first-run-footer">
       {record.dismissed
-        ? <Button type="button" variant="quiet" size="sm" onClick={() => dismiss(false)}>Show this guide on the overview again</Button>
-        : <Button type="button" variant="quiet" size="sm" onClick={() => { dismiss(true); onNavigate('Overview'); }}><X size={14} aria-hidden="true" /> {finished ? 'Close the guide' : 'Skip for now'}</Button>}
+        ? <Button type="button" variant="quiet" size="sm" onClick={() => dismiss(false)}>{t('start.showAgain')}</Button>
+        : <Button type="button" variant="quiet" size="sm" onClick={() => { dismiss(true); onNavigate('Overview'); }}><X size={14} aria-hidden="true" /> {finished ? t('start.close') : t('start.skip')}</Button>}
     </footer>
   </div>;
 }

@@ -7,15 +7,17 @@ import {
   PERMISSION_LABELS, RECIPE_LABELS, contributionSummary, downloadStarter, pluginKind, installAllBundled, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
   type CatalogPlugin, type InstalledPlugin, type PluginKind, type PluginListing, type PluginReview,
 } from '../api/plugins';
+import { t, tp } from '../i18n';
 import './plugins.css';
 
-const PLACEMENT_LABELS: Record<string, string> = { overview: 'Overview', evaluation: 'Evaluate', recipes: 'Recipes', training: 'Fine-tune' };
+const placementLabel = (placement: string) => ({ overview: t('plug.place.overview'), evaluation: t('plug.place.evaluation'), recipes: t('plug.place.recipes'), training: t('plug.place.training') } as Record<string, string>)[placement] ?? placement;
 
+// Getters so each label reads the active language.
 const KIND_META: Record<PluginKind, { label: string; icon: typeof Wrench }> = {
-  metrics: { label: 'Metrics', icon: ChartNoAxesColumn },
-  tools: { label: 'Tools', icon: Wrench },
-  training: { label: 'Training', icon: SlidersHorizontal },
-  recipes: { label: 'Recipes and panels', icon: BookOpen },
+  metrics: { get label() { return t('plug.kind.metrics'); }, icon: ChartNoAxesColumn },
+  tools: { get label() { return t('plug.kind.tools'); }, icon: Wrench },
+  training: { get label() { return t('plug.kind.training'); }, icon: SlidersHorizontal },
+  recipes: { get label() { return t('plug.kind.recipes'); }, icon: BookOpen },
 };
 function PluginMark({ review, muted }: { review: PluginReview; muted?: boolean }) {
   const kind = pluginKind(review);
@@ -25,19 +27,19 @@ function PluginMark({ review, muted }: { review: PluginReview; muted?: boolean }
 
 function ContributionChips({ review }: { review: PluginReview }) {
   const chips = [
-    { icon: Wrench, count: review.tools.length, one: 'tool', many: 'tools' },
-    { icon: BookOpen, count: review.recipes.length, one: 'recipe', many: 'recipes' },
-    { icon: ChartNoAxesColumn, count: review.metrics.length, one: 'metric', many: 'metrics' },
-    { icon: SlidersHorizontal, count: review.training_presets?.length ?? 0, one: 'training preset', many: 'training presets' },
-    { icon: LayoutPanelTop, count: review.panels.length, one: 'panel', many: 'panels' },
+    { icon: Wrench, count: review.tools.length, key: 'tool' },
+    { icon: BookOpen, count: review.recipes.length, key: 'recipe' },
+    { icon: ChartNoAxesColumn, count: review.metrics.length, key: 'metric' },
+    { icon: SlidersHorizontal, count: review.training_presets?.length ?? 0, key: 'preset' },
+    { icon: LayoutPanelTop, count: review.panels.length, key: 'panel' },
   ].filter(chip => chip.count);
-  return <ul className="plugin-chips" aria-label="Adds">
-    {chips.map(({ icon: Icon, count, one, many }) => <li key={one}><Icon size={14} aria-hidden="true" />{count} {count === 1 ? one : many}</li>)}
+  return <ul className="plugin-chips" aria-label={t('plug.adds')}>
+    {chips.map(({ icon: Icon, count, key }) => <li key={key}><Icon size={14} aria-hidden="true" />{tp(`plug.n.${key}`, count)}</li>)}
   </ul>;
 }
 
 function Permissions({ review }: { review: PluginReview }) {
-  if (!review.permissions.length) return <p className="plugin-permissions"><ShieldCheck size={14} aria-hidden="true" />Data only. Nothing runs.</p>;
+  if (!review.permissions.length) return <p className="plugin-permissions"><ShieldCheck size={14} aria-hidden="true" />{t('plug.dataOnly')}</p>;
   return <p className="plugin-permissions"><ShieldCheck size={14} aria-hidden="true" />{review.permissions.map(p => PERMISSION_LABELS[p] ?? p).join(' · ')}</p>;
 }
 
@@ -52,14 +54,14 @@ function ToolTester({ token, plugin, tool, parameters, codeExecution }: { token:
       let pretty = value.content;
       try { pretty = JSON.stringify(JSON.parse(value.content), null, 2); } catch { /* keep raw */ }
       setResult({ ok: value.successful, text: pretty });
-    } catch (e) { setResult({ ok: false, text: e instanceof SyntaxError ? 'Arguments must be valid JSON.' : errorMessage(e) }); }
+    } catch (e) { setResult({ ok: false, text: e instanceof SyntaxError ? t('plug.badJson') : errorMessage(e) }); }
     finally { setBusy(false); }
   }
   return <div className="plugin-tester">
-    <MultilineControl label="Arguments" rows={4} value={text} onChange={e => setText(e.target.value)} spellCheck={false} />
+    <MultilineControl label={t('plug.arguments')} rows={4} value={text} onChange={e => setText(e.target.value)} spellCheck={false} />
     <div className="plugin-tester-actions">
-      <Button type="button" size="sm" disabled={busy || !codeExecution} onClick={run}><FlaskConical size={14} aria-hidden="true" />{busy ? 'Running in sandbox…' : 'Run in sandbox'}</Button>
-      {!codeExecution && <small>Turn on code execution in Workspace settings to run plugin tools.</small>}
+      <Button type="button" size="sm" disabled={busy || !codeExecution} onClick={run}><FlaskConical size={14} aria-hidden="true" />{busy ? t('plug.running') : t('plug.run')}</Button>
+      {!codeExecution && <small>{t('plug.needCode')}</small>}
     </div>
     {result && <pre className="plugin-tester-result" data-ok={result.ok} aria-live="polite">{result.text}</pre>}
   </div>;
@@ -70,48 +72,48 @@ function ReviewDialog({ token, plugin, installed, codeExecution, canManage, onCl
 }) {
   const { review } = plugin;
   return <Dialog open size="lg" title={`${plugin.name} ${plugin.version}`} description={plugin.description} onClose={onClose}
-    footer={!installed && canManage && onInstall ? <Button variant="primary" type="button" onClick={onInstall}>Install plugin</Button> : undefined}>
+    footer={!installed && canManage && onInstall ? <Button variant="primary" type="button" onClick={onInstall}>{t('plug.install')}</Button> : undefined}>
     <div className="plugin-review">
-      <Notice tone="info"><strong>What this plugin can do.</strong> <Permissions review={review} /></Notice>
+      <Notice tone="info"><strong>{t('plug.canDo')}</strong> <Permissions review={review} /></Notice>
       {review.tools.length > 0 && <section>
-        <h3><Wrench size={16} aria-hidden="true" />Tools for chat models</h3>
+        <h3><Wrench size={16} aria-hidden="true" />{t('plug.toolsForChat')}</h3>
         <p className="plugin-boundary">{review.tools[0].boundary}</p>
         {review.tools.map(tool => <article key={tool.name} className="plugin-item">
           <header><code>{tool.name}</code></header>
           <p>{tool.description}</p>
-          <p className="plugin-args">Arguments: {Object.keys((tool.parameters.properties ?? {}) as object).join(', ') || 'none'}</p>
+          <p className="plugin-args">{t('plug.argsList', { list: Object.keys((tool.parameters.properties ?? {}) as object).join(', ') || t('plug.none') })}</p>
           {installed && canManage && <ToolTester token={token} plugin={plugin.id} tool={tool.name} parameters={tool.parameters} codeExecution={codeExecution} />}
         </article>)}
       </section>}
       {review.recipes.length > 0 && <section>
-        <h3><BookOpen size={16} aria-hidden="true" />Recipe templates</h3>
-        <p className="plugin-boundary">{review.recipes[0].boundary}. Open them from Recipes, under From plugins.</p>
+        <h3><BookOpen size={16} aria-hidden="true" />{t('plug.recipeTemplates')}</h3>
+        <p className="plugin-boundary">{review.recipes[0].boundary}{t('plug.recipeWhere')}</p>
         {review.recipes.map(recipe => <article key={recipe.id} className="plugin-item"><header><strong>{recipe.name}</strong></header><p>{recipe.description}</p></article>)}
       </section>}
       {review.metrics.length > 0 && <section>
-        <h3><ChartNoAxesColumn size={16} aria-hidden="true" />Evaluation metrics</h3>
-        <p className="plugin-boundary">{review.metrics[0].boundary}. Suites store a frozen copy, so scores never change when the plugin does.</p>
+        <h3><ChartNoAxesColumn size={16} aria-hidden="true" />{t('plug.evalMetrics')}</h3>
+        <p className="plugin-boundary">{review.metrics[0].boundary}{t('plug.metricFrozen')}</p>
         {review.metrics.map(metric => <article key={metric.id} className="plugin-item">
           <header><strong>{metric.name}</strong><Badge tone="neutral">{metric.kind.replaceAll('_', ' ')}</Badge></header>
           <p>{metric.description}</p>
         </article>)}
       </section>}
       {review.training_presets?.length > 0 && <section>
-        <h3><SlidersHorizontal size={16} aria-hidden="true" />Training presets</h3>
-        <p className="plugin-boundary">{review.training_presets[0].boundary}. Pick them in Fine-tune, under Advanced settings.</p>
+        <h3><SlidersHorizontal size={16} aria-hidden="true" />{t('plug.trainingPresets')}</h3>
+        <p className="plugin-boundary">{review.training_presets[0].boundary}{t('plug.presetWhere')}</p>
         {review.training_presets.map(preset => <article key={preset.id} className="plugin-item">
           <header><strong>{preset.name}</strong>{preset.model_size && <Badge tone="neutral">{preset.model_size}</Badge>}</header>
           <p>{preset.description}</p>
-          <p className="plugin-args">{RECIPE_LABELS[preset.recipe] ?? preset.recipe} · {preset.steps} steps{preset.learning_rate !== undefined ? ` · learning rate ${preset.learning_rate}` : ''}{preset.validation_interval !== undefined ? ` · validate every ${preset.validation_interval}` : ''}</p>
+          <p className="plugin-args">{RECIPE_LABELS[preset.recipe] ?? preset.recipe} · {t('plug.steps', { n: String(preset.steps) })}{preset.learning_rate !== undefined ? t('plug.lr', { n: String(preset.learning_rate) }) : ''}{preset.validation_interval !== undefined ? t('plug.validateEvery', { n: String(preset.validation_interval) }) : ''}</p>
           {preset.notes && <p className="plugin-args">{preset.notes}</p>}
         </article>)}
       </section>}
       {review.panels.length > 0 && <section>
-        <h3><LayoutPanelTop size={16} aria-hidden="true" />Panels</h3>
+        <h3><LayoutPanelTop size={16} aria-hidden="true" />{t('plug.panels')}</h3>
         <p className="plugin-boundary">{review.panels[0].boundary}.</p>
-        {review.panels.map(panel => <article key={panel.id} className="plugin-item"><header><strong>{panel.title}</strong><Badge tone="neutral">On {PLACEMENT_LABELS[panel.placement]}</Badge></header></article>)}
+        {review.panels.map(panel => <article key={panel.id} className="plugin-item"><header><strong>{panel.title}</strong><Badge tone="neutral">{t('plug.onPlace', { place: placementLabel(panel.placement) })}</Badge></header></article>)}
       </section>}
-      <p className="plugin-digest">Content digest <code>{plugin.digest.slice(0, 16)}…</code>. Runs pin this digest and stop if the plugin changes.</p>
+      <p className="plugin-digest">{t('plug.digest')} <code>{plugin.digest.slice(0, 16)}…</code>{t('plug.digestNote')}</p>
     </div>
   </Dialog>;
 }
@@ -144,7 +146,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
   const notInstalled = catalog.filter(p => p.installed_version !== p.version);
   const kinds = (Object.keys(KIND_META) as PluginKind[]).map(value => ({ value, count: catalog.filter(p => pluginKind(p.review) === value).length })).filter(entry => entry.count);
   const shownCatalog = kind === 'all' ? catalog : catalog.filter(p => pluginKind(p.review) === kind);
-  const installAll = () => act('all', () => installAllBundled(token), `Installed all ${catalog.length} bundled plugins.`);
+  const installAll = () => act('all', () => installAllBundled(token), t('plug.installedAll', { n: String(catalog.length) }));
   async function saveStarter() {
     const blob = await downloadStarter(token);
     const link = document.createElement('a');
@@ -157,57 +159,57 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
 
   return <div className="plugins-page">
     {installed.length > 0 && <StatRow>
-      <Stat label="Installed" value={installed.length} hint={`${enabled.length} enabled`} />
-      <Stat label="Tools" value={count('tools')} hint="Offered next to MCP" />
-      <Stat label="Metrics" value={count('metrics')} hint="For evaluation suites" />
-      <Stat label="Training presets" value={count('training_presets')} hint="For SLM and LLM fine-tunes" />
-      <Stat label="Recipes and panels" value={count('recipes') + count('panels')} hint={`${count('recipes')} ${count('recipes') === 1 ? 'recipe' : 'recipes'} · ${count('panels')} ${count('panels') === 1 ? 'panel' : 'panels'}`} />
+      <Stat label={t('plug.stat.installed')} value={installed.length} hint={t('plug.stat.enabled', { n: String(enabled.length) })} />
+      <Stat label={t('plug.kind.tools')} value={count('tools')} hint={t('plug.stat.toolsHint')} />
+      <Stat label={t('plug.kind.metrics')} value={count('metrics')} hint={t('plug.stat.metricsHint')} />
+      <Stat label={t('plug.trainingPresets')} value={count('training_presets')} hint={t('plug.stat.presetsHint')} />
+      <Stat label={t('plug.kind.recipes')} value={count('recipes') + count('panels')} hint={`${tp('plug.n.recipe', count('recipes'))} · ${tp('plug.n.panel', count('panels'))}`} />
     </StatRow>}
 
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
-    {needsCode && <Notice tone="caution">Plugin tools stay unavailable in chat until a project admin turns on code execution in Workspace settings. They then run in the same offline sandbox as the Python tool, after your approval.</Notice>}
+    {needsCode && <Notice tone="caution">{t('plug.needsCodeNotice')}</Notice>}
 
-    <Section title="Installed" description="Plugins add tools, recipes, metrics and panels to this project. Turning one off hides everything it adds."
+    <Section title={t('plug.installed')} description={t('plug.installedHint')}
       actions={canManage && <>
         <input ref={upload} type="file" accept=".zip,application/zip" hidden onChange={e => {
           const file = e.target.files?.[0]; e.target.value = '';
-          if (file) void act('upload', () => installUpload(token, file), `Installed ${file.name}.`);
+          if (file) void act('upload', () => installUpload(token, file), t('plug.installedFile', { name: file.name }));
         }} />
-        <Button type="button" disabled={busy !== null} onClick={() => upload.current?.click()}><Upload size={16} aria-hidden="true" />{busy === 'upload' ? 'Checking…' : 'Upload .zip'}</Button>
+        <Button type="button" disabled={busy !== null} onClick={() => upload.current?.click()}><Upload size={16} aria-hidden="true" />{busy === 'upload' ? t('plug.checking') : t('plug.upload')}</Button>
       </>}>
-      {listing && !installed.length && <EmptyState title="No plugins yet" description="Install a bundled plugin below, or upload a .zip with a modelanvil-plugin.json manifest."
-        action={canManage && notInstalled.length > 0 ? <Button type="button" size="sm" variant="primary" disabled={busy !== null} onClick={installAll}><PackageCheck size={14} aria-hidden="true" />{busy === 'all' ? 'Installing…' : `Install all ${notInstalled.length} bundled`}</Button> : undefined} />}
+      {listing && !installed.length && <EmptyState title={t('plug.empty')} description={t('plug.emptyHint')}
+        action={canManage && notInstalled.length > 0 ? <Button type="button" size="sm" variant="primary" disabled={busy !== null} onClick={installAll}><PackageCheck size={14} aria-hidden="true" />{busy === 'all' ? t('plug.installing') : t('plug.installAllN', { n: String(notInstalled.length) })}</Button> : undefined} />}
       {installed.length > 0 && <div className="plugin-grid">
         {installed.map(plugin => <article key={plugin.id} className="plugin-card" data-enabled={plugin.enabled}>
           <header>
             <PluginMark review={plugin.review} muted={!plugin.enabled} />
             <div>
               <h3>{plugin.name}</h3>
-              <p className="plugin-meta">v{plugin.version} · {plugin.source === 'upload' ? 'Uploaded' : 'Bundled'}{plugin.author ? ` · ${plugin.author}` : ''}</p>
+              <p className="plugin-meta">v{plugin.version} · {plugin.source === 'upload' ? t('plug.uploaded') : t('plug.bundled')}{plugin.author ? ` · ${plugin.author}` : ''}</p>
             </div>
-            <StatusBadge status={plugin.enabled ? 'enabled' : 'disabled'} tone={plugin.enabled ? 'success' : 'neutral'} label={plugin.enabled ? 'On' : 'Off'} />
+            <StatusBadge status={plugin.enabled ? 'enabled' : 'disabled'} tone={plugin.enabled ? 'success' : 'neutral'} label={plugin.enabled ? t('plug.on') : t('plug.off')} />
           </header>
-          <p className="plugin-description">{plugin.description}</p>
+          <p className="plugin-description" dir="auto">{plugin.description}</p>
           <ContributionChips review={plugin.review} />
           <Permissions review={plugin.review} />
           <div className="plugin-actions">
             {canManage && <Button type="button" size="sm" variant="secondary" disabled={busy !== null}
-              onClick={() => act(plugin.id, () => setPluginEnabled(token, plugin.id, !plugin.enabled), `${plugin.name} is ${plugin.enabled ? 'off' : 'on'}.`)}>
-              {plugin.enabled ? 'Turn off' : 'Turn on'}</Button>}
-            <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: true })}>Review</Button>
-            {canManage && <Button type="button" size="sm" variant="quiet" className="plugin-remove" disabled={busy !== null} onClick={() => setConfirmRemove(plugin)}>Uninstall</Button>}
+              onClick={() => act(plugin.id, () => setPluginEnabled(token, plugin.id, !plugin.enabled), t(plugin.enabled ? 'plug.isOff' : 'plug.isOn', { name: plugin.name }))}>
+              {plugin.enabled ? t('plug.turnOff') : t('plug.turnOn')}</Button>}
+            <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: true })}>{t('plug.review')}</Button>
+            {canManage && <Button type="button" size="sm" variant="quiet" className="plugin-remove" disabled={busy !== null} onClick={() => setConfirmRemove(plugin)}>{t('plug.uninstall')}</Button>}
           </div>
         </article>)}
       </div>}
     </Section>
 
-    <Section title="Bundled plugins" description="Ready-made plugins that ship with ModelAnvil: data hygiene, metrics, tools, training presets and planners."
+    <Section title={t('plug.bundledTitle')} description={t('plug.bundledHint')}
       actions={canManage && installed.length > 0 && notInstalled.length > 0 && <Button type="button" variant="secondary" disabled={busy !== null}
         onClick={installAll}>
-        <PackageCheck size={16} aria-hidden="true" />{busy === 'all' ? 'Installing…' : `Install all (${notInstalled.length})`}</Button>}>
-      {kinds.length > 1 && <SegmentedControl<"all" | PluginKind> className="plugin-filter" label="Show bundled plugins" value={kind} onChange={setKind}
-        options={[{ value: 'all' as 'all' | PluginKind, label: <>All <span className="plugin-filter-count">{catalog.length}</span></> },
+        <PackageCheck size={16} aria-hidden="true" />{busy === 'all' ? t('plug.installing') : t('plug.installAllCount', { n: String(notInstalled.length) })}</Button>}>
+      {kinds.length > 1 && <SegmentedControl<"all" | PluginKind> className="plugin-filter" label={t('plug.show')} value={kind} onChange={setKind}
+        options={[{ value: 'all' as 'all' | PluginKind, label: <>{t('plug.all')} <span className="plugin-filter-count">{catalog.length}</span></> },
           ...kinds.map(entry => ({ value: entry.value, label: <>{KIND_META[entry.value].label} <span className="plugin-filter-count">{entry.count}</span></> }))]} />}
       <div className="plugin-grid">
         {shownCatalog.map(plugin => {
@@ -219,54 +221,54 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
                 <h3>{plugin.name}</h3>
                 <p className="plugin-meta">v{plugin.version}{plugin.author ? ` · ${plugin.author}` : ''}{plugin.license ? ` · ${plugin.license}` : ''}</p>
               </div>
-              {plugin.installed_version && <Badge tone={current ? 'success' : 'caution'}>{current ? 'Installed' : `v${plugin.installed_version} installed`}</Badge>}
+              {plugin.installed_version && <Badge tone={current ? 'success' : 'caution'}>{current ? t('plug.installed') : t('plug.versionInstalled', { version: plugin.installed_version })}</Badge>}
             </header>
-            <p className="plugin-description">{plugin.description}</p>
+            <p className="plugin-description" dir="auto">{plugin.description}</p>
             <ContributionChips review={plugin.review} />
             <Permissions review={plugin.review} />
             <div className="plugin-actions">
-              {canManage && !current && <Button type="button" size="sm" variant="secondary" disabled={busy !== null} aria-label={`${plugin.installed_version ? 'Update' : 'Install'} ${plugin.name}`}
-                onClick={() => act(plugin.id, () => installBundled(token, plugin.id), `Installed ${plugin.name}: ${contributionSummary(plugin.review)}.`)}>
-                <Download size={14} aria-hidden="true" />{busy === plugin.id ? 'Installing…' : plugin.installed_version ? 'Update' : 'Install'}</Button>}
-              <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: current })}>Review</Button>
+              {canManage && !current && <Button type="button" size="sm" variant="secondary" disabled={busy !== null} aria-label={t('plug.actionName', { action: plugin.installed_version ? t('plug.update') : t('plug.installShort'), name: plugin.name })}
+                onClick={() => act(plugin.id, () => installBundled(token, plugin.id), t('plug.installedSummary', { name: plugin.name, summary: contributionSummary(plugin.review) }))}>
+                <Download size={14} aria-hidden="true" />{busy === plugin.id ? t('plug.installing') : plugin.installed_version ? t('plug.update') : t('plug.installShort')}</Button>}
+              <Button type="button" size="sm" variant="quiet" onClick={() => setReviewing({ plugin, installed: current })}>{t('plug.review')}</Button>
             </div>
           </article>;
         })}
       </div>
-      {!canManage && listing && <p className="plugin-footnote">Only project admins can install, turn off or remove plugins.</p>}
+      {!canManage && listing && <p className="plugin-footnote">{t('plug.adminOnly')}</p>}
     </Section>
 
-    <Section title="Build your own" description="A plugin is a folder with a modelanvil-plugin.json manifest. Start from the starter, check it, then upload the .zip above.">
+    <Section title={t('plug.build')} description={t('plug.buildHint')}>
       <div className="plugin-build">
         <ol className="plugin-steps">
           <li><span className="plugin-step-mark" aria-hidden="true"><Download size={16} /></span><div>
-            <h3>Get the starter</h3>
-            <p>One example of every contribution type: a tool, a recipe, a metric, a training preset and a panel.</p>
-            <Button type="button" size="sm" variant="primary" onClick={() => saveStarter().catch(e => setError(errorMessage(e)))}><Download size={14} aria-hidden="true" />Download starter .zip</Button>
+            <h3>{t('plug.step1')}</h3>
+            <p>{t('plug.step1Body')}</p>
+            <Button type="button" size="sm" variant="primary" onClick={() => saveStarter().catch(e => setError(errorMessage(e)))}><Download size={14} aria-hidden="true" />{t('plug.downloadStarter')}</Button>
           </div></li>
           <li><span className="plugin-step-mark" aria-hidden="true"><FileJson size={16} /></span><div>
-            <h3>Edit the manifest</h3>
-            <p>Keep the <code>$schema</code> line and your editor completes fields and flags mistakes as you type. Delete what you don't need; permissions must match what is left.</p>
+            <h3>{t('plug.step2')}</h3>
+            <p>{t('plug.step2Before')}<code>$schema</code>{t('plug.step2After')}</p>
           </div></li>
           <li><span className="plugin-step-mark" aria-hidden="true"><Terminal size={16} /></span><div>
-            <h3>Check and pack</h3>
-            <p>From a ModelAnvil checkout:</p>
+            <h3>{t('plug.step3')}</h3>
+            <p>{t('plug.step3Body')}</p>
             <pre className="plugin-commands"><code>{`python manage.py plugin new my-plugin
 python manage.py plugin validate plugins/my-plugin
 python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'
 python manage.py plugin pack plugins/my-plugin`}</code></pre>
           </div></li>
           <li><span className="plugin-step-mark" aria-hidden="true"><Upload size={16} /></span><div>
-            <h3>Upload and review</h3>
-            <p>Upload the .zip under Installed. ModelAnvil validates it again, shows what it can do and pins its digest.</p>
+            <h3>{t('plug.step4')}</h3>
+            <p>{t('plug.step4Body')}</p>
           </div></li>
         </ol>
         <dl className="plugin-limits">
           {listing && <>
-            <div><dt>Contribution types</dt><dd>Tools, recipes, metrics, training presets, panels</dd></div>
-            <div><dt>Tool code</dt><dd>Python <code>run(args)</code>, {listing.limits.handler_bytes} bytes, offline sandbox</dd></div>
-            <div><dt>Panels</dt><dd>Self-contained HTML, no network</dd></div>
-            <div><dt>Package</dt><dd>{listing.limits.files} files, {Math.round(listing.limits.zip_bytes / 1024)} KB .zip</dd></div>
+            <div><dt>{t('plug.limit.types')}</dt><dd>{t('plug.limit.typesValue')}</dd></div>
+            <div><dt>{t('plug.limit.code')}</dt><dd>Python <code>run(args)</code>{t('plug.limit.codeValue', { n: String(listing.limits.handler_bytes) })}</dd></div>
+            <div><dt>{t('plug.panels')}</dt><dd>{t('plug.limit.panelsValue')}</dd></div>
+            <div><dt>{t('plug.limit.package')}</dt><dd>{t('plug.limit.packageValue', { files: String(listing.limits.files), kb: String(Math.round(listing.limits.zip_bytes / 1024)) })}</dd></div>
           </>}
         </dl>
       </div>
@@ -274,14 +276,14 @@ python manage.py plugin pack plugins/my-plugin`}</code></pre>
 
     {reviewing && <ReviewDialog token={token} plugin={reviewing.plugin} installed={reviewing.installed} canManage={canManage}
       codeExecution={!!listing?.code_execution} onClose={() => setReviewing(null)}
-      onInstall={() => { const plugin = reviewing.plugin; setReviewing(null); void act(plugin.id, () => installBundled(token, plugin.id), `Installed ${plugin.name}.`); }} />}
+      onInstall={() => { const plugin = reviewing.plugin; setReviewing(null); void act(plugin.id, () => installBundled(token, plugin.id), t('plug.installedFile', { name: plugin.name })); }} />}
 
-    <Dialog open={confirmRemove !== null} title={`Uninstall ${confirmRemove?.name ?? ''}?`} onClose={() => setConfirmRemove(null)}
-      description="Its tools, recipes and panels disappear from this project. Evaluation suites keep their frozen copies of its metrics."
+    <Dialog open={confirmRemove !== null} title={t('plug.uninstallTitle', { name: confirmRemove?.name ?? '' })} onClose={() => setConfirmRemove(null)}
+      description={t('plug.uninstallHint')}
       footer={<Button variant="primary" type="button" onClick={() => {
         const plugin = confirmRemove; setConfirmRemove(null);
-        if (plugin) void act(plugin.id, () => uninstallPlugin(token, plugin.id), `Uninstalled ${plugin.name}.`);
-      }}>Uninstall</Button>}>
+        if (plugin) void act(plugin.id, () => uninstallPlugin(token, plugin.id), t('plug.uninstalled', { name: plugin.name }));
+      }}>{t('plug.uninstall')}</Button>}>
       <span />
     </Dialog>
   </div>;
