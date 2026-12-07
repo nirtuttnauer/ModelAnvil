@@ -1,5 +1,6 @@
 import type { Messages } from './en.ts';
 import { column } from './areas/column.ts';
+import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
@@ -304,6 +305,7 @@ export const es: Messages = {
   'fun.empty.logs': 'Todo tranquilo en los registros',
   'fun.empty.trainingRun': 'Todavía no hay nada en el yunque',
   ...column(training, 2),
+  ...column(plugins, 2),
   ...column(ops, 2),
   ...column(setup, 2),
   ...column(releases, 2),
