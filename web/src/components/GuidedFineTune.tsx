@@ -2,6 +2,7 @@ import { Badge, Button, Disclosure, FileInput, KeyValueList, Notice, StatusBadge
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
 import { chatExamplesFile } from '../api/chat-examples';
+import { TeacherDataset } from './TeacherDataset';
 import { apiRequest, errorMessage } from '../api/client';
 import { prepareUploadedDataset, type PrepareUploadedDatasetOptions } from '../api/datasets';
 import { readGuidedValue, type GuidedInputs, type GuidedOptions, type GuidedPreview, type GuidedRevision } from '../api/guided-training';
@@ -162,6 +163,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">After training: {starter.tryAfter}</small>}</span>
         </button>)}</div>
       </section>
+      <TeacherDataset token={token} disabled={busy} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
       {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
       {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} />}
       <Disclosure summary="Format help" variant="quiet"><p className="muted">One JSON object per line, or a CSV with prompt and response columns. An optional <code>group_id</code> keeps related examples in the same split.</p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">Chat examples train on assistant responses only. Examples over 128 model tokens are refused with a repair message.</p></Disclosure>

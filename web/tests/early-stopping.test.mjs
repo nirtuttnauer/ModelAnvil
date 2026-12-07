@@ -23,6 +23,8 @@ test('the run request carries early stopping only when it applies', () => {
   assert.deepEqual(trainingLaunchPayload(config, 900, false, 120).hyperparameters, { early_stopping: { evaluations: 8, patience: 2 } });
   assert.equal(trainingLaunchPayload(config, 900, false, 0).hyperparameters, undefined);
   assert.equal(trainingLaunchPayload({ ...config, mode: 'simulation' }, 900, false, 120).hyperparameters, undefined);
+  assert.deepEqual(trainingLaunchPayload({ ...config, teacher: '2' }, 900, false, 120).hyperparameters,
+    { distillation: { teacher_model_version: 2, temperature: 2, alpha: 0.5 }, early_stopping: { evaluations: 8, patience: 2 } });
 });
 
 test('a stopped run says what it saved and which checkpoint it kept', () => {
