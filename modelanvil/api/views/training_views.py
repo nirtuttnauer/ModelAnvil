@@ -409,6 +409,65 @@ class TrainingRunViewSet(TenantScopedViewSet):
         from modelanvil.runners.training.registry import runtime_contract
         return Response(runtime_contract(request.query_params.get('runtime')))
 
+    @action(detail=False, methods=['post'], url_path='advice')
+    def advice(self, request):
+        """Recommend training settings from the model size, the device and the dataset shape. Changes nothing."""
+        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.artifacts.models import DatasetRevision
+        from modelanvil.runners.training import advisor
+        allowed = {'base_model_version', 'parameters', 'dataset_revision', 'goal', 'task', 'hardware'}
+        if not isinstance(request.data, dict) or set(request.data) - allowed:
+            raise serializers.ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
+        data = request.data
+        parameters, context_limit, model_label = data.get('parameters'), 4096, None
+        if data.get('base_model_version') not in (None, ''):
+            version = get_accessible_queryset(ModelVersion).filter(pk=serializers.IntegerField().run_validation(data['base_model_version'])).select_related('model').first()
+            if version is None:
+                raise serializers.ValidationError({'base_model_version': 'Choose an accessible model version.'})
+            parameters = parameters or version.parameters_count or (version.metadata or {}).get('parameters')
+            context_limit = int((version.metadata or {}).get('max_position_embeddings') or context_limit)
+            model_label = version.model.name
+        if not parameters:
+            raise serializers.ValidationError({'parameters': 'This model has not reported its size. Enter the parameter count.'})
+        profile = {'examples': 0, 'mean_tokens': 0, 'p95_tokens': 0}
+        train_examples = 0
+        if data.get('dataset_revision') not in (None, ''):
+            revision = get_accessible_queryset(DatasetRevision).filter(pk=serializers.IntegerField().run_validation(data['dataset_revision'])).select_related('manifest_artifact').first()
+            if revision is None:
+                raise serializers.ValidationError({'dataset_revision': 'Choose an accessible published dataset revision.'})
+            try:
+                prepared = prepared_manifest(revision)
+            except ValueError as exc:
+                raise serializers.ValidationError({'dataset_revision': str(exc)}) from None
+            train_ids = set((prepared.get('split_manifest') or {}).get('train') or [])
+            rows = [row for row in prepared['rows'] if not train_ids or row.get('sample_id') in train_ids]
+            texts = ['\n'.join(block.get('text', '') for block in row.get('blocks') or [] if isinstance(block.get('text'), str)) for row in rows]
+            profile = advisor.dataset_profile(texts)
+            train_examples = profile['examples']
+        hardware = data.get('hardware') or {}
+        if not isinstance(hardware, dict) or set(hardware) - {'backend', 'memory_bytes', 'name'}:
+            raise serializers.ValidationError({'hardware': 'Send backend, memory_bytes and an optional name.'})
+        basis = 'reported'
+        if not hardware.get('memory_bytes'):
+            from modelanvil.runners.training.hardware import total_memory_bytes
+            hardware = {'backend': hardware.get('backend') or 'cpu', 'memory_bytes': total_memory_bytes(), 'name': 'This computer'}
+            basis = 'api_host'
+        try:
+            result = advisor.recommend(parameters=int(parameters), backend=hardware.get('backend') or 'cpu', memory_bytes=hardware.get('memory_bytes'),
+                                       examples=train_examples, mean_tokens=profile['mean_tokens'], p95_tokens=profile['p95_tokens'],
+                                       goal=data.get('goal') or 'balanced', task=data.get('task') or 'chat', context_limit=context_limit)
+        except (TypeError, ValueError) as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        plan = result['plan']
+        # This app's runtimes take one example per optimizer step, so a pass is one step per example.
+        runtime_steps = min(3000, train_examples * plan['epochs']) if train_examples else None
+        result['hardware'].update(name=hardware.get('name') or '', basis=basis)
+        result['model']['name'] = model_label
+        result['dataset'].update(max_tokens=profile.get('max_tokens', 0))
+        result['apply'] = {'recipe_type': {'full': 'full_sft', 'lora': 'lora_adapter', 'qlora': 'qlora_adapter'}[plan['method']],
+                           'total_steps': runtime_steps, 'learning_rate': plan['learning_rate']}
+        return Response(result)
+
     @action(detail=False, methods=['post'], url_path='preflight')
     def preflight(self, request):
         """Preview encoded samples, itemized checks, an honest estimate and runtime scope (TASK-5)."""
