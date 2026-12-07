@@ -64,6 +64,26 @@ runs:
       run: |
         npm ci
         npx tauri build --verbose --bundles ${{ inputs.bundles }}
+    - name: Recompress the disk image
+      # Tauri writes a zlib (UDZO) image; LZMA (ULMO) is smaller and opens on
+      # macOS 10.15 and later, below the app's minimum of macOS 11.
+      if: runner.os == 'macOS'
+      shell: bash
+      run: |
+        shopt -s nullglob
+        for dmg in desktop/src-tauri/target/release/bundle/dmg/*.dmg; do
+          before=$(stat -f %z "$dmg")
+          hdiutil convert "$dmg" -format ULMO -o "${dmg%.dmg}-lzma.dmg"
+          mv -f "${dmg%.dmg}-lzma.dmg" "$dmg"
+          echo "$(basename "$dmg"): $((before / 1048576)) MB -> $(( $(stat -f %z "$dmg") / 1048576 )) MB"
+        done
+    - name: Report installer sizes
+      shell: bash
+      run: |
+        shopt -s nullglob
+        for file in desktop/src-tauri/target/release/bundle/{dmg/*.dmg,nsis/*.exe,msi/*.msi,deb/*.deb,rpm/*.rpm}; do
+          python -c "import os,sys; print(f'{os.path.getsize(sys.argv[1]) / 1048576:7.1f} MB  {os.path.basename(sys.argv[1])}')" "$file"
+        done | tee -a "$GITHUB_STEP_SUMMARY"
     - name: Install the .deb and launch it
       if: runner.os == 'Linux'
       shell: bash

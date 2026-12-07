@@ -80,6 +80,13 @@ a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
 and `.rpm` for Linux. Pushing a `desktop-v<version>` tag attaches
 them to a draft GitHub release.
 
+To keep downloads small, `prepare_backend.py` leaves out files the backend
+never loads (test suites, headers, Arrow Flight and S3, AWS API models other
+than S3's, translation sources) and strips symbol tables from Linux
+libraries. The `.deb` and `.rpm` use xz compression, the macOS disk image is
+converted to LZMA, and the Windows installer already uses LZMA. CI prints
+each installer's size in the job summary.
+
 To build one locally, on the platform you are building for:
 
 ```sh

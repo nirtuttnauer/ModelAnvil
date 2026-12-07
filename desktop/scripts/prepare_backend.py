@@ -47,11 +47,20 @@ APP_PATHS = [
     'docs/engineering/verification/sequence-envelope-2026-10-28',
 ]
 # Installed files the backend never loads: build headers and Cython sources,
-# package test suites and Arrow Flight (RPC). pip stays: the app installs the
-# optional training runtime with it. psycopg's binary
-# stays: pgvector's Django fields import the PostgreSQL backend even on SQLite.
+# package test suites, Arrow Flight (RPC), Arrow's S3 filesystem (S3 goes
+# through boto3), and translations' .po sources (Django reads the compiled
+# .mo files). pip stays: the app installs the optional training runtime with
+# it. psycopg's binary stays: pgvector's Django fields import the PostgreSQL
+# backend even on SQLite.
 SITE_PRUNE = ['pyarrow/include', 'pyarrow/src', 'pyarrow/tests', 'pyarrow/*flight*', 'pyarrow/**/*.pxd',
-              'pyarrow/**/*.pyx', 'numpy/*/tests', 'numpy/tests']
+              'pyarrow/**/*.pyx', 'pyarrow/*arrow_s3*', 'pyarrow/_s3fs*', 'pyarrow/_pyarrow_cpp_tests*',
+              'numpy/*/tests', 'numpy/tests', '**/locale/*/LC_MESSAGES/*.po']
+# Linux wheels carry three copies of some Arrow libraries (the link name, the
+# soname and the full version). Only the soname is loaded.
+LINUX_SITE_PRUNE = ['pyarrow/libarrow*.so', 'pyarrow/libarrow*.so.*.*.*']
+# botocore ships API models for every AWS service (about 27 MB). The backend
+# only talks to S3, plus the services that resolve credentials.
+BOTOCORE_SERVICES = {'s3', 'sts', 'sso', 'sso-oidc', 'signin'}
 # Parts of the standard library a server never imports.
 STDLIB_PRUNE = ['test', 'idlelib', 'tkinter', 'turtledemo', 'ensurepip', 'lib2to3']
 
@@ -141,6 +150,48 @@ def copy_app(app_dir: Path) -> None:
     (app_dir / 'BUILD_REVISION').write_text(revision + '\n')
 
 
+def prune_site_packages(site: Path, target_platform: str) -> int:
+    """Remove installed files the backend never loads. Returns the bytes saved."""
+    def size(path: Path) -> int:
+        if path.is_file() or path.is_symlink():
+            return path.lstat().st_size
+        return sum(item.lstat().st_size for item in path.rglob('*') if item.is_file())
+
+    saved = 0
+    patterns = SITE_PRUNE + (LINUX_SITE_PRUNE if target_platform.startswith('linux') else [])
+    doomed = [path for pattern in patterns for path in site.glob(pattern)]
+    data = site / 'botocore' / 'data'
+    if data.is_dir():
+        doomed += [path for path in data.iterdir() if path.is_dir() and path.name not in BOTOCORE_SERVICES]
+    for path in doomed:
+        if not path.exists() and not path.is_symlink():
+            continue  # inside a folder removed earlier
+        saved += size(path)
+        shutil.rmtree(path) if path.is_dir() and not path.is_symlink() else path.unlink()
+    if target_platform.startswith('linux') and shutil.which('strip'):
+        saved += strip_shared_libraries(site)
+    return saved
+
+
+def strip_shared_libraries(root: Path) -> int:
+    """Drop symbol tables from Linux shared libraries; the dynamic symbols stay.
+
+    Several manylinux wheels (Arrow among them) ship unstripped libraries.
+    macOS is left alone: stripping a signed Mach-O breaks its signature.
+    """
+    saved = 0
+    for library in root.rglob('*.so*'):
+        if not library.is_file() or library.is_symlink():
+            continue
+        with library.open('rb') as handle:
+            if handle.read(4) != b'\x7fELF':
+                continue
+        before = library.stat().st_size
+        if subprocess.call(['strip', '--strip-unneeded', str(library)], stderr=subprocess.DEVNULL) == 0:
+            saved += before - library.stat().st_size
+    return saved
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--target', default=None, help='python-build-standalone target triple. Defaults to this computer.')
@@ -174,9 +225,7 @@ def main(argv: list[str] | None = None) -> None:
                            '--only-binary=:all:', '--no-warn-script-location', '-r', str(REPO / 'requirements.txt'), '-r', str(REPO / 'requirements.desktop.txt')])
 
     site = stdlib_dir(python_dir) / 'site-packages'
-    for pattern in SITE_PRUNE:
-        for path in site.glob(pattern):
-            shutil.rmtree(path) if path.is_dir() else path.unlink()
+    prune_site_packages(site, sys.platform)
 
     app_dir = OUT / 'app'
     copy_app(app_dir)
