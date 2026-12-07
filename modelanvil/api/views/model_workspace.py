@@ -61,7 +61,7 @@ class ImportSerializer(serializers.ModelSerializer):
     class Meta:
         model = ModelImport
         fields = ['import_id', 'name', 'repo_id', 'revision', 'format', 'license_expression',
-                  'files', 'acquired_files', 'job_id', 'job_status', 'candidate_id', 'status', 'created_at']
+                  'files', 'acquired_files', 'progress', 'job_id', 'job_status', 'candidate_id', 'status', 'created_at']
         read_only_fields = fields
 
 
@@ -92,12 +92,40 @@ class ModelImportViewSet(TenantScopedViewSet):
         return self._change(request, 'resume')
 
     @action(detail=False, methods=['get'])
+    def storage(self, request):
+        project = selected_project()
+        return Response(model_catalog.storage_status(get_active_tenant(), project.pk))
+
+    @action(detail=False, methods=['post'], url_path='clear-partials')
+    def clear_partials(self, request):
+        from modelanvil.core.models import record_audit
+        project = selected_project()
+        result = model_catalog.clear_partial_downloads(get_active_tenant(), project.pk)
+        record_audit('model_import.clear_partials', 'project', project.pk, actor_id=request.modelanvil_actor_id,
+            actor_kind=request.modelanvil_actor_kind, input_snapshot=result)
+        return Response(result)
+
+    @action(detail=False, methods=['get'])
     def search(self, request):
         project = selected_project()
         try:
-            return Response({'results': model_catalog.search_models(request.query_params.get('q'), get_active_tenant(), project.pk)})
+            filters = {key: request.query_params.get(key) for key in ('task', 'license', 'format', 'size', 'sort')}
+            return Response({'results': model_catalog.search_models(request.query_params.get('q'), get_active_tenant(), project.pk, filters)})
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+
+    @action(detail=False, methods=['get'])
+    def card(self, request):
+        project = selected_project()
+        try:
+            return Response(model_catalog.model_card(request.query_params.get('repo_id'), get_active_tenant(), project.pk))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
+    @action(detail=False, methods=['get'], url_path='staff-picks')
+    def staff_picks(self, request):
+        selected_project()
+        return Response(model_catalog.staff_picks())
 
     @action(detail=False, methods=['post'])
     def inspect(self, request):

@@ -49,7 +49,7 @@ def recommended_source():
 
 def verified_model_directory(*, download=False):
     source = recommended_source()
-    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.BASE_DIR / 'data' / source['repo_id'].split('/')[-1].lower()))
+    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
     hashes = hf_runtime.LARGE_GUIDED_FILE_HASHES if source == hf_runtime.LARGE_GUIDED_SOURCE else hf_runtime.GUIDED_FILE_HASHES
     for name, expected in hashes.items():
         path = directory / name

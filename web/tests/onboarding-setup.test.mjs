@@ -177,7 +177,7 @@ test('workspace topbar includes persistent project selector and scopes views', (
   const mainSource = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
 
   // Breadcrumbs project selector
-  assert.match(mainSource, /<select\s+aria-label="Project"/);
+  assert.match(mainSource, /<select\s+aria-label=\{t\('shell\.project'\)\}/);
   assert.match(mainSource, /selectProject\(e\.target\.value\)/);
   assert.match(mainSource, /localStorage\.getItem\('modelanvil_active_project'\)/);
   assert.match(mainSource, /localStorage\.setItem\('modelanvil_active_project'/);
@@ -239,9 +239,9 @@ test('overview page mounts onboarding checklist with derived readiness and actio
   assert.match(checklistSource, /aria-controls="onboarding-checklist-body"/);
 
   // Actionable next step and preflight launch
-  assert.match(checklistSource, /Ready to train/);
-  assert.match(checklistSource, /Start training/);
-  assert.match(checklistSource, /Next action:/);
+  assert.match(checklistSource, /t\('setup\.readyToTrain'\)/);
+  assert.match(checklistSource, /t\('setup\.startTraining'\)/);
+  assert.match(checklistSource, /t\('setup\.nextAction'/);
 });
 
 test('the models page provides in-product registration flows without API curl dead-ends', () => {

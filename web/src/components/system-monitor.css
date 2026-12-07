@@ -5,7 +5,7 @@
   .system-monitor-chip { font-size: var(--type-12); font-variant-numeric: tabular-nums; color: var(--text-secondary); white-space: nowrap; }
   .system-monitor-chip[data-pressure="high"], .system-monitor-reading[data-pressure="high"] strong { color: var(--caution); }
   .system-monitor-chip[data-pressure="critical"], .system-monitor-reading[data-pressure="critical"] strong { color: var(--error); }
-  .system-monitor-drawer { position: fixed; top: calc(var(--header-height) + 8px); right: 8px; left: auto; width: min(360px, calc(100% - 16px)); height: auto; max-height: calc(100% - var(--header-height) - 16px); margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; z-index: 40; }
+  .system-monitor-drawer { position: fixed; top: calc(var(--header-height) + 8px); inset-inline-end: 8px; inset-inline-start: auto; width: min(360px, calc(100% - 16px)); height: auto; max-height: calc(100% - var(--header-height) - 16px); margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; z-index: 40; }
   .system-monitor-drawer [data-ui="inspector"] { margin: 0; max-height: calc(100vh - var(--header-height) - 16px); overflow-y: auto; box-shadow: var(--shadow-overlay); background: var(--surface); }
   .system-monitor-readings { display: grid; gap: var(--space-12); margin-top: var(--space-12); }
   .system-monitor-reading { display: grid; gap: var(--space-4); }

@@ -430,6 +430,10 @@ class ServingEndpointViewSet(TenantScopedViewSet):
 
     @action(detail=True, methods=['get'], url_path='local-health')
     def local_health(self, request, endpoint_id=None):
+        # The check runs a real completion, so it needs the same role as
+        # completions/ rather than the viewer role every GET gets.
+        if not role_at_least(getattr(request, 'modelanvil_role', None), self.write_role):
+            return Response({'detail': 'Engineer role is required to run a live health check.'}, status=403)
         from modelanvil.releases.local_serving import serve_local
         try:
             result = serve_local(self.get_object(), 'x', 2)
