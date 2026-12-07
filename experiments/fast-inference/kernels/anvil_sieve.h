@@ -18,6 +18,18 @@ float anvil_sieve_threshold(const float * x, int64_t K, float density, float * s
 void anvil_sieve_q4k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
                           const float * x, float thresh, float * y,
                           int32_t * scratch /* 2*N int32, 64-byte aligned */);
+// Same for Q6_K (6-bit, 16-input int8 scales). Byte size equals ggml's Q6_K.
+size_t anvil_sieve_q6k_size(int64_t N, int64_t K);
+void anvil_sieve_q6k_pack(const void * src, void * dst, int64_t N, int64_t K);
+void anvil_sieve_q6k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * x, float thresh, float * y, int32_t * scratch /* N int32 */);
+// Dense batched versions for prompts: each weight is read once per group of up to
+// 4 tokens. X: ncols columns of K floats (stride ldx floats); Y: stride ldy floats.
+// scratch: 4 * 2 * N int32 (64-byte aligned).
+void anvil_sieve_q4k_gemm(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * X, int64_t ldx, float * Y, int64_t ldy, int ncols, int32_t * scratch);
+void anvil_sieve_q6k_gemm(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * X, int64_t ldx, float * Y, int64_t ldy, int ncols, int32_t * scratch);
 #ifdef __cplusplus
 }
 #endif
