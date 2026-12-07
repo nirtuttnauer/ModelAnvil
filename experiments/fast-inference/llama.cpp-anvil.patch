@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789bd7..361b48b57 100644
+index 172789b..361b48b 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -41,7 +41,7 @@ index 172789bd7..361b48b57 100644
          list (APPEND GGML_CPU_SOURCES ggml-cpu/arch/wasm/quants.c)
      else()
 diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
-index 554a2066a..f1807f311 100644
+index 554a206..f1807f3 100644
 --- a/ggml/src/ggml-cpu/amx/amx.cpp
 +++ b/ggml/src/ggml-cpu/amx/amx.cpp
 @@ -143,12 +143,21 @@ static size_t ggml_backend_amx_buffer_type_get_alignment(ggml_backend_buffer_typ
@@ -67,7 +67,7 @@ index 554a2066a..f1807f311 100644
          auto * src1 = op->src[1];
  
 diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
-index 9f3a744b5..585b482fd 100644
+index 9f3a744..585b482 100644
 --- a/ggml/src/ggml-cpu/amx/mmq.cpp
 +++ b/ggml/src/ggml-cpu/amx/mmq.cpp
 @@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
@@ -113,7 +113,7 @@ index 9f3a744b5..585b482fd 100644
          constexpr int COLS = BLOCK_N / 16;
          const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index 31b48506f..815abe7ce 100644
+index 31b4850..815abe7 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
 @@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
@@ -159,7 +159,7 @@ index 31b48506f..815abe7ce 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1cebad1..e5b55d9f7 100644
+index af1ceba..e5b55d9 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
 @@ -1445,7 +1445,20 @@ static void gemm_q4_b32_8x8_q8_0_lut_avx(int n, float * GGML_RESTRICT s, size_t
@@ -241,7 +241,7 @@ index af1cebad1..e5b55d9f7 100644
      __m256i signextendlut = _mm256_castsi128_si256(_mm_loadu_si128((const __m128i*)kvalues_iq4nl));
      signextendlut = _mm256_permute2f128_si256(signextendlut, signextendlut, 0);
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
-index 56943f0cd..1af99bb25 100644
+index 56943f0..1e20448 100644
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
 @@ -5,6 +5,7 @@
@@ -252,7 +252,44 @@ index 56943f0cd..1af99bb25 100644
  #include "ggml-impl.h"
  #include "quants.h"
  #include "ggml-threading.h"
-@@ -1497,6 +1498,31 @@ UseGgmlGemm1:;
+@@ -1338,6 +1339,26 @@ static void ggml_compute_forward_mul_mat_scale(
+     }
+ }
+ 
++// ModelAnvil experimental (idea 22): true when the few-token Q6_K kernel takes this matmul.
++static bool anvil_few_q6_applies(const struct ggml_compute_params * params, const struct ggml_tensor * dst) {
++#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__) && defined(__AVX512VBMI__) && !defined(__aarch64__)
++    static int few = -1;
++    if (few < 0) {
++        const char * k = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        const char * f = getenv("MODELANVIL_FEW_TOKEN");
++        few = k && k[0] == '1' && !(f && f[0] == '0');
++    }
++    const struct ggml_tensor * src0 = dst->src[0], * src1 = dst->src[1];
++    return few && !params->use_ref && src0->type == GGML_TYPE_Q6_K && src1->type == GGML_TYPE_F32 &&
++           ggml_get_type_traits_cpu(GGML_TYPE_Q6_K)->vec_dot_type == GGML_TYPE_Q8_K &&
++           src1->ne[1] >= 2 && src1->ne[1] <= 8 && src1->ne[2] == 1 && src1->ne[3] == 1 && src0->ne[2] == 1 && src0->ne[3] == 1 &&
++           dst->nb[0] == sizeof(float);
++#else
++    (void) params; (void) dst;
++    return false;
++#endif
++}
++
+ void ggml_compute_forward_mul_mat(
+         const struct ggml_compute_params * params,
+               struct ggml_tensor * dst) {
+@@ -1352,7 +1373,8 @@ void ggml_compute_forward_mul_mat(
+     }
+ 
+     // If tiled is supported, it will execute the full op here and we return
+-    if (ggml_compute_forward_mul_mat_tiled(params, dst)) {
++    // (ModelAnvil: not for 2 to 8 token Q6_K batches, which the few-token kernel below handles faster)
++    if (!anvil_few_q6_applies(params, dst) && ggml_compute_forward_mul_mat_tiled(params, dst)) {
+         ggml_compute_forward_mul_mat_scale(params, dst);
+         return;
+     }
+@@ -1497,6 +1519,23 @@ UseGgmlGemm1:;
  UseGgmlGemm2:;
  #endif
  
@@ -260,15 +297,7 @@ index 56943f0cd..1af99bb25 100644
 +    // ModelAnvil experimental (idea 22): few-token Q6_K. For 2 to 8 tokens each 6-bit
 +    // weight is decoded once for all tokens instead of once per token.
 +    {
-+        static int few = -1;
-+        if (few < 0) {
-+            const char * k = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
-+            const char * f = getenv("MODELANVIL_FEW_TOKEN");
-+            few = k && k[0] == '1' && !(f && f[0] == '0');
-+        }
-+        if (few && !params->use_ref && src0->type == GGML_TYPE_Q6_K && vec_dot_type == GGML_TYPE_Q8_K &&
-+            src1->type != vec_dot_type && ne11 >= 2 && ne11 <= 8 && ne12 == 1 && ne13 == 1 && ne02 == 1 && ne03 == 1 &&
-+            nb0 == sizeof(float)) {
++        if (anvil_few_q6_applies(params, dst)) {
 +            const int64_t r0 = ne01 * ith / nth, r1 = ne01 * (ith + 1) / nth;
 +            if (r1 > r0) {
 +                anvil_q6_K_nt_avx512vnni((int) ne00, (float *) dst->data + r0, nb1 / sizeof(float),
@@ -284,7 +313,7 @@ index 56943f0cd..1af99bb25 100644
      // This is the size of the first dimension of the result, so we can iterate that way. (see the ASSERT above, these are the same numbers)
      const int64_t nr0 = ne0;
  
-@@ -3255,6 +3281,47 @@ static int ggml_cpu_try_fuse_ops(
+@@ -3255,6 +3294,47 @@ static int ggml_cpu_try_fuse_ops(
      return 0;
  }
  
@@ -332,7 +361,7 @@ index 56943f0cd..1af99bb25 100644
  static thread_ret_t ggml_graph_compute_thread(void * data) {
      struct ggml_compute_state * state = (struct ggml_compute_state *) data;
      struct ggml_threadpool    * tp    = state->threadpool;
-@@ -3297,7 +3364,10 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+@@ -3297,7 +3377,10 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
  
          // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
          // Try fused ops, fall back to normal compute
@@ -343,7 +372,7 @@ index 56943f0cd..1af99bb25 100644
          if (n_fused > 0) {
              node_n += n_fused;
          } else {
-@@ -3310,9 +3380,19 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+@@ -3310,9 +3393,19 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
              tp->ec    = GGML_STATUS_ABORTED;
          }
  
@@ -365,7 +394,7 @@ index 56943f0cd..1af99bb25 100644
  
  #ifdef GGML_USE_OPENMP
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c577c..a72a632c2 100644
+index f515c57..a72a632 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
 @@ -17,6 +17,24 @@
@@ -918,7 +947,7 @@ index f515c577c..a72a632c2 100644
                             /* .is_host              = */ nullptr,
                             },
 diff --git a/src/llama-hparams.h b/src/llama-hparams.h
-index bc93fe591..65dad852a 100644
+index bc93fe5..65dad85 100644
 --- a/src/llama-hparams.h
 +++ b/src/llama-hparams.h
 @@ -566,9 +566,17 @@ struct llama_hparams {
@@ -940,7 +969,7 @@ index bc93fe591..65dad852a 100644
              case LLAMA_SWA_TYPE_NONE:
                  {
 diff --git a/src/llama-kv-cache-iswa.cpp b/src/llama-kv-cache-iswa.cpp
-index 8ce8e0165..e00384a3a 100644
+index 8ce8e01..e00384a 100644
 --- a/src/llama-kv-cache-iswa.cpp
 +++ b/src/llama-kv-cache-iswa.cpp
 @@ -70,7 +70,7 @@ llama_kv_cache_iswa::llama_kv_cache_iswa(
@@ -953,7 +982,7 @@ index 8ce8e0165..e00384a3a 100644
      // when using full-size SWA cache, we set the SWA cache size to be equal to the base cache size
      if (swa_full) {
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 83c9f9444..01dddf064 100644
+index 83c9f94..01dddf0 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -1335,6 +1335,7 @@ static const std::map<std::string, llm_ffn_op_type> LLM_FFN_OP_TYPES_FROM_STRING
@@ -965,7 +994,7 @@ index 83c9f9444..01dddf064 100644
  };
  
 diff --git a/src/models/llama.cpp b/src/models/llama.cpp
-index 8e1dbed90..9550e7215 100644
+index 8e1dbed..9550e72 100644
 --- a/src/models/llama.cpp
 +++ b/src/models/llama.cpp
 @@ -1,11 +1,29 @@
@@ -1111,7 +1140,7 @@ index 8e1dbed90..9550e7215 100644
  template struct llama_model_llama::graph<true>;
 +template struct llama_model_llama::graph<false, true>;
 diff --git a/src/models/models.h b/src/models/models.h
-index ebb1f2113..fc8ce4ef7 100644
+index ebb1f21..fc8ce4e 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -174,7 +174,7 @@ struct llama_model_llama : public llama_model_base {
