@@ -62,7 +62,7 @@ def main() -> None:
     args = parser.parse_args()
     args.python, args.app = args.python.absolute(), args.app.resolve()
 
-    with tempfile.TemporaryDirectory() as data_dir:
+    with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as data_dir:
         process = subprocess.Popen(
             [str(args.python), '-s', '-m', 'modelanvil.desktop', '--data-dir', data_dir, '--port', str(free_port())],
             cwd=args.app, stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True,
@@ -76,38 +76,47 @@ def main() -> None:
                     ready.update(json.loads(line[len(READY_PREFIX):]))
 
         threading.Thread(target=read, daemon=True).start()
-        started = time.monotonic()
-        while not ready:
-            if process.poll() is not None:
-                raise SystemExit(f'The backend exited with {process.returncode} before it was ready.')
-            if time.monotonic() - started > 240:
-                process.kill()
-                raise SystemExit('The backend was not ready within 240 seconds.')
-            time.sleep(0.5)
-        print(f'Ready after {time.monotonic() - started:.1f} s at {ready["url"]}')
-
-        status, content_type, body = get(ready['url'])
-        assert status == 200 and 'text/html' in content_type and b'<div id="root">' in body, (status, content_type, body[:200])
-        status, _, body = get(ready['url'] + 'api/v1/accounts/access/', ready['token'])
-        assert status == 200 and json.loads(body)['role'] == 'owner', body
-        status, _, body = get(ready['url'] + 'api/v1/projects/', ready['token'])
-        projects = json.loads(body)['results']
-        assert status == 200 and projects, body
-        failures = []
-        for endpoint in PAGE_ENDPOINTS:
-            status, _, body = get(ready['url'] + 'api/v1/' + endpoint, ready['token'], projects[0]['id'])
-            if status >= 500:
-                failures.append(f'{endpoint} -> {status}')
-        assert not failures, 'Server errors: ' + ', '.join(failures)
-        print(f'Web app, signed-in API and {len(PAGE_ENDPOINTS)} page endpoints respond.')
-
-        process.stdin.close()
         try:
-            process.wait(timeout=20)
-        except subprocess.TimeoutExpired:
+            check(process, ready)
+        finally:
+            if process.poll() is None:
+                process.kill()
+                process.wait()
+
+
+def check(process: subprocess.Popen, ready: dict) -> None:
+    started = time.monotonic()
+    while not ready:
+        if process.poll() is not None:
+            raise SystemExit(f'The backend exited with {process.returncode} before it was ready.')
+        if time.monotonic() - started > 240:
             process.kill()
-            raise SystemExit('The backend kept running after its stdin closed.')
-        print('The backend exits when the app closes its stdin.')
+            raise SystemExit('The backend was not ready within 240 seconds.')
+        time.sleep(0.5)
+    print(f'Ready after {time.monotonic() - started:.1f} s at {ready["url"]}')
+
+    status, content_type, body = get(ready['url'])
+    assert status == 200 and 'text/html' in content_type and b'<div id="root">' in body, (status, content_type, body[:200])
+    status, _, body = get(ready['url'] + 'api/v1/accounts/access/', ready['token'])
+    assert status == 200 and json.loads(body)['role'] == 'owner', body
+    status, _, body = get(ready['url'] + 'api/v1/projects/', ready['token'])
+    projects = json.loads(body)['results']
+    assert status == 200 and projects, body
+    failures = []
+    for endpoint in PAGE_ENDPOINTS:
+        status, _, body = get(ready['url'] + 'api/v1/' + endpoint, ready['token'], projects[0]['id'])
+        if status >= 500:
+            failures.append(f'{endpoint} -> {status}')
+    assert not failures, 'Server errors: ' + ', '.join(failures)
+    print(f'Web app, signed-in API and {len(PAGE_ENDPOINTS)} page endpoints respond.')
+
+    process.stdin.close()
+    try:
+        process.wait(timeout=20)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        raise SystemExit('The backend kept running after its stdin closed.')
+    print('The backend exits when the app closes its stdin.')
 
 
 if __name__ == '__main__':

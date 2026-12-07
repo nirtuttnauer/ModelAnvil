@@ -154,13 +154,31 @@ def build_application():
                       immutable_file_test=lambda _path, url: url.startswith('/assets/'))
 
 
-def _exit_when_parent_closes_stdin() -> None:
-    try:
-        while sys.stdin.buffer.read(4096):
+def watch_parent() -> None:
+    """Exit when the desktop shell closes our stdin, which it does when it quits or dies.
+
+    The pipe moves to a private descriptor and stdin becomes the null device. On
+    Windows a thread blocked reading the inherited pipe would otherwise stall
+    every subprocess the backend starts, because each one inherits stdin.
+    """
+    pipe = os.dup(0)
+    null = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(null, 0)
+    os.close(null)
+    if os.name == 'nt':
+        import ctypes
+        import msvcrt
+        ctypes.windll.kernel32.SetStdHandle(-10, msvcrt.get_osfhandle(0))  # STD_INPUT_HANDLE
+
+    def wait() -> None:
+        try:
+            while os.read(pipe, 4096):
+                pass
+        except OSError:
             pass
-    except (OSError, ValueError):
-        pass
-    os._exit(0)
+        os._exit(0)
+
+    threading.Thread(target=wait, name='parent-watch', daemon=True).start()
 
 
 def main(argv: list[str] | None = None) -> None:
@@ -172,6 +190,8 @@ def main(argv: list[str] | None = None) -> None:
     args = parser.parse_args(argv)
 
     data_dir = args.data_dir.expanduser().resolve()
+    if not args.no_stdin_watch:
+        watch_parent()
     configure_environment(data_dir)
     sys.path.insert(0, str(ROOT))
 
@@ -189,8 +209,6 @@ def main(argv: list[str] | None = None) -> None:
     # send_bytes=1 flushes each chunk, so streamed chat tokens reach the window as they arrive.
     server = create_server(application, host='127.0.0.1', port=port, threads=args.threads,
                            send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
-    if not args.no_stdin_watch:
-        threading.Thread(target=_exit_when_parent_closes_stdin, name='parent-watch', daemon=True).start()
     print(READY_PREFIX + json.dumps({'url': f'http://127.0.0.1:{port}/', 'token': token, 'data_dir': str(data_dir)}), flush=True)
     server.run()
 
