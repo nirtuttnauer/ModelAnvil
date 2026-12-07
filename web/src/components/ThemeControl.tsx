@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { Monitor, Moon, Sun } from 'lucide-react';
+import { Monitor, Moon, Sparkles, Sun, Volume2, VolumeX } from 'lucide-react';
+import { setFunPref, useFun } from './delight/useFun';
 import { SegmentedControl } from './primitives';
 
 type Theme = 'light' | 'dark' | 'system';
@@ -30,6 +31,20 @@ export function ThemeControl() {
     ]} /></div>
     <div className="theme-control"><span>Density</span><SegmentedControl<'compact' | 'comfortable'> label="Layout density" value={density} onChange={setDensity} options={[
       { value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' },
+    ]} /></div>
+    <FunControl />
+  </>;
+}
+
+/** Celebrations, milestones and playful copy. Sounds stay off until someone turns them on. */
+function FunControl() {
+  const { fun, sounds } = useFun();
+  return <>
+    <div className="theme-control"><span>Fun touches</span><SegmentedControl<'on' | 'off'> label="Fun touches" value={fun ? 'on' : 'off'} onChange={value => setFunPref('fun', value === 'on')} options={[
+      { value: 'on', label: <><Sparkles size={14} aria-hidden="true" />On</> }, { value: 'off', label: 'Off' },
+    ]} /></div>
+    <div className="theme-control"><span>Sounds</span><SegmentedControl<'on' | 'off'> label="Celebration sounds" value={sounds ? 'on' : 'off'} onChange={value => setFunPref('sounds', value === 'on')} options={[
+      { value: 'on', label: <><Volume2 size={14} aria-hidden="true" />On</>, disabled: !fun }, { value: 'off', label: <><VolumeX size={14} aria-hidden="true" />Off</> },
     ]} /></div>
   </>;
 }
