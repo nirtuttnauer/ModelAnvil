@@ -18,7 +18,9 @@ export type SamplePlan = { dimension: string; value: string; target: Target };
 export type Verdict = { stance: 'lenient' | 'strict'; label: string; reason: string };
 export type TeacherExample = {
   id: string; plan: SamplePlan; input: string; answer: string; include: boolean;
-  status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed'; verdicts: Verdict[]; rewritten: boolean;
+  status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed' | 'repeat'; verdicts: Verdict[]; rewritten: boolean;
+  /** For a near-copy, the id of the earlier example it repeats. */
+  copyOf?: string;
 };
 
 export const TEACHER_COUNTS = [12, 24, 48];
@@ -149,12 +151,13 @@ const TARGET_TEXT: Record<Target, string> = {
 };
 
 /** Step 3: one boundary-case user message for the sampled cell. */
-export function generatorMessages(brief: TeacherBrief, plan: SamplePlan, objections: string[] = [], previous = ''): ChatMessage[] {
+export function generatorMessages(brief: TeacherBrief, plan: SamplePlan, objections: string[] = [], previous = '', avoid = ''): ChatMessage[] {
   return [
     { role: 'system', content: 'You write one realistic user message. Reply with the message only, no quotes or labels.' },
     { role: 'user', content: [context(brief), `Write ${TARGET_TEXT[plan.target]}.`, `Make it reflect "${plan.dimension}: ${plan.value}".`,
       'One or two sentences, under 40 words, written as a real user would.',
       previous ? `Your previous attempt was:\n${previous}\nReviewers objected:\n${objections.map(o => `- ${o}`).join('\n')}\nRewrite it so the intended label is unambiguous while keeping it realistic.` : '',
+      avoid ? `This message was already written, so do not repeat it or reword it:\n${avoid}\nWrite about a clearly different situation, with different details and wording.` : '',
     ].filter(Boolean).join('\n\n') },
   ];
 }
@@ -226,10 +229,37 @@ export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode): st
   ] })).join('\n') + '\n';
 }
 
-export function verificationSummary(examples: TeacherExample[]): { verified: number; rewritten: number; rejected: number; balance: string } {
+/** Word-overlap share above which two short user messages count as the same example. */
+export const NEAR_COPY = 0.6;
+
+function words(text: string): Set<string> {
+  return new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+}
+
+/** Jaccard overlap of the two messages' word sets, from 0 (nothing shared) to 1 (same words). */
+export function similarity(a: string, b: string): number {
+  const first = words(a), second = words(b);
+  if (!first.size || !second.size) return 0;
+  let shared = 0;
+  for (const word of first) if (second.has(word)) shared += 1;
+  return shared / (first.size + second.size - shared);
+}
+
+/** The earlier example this message nearly repeats, if any. */
+export function nearestCopy(input: string, earlier: { id: string; input: string }[]): { id: string; input: string; score: number } | null {
+  let best: { id: string; input: string; score: number } | null = null;
+  for (const item of earlier) {
+    const score = similarity(input, item.input);
+    if (score >= NEAR_COPY && (!best || score > best.score)) best = { ...item, score };
+  }
+  return best;
+}
+
+export function verificationSummary(examples: TeacherExample[]): { verified: number; rewritten: number; rejected: number; repeats: number; balance: string } {
   const verified = examples.filter(e => e.status === 'verified');
   const counts = verified.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.plan.target]: (acc[e.plan.target] ?? 0) + 1 }), {});
   return { verified: verified.length, rewritten: verified.filter(e => e.rewritten).length, rejected: examples.filter(e => e.status === 'rejected').length,
+    repeats: examples.filter(e => e.status === 'repeat').length,
     balance: Object.entries(counts).map(([label, n]) => `${n} ${label}`).join(' · ') };
 }
 

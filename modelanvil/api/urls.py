@@ -12,6 +12,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from modelanvil.api.views import accounts, capability_ledger, guided_training
+from modelanvil.api.views import desktop as desktop_views
 from modelanvil.api.views import activation
 from modelanvil.api.views.deployment import DeploymentCapabilities
 from modelanvil.api.views import privacy
@@ -92,6 +93,7 @@ router.register("chat-conversations", model_workspace.ConversationViewSet, basen
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
 router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
 router.register("deployments", model_workspace.DeploymentViewSet, basename="model-deployment")
+router.register("compute-prices", training_views.ComputePriceViewSet, basename="compute-price")
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
 router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
@@ -146,6 +148,7 @@ urlpatterns = [
     path("accounts/invitations/", accounts.AccountInvite.as_view()),
     path("accounts/invitations/<uuid:invitation_id>/", accounts.AccountInviteRevoke.as_view()),
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),
+    path("desktop/training-runtime/", desktop_views.DesktopTrainingRuntime.as_view()),
     path("fine-tuning/options/", guided_training.GuidedOptions.as_view()),
     path("fine-tuning/setup/", guided_training.GuidedSetup.as_view()),
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
