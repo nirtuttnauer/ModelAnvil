@@ -1,4 +1,8 @@
-"""Fenced CPU SmolLM2 reward training and RLOO, with separately charged durable stages."""
+"""Fenced CPU SmolLM2 reward training, RLOO and checked-answer GRPO, with separately charged durable stages.
+
+GRPO here is experimental (MODELANVIL_EXPERIMENTAL_CHECKED_RL): rewards come from the pinned data-only
+verifier comparing each sampled answer with the reviewed correct answer, not from a learned reward model.
+"""
 import copy
 import gc
 import hashlib
@@ -32,18 +36,22 @@ from modelanvil.runners.training.runtime import digest
 from .reviewed_inputs import read_reviewed_preferences
 from .torch_dpo import encode_pair
 from . import torch_rlhf as rl
+from . import verifier_runtime
 
 RUNTIME_ID = 'modelanvil.smollm2-cpu-rlhf.v1'
 UNITS = ('training_steps', 'generated_tokens', 'alignment_scores')
 MAX_ATTEMPTS = 3
 LIMITS = {'steps': 20, 'rows': 32, 'sequence_tokens': 128, 'memory_bytes': 16 * 1024**3,
     'max_new_tokens': 8, 'rollout_group_size': 4}
-CONTRACT = {'runtime': RUNTIME_ID, 'algorithms': ['reward_model', 'rloo'], 'source': hf.SOURCE,
+CONTRACT = {'runtime': RUNTIME_ID, 'algorithms': ['reward_model', 'rloo', 'grpo'], 'source': hf.SOURCE,
     'files': hf.FILE_HASHES, 'packages': {**hf.PACKAGES, 'peft': '0.21.2', 'accelerate': '1.15.0'},
     'device': 'cpu', 'precision': 'fp32', 'threads': 1, 'seed': 42, 'adapter': hf.LORA,
     'reward_head': 'response_hidden_mean_linear_no_bias_bt', 'optimizer': 'adamw',
     'limits': LIMITS, 'max_attempts': MAX_ATTEMPTS, 'units': list(UNITS),
-    'uncertain_accounting': 'declared_upper_bound', 'production_qualified': False}
+    'uncertain_accounting': 'declared_upper_bound', 'production_qualified': False,
+    'grpo': {'reward': 'pinned_builtin_verifier_against_reviewed_chosen_answer', 'advantage': 'group_normalized_population_std_floor_1e-4',
+        'rules': ['exact_match', 'numeric_tolerance'], 'response_characters': 32, 'experimental_flag': 'MODELANVIL_EXPERIMENTAL_CHECKED_RL'}}
+POLICY_ALGORITHMS = ('rloo', 'grpo')
 CONTRACT_DIGEST = digest(CONTRACT)
 
 
@@ -52,6 +60,7 @@ def _source_digest():
     names = ('modelanvil/runners/alignment/hf_rlhf.py', 'modelanvil/runners/alignment/torch_rlhf.py',
         'modelanvil/runners/alignment/torch_dpo.py', 'modelanvil/runners/alignment/reviewed_inputs.py',
         'modelanvil/runners/alignment/preference_groups.py', 'modelanvil/runners/alignment/execution.py',
+        'modelanvil/runners/alignment/verifier_runtime.py', 'scripts/alignment_verifier.py',
         'modelanvil/runners/models.py', 'modelanvil/runners/inference.py', 'modelanvil/jobs/models.py',
         'modelanvil/budgets/models.py', 'modelanvil/runners/training/hf_runtime.py',
         'modelanvil/runners/training/cpu_hf_runtime.py', 'modelanvil/runners/training/admission.py',
@@ -95,14 +104,14 @@ def capable_worker(worker):
 def hyperparameters(value, algorithm):
     defaults = {'learning_rate': .001 if algorithm == 'reward_model' else .00002, 'max_gradient_norm': 1.}
     allowed = {'budget_policy_id', 'scoring_budget_policy_id', *defaults}
-    if algorithm == 'rloo':
+    if algorithm in POLICY_ALGORITHMS:
         defaults.update(beta=.1, rollout_group_size=2, max_new_tokens=4, max_kl_divergence=.5)
         allowed |= {'rollout_budget_policy_id', 'beta', 'rollout_group_size', 'max_new_tokens', 'max_kl_divergence'}
     if not isinstance(value, dict) or set(value) - allowed:
         raise ValueError('Unsupported CPU reward/RLOO hyperparameters.')
     hp = {**defaults, **value}
     ranges = [('learning_rate', .000001, .01 if algorithm == 'reward_model' else .0002), ('max_gradient_norm', .1, 1.)]
-    if algorithm == 'rloo':
+    if algorithm in POLICY_ALGORITHMS:
         ranges += [('beta', 0., 1.), ('max_kl_divergence', 0., 2.5)]
         for key, low, high in [('rollout_group_size', 2, 4), ('max_new_tokens', 1, 8)]:
             if type(hp[key]) is not int or not low <= hp[key] <= high:
@@ -124,6 +133,33 @@ def _base(version, tenant, project):
     return files
 
 
+def checked_rl_enabled():
+    from django.conf import settings
+    return bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_CHECKED_RL', False))
+
+
+def answer_rule(run, datasets):
+    """Validate the verifier rule and that every reviewed correct answer fits the verifier envelope."""
+    from .grpo import verifier_spec
+    spec = verifier_spec(run.verifier_spec or None)
+    for pairs in datasets.values():
+        for pair in pairs:
+            answer = pair['chosen']
+            if not answer.strip() or len(answer) > CONTRACT['grpo']['response_characters']:
+                raise ValueError('Each correct answer must be 1–32 characters for the checked-answer verifier.')
+            if spec['type'] == 'numeric_tolerance':
+                try: value = float(answer)
+                except ValueError: value = math.nan
+                if not math.isfinite(value):
+                    raise ValueError('numeric_tolerance needs a finite number as every correct answer.')
+    return spec
+
+
+def response_text(tokenizer, rollout):
+    """The sampled answer as the verifier sees it: decoded reply, at most 32 characters."""
+    return tokenizer.decode(rollout['ids'][rollout['prompt_tokens']:], skip_special_tokens=True)[:CONTRACT['grpo']['response_characters']]
+
+
 def _policy(run, key, unit):
     try:
         policy = BudgetPolicy.all_objects.get(tenant_id=run.tenant_id,
@@ -142,6 +178,8 @@ def validate_inputs(run, *, require_capacity=True):
             or run.worker_pool.tenant_id != run.tenant_id or run.worker_pool.status != 'active'
             or not isinstance(artifact_storage_backend(), LocalArtifactStorage)):
         raise ValueError('Use an active same-tenant pool, project and local filesystem artifacts.')
+    if run.algorithm == 'grpo' and not checked_rl_enabled():
+        raise ValueError('Reinforcement learning with checked answers is experimental; set MODELANVIL_EXPERIMENTAL_CHECKED_RL=1 to turn it on.')
     hp = hyperparameters(run.hyperparameters, run.algorithm); observed = environment()
     workers = Worker.all_objects.filter(tenant_id=run.tenant_id, pool=run.worker_pool)
     if run.execution_pins.get('worker_id') is not None: workers = workers.filter(pk=run.execution_pins['worker_id'])
@@ -172,7 +210,8 @@ def validate_inputs(run, *, require_capacity=True):
                for p in protected for s in source_run.execution_pins['datasets'].values()):
             raise ValueError('RLOO held-out/regression evidence must be independent of reward training and selection data.')
     elif run.reward_model_version_id:
-        raise ValueError('Reward-head training does not consume another reward model.')
+        raise ValueError('Reward-head training and checked-answer RL do not consume a learned reward model.')
+    rule = answer_rule(run, datasets) if run.algorithm == 'grpo' else None
     with stage_files({n: ref for n, ref in files.items() if not n.endswith('.safetensors')}, run.tenant_id, run.project_id) as directory:
         tokenizer = hf._tokenizer(directory)
         if len(tokenizer) != run.policy_model_version.tokenizer.vocabulary_size:
@@ -186,7 +225,7 @@ def validate_inputs(run, *, require_capacity=True):
             else hp['rollout_group_size'] * run.total_steps) + MAX_ATTEMPTS * calls}
     policies = {'training_steps': _policy(run, 'budget_policy_id', 'training_steps'),
         'alignment_scores': _policy(run, 'scoring_budget_policy_id', 'alignment_scores')}
-    if run.algorithm == 'rloo':
+    if run.algorithm in POLICY_ALGORITHMS:
         estimates['generated_tokens'] = MAX_ATTEMPTS * run.total_steps * hp['rollout_group_size'] * hp['max_new_tokens']
         policies['generated_tokens'] = _policy(run, 'rollout_budget_policy_id', 'generated_tokens')
     pins = {'runtime': RUNTIME_ID, 'contract_digest': CONTRACT_DIGEST, 'build_digest': build_digest(),
@@ -195,7 +234,8 @@ def validate_inputs(run, *, require_capacity=True):
         'model_ids': {role: getattr(run, role + '_model_version_id') for role in ('policy', 'reference', 'reward')},
         'model_identities': {role: runtime_input_identity(getattr(run, role + '_model_version'))
             for role in ('policy', 'reference', 'reward') if getattr(run, role + '_model_version') is not None},
-        'reward': reward, 'datasets': data_pins, 'encoded_digest': digest(encoded), 'evaluation_score_calls': calls,
+        'reward': reward, 'datasets': data_pins,
+        **({'verifier': {'spec': rule, 'runtime': verifier_runtime.contract()}} if rule else {}), 'encoded_digest': digest(encoded), 'evaluation_score_calls': calls,
         'dataset_manifest_digest': data_pins['train']['raw_sha256'], 'held_out_validation_digest': data_pins['heldout']['raw_sha256'],
         'budget_specs': {unit: {'policy_id': str(policies[unit].policy_id), 'estimated_amount': amount}
             for unit, amount in estimates.items()}, 'production_qualified': False}
@@ -448,22 +488,40 @@ def _numerical_stage(run, context, state, inputs):
             base = directory / 'base'; base.mkdir()
             for name in hf.FILE_HASHES: os.link(directory / name, base / name)
             reference = hf._load_model(base).requires_grad_(False).eval()
-            reward_ref = run.execution_pins['reward']['files']['reward_head.safetensors']
-            with stage_files({'reward_head.safetensors': reward_ref}, run.tenant_id, run.project_id) as reward_dir:
-                head = rl.reward_head(576)
-                head.load_state_dict(load_file(str(reward_dir / 'reward_head.safetensors'), device='cpu'), strict=True)
-                head.requires_grad_(False)
-            scored, logits = rl.score_rollouts(reference, head, state['rollouts'], hp['beta'])
+            checked = None
+            if run.algorithm == 'grpo':
+                tokenizer = hf._tokenizer(base)
+                index = hf.training_sample_index(state['updates'] + 1, len(inputs['datasets']['train']), {'sample_order': 'seeded_epoch_shuffle_v1', 'initialization_seed': 42})
+                answers = [response_text(tokenizer, rollout) for rollout in state['rollouts']]
+                checked = verifier_runtime.score(answers, [inputs['datasets']['train'][index]['chosen']] * len(answers),
+                    run.execution_pins['verifier']['spec'])
+                head = None
+            else:
+                reward_ref = run.execution_pins['reward']['files']['reward_head.safetensors']
+                with stage_files({'reward_head.safetensors': reward_ref}, run.tenant_id, run.project_id) as reward_dir:
+                    head = rl.reward_head(576)
+                    head.load_state_dict(load_file(str(reward_dir / 'reward_head.safetensors'), device='cpu'), strict=True)
+                    head.requires_grad_(False)
+            scored, logits = rl.score_rollouts(reference, head, state['rollouts'], hp['beta'],
+                rewards=checked['rewards'] if checked else None)
+            if checked:
+                scored = [{**row, 'answer': answer} for row, answer in zip(scored, answers)]
             save_file(logits, str(directory / 'rollout_reference.safetensors'))
             new['rollouts'], new['phase'] = scored, 'policy_update'
             new['reference_logits'] = _save(directory / 'rollout_reference.safetensors', run, context, new)
             metrics = {'reward_mean': sum(r['reward'] for r in scored) / len(scored)}
+            if checked:
+                metrics.update(pass_rate=metrics['reward_mean'], verifier_cpu_seconds=checked['cpu_seconds'],
+                    verifier_wall_seconds=checked['wall_seconds'], distinct_answer_fraction=len(set(answers)) / len(answers))
         elif phase == 'policy_update':
             policy = hf._recipe_model(directory, 'lora_adapter', seed=42, training=True, source=hf.SOURCE, adapter=hf.LORA)
             adam = rl.optimizer(policy, hp['learning_rate'])
             if state['updates']: hf._restore_optimizer(policy, adam, directory, state['updates'])
             metrics = rl.policy_update(policy, adam, state['rollouts'],
-                load_file(str(directory / 'rollout_reference.safetensors'), device='cpu'), hp['max_gradient_norm'])
+                load_file(str(directory / 'rollout_reference.safetensors'), device='cpu'), hp['max_gradient_norm'],
+                advantage='group_normalized' if run.algorithm == 'grpo' else 'leave_one_out')
+            if run.algorithm == 'grpo':
+                metrics['pass_rate'] = metrics['reward_mean']
             if metrics['sampled_context_categorical_kl'] > hp['max_kl_divergence']:
                 raise MeasuredStageStopped(actual, metrics)
             policy.save_pretrained(str(directory), safe_serialization=True, save_embedding_layers=False)
@@ -622,7 +680,7 @@ def _bundle(run, checkpoint):
     if (evaluation.get('status') not in ('completed', 'unavailable') or type(evaluation.get('passed')) is not bool
             or evaluation.get('status') == 'unavailable' and evaluation['passed']):
         raise ValueError('CPU alignment independent qualification evidence is missing.')
-    return {'source': hf.SOURCE, 'files': state['files'], 'adapter': hf.LORA if run.algorithm == 'rloo' else None,
+    return {'source': hf.SOURCE, 'files': state['files'], 'adapter': hf.LORA if run.algorithm in POLICY_ALGORITHMS else None,
         'model_role': 'reward' if run.algorithm == 'reward_model' else 'policy',
         'reward_config': {'hidden_size': 576, 'pooling': 'response_hidden_mean_including_eos', 'bias': False} if run.algorithm == 'reward_model' else None,
         'provenance': {'run_id': str(run.run_id), 'sequence': checkpoint.step, 'updates': state['updates'],

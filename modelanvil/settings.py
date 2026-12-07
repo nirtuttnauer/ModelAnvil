@@ -257,6 +257,8 @@ MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
 # Experimental: fine-tuning a small model with a bigger teacher (docs/engineering/distillation.md). Off by default.
 MODELANVIL_EXPERIMENTAL_DISTILLATION = os.environ.get('MODELANVIL_EXPERIMENTAL_DISTILLATION', '0') == '1'
+# Experimental: group-relative RL with checked answers on the real pinned SmolLM2 (CPU worker). Off by default.
+MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHECKED_RL', '0') == '1'
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
     'https://huggingface.co,https://us.aws.cdn.hf.co,https://us.gcp.cdn.hf.co,https://cdn-lfs.huggingface.co,https://cdn-lfs-us-1.hf.co,https://cas-bridge.xethub.hf.co,https://cdn-lfs.hf.co,https://api.github.com,https://raw.githubusercontent.com,https://github.com,https://archive.ics.uci.edu').split(',') if v.strip()]
 # Optional research web search, off by default. JSON such as {"provider": "searxng", "endpoint": "https://search.example"}

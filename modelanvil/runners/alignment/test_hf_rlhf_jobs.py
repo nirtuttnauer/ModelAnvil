@@ -31,6 +31,11 @@ class CPUStageControlsTests(TestCase):
     def claim(self):
         return fixtures.DPOJobControlsTests.claim(self)
 
+    def test_checked_answer_rl_refuses_admission_while_the_flag_is_off(self):
+        self.run.algorithm, self.run.reward_model_version = 'grpo', None
+        with self.assertRaisesRegex(ValueError, 'MODELANVIL_EXPERIMENTAL_CHECKED_RL=1'):
+            runtime.validate_inputs(self.run)
+
     def test_queued_cancel_settles_three_distinct_units_idempotently(self):
         for _ in range(2): runtime.cancel(self.run)
         self.assertEqual(list(BudgetReservation.all_objects.values_list('state', flat=True)), ['settled'] * 3)
@@ -96,3 +101,40 @@ class CPUStageControlsTests(TestCase):
         with patch.object(runtime.hf, 'require_packages'), patch.object(runtime.hf, 'require_adapter_package'), \
                 patch('importlib.metadata.version', side_effect=version):
             with self.assertRaisesRegex(ValueError, 'accelerate==1.15.0'): runtime.environment()
+
+
+class CheckedAnswerRLTests(TestCase):
+    def test_grpo_is_a_contract_algorithm_with_policy_hyperparameters(self):
+        self.assertIn('grpo', runtime.CONTRACT['algorithms'])
+        self.assertEqual(runtime.hyperparameters({}, 'grpo')['rollout_group_size'], 2)
+        self.assertEqual(runtime.hyperparameters({'rollout_group_size': 4, 'max_new_tokens': 6}, 'grpo')['max_new_tokens'], 6)
+        for changes in ({'rollout_group_size': 5}, {'max_new_tokens': 9}, {'kl_coefficient': .1}):
+            with self.subTest(changes=changes), self.assertRaises(ValueError): runtime.hyperparameters(changes, 'grpo')
+
+    def test_answer_rule_needs_short_answers_and_numbers_for_numeric_checks(self):
+        from types import SimpleNamespace
+        rows = {'train': [{'chosen': ' 42'}], 'heldout': [{'chosen': '7'}]}
+        self.assertEqual(runtime.answer_rule(SimpleNamespace(verifier_spec={}), rows), {'type': 'exact_match', 'tolerance': .0001})
+        self.assertEqual(runtime.answer_rule(SimpleNamespace(verifier_spec={'type': 'numeric_tolerance', 'tolerance': .5}), rows)['tolerance'], .5)
+        for spec, data, message in (({'type': 'substring'}, rows, 'exact_match or numeric_tolerance'),
+                                    ({}, {'train': [{'chosen': 'x' * 33}]}, '1–32 characters'),
+                                    ({'type': 'numeric_tolerance'}, {'train': [{'chosen': 'seven'}]}, 'finite number')):
+            with self.subTest(spec=spec), self.assertRaisesRegex(ValueError, message):
+                runtime.answer_rule(SimpleNamespace(verifier_spec=spec), data)
+
+    def test_sampled_reply_is_decoded_and_capped_for_the_verifier(self):
+        class Tokenizer:
+            def decode(self, ids, skip_special_tokens):
+                return ''.join(chr(96 + i) for i in ids)
+        self.assertEqual(runtime.response_text(Tokenizer(), {'ids': [1, 2, 3, 4], 'prompt_tokens': 2}), 'cd')
+        self.assertEqual(len(runtime.response_text(Tokenizer(), {'ids': [1] + [5] * 40, 'prompt_tokens': 1})), 32)
+
+    def test_verifier_scores_checked_answers_in_its_sandbox(self):
+        result = runtime.verifier_runtime.score([' 42', '41', '42.0'], ['42'] * 3, {'type': 'numeric_tolerance', 'tolerance': .0001})
+        self.assertEqual(result['rewards'], [1.0, 0.0, 1.0])
+
+    def test_checked_answer_rl_is_off_unless_the_experimental_flag_is_set(self):
+        from django.test import override_settings
+        self.assertFalse(runtime.checked_rl_enabled())
+        with override_settings(MODELANVIL_EXPERIMENTAL_CHECKED_RL=True):
+            self.assertTrue(runtime.checked_rl_enabled())

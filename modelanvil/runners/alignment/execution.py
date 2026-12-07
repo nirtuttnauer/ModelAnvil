@@ -149,7 +149,9 @@ def validate_alignment_inputs(run):
 def alignment_capabilities(run):
     if run.worker_pool_id:
         module = worker_runtime(run)
-        reason = ('Bounded Apple GPU DPO; independent preference and regression gates remain separate.' if run.algorithm == 'dpo' else 'Bounded pretrained CPU reward/RLOO stages; independent qualification gates remain separate.')
+        reason = ('Bounded Apple GPU DPO; independent preference and regression gates remain separate.' if run.algorithm == 'dpo' else
+            'Experimental CPU reinforcement learning with checked answers; independent qualification gates remain separate.' if run.algorithm == 'grpo' else
+            'Bounded pretrained CPU reward/RLOO stages; independent qualification gates remain separate.')
         can_execute = run.status == 'pending' and not run.job_id
         if can_execute:
             try: module.validate_inputs(run)
@@ -158,7 +160,7 @@ def alignment_capabilities(run):
             reason = f'Worker job {run.job.status}; model qualification requires passed independent evaluation.'
         return {'can_execute': can_execute, 'can_resume': bool(run.job_id and run.status == 'interrupted'
                 and run.job.status in ('queued', 'interrupted') and run.job.desired_action == 'run'),
-                'supported_algorithms': ['dpo'] if run.algorithm == 'dpo' else ['reward_model', 'rloo'], 'runtime': module.RUNTIME_ID, 'reason': reason, 'limits': module.LIMITS}
+                'supported_algorithms': ['dpo'] if run.algorithm == 'dpo' else list(module.CONTRACT['algorithms']), 'runtime': module.RUNTIME_ID, 'reason': reason, 'limits': module.LIMITS}
     reason = 'Bounded local CPU alignment; candidate weights require independent evaluation.'
     can_execute = run.status == AlignmentRun.Status.PENDING
     if can_execute:
