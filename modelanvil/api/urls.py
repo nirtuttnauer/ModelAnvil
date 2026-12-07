@@ -122,6 +122,7 @@ urlpatterns = [
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
     path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
+    path('hub-connection/models/', hub_connection.HubAccountModels.as_view(), name='hub-connection-models'),
     path('privacy/diagnostics/', privacy.Diagnostics.as_view()),
     path('privacy/purge-measurements/', privacy.PurgeMeasurements.as_view()),
     path('activation/events/', activation.ActivationEvents.as_view()),

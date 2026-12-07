@@ -100,3 +100,32 @@ def status(tenant, project):
     if environment:
         base['can_manage'] = False
     return base
+
+
+ACCOUNT_MODELS_LIMIT = 60
+
+
+def account_models(tenant, project):
+    """Models owned by the connected account and its organizations, newest first, including private ones."""
+    from modelanvil.core.privacy import acquisition_scope
+    from modelanvil.runners.models import HubCredential
+    from modelanvil.runners import model_catalog
+    credential = HubCredential.all_objects.filter(tenant_id=tenant, project_id=project).first()
+    if not credential or not credential.username or decrypt_token(credential.token_ciphertext) is None:
+        raise ValueError('Connect a Hugging Face account to list your models.')
+    owners = [credential.username, *[o for o in credential.organizations if o != credential.username]][:11]
+    rows, failed = [], []
+    with acquisition_scope(tenant, project):
+        client = model_catalog.hub_client(tenant, project)
+        for owner in owners:
+            try:
+                found = client.list_models(author=owner, expand=model_catalog.HUB_EXPAND, sort='last_modified', limit=ACCOUNT_MODELS_LIMIT)
+                rows.extend({**model_catalog.hub_row(m), 'owner': owner} for m in found)
+            except PrivacyRefused:
+                raise
+            except Exception:
+                failed.append(owner)
+    if failed and not rows:
+        raise ValueError('Your models are unavailable; check Hub access and connectivity.')
+    rows.sort(key=lambda row: row.get('last_modified') or '', reverse=True)
+    return {'owners': owners, 'unavailable': failed, 'results': rows[:ACCOUNT_MODELS_LIMIT * 2]}
