@@ -308,3 +308,55 @@ Status: done, wip, todo. Owner groups are listed under "Parallel plan".
 - E (27 to 30): formats, ARM ports (benchmarked on a real Mac) and the auto-tuner.
 
 Every group reports into the iteration log above with the same `ab.sh` method.
+
+## Board 2: ideas 31 to 60
+
+Round two, aimed at the models ModelAnvil actually trains (small models, 100M to 1.5B, hidden 576 to 2048, vocab 49k to 150k) and at the fact that ModelAnvil controls training, not only inference. Same rules: fixed benchmark, alternating A/B medians, everything behind `MODELANVIL_EXPERIMENTAL_KERNELS`, keep only what wins.
+
+**F. Small-model decode (kernels thread)**
+31. Small-model profile: where a 135M/360M decode step really goes (matmul vs graph dispatch vs barriers vs lm_head vs sampling)
+32. K-quants for 576/896-wide models: pad K to 256 at repack so Q4_K/Q6_K (and their fast kernels) apply instead of Q5_0/Q8_0 fallbacks
+33. lm_head for big vocab, small hidden (often 30 to 50% of a 135M step): 8-row int8 lm_head kernel, threads split by vocab
+34. Fused RMSNorm + quantize-to-Q8 of the activation (one pass instead of three)
+35. Cheaper thread barriers for tiny ops (spin with pause, fewer syncs per layer)
+36. Whole-layer fusion for cache-resident models: one parallel region per layer instead of ~15 ops
+
+**G. Training-aware speed (ModelAnvil trains the model, so it can train it to be fast)**
+37. ReLU / ReLU² FFN fine-tune so FFN activations are truly sparse and Sieve becomes nearly lossless
+38. Activation-sparsity regularizer as a training recipe option
+39. 2:4 structured weight sparsity with an AVX-512 VPEXPAND kernel (half the weight bytes)
+40. Quantization-aware training so Q4_0 (fastest format) loses nothing
+41. Ternary (1.58-bit) SLM export with an AVX-512 ternary kernel
+42. Distill a tiny draft model during training and ship it with the model for speculative decoding
+
+**H. Decode loop and system**
+43. Fused softmax + top-k/top-p sampling with AVX-512 over 49k to 150k vocab
+44. Weight file laid out in execution order + madvise sequential/willneed for cold start
+45. Time to first token: mmap prefault and repack cost on load (repack is done once per load)
+46. Prefix cache shared across chats (prefix trie of KV)
+47. Server/streaming overhead per token (tokenizer, detokenize, HTTP chunking)
+48. Repacked-weight cache on disk so the second load skips repacking
+
+**I. Algorithmic decoding**
+49. Early exit: stop at layer L when a cheap head is confident
+50. Medusa-style extra heads trained in ModelAnvil
+51. Vocabulary pruning for domain SLMs (lm_head over the tokens the domain uses, fallback on miss)
+52. Adaptive Sieve density per token (dense when the model is unsure)
+53. Attention sinks + sliding window KV for long chats at constant speed
+54. KV cache eviction by attention score (H2O style)
+
+**J. Hardware reach**
+55. Zen 4 tuning: 256-bit vs 512-bit variants (Zen 4 double-pumps zmm)
+56. Apple Accelerate/AMX BLAS for prompts on Mac
+57. SME (Apple M4/M5) kernels
+58. Hybrid iGPU (Vulkan) prompts + CPU decode
+59. WebAssembly SIMD build for in-browser demos
+60. Thread count and SMT policy per CPU family
+
+### Board 2 parallel plan
+
+- F (31 to 36): kernels thread.
+- G (37 to 42): needs training runs; a thread with the SLM training context.
+- H (43 to 48): runtime/system thread.
+- I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
+- J (55 to 60): platforms thread.
