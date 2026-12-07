@@ -37,6 +37,8 @@ MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT
 
 # Operator secrets are keyed by tenant UUID:project UUID; ambient Hub credentials are ignored.
 MODELANVIL_HUB_TOKENS = json.loads(os.environ.get('MODELANVIL_HUB_TOKENS', '{}'))
+# Files of one Hub model download fetched at the same time (1 = one after another).
+MODELANVIL_MODEL_IMPORT_PARALLEL = max(1, min(8, int(os.environ.get('MODELANVIL_MODEL_IMPORT_PARALLEL', '4'))))
 MODELANVIL_MCP_SERVERS = json.loads(os.environ.get('MODELANVIL_MCP_SERVERS', '{}'))
 MODELANVIL_MCP_SERVER_KEYS = json.loads(os.environ.get('MODELANVIL_MCP_SERVER_KEYS', '{}'))
 if not isinstance(MODELANVIL_MCP_SERVERS, dict) or not isinstance(MODELANVIL_MCP_SERVER_KEYS, dict):
