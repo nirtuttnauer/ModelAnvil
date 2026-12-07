@@ -46,6 +46,7 @@ export function ModelCard({ token, repo, pick, capacity, onClose, onDownload }: 
       {pick && <p className="model-card-lede">{pick.summary}</p>}
       <div className="model-card-badges">
         <Badge>{licenseLabel(card.license)}</Badge>
+        {card.private && <Badge tone="info">Private</Badge>}
         {card.gated && <Badge tone="caution">Access required</Badge>}
         {card.task && <Badge tone="info">{card.task.replace(/-/g, ' ')}</Badge>}
         {(card.training_supported || pick?.tags.includes('Fine-tune ready')) && <Badge tone="success">Fine-tune ready</Badge>}
@@ -59,6 +60,7 @@ export function ModelCard({ token, repo, pick, capacity, onClose, onDownload }: 
         <Stat label="Updated" value={relativeDate(card.last_modified) || '–'} />
       </StatRow>
 
+      {card.gated && <Notice tone="caution"><ShieldCheck size={16} aria-hidden="true" /> The author asks you to accept their terms first. <a href={`https://huggingface.co/${card.repo_id}`} target="_blank" rel="noreferrer">Accept them on Hugging Face</a> with the account connected to this project, then download.</Notice>}
       {card.training_supported && <Notice tone="success"><GraduationCap size={16} aria-hidden="true" /> ModelAnvil's guided recipe can fine-tune this model. Download it, then start from <a href="#training">Fine-tune</a>.</Notice>}
 
       <section className="model-card-section" aria-labelledby="model-card-files">

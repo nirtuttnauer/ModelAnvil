@@ -2,7 +2,7 @@ import { memoryBytes, type HardwareTarget } from './model-hardware.ts';
 
 /** One Hugging Face listing as returned by /api/v1/model-imports/search/. */
 export interface HubModel {
-  repo_id: string; revision: string | null; task: string | null; license: string | null; gated: boolean;
+  repo_id: string; revision: string | null; task: string | null; license: string | null; gated: boolean; private?: boolean;
   downloads: number | null; likes: number | null; architecture: string | null; parameters: number | null;
   context_length: number | null; formats: string[]; quantizations: string[]; gguf_files: number;
   gguf_variants?: { quantization: string; filename: string }[];

@@ -143,7 +143,7 @@ class SearchModelsTests(SimpleTestCase):
             downloads=5, config={"model_type": "qwen2"})]
         rows = _search_models("  smol  ", "t", "p")
         self.assertEqual(rows, [{"repo_id": "owner/model", "revision": REV, "task": "text-generation", "license": None,
-                                 "gated": True, "downloads": 5, "likes": None, "architecture": "qwen2", "parameters": None,
+                                 "gated": True, "private": False, "downloads": 5, "likes": None, "architecture": "qwen2", "parameters": None,
                                  "context_length": None, "formats": [], "quantizations": [], "gguf_files": 0, "gguf_variants": [],
                                  "base_model": None, "last_modified": None}])
         hub.return_value.list_models.assert_called_once_with(search="smol", limit=30, expand=model_catalog.HUB_EXPAND, sort="downloads")
