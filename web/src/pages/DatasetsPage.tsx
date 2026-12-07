@@ -1,3 +1,4 @@
+import { ContextTip } from '../components/ContextTip';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
 import { resourceHash } from '../api/resource-routes';
@@ -159,6 +160,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   const emptyMessage = listingLoading ? 'Loading…' : listError ? 'Could not load. Refresh to try again.' : 'Nothing loaded yet.';
 
   return <div className="datasets-page">
+    <ContextTip id="datalab-versions">Every time you prepare a dataset, ModelAnvil saves a new version. Training records the exact version it used, so you can always reproduce a result.</ContextTip>
     <Section title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
@@ -232,7 +234,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
             <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
             <td>{item.current_revision ? `Version ${item.current_revision}` : 'None'}</td><td>{new Date(item.created_at).toLocaleString()}</td>
-          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? 'No datasets match.' : emptyMessage}</td></tr>}</tbody>
+          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? visiblePages.datasets.results.length ? 'No datasets match your search.' : 'No datasets yet. Upload a file above, or choose Use an example file to see how it works.' : emptyMessage}</td></tr>}</tbody>
         </RecordTable>
       </div>
       {visiblePages?.datasets.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('datasets')}>Load more datasets</Button></div>}
