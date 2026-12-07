@@ -3,6 +3,7 @@ import { Gauge } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import { busiestGpu, formatBytes, formatPercent, loadSystemSample, pressure, type SystemSample } from '../api/system-monitor';
 import { InspectorPanel } from './InspectorPanel';
+import { useFocusReturn } from './primitives';
 import { Button, Notice } from './ui';
 import './system-monitor.css';
 
@@ -43,13 +44,14 @@ export function SystemMonitor({ token }: { token: string }) {
     const element = drawer.current; element.show();
     return () => element.close();
   }, [open]);
+  useFocusReturn(open, drawer);
   if (!available) return null;
   const gpu = sample ? busiestGpu(sample.gpus) : null;
   const chips: [string, number | null][] = sample ? [['CPU', sample.cpu.percent], ['RAM', sample.memory.percent], ...(gpu ? [['GPU', gpu.memory_percent] as [string, number | null]] : [])] : [];
   return <>
-    <Button type="button" variant="quiet" className="system-monitor-trigger" aria-label="System monitor" title="System monitor" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
-      <Gauge size={18} aria-hidden="true" />
-      {chips.map(([label, percent]) => <span key={label} className="system-monitor-chip" data-pressure={pressure(percent)} aria-hidden="true">{label} {formatPercent(percent)}</span>)}
+    <Button type="button" variant="quiet" className="system-monitor-trigger" title="System monitor" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      <Gauge size={18} aria-hidden="true" /><span className="visually-hidden">System monitor</span>
+      {chips.map(([label, percent]) => <span key={label} className="system-monitor-chip" data-pressure={pressure(percent)}>{label} {formatPercent(percent)}</span>)}
     </Button>
     {open && <dialog ref={drawer} className="system-monitor-drawer" id={id} aria-label="System monitor" onCancel={() => setOpen(false)}><InspectorPanel title="System monitor" eyebrow="This computer" closeLabel="Close system monitor" onClose={() => setOpen(false)}>
       <p className="system-monitor-muted">Live readings from the computer running ModelAnvil. Refreshes every 5 seconds.</p>

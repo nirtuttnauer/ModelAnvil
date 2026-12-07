@@ -45,11 +45,18 @@
   .organization-select select { min-height: 34px; max-width: 280px; padding: var(--space-4) var(--space-28, 28px) var(--space-4) var(--space-8); border-color: transparent; background-color: transparent; box-shadow: none; color: var(--text); font-weight: 500; text-overflow: ellipsis; }
   .organization-select select:hover:not(:disabled) { background-color: var(--surface-subtle); border-color: transparent; }
   .organization-select select:disabled { cursor: wait; }
+  .organization-select select:focus-visible { border-color: var(--primary); box-shadow: var(--ring); }
   .header-actions { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-6); }
   .header-actions > [data-ui="button"][data-icon], .header-actions summary[data-ui="button"] { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-secondary); }
   .header-actions > [data-ui="button"][data-icon]:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
   .workspace-search { min-width: 220px; min-height: 34px; justify-content: flex-start; gap: var(--space-8); padding: 0 var(--space-8) 0 var(--space-12); border-color: var(--border); background: var(--surface-subtle); box-shadow: none; color: var(--text-muted); font-weight: 400; }
   .workspace-search kbd { margin-left: auto; }
+  .keyboard-shortcuts section + section { margin-top: var(--space-16); }
+  .keyboard-shortcuts h3 { margin-bottom: var(--space-8); color: var(--text-muted); font-size: var(--type-12); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  .keyboard-shortcuts dl { display: grid; gap: var(--space-6); margin: 0; }
+  .keyboard-shortcuts dl > div { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-6) 0; border-bottom: 1px solid var(--border); }
+  .keyboard-shortcuts dt { color: var(--text-secondary); white-space: nowrap; }
+  .keyboard-shortcuts dd { margin: 0; color: var(--text); }
   .workspace-search:hover:not(:disabled) { border-color: var(--control-border); background: var(--surface); color: var(--text); }
   .search-input { display: flex; align-items: center; gap: var(--space-10); color: var(--text-muted); }
   .search-input input { flex: 1; min-width: 0; }
