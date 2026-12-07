@@ -72,6 +72,7 @@ export const es: Messages = {
   'settings.workspace': 'Espacio de trabajo',
   'settings.refresh': 'Actualizar el espacio de trabajo',
   'settings.workspaceSettings': 'Configuración del espacio de trabajo',
+  'settings.connectAgents': 'Conectar agentes',
   'settings.connectApps': 'Conectar aplicaciones',
   'settings.shortcuts': 'Atajos de teclado',
   'settings.signOut': 'Cerrar sesión',

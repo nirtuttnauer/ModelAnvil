@@ -39,6 +39,7 @@ from modelanvil.api.views import training_views
 from modelanvil.api.views import worker_artifacts as worker_artifact_views
 from modelanvil.api.views import workers as worker_views
 from modelanvil.data.bank import views as bank_views
+from modelanvil.agent_access.urls import api_urlpatterns as agent_access_api
 
 router = DefaultRouter()
 router.register("research-sessions", research.ResearchViewSet, basename="research-session")
@@ -163,6 +164,7 @@ urlpatterns = [
          name="worker-artifact-grant-revoke"),
     path("workers/artifact-grants/<uuid:grant_id>/download/", worker_artifact_views.download,
          name="worker-artifact-download"),
+    path("agent-access/", include(agent_access_api)),
     path("workers/", include(worker_views.urls)),
     path("", include(run_detail_views.urlpatterns)),
     path("", include(router.urls)),
