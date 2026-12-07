@@ -7,6 +7,7 @@ import { InferenceCheck } from './InferenceCheck';
 import { earlyStopSummary, type EarlyStopRecord } from '../../api/early-stopping';
 import { runDistillation } from '../../api/distillation';
 import { DeployModel } from '../DeployModel';
+import { RunCost } from './RunCost';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -31,6 +32,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
       </div>
     </div>}
     {earlyStop && <Notice tone="success" className="training-early-stop-note">{earlyStopSummary(earlyStop)}</Notice>}
+    {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
     {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}
       modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}

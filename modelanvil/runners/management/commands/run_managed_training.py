@@ -1,5 +1,4 @@
 """One installation-owned service runs local training for isolated user workspaces."""
-import fcntl
 import os
 from pathlib import Path
 import signal
@@ -24,6 +23,25 @@ from modelanvil.runners.guided_evaluation import CONTRACT_DIGEST as EVALUATION_C
 from modelanvil.runners.eval_worker import BUILD_DIGEST as EVALUATION_BUILD
 
 
+def try_exclusive_lock(handle):
+    """Non-blocking exclusive lock on POSIX (flock) and Windows (msvcrt), held until the file closes."""
+    try:
+        import fcntl
+    except ImportError:  # Windows
+        import msvcrt
+        handle.seek(0)
+        try:
+            msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+        except OSError:
+            return False
+        return True
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError:
+        return False
+    return True
+
+
 def managed_workers():
     """Training workers and the separate managed native-evaluation workers share this one service."""
     return Worker.all_objects.filter(capabilities__managed_local=True).filter(
@@ -41,11 +59,9 @@ class Command(BaseCommand):
     def handle(self, *args, **options):
         root = Path(settings.MODELANVIL['artifact_root'])
         root.mkdir(parents=True, exist_ok=True)
-        with (root / 'managed-training.lock').open('a') as lock:
-            try:
-                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise CommandError('A managed training service is already running for this installation.') from None
+        with (root / 'managed-training.lock').open('a+') as lock:
+            if not try_exclusive_lock(lock):
+                raise CommandError('A managed training service is already running for this installation.')
             self.run_service(options)
 
     def run_service(self, options):
