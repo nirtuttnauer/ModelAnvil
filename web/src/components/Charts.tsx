@@ -36,7 +36,7 @@ function DataTable({ children }: { children: ReactNode }) {
 }
 
 export interface Series { name: string; points: Point[] }
-export function LineChart({ series, xLabel = 'Step', yLabel = 'Value' }: { series: Series[]; xLabel?: string; yLabel?: string }) {
+export function LineChart({ series, xLabel = 'Step', yLabel = 'Value', formatX = (n: number) => formatValue(n), emptyMessage = 'Run an experiment to record measurements. Curves will use the exact recorded steps.' }: { series: Series[]; xLabel?: string; yLabel?: string; formatX?: (value: number) => string; emptyMessage?: string }) {
   const id = useId();
   const { ref, width } = usePlotWidth();
   const [hidden, setHidden] = useState<string[]>([]);
@@ -45,19 +45,19 @@ export function LineChart({ series, xLabel = 'Step', yLabel = 'Value' }: { serie
   const visible = available.filter(s => !hidden.includes(s.name));
   const points = visible.flatMap(s => s.points);
   const activeSelection = selection && visible.some(s => s.name === selection.name && s.points.some(p => p.x === selection.x && p.y === selection.y)) ? selection : null;
-  if (!available.some(s => s.points.length)) return <div className="chart" ref={ref}><ChartEmpty message="Run an experiment to record measurements. Curves will use the exact recorded steps." /></div>;
+  if (!available.some(s => s.points.length)) return <div className="chart" ref={ref}><ChartEmpty message={emptyMessage} /></div>;
   const [xMin, xMax] = chartRange(points.map(p => p.x));
   const [yMin, yMax] = chartRange(points.map(p => p.y));
   const sx = (n: number) => 80 + (n - xMin) / (xMax - xMin) * (width - 120);
   const sy = (n: number) => 250 - (n - yMin) / (yMax - yMin) * 216;
   return <div className="chart" ref={ref}><div className="chart-legend">{available.map((s, i) => <Button key={s.name} type="button" aria-pressed={!hidden.includes(s.name)} className={hidden.includes(s.name) ? 'series-hidden' : ''} onClick={() => { setHidden(h => h.includes(s.name) ? h.filter(n => n !== s.name) : [...h, s.name]); setSelection(null); }}><span style={{ background: colors[i % colors.length] }} />{s.name}</Button>)}</div>
     <svg viewBox={`0 0 ${width} 300`} role="group" aria-labelledby={id}><title id={id}>{yLabel} by {xLabel}. Focus a point to inspect its value. Use the legend to toggle series.</title>
-      {Array.from({ length: 5 }, (_, i) => { const f = i / 4; return <g key={i}><line className="chart-grid" x1={80} x2={width - 40} y1={250 - f * 216} y2={250 - f * 216} /><text className="chart-tick" x={70} y={254 - f * 216} textAnchor="end">{formatValue(yMin + f * (yMax - yMin), (yMax - yMin) / 4)}</text><line className="chart-grid" x1={80 + f * (width - 120)} x2={80 + f * (width - 120)} y1={34} y2={250} /><text className="chart-tick" x={80 + f * (width - 120)} y={273} textAnchor="middle">{formatValue(xMin + f * (xMax - xMin))}</text></g>; })}
+      {Array.from({ length: 5 }, (_, i) => { const f = i / 4; return <g key={i}><line className="chart-grid" x1={80} x2={width - 40} y1={250 - f * 216} y2={250 - f * 216} /><text className="chart-tick" x={70} y={254 - f * 216} textAnchor="end">{formatValue(yMin + f * (yMax - yMin), (yMax - yMin) / 4)}</text><line className="chart-grid" x1={80 + f * (width - 120)} x2={80 + f * (width - 120)} y1={34} y2={250} /><text className="chart-tick" x={80 + f * (width - 120)} y={273} textAnchor="middle">{formatX(xMin + f * (xMax - xMin))}</text></g>; })}
       <text className="chart-axis" x={(width + 40) / 2} y={295} textAnchor="middle">{xLabel}</text><text className="chart-axis" x={15} y={142} textAnchor="middle" transform="rotate(-90 15 142)">{yLabel}</text>
-      {visible.map(s => { const color = colors[available.findIndex(a => a.name === s.name) % colors.length]; return <g key={s.name}><polyline fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" points={s.points.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')} />{s.points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length === 1 ? 5 : 3} fill={color} stroke="var(--surface)" strokeWidth="1" tabIndex={0} role="button" aria-label={`${s.name}: ${xLabel} ${formatValue(p.x)}, ${yLabel} ${formatValue(p.y, (yMax - yMin) / 4)}`} onMouseEnter={() => setSelection({ name: s.name, ...p })} onFocus={() => setSelection({ name: s.name, ...p })} onClick={() => setSelection({ name: s.name, ...p })} onKeyDown={e => { if (e.key === 'Escape') setSelection(null); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelection({ name: s.name, ...p }); } }}><title>{s.name}: {xLabel} {formatValue(p.x)} · {yLabel} {formatValue(p.y, (yMax - yMin) / 4)}</title></circle>)}</g>; })}
+      {visible.map(s => { const color = colors[available.findIndex(a => a.name === s.name) % colors.length]; return <g key={s.name}><polyline fill="none" stroke={color} strokeWidth="2.2" strokeLinejoin="round" points={s.points.map(p => `${sx(p.x)},${sy(p.y)}`).join(' ')} />{s.points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length === 1 ? 5 : 3} fill={color} stroke="var(--surface)" strokeWidth="1" tabIndex={0} role="button" aria-label={`${s.name}: ${xLabel} ${formatX(p.x)}, ${yLabel} ${formatValue(p.y, (yMax - yMin) / 4)}`} onMouseEnter={() => setSelection({ name: s.name, ...p })} onFocus={() => setSelection({ name: s.name, ...p })} onClick={() => setSelection({ name: s.name, ...p })} onKeyDown={e => { if (e.key === 'Escape') setSelection(null); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelection({ name: s.name, ...p }); } }}><title>{s.name}: {xLabel} {formatX(p.x)} · {yLabel} {formatValue(p.y, (yMax - yMin) / 4)}</title></circle>)}</g>; })}
       {activeSelection && <line className="chart-crosshair" x1={sx(activeSelection.x)} x2={sx(activeSelection.x)} y1={34} y2={250} />}
-    </svg><p className="chart-selection" aria-live="polite">{activeSelection ? `${activeSelection.name} · ${xLabel} ${formatValue(activeSelection.x)} · ${yLabel} ${formatValue(activeSelection.y, (yMax - yMin) / 4)}` : ''}</p>
-    <DataTable><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{available.flatMap(s => s.points.map((p, i) => <tr key={`${s.name}-${i}`}><td>{s.name}</td><td>{String(p.x)}</td><td>{String(p.y)}</td></tr>))}</tbody></DataTable>
+    </svg><p className="chart-selection" aria-live="polite">{activeSelection ? `${activeSelection.name} · ${xLabel} ${formatX(activeSelection.x)} · ${yLabel} ${formatValue(activeSelection.y, (yMax - yMin) / 4)}` : ''}</p>
+    <DataTable><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{available.flatMap(s => s.points.map((p, i) => <tr key={`${s.name}-${i}`}><td>{s.name}</td><td>{formatX(p.x)}</td><td>{String(p.y)}</td></tr>))}</tbody></DataTable>
   </div>;
 }
 
