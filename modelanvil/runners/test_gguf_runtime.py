@@ -20,6 +20,7 @@ class GGUFGuards(TestCase):
     def test_tuning_defaults_and_validation(self):
         self.assertEqual(resolve_tuning(), DEFAULT_TUNING)
         self.assertEqual(resolve_tuning({'threads': 4})['threads'], 4)
+        self.assertEqual(DEFAULT_TUNING['threads'], 'auto')
         for bad in ({'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
                     {'flash_attn': 'maybe'}, {'surprise': True}):
             with self.assertRaises(ValueError):
