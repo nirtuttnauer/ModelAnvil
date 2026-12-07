@@ -61,3 +61,17 @@ class HubConnection(APIView):
             record_audit('disconnect', 'hub_credential', project.pk, actor_id=request.modelanvil_actor_id,
                 actor_kind=request.modelanvil_actor_kind, input_snapshot={})
         return self.respond(project)
+
+
+class HubAccountModels(APIView):
+    """GET the models owned by the connected account and its organizations, private ones included."""
+    permission_classes = [IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request):
+        project = selected_project()
+        try:
+            return Response(hub_accounts.account_models(project.tenant_id, project.pk))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc

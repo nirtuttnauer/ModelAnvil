@@ -39,3 +39,9 @@ test('token text is checked before it is sent', () => {
   assert.match(tokenProblem('ghp_abc12345'), /hf_/);
   assert.match(tokenProblem('hf_ab cd ef'), /incomplete/);
 });
+
+test('owner filter lists only owners that have models', async () => {
+  const { ownerOptions } = await import('../src/api/hub-account.ts');
+  const rows = [{ owner: 'nir' }, { owner: 'nir' }, { owner: 'acme' }];
+  assert.deepEqual(ownerOptions(['nir', 'acme', 'empty-org'], rows).map(o => o.label), ['All (3)', 'nir (2)', 'acme (1)']);
+});
