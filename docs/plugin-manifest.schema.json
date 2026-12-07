@@ -412,7 +412,7 @@
               "validation_interval": {
                 "type": "integer",
                 "minimum": 0,
-                "maximum": 3000
+                "maximum": 1000
               },
               "seed": {
                 "type": "integer",

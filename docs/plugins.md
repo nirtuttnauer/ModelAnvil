@@ -42,6 +42,7 @@ paths or `..` segments.
 
 ```json
 {
+  "$schema": "https://raw.githubusercontent.com/nirtuttnauer/ModelAnvil/main/docs/plugin-manifest.schema.json",
   "schema": "modelanvil.plugin.v1",
   "id": "text-toolkit",
   "name": "Text toolkit",
@@ -54,6 +55,7 @@ paths or `..` segments.
     "tools":   [{"name": "count_words", "description": "...", "parameters": {"type": "object", "...": "..."}, "handler": "tools/count_words.py"}],
     "recipes": [{"id": "clean-notes", "name": "Clean notes", "description": "...", "recipe": "recipes/clean-notes.json"}],
     "metrics": [{"id": "token_f1", "name": "Token F1", "description": "...", "kind": "token_f1", "options": {"threshold": 0.5}}],
+    "training_presets": [{"id": "quick-lora", "name": "Quick LoRA", "description": "...", "recipe": "lora_adapter", "steps": 200, "learning_rate": 0.0002}],
     "panels":  [{"id": "guide", "title": "Metric guide", "placement": "evaluation", "entry": "panels/guide.html", "height": 360}]
   }
 }
@@ -64,7 +66,8 @@ paths or `..` segments.
 | `id` | `[a-z][a-z0-9-]{1,47}`, unique per project |
 | `version` | Semantic version `MAJOR.MINOR.PATCH` |
 | `permissions` | Closed set. `sandbox` is required exactly when the plugin has tools; `ui_panel` exactly when it has panels |
-| `contributes` | At least one contribution; at most 8 tools, 8 recipes, 8 metrics, 4 panels |
+| `contributes` | At least one contribution; at most 8 tools, 8 recipes, 8 metrics, 12 training presets, 4 panels |
+| `$schema` | Optional. Points editors at [plugin-manifest.schema.json](plugin-manifest.schema.json) for completion and inline errors |
 
 ## Contribution types
 
@@ -125,10 +128,22 @@ When an evaluation suite selects a plugin metric, the suite version stores
 `scorer_type: "plugin_metric"` and a frozen copy of the metric (plugin id,
 version, digest and definition). Scoring reads only that frozen copy.
 
+### Training presets
+
+Named starting points for a fine-tune: `recipe` (one of `full_sft`,
+`lora_adapter`, `qlora_adapter`, `continued_pretraining`,
+`scratch_pretraining`), `steps` (1–3000), and optionally `learning_rate`
+(0–0.2), `validation_interval` (0–1000), `seed`, `model_size` and `notes`.
+They are data only and need no permission. In **Fine-tune → Advanced
+settings**, *Start from a preset* fills those fields of the draft; nothing
+launches until the person runs preflight and starts the run. A preset whose
+method the chosen execution mode cannot run sets the steps and leaves the
+method alone, and says so.
+
 ### UI panels
 
-A panel is one HTML file shown in a card on a page (`overview`, `evaluation`
-or `recipes`). It renders in `<iframe sandbox="allow-scripts">` with a
+A panel is one HTML file shown in a card on a page (`overview`, `evaluation`,
+`recipes` or `training`). It renders in `<iframe sandbox="allow-scripts">` with a
 `Content-Security-Policy` of `default-src 'none'` plus inline script and style.
 That means:
 
@@ -158,11 +173,38 @@ API (all under `/api/v1/plugins/`, project-scoped by `X-Project-ID`):
 | --- | --- | --- | --- |
 | GET | `/plugins/` | viewer | Installed plugins and bundled catalog |
 | POST | `/plugins/install/` | admin | `{"bundled": "<id>"}` or a multipart `file` (.zip) |
+| POST | `/plugins/install-all/` | admin | Install or upgrade every bundled plugin |
+| GET | `/plugins/starter/` | viewer | The starter plugin as a .zip |
 | POST | `/plugins/<id>/enable/` · `/disable/` | admin | Toggle |
 | POST | `/plugins/<id>/uninstall/` | admin | Remove |
-| GET | `/plugins/contributions/` | viewer | Enabled tools, recipes, metrics and panels |
+| GET | `/plugins/contributions/` | viewer | Enabled tools, recipes, metrics, training presets and panels |
 | GET | `/plugins/<id>/panels/<panel>/` | viewer | Panel HTML for the sandboxed frame |
 | POST | `/plugins/<id>/tools/<name>/test/` | admin | Run one tool in the sandbox with sample arguments |
+
+## Writing your own
+
+1. Start from the starter: **Plugins → Build your own → Download starter .zip**,
+   or `python manage.py plugin new my-plugin` (copies `plugins/_template`, which
+   has one example of every contribution type).
+2. Edit `modelanvil-plugin.json`. Keep the `$schema` line for editor help, and
+   delete what you don't need. Permissions must match what is left.
+3. Check it: `python manage.py plugin validate plugins/my-plugin` runs the same
+   validation as the server and lists what the plugin adds.
+4. Try a tool: `python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text": "hi"}'`
+   runs the handler in a local isolated Python (`-I -S -B`). It is a
+   development aid, not the sandbox; use **Run in sandbox** on the Plugins page
+   for the real boundary.
+5. Pack it: `python manage.py plugin pack plugins/my-plugin` writes
+   `my-plugin-<version>.zip`. Upload it under **Plugins → Installed**.
+
+Tool handlers are plain Python with a `run(args)` function that returns
+JSON-serializable data. They get the validated arguments, the standard library
+only, no network and 5 seconds. Panels are one self-contained HTML file; read
+the theme from the `modelanvil:context` message and post `modelanvil:resize`
+from a `ResizeObserver` on `document.body`.
+
+`python manage.py plugin schema -o docs/plugin-manifest.schema.json`
+regenerates the JSON Schema from the validator; a test fails when they drift.
 
 ## Bundled examples
 
@@ -171,6 +213,12 @@ API (all under `/api/v1/plugins/`, project-scoped by `X-Project-ID`):
 | `text-toolkit` | Tools `count_words` and `find_pattern`; recipe *Clean support notes* |
 | `qa-metrics` | Metrics *Lenient match*, *Token F1*, *Keyword coverage*, *JSON fields*; panel *Metric playground* on Evaluate |
 | `prompt-workbench` | Panel *Context budget* on Overview; recipe *Instruction pairs from notes* |
+| `dataset-hygiene` | Tools `find_pii` (emails, phones, Luhn-checked cards, IPs, IBANs, with a redacted copy) and `find_duplicates`; recipe *Strip email boilerplate* |
+| `calculator` | Tools `calculate` (safe arithmetic, no eval) and `convert_units` |
+| `answer-style` | Metrics *Concise*, *One-liner*, *Mentions every term*, *Strict match*, *Has required JSON keys* |
+| `slm-presets` | Training presets for models under 4B: *Tiny chat SFT*, *Quick LoRA adapter*, *Laptop QLoRA*, *Domain vocabulary* |
+| `llm-presets` | Training presets for 7B–14B: *LoRA instruction tuning*, *QLoRA, 4-bit*, *Careful full SFT* |
+| `training-planner` | Panels *Memory and time planner* on Fine-tune and *Chat template preview* on Recipes |
 
 ## Later
 

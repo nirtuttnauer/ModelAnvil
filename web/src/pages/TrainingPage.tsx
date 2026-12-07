@@ -5,6 +5,7 @@ import { PreflightChecklist, type PreflightReport } from '../components/Prefligh
 import { PageActions } from '../components/PageActions';
 import { JourneySteps } from '../components/primitives/Journey';
 import { AdvancedTrainingForm } from '../components/training/AdvancedTrainingForm';
+import { PluginPanels } from '../components/PluginPanels';
 import { TrainingPlanPicker } from '../components/training/TrainingPlanPicker';
 import { RunSummary } from '../components/training/RunSummary';
 import { CurrentRun } from '../components/training/CurrentRun';
@@ -330,6 +331,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
           steps={steps} synthetic={mode === 'simulation'} canReview={canReview} busy={locked} checking={preflightBusy} onPreflight={() => void runPreflight()} />}
       </div>
       {preflight && <PreflightChecklist report={preflight} busy={locked || preflightBusy} form="training-launch" compact={!advanced} onRefresh={() => void runPreflight()} />}
+      <div className="training-plugin-panels"><PluginPanels token={token} placement="training" /></div>
     </div>
 
     <div ref={tabPanel} tabIndex={-1} id="training-panel-current-run" role="tabpanel" aria-labelledby="training-tab-current-run" hidden={tab !== 'current-run'}>

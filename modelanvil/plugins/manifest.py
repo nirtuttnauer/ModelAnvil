@@ -157,7 +157,7 @@ def _training_presets(contributes):
         rate = item.get('learning_rate')
         if rate is not None and (type(rate) not in (int, float) or not 0 < rate <= 0.2):
             raise PluginError('Training preset learning_rate must be above 0 and at most 0.2.')
-        for key, maximum in (('validation_interval', 3000), ('seed', 2147483647)):
+        for key, maximum in (('validation_interval', 1000), ('seed', 2147483647)):
             if key in item and (type(item[key]) is not int or not 0 <= item[key] <= maximum):
                 raise PluginError(f'Training preset {key} must be a whole number from 0 to {maximum}.')
     return items
