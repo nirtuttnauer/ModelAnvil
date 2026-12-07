@@ -229,7 +229,7 @@ function TimelinePanel({ token, refreshKey }: { token: string; refreshKey: numbe
   const failed = current?.results.filter(item => statusTone(item.status) === 'error').length ?? 0;
   return <section className="obs-section" aria-labelledby="obs-timeline-title">
     <div className="obs-section-head">
-      <div><h2 id="obs-timeline-title">Job timeline</h2><p>Every job and run in the window, from queued to finished. The faint part of a bar is time spent waiting in the queue.</p></div>
+      <div><h2 id="obs-timeline-title">Job timeline</h2><p>Every job and run in the window, from queued to finished. The dashed lead-in before a bar is time spent waiting in the queue.</p></div>
       <WindowPicker value={window_} onChange={setWindow} />
     </div>
     <ResourceState loading={!current && !error} error={error} onRetry={() => setRetry(value => value + 1)} />

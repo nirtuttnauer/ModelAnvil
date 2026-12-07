@@ -1,4 +1,4 @@
-// Live generation speed, the way LM Studio shows it under each reply.
+// Live generation speed, shown under each reply.
 
 export interface Timing { startedAt: number; firstTokenAt?: number; lastTokenAt?: number; chunks: number }
 export interface SpeedStats { tokensPerSecond: number | null; firstTokenSeconds: number | null; outputTokens: number | null; estimated: boolean }

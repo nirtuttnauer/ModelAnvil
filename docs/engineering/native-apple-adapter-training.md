@@ -67,7 +67,7 @@ The [TASK-16 archive](verification/task16-mlx-2026-11-15/README.md) compares eve
 | Forced fused attention kernel | 1.02× | 0.94× | +0.0007%, pass |
 | Adafactor | 0.91× | 1.00× (optimizer state 229 KiB vs 3,600 KiB) | +2.3%, **fail** |
 
-The held-out tolerance is 1% relative to the baseline, which itself improved held-out loss by 2.5% over the untrained adapter, so the gate discriminates. Packing alone is slower and larger here because one packed row (median 611, at most 803 positions) computes attention over the whole row under a block-diagonal mask array, 2.6–5.0 times (median 3.6) the attention score positions of the eight padded rows; that costs more than the 35% padding it removes on this model and corpus. With BF16 and checkpointing it gives the smallest qualified peak measured, still faster than the baseline. These ratios hold for this Mac, model and corpus only. No comparison with Unsloth or any other product was made, and none is implied.
+The held-out tolerance is 1% relative to the baseline, which itself improved held-out loss by 2.5% over the untrained adapter, so the gate discriminates. Packing alone is slower and larger here because one packed row (median 611, at most 803 positions) computes attention over the whole row under a block-diagonal mask array, 2.6–5.0 times (median 3.6) the attention score positions of the eight padded rows; that costs more than the 35% padding it removes on this model and corpus. With BF16 and checkpointing it gives the smallest qualified peak measured, still faster than the baseline. These ratios hold for this Mac, model and corpus only. No comparison with any other product was made, and none is implied.
 
 ## Mac evidence and quality limit
 
