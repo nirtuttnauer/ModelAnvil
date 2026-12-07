@@ -12,7 +12,7 @@ from modelanvil.artifacts.worker_access import GrantDownload, discover_download_
 from modelanvil.artifacts.models import WorkerArtifactGrant
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
-from modelanvil.identity.models import Role, role_at_least
+from modelanvil.identity.models import Role, key_project_restriction, role_at_least
 
 
 class DownloadGrantSerializer(serializers.Serializer):
@@ -51,7 +51,7 @@ def discover(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def issue(request):
-    if not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN):
+    if not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN) or key_project_restriction(request) is not None:
         record_audit("create", "worker_artifact_grant",
                      actor_id=getattr(request, "modelanvil_actor_id", None) or getattr(request.user, "id", None),
                      actor_kind=getattr(request, "modelanvil_actor_kind", "api_key"),
@@ -75,7 +75,7 @@ def issue(request):
 @api_view(["POST"])
 @permission_classes([IsAuthenticated])
 def revoke(request, grant_id):
-    if not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN):
+    if not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN) or key_project_restriction(request) is not None:
         record_audit("update", "worker_artifact_grant", grant_id,
                      actor_id=getattr(request, "modelanvil_actor_id", None) or getattr(request.user, "id", None),
                      actor_kind=getattr(request, "modelanvil_actor_kind", "api_key"),

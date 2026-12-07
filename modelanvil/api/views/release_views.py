@@ -115,7 +115,7 @@ class ReleaseSerializer(serializers.ModelSerializer):
 
 
 class ReleaseViewSet(TenantScopedViewSet):
-    queryset = Release.objects.prefetch_related("versions")
+    queryset = Release.objects.prefetch_related("versions__gate_results")
     serializer_class = ReleaseSerializer
     lookup_field = "release_id"
 

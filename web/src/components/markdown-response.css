@@ -21,7 +21,8 @@
 .response-code-block code { white-space: pre; overflow-wrap: normal; }
 .response-copy { display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-8); }
 .response-content > .response-copy { margin-top: var(--space-12); }
-.response-copy button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; font-size: var(--type-12); }
+.response-copy button { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: var(--control-height-sm); padding-inline: var(--space-10); border-color: transparent; background: transparent; box-shadow: none; color: var(--text-secondary); font-size: var(--type-12); }
+.response-copy button:hover:not(:disabled) { border-color: var(--border); background: var(--surface); color: var(--text); }
 .response-copy [role="status"] { font-size: var(--type-12); color: var(--text-secondary); }
 .response-copy [role="status"]:empty { display: none; }
 .response-table-scroll { max-width: 100%; overflow: auto; margin: var(--space-16) 0; border: 1px solid var(--border); border-radius: var(--radius-7); }

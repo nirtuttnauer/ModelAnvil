@@ -40,7 +40,7 @@ from rest_framework.response import Response
 from contracts import ApiError, ErrorCode, validate_envelope
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
-from modelanvil.identity.models import Role, role_at_least
+from modelanvil.identity.models import Role, key_project_restriction, role_at_least
 from modelanvil.jobs.models import (
     Job,
     JobAttempt,
@@ -85,7 +85,8 @@ def setup(request):
     if tenant is None:
         return _error(ErrorCode.FORBIDDEN, "An active tenant is required.", 403)
     if request.method == "GET":
-        return Response({"can_administer": role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN),
+        return Response({"can_administer": role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN)
+                         and key_project_restriction(request) is None,
             "profiles": [profile_details(key) for key in PROFILES]})
     denied = _require_worker_admin(request)
     if denied is not None:
@@ -193,6 +194,10 @@ def _require_worker_admin(request) -> Response | None:
             tenant_id=get_active_tenant(),
         )
         return _error(ErrorCode.FORBIDDEN, "Administrator credentials are required.", 403)
+    if key_project_restriction(request) is not None:
+        # Workers claim jobs and read payloads from every project in the
+        # tenant, so a key scoped to one project cannot act as one.
+        return _error(ErrorCode.FORBIDDEN, "Worker administration requires an organization-scoped administrator key.", 403)
     return None
 
 

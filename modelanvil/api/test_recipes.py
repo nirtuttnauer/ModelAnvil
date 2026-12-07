@@ -171,6 +171,28 @@ class RecipeApiTests(TestCase):
             validate_envelope(report['rows'][0])
             self.assertEqual(len(report['rejected']),2)
 
+    def test_document_passages_become_question_answer_conversations(self):
+        graph={'schema':'modelanvil.recipe.v1','name':'Q&A','steps':[
+            {'id':'source','type':'source','format':'json'},
+            {'id':'passages','type':'chunk','input':'source','max_characters':200,'overlap':0},
+            {'id':'prompt','type':'template','input':'passages','template':'Write a question and answer as JSON. Passage: {{value}}'},
+            {'id':'pairs','type':'generate','input':'prompt','output':'json','max_tokens':64,'seed':42},
+            {'id':'output','type':'output','input':'pairs','format':'chat'}]}
+        version=self.client.post('/api/v1/recipes/',graph,format='json');self.assertEqual(version.status_code,201,version.data)
+        self.body.update(recipe=version.data['artifact_id'],model=str(self.laya.model_version_id))
+        replies=iter(['{"pairs":[{"question":"When does maintenance start?","answer":"At 14:30 UTC."},{"question":"Is it UTC?","answer":"Yes."}]}',
+            '{"question":"Did power checks pass?","answer":"Yes, for the primary server."}','{"question":"No answer here"}'])
+        with patch.object(recipe_jobs.inference,'snapshot',return_value={'format':'fixture','files':{}}), \
+             patch.object(recipe_jobs.inference,'local_session'),patch.object(recipe_jobs,'local_generate',side_effect=lambda *a:{
+                 'text':next(replies),'usage':{'prompt_tokens':10,'completion_tokens':8,'total_tokens':18},'finish_reason':'stop'}):
+            run=self.submit();self.complete();run.refresh_from_db()
+        report=recipe_jobs.read_json(run.result['report'],self.tenant.pk,self.project.pk)
+        self.assertEqual(run.result['row_count'],3)
+        self.assertEqual([[b['role'] for b in r['blocks']] for r in report['rows']],[['user','assistant']]*3)
+        self.assertEqual(sorted(r['blocks'][0]['text'] for r in report['rows']),['Did power checks pass?','Is it UTC?','When does maintenance start?'])
+        self.assertEqual([r['reason'] for r in report['rejected']],['chat_output_missing_question_or_answer'])
+        self.assertEqual(run.result['usage']['completed_generation_calls'],3)
+
     def test_runtime_failure_fails_attempt_instead_of_rejecting_source_rows(self):
         self.generation_recipe()
         with patch.object(recipe_jobs.inference,'snapshot',return_value={'format':'fixture','files':{}}), \
