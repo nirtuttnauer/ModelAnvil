@@ -32,6 +32,7 @@ import { RegressionTests } from '../components/RegressionTests';
 import { StressTest } from '../components/StressTest';
 import { ModelShowdown } from '../components/ModelShowdown';
 import { useFunTitle } from '../components/delight/useFun';
+import { t, tp } from '../i18n';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; scorer_config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
@@ -69,8 +70,8 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     apiRequest<DecisionReportData>(`/api/v1/evaluation-runs/${selectedId}/decision-report/`, token, { signal: c.signal }).then(result => { if (!c.signal.aborted) setGateReport(result); }).catch(() => { if (!c.signal.aborted) setGateReport(null); });
     return () => c.abort();
   }, [selectedId, token, refreshKey, retry, selectedPoll]);
-  const runLabel = (id: string) => `Evaluation run ${runs.findIndex(item => item.run_id === id) + 1}`;
-  const modelName = (id: number | null) => models.find(m => m.id === id) ? `${models.find(m => m.id === id)!.model_name} · r${models.find(m => m.id === id)!.revision_no}` : id === null ? 'None' : 'Model unavailable';
+  const runLabel = (id: string) => t('eval.runNumber', { number: String(runs.findIndex(item => item.run_id === id) + 1) });
+  const modelName = (id: number | null) => models.find(m => m.id === id) ? `${models.find(m => m.id === id)!.model_name} · r${models.find(m => m.id === id)!.revision_no}` : id === null ? t('common.none') : t('eval.modelUnavailable');
   useEffect(() => { const changed = () => { const value = evaluationSelection(window.location.hash); setRoute(value); if (value.evaluationRun) setSelectedId(value.evaluationRun); }; window.addEventListener('hashchange', changed); return () => window.removeEventListener('hashchange', changed); }, []);
   function selectRun(id: string) { setSelectedId(id); window.location.hash = id ? `evaluation?run=${encodeURIComponent(id)}` : 'evaluation'; }
   function prepared(value: GuidedEvaluationPreparation) {
@@ -81,7 +82,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   function queued(value: GuidedEvaluationRun) { setRuns(current => current.map(item => item.run_id === value.run_id ? value as Run : item)); setSelectedId(value.run_id); setRetry(value => value + 1); }
   useEffect(() => { const c = new AbortController(); setLoading(true); setError(null);
     Promise.all([allResources<Run>('/api/v1/evaluation-runs/', token, c.signal), allResources<RegisteredModel>('/api/v1/model-versions/', token, c.signal), allResources<Suite>('/api/v1/evaluation-suite-versions/', token, c.signal), allResources<Pool>('/api/v1/worker-pools/', token, c.signal), allResources<Budget>('/api/v1/budget-policies/', token, c.signal)])
-      .then(([r, m, s, p, b]) => { if (!c.signal.aborted) { setRuns(r); setModels(m); setSuites(s); setPools(p.filter(v => v.status === 'active')); setBudgets(b.filter(v => v.enabled && v.unit === 'evaluation_cases')); const requested = evaluationSelection(window.location.hash).evaluationRun; setSelectedId(current => requested ? r.some(run => run.run_id === requested) ? requested : '' : r.some(run => run.run_id === current) ? current : r[0]?.run_id || ''); if (requested && !r.some(run => run.run_id === requested)) setError('This comparison is unavailable in the current project. Choose another evaluation or switch to its project.'); } }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
+      .then(([r, m, s, p, b]) => { if (!c.signal.aborted) { setRuns(r); setModels(m); setSuites(s); setPools(p.filter(v => v.status === 'active')); setBudgets(b.filter(v => v.enabled && v.unit === 'evaluation_cases')); const requested = evaluationSelection(window.location.hash).evaluationRun; setSelectedId(current => requested ? r.some(run => run.run_id === requested) ? requested : '' : r.some(run => run.run_id === current) ? current : r[0]?.run_id || ''); if (requested && !r.some(run => run.run_id === requested)) setError(t('eval.notInProject')); } }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
     return () => c.abort();
   }, [token, refreshKey, retry]);
   useEffect(() => { const c = new AbortController(); setCases([]); setNext(null); setCasesLoading(false); if (!selectedId) return () => c.abort(); setCasesLoading(true);
@@ -112,7 +113,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   }, [hasActiveRun, token]);
   async function create(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(null);
-    try { const r = await apiRequest<Run>('/api/v1/evaluation-runs/', token, { method: 'POST', body: JSON.stringify({ suite_version: Number(suite), candidate_model_version: Number(candidate), baseline_model_version: baseline ? Number(baseline) : null }) }); setRuns(current => [r, ...current]); setSelectedId(r.run_id); setSetup(false); setNotice(`Evaluation configuration created: ${r.status}.`); }
+    try { const r = await apiRequest<Run>('/api/v1/evaluation-runs/', token, { method: 'POST', body: JSON.stringify({ suite_version: Number(suite), candidate_model_version: Number(candidate), baseline_model_version: baseline ? Number(baseline) : null }) }); setRuns(current => [r, ...current]); setSelectedId(r.run_id); setSetup(false); setNotice(t('eval.created', { status: statusLabel(r.status) })); }
     catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function registerSuite(e: React.FormEvent) {
@@ -121,15 +122,15 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       const parsed = recordsInput(suiteCases, evaluationFields, 64, 'case_id');
       const version = await apiRequest<Suite>('/api/v1/evaluation-suites/register-cpu/', token, { method: 'POST', body: JSON.stringify({ name: suiteName.trim(), protected_role: suiteRole, ...scorerRequest(suiteScorer), cases: parsed, ...(suiteTarget ? { suite: Number(suiteTarget) } : {}) }) });
       setSuites(current => [version, ...current.filter(item => item.id !== version.id)]); setSuite(String(version.id)); setShowSuiteForm(false); if (!route.trainingRun) setSetup(true); const groupCount = version.source_group_count;
-      const groupLabel = groupCount == null ? 'unreported source groups' : `${groupCount} source ${groupCount === 1 ? 'group' : 'groups'}`;
-      setNotice(`Suite r${version.revision_no} pinned as ${version.protected_role === 'development' ? 'development evaluation' : 'protected evaluation'} with ${groupLabel}.`);
+      const groupLabel = groupCount == null ? t('eval.groupsUnreported') : tp('eval.groups', groupCount);
+      setNotice(t(version.protected_role === 'development' ? 'eval.suitePinnedDev' : 'eval.suitePinned', { revision: String(version.revision_no), groups: groupLabel }));
     } catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function executeSelected() {
     if (!selected) return; setBusy(true); setError(null);
     try {
       const updated = await apiRequest<Run>(`/api/v1/evaluation-runs/${selected.run_id}/execute/`, token, { method: 'POST', body: JSON.stringify({ max_tokens: Number(maxTokens), pool: Number(pool), budget_policy_id: budget }) });
-      setRuns(current => current.map(r => r.run_id === updated.run_id ? updated : r)); setRetry(v => v + 1); setNotice(updated.execution_evidence?.level === 'fixture' ? 'Demo evaluation completed with fictional Storybook results.' : `CPU evaluation queued. Open the run for worker progress and cancellation.`);
+      setRuns(current => current.map(r => r.run_id === updated.run_id ? updated : r)); setRetry(v => v + 1); setNotice(updated.execution_evidence?.level === 'fixture' ? t('eval.demoDone') : t('eval.queued'));
     } catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function loadMore() { if (!next) return; setBusy(true); setError(null); try { const p = await apiPage<Case>(nextPagePath(next, `/api/v1/evaluation-runs/${selectedId}/cases/`), token); setCases(current => [...current, ...p.results]); setNext(p.next || null); } catch(e) { setError(errorMessage(e)); } finally { setBusy(false); } }
@@ -144,79 +145,80 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const selectedSuite = suites.find(s => s.id === selected?.suite_version);
   const pins = selected?.protocol_ref?.pins;
   const environment = pins?.environment;
-  const overlap = pins?.training_overlap === 'known_lineage_checked' ? 'Known training lineage checked' : pins?.training_overlap === 'external_training_history_unknown' ? 'External training history unknown' : 'Not reported';
+  const overlap = pins?.training_overlap === 'known_lineage_checked' ? t('eval.lineageChecked') : pins?.training_overlap === 'external_training_history_unknown' ? t('eval.historyUnknown') : t('common.notReported');
   const coverage = selected?.case_coverage;
   const recordedCases = coverage?.completed ?? selected?.protocol_ref?.completed_cases;
   const totalCases = coverage?.total ?? selected?.protocol_ref?.total_cases ?? selectedSuite?.cases_count;
   const missingCases = coverage?.missing ?? (typeof recordedCases === 'number' && typeof totalCases === 'number' ? Math.max(0, totalCases - recordedCases) : null);
   const loadedPassing = cases.filter(c => c.passed).length;
-  const sliceCases = [...new Set(cases.map(c => c.slice_name || 'All samples'))].map(slice => ({ label: slice, value: cases.filter(c => (c.slice_name || 'All samples') === slice).length, color: 0 }));
+  const allSamples = t('eval.allSamples');
+  const sliceCases = [...new Set(cases.map(c => c.slice_name || allSamples))].map(slice => ({ label: slice, value: cases.filter(c => (c.slice_name || allSamples) === slice).length, color: 0 }));
   const canQueue = !!selected && selected.status === 'pending' && !selected.job && !route.trainingRun && !selected.decision_report?.training_run_id;
-  const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, name: m.model_name, revision: m.revision_no, state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || 'Evaluation unavailable.' : undefined }));
+  const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, name: m.model_name, revision: m.revision_no, state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || t('eval.unavailable') : undefined }));
 
   const handoffError = useResourceHandoff(token, (kind, value) => { if (kind === 'model-version') { setCandidate(String(value.id)); setSetup(true); } });
   return <div className="ml-page">
-    <Section title="Comparison" description="Review the same held-out cases for your candidate and its starting model." actions={<>
-      <Select aria-label="Evaluation run to visualize" disabled={busy} value={selectedId} onChange={e => selectRun(e.target.value)}>
-        <option value="">Select an evaluation</option>{runs.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {modelName(r.candidate_model_version)} · {statusLabel(r.status)}</option>)}
+    <Section title={t('eval.comparison')} description={t('eval.comparisonHint')} actions={<>
+      <Select aria-label={t('eval.runToShow')} disabled={busy} value={selectedId} onChange={e => selectRun(e.target.value)}>
+        <option value="">{t('eval.select')}</option>{runs.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {modelName(r.candidate_model_version)} · {statusLabel(r.status)}</option>)}
       </Select>
-      <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}>New evaluation</Button>
-      <Button type="button" disabled={loading || busy || !token.trim()} onClick={() => setShowSuiteForm(true)}>Register evaluation suite</Button>
+      <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}>{t('eval.new')}</Button>
+      <Button type="button" disabled={loading || busy || !token.trim()} onClick={() => setShowSuiteForm(true)}>{t('eval.registerSuite')}</Button>
     </>}>
       {route.trainingRun && <GuidedEvaluation key={`${token}-${route.trainingRun}-${route.suiteVersion}`} token={token} trainingRun={route.trainingRun} currentRun={selected} suites={suites} suiteVersion={route.suiteVersion} suitesLoading={loading} onPrepared={prepared} onQueued={queued} />}
-      {!route.trainingRun && selected?.status === 'pending' && !selected.job && selected.decision_report?.training_run_id && <p><LinkButton variant="primary" href={`#evaluation?training_run=${encodeURIComponent(selected.decision_report.training_run_id)}${selectedSuite ? `&suite_version=${encodeURIComponent(selectedSuite.suite_version_id)}` : ''}`}>Review and run this comparison</LinkButton></p>}
+      {!route.trainingRun && selected?.status === 'pending' && !selected.job && selected.decision_report?.training_run_id && <p><LinkButton variant="primary" href={`#evaluation?training_run=${encodeURIComponent(selected.decision_report.training_run_id)}${selectedSuite ? `&suite_version=${encodeURIComponent(selectedSuite.suite_version_id)}` : ''}`}>{t('eval.reviewAndRun')}</LinkButton></p>}
       {selected?.decision_report && <ImprovementReport report={selected.decision_report} runId={selected.run_id} candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)} />}
-      {selected && gateReport && <Disclosure summary="Decision gate" variant="quiet"><DecisionGateReport report={gateReport} /></Disclosure>}
+      {selected && gateReport && <Disclosure summary={t('eval.gate')} variant="quiet"><DecisionGateReport report={gateReport} /></Disclosure>}
       {selected && selectedSuite?.protected_role === 'development' && <DevelopmentHandoff key={`handoff-${selected.run_id}`} cases={cases} busy={busy} onSubmit={(corrections, datasetName) => void handoff(corrections, datasetName)} />}
       {selected && <ImprovementDecision key={selected.run_id} token={token} run={selected.run_id} acceptBlockedReason={gateReport && gateReport.eligible && gateReport.recommended_outcome !== 'accept' ? gateReport.gate.reason : ''} decision={selected.improvement_decision} eligible={selected.status === 'completed' && !!selected.job && !!selected.baseline_model_version && selected.baseline_model_version !== selected.candidate_model_version && selected.execution_evidence?.level === 'integrated_execution'} onRecorded={decision => setRuns(current => current.map(item => item.run_id === selected.run_id ? { ...item, improvement_decision: decision } : item))} />}
       {selected?.decision_report?.export_available && selected.decision_report.training_run_id && <ReviewedModelExport key={selected.run_id} token={token} trainingRun={selected.decision_report.training_run_id} candidate={selected.candidate_model_version} decision={selected.improvement_decision} evaluationRun={selected.run_id} />}
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title={funTitle('No evaluation runs yet', 'fun.empty.evaluations')} description="An evaluation shows whether a fine-tuned model answers held-out examples better than the model it started from. Fine-tune a model first, then compare it here."
-        action={<LinkButton variant="secondary" size="sm" href="#training">Go to Fine-tune</LinkButton>} />}
+      {!loading && !error && !runs.length && <EmptyState title={funTitle(t('eval.empty'), 'fun.empty.evaluations')} description={t('eval.emptyHint')}
+        action={<LinkButton variant="secondary" size="sm" href="#training">{t('eval.goTrain')}</LinkButton>} />}
       {selected && <div className="ml-run">
-        <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>Open run</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>Close details</Button></div>
+        <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>{t('eval.openRun')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>{t('eval.closeDetails')}</Button></div>
         <KeyValueList columns={2} items={[
-          { label: 'Candidate model', value: modelName(selected.candidate_model_version) },
-          { label: 'Baseline model', value: modelName(selected.baseline_model_version) },
-          { label: 'Evaluation suite', value: selectedSuite ? `${selectedSuite.suite_name} · r${selectedSuite.revision_no}` : 'Suite unavailable' },
-          { label: 'Scorer', value: scorerLabel(selectedSuite?.scorer_type, selectedSuite?.scorer_config) },
-          { label: 'Evidence', value: `${evidenceTitle(selected.execution_evidence?.level)} · ${selected.execution_evidence?.source || 'No execution source reported'}` },
-          { label: 'Cases', value: `${recordedCases ?? 'Not reported'} recorded${typeof totalCases === 'number' ? ` of ${totalCases}` : ''} · missing ${missingCases ?? 'not reported'} · failed ${coverage?.failed ?? 'not reported'}` },
-          { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
+          { label: t('eval.candidate'), value: modelName(selected.candidate_model_version) },
+          { label: t('eval.baseline'), value: modelName(selected.baseline_model_version) },
+          { label: t('eval.suite'), value: selectedSuite ? `${selectedSuite.suite_name} · r${selectedSuite.revision_no}` : t('eval.suiteUnavailable') },
+          { label: t('eval.scorer'), value: scorerLabel(selectedSuite?.scorer_type, selectedSuite?.scorer_config) },
+          { label: t('eval.evidence'), value: `${evidenceTitle(selected.execution_evidence?.level)} · ${selected.execution_evidence?.source || t('eval.noSource')}` },
+          { label: t('eval.cases'), value: t(typeof totalCases === 'number' ? 'eval.casesSummaryOf' : 'eval.casesSummary', { recorded: String(recordedCases ?? t('common.notReported')), total: String(totalCases ?? ''), missing: String(missingCases ?? t('eval.notReportedLower')), failed: String(coverage?.failed ?? t('eval.notReportedLower')) }) },
+          { label: t('eval.createdAt'), value: new Date(selected.created_at).toLocaleString() },
         ]} />
         {canQueue && <form data-ui="form" onSubmit={e => { e.preventDefault(); void executeSelected(); }}>
           <div data-ui="field-grid">
-            <TextControl label="Maximum generated tokens" required type="number" min="1" max={generatedMax} value={maxTokens} onChange={e => setMaxTokens(e.target.value)} />
-            <Select label="Evaluation worker pool" required value={pool} onChange={e => setPool(e.target.value)}><option value="">Select an active pool</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-            <Select label="Evaluation case budget" required value={budget} onChange={e => setBudget(e.target.value)}><option value="">Select an enabled case policy</option>{budgets.map(b => <option key={b.policy_id} value={b.policy_id}>{b.name} · {b.allowance?.remaining_amount ?? 'Unknown'} cases remaining</option>)}</Select>
+            <TextControl label={t('eval.maxTokens')} required type="number" min="1" max={generatedMax} value={maxTokens} onChange={e => setMaxTokens(e.target.value)} />
+            <Select label={t('eval.pool')} required value={pool} onChange={e => setPool(e.target.value)}><option value="">{t('eval.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+            <Select label={t('eval.budget')} required value={budget} onChange={e => setBudget(e.target.value)}><option value="">{t('eval.selectBudget')}</option>{budgets.map(b => <option key={b.policy_id} value={b.policy_id}>{b.name} · {t('eval.casesRemaining', { count: b.allowance?.remaining_amount ?? t('common.unknown') })}</option>)}</Select>
           </div>
-          <div data-ui="actions"><Button variant="primary" disabled={busy || !pool || !budget || !token.trim() || !Number.isInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 32}>{busy ? 'Queueing…' : 'Queue CPU evaluation'}</Button><span className="muted">Reserves one unit per suite case and settles recorded cases only.</span></div>
+          <div data-ui="actions"><Button variant="primary" disabled={busy || !pool || !budget || !token.trim() || !Number.isInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 32}>{busy ? t('eval.queueing') : t('eval.queue')}</Button><span className="muted">{t('eval.queueHint')}</span></div>
         </form>}
         {selected.comparison && !selected.comparison.compatible && <p className="muted">{selected.comparison.reason}</p>}
-        <h4>Metrics by slice</h4>
+        <h4>{t('eval.metricsBySlice')}</h4>
         <MetricComparison metrics={selected.metrics} baseline={selected.comparison?.compatible ? selected.baseline_metrics : []} candidateName={modelName(selected.candidate_model_version)} baselineName={modelName(selected.baseline_model_version)} />
-        <h4>Case results</h4>
-        <Checkbox label="Show failures only in loaded cases" checked={failuresOnly} onChange={e => setFailuresOnly(e.target.checked)} />
+        <h4>{t('eval.caseResults')}</h4>
+        <Checkbox label={t('eval.failuresOnly')} checked={failuresOnly} onChange={e => setFailuresOnly(e.target.checked)} />
         <ResourceState loading={casesLoading} />
         <div className="ml-cases">{cases.filter(c => !failuresOnly || !c.passed).map(c => <EvaluationCase key={c.result_id} result={c} />)}</div>
-        {!casesLoading && !cases.length && <p className="muted">No case results recorded.</p>}
-        {next && <div data-ui="actions"><Button type="button" disabled={busy} onClick={() => void loadMore()}>Load more case results</Button></div>}
-        <Disclosure summary="Evidence" variant="quiet"><KeyValueList columns={2} items={[
-          { label: 'Scorer version', value: pins?.scorer_version || 'Not reported' },
-          { label: 'Protected role', value: selectedSuite?.protected_role === 'protected_eval' ? 'Protected evaluation' : (selectedSuite?.protected_role || 'Not reported') },
-          { label: 'Source groups', value: selectedSuite?.source_group_count == null ? 'Not reported' : selectedSuite.source_group_count },
-          { label: 'Run environment', value: environment ? `${environment.device || 'device not reported'} · ${environment.prompt_format || 'template not reported'} · ${environment.decoding || 'decoding not reported'}` : 'Not reported' },
-          { label: 'Training overlap', value: overlap },
-          { label: 'Qualification', value: 'Production qualification unavailable' },
-          { label: 'Suite version ID', value: <Identifier value={selectedSuite?.suite_version_id || selected.suite_version} label="Evaluation suite version ID" display="code" /> },
-          { label: 'Run ID', value: <Identifier value={selected.run_id} label="Run ID" display="code" /> },
+        {!casesLoading && !cases.length && <p className="muted">{t('eval.noCases')}</p>}
+        {next && <div data-ui="actions"><Button type="button" disabled={busy} onClick={() => void loadMore()}>{t('eval.loadMore')}</Button></div>}
+        <Disclosure summary={t('eval.evidence')} variant="quiet"><KeyValueList columns={2} items={[
+          { label: t('eval.scorerVersion'), value: pins?.scorer_version || t('common.notReported') },
+          { label: t('eval.protectedRole'), value: selectedSuite?.protected_role === 'protected_eval' ? t('eval.role.protected') : (selectedSuite?.protected_role || t('common.notReported')) },
+          { label: t('eval.sourceGroups'), value: selectedSuite?.source_group_count == null ? t('common.notReported') : selectedSuite.source_group_count },
+          { label: t('eval.environment'), value: environment ? `${environment.device || t('eval.deviceUnreported')} · ${environment.prompt_format || t('eval.templateUnreported')} · ${environment.decoding || t('eval.decodingUnreported')}` : t('common.notReported') },
+          { label: t('eval.overlap'), value: overlap },
+          { label: t('eval.qualification'), value: t('eval.qualificationUnavailable') },
+          { label: t('eval.suiteVersionId'), value: <Identifier value={selectedSuite?.suite_version_id || selected.suite_version} label={t('eval.suiteVersionIdLabel')} display="code" /> },
+          { label: t('eval.runId'), value: <Identifier value={selected.run_id} label={t('eval.runId')} display="code" /> },
         ]} /></Disclosure>
-        <Disclosure summary="Insights" variant="quiet"><div className="ml-charts">
+        <Disclosure summary={t('eval.insights')} variant="quiet"><div className="ml-charts">
           <MetricsChart key={selected.run_id} metrics={selected.metrics} />
-          <ChartPanel title="Loaded case outcomes" description={`${cases.length} loaded case results. More pages may change these totals.`}>{cases.length > 0 ? <SegmentBar data={[{ label: 'Passed', value: loadedPassing, color: 1 }, { label: 'Failed', value: cases.length - loadedPassing, color: 3 }]} unit="cases" /> : <ChartEmpty message="The selected run has no loaded case results." />}</ChartPanel>
-          <ChartPanel title="Loaded case coverage" description="Case count by slice in the loaded results, not the full suite."><BarChart data={sliceCases} unit="Loaded cases" emptyMessage="Load case results to inspect slice coverage." /></ChartPanel>
+          <ChartPanel title={t('eval.outcomes')} description={tp('eval.outcomesHint', cases.length)}>{cases.length > 0 ? <SegmentBar data={[{ label: t('eval.passed'), value: loadedPassing, color: 1 }, { label: t('eval.failed'), value: cases.length - loadedPassing, color: 3 }]} unit={t('eval.casesUnit')} /> : <ChartEmpty message={t('eval.noLoaded')} />}</ChartPanel>
+          <ChartPanel title={t('eval.coverage')} description={t('eval.coverageHint')}><BarChart data={sliceCases} unit={t('eval.loadedCases')} emptyMessage={t('eval.coverageEmpty')} /></ChartPanel>
         </div></Disclosure>
       </div>}
     </Section>
@@ -224,47 +226,47 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     <RegressionTests token={token} refreshKey={testSetsKey} />
     <ModelShowdown token={token} />
     <ArenaLeaderboard token={token} refreshKey={refreshKey} />
-    <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
+    <Section title={t('eval.history')} description={t('eval.historyHint')}>
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-        <thead><tr><th>Run</th><th>Candidate</th><th>Baseline</th><th>Suite</th><th>State</th></tr></thead>
+        <thead><tr><th>{t('eval.col.run')}</th><th>{t('eval.col.candidate')}</th><th>{t('eval.col.baseline')}</th><th>{t('eval.col.suite')}</th><th>{t('eval.col.state')}</th></tr></thead>
         <tbody>{runs.map(r => <tr key={r.run_id} aria-selected={r.run_id === selectedId || undefined}>
-          <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a><div className="ops-row-actions"><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun(r.run_id)}>Inline details</Button></div></td>
+          <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a><div className="ops-row-actions"><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun(r.run_id)}>{t('eval.inlineDetails')}</Button></div></td>
           <td>{modelName(r.candidate_model_version)}</td><td>{modelName(r.baseline_model_version)}</td>
-          <td>{suites.find(s => s.id === r.suite_version)?.suite_name || 'Suite unavailable'}</td>
+          <td>{suites.find(s => s.id === r.suite_version)?.suite_name || t('eval.suiteUnavailable')}</td>
           <td><StatusBadge status={r.status} /><small title={r.execution_evidence?.source}>{evidenceTitle(r.execution_evidence?.level)}</small></td>
         </tr>)}</tbody>
       </RecordTable></div>}
     </Section>
-    <Dialog title="New evaluation" description="Compare a candidate on a pinned held-out suite, with an optional baseline." open={setup} onClose={() => setSetup(false)} size="lg"
-      footer={<><Button type="button" disabled={busy} onClick={() => setSetup(false)}>Cancel</Button><Button form={setupFormId} type="submit" variant="primary" disabled={busy || !suite || !candidate}>Create evaluation configuration</Button></>}>
+    <Dialog title={t('eval.new')} description={t('eval.newHint')} open={setup} onClose={() => setSetup(false)} size="lg"
+      footer={<><Button type="button" disabled={busy} onClick={() => setSetup(false)}>{t('common.cancel')}</Button><Button form={setupFormId} type="submit" variant="primary" disabled={busy || !suite || !candidate}>{t('eval.createConfig')}</Button></>}>
       <form id={setupFormId} data-ui="form" onSubmit={create}>
         <DraftIndicator draft={draft} disabled={busy} />
-        <Select label="Evaluation suite version" required value={suite} onChange={e => setSuite(e.target.value)}>
-          <option value="">Select a suite</option>{suites.map(s => <option key={s.id} value={s.id}>{s.suite_name} · r{s.revision_no} · {s.cases_count} cases · {s.protected_role === 'protected_eval' ? 'protected evaluation' : (s.protected_role || 'role not declared')} · {s.source_group_count == null ? 'source groups not declared' : `${s.source_group_count} source groups`}</option>)}
+        <Select label={t('eval.suiteVersion')} required value={suite} onChange={e => setSuite(e.target.value)}>
+          <option value="">{t('eval.selectSuite')}</option>{suites.map(s => <option key={s.id} value={s.id}>{s.suite_name} · r{s.revision_no} · {tp('eval.caseCount', s.cases_count)} · {s.protected_role === 'protected_eval' ? t('eval.role.protectedLower') : (s.protected_role || t('eval.roleUndeclared'))} · {s.source_group_count == null ? t('eval.groupsUndeclared') : tp('eval.groups', s.source_group_count)}</option>)}
         </Select>
-        <ResourcePicker label="Candidate model" loading={loading} required disabled={busy} value={candidate} onChange={setCandidate} options={modelOptions} />
-        <ResourcePicker label="Baseline model (optional)" loading={loading} disabled={busy} value={baseline} onChange={setBaseline} placeholder="No baseline" options={modelOptions} />
-        <p className="muted">Creates a pending evaluation. Queue it on a CPU worker from verified candidate and baseline bytes.</p>
-        {!suites.length && <p className="muted">Register an evaluation suite first to pin the cases.</p>}
+        <ResourcePicker label={t('eval.candidate')} loading={loading} required disabled={busy} value={candidate} onChange={setCandidate} options={modelOptions} />
+        <ResourcePicker label={t('eval.baselineOptional')} loading={loading} disabled={busy} value={baseline} onChange={setBaseline} placeholder={t('eval.noBaseline')} options={modelOptions} />
+        <p className="muted">{t('eval.newNote')}</p>
+        {!suites.length && <p className="muted">{t('eval.registerFirst')}</p>}
       </form>
     </Dialog>
-    <Dialog title="Register evaluation suite" description="Pin held-out cases as a protected suite version." open={showSuiteForm} onClose={() => setShowSuiteForm(false)} size="lg"
-      footer={<><Button type="button" disabled={busy} onClick={() => setShowSuiteForm(false)}>Cancel</Button><Button form={suiteFormId} type="submit" variant="primary" disabled={busy || !suiteName.trim()}>{busy ? 'Registering…' : suiteTarget ? 'Pin next suite version' : 'Pin evaluation suite'}</Button></>}>
+    <Dialog title={t('eval.registerSuite')} description={t('eval.registerSuiteHint')} open={showSuiteForm} onClose={() => setShowSuiteForm(false)} size="lg"
+      footer={<><Button type="button" disabled={busy} onClick={() => setShowSuiteForm(false)}>{t('common.cancel')}</Button><Button form={suiteFormId} type="submit" variant="primary" disabled={busy || !suiteName.trim()}>{busy ? t('manual.registering') : suiteTarget ? t('eval.pinNext') : t('eval.pinSuite')}</Button></>}>
       <form id={suiteFormId} data-ui="form" onSubmit={registerSuite}>
         <DraftIndicator draft={draft} disabled={busy} />
         <div data-ui="field-grid">
-          <Select label="Suite version" value={suiteTarget} onChange={e => { const value = e.target.value; setSuiteTarget(value); const chosen = suiteFamilies.find(item => String(item.suite) === value); if (chosen) setSuiteName(chosen.suite_name); }}>
-            <option value="">New suite</option>{suiteFamilies.map(item => <option key={item.suite} value={item.suite}>{item.suite_name} · current r{item.revision_no}</option>)}
+          <Select label={t('eval.suiteVersionShort')} value={suiteTarget} onChange={e => { const value = e.target.value; setSuiteTarget(value); const chosen = suiteFamilies.find(item => String(item.suite) === value); if (chosen) setSuiteName(chosen.suite_name); }}>
+            <option value="">{t('eval.newSuite')}</option>{suiteFamilies.map(item => <option key={item.suite} value={item.suite}>{item.suite_name} · {t('eval.currentR', { revision: String(item.revision_no) })}</option>)}
           </Select>
-          <TextControl label="Suite name" required maxLength={200} readOnly={Boolean(suiteTarget)} value={suiteName} onChange={e => setSuiteName(e.target.value)} />
-          <Select label="Protected evaluation role" required value="protected_eval" onChange={() => undefined} options={[{ value: 'protected_eval', label: 'Protected evaluation — held out from training' }]} />
-          <Select label="Scoring method" value={suiteScorer} onChange={e => setSuiteScorer(e.target.value)} options={[{ value: 'exact_match', label: 'Exact match' }, { value: 'substring', label: 'Expected text appears in output' }, { value: 'numeric_tolerance', label: 'Numeric tolerance (0.0001)' },
-            ...(plugins?.metrics ?? []).map(metric => ({ value: pluginMetricValue(metric.plugin, metric.id), label: `${metric.name} · ${metric.plugin_name} plugin` }))]}
+          <TextControl label={t('eval.suiteName')} required maxLength={200} readOnly={Boolean(suiteTarget)} value={suiteName} onChange={e => setSuiteName(e.target.value)} />
+          <Select label={t('eval.protectedRoleLabel')} required value="protected_eval" onChange={() => undefined} options={[{ value: 'protected_eval', label: t('eval.role.protectedHeldOut') }]} />
+          <Select label={t('eval.scoring')} value={suiteScorer} onChange={e => setSuiteScorer(e.target.value)} options={[{ value: 'exact_match', label: t('eval.scoring.exact') }, { value: 'substring', label: t('eval.scoring.substring') }, { value: 'numeric_tolerance', label: t('eval.scoring.numeric') },
+            ...(plugins?.metrics ?? []).map(metric => ({ value: pluginMetricValue(metric.plugin, metric.id), label: t('eval.scoring.plugin', { name: metric.name, plugin: metric.plugin_name }) }))]}
             hint={plugins?.metrics.find(metric => pluginMetricValue(metric.plugin, metric.id) === suiteScorer)?.description} />
-          <Select label="Suite role" value={suiteRole} onChange={e => setSuiteRole(e.target.value)} options={[{ value: 'protected_eval', label: 'Protected evaluation' }, { value: 'development', label: 'Development (corrections can hand off to training data)' }]} />
+          <Select label={t('eval.suiteRole')} value={suiteRole} onChange={e => setSuiteRole(e.target.value)} options={[{ value: 'protected_eval', label: t('eval.role.protected') }, { value: 'development', label: t('eval.role.development') }]} />
         </div>
-        <RecordListEditor title="Evaluation cases" itemName="Case" fields={evaluationFields} maximum={64} uniqueKey="case_id" value={suiteCases} onChange={setSuiteCases} disabled={busy} description="Write the prompt, expected response and source group for each case. IDs must be unique; slices group related cases." />
-        <p className="muted">Pin 1–64 held-out cases. A new version keeps the protected role and does not rewrite earlier revisions.</p>
+        <RecordListEditor title={t('eval.casesTitle')} itemName={t('eval.caseItem')} fields={evaluationFields} maximum={64} uniqueKey="case_id" value={suiteCases} onChange={setSuiteCases} disabled={busy} description={t('eval.casesHint')} />
+        <p className="muted">{t('eval.pinNote')}</p>
       </form>
     </Dialog>
     <PluginPanels token={token} placement="evaluation" contributions={plugins} />

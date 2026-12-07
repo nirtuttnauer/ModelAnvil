@@ -1,4 +1,5 @@
 /** Before/after task metrics recorded on a finished comparison (protocol_ref.task_report). */
+import { t } from '../i18n/index.ts';
 
 export type ScorerType = 'exact_match' | 'substring' | 'numeric_tolerance' | 'label' | 'json_match' | 'token_f1' | 'regex';
 export interface ScorerChoice { scorer_type: ScorerType; scorer_config: Record<string, unknown>; reason: string }
@@ -14,11 +15,12 @@ export interface TaskReport {
 }
 
 export const SCORER_LABELS: Record<ScorerType, string> = {
-  exact_match: 'Exact match', substring: 'Contains the answer', numeric_tolerance: 'Number within tolerance',
-  label: 'Classification labels', json_match: 'JSON fields', token_f1: 'Word overlap (F1)', regex: 'Pattern',
+  get exact_match() { return t('report.scorer.exact'); }, get substring() { return t('report.scorer.substring'); },
+  get numeric_tolerance() { return t('report.scorer.numeric'); }, get label() { return t('report.scorer.label'); },
+  get json_match() { return t('report.scorer.json'); }, get token_f1() { return t('report.scorer.f1'); }, get regex() { return t('report.scorer.regex'); },
 };
 export const HEADLINE_LABELS: Record<TaskReport['headline'], string> = {
-  balanced_accuracy: 'Balanced accuracy', mean_score: 'Average score', pass_rate: 'Accuracy',
+  get balanced_accuracy() { return t('report.balancedAccuracy'); }, get mean_score() { return t('report.averageScore'); }, get pass_rate() { return t('report.accuracy'); },
 };
 /** Scorers a person can pick for held-out cases. Regex needs a pattern, so it stays in the API. */
 export const PICKABLE_SCORERS: ScorerType[] = ['label', 'json_match', 'token_f1', 'exact_match', 'substring', 'numeric_tolerance'];
@@ -28,9 +30,9 @@ export function percent(value: number | null | undefined): string {
 }
 
 export function signedPoints(delta: number | null): string {
-  if (delta == null) return 'No base model result';
+  if (delta == null) return t('report.noBase');
   const points = Math.round(delta * 1000) / 10;
-  return points === 0 ? 'No change' : `${points > 0 ? '+' : '−'}${Math.abs(points)} points`;
+  return points === 0 ? t('report.noChange') : t('report.points', { points: `${points > 0 ? '+' : '−'}${Math.abs(points)}` });
 }
 
 export function deltaTone(delta: number | null): 'success' | 'error' | 'neutral' {
@@ -48,8 +50,8 @@ export function reportTiles(report: TaskReport): Array<{ key: string; label: str
     tiles.push({ key, label, after, before: typeof before === 'number' ? before : null });
   };
   add(report.headline, HEADLINE_LABELS[report.headline]);
-  if (report.scorer_type === 'label') { add('macro_f1', 'Macro F1'); add('pass_rate', 'Accuracy'); }
-  else if (report.headline === 'mean_score') add('pass_rate', 'Pass rate');
+  if (report.scorer_type === 'label') { add('macro_f1', 'Macro F1'); add('pass_rate', t('report.accuracy')); }
+  else if (report.headline === 'mean_score') add('pass_rate', t('report.passRate'));
   return tiles;
 }
 

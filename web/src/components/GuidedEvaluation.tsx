@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
 import { runHash } from '../api/runs';
+import { statusLabel } from '../api/status';
 import { Button, Notice } from './ui';
+import { t, tp } from '../i18n';
 
 export interface GuidedEvaluationRun {
   run_id: string; status: string; candidate_model_version: number; baseline_model_version: number | null;
@@ -57,27 +59,27 @@ export function GuidedEvaluation({ token, trainingRun, currentRun, suites = [], 
     finally { if (!controller.signal.aborted) { setBusy(false); request.current = null; } }
   }
   return <section className="guided-evaluation" aria-labelledby="guided-evaluation-title" aria-busy={busy}>
-    <div><h3 id="guided-evaluation-title">Evaluate against the starting model</h3>
-      <p>Use the exact selected checkpoint, its base model and protected classification examples. Both models use the same native chat template and decoding settings.</p></div>
+    <div><h3 id="guided-evaluation-title">{t('geval.title')}</h3>
+      <p>{t('geval.intro')}</p></div>
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
-    {!prepared ? <><p className="muted">Prepare the comparison to inspect its cases and local execution settings before any evaluation starts.</p>
-      <label>Protected comparison examples<select value={suiteVersion} disabled={busy || suitesLoading} onChange={event => chooseSuite(event.target.value)}>
-        <option value="">Test split from this training dataset</option>
-        {missingSuite && <option value={suiteVersion} disabled>Saved suite unavailable</option>}
-        {protectedSuites.map(suite => <option key={suite.suite_version_id} value={suite.suite_version_id}>{suite.suite_name} · r{suite.revision_no} · {suite.cases_count} cases</option>)}
+    {!prepared ? <><p className="muted">{t('geval.prepareHint')}</p>
+      <label>{t('geval.examples')}<select value={suiteVersion} disabled={busy || suitesLoading} onChange={event => chooseSuite(event.target.value)}>
+        <option value="">{t('geval.testSplit')}</option>
+        {missingSuite && <option value={suiteVersion} disabled>{t('geval.savedUnavailable')}</option>}
+        {protectedSuites.map(suite => <option key={suite.suite_version_id} value={suite.suite_version_id}>{suite.suite_name} · r{suite.revision_no} · {tp('eval.caseCount', suite.cases_count)}</option>)}
       </select></label>
-      <p className="muted">Use the dataset’s held-out test split, or select a protected exact-label suite with 1–64 cases. Register a suite above if your dataset has no usable test split.</p>
-      {missingSuite && !suitesLoading && <Notice as="p" tone="error" role="alert">The saved suite is unavailable or incompatible. Choose a protected exact-label suite.</Notice>}
-      <Button variant="primary" type="button" disabled={busy || suitesLoading || missingSuite} onClick={() => void prepare()}>{busy ? 'Preparing comparison…' : error ? 'Retry preparation' : 'Prepare comparison'}</Button></> : <>
-      <dl className="guided-review"><div><dt>Candidate</dt><dd>{prepared.evaluation.candidate_name || 'Selected trained checkpoint'}</dd></div>
-        <div><dt>Baseline</dt><dd>{prepared.evaluation.baseline_name || 'Pinned starting model'}</dd></div>
-        <div><dt>Protected cases</dt><dd>{prepared.suite.cases_count} · {prepared.suite.suite_name} · r{prepared.suite.revision_no}</dd></div>
-        <div><dt>Scoring</dt><dd>Exact classification label · up to {prepared.launch.max_tokens} output tokens</dd></div></dl>
+      <p className="muted">{t('geval.suiteHint')}</p>
+      {missingSuite && !suitesLoading && <Notice as="p" tone="error" role="alert">{t('geval.incompatible')}</Notice>}
+      <Button variant="primary" type="button" disabled={busy || suitesLoading || missingSuite} onClick={() => void prepare()}>{busy ? t('geval.preparing') : error ? t('geval.retry') : t('geval.prepare')}</Button></> : <>
+      <dl className="guided-review"><div><dt>{t('eval.col.candidate')}</dt><dd>{prepared.evaluation.candidate_name || t('geval.checkpoint')}</dd></div>
+        <div><dt>{t('eval.col.baseline')}</dt><dd>{prepared.evaluation.baseline_name || t('geval.startingModel')}</dd></div>
+        <div><dt>{t('geval.protectedCases')}</dt><dd>{prepared.suite.cases_count} · {prepared.suite.suite_name} · r{prepared.suite.revision_no}</dd></div>
+        <div><dt>{t('geval.scoring')}</dt><dd>{t('geval.scoringValue', { tokens: String(prepared.launch.max_tokens) })}</dd></div></dl>
       {prepared.warnings.map(warning => <Notice as="p" key={warning}>{warning}</Notice>)}
-      <details><summary>Inspect held-out cases and labels</summary><p>Allowed labels: {prepared.labels.join(', ') || 'Not reported'}. Keep these source groups out of training.</p>
-        {prepared.cases.map(item => <div className="evaluation-preview-case" key={item.case_id}><strong>{item.case_id}</strong><p>{item.input_prompt}</p><p>Expected label: <strong>{item.expected_output}</strong></p></div>)}</details>
-      {!evaluation?.job && evaluation?.status === 'pending' ? <div data-ui="actions"><Button variant="primary" type="button" disabled={busy} onClick={() => void queue()}>{busy ? 'Queueing comparison…' : 'Run comparison'}</Button><p className="muted">Uses managed local compute and an evaluation case allowance. No manual worker setup is needed.</p></div>
-        : <p role="status">Comparison {evaluation?.status}. <a href={runHash('evaluation', prepared.evaluation.run_id)}>Open evaluation progress</a></p>}
+      <details><summary>{t('geval.inspect')}</summary><p>{t('geval.allowed', { labels: prepared.labels.join(', ') || t('common.notReported') })}</p>
+        {prepared.cases.map(item => <div className="evaluation-preview-case" key={item.case_id}><strong>{item.case_id}</strong><p>{item.input_prompt}</p><p>{t('geval.expected')} <strong>{item.expected_output}</strong></p></div>)}</details>
+      {!evaluation?.job && evaluation?.status === 'pending' ? <div data-ui="actions"><Button variant="primary" type="button" disabled={busy} onClick={() => void queue()}>{busy ? t('geval.queueing') : t('geval.run')}</Button><p className="muted">{t('geval.runHint')}</p></div>
+        : <p role="status">{t('geval.status', { status: statusLabel(evaluation?.status || '') })} <a href={runHash('evaluation', prepared.evaluation.run_id)}>{t('geval.openProgress')}</a></p>}
     </>}
   </section>;
 }
