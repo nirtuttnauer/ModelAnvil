@@ -356,7 +356,7 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 ### Board 2 parallel plan
 
 - F (31 to 36): kernels thread.
-- G (37 to 42): needs training runs; a thread with the SLM training context.
+- G (37 to 42): needs training runs; a thread with the SLM training context. Done: see "Training-aware speed" below.
 - H (43 to 48): runtime/system thread.
 - I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
 - J (55 to 60): platforms thread.
@@ -395,9 +395,9 @@ becomes a default.
 |---|---|---|---|
 | SiLU control | 36.60 | Q8_0 36.60, Q4_K 36.83, Q4_0 36.97, TQ2_0 422 | plain rounding |
 | ReLU fine-tune (37) | 36.71 | Q4_K 36.94; + zero-skip in ffn_down 36.95 | 71% of FFN activations exactly 0 |
-| ReLU² fine-tune (37) | RELU2_F32 | RELU2_Q | RELU2_NOTE |
-| ReLU + L1 1.0 (38) | L1A_F32 | L1A_Q | L1A_NOTE |
-| ReLU + L1 4.0 (38) | L1B_F32 | L1B_Q | L1B_NOTE |
+| ReLU² fine-tune (37) | 37.05 | Q4_K 37.23 | 62% zeros, quad density 0.82: worse than ReLU on both |
+| ReLU + L1 1.0 (38) | 36.91 | Q4_K 37.14; + zero-skip 37.14 | 84% zeros, quad density 0.46 |
+| ReLU + L1 4.0 (38) | 37.05 | Q4_K 37.41; + zero-skip 37.41 | 91% zeros, quad density 0.27 |
 | 2:4 sparse fine-tune (39) | 36.73 | Q8_0 36.74 | right after pruning: +25%, recovered by the fine-tune |
 | Q4_0 QAT (40) | 36.71 | **Q4_0 36.72** | Q4_0 loss +1.0% -> +0.3% vs control F32 |
 | Ternary QAT (41) | 37.49 | **TQ2_0 37.49** (anvil kernel 37.50) | +2.4% vs control F32, vs 422 for plain rounding |
@@ -436,8 +436,25 @@ to 0.3 or below. That is idea 38.
 
 ### Idea 38: activation-sparsity regularizer
 
-`slm.py --l1 C` adds `C * mean|h|` over the FFN hidden states to the loss.
-L1_TEXT
+`slm.py --l1 C` adds `C * mean|h|` over the FFN hidden states to the loss (ReLU gate,
+same 500 steps from the base). Quad density is what Sieve has to read in ffn_down.
+
+| Run | test ppl F32 (vs control 36.60) | FFN zeros | quad density | 1B decode with zero-skip vs anvil |
+|---|---|---|---|---|
+| ReLU, no L1 | 36.71 (+0.3%) | 71% | 0.72 | about 1.0x (a wash) |
+| ReLU, L1 1.0 | 36.91 (+0.8%) | 84% | 0.46 | 1.18x at 1 thread, 1.03x at 4 |
+| ReLU, L1 4.0 | 37.05 (+1.2%) | 91% | 0.27 | 1.11x to 1.29x at 1 thread, 1.12x at 4 |
+
+In llama.cpp the skip stays lossless at every strength (37.14 vs 37.14, 37.41 vs 37.41,
+Q4_K). Speed rows are the 1B random-weight model with `MODELANVIL_SIEVE_ONLY=ffn_down` at
+that density (7 alternating rounds; the 1-thread range spans two sessions).
+
+Verdict: it works and is lossless at inference, but the win is modest because ffn_down is
+only ~26% of a 1B model's weight bytes and Sieve's 4-input quads need all 4 neurons quiet.
+The bigger prize is the FFN up/gate side: with a ReLU gate, a neuron whose gate is
+negative needs no `up` row at all (output sparsity), which would skip another ~26% of the
+bytes at 91% zeros. That needs a gate-then-masked-up fused op (not built here). Kept as a
+recipe option to expose once real-model quality is checked.
 
 ### Idea 39: 2:4 structured sparsity with VPEXPANDB
 
@@ -545,8 +562,8 @@ That is the enabler for drafts, prompt lookup and lookahead (ideas 23 to 25, 50)
 | G2 | ReLU fine-tune + `llama.hidden_activation` | +0.3% ppl, 71% exact zeros | yes (model key) |
 | G3 | Sieve zero-skip on ffn_down (`MODELANVIL_SIEVE_ONLY`) | lossless; quad density 0.72 -> no speedup yet | yes (flag) |
 | G4 | Sort FFN neurons by firing rate | lossless, quad density 0.72 -> 0.69 | small |
-| G5 | L1 activation regularizer | L1_LOG | L1_KEPT |
-| G6 | ReLU² instead of ReLU | RELU2_LOG | RELU2_KEPT |
+| G5 | L1 activation regularizer | C=4: 91% zeros, quad density 0.27, +1.2% ppl, lossless skip 1.11x to 1.29x (1 thread), 1.12x (4) | yes (recipe option) |
+| G6 | ReLU² instead of ReLU | +1.2% ppl, fewer zeros (62%) | no |
 | G7 | 2:4 int8 / int4 with vpexpandb | 1.35x vs int8, 0.84x to 0.99x vs int4; +0.4% ppl | no |
 | G8 | Q4_0 QAT | Q4_0 loss +1.0% -> +0.3%; Q4_0 2.7x faster than Q4_K_M at 0.5B | yes (recommend) |
 | G9 | Ternary QAT + TQ2_0 | 422 -> 37.49 ppl (+2.4%) | yes (option) |
