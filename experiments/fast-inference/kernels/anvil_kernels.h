@@ -47,6 +47,62 @@ typedef struct {
 // *s = dot(vx row, vy). Same signature as ggml_vec_dot_q6_K_q8_K (nrc must be 1).
 void anvil_vec_dot_q6_K_q8_K_avx512(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
 
+
+// ggml's block_q8_0 (activations for 32-per-block formats).
+typedef struct { anvil_half d; int8_t qs[32]; } anvil_block_q8_0;
+
+// Eight 4-bit, 32-per-block rows interleaved 8 bytes at a time
+// (ggml's block_q4_0x8 and block_iq4_nlx8 share this layout).
+typedef struct { anvil_half d[8]; uint8_t qs[128]; } anvil_block_4x8;
+
+// Same signature as ggml_gemv_q4_0_8x8_q8_0 / ggml_gemv_iq4_nl_8x8_q8_0 (nr must be 1).
+void anvil_gemv_q4_0_8x8_q8_0_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q4_0_8x8_q8_0_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_iq4_nl_8x8_q8_0_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_iq4_nl_8x8_q8_0_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+
+// ggml's block_q5_0 and block_q5_K.
+typedef struct { anvil_half d; uint8_t qh[4]; uint8_t qs[16]; } anvil_block_q5_0;
+typedef struct { anvil_half d, dmin; uint8_t scales[12]; uint8_t qh[ANVIL_QK_K / 8]; uint8_t qs[ANVIL_QK_K / 2]; } anvil_block_q5_K;
+
+// Single-row dot products. Same signatures as ggml_vec_dot_* (nrc must be 1).
+void anvil_vec_dot_q8_0_q8_0_ref(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+void anvil_vec_dot_q8_0_q8_0_avx512vnni(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+void anvil_vec_dot_q5_0_q8_0_ref(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+void anvil_vec_dot_q5_0_q8_0_avx512vnni(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+void anvil_vec_dot_q5_K_q8_K_ref(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+void anvil_vec_dot_q5_K_q8_K_avx512vnni(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+
+// Eight-row interleaved Q8_0 / Q5_0 (see anvil_x8_avx512.c for the layouts).
+typedef struct { anvil_half d[8]; uint8_t qs[256]; } anvil_block_q8_0x8;
+typedef struct { anvil_half d[8]; uint8_t qs[128]; uint8_t qh[32]; } anvil_block_q5_0x8;
+void anvil_repack_q8_0_x8(const void * src, void * dst, int nrows, int n);
+void anvil_repack_q5_0_x8(const void * src, void * dst, int nrows, int n);
+int  anvil_x8_supported(int n);
+int  anvil_flag_on(void);  // MODELANVIL_EXPERIMENTAL_KERNELS=1
+// gemv: one block_q8_0 activation row (nr = 1). gemm: nr rows (nr % 4 == 0) in ggml's block_q8_0x4 (8-byte interleave).
+void anvil_gemv_q8_0_x8_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q5_0_x8_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q8_0_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q5_0_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemm_q8_0_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemm_q5_0_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+
+// Eight-row interleaved Q5_K (see anvil_q5k_x8_avx512.c for the layout).
+typedef struct { anvil_half d[8], dmin[8]; uint8_t sc[96]; uint8_t qs[1024]; uint8_t qh[256]; } anvil_block_q5_Kx8;
+void anvil_repack_q5_K_x8(const void * src, void * dst, int nrows, int n);
+// gemv: one block_q8_K row (nr = 1). gemm: nr rows (nr % 4 == 0) in ggml's block_q8_Kx4.
+void anvil_gemv_q5_K_x8_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q5_K_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemm_q5_K_x8_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+
+// AVX-VNNI (256-bit) versions for CPUs without AVX-512 (Intel Core 12th gen+). Same layouts and signatures.
+void anvil_gemv_q4_0_8x8_q8_0_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_iq4_nl_8x8_q8_0_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q8_0_x8_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q5_0_x8_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemm_q8_0_x8_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemm_q5_0_x8_avxvnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 // Decode GEMV on ggml's AMX-packed Q4_K layout (see anvil_amx_q4k.c): A = KB blocks of Q8_K,
 // B = ntiles x KB packed tiles, C = ntiles*16 outputs.
 void anvil_amx_gemv_q4_K_ref(int KB, const void * A, const void * B, float * C, int ntiles);
