@@ -1,4 +1,5 @@
-import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
+import { PanelRightOpen } from 'lucide-react';
+import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ObjectFields } from '../components/FormEditors';
 import { objectInput } from '../components/form-data';
@@ -169,13 +170,14 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
           {!loading && !error && jobs.length > 0 && <p className="ops-count">{filtered.length} of {jobs.length} loaded jobs</p>}
           {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? 'No jobs match these filters.' : 'No jobs yet'} description={jobs.length ? undefined : 'Create a job to start.'} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>Job</th><th>Status</th><th>Pool</th><th>Attempts</th><th>Updated</th></tr></thead>
+            <thead><tr><th>Job</th><th>Status</th><th>Pool</th><th>Attempts</th><th>Updated</th><th aria-label="Actions" /></tr></thead>
             <tbody>{filtered.map(j => <tr key={j.job_id} aria-selected={selected?.job_id === j.job_id || undefined}>
-              <td><a href={runHash('job', j.job_id)}>{j.name}</a><div className="ops-row-actions"><Button type="button" variant="quiet" size="sm" onClick={() => setSelected(j)}>Inline details</Button></div></td>
+              <td><a href={runHash('job', j.job_id)}>{j.name}</a></td>
               <td><StatusBadge status={j.status} />{j.desired_action === 'cancel' && j.status !== 'cancelled' && <small>Cancellation requested</small>}</td>
               <td>{poolName(j.pool)}</td>
               <td>{j.attempt_count} / {j.max_attempts || 'default'}</td>
-              <td>{new Date(j.updated_at).toLocaleString()}</td>
+              <td><When value={j.updated_at} /></td>
+              <td className="ops-row-end"><Button type="button" variant="quiet" size="sm" icon aria-label={`Inline details for ${j.name}`} title="Inline details" aria-pressed={selected?.job_id === j.job_id} onClick={() => setSelected(j)}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
             </tr>)}</tbody>
           </RecordTable></div>}
           {next && <Button type="button" disabled={loading} onClick={() => void loadMore()}>Load more jobs</Button>}
