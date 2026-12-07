@@ -69,4 +69,23 @@
   .training-sweep-header { display: flex; flex-wrap: wrap; align-items: start; justify-content: space-between; gap: var(--space-8); }
   .training-sweep-header h3 { margin: 0 0 var(--space-4); font-size: var(--type-16); }
   .training-sweep-best td { background: var(--success-surface); }
+  .distillation-panel { display: grid; gap: var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+  .distillation-head { display: flex; gap: var(--space-12); align-items: start; }
+  .distillation-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-4); font-size: var(--type-16); }
+  .distillation-head p { margin: 0; color: var(--text-secondary); max-width: 68ch; }
+  .distillation-icon { display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--chart-1); }
+  .distillation-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); }
+  .distillation-listen { display: grid; gap: var(--space-8); justify-items: start; }
+  .distillation-listen > span { font-weight: 600; font-size: var(--type-14); }
+  .distillation-blend { display: grid; gap: var(--space-8); }
+  .distillation-blend-bar { display: flex; block-size: 10px; border-radius: var(--radius-pill); overflow: hidden; background: var(--border); }
+  .distillation-blend-bar > span { transition: inline-size 160ms ease; }
+  .distillation-blend-teacher { background: var(--chart-1); }
+  .distillation-blend-data { background: var(--chart-2); }
+  .distillation-legend { display: flex; flex-wrap: wrap; gap: var(--space-16); margin: 0; padding: 0; list-style: none; color: var(--text-secondary); font-size: var(--type-13); }
+  .distillation-legend li { display: inline-flex; align-items: center; gap: var(--space-6); }
+  .distillation-legend strong { color: var(--text); font-variant-numeric: tabular-nums; }
+  .distillation-dot { inline-size: 8px; block-size: 8px; border-radius: var(--radius-pill); }
+  .distillation-note { margin: 0; color: var(--text-secondary); max-width: 78ch; }
+  @media (max-width: 768px) { .distillation-fields { grid-template-columns: minmax(0, 1fr); } }
 }

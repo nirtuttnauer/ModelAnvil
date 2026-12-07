@@ -11,6 +11,7 @@ import type { TrainingConfiguration } from '../../api/training-workspace';
 import type { BudgetPolicy, DatasetRevision, ModelVersion, Runner, Tokenizer, WorkerPool } from '../../api/training';
 import { ContinuedCorpusBuilder } from '../ContinuedCorpusBuilder';
 import { useState } from 'react';
+import { DistillationPanel } from './DistillationPanel';
 
 /** Every input of a run, editing the same draft as the wizard. */
 export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisions, pools, policies, runners, loading, busy, hardware, referenceRuntime, token, refreshKey }: {
@@ -74,5 +75,6 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       <TextControl label="Learning rate" type="number" min="0.000001" max="0.2" step="any" value={learningRate} placeholder="Runtime default" onChange={e => setLearningRate(e.target.value)} />
       <TextControl label="Validation interval" hint="0 disables validation." required type="number" min="0" max="1000" value={validationInterval} onChange={e => setValidationInterval(e.target.value)} />
     </>}
+    {worker && !referenceRuntime && selectedModel && <DistillationPanel draft={draft} models={models} disabled={busy} />}
   </div>;
 }
