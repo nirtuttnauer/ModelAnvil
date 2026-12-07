@@ -1,7 +1,7 @@
 import { TrafficCapture } from '../components/TrafficCapture';
 import { RefreshCw } from 'lucide-react';
 import { ContextTip } from '../components/ContextTip';
-import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
+import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
 import { resourceHash } from '../api/resource-routes';
 import { useDraft, DraftIndicator } from '../components/Draft';
@@ -251,7 +251,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <thead><tr><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th></tr></thead>
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
             <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
-            <td>{currentVersionLabel(item)}</td><td>{new Date(item.created_at).toLocaleString()}</td>
+            <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
           </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? (visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')) : emptyMessage}</td></tr>}</tbody>
         </RecordTable>
       </div>
@@ -264,7 +264,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
               <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col">{t('data.inspect')}</th></tr></thead>
               <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
                 <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
-                <td>{item.published_at ? new Date(item.published_at).toLocaleString() : t('data.notPublished')}</td>
+                <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
                 <td><Button type="button" size="sm" onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })}>{t('data.inspect')}</Button></td>
               </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')) : emptyMessage}</td></tr>}</tbody>
             </RecordTable>

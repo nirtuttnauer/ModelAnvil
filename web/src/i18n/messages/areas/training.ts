@@ -6,6 +6,7 @@ export const training = {
   'common.chooseFile': ['Choose file', 'בחירת קובץ', 'Elegir archivo', 'Datei wählen'],
   'common.noFile': ['No file selected', 'לא נבחר קובץ', 'Ningún archivo seleccionado', 'Keine Datei ausgewählt'],
   'common.dropFile': ['or drop a file here', 'או גררו קובץ לכאן', 'o suelta un archivo aquí', 'oder Datei hierher ziehen'],
+  'common.unknownTime': ['Unknown time', 'זמן לא ידוע', 'Hora desconocida', 'Unbekannte Zeit'],
   'common.remove': ['Remove', 'הסרה', 'Quitar', 'Entfernen'],
   'common.checking': ['Checking…', 'בודק…', 'Comprobando…', 'Wird geprüft…'],
   'common.saving': ['Saving…', 'שומר…', 'Guardando…', 'Wird gespeichert…'],

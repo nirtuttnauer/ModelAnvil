@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod updater;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -16,7 +17,7 @@ use tauri_plugin_opener::OpenerExt;
 
 /// Passed by the login item, so a start at login goes straight to the tray.
 const HIDDEN_FLAG: &str = "--hidden";
-static QUITTING: AtomicBool = AtomicBool::new(false);
+pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
 
 fn js_string(value: &str) -> String {
     serde_json::to_string(value).expect("strings serialize")
@@ -142,12 +143,31 @@ fn start_backend(app: AppHandle, visible: bool) {
     });
 }
 
+/// Start a fresh backend and workspace window, after an update failed to install.
+pub(crate) fn restart_backend(app: &AppHandle) {
+    if let Some(window) = app.get_webview_window("main") {
+        let _ = window.destroy();
+    }
+    splash_status(app, "Starting your workspace…", "", false);
+    start_backend(app.clone(), true);
+}
+
 fn build_tray(app: &AppHandle) -> tauri::Result<()> {
     let open = MenuItem::with_id(app, "open", "Open ModelAnvil", true, None::<&str>)?;
     let autostart_enabled = app.autolaunch().is_enabled().unwrap_or(false);
     let autostart = CheckMenuItem::with_id(app, "autostart", "Start at login", true, autostart_enabled, None::<&str>)?;
     let data = MenuItem::with_id(app, "data", "Show data folder", true, None::<&str>)?;
     let logs = MenuItem::with_id(app, "logs", "Show logs", true, None::<&str>)?;
+    let check_updates = MenuItem::with_id(app, "check_updates", updater::CHECK_LABEL, true, None::<&str>)?;
+    let auto_updates = CheckMenuItem::with_id(
+        app,
+        "auto_updates",
+        "Check for updates automatically",
+        updater::configured(app),
+        updater::automatic(app),
+        None::<&str>,
+    )?;
+    updater::attach_menu_item(app, check_updates.clone());
     let quit = MenuItem::with_id(app, "quit", "Quit ModelAnvil", true, None::<&str>)?;
     let menu = Menu::with_items(
         app,
@@ -158,10 +178,14 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
             &data,
             &logs,
             &PredefinedMenuItem::separator(app)?,
+            &check_updates,
+            &auto_updates,
+            &PredefinedMenuItem::separator(app)?,
             &quit,
         ],
     )?;
     let autostart_item = autostart.clone();
+    let auto_updates_item = auto_updates.clone();
     TrayIconBuilder::with_id("main")
         .icon(app.default_window_icon().cloned().expect("bundle icon is configured"))
         .tooltip("ModelAnvil")
@@ -187,6 +211,8 @@ fn build_tray(app: &AppHandle) -> tauri::Result<()> {
                     let _ = app.opener().reveal_item_in_dir(log);
                 }
             }
+            "check_updates" => updater::menu_clicked(app),
+            "auto_updates" => updater::toggle_automatic(app, &auto_updates_item),
             "quit" => {
                 QUITTING.store(true, Ordering::SeqCst);
                 app.exit(0);
@@ -208,14 +234,17 @@ fn main() {
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| show_main(app)))
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN_FLAG])))
         .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_dialog::init())
         .manage(BackendState::default())
         .setup(|app| {
             let visible = !std::env::args().any(|arg| arg == HIDDEN_FLAG);
+            updater::init(app.handle())?;
             build_tray(app.handle())?;
             if visible {
                 splash_status(app.handle(), "Starting your workspace…", "", false);
             }
             start_backend(app.handle().clone(), visible);
+            updater::start_background_checks(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

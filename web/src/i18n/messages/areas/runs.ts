@@ -228,4 +228,5 @@ export const runs = {
   'run.noMetrics': ['No metrics have been recorded for this run.', 'לא נרשמו מדדים לריצה הזו.', 'No se han registrado métricas para esta ejecución.', 'Für diesen Lauf wurden keine Metriken erfasst.'],
   'run.value': ['Value', 'ערך', 'Valor', 'Wert'],
   'run.otherValues': ['Other recorded values', 'ערכים נוספים שנרשמו', 'Otros valores registrados', 'Weitere erfasste Werte'],
+  'guided.undo': ['Undo', 'ביטול הפעולה', 'Deshacer', 'Rückgängig'],
 } as const satisfies Rows;

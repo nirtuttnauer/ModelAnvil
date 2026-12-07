@@ -134,5 +134,9 @@ def health_report(numbered_rows):
         length = {'median_tokens': round(statistics.median(lengths)), 'p95_tokens': _percentile(lengths, 0.95), 'max_tokens': max(lengths),
                   'window_tokens': SHORT_WINDOW_TOKENS, 'over_window': sum(1 for value in lengths if value > SHORT_WINDOW_TOKENS),
                   'estimate': f'About {CHARS_PER_TOKEN} characters per token; exact limits are checked when you preview the dataset.'}
+    # Every row each one-click fix would remove (the issue lists show only the first few).
+    fixable = {code: rows for code, rows in [('conflicting_replies', [item['row'] for item in conflicts]),
+                                             ('near_duplicates', [item['row'] for item in near]),
+                                             ('echo_replies', [item['row'] for item in echoes])] if rows}
     return {'issues': issues, 'labels': labels, 'length': length, 'checked_rows': len(texts),
-            'conflicting_rows': len(conflicts), 'near_duplicate_rows': len(near)}
+            'conflicting_rows': len(conflicts), 'near_duplicate_rows': len(near), 'fixable': fixable}

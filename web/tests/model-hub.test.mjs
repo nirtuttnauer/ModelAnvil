@@ -91,3 +91,9 @@ test('benchmark scale and quality labels', () => {
   assert.match(quantizationDetail('Q4_K_M'), /recommended/);
   assert.match(quantizationDetail('BF16'), /Full quality/);
 });
+
+test('avatarTone is stable per publisher and stays in the four chart tints', async () => {
+  const { avatarTone } = await import('../src/api/model-hub.ts');
+  assert.equal(avatarTone('Qwen'), avatarTone('qwen'));
+  for (const name of ['google', 'Qwen', 'meta-llama', 'microsoft', 'HuggingFaceTB', '']) assert.match(avatarTone(name), /^[1-4]$/);
+});

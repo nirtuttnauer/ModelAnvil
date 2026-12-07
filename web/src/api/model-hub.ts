@@ -267,3 +267,10 @@ export function benchmarkScale(value: number): number | null {
   if (value > 1 && value <= 100) return value;
   return null;
 }
+
+/** A stable tint per publisher, so the same lab always looks the same across picks and results. */
+export function avatarTone(name: string) {
+  let hash = 0;
+  for (const char of name.toLowerCase()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return String(hash % 4 + 1);
+}

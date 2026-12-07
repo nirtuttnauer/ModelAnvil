@@ -103,3 +103,16 @@ export function exampleFromMiss(row: ShowdownRow, bigModelName: string): { messa
   return { messages: [{ role: 'user', content: row.question }, { role: 'assistant', content: (row.big?.text ?? '').trim() }],
     model_name: bigModelName.slice(0, 180), edited: false, conversation_id: null };
 }
+
+/** Distinct recent user questions from captured app traffic, one line each, newest first. */
+export function trafficQuestions(exchanges: { messages: ChatMessage[] }[], limit = MAX_QUESTIONS): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const exchange of exchanges) {
+    const question = [...exchange.messages].reverse().find(m => m.role === 'user')?.content.replace(/\s+/g, ' ').trim() ?? '';
+    const key = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key); out.push(question);
+    if (out.length >= limit) break;
+  }
+  return out;
+}

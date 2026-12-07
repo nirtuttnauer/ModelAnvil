@@ -11,7 +11,7 @@ import type { TrainingConfiguration } from '../api/training-workspace';
 import { ModelHardwareFit } from './ModelHardwareFit';
 import { DesktopRuntimeSetup } from './DesktopRuntimeSetup';
 import { DatasetValidationWarnings, PreparedDatasetPreview, TrainingSourcePreview, TrainingSampleRows } from './TrainingDatasetPreview';
-import { columnMappingError, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../api/training-dataset';
+import { columnMappingError, fixedMessage, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../api/training-dataset';
 import { memoryBytes, type HardwareTarget } from '../api/model-hardware';
 import { STARTER_DATASETS, type StarterDataset } from '../api/starter-datasets';
 import { t, tp } from '../i18n';
@@ -37,6 +37,9 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
   const [validation, setValidation] = useState<TrainingDatasetValidation | null>(null);
   const [checkingValidation, setCheckingValidation] = useState(false);
   const [inspectionRetry, setInspectionRetry] = useState(0);
+  const [fixing, setFixing] = useState(false);
+  const [fixed, setFixed] = useState<{ previous: File; message: string; code: FixCode } | null>(null);
+  const keepMapping = useRef('');
   const mappingProblem = inspection ? columnMappingError(mapping, inspection.columns) : null;
   const [options, setOptions] = useState<GuidedOptions | null>(null); const [retry, setRetry] = useState(0);
   const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState<GuidedPreview | null>(null);
@@ -64,7 +67,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     setBusy(true); setError(''); setProgress(t('guided.inspecting'));
     const body = new FormData(); body.append('file', file);
     void apiRequest<TrainingSourceInspection>('/api/v1/fine-tuning/inspect-source/', token, { method: 'POST', body, signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) { setInspection(value); setMappingJson(JSON.stringify(value.recommended_mapping)); } })
+      .then(value => { if (!controller.signal.aborted) { setInspection(value); setMappingJson(keepMapping.current || JSON.stringify(value.recommended_mapping)); keepMapping.current = ''; } })
       .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); })
       .finally(() => { if (!controller.signal.aborted) { setBusy(false); setProgress(''); } });
     return () => controller.abort();
@@ -128,7 +131,24 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     const starter = STARTER_DATASETS.find(item => item.id === pending);
     if (starter) loadStarter(starter);
   }, [stage]);
-  function changeFile(value: File | null) { setFile(value); setPreview(null); setError(''); setResumeJson(''); if (value && !name.trim()) setName(value.name.replace(/\.[^.]+$/, '')); }
+  async function fixRows(code: FixCode, rows: number[]) {
+    if (!file) return;
+    setFixing(true); setError('');
+    try {
+      const body = new FormData(); body.append('file', file); body.append('rows', JSON.stringify(rows));
+      const result = await apiRequest<{ content: string; media_type: string; removed: number }>('/api/v1/fine-tuning/drop-rows/', token, { method: 'POST', body });
+      const previous = file;
+      keepMapping.current = mappingJson;
+      changeFile(new File([result.content], file.name, { type: result.media_type }));
+      setFixed({ previous, message: fixedMessage(result.removed), code });
+    } catch (e) { setError(errorMessage(e)); } finally { setFixing(false); }
+  }
+  function undoFix() {
+    if (!fixed) return;
+    keepMapping.current = mappingJson;
+    changeFile(fixed.previous);
+  }
+  function changeFile(value: File | null) { setFixed(null); setFile(value); setPreview(null); setError(''); setResumeJson(''); if (value && !name.trim()) setName(value.name.replace(/\.[^.]+$/, '')); }
   const target: HardwareTarget | null = options ? { id: 'managed-local', name: t('guided.thisComputer'),
     hostBytes: memoryBytes(options.compute.memory_bytes), acceleratorBytes: null,
     backend: options.compute.device?.split(':')[0] || '', runtimeContract: options.model.memory_requirements?.training?.runtime_contract || '',
@@ -168,7 +188,8 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
       </section>
       <TeacherDataset token={token} disabled={busy} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
       {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
-      {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} />}
+      {fixed && <Notice tone="success" className="guided-fixed" role="status"><span>{fixed.message}</span><Button type="button" size="sm" variant="quiet" onClick={undoFix} disabled={busy}>{t('guided.undo')}</Button></Notice>}
+      {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} onFix={(code, rows) => void fixRows(code, rows)} fixing={fixing || busy || checkingValidation} />}
       <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat')}</p></Disclosure>
       <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !file || !name.trim() || !inspection || !!mappingProblem || checkingValidation || !validation?.can_prepare}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>
       {preview && <div className="guided-preview"><h3>{t('guided.examplesReady', { count: preview.row_count })}</h3><p className="muted">{t('guided.previewSummary', { dropped: preview.dropped_count, objectives: preview.objectives.join(', ') })}</p><SplitCounts splits={preview.split_counts} />{preview.warnings.map(w => <Notice tone="caution" as="p" key={w}>{w}</Notice>)}<TrainingSampleRows rows={preview.sample_rows || preview.examples.map(blocks => ({ blocks }))} caption={t('guided.sampleCaption')} /><div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void publish()} disabled={busy}>{t('guided.useDataset')} <ArrowRight size={16} aria-hidden="true" /></Button></div></div>}

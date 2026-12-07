@@ -347,4 +347,8 @@ export const evaluation = {
   'showdown.judging': ['Judging', 'שופטים', 'Juzgando', 'Wird bewertet'],
   'showdown.answering': ['Answering', 'עונים', 'Respondiendo', 'Antwortet'],
   'showdown.saveBig': ['Save the big model’s answer as an example', 'שמירת תשובת המודל הגדול כדוגמה', 'Guardar la respuesta del modelo grande como ejemplo', 'Antwort des großen Modells als Beispiel speichern'],
+  'eval.col.actions': ['Actions', 'פעולות', 'Acciones', 'Aktionen'],
+  'eval.inlineDetailsFor': ['Inline details for {run}', 'פרטים כאן על {run}', 'Detalles aquí de {run}', 'Details hier zu {run}'],
+  'showdown.useCaptured': ['Use your app’s real questions', 'שימוש בשאלות האמיתיות מהאפליקציה שלכם', 'Usar las preguntas reales de tu app', 'Echte Fragen aus deiner App nutzen'],
+  'showdown.noTraffic': ['No app traffic captured yet. Turn on capture under Data Lab, Learn from your app’s traffic.', 'עדיין לא נקלטה תעבורה מהאפליקציה. הפעילו קליטה במעבדת הנתונים, תחת "למידה מהתעבורה של האפליקציה".', 'Aún no se ha capturado tráfico de la app. Activa la captura en Data Lab, Aprender del tráfico de tu app.', 'Noch kein App-Verkehr erfasst. Schalte die Erfassung im Data Lab unter „Aus dem Verkehr deiner App lernen“ ein.'],
 } as const satisfies Rows;
