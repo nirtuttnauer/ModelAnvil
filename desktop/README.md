@@ -60,8 +60,8 @@ runtime. Rebuild `web/` to see web changes in the app.
 
 CI builds them for every pull request that touches the desktop app
 (`.github/workflows/desktop.yml`) and uploads them as workflow artifacts:
-a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`,
-`.rpm` and `.AppImage` for Linux. Pushing a `desktop-v<version>` tag attaches
+a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
+and `.rpm` for Linux. Pushing a `desktop-v<version>` tag attaches
 them to a draft GitHub release.
 
 To build one locally, on the platform you are building for:
@@ -78,7 +78,7 @@ cd desktop && npm ci && npx tauri build
 - Installers are not code-signed or notarized. macOS asks you to confirm the
   first open (Control-click > Open), and Windows SmartScreen shows a warning.
 - No automatic updates yet.
-- Intel Macs and Linux on ARM are not built yet.
+- Intel Macs, Linux on ARM and an AppImage are not built yet.
 - Training, recipe and specialist workers are not started by the app yet, and
   optional runtimes (PyTorch, MLX, llama.cpp, embedding models) are not bundled.
   Every page loads; features that need those runtimes say they are unavailable,
