@@ -65,10 +65,11 @@ export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel
   }
   return <div data-ui="file-input" className={className}>
     <label data-ui="control-label" htmlFor={inputId}>{label}</label>
-    <span data-ui="file-input-control">
+    <span data-ui="file-input-control" data-selected={(selectedName === undefined ? names : selectedName) ? '' : undefined}>
       <input type="file" data-ui="file-input-native" id={inputId} aria-describedby={hint ? `${inputId}-hint` : undefined} onChange={change} {...props} />
       <span data-ui="button" data-variant="secondary" data-size="sm" aria-hidden="true"><Upload size={15} aria-hidden="true" />{buttonLabel}</span>
       <span data-ui="file-input-name">{(selectedName === undefined ? names : selectedName) || emptyLabel}</span>
+      {!(selectedName === undefined ? names : selectedName) && <span data-ui="file-input-drop" aria-hidden="true">or drop a file here</span>}
     </span>
     {hint && <small data-ui="control-hint" id={`${inputId}-hint`}>{hint}</small>}
   </div>;

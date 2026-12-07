@@ -514,6 +514,14 @@ The route index below is generated from Django's URL configuration. After adding
 | `/api/v1/models/` | GET, POST | ✓ | `api.views.models_evals.ModelViewSet` |
 | `/api/v1/models/{model_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.models_evals.ModelViewSet` |
 
+### `observability`
+
+| Path | Methods | OpenAPI | View |
+| --- | --- | --- | --- |
+| `/api/v1/observability/inference/` | GET |  | `api.views.observability.InferenceMetricsView` |
+| `/api/v1/observability/logs/` | GET |  | `api.views.observability.LogsView` |
+| `/api/v1/observability/timeline/` | GET |  | `api.views.observability.TimelineView` |
+
 ### `openapi.json`
 
 | Path | Methods | OpenAPI | View |
