@@ -43,3 +43,33 @@ A typical loop: `upload_dataset` → `start_fine_tune` → poll `get_training_ru
 - Behind a proxy, set `MODELANVIL_PUBLIC_URL` (for example `https://anvil.example.com`) so the issuer and resource URLs match what agents see.
 - Browser-based MCP clients on other origins need `MODELANVIL_MCP_ALLOWED_ORIGINS` (comma separated). Other origins get `403`.
 - With `MODELANVIL_OFFLINE=1`, client metadata documents are not fetched; agents can still use dynamic registration.
+
+## MCP servers for chat (the other direction)
+
+ModelAnvil's chat can also use tools from other MCP servers. In **Settings → Connect agents → MCP servers for chat**, a
+workspace admin adds a server's Streamable HTTP address:
+
+- **Sign in (OAuth).** ModelAnvil sends an unauthenticated request; a `401` with `WWW-Authenticate: Bearer resource_metadata=…`
+  leads to the protected resource metadata (RFC 9728) and the sign-in server's metadata (RFC 8414, or OpenID discovery).
+  ModelAnvil identifies itself with its client ID metadata document (`/oauth/mcp-client.json`) when the server supports
+  them and this installation has a public https address, otherwise registers itself (RFC 7591), otherwise uses a client
+  ID the admin enters under Advanced. The browser goes to the authorization endpoint with PKCE (S256), `state` and
+  `resource` (RFC 8707), and returns to `/oauth/mcp-callback`, where `iss` is checked (RFC 9207) and the code exchanged.
+  Servers without S256 support are refused.
+- **API key or header.** The admin enters a header name and value; the value is sent as typed.
+- **No sign-in**, for servers that answer without a credential.
+
+Tokens, header values and PKCE verifiers are sealed with Fernet, keyed from `MODELANVIL_SECRETS_KEY` (falls back to
+`SECRET_KEY`; set it so rotating the Django secret doesn't sign everyone out). Access tokens are refreshed shortly before
+they expire; a failed refresh marks the server **Needs sign-in**. Disconnecting revokes tokens at the sign-in server
+(RFC 7009, best effort) and deletes the stored credentials.
+
+Connecting a server enables it in the project's Privacy settings. Read-only tools (`readOnlyHint: true`) are chosen at
+first; tools that change data are opt-in, at most 8 per server, and a chat that includes them must use **Ask before
+each tool call**, so every call is approved first. Changing the tool list or signing in again stops chats pinned to the
+old setup; routine refresh does not.
+
+Network rules: https only (plain http only for loopback in DEBUG), public addresses only (the checked address is the one
+connected to, in the server and in the tool broker), no redirects, short timeouts and size caps, nothing while offline.
+Operators can set `MODELANVIL_MCP_CONNECT_ORIGINS` (comma-separated origins) to allow only listed servers, and
+`MODELANVIL_MCP_ALLOW_PRIVATE=1` to allow private addresses. API: `/api/v1/agent-access/servers/`.
