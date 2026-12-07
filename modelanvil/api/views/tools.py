@@ -24,6 +24,7 @@ class ToolInput(StrictInput):
     max_tokens=serializers.IntegerField(min_value=1,max_value=128,default=128)
     targets=serializers.ListField(child=serializers.UUIDField(),max_length=3,default=list)
     code_execution=serializers.BooleanField(default=False)
+    plugin_tools=serializers.ListField(child=serializers.CharField(max_length=128),max_length=8,default=list)
     approval=serializers.ChoiceField(choices=tools.APPROVAL_MODES,default='auto')
     pool=serializers.IntegerField(min_value=1)
     budget_policy=serializers.UUIDField()
@@ -46,7 +47,9 @@ class ToolsViewSet(TenantScopedViewSet):
         policy=project_policy(get_active_tenant(),project.pk)
         try:sandbox={'available':True,**tool_sandbox.available()}
         except (ValueError,OSError):sandbox={'available':False,'reason':'Provision the pinned Python image on the local Linux Docker engine.'}
-        return Response({'models':models,'limits':runtime.LIMITS,'installed_mcp_targets':policy['installed_mcp_targets'],
+        from modelanvil.plugins.registry import contributions
+        plugin_tools=contributions(get_active_tenant(),project.pk)['tools']
+        return Response({'models':models,'limits':runtime.LIMITS,'installed_mcp_targets':policy['installed_mcp_targets'],'plugin_tools':plugin_tools,
             'mcp_targets':policy['mcp_targets'],'code_execution':policy['code_execution'],'sandbox':sandbox,
             'scope':'Exact Qwen3 FP32 CPU native tools. Reviewed read-only MCP and disposable offline Python only. Customer quality and other models require qualification.'})
 
@@ -70,7 +73,7 @@ class ToolsViewSet(TenantScopedViewSet):
         pool=WorkerPool.all_objects.filter(pk=value['pool'],tenant_id=get_active_tenant()).first()
         if version is None or pool is None:raise NotFound('Tool model or worker pool is unavailable.')
         try:record=tools.queue(tenant=get_active_tenant(),project=project,principal=request.user.pk,version=version,prompt=value['prompt'],
-            max_tokens=value['max_tokens'],targets=[str(i) for i in value['targets']],code=value['code_execution'],pool=pool,policy_id=value['budget_policy'],key=value['idempotency_key'],
+            max_tokens=value['max_tokens'],targets=[str(i) for i in value['targets']],code=value['code_execution'],plugin_tools=value['plugin_tools'],pool=pool,policy_id=value['budget_policy'],key=value['idempotency_key'],
             approval=value['approval'])
         except (ValueError,IntegrityError) as exc:raise serializers.ValidationError(str(exc) if isinstance(exc,ValueError) else 'Admission key is already in use.') from None
         return Response({'request_id':str(record.request_id),'job_id':record.configuration['job_id'],'status':record.status},status=202)
@@ -137,7 +140,7 @@ def awaiting(record):
     if not waiting:return None
     binding=waiting['binding']
     return {'id':waiting['id'],'name':waiting['call']['name'],'arguments':waiting['call']['arguments'],
-        'kind':binding['kind'],'target':binding.get('server_id')}
+        'kind':binding['kind'],'target':binding.get('server_id') or binding.get('plugin')}
 
 
 class NativeCompletionInput(StrictInput):

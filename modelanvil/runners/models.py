@@ -214,7 +214,8 @@ class InferenceRequest(TenantContextModel):
 class ToolApprovalRule(TenantContextModel):
     """A person's standing "always approve" for one tool in one project.
 
-    ``binding`` is ``python`` for the sandbox or the installed MCP target UUID.
+    ``binding`` is ``python`` for the sandbox, ``plugin:<id>`` for a plugin's tools,
+    or the installed MCP target UUID.
     Rules apply only to that person's tool runs; deleting one restores asking.
     """
     project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='tool_approval_rules')
@@ -252,6 +253,53 @@ class ChatPreset(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('project', 'name'), name='chat_preset_name_unique')]
+        ordering = ('name',)
+
+
+class TrafficCapture(TenantContextModel):
+    """A project's opt-in to keep the text of chat completions so they can become training examples.
+
+    Off by default: the inference log stores only digests. ``model_ids`` lists model or provider ids to record;
+    a request sent with ``X-ModelAnvil-Capture: off`` is never recorded.
+    """
+    project = models.OneToOneField('identity.Project', on_delete=models.CASCADE, related_name='traffic_capture')
+    enabled = models.BooleanField(default=False)
+    model_ids = models.JSONField(default=list)
+    updated_by = models.CharField(max_length=128, blank=True)
+
+
+class CapturedExchange(TenantContextModel):
+    """One recorded request and reply, waiting to be kept as a training example or dismissed."""
+    exchange_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='captured_exchanges')
+    model_ref = models.CharField(max_length=64)
+    model_name = models.CharField(max_length=180, blank=True)
+    messages = models.JSONField(default=list)
+    reply = models.TextField()
+    usage = models.JSONField(null=True)
+    elapsed_seconds = models.FloatField(null=True)
+    status = models.CharField(max_length=12, default='new')
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+
+
+class ConversationTestSet(TenantContextModel):
+    """Saved simulated-user conversations replayed against each new model version to catch regressions.
+
+    ``cases`` holds the user turns of each conversation; ``runs`` keeps the most recent graded replays.
+    """
+    set_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='conversation_test_sets')
+    name = models.CharField(max_length=80)
+    job = models.TextField(max_length=1500)
+    rules = models.TextField(max_length=2000, blank=True)
+    cases = models.JSONField(default=list)
+    runs = models.JSONField(default=list)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('project', 'name'), name='conversation_test_set_name_unique')]
         ordering = ('name',)
 
 
@@ -302,6 +350,8 @@ class ModelImport(TenantContextModel):
     license_expression = models.CharField(max_length=200)
     files = models.JSONField(default=dict)
     acquired_files = models.JSONField(default=dict)
+    # Display-only transfer progress (bytes per file, rate); never trusted for publication.
+    progress = models.JSONField(default=dict, blank=True)
     job = models.OneToOneField("jobs.Job", on_delete=models.PROTECT, null=True, related_name="model_import")
     candidate = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, null=True, related_name="imports")
     status = models.CharField(max_length=20, default="queued")
@@ -310,6 +360,20 @@ class ModelImport(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("tenant_id", "project", "idempotency_key"), name="model_import_idempotency")]
+
+
+class HubCredential(TenantContextModel):
+    """One project's Hugging Face access token, encrypted at rest and never returned by the API."""
+
+    project = models.OneToOneField("identity.Project", on_delete=models.CASCADE, related_name="hub_credential")
+    token_ciphertext = models.TextField()
+    token_hint = models.CharField(max_length=8, blank=True)
+    username = models.CharField(max_length=120, blank=True)
+    token_name = models.CharField(max_length=120, blank=True)
+    token_role = models.CharField(max_length=40, blank=True)
+    organizations = models.JSONField(default=list, blank=True)
+    connected_by = models.CharField(max_length=200, blank=True)
+    verified_at = models.DateTimeField(null=True)
 
 
 def validate_model_tokenizer_compatibility(model_version: ModelVersion, tokenizer_version: TokenizerVersion) -> None:
@@ -721,3 +785,20 @@ class LocalTrainingHost(models.Model):
     error = models.CharField(max_length=400, blank=True)
     build_digest = models.CharField(max_length=64, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True)
+
+
+class ModelDeployment(TenantContextModel):
+    """A stable name apps call instead of a model ID; redeploying points it at a newer version."""
+    deployment_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='model_deployments')
+    name = models.CharField(max_length=48)
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, related_name='deployments')
+    system_prompt = models.TextField(blank=True)
+    temperature = models.FloatField(null=True, blank=True)
+    max_tokens = models.PositiveIntegerField(null=True, blank=True)
+    history = models.JSONField(default=list, blank=True)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('project', 'name'), name='model_deployment_name_unique')]
+        ordering = ('name',)

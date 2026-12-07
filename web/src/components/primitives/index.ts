@@ -6,3 +6,6 @@ export { Tab, TabList } from './Tabs';
 export { Dialog, Menu, MenuSection } from './Overlays';
 export { JourneySteps } from './Journey';
 export { When } from './When';
+export { announce, announcementText, type Politeness } from './announce';
+export { useFocusReturn } from './focus';
+export { tabKeyTarget } from './keyboard';

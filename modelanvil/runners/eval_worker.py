@@ -267,6 +267,9 @@ def _worker_can_evaluate(worker, requirements, memory, connection_state):
             and all(caps.get(key) == value for key, value in requirements.items() if key != 'slots'))
 
 
+EVAL_CHUNK_CASES = 16
+
+
 @contextmanager
 def predictor(version, inputs, run, max_tokens, context):
     if inputs['kind'] == 'reference':
@@ -312,48 +315,87 @@ def evaluation_worker_executor(descriptor, context):
         current.save(update_fields=['status', 'started_at', 'protocol_ref', 'updated_at'])
     # The guided profile loads the adapter once and scores its exact base by disabling the adapter.
     with (guided.native_predictors(run, max_tokens, context) if native else nullcontext(None)) as native_predict:
-        for case in run.suite_version.cases:
-            if run.case_results.filter(case_id=case['case_id']).exists():
-                continue
-            if not context.heartbeat(run.case_results.count() / len(run.suite_version.cases)):
+        pending = [case for case in run.suite_version.cases
+                   if not run.case_results.filter(case_id=case['case_id']).exists()]
+        for offset in range(0, len(pending), EVAL_CHUNK_CASES):
+            chunk = pending[offset:offset + EVAL_CHUNK_CASES]
+            # One model load per chunk and model, not per case: each local session copies, re-hashes and loads
+            # the weights, which dominated small-model evaluations. Results still commit one case at a time.
+            outputs = predict_chunk(native_predict, run.candidate_model_version, inputs['candidate'], run, max_tokens,
+                                    context, chunk, run.case_results.count() / len(run.suite_version.cases))
+            if outputs is None:
                 return
-            if native_predict:
-                output = native_predict(case)
-            else:
-                with predictor(run.candidate_model_version, inputs['candidate'], run, max_tokens, context) as predict:
-                    output = predict(case['input_prompt'])
-            baseline_result = None
+            baseline_outputs = [None] * len(chunk)
             if inputs['baseline']:
-                if native_predict:
-                    baseline_output = native_predict(case, baseline=True)
-                else:
-                    with predictor(run.baseline_model_version, inputs['baseline'], run, max_tokens, context) as predict:
-                        baseline_output = predict(case['input_prompt'])
-                score, passed = default_eval_scorer(baseline_output, case['expected_output'], run.suite_version.scorer_type, run.suite_version.scorer_config)
-                baseline_result = {'case_id': case['case_id'], 'candidate_output': baseline_output, 'score': score,
-                                   'passed': passed, 'slice_name': case.get('slice', 'all')}
-            score, passed = default_eval_scorer(output, case['expected_output'], run.suite_version.scorer_type, run.suite_version.scorer_config)
-            if not context.heartbeat():
-                return
-            with transaction.atomic():
-                current = locked_run(context, run.run_id)
-                if not current.case_results.filter(case_id=case['case_id']).exists():
-                    EvaluationCaseResult.all_objects.create(tenant_id=run.tenant_id, run=current,
-                        case_id=case['case_id'], input_prompt=case['input_prompt'], expected_output=case['expected_output'],
-                        candidate_output=output, score=score, passed=passed, slice_name=case.get('slice', 'all'),
-                        failure_reason='' if passed else 'Candidate did not satisfy the pinned scorer.')
-                    if baseline_result:
-                        current.protocol_ref['baseline_results'].append(baseline_result)
-                    current.protocol_ref['completed_cases'] = current.case_results.count()
-                    templated = current.protocol_ref.get('pins', {}).get('prompt_format') == 'native_template'
-                    current.protocol_ref['execution_evidence'] = {'level': 'integrated_execution',
-                        'source': ('Actual candidate/baseline inference with pinned bytes, template, suite and fenced case commits; production qualification unavailable.'
-                                   if native else
-                                   'Actual native-template candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.'
-                                   if templated else
-                                   'Actual CPU candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.')}
-                    current.save(update_fields=['protocol_ref', 'updated_at'])
+                baseline_outputs = predict_chunk(native_predict, run.baseline_model_version, inputs['baseline'], run,
+                                                 max_tokens, context, chunk, None, baseline=True)
+                if baseline_outputs is None:
+                    return
+            for case, output, baseline_output in zip(chunk, outputs, baseline_outputs):
+                if record_case(run, context, native, case, output, baseline_output) is None:
+                    return
     # Job result commit below determines terminal state and settles recorded cases.
+
+
+def predict_chunk(native_predict, version, model_inputs, run, max_tokens, context, chunk, progress, baseline=False):
+    """Outputs for a chunk of cases from one loaded model, or None once the job lease is lost."""
+    outputs = []
+    if native_predict:
+        for case in chunk:
+            if not context.heartbeat(progress):
+                return None
+            outputs.append(native_predict(case, baseline=True) if baseline else native_predict(case))
+        return outputs
+    with predictor(version, model_inputs, run, max_tokens, context) as predict:
+        for case in chunk:
+            if not context.heartbeat(progress):
+                return None
+            outputs.append(predict(case['input_prompt']))
+    return outputs
+
+
+def record_case(run, context, native, case, output, baseline_output):
+    baseline_result = None
+    if baseline_output is not None:
+        score, passed = default_eval_scorer(baseline_output, case['expected_output'], run.suite_version.scorer_type, run.suite_version.scorer_config)
+        baseline_result = {'case_id': case['case_id'], 'candidate_output': baseline_output, 'score': score,
+                           'passed': passed, 'slice_name': case.get('slice', 'all')}
+    score, passed = default_eval_scorer(output, case['expected_output'], run.suite_version.scorer_type, run.suite_version.scorer_config)
+    if not context.heartbeat():
+        return None
+    with transaction.atomic():
+        current = locked_run(context, run.run_id)
+        if not current.case_results.filter(case_id=case['case_id']).exists():
+            EvaluationCaseResult.all_objects.create(tenant_id=run.tenant_id, run=current,
+                case_id=case['case_id'], input_prompt=case['input_prompt'], expected_output=case['expected_output'],
+                candidate_output=output, score=score, passed=passed, slice_name=case.get('slice', 'all'),
+                failure_reason='' if passed else 'Candidate did not satisfy the pinned scorer.')
+            if baseline_result:
+                current.protocol_ref['baseline_results'].append(baseline_result)
+            current.protocol_ref['completed_cases'] = current.case_results.count()
+            templated = current.protocol_ref.get('pins', {}).get('prompt_format') == 'native_template'
+            current.protocol_ref['execution_evidence'] = {'level': 'integrated_execution',
+                'source': ('Actual candidate/baseline inference with pinned bytes, template, suite and fenced case commits; production qualification unavailable.'
+                           if native else
+                           'Actual native-template candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.'
+                           if templated else
+                           'Actual CPU candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.')}
+            current.save(update_fields=['protocol_ref', 'updated_at'])
+    return True
+
+
+def before_after_report(run, baseline):
+    """Task metrics for the candidate and, when recorded, the base model on the same cases."""
+    from modelanvil.runners.task_metrics import task_report
+    by_case = {row['case_id']: row for row in baseline or []}
+    rows = []
+    for result in run.case_results.order_by('case_id'):
+        base = by_case.get(result.case_id)
+        rows.append({'case_id': result.case_id, 'expected': result.expected_output, 'candidate': result.candidate_output,
+                     'candidate_score': result.score if result.score is not None else float(result.passed), 'candidate_passed': result.passed,
+                     'baseline': base['candidate_output'] if base else None,
+                     'baseline_score': base['score'] if base else None, 'baseline_passed': base['passed'] if base else None})
+    return task_report(rows, run.suite_version.scorer_type, run.suite_version.scorer_config)
 
 
 @transaction.atomic
@@ -372,6 +414,7 @@ def finalize_evaluation(job, status):
                 key=metric['key'], slice_name=metric['slice_name'], defaults={k:v for k,v in metric.items() if k not in ('key','slice_name')})
         baseline = run.protocol_ref['baseline_results']
         run.protocol_ref['baseline_metrics'] = _aggregate_metrics(baseline) if baseline else []
+        run.protocol_ref['task_report'] = before_after_report(run, baseline)
     run.status = terminal; run.completed_at = timezone.now()
     run.save(update_fields=['status', 'completed_at', 'protocol_ref', 'updated_at'])
     reservation = BudgetReservation.all_objects.get(job_id=job.job_id, tenant_id=run.tenant_id)

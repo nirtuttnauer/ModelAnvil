@@ -74,6 +74,9 @@ class DurableEvaluationTests(TestCase):
         self.assertNotEqual(run.case_results.get().candidate_output, 'ANSWER_IS_NOT_ECHOED')
         self.assertFalse(run.case_results.get().passed)
         self.assertEqual(len(run.protocol_ref['baseline_results']), 1)
+        self.assertEqual(run.protocol_ref['task_report']['cases'], 1)
+        self.assertEqual(run.protocol_ref['task_report']['candidate']['pass_rate'], 0)
+        self.assertEqual(run.protocol_ref['task_report']['changes']['improved'] + run.protocol_ref['task_report']['changes']['regressed'] + run.protocol_ref['task_report']['changes']['unchanged'], 1)
         self.assertEqual(run.metrics.get(key='accuracy', slice_name='all').value, 0)
         event = UsageEvent.all_objects.get(unit='evaluation_cases')
         self.assertEqual(event.quantity, 1)
@@ -151,6 +154,31 @@ class DurableEvaluationTests(TestCase):
         run.refresh_from_db(); self.assertEqual(run.status, 'cancelled')
         self.assertFalse(run.metrics.exists())
         self.assertEqual(BudgetReservation.all_objects.get(policy=self.case_budget).settled_amount, 0)
+
+    def test_each_model_loads_once_per_chunk_of_cases_not_once_per_case(self):
+        from contextlib import contextmanager
+        from modelanvil.runners import eval_worker
+        cases = [{'case_id': str(i), 'input_prompt': 'x', 'expected_output': 'unmatched', 'slice': 'held-out'}
+                 for i in range(eval_worker.EVAL_CHUNK_CASES + 2)]
+        run = self.queued(cases)
+        loads = []
+        real = eval_worker.predictor
+
+        @contextmanager
+        def counted(version, *args, **kwargs):
+            loads.append(version.pk)
+            with real(version, *args, **kwargs) as predict:
+                yield predict
+        with patch.object(eval_worker, 'predictor', counted):
+            outcome = execute_claim(self.evaluator, claim_job(self.evaluator, run.job), evaluation_worker_executor)
+        self.assertTrue(outcome['committed'], outcome)
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.case_results.count()), ('completed', len(cases)))
+        self.assertEqual(len(run.protocol_ref['baseline_results']), len(cases))
+        # Two chunks, each loading the candidate and then the baseline once: 4 loads instead of 2 per case.
+        self.assertEqual(len(loads), 4)
+        self.assertEqual(loads[0], loads[2])
+        self.assertNotEqual(loads[0], loads[1])
 
     def test_interrupted_partial_execution_recovers_without_duplicate_cases_or_charges(self):
         cases = [{'case_id': str(i), 'input_prompt': 'x', 'expected_output': 'unmatched', 'slice': 'held-out'} for i in range(3)]
