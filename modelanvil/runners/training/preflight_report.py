@@ -208,8 +208,7 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
     else:
         check('storage', 'capacity', False, 'Storage requirement unknown until inputs resolve.', 'Correct the input checks, then preview again.')
     blocked = [c['check'] for c in checks if c['blocking']]
-    samples = [{'sample_id': s['sample_id'], 'text_preview': s['text'], 'token_ids': s['token_ids'],
-                'token_count': len(s['token_ids'])} for s in inputs['samples'][:5]] if inputs else []
+    samples = [_sample_preview(s) for s in inputs['samples'][:5]] if inputs else []
     fingerprint = digest({'pins': inputs['pins'], 'recipe': recipe_type, 'project': str(project), 'tenant': str(tenant),
                           'revisions': [str(r.updated_at) for r in (dataset_revision, base_model_version, tokenizer_version, runner, pool, budget_policy)],
                           'storage': str(artifact_storage_backend().root), 'budget_policy': str(budget_policy.policy_id)}) if inputs and budget_policy else None
@@ -220,6 +219,17 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
             'checked_at': timezone.now().isoformat(), 'expires_in_seconds': TOKEN_MAX_AGE,
             'runtime_scope': {'targets': [], 'available': [module.RUNTIME_ID] if inputs else [], 'unavailable': []},
             'capacity_note': 'Capacity is observed during preview. Launch rechecks; GPU claim revalidates placement/runtime/headroom/budget and reserves the physical local device for its fenced attempt. Process admission remains held until allocation cleanup; budget reservation is atomic.'}
+
+
+def _sample_preview(sample):
+    """Encoded preview; conversations also say which tokens the model learns (assistant replies only)."""
+    value = {'sample_id': sample['sample_id'], 'text_preview': sample['text'], 'token_ids': sample['token_ids'],
+             'token_count': len(sample['token_ids'])}
+    labels = sample.get('labels')
+    if labels is not None:
+        learned = [index > 0 and label != -100 for index, label in enumerate(labels)]
+        value.update(learned=learned, learned_token_count=sum(learned))
+    return value
 
 
 def issue_token(report, principal):
