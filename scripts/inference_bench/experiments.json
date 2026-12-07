@@ -1,0 +1,18 @@
+{
+  "baseline": {"description": "Request path before tuning: copy+hash snapshot and start a 1-thread engine per request, no prompt cache",
+               "engine": "xllamacpp", "serving": "staged", "tuning": {}},
+  "reload": {"description": "Baseline without the per-request snapshot copy (engine start only)",
+             "engine": "xllamacpp", "serving": "reload", "tuning": {}},
+  "warm": {"description": "Keep the engine loaded between requests (1 thread, no prompt cache)",
+           "engine": "xllamacpp", "serving": "warm", "tuning": {}},
+  "warm-cache": {"description": "Warm engine plus llama.cpp prompt cache (KV reuse across turns)",
+                 "engine": "xllamacpp", "serving": "warm", "tuning": {"cache_prompt": true}},
+  "threads-all": {"description": "Baseline with threads = CPU count for decode and prefill",
+                  "engine": "xllamacpp", "serving": "staged", "tuning": {"threads": "auto", "threads_batch": "auto"}},
+  "warm-cache-threads": {"description": "Warm engine, prompt cache, threads = CPU count",
+                         "engine": "xllamacpp", "serving": "warm", "tuning": {"cache_prompt": true, "threads": "auto", "threads_batch": "auto"}},
+  "warm-cache-threads-fa": {"description": "warm-cache-threads with flash attention forced on",
+                            "engine": "xllamacpp", "serving": "warm", "tuning": {"cache_prompt": true, "threads": "auto", "threads_batch": "auto", "flash_attn": "on"}},
+  "warm-cache-threads-nofa": {"description": "warm-cache-threads with flash attention off",
+                              "engine": "xllamacpp", "serving": "warm", "tuning": {"cache_prompt": true, "threads": "auto", "threads_batch": "auto", "flash_attn": "off"}}
+}
