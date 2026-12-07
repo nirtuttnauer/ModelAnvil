@@ -5,6 +5,8 @@ import { apiRequest, errorMessage } from '../api/client';
 import { streamCompletion, type LocalModel } from '../api/inference';
 import { formatRate, formatSeconds, newTiming, recordChunk } from '../api/generation-stats';
 import { EXAMPLE_PRICES, MAX_QUESTIONS, MONTHLY_REQUESTS, costPerRequest, exampleFromMiss, missedRows, formatMoney, formatRatio, gradeMessages, parseGrade, parseQuestions, qualityKept, ratio, summarizeSide, type Attempt, type ShowdownRow, type Side } from '../api/model-showdown';
+import { showdownWin } from '../api/delight';
+import { SmallWinBanner, saveSmallWin } from './delight/Celebration';
 import './model-showdown.css';
 
 const MAX_TOKENS = 192;
@@ -47,6 +49,10 @@ export function ModelShowdown({ token }: { token: string }) {
   const bigCost = costPerRequest(bigSummary, price);
   const quality = qualityKept(rows);
   const done = rows.some(r => r.status === 'done');
+  const speedup = ratio(smallSummary.totalSeconds, bigSummary.totalSeconds, true) ?? ratio(smallSummary.tokensPerSecond, bigSummary.tokensPerSecond, false);
+  const win = !running && done ? showdownWin(speedup, quality.kept, quality.graded) : null;
+  const smallName = models.find(m => m.id === small)?.name ?? 'Your small model', bigName = models.find(m => m.id === big)?.name ?? 'the big model';
+  useEffect(() => { if (win) saveSmallWin({ small: smallName, big: bigName, source: 'showdown' }); }, [!!win, smallName, bigName]);
   const misses = running ? [] : missedRows(rows);
   const unsaved = misses.filter(r => saved[r.id] !== 'saved' && saved[r.id] !== 'saving');
   const savedCount = misses.filter(r => saved[r.id] === 'saved').length;
@@ -141,6 +147,8 @@ export function ModelShowdown({ token }: { token: string }) {
     {progress && <p role="status" className="showdown-progress"><progress aria-label="Comparison progress" /> {progress}</p>}
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {done && <>
+      {win && <SmallWinBanner id={`showdown:${small}:${big}:${quality.graded}:${quality.kept}`} title={`${smallName} kept up with ${bigName}`}
+        detail={`${win.keptPercent}% of its answers were judged as good, and it replied ${formatRatio(win.speedup).replace(' faster', '')} faster, with no API bill.`} />}
       <StatRow>
         <Stat label="Time to first token" value={formatSeconds(smallSummary.firstToken)} hint={`${formatRatio(ratio(smallSummary.firstToken, bigSummary.firstToken, true))} · big ${formatSeconds(bigSummary.firstToken)}`}
           tone={(ratio(smallSummary.firstToken, bigSummary.firstToken, true) ?? 0) >= 1.05 ? 'success' : 'neutral'} />

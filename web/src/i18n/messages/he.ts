@@ -251,4 +251,14 @@ export const he: Messages = {
   'chat.sendMessage': 'שליחה',
   'chat.loading': 'טוען מודלים ושיחות שמורות…',
   'chat.replied.assistant': 'העוזר השיב', 'chat.replied.base': 'מודל הבסיס השיב', 'chat.replied.trained': 'המודל המאומן השיב', 'chat.replied.anonymous': 'תשובה הסתיימה',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'הסדן שקט',
+  'fun.empty.comparisons': 'עדיין אין כלום על המאזניים',
+  'fun.empty.runs': 'עדיין אין ניצוצות',
+  'fun.empty.arena': 'הזירה ריקה',
+  'fun.empty.evaluations': 'עדיין לא הועמד דבר במבחן',
+  'fun.empty.chatModels': 'עדיין אין מודלים על שולחן העבודה',
+  'fun.empty.models': 'הסדנה שלך ריקה',
+  'fun.empty.logs': 'שקט ביומנים',
+  'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
 };

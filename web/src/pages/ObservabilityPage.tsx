@@ -11,6 +11,7 @@ import {
   type InferenceMetrics, type LogEntry, type LogPage, type MetricsWindow, type Timeline,
 } from '../api/observability';
 import './observability.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 type ObservabilityTab = 'logs' | 'inference' | 'timeline';
 const tabs: { value: ObservabilityTab; label: string }[] = [
@@ -64,6 +65,7 @@ export function ObservabilityPage({ token, refreshKey }: { token: string; refres
 }
 
 function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number }) {
+  const funTitle = useFunTitle();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [live, setLive] = useState(true);
   const [level, setLevel] = useState('');
@@ -123,7 +125,7 @@ function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number })
     <p className="obs-count">{entries.length.toLocaleString('en-US')} entries shown{counts.errors ? ` · ${counts.errors} ${counts.errors === 1 ? 'error' : 'errors'}` : ''}{counts.warnings ? ` · ${counts.warnings} ${counts.warnings === 1 ? 'warning' : 'warnings'}` : ''}{meta.capacity ? ` · the server keeps the latest ${meta.capacity.toLocaleString('en-US')}` : ''}</p>
     {error && <ResourceState loading={false} error={error} onRetry={() => { cursor.current = 0; setEntries([]); setLive(true); }} />}
     {!loaded && !error && <p role="status" className="obs-count">Connecting to the log stream…</p>}
-    {loaded && !entries.length && !error ? <EmptyState title={appliedQuery || level || source !== 'all' ? 'No entries match these filters' : 'Nothing logged yet'}
+    {loaded && !entries.length && !error ? <EmptyState title={appliedQuery || level || source !== 'all' ? 'No entries match these filters' : funTitle('Nothing logged yet', 'fun.empty.logs')}
       description="Start a chat, a training run or an evaluation and its events appear here within a couple of seconds." /> : null}
     {entries.length > 0 && <div className="obs-log" ref={list} tabIndex={0} role="log" aria-label="Log entries" aria-live="off"
       onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}>
