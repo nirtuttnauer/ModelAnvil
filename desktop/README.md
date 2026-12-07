@@ -4,6 +4,10 @@ A native app for macOS, Windows and Linux. Install it and open it: no Python,
 Node, Docker or terminal needed. It runs the same Django API and React web app
 as a server install, on your own computer, signed in to a private workspace.
 
+| Starting | Signed in on first launch | If the backend can't start |
+| --- | --- | --- |
+| ![Splash window](docs/splash.png) | ![Workspace window](docs/workspace.png) | ![Startup error](docs/startup-error.png) |
+
 ## How it works
 
 - **Shell**: [Tauri 2](https://v2.tauri.app/) (`src-tauri/`). It uses the
