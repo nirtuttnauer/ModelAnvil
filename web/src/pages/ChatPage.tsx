@@ -1,4 +1,4 @@
-import { Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
+import { announce, Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ContextTip } from '../components/ContextTip';
 import { ConversationDialogs } from '../components/chat/ConversationDialogs';
@@ -43,6 +43,13 @@ function answerMeta(answer: Answer): string {
   return `${answer.status}${answer.seconds ? ` · ${answer.seconds.toFixed(2)} seconds including model load` : ''}${answer.usage ? ` · ${answer.usage.prompt_tokens} input / ${answer.usage.completion_tokens} output tokens` : ''}`;
 }
 
+/** Who a finished reply is from, as read to screen readers. Blind comparisons stay anonymous. */
+function replyLabel(answer: Answer, count: number): string {
+  if (answer.role === 'base') return 'Base model replied';
+  if (answer.role === 'trained') return 'Trained model replied';
+  return count > 1 ? 'A response finished' : 'Assistant replied';
+}
+
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const [models, setModels] = useState<LocalModel[]>([]);
   const [loading, setLoading] = useState(true);
@@ -78,6 +85,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [voteBusy, setVoteBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Buttons swap while generating (Regenerate ↔ Stop); if focus fell to the page, bring it back to the message box.
+  const busyChanged = useRef(false);
+  useEffect(() => {
+    if (!busyChanged.current) { busyChanged.current = true; return; }
+    if (document.activeElement === document.body) composer.current?.focus({ preventScroll: true });
+  }, [busy]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
@@ -90,6 +103,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
   const stream = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
     if (stream.current && followOutput.current) stream.current.scrollTop = stream.current.scrollHeight;
@@ -175,6 +189,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const input = system.trim() ? [{ role: 'system' as const, content: system }, ...generationHistory] : generationHistory;
     setAnswerInput(input);
     const identifiers = baseComparison ? [compare, model] : [model, ...(compare ? [compare] : [])];
+    announce(identifiers.length > 1 ? 'Generating responses…' : 'Generating a response…');
     const completed: Answer[] = [];
     setMessages(history); setAnswers(identifiers.map(id => ({ model: id, text: '', usage: null, seconds: 0, status: 'pending', role: baseComparison ? id === model ? 'trained' : 'base' : undefined })));
     let saveState = 'No completed output has been saved.';
@@ -190,6 +205,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
             usage => { result.usage = usage; });
           if (c.signal.aborted || controller.current !== c) return;
           result.seconds = (performance.now() - started) / 1000; result.status = 'completed'; completed.push({ ...result });
+          // The transcript is not a live region while it streams; read the finished reply once.
+          announce(`${replyLabel(result, identifiers.length)}: ${result.text || 'The model stopped without generating text.'}`);
           setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a));
         } catch (e) {
           if (c.signal.aborted) throw e;
@@ -419,7 +436,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {!loading && !models.length && <EmptyState title="No chat models yet" description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
-      {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-busy={busy}>
+      {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-live="off" aria-busy={busy}>
         {!messages.length && !answers.length && (loading || models.length > 0) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
         {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
           const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
@@ -446,7 +463,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
               return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}
             {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
-          <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
+          <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
           <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
           {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
         </article>}
@@ -490,8 +507,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
       {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />Drop to attach</div>}
       <label className="chat-composer-box"><span className="chat-visually-hidden">Message</span>
-        <MultilineField aria-label="Message" aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? 'Ask about the attached document…' : baseComparison ? 'Ask both models…' : 'Message your model…'} value={prompt} onChange={event => setPrompt(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} disabled={busy} required rows={1} />
+        <MultilineField ref={composer} aria-label="Message" aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? 'Ask about the attached document…' : baseComparison ? 'Ask both models…' : 'Message your model…'} value={prompt} onChange={event => setPrompt(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
       </label>
       <div className="chat-composer-footer">
         <div className="chat-composer-tools">

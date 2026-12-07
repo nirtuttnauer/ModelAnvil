@@ -6,6 +6,7 @@ import { activeJobDisplayName, loadActiveJobs, type ActiveJob } from '../api/act
 import { errorMessage } from '../api/client';
 import { runHash } from '../api/runs';
 import { InspectorPanel } from './InspectorPanel';
+import { useFocusReturn } from './primitives';
 import './active-jobs.css';
 
 export function ActiveJobs({ token, refreshKey }: { token: string; refreshKey: number }) {
@@ -15,6 +16,7 @@ export function ActiveJobs({ token, refreshKey }: { token: string; refreshKey: n
   const [loading, setLoading] = useState(true), [fetching, setFetching] = useState(false);
   const [error, setError] = useState(''), [updated, setUpdated] = useState<Date | null>(null);
   const [retry, setRetry] = useState(0);
+  useFocusReturn(open, drawer);
   useEffect(() => {
     if (!open || !drawer.current) return;
     const element = drawer.current, compact = window.matchMedia('(max-width: 1199px)');
