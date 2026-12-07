@@ -4,6 +4,7 @@ import { Button, Field, KeyValueList, Notice, StatusBadge } from '../ui';
 import { Identifier } from '../Identifier';
 import { apiRequest, errorMessage } from '../../api/client';
 import type { InferResult } from '../../api/training';
+import { t } from '../../i18n';
 
 /** Load exported weights in the server CPU runtime and decode a short completion. */
 export function InferenceCheck({ runId, token, enabled }: { runId: string; token: string; enabled: boolean }) {
@@ -19,19 +20,19 @@ export function InferenceCheck({ runId, token, enabled }: { runId: string; token
     finally { setBusy(false); }
   }
   return <div className="training-inference">
-    <p className="muted">Decodes with the exported weights in the server CPU runtime. GPU inference runs on the worker host.</p>
+    <p className="muted">{t('train.infer.intro')}</p>
     <div className="training-inference-controls">
-      <Field type="text" aria-label="Inference test prompt" placeholder="Enter test prompt…" value={prompt} onChange={e => setPrompt(e.target.value)} />
-      <Field type="number" min="1" max="32" aria-label="Maximum generated tokens" value={maxTokens} onChange={e => setMaxTokens(e.target.value)} />
-      <Button type="button" variant="secondary" disabled={busy || !prompt.trim() || !enabled} onClick={() => void run()}>{busy ? <RefreshCw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />} Run inference</Button>
+      <Field type="text" aria-label={t('train.infer.prompt')} placeholder={t('train.infer.promptPlaceholder')} value={prompt} onChange={e => setPrompt(e.target.value)} />
+      <Field type="number" min="1" max="32" aria-label={t('train.infer.maxTokens')} value={maxTokens} onChange={e => setMaxTokens(e.target.value)} />
+      <Button type="button" variant="secondary" disabled={busy || !prompt.trim() || !enabled} onClick={() => void run()}>{busy ? <RefreshCw size={14} aria-hidden="true" /> : <Play size={14} aria-hidden="true" />} {t('train.infer.run')}</Button>
     </div>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {result && <div className="training-inference-result">
-      <div data-ui="actions"><StatusBadge status={result.verification.is_loadable ? 'passed' : 'failed'} label={`CPU load ${result.verification.is_loadable ? 'passed' : 'failed'}`} /><span className="muted">{result.verification.format} · {result.verification.num_tensors} tensors · independent runtime unverified</span></div>
+      <div data-ui="actions"><StatusBadge status={result.verification.is_loadable ? 'passed' : 'failed'} label={t(result.verification.is_loadable ? 'train.infer.loadPassed' : 'train.infer.loadFailed')} /><span className="muted">{result.verification.format} · {t('train.infer.tensors', { count: result.verification.num_tensors })} · {t('train.infer.unverified')}</span></div>
       <KeyValueList items={[
-        { label: 'Weights SHA-256', value: <Identifier value={result.verification.weights_sha256} label="Verified weights SHA-256" display="code" /> },
-        { label: 'Prompt', value: <code>{result.inference.prompt}</code> },
-        { label: 'Completion', value: <code>{result.inference.completion}</code> },
+        { label: t('train.infer.weights'), value: <Identifier value={result.verification.weights_sha256} label={t('train.infer.verifiedWeights')} display="code" /> },
+        { label: t('train.infer.promptLabel'), value: <code>{result.inference.prompt}</code> },
+        { label: t('train.infer.completion'), value: <code>{result.inference.completion}</code> },
       ]} />
     </div>}
   </div>;

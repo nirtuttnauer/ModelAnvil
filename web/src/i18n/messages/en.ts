@@ -1,3 +1,5 @@
+import { column } from './areas/column.ts';
+import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
   // Languages
@@ -270,6 +272,7 @@ export const en = {
   'fun.empty.models': 'Your workshop is empty',
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
+  ...column(training, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -8,6 +8,7 @@ import { earlyStopSummary, type EarlyStopRecord } from '../../api/early-stopping
 import { runDistillation } from '../../api/distillation';
 import { DeployModel } from '../DeployModel';
 import { RunCost } from './RunCost';
+import { t } from '../../i18n';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -23,12 +24,12 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
     {variant === 'history' && <div className="training-run-details-head">
       <div><h2>{label}</h2><StatusBadge status={run.status} /></div>
       <div data-ui="actions">
-        {trained && run.guided_evaluation?.eligible && run.base_model_version && <LinkButton variant="primary" href={evaluationHash(run.run_id)}>Compare on held-out examples</LinkButton>}
-        {trained && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}`}>Try your model</LinkButton>}
-        {trained && run.base_model_version && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}&compare_base=1`}>Try base vs trained</LinkButton>}
-        {active && <Button type="button" disabled={busy} onClick={() => onCancel(run.run_id)}>Cancel run</Button>}
-        <LinkButton variant="quiet" href={runHash('training', run.run_id)}>Open run</LinkButton>
-        {onClose && <Button type="button" variant="quiet" onClick={onClose}>Close details</Button>}
+        {trained && run.guided_evaluation?.eligible && run.base_model_version && <LinkButton variant="primary" href={evaluationHash(run.run_id)}>{t('train.current.compare')}</LinkButton>}
+        {trained && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}`}>{t('train.current.try')}</LinkButton>}
+        {trained && run.base_model_version && <LinkButton href={`#chat?model_version=${encodeURIComponent(run.output_model_version_uuid!)}&compare_base=1`}>{t('train.current.tryBoth')}</LinkButton>}
+        {active && <Button type="button" disabled={busy} onClick={() => onCancel(run.run_id)}>{t('train.cancelRun')}</Button>}
+        <LinkButton variant="quiet" href={runHash('training', run.run_id)}>{t('train.openRun')}</LinkButton>
+        {onClose && <Button type="button" variant="quiet" onClick={onClose}>{t('train.closeDetails')}</Button>}
       </div>
     </div>}
     {earlyStop && <Notice tone="success" className="training-early-stop-note">{earlyStopSummary(earlyStop)}</Notice>}
@@ -37,25 +38,25 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
     {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}
       modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}
       plainPrompt={['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(run.runtime?.pins?.runtime || '')} />}
-    {variant === 'history' && summary && <p>Selected checkpoint: step {summary.selected_step} of {run.total_steps}.{summary.validation_loss != null && summary.baseline_loss != null ? ` Validation loss ${summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} → ${summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} on ${summary.validation_examples} examples.` : ' No validation examples were available.'}</p>}
+    {variant === 'history' && summary && <p>{t('train.current.checkpoint', { step: summary.selected_step, total: run.total_steps })}{summary.validation_loss != null && summary.baseline_loss != null ? ` ${t('train.details.lossChange', { before: summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), after: summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), count: summary.validation_examples })}` : ` ${t('train.details.noValidation')}`}</p>}
     <KeyValueList columns={2} items={[
-      { label: 'Run ID', value: <Identifier value={run.run_id} label="Run ID" display="code" /> },
-      { label: 'Method', value: trainingMethodLabel(run.recipe_type) },
-      ...(teacher ? [{ label: 'Learned from', value: `${teacher.teacher} · temperature ${teacher.temperature} · ${Math.round(teacher.alpha * 100)}% teacher` }] : []),
-      { label: 'Base model', value: run.base_model_version ? <>{models.find(m => m.id === run.base_model_version)?.model_name || 'Pinned version'} <Identifier value={String(run.base_model_version)} label="Base model record ID" /></> : 'Random initialization' },
-      { label: 'Tokenizer', value: <>{tokenizers.find(t => t.id === run.tokenizer_version)?.name || 'Version'} <Identifier value={String(run.tokenizer_version)} label="Tokenizer record ID" /></> },
-      { label: run.runtime?.execution_mode === 'worker' ? 'Weights' : 'Seed', value: run.runtime?.execution_mode === 'worker' ? 'Pinned base weights' : String(run.initialization_seed) },
-      ...(run.dataset_manifest_digest ? [{ label: 'Dataset manifest', value: <Identifier value={run.dataset_manifest_digest} label="Dataset manifest digest" display="code" /> }] : []),
-      ...(run.job ? [{ label: 'Job', value: <Identifier value={run.job} label="Job ID" display="code" /> }] : []),
-      { label: 'Evidence', value: run.execution_evidence ? `${run.execution_evidence.level} · ${run.execution_evidence.source}` : 'Not reported' },
+      { label: t('train.details.runId'), value: <Identifier value={run.run_id} label={t('train.details.runId')} display="code" /> },
+      { label: t('train.details.method'), value: trainingMethodLabel(run.recipe_type) },
+      ...(teacher ? [{ label: t('train.details.learnedFrom'), value: t('train.details.teacher', { teacher: teacher.teacher, temperature: teacher.temperature, share: Math.round(teacher.alpha * 100) }) }] : []),
+      { label: t('train.details.baseModel'), value: run.base_model_version ? <>{models.find(m => m.id === run.base_model_version)?.model_name || t('train.details.pinnedVersion')} <Identifier value={String(run.base_model_version)} label={t('train.details.baseModelId')} /></> : t('train.summary.randomInit') },
+      { label: t('train.details.tokenizer'), value: <>{tokenizers.find(tok => tok.id === run.tokenizer_version)?.name || t('train.details.version')} <Identifier value={String(run.tokenizer_version)} label={t('train.details.tokenizerId')} /></> },
+      { label: run.runtime?.execution_mode === 'worker' ? t('train.details.weights') : t('train.details.seed'), value: run.runtime?.execution_mode === 'worker' ? t('train.details.pinnedWeights') : String(run.initialization_seed) },
+      ...(run.dataset_manifest_digest ? [{ label: t('train.details.datasetManifest'), value: <Identifier value={run.dataset_manifest_digest} label={t('train.form.manifestDigest')} display="code" /> }] : []),
+      ...(run.job ? [{ label: t('train.details.job'), value: <Identifier value={run.job} label={t('train.details.jobId')} display="code" /> }] : []),
+      { label: t('train.details.evidence'), value: run.execution_evidence ? `${run.execution_evidence.level} · ${run.execution_evidence.source}` : t('common.notReported') },
     ]} />
     <div className="training-checkpoints">
-      <h3>Checkpoints · {run.checkpoints.length}{run.checkpoints.length > 5 ? ' (latest 5 shown)' : ''}</h3>
+      <h3>{t('train.details.checkpoints', { count: run.checkpoints.length })}{run.checkpoints.length > 5 ? ` ${t('train.details.latestFive')}` : ''}</h3>
       {run.checkpoints.length ? <ul>{run.checkpoints.slice(-5).map(c => <li key={c.checkpoint_id}>
-        <strong>Step {c.step}</strong><StatusBadge status={c.is_valid ? 'valid' : 'invalid'} label={c.is_valid ? 'Valid Safetensors' : 'Invalid'} />
-        <span className="muted">State <Identifier value={c.state_digest} label="Checkpoint state digest" />{(c.weights_manifest?.weights_sha256 || c.weights_manifest?.weights?.weights_sha256) && <> · Weights <Identifier value={c.weights_manifest?.weights_sha256 || c.weights_manifest?.weights?.weights_sha256 || ''} label="Weights SHA-256" /></>}</span>
-      </li>)}</ul> : <p className="muted">No checkpoints recorded yet.</p>}
+        <strong>{t('train.details.step', { step: c.step })}</strong><StatusBadge status={c.is_valid ? 'valid' : 'invalid'} label={c.is_valid ? t('train.details.validSafetensors') : t('train.details.invalid')} />
+        <span className="muted">{t('train.details.state')} <Identifier value={c.state_digest} label={t('train.details.stateDigest')} />{(c.weights_manifest?.weights_sha256 || c.weights_manifest?.weights?.weights_sha256) && <> · {t('train.details.weights')} <Identifier value={c.weights_manifest?.weights_sha256 || c.weights_manifest?.weights?.weights_sha256 || ''} label={t('train.infer.weights')} /></>}</span>
+      </li>)}</ul> : <p className="muted">{t('train.details.noCheckpoints')}</p>}
     </div>
-    <Disclosure summary="Advanced inference check"><InferenceCheck key={run.run_id} runId={run.run_id} token={token} enabled={run.status === 'completed'} /></Disclosure>
+    <Disclosure summary={t('train.details.inferenceCheck')}><InferenceCheck key={run.run_id} runId={run.run_id} token={token} enabled={run.status === 'completed'} /></Disclosure>
   </div>;
 }
