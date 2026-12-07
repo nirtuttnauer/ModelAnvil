@@ -1,0 +1,26 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .dataset-mixer-title { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .dataset-mixer-title svg { color: var(--primary); }
+  .dataset-mixer { display: grid; gap: var(--space-16); }
+  .dataset-mixer-sources { display: grid; gap: var(--space-8); max-width: 760px; }
+  .dataset-mixer-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 120px auto; align-items: end; gap: var(--space-12); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .dataset-mixer-row > .dataset-mixer-swatch { align-self: stretch; border-radius: var(--radius-pill); }
+  .dataset-mixer-swatch[data-series="0"] { background: var(--chart-1); }
+  .dataset-mixer-swatch[data-series="1"] { background: var(--chart-2); }
+  .dataset-mixer-swatch[data-series="2"] { background: var(--chart-3); }
+  .dataset-mixer-swatch[data-series="3"] { background: var(--chart-4); }
+  .dataset-mixer-name { display: grid; gap: var(--space-2, 2px); align-self: center; min-width: 0; }
+  .dataset-mixer-name strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .dataset-mixer-name small { font-size: var(--type-12); }
+  .dataset-mixer-plan { max-width: 760px; }
+  .dataset-mixer-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12) var(--space-16); align-items: start; max-width: 960px; }
+  .dataset-mixer-order { display: grid; gap: var(--space-6); }
+  .dataset-mixer-order-label { font-size: var(--type-14); font-weight: 600; color: var(--text); }
+  .dataset-mixer-error { color: var(--error); margin: 0; }
+  .dataset-mixer-result { display: grid; gap: var(--space-12); }
+  .dataset-mixer-result p { margin: 0; }
+  .dataset-mixer-publish { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12); }
+  .dataset-mixer-publish > :first-child { flex: 1 1 280px; max-width: 420px; }
+  @media (max-width: 640px) { .dataset-mixer-row { grid-template-columns: 8px minmax(0, 1fr) auto; } .dataset-mixer-row > :nth-child(3) { grid-column: 2 / -1; grid-row: 2; } }
+}
