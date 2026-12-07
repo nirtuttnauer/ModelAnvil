@@ -1,12 +1,13 @@
 """GGUF admission and accounting regressions; native execution is a separate bounded check."""
+import importlib.util
 import os
 import tempfile
-from unittest import TestCase
+from unittest import skipUnless, TestCase
 from unittest.mock import Mock
 
 from django.test import tag
 
-from modelanvil.runners.gguf_runtime import GGUFSession
+from modelanvil.runners.gguf_runtime import DEFAULT_TUNING, GGUFSession, resolve_tuning
 
 
 class GGUFGuards(TestCase):
@@ -15,6 +16,30 @@ class GGUFGuards(TestCase):
             weights.truncate(1024**3 + 1)
             with self.assertRaisesRegex(ValueError, '1 GiB limit'):
                 GGUFSession(weights.name)
+
+    def test_tuning_defaults_and_validation(self):
+        self.assertEqual(resolve_tuning(), DEFAULT_TUNING)
+        self.assertEqual(resolve_tuning({'threads': 4})['threads'], 4)
+        for bad in ({'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
+                    {'flash_attn': 'maybe'}, {'surprise': True}):
+            with self.assertRaises(ValueError):
+                resolve_tuning(bad)
+
+    @skipUnless(importlib.util.find_spec('requests'), 'requests ships with requirements.inference.txt')
+    def test_read_only_requests_retry_once_after_a_dropped_keep_alive_connection(self):
+        import requests
+        session = self.session()
+        session.base_url = 'http://127.0.0.1:1'
+        ok = Mock(status_code=200)
+        session.http = Mock()
+        session.http.request.side_effect = [requests.ConnectionError('closed'), ok]
+        self.assertIs(session._request('/slots'), ok)
+        session.http.request.side_effect = [requests.ConnectionError('closed'), requests.ConnectionError('closed')]
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            session._request('/slots')
+        session.http.request.side_effect = [requests.ConnectionError('closed'), ok]
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            session._request('/v1/completions', {'prompt': 'x'})  # generation is never sent twice
 
     def session(self):
         session = GGUFSession.__new__(GGUFSession)

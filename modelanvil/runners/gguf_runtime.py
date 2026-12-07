@@ -9,6 +9,27 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 MAX_WEIGHT_BYTES = 1024**3
+# Engine knobs the inference benchmark (scripts/inference_bench) may vary. Defaults are the shipped settings.
+DEFAULT_TUNING = {'threads': 1, 'threads_batch': 1, 'cache_prompt': False, 'flash_attn': 'auto',
+                  'n_batch': 2048, 'n_ubatch': 512}
+_FLASH = {'auto': -1, 'off': 0, 'on': 1}
+
+
+def resolve_tuning(tuning=None):
+    """Validated engine settings; unknown knobs or out-of-range values are refused, never ignored."""
+    value = {**DEFAULT_TUNING, **(tuning or {})}
+    if set(value) != set(DEFAULT_TUNING):
+        raise ValueError('Unknown GGUF tuning option.')
+    for name in ('threads', 'threads_batch'):
+        # 'auto' leaves llama.cpp's own choice: physical (performance) cores, not hyperthreads.
+        if value[name] != 'auto' and (type(value[name]) is not int or not 1 <= value[name] <= 256):
+            raise ValueError("GGUF thread counts must be 1-256 or 'auto'.")
+    for name in ('n_batch', 'n_ubatch'):
+        if type(value[name]) is not int or not 1 <= value[name] <= 8192:
+            raise ValueError('GGUF batch sizes must be 1-8192.')
+    if type(value['cache_prompt']) is not bool or value['flash_attn'] not in _FLASH:
+        raise ValueError('Invalid GGUF cache or flash-attention option.')
+    return value
 
 
 def read_metadata(path):
@@ -32,8 +53,9 @@ def read_metadata(path):
 
 
 class GGUFSession:
-    def __init__(self, path):
+    def __init__(self, path, *, tuning=None):
         path = Path(path)
+        self.tuning = resolve_tuning(tuning)
         if not 0 < path.stat().st_size <= MAX_WEIGHT_BYTES:
             raise ValueError('CPU GGUF weights must fit within the verified 1 GiB limit.')
         try:
@@ -52,11 +74,13 @@ class GGUFSession:
         params.n_gpu_layers = 0
         params.no_op_offload = True
         params.no_kv_offload = True
-        params.cpuparams.n_threads = 1
-        params.cpuparams_batch.n_threads = 1
+        params.cpuparams.n_threads = -1 if self.tuning['threads'] == 'auto' else self.tuning['threads']
+        params.cpuparams_batch.n_threads = -1 if self.tuning['threads_batch'] == 'auto' else self.tuning['threads_batch']
+        params.n_batch, params.n_ubatch = self.tuning['n_batch'], self.tuning['n_ubatch']
+        params.flash_attn_type = _FLASH[self.tuning['flash_attn']]
         params.ctx_shift = False
         params.warmup = False
-        params.cache_prompt = False
+        params.cache_prompt = self.tuning['cache_prompt']
         params.cache_idle_slots = False
         params.cache_ram_mib = 0
         params.path_prompt_cache = ''
@@ -89,15 +113,23 @@ class GGUFSession:
 
     def _request(self, path, body=None, *, stream=False):
         import requests
-        try:
-            response = self.http.request('GET' if body is None else 'POST', self.base_url + path,
-                                         json=body, stream=stream, timeout=(5, 30), allow_redirects=False)
-            if response.status_code != 200:
-                response.close()
-                raise ValueError('GGUF runtime rejected the request; check model inputs and context.')
-            return response
-        except requests.RequestException:
-            raise ValueError('GGUF runtime is unavailable or exceeded its bounded response time.') from None
+        method = 'GET' if body is None else 'POST'
+        for attempt in (0, 1):
+            try:
+                response = self.http.request(method, self.base_url + path, json=body, stream=stream,
+                                             timeout=(5, 30), allow_redirects=False)
+                break
+            except requests.ConnectionError:
+                # The server may drop an idle keep-alive connection right after a stream ends; a read-only
+                # GET (slots, metrics) is safe to send again on a fresh connection.
+                if method != 'GET' or attempt:
+                    raise ValueError('GGUF runtime is unavailable or exceeded its bounded response time.') from None
+            except requests.RequestException:
+                raise ValueError('GGUF runtime is unavailable or exceeded its bounded response time.') from None
+        if response.status_code != 200:
+            response.close()
+            raise ValueError('GGUF runtime rejected the request; check model inputs and context.')
+        return response
 
     def _json(self, path, body=None):
         with self._request(path, body) as response:
@@ -119,6 +151,13 @@ class GGUFSession:
                 return
             time.sleep(0.01)
         raise ValueError('GGUF generation did not stop within its cancellation limit.')
+
+    def next_token_logprobs(self, messages, top=10):
+        """Top next-token log-probabilities after the chat-templated prompt (benchmark fidelity checks)."""
+        prompt = self._json('/apply-template', {'messages': messages})['prompt']
+        body = {'prompt': prompt, 'n_predict': 1, 'n_probs': top, 'temperature': 0, 'cache_prompt': False}
+        probs = self._json('/completion', body)['completion_probabilities'][0]['top_logprobs']
+        return [[item['id'], item['logprob']] for item in probs]
 
     def generate(self, messages, *, max_tokens, temperature, seed, prompt_format, cancelled, started, measurement=None):
         from modelanvil.runners.inference import rendered_prompt
@@ -143,7 +182,8 @@ class GGUFSession:
         else:
             body = {'messages': messages} if chat else {'prompt': prompt}
             body.update(max_tokens=max_tokens, temperature=temperature, seed=seed, stream=True,
-                        stream_options={'include_usage': True}, cache_prompt=False)
+                        stream_options={'include_usage': True},
+                        cache_prompt=getattr(self, 'tuning', DEFAULT_TUNING)['cache_prompt'])
             path = '/v1/chat/completions' if chat else '/v1/completions'
             try:
                 with self._request(path, body, stream=True) as response:
