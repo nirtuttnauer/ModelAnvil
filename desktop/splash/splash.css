@@ -1,0 +1,25 @@
+:root {
+  color-scheme: light dark;
+  --canvas: #faf9f6;
+  --text: #24272b;
+  --muted: #5f6368;
+  --accent: #d65a31;
+  --track: #ebe7e0;
+  --danger: #b3261e;
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root { --canvas: #181b1f; --text: #faf9f6; --muted: #a8acb3; --accent: #ed8057; --track: #2b2f35; --danger: #f2b8b5; }
+}
+html, body { margin: 0; height: 100%; background: var(--canvas); color: var(--text); overflow: hidden; user-select: none; cursor: default; }
+main { height: 100%; box-sizing: border-box; padding: 48px 40px 32px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 18px; text-align: center; }
+img { display: block; height: auto; }
+.track { width: 200px; height: 4px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.track span { display: block; width: 40%; height: 100%; border-radius: inherit; background: var(--accent); animation: slide 1.4s ease-in-out infinite; }
+@keyframes slide { 0% { transform: translateX(-100%); } 100% { transform: translateX(250%); } }
+@media (prefers-reduced-motion: reduce) { .track span { animation: none; width: 100%; opacity: .5; } }
+p { margin: 0; font-size: 13px; line-height: 1.45; }
+#status { font-weight: 600; }
+#detail { color: var(--muted); max-width: 360px; overflow-wrap: anywhere; user-select: text; }
+body[data-state="error"] .track span { animation: none; width: 100%; background: var(--danger); }
+body[data-state="error"] #status { color: var(--danger); }
