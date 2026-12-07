@@ -255,6 +255,34 @@ class ChatPreset(TenantContextModel):
         ordering = ('name',)
 
 
+class TrafficCapture(TenantContextModel):
+    """A project's opt-in to keep the text of chat completions so they can become training examples.
+
+    Off by default: the inference log stores only digests. ``model_ids`` lists model or provider ids to record;
+    a request sent with ``X-ModelAnvil-Capture: off`` is never recorded.
+    """
+    project = models.OneToOneField('identity.Project', on_delete=models.CASCADE, related_name='traffic_capture')
+    enabled = models.BooleanField(default=False)
+    model_ids = models.JSONField(default=list)
+    updated_by = models.CharField(max_length=128, blank=True)
+
+
+class CapturedExchange(TenantContextModel):
+    """One recorded request and reply, waiting to be kept as a training example or dismissed."""
+    exchange_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='captured_exchanges')
+    model_ref = models.CharField(max_length=64)
+    model_name = models.CharField(max_length=180, blank=True)
+    messages = models.JSONField(default=list)
+    reply = models.TextField()
+    usage = models.JSONField(null=True)
+    elapsed_seconds = models.FloatField(null=True)
+    status = models.CharField(max_length=12, default='new')
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+
+
 class ChatExample(TenantContextModel):
     """A chat turn someone marked as a good answer, kept as a role-preserving training record."""
     example_id = models.UUIDField(default=uuid7, unique=True, editable=False)
