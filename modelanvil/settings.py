@@ -129,6 +129,7 @@ INSTALLED_APPS = [
     "modelanvil.artifacts",
     "modelanvil.data",
     "modelanvil.runners",
+    "modelanvil.plugins",
     "modelanvil.budgets",
     "modelanvil.annotation",
     "modelanvil.rag",
@@ -136,6 +137,7 @@ INSTALLED_APPS = [
     "modelanvil.releases",
     "modelanvil.ops",
     "modelanvil.acceptance",
+    "modelanvil.agent_access",
     "modelanvil.api",
 ]
 
@@ -219,6 +221,7 @@ REST_FRAMEWORK = {
         "anon": os.environ.get("MODELANVIL_ANON_THROTTLE", "60/min"),
         "accounts": os.environ.get("MODELANVIL_ACCOUNTS_THROTTLE", "10/min"),
         "activation": "60/min",
+        "agent_registration": "30/hour",
         "user": "600/min",
         "worker": "1200/min",
     },
@@ -229,8 +232,8 @@ REST_FRAMEWORK = {
 # ---------------------------------------------------------------------------
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 from corsheaders.defaults import default_headers
-CORS_ALLOW_HEADERS = (*default_headers, 'x-project-id', 'idempotency-key')
-CORS_EXPOSE_HEADERS = ['X-Request-Id', 'Idempotency-Retention', 'Idempotency-Replayed']
+CORS_ALLOW_HEADERS = (*default_headers, 'x-project-id', 'idempotency-key', 'mcp-protocol-version', 'mcp-method', 'mcp-name')
+CORS_EXPOSE_HEADERS = ['X-Request-Id', 'Idempotency-Retention', 'Idempotency-Replayed', 'WWW-Authenticate']
 CORS_ALLOWED_ORIGINS = [
     o.strip()
     for o in os.environ.get(
@@ -248,10 +251,16 @@ TIME_ZONE = "UTC"
 # Private workloads never use external judges, generation, analytics or support upload.
 MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
+# Experimental: fine-tuning a small model with a bigger teacher (docs/engineering/distillation.md). Off by default.
+MODELANVIL_EXPERIMENTAL_DISTILLATION = os.environ.get('MODELANVIL_EXPERIMENTAL_DISTILLATION', '0') == '1'
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
     'https://huggingface.co,https://us.aws.cdn.hf.co,https://us.gcp.cdn.hf.co,https://cdn-lfs.huggingface.co,https://cdn-lfs-us-1.hf.co,https://cas-bridge.xethub.hf.co,https://cdn-lfs.hf.co,https://api.github.com,https://raw.githubusercontent.com,https://github.com,https://archive.ics.uci.edu').split(',') if v.strip()]
 # Optional research web search, off by default. JSON such as {"provider": "searxng", "endpoint": "https://search.example"}
 # or {"provider": "brave", "api_key": "..."}. Projects must also approve the provider origin in Privacy settings.
+# Agent access (MCP server + OAuth). Set MODELANVIL_PUBLIC_URL when ModelAnvil runs behind a proxy so the
+# issuer and MCP resource URLs match what agents see. Extra browser origins may call /mcp when listed here.
+MODELANVIL_PUBLIC_URL = os.environ.get('MODELANVIL_PUBLIC_URL', '').rstrip('/')
+MODELANVIL_MCP_ALLOWED_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_MCP_ALLOWED_ORIGINS', '').split(',') if v.strip()]
 MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')
 os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'

@@ -1,0 +1,11 @@
+{
+  "schema": "modelanvil.recipe.v1",
+  "name": "Starter recipe",
+  "steps": [
+    {"id": "rows", "type": "source", "format": "jsonl", "text_field": "text"},
+    {"id": "sample", "type": "sample", "input": "rows", "limit": 16, "seed": 1},
+    {"id": "trim", "type": "expression", "input": "sample", "operation": "strip"},
+    {"id": "check", "type": "validate", "input": "trim", "min_characters": 20, "required_keys": [], "contains": []},
+    {"id": "output", "type": "output", "input": "check", "format": "sample"}
+  ]
+}

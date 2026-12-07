@@ -11,6 +11,8 @@ import type { TrainingConfiguration } from '../../api/training-workspace';
 import type { BudgetPolicy, DatasetRevision, ModelVersion, Runner, Tokenizer, WorkerPool } from '../../api/training';
 import { ContinuedCorpusBuilder } from '../ContinuedCorpusBuilder';
 import { useState } from 'react';
+import { TrainingPresetPicker } from './TrainingPresetPicker';
+import { DistillationPanel } from './DistillationPanel';
 
 /** Every input of a run, editing the same draft as the wizard. */
 export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisions, pools, policies, runners, loading, busy, hardware, referenceRuntime, token, refreshKey }: {
@@ -30,6 +32,7 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
   const registeredRevision = datasetRevisions.find(revision => String(revision.id) === selectedDataset);
   const worker = mode === 'worker';
   return <div className="training-advanced">
+    <TrainingPresetPicker token={token} draft={draft} refreshKey={refreshKey} />
     <h2 className="training-full">Model, data and compute</h2>
     <Select label="Execution" value={mode} onChange={e => { setMode(e.target.value); setRecipe('full_sft'); setSelectedPool(''); setSelectedPolicy(''); setRunner(''); }}
       options={[{ value: 'worker', label: 'Local worker' }, { value: 'simulation', label: 'Synthetic run' }]} />
@@ -74,5 +77,6 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       <TextControl label="Learning rate" type="number" min="0.000001" max="0.2" step="any" value={learningRate} placeholder="Runtime default" onChange={e => setLearningRate(e.target.value)} />
       <TextControl label="Validation interval" hint="0 disables validation." required type="number" min="0" max="1000" value={validationInterval} onChange={e => setValidationInterval(e.target.value)} />
     </>}
+    {worker && !referenceRuntime && selectedModel && models.some(model => model.capabilities?.distillation) && <DistillationPanel draft={draft} models={models} disabled={busy} />}
   </div>;
 }
