@@ -3,7 +3,8 @@ import { Dialog } from './ui';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-const groups: { title: string; items: [keys: string[], action: string][] }[] = [
+/** Keys joined by + are pressed together; keys joined by / are alternatives. */
+const groups: { title: string; items: [keys: string[], action: string, either?: boolean][] }[] = [
   { title: 'Anywhere', items: [
     [[isMac ? '⌘' : 'Ctrl', 'K'], 'Go to a page'],
     [['?'], 'Show keyboard shortcuts'],
@@ -15,8 +16,8 @@ const groups: { title: string; items: [keys: string[], action: string][] }[] = [
     [['Shift', 'Enter'], 'Start a new line'],
   ] },
   { title: 'Tabs and option groups', items: [
-    [['←', '→'], 'Move between tabs'],
-    [['Home', 'End'], 'First or last tab'],
+    [['←', '→'], 'Move between tabs', true],
+    [['Home', 'End'], 'First or last tab', true],
   ] },
 ];
 
@@ -39,8 +40,8 @@ export function KeyboardShortcuts({ open, onOpenChange }: { open: boolean; onOpe
   return <Dialog title="Keyboard shortcuts" description="Everything in ModelAnvil works from the keyboard." open={open} onClose={() => onOpenChange(false)} className="keyboard-shortcuts">
     {groups.map(group => <section key={group.title} aria-labelledby={`shortcuts-${group.title}`}>
       <h3 id={`shortcuts-${group.title}`}>{group.title}</h3>
-      <dl>{group.items.map(([keys, action]) => <div key={action}>
-        <dt>{keys.map((key, index) => <span key={key}>{index > 0 && <span aria-hidden="true"> + </span>}<kbd>{key}</kbd></span>)}</dt>
+      <dl>{group.items.map(([keys, action, either]) => <div key={action}>
+        <dt>{keys.map((key, index) => <span key={key}>{index > 0 && <span> {either ? 'or' : '+'} </span>}<kbd>{key}</kbd></span>)}</dt>
         <dd>{action}</dd>
       </div>)}</dl>
     </section>)}
