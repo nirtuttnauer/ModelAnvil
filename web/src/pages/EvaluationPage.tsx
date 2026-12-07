@@ -1,3 +1,4 @@
+import { PanelRightOpen } from 'lucide-react';
 import { Identifier } from '../components/Identifier';
 import { ImprovementDecision, type Decision } from '../components/ImprovementDecision';
 import { GuidedEvaluation, type GuidedEvaluationPreparation, type GuidedEvaluationRun } from '../components/GuidedEvaluation';
@@ -213,12 +214,13 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-        <thead><tr><th>Run</th><th>Candidate</th><th>Baseline</th><th>Suite</th><th>State</th></tr></thead>
+        <thead><tr><th>Run</th><th>Candidate</th><th>Baseline</th><th>Suite</th><th>State</th><th aria-label="Actions" /></tr></thead>
         <tbody>{runs.map(r => <tr key={r.run_id} aria-selected={r.run_id === selectedId || undefined}>
-          <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a><div className="ops-row-actions"><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun(r.run_id)}>Inline details</Button></div></td>
+          <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a></td>
           <td>{modelName(r.candidate_model_version)}</td><td>{modelName(r.baseline_model_version)}</td>
           <td>{suites.find(s => s.id === r.suite_version)?.suite_name || 'Suite unavailable'}</td>
           <td><StatusBadge status={r.status} /><small title={r.execution_evidence?.source}>{evidenceTitle(r.execution_evidence?.level)}</small></td>
+          <td className="ops-row-end"><Button type="button" variant="quiet" size="sm" icon disabled={busy} aria-label={`Inline details for ${runLabel(r.run_id)}`} title="Inline details" aria-pressed={r.run_id === selectedId} onClick={() => selectRun(r.run_id)}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
         </tr>)}</tbody>
       </RecordTable></div>}
     </Section>
