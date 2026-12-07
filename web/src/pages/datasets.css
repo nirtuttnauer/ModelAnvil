@@ -10,7 +10,10 @@
   .datasets-preview { display: grid; gap: var(--space-8); }
   .datasets-preview p { margin: 0; }
   .datasets-error { margin: 0; color: var(--error); font-size: var(--type-13); }
-  .datasets-search { display: grid; gap: var(--space-6); max-width: 420px; }
+  .datasets-toolbar { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
+  .datasets-search { display: block; flex: 1 1 auto; width: 280px; min-width: 0; }
+  .datasets-search > input { width: 100%; }
+  .datasets-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .datasets-split { display: grid; gap: var(--space-16); align-items: start; }
   .datasets-split-open { grid-template-columns: minmax(0, 1.4fr) minmax(300px, 1fr); }
   .datasets-selected-row { background: var(--primary-surface); }

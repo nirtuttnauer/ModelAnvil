@@ -11,7 +11,7 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -24,6 +24,7 @@ import { CreateProjectModal } from './components/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
+import { firstRunFinished } from './api/first-run';
 
 const ResourceDetailPage = React.lazy(() => import('./pages/ResourceDetailPage').then(module => ({ default: module.ResourceDetailPage })));
 const DatasetsPage = React.lazy(() => import('./pages/DatasetsPage').then(module => ({ default: module.DatasetsPage })));
@@ -39,18 +40,21 @@ const TrainingPage = React.lazy(() => import('./pages/TrainingPage').then(module
 const ClusterExplorerPage = React.lazy(() => import('./pages/ClusterExplorerPage').then(module => ({ default: module.ClusterExplorerPage })));
 const ContextLabPage = React.lazy(() => import('./pages/ContextLabPage').then(module => ({ default: module.ContextLabPage })));
 const ReleasesPage = React.lazy(() => import('./pages/ReleasesPage').then(module => ({ default: module.ReleasesPage })));
+const GetStartedPage = React.lazy(() => import('./pages/GetStartedPage').then(module => ({ default: module.GetStartedPage })));
 const OverviewPage = React.lazy(() => import('./pages/OverviewPage').then(module => ({ default: module.OverviewPage })));
 const AuditPage = React.lazy(() => import('./pages/AuditPage').then(module => ({ default: module.AuditPage })));
 const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(module => ({ default: module.AnnotationPage })));
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
+const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
 
 
 type Page =
   | 'Overview'
+  | 'Get Started'
   | 'Dataset Bank'
   | 'Datasets'
   | 'Annotation'
@@ -69,11 +73,13 @@ type Page =
   | 'Releases'
   | 'Budgets'
   | 'Audit'
+  | 'Observability'
   | 'Run Detail'
   | 'Resource Detail';
 
 const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: string }[] = [
   { name: 'Overview', icon: Activity, endpoint: '/api/v1/health/' },
+  { name: 'Get Started', icon: Sparkles, endpoint: '/api/v1/health/' },
   { name: 'Dataset Bank', icon: Library, endpoint: '/api/v1/dataset-bank/sources/' },
   { name: 'Datasets', icon: Database, endpoint: '/api/v1/datasets/' },
   { name: 'Annotation', icon: Tags, endpoint: '/api/v1/labeling-campaigns/' },
@@ -92,6 +98,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
   { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
+  { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
   // Reached only through a run deep link; it renders in no navigation group.
   { name: 'Resource Detail', icon: Database, endpoint: '/api/v1/model-versions/', slug: 'resources' },
   { name: 'Run Detail', icon: Workflow, endpoint: '/api/v1/jobs/', slug: 'runs' },
@@ -104,10 +111,12 @@ function slugFor(name: Page): string {
 /** Sidebar text only. Page names and #slugs stay so existing deep links keep working. */
 const navigationLabels: Partial<Record<Page, string>> = {
   Datasets: 'Data Lab',
+  'Get Started': 'Get started',
   Training: 'Fine-tune',
   Evaluation: 'Evaluate',
   Releases: 'Release gate',
   Audit: 'Audit log',
+  Observability: 'Logs & metrics',
   Chat: 'Playground',
 };
 
@@ -126,7 +135,7 @@ const navigationGroups: { label: string; names: Page[] }[] = [
   { label: 'Data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', names: ['Workflows', 'Infrastructure', 'Budgets'] },
+  { label: 'Operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets'] },
 ];
 
 const reviewNavigation: { label: string; names: Page[] }[] = [
@@ -135,6 +144,7 @@ const reviewNavigation: { label: string; names: Page[] }[] = [
 
 const descriptions: Record<Page, string> = {
   Overview: 'Your next step, active work and latest results.',
+  'Get Started': 'Check your computer, set up a model and see your first reply.',
   'Dataset Bank': 'Find source data and check its license and readiness.',
   Datasets: 'Prepare local datasets and publish versions for training.',
   Annotation: 'Review samples and build approved label snapshots.',
@@ -153,6 +163,7 @@ const descriptions: Record<Page, string> = {
   Infrastructure: 'Worker pools, capabilities and availability.',
   Budgets: 'Usage, reservations and spending policies.',
   Audit: 'See who changed what in this workspace.',
+  Observability: 'Live logs, inference latency and throughput, and a timeline of every job.',
   'Resource Detail': 'One exact version, its evidence and next actions.',
   'Run Detail': 'One run end to end: state, attempts, evidence and recovery.',
 };
@@ -184,9 +195,9 @@ export function App() {
   const [resourceRoute, setResourceRoute] = React.useState(() => parseResourceRoute(window.location.hash));
   const [runRoute, setRunRoute] = React.useState(() => parseRunRoute(window.location.hash));
   const selectedNavigation = navigationTarget(active, runRoute, resourceRoute);
-  const [advancedNavigation, setAdvancedNavigation] = React.useState(() => !navigationGroups[0].names.includes(selectedNavigation));
+  const [advancedNavigation, setAdvancedNavigation] = React.useState(() => selectedNavigation !== 'Get Started' && !navigationGroups[0].names.includes(selectedNavigation));
   // The advanced groups open for their own pages and close again when the user returns to the workspace group.
-  React.useEffect(() => { setAdvancedNavigation(!navigationGroups[0].names.includes(selectedNavigation)); }, [selectedNavigation]);
+  React.useEffect(() => { setAdvancedNavigation(selectedNavigation !== 'Get Started' && !navigationGroups[0].names.includes(selectedNavigation)); }, [selectedNavigation]);
   const [token, setTokenState] = React.useState<string>(
     () => localStorage.getItem('modelanvil_token') ?? ''
   );
@@ -440,13 +451,13 @@ export function App() {
     return () => c.abort();
   }, [token, refreshKey]);
 
-  function welcomeConnected(value: string) {
+  function welcomeConnected(value: string, newAccount = false) {
     setActiveProjectId(null);
     setActiveProjectIdState(null);
     localStorage.removeItem('modelanvil_active_project');
     localStorage.setItem('modelanvil_token', value);
     setTokenState(value); setDraftToken(value);
-    load('Training'); refresh();
+    load(newAccount ? 'Get Started' : 'Training'); refresh();
   }
 
   async function signOut() {
@@ -462,7 +473,10 @@ export function App() {
   if (!token || (!organizationLoading && !currentOrganization)) return <Welcome onConnected={welcomeConnected} />;
 
   const reviewOnly = access?.token === token && ['reviewer', 'viewer'].includes(access.role);
-  const visibleGroups = reviewOnly ? reviewNavigation : navigationGroups;
+  // The guide stays in the rail until it reaches a first reply or someone hides it.
+  const showGuide = !reviewOnly && (active === 'Get Started' || !firstRunFinished(activeProjectId));
+  const visibleGroups = reviewOnly ? reviewNavigation : showGuide
+    ? navigationGroups.map((group, index) => index === 0 ? { ...group, names: ['Get Started' as Page, ...group.names] } : group) : navigationGroups;
   const navigationPages = pages.filter((page) => !page.slug).map((page) => ({ name: page.name, icon: page.icon, label: navigationLabel(page.name) }));
 
   return (
@@ -605,11 +619,11 @@ export function App() {
               <Button onClick={() => openConnection()}>Review connection</Button>
             </Notice>
           )}
-          <PageHeader
+          {active !== 'Get Started' && <PageHeader
             title={pageTitle(active)}
             description={descriptions[active]}
             actions={<div id="page-actions" data-ui="actions" />}
-          />
+          />}
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
@@ -713,8 +727,12 @@ export function App() {
               token={token}
               refreshKey={refreshKey}
             />
+          ) : active === 'Get Started' ? (
+            <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} onNavigate={(page) => load(page as Page)} />
           ) : active === 'Audit' ? (
             <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+          ) : active === 'Observability' ? (
+            <ObservabilityPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : (
             <OverviewPage
               key={`${token}-${activeProjectId}`}
