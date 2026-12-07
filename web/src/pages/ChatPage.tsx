@@ -376,7 +376,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         <div className="chat-arena chat-arena-pair">{comparison.sides.map(side => <article className="chat-message chat-comparison-card" key={side.label}><h2>Response {side.label}{side.name ? ` · ${side.name}` : ''}</h2><ChatResponseContent text={side.text} />{side.usage && <p className="muted">{side.usage.prompt_tokens} input / {side.usage.completion_tokens} output tokens</p>}</article>)}</div>
         <fieldset className="chat-vote"><legend>Which response do you prefer?</legend>
           <div data-ui="actions">{[['A', 'Prefer A'], ['B', 'Prefer B'], ['tie', 'Tie'], ['neither', 'Neither']].map(([vote, label]) => <Button type="button" key={vote} disabled={locked || !!comparison.vote} onClick={() => void recordVote(vote)}>{label}</Button>)}</div>
-          {comparison.vote && <p role="status">Recorded preference: {comparison.vote}. Model identities are revealed above.</p>}
+          {comparison.vote && <p role="status">Recorded preference: {comparison.vote}. Model identities are revealed above. <a href="#evaluation">See the leaderboard</a></p>}
           <p className="muted">This comparison is informal. An arena vote does not become qualified human feedback.</p>
         </fieldset>
       </section>}
