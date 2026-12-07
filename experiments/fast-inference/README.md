@@ -533,7 +533,9 @@ Zen 4 class build, 1.1B Q4_K_M, time for one batch relative to a single-token st
 | 2 | 1.53 to 1.64x | 0.97 to 1.19x | 1.13 to 1.31x | 0.99 to 1.12x |
 | 4 | 1.72 to 2.06x | **1.19 to 1.22x** | 1.32 to 1.76x | **1.12 to 1.14x** |
 | 5 | 2.22 to 2.96x | 1.33 to 1.36x | 1.75 to 2.38x | 1.28 to 1.40x |
-| 8 | 3.28 to 4.33x | 2.35 to 2.41x | 2.53 to 3.34x | 1.94 to 2.04x |
+| 8 | 3.28 to 4.33x | 2.35 to 2.41x, **1.70x** after fix | 2.53 to 3.34x | 1.94 to 2.04x, **1.50 to 1.60x** after fix |
+
+Fix for 8 tokens: at 8 or more rows ggml's tiled K-quant matmul took the Q6_K tensors ahead of the few-token kernel and was 5x slower there; the hook now skips the tiled path for 2 to 8 token Q6_K batches. At 8 tokens Q4_K is now bound by VNNI throughput (2 VPDPBUSD per 128 weights per token), so further gains there need AMX.
 
 What it means: the distilled draft from group G accepts about 3 tokens per check. With a 5-token check now costing about 1.3x a step instead of 2.7x, speculative decoding should come out ahead (rough estimate 1.6x to 1.8x, to be measured with a real draft). The native AMX build still sends batches to AMX, so these kernels don't apply there yet.
 
