@@ -33,6 +33,27 @@ test.describe('Playground chat', () => {
     await expect(page.getByRole('log', { name: 'Conversation' }).getByText(`Echo: ${prompt}`)).toBeVisible();
   });
 
+  test('attach a document and send it with the question', async ({ devPage: page }) => {
+    const chooser = page.waitForEvent('filechooser');
+    await page.getByRole('button', { name: 'Attach a document' }).click();
+    await (await chooser).setFiles({ name: 'refund-policy.txt', mimeType: 'text/plain',
+      buffer: Buffer.from('Refunds are issued within 14 days of purchase.') });
+    const tray = page.getByRole('list', { name: 'Attached documents' });
+    await expect(tray.getByText('refund-policy.txt')).toBeVisible();
+
+    const question = `How long do refunds take? ${unique('d')}`;
+    await page.getByRole('textbox', { name: 'Message' }).fill(question);
+    await page.getByRole('button', { name: 'Send message' }).click();
+
+    const transcript = page.getByRole('log', { name: 'Conversation' });
+    // The sent message shows the document as a collapsible part next to the question.
+    await expect(transcript.locator('.chat-attached-document', { hasText: 'refund-policy.txt' })).toBeVisible();
+    await expect(transcript.locator('.chat-user').getByText(question, { exact: true })).toBeVisible();
+    // The provider received the document text ahead of the question.
+    await expect(transcript.getByText(/Echo: <document name="refund-policy.txt">\s*Refunds are issued within 14 days/)).toBeVisible();
+    await expect(tray).toHaveCount(0);
+  });
+
   test('blind comparison of two models records a preference', async ({ devPage: page }) => {
     await page.getByText('Generation settings').click();
     await page.getByLabel('Compare with').selectOption({ label: 'E2E second provider' });

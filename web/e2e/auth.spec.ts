@@ -6,8 +6,8 @@ test.describe('accounts', () => {
     await signUp(page, account);
     await expect(page.getByText('Ada Lovelace workspace').first()).toBeVisible();
     await expect(page.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('My first fine-tune');
-    // A new account starts on the guided fine-tune.
-    await expect(page.getByRole('heading', { level: 1, name: 'Fine-tune' })).toBeVisible();
+    // A new account starts on the Get started guide.
+    await expect(page.getByRole('heading', { level: 1, name: 'From zero to your first reply in a few minutes.' })).toBeVisible();
 
     // The session survives a reload.
     await page.reload();

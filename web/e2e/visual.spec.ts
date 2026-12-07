@@ -11,6 +11,7 @@ test.describe.configure({ mode: 'serial' });
 let page: Page;
 
 const screens: { slug: string; title: string | RegExp; name: string }[] = [
+  { slug: 'get-started', title: 'From zero to your first reply in a few minutes.', name: 'get-started' },
   { slug: 'overview', title: 'Project overview', name: 'overview' },
   { slug: 'datasets', title: 'Data Lab', name: 'data-lab' },
   { slug: 'models', title: 'Models', name: 'models' },
