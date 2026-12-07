@@ -1,4 +1,5 @@
 /** Weighted dataset mixtures (POST /dataset-revisions/mix/). */
+import { t, tp } from '../i18n/index.ts';
 
 export type Curriculum = 'shuffle' | 'short_to_long' | 'staged';
 export interface MixComponent { revision: number; label: string; weight: number; trainRows: number | null }
@@ -9,10 +10,11 @@ export interface MixReport {
 }
 export interface MixPreview { report: MixReport; preview: { source: string; text: string }[]; recipe_digest: string }
 
+// Getters so each lookup reads the active language.
 export const CURRICULUM_LABELS: Record<Curriculum, { label: string; hint: string }> = {
-  shuffle: { label: 'Shuffled', hint: 'Sources are interleaved at random. The safest default.' },
-  short_to_long: { label: 'Short to long', hint: 'Shorter, easier examples first. Helps very small models settle before long answers.' },
-  staged: { label: 'In source order', hint: 'All of the first dataset, then the next. Use for continued training on a new domain.' },
+  get shuffle() { return { label: t('mix.order.shuffle'), hint: t('mix.order.shuffleHint') }; },
+  get short_to_long() { return { label: t('mix.order.shortToLong'), hint: t('mix.order.shortToLongHint') }; },
+  get staged() { return { label: t('mix.order.staged'), hint: t('mix.order.stagedHint') }; },
 };
 
 /** Planned training rows per source from the weights, before duplicates and caps (largest-remainder rounding). */
@@ -31,11 +33,11 @@ export function plannedShares(components: MixComponent[], total: number | null):
 export function mixNotes(report: MixReport): string[] {
   const notes: string[] = [];
   const short = report.sources.filter(source => source.shortfall > 0);
-  for (const source of short) notes.push(`${source.name} has only ${source.available} training rows, so it reached ${source.used} of the ${source.requested} wanted even after repeats.`);
+  for (const source of short) notes.push(t('mix.note.short', { name: source.name, available: String(source.available), used: String(source.used), requested: String(source.requested) }));
   const repeated = report.sources.filter(source => source.repeated > 0);
-  if (repeated.length) notes.push(`${repeated.map(source => `${source.name} repeats ${source.repeated} rows`).join('; ')} to reach its share.`);
-  if (report.duplicates_removed) notes.push(`${report.duplicates_removed} exact duplicate${report.duplicates_removed === 1 ? '' : 's'} across datasets removed.`);
-  if (report.held_out_overlap_removed) notes.push(`${report.held_out_overlap_removed} training row${report.held_out_overlap_removed === 1 ? '' : 's'} also appeared in a held-out split and ${report.held_out_overlap_removed === 1 ? 'was' : 'were'} removed so evaluation stays honest.`);
+  if (repeated.length) notes.push(t('mix.note.repeated', { list: repeated.map(source => t('mix.note.repeats', { name: source.name, count: String(source.repeated) })).join('; ') }));
+  if (report.duplicates_removed) notes.push(tp('mix.note.duplicates', report.duplicates_removed));
+  if (report.held_out_overlap_removed) notes.push(tp('mix.note.overlap', report.held_out_overlap_removed));
   return notes;
 }
 
