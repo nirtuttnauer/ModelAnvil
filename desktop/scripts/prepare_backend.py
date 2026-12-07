@@ -46,6 +46,10 @@ APP_PATHS = [
     'docs/engineering/verification/anvil-021-cpu-character-eval',
     'docs/engineering/verification/sequence-envelope-2026-10-28',
 ]
+# Installed files the backend never loads: build headers and Cython sources,
+# package test suites, Arrow Flight (RPC), and pip itself.
+SITE_PRUNE = ['pyarrow/include', 'pyarrow/src', 'pyarrow/tests', 'pyarrow/*flight*', 'pyarrow/**/*.pxd',
+              'pyarrow/**/*.pyx', 'numpy/*/tests', 'numpy/tests', 'pip', 'pip-*.dist-info']
 # Parts of the standard library a server never imports.
 STDLIB_PRUNE = ['test', 'idlelib', 'tkinter', 'turtledemo', 'ensurepip', 'lib2to3']
 
@@ -166,6 +170,11 @@ def main(argv: list[str] | None = None) -> None:
         shutil.rmtree(tcl, ignore_errors=True)
     subprocess.check_call([str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
                            '--only-binary=:all:', '--no-warn-script-location', '-r', str(REPO / 'requirements.txt'), '-r', str(REPO / 'requirements.desktop.txt')])
+
+    site = stdlib_dir(python_dir) / 'site-packages'
+    for pattern in SITE_PRUNE:
+        for path in site.glob(pattern):
+            shutil.rmtree(path) if path.is_dir() else path.unlink()
 
     app_dir = OUT / 'app'
     copy_app(app_dir)
