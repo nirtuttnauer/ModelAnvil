@@ -5,10 +5,13 @@ code, or a non-zero skip count fails validation.
 """
 
 import importlib.util
+import inspect
 import json
 import os
 import subprocess
 import sys
+import tempfile
+import unittest
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -231,22 +234,24 @@ def _git(root: Path, *args: str) -> str:
     return completed.stdout
 
 
-def load_tests(loader, tests, pattern):
-    """Run these pytest-style functions under unittest too, so `manage.py test` and CI collect them."""
-    import inspect
-    import tempfile
-    import unittest
+def _unittest_method(function):
+    def run(self):
+        if "tmp_path" not in inspect.signature(function).parameters:
+            return function()
+        with tempfile.TemporaryDirectory() as scratch:
+            return function(tmp_path=Path(scratch))
+    run.__name__ = function.__name__
+    run.__doc__ = function.__doc__
+    return run
 
-    def adapt(function):
-        def run():
-            if "tmp_path" not in inspect.signature(function).parameters:
-                return function()
-            with tempfile.TemporaryDirectory() as scratch:
-                return function(tmp_path=Path(scratch))
-        run.__name__ = function.__name__
-        return run
 
-    for name, function in sorted(globals().items()):
-        if name.startswith("test_") and inspect.isfunction(function):
-            tests.addTest(unittest.FunctionTestCase(adapt(function), description=f"{__name__}.{name}"))
-    return tests
+class LocalEvidenceFunctions(unittest.TestCase):
+    """Runs the pytest-style functions above under unittest, so `manage.py test` and CI collect them.
+
+    A module-level TestCase (not FunctionTestCase with closures) so `--parallel` can pickle it.
+    """
+
+
+for _name, _function in sorted(list(globals().items())):
+    if _name.startswith("test_") and inspect.isfunction(_function):
+        setattr(LocalEvidenceFunctions, _name, _unittest_method(_function))
