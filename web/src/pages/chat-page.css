@@ -31,6 +31,16 @@
   .chat-message-author { display: flex; align-items: center; gap: var(--space-8); margin-bottom: var(--space-8); font-size: var(--type-13); }
   .chat-message-author svg { flex-shrink: 0; color: var(--text-secondary); }
   .chat-message-author span { color: var(--text-secondary); font-size: var(--type-12); overflow-wrap: anywhere; }
+  .chat-message-author .chat-message-tools { display: inline-flex; align-items: center; gap: var(--space-4); margin-left: auto; }
+  .chat-version-switcher { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text-secondary); font-size: var(--type-12); font-variant-numeric: tabular-nums; }
+  .chat-version-switcher > span { min-width: 3.2em; text-align: center; }
+  .chat-message .chat-edit-button { opacity: 0; transition: opacity .15s; }
+  .chat-message:hover .chat-edit-button, .chat-message:focus-within .chat-edit-button { opacity: 1; }
+  @media (hover: none) { .chat-message .chat-edit-button { opacity: 1; } }
+  .chat-message[data-editing] { width: min(100%, 720px); max-width: 100%; }
+  .chat-edit-form { display: grid; gap: var(--space-8); }
+  .chat-edit-form textarea { width: 100%; font: inherit; line-height: 1.6; }
+  .chat-edit-form p { margin: 0; font-size: var(--type-12); }
   .chat-message > .text-content { margin: 0; }
   .chat-reply-status { display: block; margin-top: var(--space-8); color: var(--text-secondary); font-size: var(--type-12); }
   .chat-reply-status:empty { display: none; }
