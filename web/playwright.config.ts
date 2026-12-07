@@ -16,6 +16,11 @@ const apiPort = Number(process.env.E2E_API_PORT || 8765);
 const webPort = Number(process.env.E2E_WEB_PORT || 4173);
 const python = process.env.E2E_PYTHON || (existsSync('../.venv/bin/python') ? '../.venv/bin/python' : 'python3');
 const executablePath = process.env.E2E_CHROMIUM_PATH || undefined;
+// Render in the pinned CI container from any machine, for visual baselines:
+//   docker run --rm --network host --init mcr.microsoft.com/playwright:v1.64.1-noble \
+//     npx -y playwright@1.64.1 run-server --port 3000 --host 127.0.0.1
+//   E2E_WS_ENDPOINT=ws://127.0.0.1:3000/ npx playwright test e2e/visual.spec.ts --update-snapshots
+const wsEndpoint = process.env.E2E_WS_ENDPOINT || undefined;
 
 export default defineConfig({
   testDir: './e2e',
@@ -28,7 +33,7 @@ export default defineConfig({
   timeout: 60_000,
   expect: {
     timeout: 10_000,
-    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide', scale: 'css' },
+    toHaveScreenshot: { maxDiffPixelRatio: 0.01, animations: 'disabled', caret: 'hide', scale: 'css', stylePath: './e2e/screenshot.css' },
   },
   reporter: process.env.CI ? [['github'], ['html', { open: 'never', outputFolder: 'playwright-report' }]] : [['list']],
   use: {
@@ -39,6 +44,7 @@ export default defineConfig({
     locale: 'en-US',
     colorScheme: 'light',
     launchOptions: executablePath ? { executablePath } : {},
+    connectOptions: wsEndpoint ? { wsEndpoint } : undefined,
   },
   projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'], viewport: { width: 1440, height: 900 } } }],
   webServer: [
