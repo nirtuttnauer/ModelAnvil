@@ -1,5 +1,4 @@
 """Direct checks of bearer-key, session-cookie and worker-token authentication and RBAC."""
-import unittest
 from datetime import timedelta
 from types import SimpleNamespace
 
@@ -160,11 +159,6 @@ class ApiKeyAuthenticationTests(TestCase):
                             token=secret, HTTP_X_PROJECT_ID=str(self.foreign_project.pk))
         self.assertRejected("Invalid X-Project-ID header.", token=secret, HTTP_X_PROJECT_ID="not-a-uuid")
 
-    # Known gap: the X-Project-ID lookup uses the tenant-scoped Project manager before the
-    # key's tenant is made active, so a tenant left active in the same context hides the key
-    # tenant's projects. RequestIdMiddleware rebinds the context per HTTP request, so this is
-    # only reachable when authenticate() runs in-process. Remove the marker once fixed.
-    @unittest.expectedFailure
     def test_project_lookup_ignores_a_stale_active_tenant(self):
         """A tenant left active by earlier code must not hide the key tenant's projects."""
         from modelanvil.core.tenancy import set_active_tenant
