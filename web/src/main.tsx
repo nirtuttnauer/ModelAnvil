@@ -15,6 +15,7 @@ import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
 import { ActiveJobs } from './components/ActiveJobs';
+import { SystemMonitor } from './components/SystemMonitor';
 import { startActivation } from './api/activation';
 import { BuildIdentity } from './components/BuildIdentity';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
@@ -514,6 +515,7 @@ export function App() {
           <div className="header-actions" id="workspace-actions">
             <WorkspaceSearch pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name) })))} onNavigate={(name) => load(name as Page)} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
+            {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
               tenantName={tenantName}
               organizations={organizationConnections.map((connection) => connection.organization)}

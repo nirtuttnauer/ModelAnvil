@@ -26,6 +26,7 @@ from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
 from modelanvil.api.views import model_workspace
 from modelanvil.api.views import specialists, audio, tools, research
+from modelanvil.api.views import system_monitor as system_monitor_views
 from modelanvil.api.views import recipes as recipe_views
 from modelanvil.api.views import openapi as openapi_views
 from modelanvil.api.views import rag_views, embeddings
@@ -113,6 +114,7 @@ router.register("serving-endpoints", release_views.ServingEndpointViewSet, basen
 
 urlpatterns = [
     path("pretraining-corpora/", continued_corpus.ContinuedCorpora.as_view()),
+    path("system/resources/", system_monitor_views.SystemResources.as_view(), name="system-resources"),
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
