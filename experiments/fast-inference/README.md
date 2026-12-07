@@ -41,6 +41,23 @@ Model: llama-architecture 1.1B (Llama-3.2-1B shapes, 32k vocab), Q4_K_M, decode 
 | Zen 4 build + anvil Q4_K kernel (flag on) | **17.2 to 17.9 t/s** | **54.3 to 55.4 t/s** |
 | Speedup vs default native build | **1.6x** | **1.5x** |
 
+### Sieve end to end (Q4_K tensors only; Q6_K tensors are still read in full)
+
+`MODELANVIL_EXPERIMENTAL_KERNELS=1 MODELANVIL_SIEVE_DENSITY=<d>`: each Q4_K matmul
+reads only the input quads in the top `d` fraction by magnitude. 6 alternating
+rounds, medians, Zen 4 class build:
+
+| Config | 1 thread | 4 threads |
+|---|---|---|
+| stock ggml (flag off) | 12.95 t/s | 39.6 t/s |
+| anvil Q4_K kernel | 18.8 t/s (1.45x) | 51.3 t/s (1.30x) |
+| + Sieve, density 0.5 | 20.8 t/s (1.60x) | 55.3 t/s (1.40x) |
+| + Sieve, density 0.3 | **29.0 t/s (2.24x)** | **66.9 t/s (1.69x)** |
+
+Against the default native build on this Xeon (AMX path, 11.2 / 35.8 t/s), density 0.3
+gives 2.6x on 1 thread and 1.9x on 4. **Quality at these densities is not
+measured yet**: that needs a real model. Prompts (more than one token) always run dense.
+
 Prompt processing is unchanged by the kernel (pp256 at 4 threads: about 300 t/s
 with the flag on or off). ggml's AMX path is still best for prompts at about 490 t/s.
 
@@ -58,6 +75,15 @@ backends differ from each other (max abs 0.25 vs 0.20 on a 4.8-scale logit range
 | 3 | Sieve v1: column-quad layout, int32 accumulators in L1 | dense 0.81x, 50% density 1.25x, 30% 1.75x | superseded |
 | 4 | Sieve v2: tile-major layout, register accumulators | dense 0.93x, 50% 1.00x (skipped lines still fetched by prefetcher) | no |
 | 5 | Sieve v3: quad-major layout (whole 4 KB runs skipped) + register accumulators per 128-output tile | dense 0.97x to 1.01x, **70%: 1.28x to 1.35x, 50%: 1.64x to 1.76x, 30%: 2.30x to 2.51x** | yes (quality TBD) |
+
+| 6 | Sieve-K: Sieve on ggml's own Q4_K data (lossless re-layout, keeps 6-bit scales/mins as bytes; 148 vs 144 bytes per 256 weights), tile-major loop | exact vs ggml at density 1, but dense only 0.45x | superseded |
+| 7 | Sieve-K, 64-output sub-tiles / L1 partial sums | dense 0.39x to 0.58x: not register pressure, not VPMULLD | no |
+| 8 | Sieve-K, block-major / tile-minor loop (stream one block's <=8 quads at a time instead of 64 concurrent streams) | **dense 0.92x to 0.96x, 50%: 1.41x to 1.68x, 30%: 1.53x to 2.26x** | yes |
+| 9 | Sieve-K inside llama.cpp (CPU_REPACK extra buffer, per-token threshold by quickselect) | see "Sieve end to end" | yes (quality TBD) |
+
+Lesson from 4, 7 and 8: skipping only pays when the skipped bytes are whole long
+runs **and** the number of concurrent read streams stays small. Otherwise the
+hardware prefetcher either fetches the skipped lines anyway or loses track.
 
 Sieve numbers are single-thread GEMV from RAM vs the anvil dense Q4_K kernel
 on the same matrix (2048x8192 and 8192x2048).
