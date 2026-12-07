@@ -102,7 +102,10 @@ def case_coverage(run):
     total = (run.protocol_ref or {}).get('total_cases')
     if not isinstance(total, int) and run.suite_version_id:
         total = run.suite_version.cases_count
-    stats = run.case_results.aggregate(completed=Count('pk'), failed=Count('pk', filter=Q(passed=False)))
+    if hasattr(run, 'case_completed') and hasattr(run, 'case_failed'):
+        stats = {'completed': run.case_completed, 'failed': run.case_failed}  # list annotation
+    else:
+        stats = run.case_results.aggregate(completed=Count('pk'), failed=Count('pk', filter=Q(passed=False)))
     completed = stats['completed'] or 0
     missing = None if not isinstance(total, int) else max(0, total - completed)
     return {'completed': completed, 'missing': missing, 'failed': stats['failed'] or 0, 'total': total}
