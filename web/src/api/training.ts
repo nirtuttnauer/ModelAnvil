@@ -20,6 +20,7 @@ export interface TrainingMetric extends TelemetryMetric {
 }
 export interface TrainingRun {
   guided_evaluation?: { eligible: boolean; reason: string };
+  economics?: import('./training-costs').RunEconomics;
   runtime?: { execution_mode?: string; pins?: { runtime?: string; optimization?: OptimizationProfile }; sweep?: SweepTag };
   execution_evidence?: { level: string; source: string };
   run_id: string; recipe_type: string; status: string; initialization_seed: number; current_step: number; progress_step?: number; total_steps: number;

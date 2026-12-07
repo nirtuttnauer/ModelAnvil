@@ -9,6 +9,7 @@ import { readGuidedValue, type GuidedInputs, type GuidedOptions, type GuidedPrev
 import { useDraft } from './Draft';
 import type { TrainingConfiguration } from '../api/training-workspace';
 import { ModelHardwareFit } from './ModelHardwareFit';
+import { DesktopRuntimeSetup } from './DesktopRuntimeSetup';
 import { DatasetValidationWarnings, PreparedDatasetPreview, TrainingSourcePreview, TrainingSampleRows } from './TrainingDatasetPreview';
 import { columnMappingError, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../api/training-dataset';
 import { memoryBytes, type HardwareTarget } from '../api/model-hardware';
@@ -148,6 +149,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
         </div>
       </div>
       <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? 'Ready' : 'Not available'} /><span>{options.compute.message} Tokenizer, settings and compute are set up for you.</span></p>
+      {options.compute.desktop_runtime && <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} onChange={() => setRetry(v => v + 1)} />}
       <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>Use this model <ArrowRight size={16} aria-hidden="true" /></Button></div>
       <Disclosure summary="Computer requirements"><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>
     </> : <p role="status" className="muted">Checking this computer…</p>)}

@@ -17,6 +17,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
 # checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
 MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
+# Set by modelanvil.desktop: a single-user install on the person's own computer.
+MODELANVIL_DESKTOP = os.environ.get("MODELANVIL_DESKTOP") == "1"
 
 # Operator-owned allowlist; entries bind installed code and secret references to tenants.
 MODELANVIL_PLUGINS = json.loads(os.environ.get("MODELANVIL_PLUGINS") or "{}")
@@ -32,6 +34,8 @@ MODELANVIL_KNOWLEDGE_FOLDER_ROOTS = json.loads(os.environ.get('MODELANVIL_KNOWLE
 # TASK-41 inference-only llama.cpp Vulkan server (MoltenVK on the qualified Apple GPU) and the
 # operator's explicit CPU fallback opt-in; never supplied over HTTP.
 MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFERENCE") or "{}")
+# How long an idle CPU GGUF chat model stays loaded (seconds); 0 unloads after every request.
+MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS = int(os.environ.get('MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS') or 300)
 # Separate from acquisition tokens: exact tenant/project/repository publication grants.
 MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT_TARGETS") or "{}")
 
