@@ -1,5 +1,6 @@
 """Install, review and toggle project plugins; serve their contributions to the pages."""
 from django.db import transaction
+from django.http import HttpResponse
 from rest_framework import serializers, viewsets
 from rest_framework.decorators import action
 from rest_framework.exceptions import NotFound
@@ -78,6 +79,28 @@ class PluginViewSet(viewsets.ViewSet):
             raise serializers.ValidationError({'plugin': str(exc)}) from None
         return Response(registry.public(row), status=201 if created else 200)
 
+    @action(detail=False, methods=['post'], url_path='install-all')
+    def install_all(self, request):
+        """Install or upgrade every bundled plugin in this project in one step."""
+        project = selected_project()
+        results = []
+        with transaction.atomic():
+            for plugin_id, (manifest, files) in bundle.bundled().items():
+                row, created = registry.install(project.tenant_id, project.pk, manifest, files, source='bundled', principal=request.user.pk)
+                record_audit('install' if created else 'upgrade', 'plugin', project.pk,
+                             input_snapshot={'plugin': row.plugin_id, 'version': row.version, 'digest': row.digest, 'source': 'bundled'})
+                results.append(registry.public(row))
+        return Response({'installed': results})
+
+    @action(detail=False, methods=['get'])
+    def starter(self, request):
+        """The starter plugin as a .zip: one example of every contribution type, ready to edit."""
+        manifest, files = bundle.load_directory(bundle.BUNDLED_ROOT / '_template')
+        response = HttpResponse(bundle.pack(manifest, files), content_type='application/zip')
+        response['Content-Disposition'] = 'attachment; filename="modelanvil-plugin-starter.zip"'
+        response['Cache-Control'] = 'no-store'
+        return response
+
     def _toggle(self, request, plugin_id, enabled):
         project = selected_project()
         with transaction.atomic():
@@ -109,7 +132,7 @@ class PluginViewSet(viewsets.ViewSet):
 
     @action(detail=False, methods=['get'])
     def contributions(self, request):
-        """Tools, recipes, metrics and panels from enabled plugins."""
+        """Tools, recipes, metrics, training presets and panels from enabled plugins."""
         project = selected_project()
         return Response(registry.contributions(project.tenant_id, project.pk))
 
