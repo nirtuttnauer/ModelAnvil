@@ -12,6 +12,8 @@ import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
 import { nextExperimentAction, type ImprovementTraining, type OverviewEvaluation } from '../api/improvement';
+import { ForgeRecord } from '../components/delight/ForgeRecord';
+import type { MilestoneRun } from '../api/delight';
 import './overview.css';
 import { t, tp } from '../i18n';
 
@@ -65,6 +67,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
       <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={onNavigate} />
       <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={onNavigate} />
     </div>
+    {!reviewOnly && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
     <Disclosure summary={t('overview.team')} variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
     <p className="overview-usage">
       {errors.usage ? errors.usage : loading.usage ? t('overview.loadingUsage') : usage
