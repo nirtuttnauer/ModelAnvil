@@ -405,7 +405,8 @@ def warm_status():
 
 
 @contextmanager
-def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False):
+def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False,
+                  gguf_tuning=None):
     """One model per process and exclusive local device use; close always unloads.
 
     ``allow_cpu_fallback`` is for callers that report ``session['fallback']`` as CPU execution; even then the
@@ -416,6 +417,9 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     llama.cpp prompt cache. Access and artifact state are still verified on every request. The device lease
     is released between requests, so training is never blocked by an idle model. Vulkan stays per-request:
     its server process holds the Apple GPU lease for as long as it runs.
+
+    ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
+    example parallel slots for batch evaluation; other formats ignore it.
     """
     from modelanvil.runners.training import runtime, general_runtime
     if version.state in ('archived', 'rejected'):
@@ -486,7 +490,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                         session['fallback'] = {'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
                                                'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu'}
                 else:
-                    model = GGUFSession(directory / weights[0])
+                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning)
                 session.update(format='gguf', model=model, device=actual)
                 yield session
             elif plan['format'] == 'mlx':
