@@ -4,6 +4,7 @@ import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
+import { RunCost } from './RunCost';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -25,6 +26,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
         {onClose && <Button type="button" variant="quiet" onClick={onClose}>Close details</Button>}
       </div>
     </div>}
+    {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
     {variant === 'history' && summary && <p>Selected checkpoint: step {summary.selected_step} of {run.total_steps}.{summary.validation_loss != null && summary.baseline_loss != null ? ` Validation loss ${summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} → ${summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} on ${summary.validation_examples} examples.` : ' No validation examples were available.'}</p>}
     <KeyValueList columns={2} items={[

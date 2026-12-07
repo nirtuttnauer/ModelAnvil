@@ -1,6 +1,7 @@
 import { Button, Stat, StatRow, StatusBadge } from './ui';
 import { useEffect, useState } from 'react';
 import { trainingDuration, trainingProgress, type TrainingProgressRun } from '../api/training-progress';
+import { formatMoney, projectedCost } from '../api/training-costs';
 
 export function TrainingRunProgress({ run, label = 'Training progress', refreshedAt, refreshError, onRefresh, onCancel, cancelBusy = false }: {
   run: TrainingProgressRun; label?: string; refreshedAt: number; refreshError: string | null; onRefresh: () => void; onCancel?: () => void; cancelBusy?: boolean;
@@ -26,6 +27,8 @@ export function TrainingRunProgress({ run, label = 'Training progress', refreshe
       <Stat label="Estimated time remaining" value={progress.remainingLabel} />
       <Stat label="Latest training loss" value={typeof run.latest_loss === 'number' && Number.isFinite(run.latest_loss) ? run.latest_loss.toFixed(4) : 'Not reported'} />
       <Stat label="Latest validation loss" value={latestValidation == null ? 'Not reported' : latestValidation.toFixed(4)} />
+      {run.economics?.price && <Stat label={active ? 'Cost so far' : 'Cost'} value={formatMoney(run.economics.cost, run.economics.currency)}
+        hint={active && projectedCost(run.economics, progress.remaining) != null ? `About ${formatMoney(projectedCost(run.economics, progress.remaining), run.economics.currency)} when done` : `${formatMoney(run.economics.price.price_per_hour, run.economics.currency)} per hour`} />}
     </StatRow>
     {progress.remaining !== null && <p className="muted">{progress.basis}</p>}
     <p className="training-progress-updated muted">{refreshedAt > 0 ? `Last refreshed ${new Date(refreshedAt).toLocaleTimeString()}.` : 'Waiting for the first update.'}</p>
