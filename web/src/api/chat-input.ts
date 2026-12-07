@@ -17,3 +17,11 @@ export function referenceInputError(model: { format: string; tokenizer_kind?: st
   const inputTokens = (model.tokenizer_kind === 'byte-v1' ? new TextEncoder().encode(messages[0].content).length : [...messages[0].content].length) + 2;
   return inputTokens + maxTokens > model.context_limit ? `Prompt uses ${inputTokens} tokens; reserve ${maxTokens} output tokens within the ${model.context_limit}-token context.` : null;
 }
+
+/** The device and prompt format a model accepts by default. External providers run only on their own device with native formatting. */
+export function modelDefaults(model: { format: string; devices?: string[]; chat_template?: string } | undefined): { device: string; promptFormat: 'model' | 'plain' } {
+  if (model?.format === 'external') return { device: 'external', promptFormat: 'model' };
+  const devices = model?.devices?.length ? model.devices : ['cpu'];
+  const device = model?.format === 'mlx' ? 'mlx:0' : devices.includes('cpu') ? 'cpu' : devices[0];
+  return { device, promptFormat: model?.chat_template ? 'model' : 'plain' };
+}

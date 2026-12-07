@@ -1,0 +1,12 @@
+{
+  "schema": "modelanvil.recipe.v1",
+  "name": "Instruction pairs from notes",
+  "steps": [
+    {"id": "notes", "type": "source", "format": "jsonl", "text_field": "text"},
+    {"id": "sample", "type": "sample", "input": "notes", "limit": 16, "seed": 42},
+    {"id": "prompt", "type": "template", "input": "sample", "template": "Turn this note into one instruction a user might give and the ideal reply. Reply with JSON only: {\"pairs\": [{\"question\": \"<instruction>\", \"answer\": \"<reply>\"}]}\n\nNote:\n{{value}}"},
+    {"id": "pairs", "type": "generate", "input": "prompt", "output": "json", "max_tokens": 256, "seed": 42, "prompt_format": "model"},
+    {"id": "check", "type": "validate", "input": "pairs", "min_characters": 20, "required_keys": ["pairs"], "contains": []},
+    {"id": "output", "type": "output", "input": "check", "format": "chat"}
+  ]
+}

@@ -94,7 +94,7 @@ class AccountTests(TestCase):
     def csrf(self):
         return self.client.cookies['csrftoken'].value
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=True, MODELANVIL_SHOW_RESET_CODE=True)
     def test_password_reset_returns_a_code_in_debug_and_signs_in(self):
         self.signup()
         self.client.get('/api/v1/accounts/status/')
@@ -113,7 +113,18 @@ class AccountTests(TestCase):
         self.assertTrue(User.objects.get(email='new@example.invalid').check_password('replacement-testing-password-937!'))
         self.assertEqual(self.client.get('/api/v1/accounts/status/').data['authenticated'], True)
 
-    @override_settings(DEBUG=False)
+    @override_settings(DEBUG=True, MODELANVIL_SHOW_RESET_CODE=False)
+    def test_debug_server_hides_the_reset_code_unless_opted_in(self):
+        # A debug server reachable from a network must not hand anyone a code
+        # that resets another person's password.
+        self.signup()
+        self.client.get('/api/v1/accounts/status/')
+        requested = self.client.post('/api/v1/accounts/password-reset/', {'email': 'new@example.invalid'},
+            format='json', HTTP_X_CSRFTOKEN=self.csrf())
+        self.assertEqual(requested.status_code, 200, requested.data)
+        self.assertNotIn('reset_code', requested.data)
+
+    @override_settings(DEBUG=False, MODELANVIL_SHOW_RESET_CODE=True)
     def test_password_reset_does_not_reveal_a_code_when_debug_is_off(self):
         self.signup()
         self.client.get('/api/v1/accounts/status/')
@@ -126,7 +137,7 @@ class AccountTests(TestCase):
             format='json', HTTP_X_CSRFTOKEN=self.csrf())
         self.assertEqual(requested.data, unknown.data)
 
-    @override_settings(DEBUG=True)
+    @override_settings(DEBUG=True, MODELANVIL_SHOW_RESET_CODE=True)
     def test_password_reset_revokes_existing_credentials_and_rejects_reused_code(self):
         self.signup()
         old_cookie = self.client.cookies['modelanvil_session'].value

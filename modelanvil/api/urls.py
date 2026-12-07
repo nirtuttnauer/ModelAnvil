@@ -24,8 +24,10 @@ from modelanvil.api.views import health as api_health
 from modelanvil.api.views import identity as identity_views
 from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
-from modelanvil.api.views import model_workspace
+from modelanvil.api.views import model_workspace, hub_connection
+from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
+from modelanvil.api.views import plugins as plugin_views
 from modelanvil.api.views import system_monitor as system_monitor_views
 from modelanvil.api.views import recipes as recipe_views
 from modelanvil.api.views import openapi as openapi_views
@@ -37,6 +39,7 @@ from modelanvil.api.views import training_views
 from modelanvil.api.views import worker_artifacts as worker_artifact_views
 from modelanvil.api.views import workers as worker_views
 from modelanvil.data.bank import views as bank_views
+from modelanvil.agent_access.urls import api_urlpatterns as agent_access_api
 
 router = DefaultRouter()
 router.register("research-sessions", research.ResearchViewSet, basename="research-session")
@@ -80,6 +83,7 @@ router.register("worker-inventory", infrastructure_views.WorkerViewSet, basename
 # Models & Evaluations
 router.register("models", models_evals.ModelViewSet, basename="model")
 router.register("tools", tools.ToolsViewSet, basename="tools")
+router.register("plugins", plugin_views.PluginViewSet, basename="plugin")
 router.register("audio", audio.AudioViewSet, basename="audio")
 router.register("specialists", specialists.SpecialistViewSet, basename="specialist")
 router.register("recipes", recipe_views.RecipeViewSet, basename="recipe")
@@ -87,7 +91,10 @@ router.register("model-imports", model_workspace.ModelImportViewSet, basename="m
 router.register("chat-conversations", model_workspace.ConversationViewSet, basename="chat-conversation")
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
 router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
+router.register("deployments", model_workspace.DeploymentViewSet, basename="model-deployment")
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
+router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
+router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")
@@ -120,6 +127,10 @@ urlpatterns = [
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
+    path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
+    path('hub-connection/models/', hub_connection.HubAccountModels.as_view(), name='hub-connection-models'),
+    path('hub-datasets/inspect/', hub_connection.HubDatasetInspect.as_view(), name='hub-dataset-inspect'),
+    path('hub-datasets/file/', hub_connection.HubDatasetFile.as_view(), name='hub-dataset-file'),
     path('privacy/diagnostics/', privacy.Diagnostics.as_view()),
     path('privacy/purge-measurements/', privacy.PurgeMeasurements.as_view()),
     path('activation/events/', activation.ActivationEvents.as_view()),
@@ -140,6 +151,9 @@ urlpatterns = [
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
     path('build/', api_health.build, name='api-build'),
+    path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
+    path("observability/inference/", observability.InferenceMetricsView.as_view(), name="observability-inference"),
+    path("observability/timeline/", observability.TimelineView.as_view(), name="observability-timeline"),
     path("inference/models", model_workspace.InferenceViewSet.as_view({'get': 'list'}), name="local-inference-models"),
     path("inference/chat/completions", model_workspace.InferenceViewSet.as_view({'post': 'completions'}), name="local-chat-completions"),
     path("health/", api_health.health, name="api-health"),
@@ -151,6 +165,7 @@ urlpatterns = [
          name="worker-artifact-grant-revoke"),
     path("workers/artifact-grants/<uuid:grant_id>/download/", worker_artifact_views.download,
          name="worker-artifact-download"),
+    path("agent-access/", include(agent_access_api)),
     path("workers/", include(worker_views.urls)),
     path("", include(run_detail_views.urlpatterns)),
     path("", include(router.urls)),

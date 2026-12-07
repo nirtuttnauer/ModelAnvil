@@ -1,3 +1,5 @@
+import { TrafficCapture } from '../components/TrafficCapture';
+import { RefreshCw } from 'lucide-react';
 import { ContextTip } from '../components/ContextTip';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
@@ -6,6 +8,8 @@ import { useDraft, DraftIndicator } from '../components/Draft';
 import { DataInspector } from '../components/DataInspector';
 import { SegmentBar } from '../components/Charts';
 import { DatasetVersionInspector } from '../components/datasets/DatasetVersionInspector';
+import { DatasetMixer } from '../components/datasets/DatasetMixer';
+import { HubDatasetImport } from '../components/datasets/HubDatasetImport';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } from '../api/datasets';
@@ -168,6 +172,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
 
   return <div className="datasets-page">
     <ContextTip id="datalab-versions">Every time you prepare a dataset, ModelAnvil saves a new version. Training records the exact version it used, so you can always reproduce a result.</ContextTip>
+    <HubDatasetImport token={token} disabled={uploadLoading} onUse={(hubFile, hubName) => { setUploadProgress(''); setStage(''); setSourceFormat('training'); setFile(hubFile); setName(hubName); }} />
     <Section variant="card" title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
@@ -231,8 +236,13 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       </Notice>}
     </Section>
 
-    <Section title="Datasets" aria-busy={listingLoading} actions={<Button type="button" variant="quiet" onClick={() => void refresh()} disabled={busy || !token.trim()}>{listingLoading ? 'Loading…' : 'Refresh'}</Button>}>
-      <label className="datasets-search">Search datasets and versions<Field value={query} onChange={e => setQuery(e.target.value)} /></label>
+    <DatasetMixer token={token} revisions={visiblePages?.revisions.results ?? []} onPublished={() => void refresh()} />
+    <TrafficCapture token={token} />
+
+    <Section title="Datasets" description="Every dataset and the immutable versions published from it." aria-busy={listingLoading} actions={<>
+      <div className="datasets-toolbar"><label className="datasets-search"><span className="datasets-visually-hidden">Search datasets and versions</span><Field type="search" placeholder="Search datasets and versions" value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <Button type="button" onClick={() => void refresh()} disabled={busy || !token.trim()}><RefreshCw size={15} aria-hidden="true" />{listingLoading ? 'Loading…' : 'Refresh'}</Button></div>
+    </>}>
       {listError && <Notice tone="error" role="alert">{listError}</Notice>}
       <div className="table-scroll" role="region" aria-label="Datasets table" tabIndex={0}>
         <RecordTable>

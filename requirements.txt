@@ -12,3 +12,5 @@ numpy==2.3.3
 # Offline RAG tokenizer; bytes are bundled and pinned, no runtime download.
 tokenizers==0.22.2
 huggingface-hub==1.33.0
+# Encrypts stored Hugging Face tokens at rest.
+cryptography==50.0.2
