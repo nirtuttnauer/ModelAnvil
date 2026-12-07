@@ -13,6 +13,7 @@ import { statusLabel } from '../api/status';
 import { ChartPanel, ChartEmpty, SegmentBar } from '../components/Charts';
 import './operations.css';
 import { EvidenceLabel } from '../components/EvidenceLabel';
+import { t, tp } from '../i18n';
 
 interface ReleaseVersion {
   release_version_id: string; revision_no: number; release: number; status: string; recorded_status?: string;
@@ -75,7 +76,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
       await apiRequest('/api/v1/serving-endpoints/', token, { method: 'POST',
         body: JSON.stringify({ endpoint_key: newKey.trim(), name: newName.trim() || newKey.trim() }) });
       setShowModal(false); setNewKey(''); setNewName('');
-      setNotice(`Serving endpoint "${newKey}" created. Deploy a reviewed candidate to check readiness.`);
+      setNotice(t('rel.endpointCreated', { key: newKey }));
       await fetchEndpoints();
     } catch (err) {
       setError(errorMessage(err));
@@ -91,7 +92,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
       const report = await apiRequest<{spdx_document: unknown; verified?: boolean; warnings?: string[]; sbom_artifact?: {artifact_id: string}}>(`/api/v1/release-versions/${releaseVersion}/sbom/`, token || '', saveArtifact ? {method: 'POST', body: '{}'} : {});
       setSbomJson(JSON.stringify(report.spdx_document, null, 2));
       setSbomEvidence(report);
-      if (report.sbom_artifact) setNotice(`SPDX document saved as committed artifact ${report.sbom_artifact.artifact_id}.`);
+      if (report.sbom_artifact) setNotice(t('rel.sbomSaved', { id: report.sbom_artifact.artifact_id }));
     } catch (err) { setError(errorMessage(err)); } finally { setSbomBusy(false); }
   }
   function downloadSbom() {
@@ -110,13 +111,13 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
         const url = URL.createObjectURL(archive); const link = document.createElement('a');
         link.href = url; link.download = `candidate-${releaseVersion}.zip`; link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
-        setNotice('Downloaded reviewed weights, tokenizer, configuration, hashes, notices and standalone CPU consumer.'); return;
+        setNotice(t('rel.downloadedReviewed')); return;
       }
       const bundle = await apiRequest<{model_bundle?: unknown}>(`/api/v1/release-versions/${releaseVersion}/export-bundle/`, token || '');
       const url = URL.createObjectURL(new Blob([JSON.stringify(bundle, null, 2)], {type: 'application/json'}));
       const link = document.createElement('a'); link.href = url; link.download = `release-${releaseVersion}.bundle.json`; link.click();
       setTimeout(() => URL.revokeObjectURL(url), 1000);
-      setNotice(bundle.model_bundle ? 'Downloaded release bundle with committed model bytes and local loading verification.' : 'Downloaded release metadata. This candidate has no committed model weights.');
+      setNotice(bundle.model_bundle ? t('rel.downloadedBundle') : t('rel.downloadedMetadata'));
     } catch (err) { setError(errorMessage(err)); } finally { setSbomBusy(false); }
   }
 
@@ -125,7 +126,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
     try {
       const result = await apiRequest<{ state?: string; readiness_state?: string; text?: string; production_qualified?: boolean }>(`/api/v1/serving-endpoints/${endpoint.endpoint_id}/${action}/`, token || '',
         action === 'local-health' ? {} : { method: 'POST', body: JSON.stringify(action === 'deploy-local' ? { release_version_id: releaseVersion } : action === 'completions' ? { prompt: 'x', max_tokens: 2 } : {}) });
-      setNotice(`${endpoint.name}: ${action} ${result.state || result.readiness_state || 'completed'}${result.text !== undefined ? ` · output ${result.text}` : ''}. Local CPU scope only.`);
+      setNotice(t('rel.actionResult', { name: endpoint.name, action, state: statusLabel(result.state || result.readiness_state || 'completed'), output: result.text !== undefined ? ` · ${t('rel.output', { text: result.text })}` : '' }));
       await fetchEndpoints();
     } catch(e) { await fetchEndpoints(); setError(errorMessage(e)); } finally { setSubmitting(false); }
   }
@@ -137,96 +138,96 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
   function choose(id: string) { setReleaseVersion(id); setSbomJson(null); }
 
   return <div className="ops-page">
-    <Section title="Release versions" description="Candidate records and their reported states." actions={<>
-      <Select aria-label="Release version for SBOM" value={releaseVersion} onChange={e => choose(e.target.value)}>
-        <option value="">Select a release version</option>{releaseVersions.map(v => <option key={v.release_version_id} value={v.release_version_id}>Release · r{v.revision_no} · {statusLabel(v.status)}</option>)}
+    <Section title={t('rel.versions')} description={t('rel.versionsHint')} actions={<>
+      <Select aria-label={t('rel.versionForSbom')} value={releaseVersion} onChange={e => choose(e.target.value)}>
+        <option value="">{t('rel.selectVersion')}</option>{releaseVersions.map(v => <option key={v.release_version_id} value={v.release_version_id}>{t('rel.releaseR', { revision: String(v.revision_no) })} · {statusLabel(v.status)}</option>)}
       </Select>
-      <Button type="button" variant="primary" disabled={!ready || submitting} onClick={() => setReviewOpen(true)}>New candidate release</Button>
-      <Button type="button" disabled={!ready || submitting} onClick={() => setShowModal(true)}>New endpoint</Button>
+      <Button type="button" variant="primary" disabled={!ready || submitting} onClick={() => setReviewOpen(true)}>{t('rel.newCandidate')}</Button>
+      <Button type="button" disabled={!ready || submitting} onClick={() => setShowModal(true)}>{t('rel.newEndpoint')}</Button>
     </>}>
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <ResourceState loading={loading && !releaseVersions.length} error={error} onRetry={() => void fetchEndpoints()} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && !releaseVersions.length && <EmptyState title="No release versions" description={ready ? 'Review a completed CPU candidate and its evaluation to create one.' : 'Connect with an API key to load the release registry.'} />}
+          {!loading && !error && !releaseVersions.length && <EmptyState title={t('rel.empty')} description={ready ? t('rel.emptyHint') : t('rel.connect')} />}
           {!!releaseVersions.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>Version</th><th>Candidate</th><th>State</th><th>Created</th></tr></thead>
+            <thead><tr><th>{t('rel.col.version')}</th><th>{t('eval.col.candidate')}</th><th>{t('eval.col.state')}</th><th>{t('eval.createdAt')}</th></tr></thead>
             <tbody>{releaseVersions.map(v => <tr key={v.release_version_id} aria-selected={selected === v || undefined}>
-              <td><Button type="button" variant="quiet" size="sm" onClick={() => choose(v.release_version_id)}>Release · r{v.revision_no}</Button></td>
-              <td>{v.candidate_type || 'Not reported'}</td>
-              <td><StatusBadge status={v.status} />{v.recorded_status && v.recorded_status !== v.status && <small>Recorded state: {statusLabel(v.recorded_status)}</small>}</td>
-              <td>{v.created_at ? new Date(v.created_at).toLocaleString() : 'Not reported'}</td>
+              <td><Button type="button" variant="quiet" size="sm" onClick={() => choose(v.release_version_id)}>{t('rel.releaseR', { revision: String(v.revision_no) })}</Button></td>
+              <td>{v.candidate_type || t('common.notReported')}</td>
+              <td><StatusBadge status={v.status} />{v.recorded_status && v.recorded_status !== v.status && <small>{t('rel.recordedState', { state: statusLabel(v.recorded_status) })}</small>}</td>
+              <td>{v.created_at ? new Date(v.created_at).toLocaleString() : t('common.notReported')}</td>
             </tr>)}</tbody>
           </RecordTable></div>}
         </div>
-        {selected && <InspectorPanel key={selected.release_version_id} eyebrow="Release" title={`Release · r${selected.revision_no}`} closeLabel="Close release details" onClose={() => choose('')}>
+        {selected && <InspectorPanel key={selected.release_version_id} eyebrow={t('rel.release')} title={t('rel.releaseR', { revision: String(selected.revision_no) })} closeLabel={t('rel.closeDetails')} onClose={() => choose('')}>
           <div data-ui="actions"><StatusBadge status={selected.status} /></div>
           <KeyValueList items={[
-            { label: 'Reported state', value: statusLabel(selected.status) },
-            { label: 'Recorded state', value: statusLabel(selected.recorded_status || selected.status) },
-            { label: 'Candidate type', value: selected.candidate_type || 'Not reported' },
-            { label: 'Candidate reference', value: selected.candidate_ref ? <Identifier value={selected.candidate_ref} label="Candidate reference" display="code" /> : 'Not reported' },
-            { label: 'Model version', value: selected.model_version ? <Identifier value={selected.model_version} label="Model version record ID" display="code" /> : 'Not linked' },
-            { label: 'Linked endpoint records', value: `${linkedEndpoints.length} in loaded page` },
-            { label: 'Manifest digest', value: selected.manifest_digest ? <Identifier value={selected.manifest_digest} label="Manifest SHA-256" display="code" /> : 'Not reported' },
-            { label: 'Release version ID', value: <Identifier value={selected.release_version_id} label="Release version ID" display="code" /> },
+            { label: t('rel.reportedState'), value: statusLabel(selected.status) },
+            { label: t('rel.recordedStateLabel'), value: statusLabel(selected.recorded_status || selected.status) },
+            { label: t('rel.candidateType'), value: selected.candidate_type || t('common.notReported') },
+            { label: t('rel.candidateRef'), value: selected.candidate_ref ? <Identifier value={selected.candidate_ref} label={t('rel.candidateRef')} display="code" /> : t('common.notReported') },
+            { label: t('rel.modelVersion'), value: selected.model_version ? <Identifier value={selected.model_version} label={t('rel.modelVersionId')} display="code" /> : t('rel.notLinked') },
+            { label: t('rel.linkedEndpoints'), value: t('rel.inLoadedPage', { count: String(linkedEndpoints.length) }) },
+            { label: t('rel.manifest'), value: selected.manifest_digest ? <Identifier value={selected.manifest_digest} label="Manifest SHA-256" display="code" /> : t('common.notReported') },
+            { label: t('rel.versionId'), value: <Identifier value={selected.release_version_id} label={t('rel.versionId')} display="code" /> },
           ]} />
           {selected.local_review && <ReleaseGateChecklist criteria={selected.local_review.criteria} state={selected.local_review.state} evidenceHref={runHash('evaluation', selected.local_review.evaluation_run)} />}
           <div data-ui="actions">
-            <Button type="button" size="sm" disabled={sbomDisabled} onClick={() => void handleGenerateSbom()}>{sbomBusy ? 'Loading…' : 'View SPDX SBOM'}</Button>
-            <Button type="button" size="sm" disabled={sbomDisabled} onClick={() => void handleGenerateSbom(true)}>Save SPDX artifact</Button>
-            <Button type="button" size="sm" disabled={sbomDisabled} onClick={downloadReleaseBundle}>Download release bundle</Button>
+            <Button type="button" size="sm" disabled={sbomDisabled} onClick={() => void handleGenerateSbom()}>{sbomBusy ? t('rel.loading') : t('rel.viewSbom')}</Button>
+            <Button type="button" size="sm" disabled={sbomDisabled} onClick={() => void handleGenerateSbom(true)}>{t('rel.saveSbom')}</Button>
+            <Button type="button" size="sm" disabled={sbomDisabled} onClick={downloadReleaseBundle}>{t('rel.downloadBundle')}</Button>
           </div>
           <EvidenceLabel evidence={selected.execution_evidence as { level?: string; source?: string; production_qualified?: boolean } | undefined} />
-          <Disclosure summary="Recorded execution evidence" variant="quiet" open>{selected.execution_evidence ? <DataInspector value={selected.execution_evidence} /> : <p className="muted">No execution evidence was returned.</p>}</Disclosure>
-          <Disclosure summary="Recorded gate results" variant="quiet"><DataInspector value={selected.gate_results ?? []} /></Disclosure>
-          <Disclosure summary="Model card" variant="quiet"><DataInspector value={selected.model_card ?? {}} /></Disclosure>
-          <p className="ops-footnote">Recorded gates and endpoint pointers do not establish live serving or production qualification.</p>
+          <Disclosure summary={t('rel.executionEvidence')} variant="quiet" open>{selected.execution_evidence ? <DataInspector value={selected.execution_evidence} /> : <p className="muted">{t('rel.noEvidence')}</p>}</Disclosure>
+          <Disclosure summary={t('rel.gateResults')} variant="quiet"><DataInspector value={selected.gate_results ?? []} /></Disclosure>
+          <Disclosure summary={t('models.card.title')} variant="quiet"><DataInspector value={selected.model_card ?? {}} /></Disclosure>
+          <p className="ops-footnote">{t('rel.footnote')}</p>
         </InspectorPanel>}
       </div>
     </Section>
-    {sbomJson && <Section title="Software bill of materials" description="SPDX 2.3 document for the selected release version." actions={<><Button type="button" onClick={downloadSbom}>Download JSON</Button><Button type="button" variant="quiet" onClick={() => setSbomJson(null)}>Close</Button></>}>
-      <p className="muted">{sbomEvidence?.verified ? 'Model byte checksums verified against the committed bundle.' : 'Metadata inventory; model bytes are unverified.'}</p>
+    {sbomJson && <Section title={t('rel.sbom')} description={t('rel.sbomHint')} actions={<><Button type="button" onClick={downloadSbom}>{t('rel.downloadJson')}</Button><Button type="button" variant="quiet" onClick={() => setSbomJson(null)}>{t('rel.close')}</Button></>}>
+      <p className="muted">{sbomEvidence?.verified ? t('rel.sbomVerified') : t('rel.sbomUnverified')}</p>
       {sbomEvidence?.warnings?.map(warning => <p className="muted" key={warning}>{warning}</p>)}
-      <DataInspector value={JSON.parse(sbomJson)} title="Software inventory" />
+      <DataInspector value={JSON.parse(sbomJson)} title={t('rel.inventory')} />
     </Section>}
-    <Section title="Serving endpoints" description="Local CPU serving records. Check live health after interruptions.">
+    <Section title={t('rel.endpoints')} description={t('rel.endpointsHint')}>
       {endpoints.length ? <div className="ops-endpoints">{endpoints.map(ep => <article key={ep.endpoint_id} className="ops-endpoint">
-        <div data-ui="actions"><h3>{ep.name || ep.endpoint_key}</h3><Badge tone={ep.active_deployment ? 'success' : 'neutral'}>{ep.active_deployment ? 'Pointer recorded' : 'No pointer'}</Badge></div>
+        <div data-ui="actions"><h3>{ep.name || ep.endpoint_key}</h3><Badge tone={ep.active_deployment ? 'success' : 'neutral'}>{ep.active_deployment ? t('rel.pointer') : t('rel.noPointer')}</Badge></div>
         <KeyValueList items={[
-          { label: 'Deployment revision', value: ep.active_deployment ? `Rev ${ep.active_deployment.revision_no}` : 'None' },
-          { label: 'Last startup readiness', value: ep.active_deployment?.readiness_state ? statusLabel(ep.active_deployment.readiness_state) : 'Not reported' },
-          ...(ep.active_deployment?.recorded_readiness_state && ep.active_deployment.recorded_readiness_state !== ep.active_deployment.readiness_state ? [{ label: 'Recorded readiness', value: statusLabel(ep.active_deployment.recorded_readiness_state) }] : []),
-          { label: 'Updated', value: ep.updated_at ? new Date(ep.updated_at).toLocaleString() : 'Not reported' },
-          { label: 'Endpoint ID', value: <Identifier value={ep.endpoint_id} label="Endpoint ID" display="code" /> },
+          { label: t('rel.deploymentRevision'), value: ep.active_deployment ? t('rel.rev', { revision: String(ep.active_deployment.revision_no) }) : t('common.none') },
+          { label: t('rel.readiness'), value: ep.active_deployment?.readiness_state ? statusLabel(ep.active_deployment.readiness_state) : t('common.notReported') },
+          ...(ep.active_deployment?.recorded_readiness_state && ep.active_deployment.recorded_readiness_state !== ep.active_deployment.readiness_state ? [{ label: t('rel.recordedReadiness'), value: statusLabel(ep.active_deployment.recorded_readiness_state) }] : []),
+          { label: t('run.updated'), value: ep.updated_at ? new Date(ep.updated_at).toLocaleString() : t('common.notReported') },
+          { label: t('rel.endpointId'), value: <Identifier value={ep.endpoint_id} label={t('rel.endpointId')} display="code" /> },
         ]} />
         <div data-ui="actions">
-          <Button type="button" size="sm" disabled={submitting || !selected?.local_review || selected.local_review.state !== 'approved'} onClick={() => void servingAction(ep, 'deploy-local')}>Deploy selected locally</Button>
-          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'local-health')}>Check live health</Button>
-          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'completions')}>Test inference</Button>
-          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'rollback')}>Roll back locally</Button>
+          <Button type="button" size="sm" disabled={submitting || !selected?.local_review || selected.local_review.state !== 'approved'} onClick={() => void servingAction(ep, 'deploy-local')}>{t('rel.deploy')}</Button>
+          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'local-health')}>{t('rel.health')}</Button>
+          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'completions')}>{t('rel.testInference')}</Button>
+          <Button type="button" size="sm" disabled={submitting || !ep.active_deployment} onClick={() => void servingAction(ep, 'rollback')}>{t('rel.rollback')}</Button>
         </div>
-        {ep.deployments && <Disclosure summary="Deployment history" variant="quiet"><DataInspector value={ep.deployments} /></Disclosure>}
-        {ep.active_deployment && <Disclosure summary="Linked version and evidence" variant="quiet"><DataInspector value={ep.active_deployment} /></Disclosure>}
-      </article>)}</div> : !loading && !error && <EmptyState title="No serving endpoints" description="Create an endpoint record to track release deployment metadata." />}
+        {ep.deployments && <Disclosure summary={t('rel.history')} variant="quiet"><DataInspector value={ep.deployments} /></Disclosure>}
+        {ep.active_deployment && <Disclosure summary={t('rel.linked')} variant="quiet"><DataInspector value={ep.active_deployment} /></Disclosure>}
+      </article>)}</div> : !loading && !error && <EmptyState title={t('rel.noEndpoints')} description={t('rel.noEndpointsHint')} />}
     </Section>
-    <Disclosure summary="Insights" variant="card"><div className="ops-charts">
-      <ChartPanel title="Reported release states" description={`${releaseVersions.length} versions in the loaded page. Backend state does not certify production readiness.`}>{releaseVersions.length ? <SegmentBar data={states} unit="versions" /> : <ChartEmpty message="Create a candidate review to see its reported state." />}</ChartPanel>
-      <ChartPanel title="Recorded release references" description={selected ? `Release revision ${selected.revision_no}` : 'Select a release version to inspect its recorded references.'}>
+    <Disclosure summary={t('eval.insights')} variant="card"><div className="ops-charts">
+      <ChartPanel title={t('rel.states')} description={tp('rel.statesHint', releaseVersions.length)}>{releaseVersions.length ? <SegmentBar data={states} unit={t('rel.versionsUnit')} /> : <ChartEmpty message={t('rel.statesEmpty')} />}</ChartPanel>
+      <ChartPanel title={t('rel.references')} description={selected ? t('rel.revision', { revision: String(selected.revision_no) }) : t('rel.referencesHint')}>
         {selected ? <KeyValueList items={[
-          { label: selected.candidate_type || 'Candidate', value: selected.candidate_ref ? <Identifier value={selected.candidate_ref} label="Candidate reference" display="code" /> : 'Reference not reported' },
-          { label: 'Release', value: <Identifier value={selected.release_version_id} label="Release version ID" display="code" /> },
-          { label: 'Revision', value: `${selected.revision_no} · ${statusLabel(selected.status)}` },
-        ]} /> : <ChartEmpty message="Choose a version from the list above." />}
+          { label: selected.candidate_type || t('eval.col.candidate'), value: selected.candidate_ref ? <Identifier value={selected.candidate_ref} label={t('rel.candidateRef')} display="code" /> : t('rel.refUnreported') },
+          { label: t('rel.release'), value: <Identifier value={selected.release_version_id} label={t('rel.versionId')} display="code" /> },
+          { label: t('rel.revisionLabel'), value: `${selected.revision_no} · ${statusLabel(selected.status)}` },
+        ]} /> : <ChartEmpty message={t('rel.chooseAbove')} />}
       </ChartPanel>
     </div></Disclosure>
-    <CandidateReview token={token || ''} open={reviewOpen} onOpen={() => setReviewOpen(true)} onClose={() => setReviewOpen(false)} onCreated={id => { choose(id); setNotice('Candidate review frozen. Inspect each criterion before downloading.'); void fetchEndpoints(); }} />
-    <Dialog title="New serving endpoint" description="Creates an endpoint record. Deploy a reviewed candidate to it, then check its health." open={showModal} onClose={() => setShowModal(false)}
-      footer={<><Button type="button" disabled={submitting} onClick={() => setShowModal(false)}>Cancel</Button><Button form={endpointFormId} type="submit" variant="primary" disabled={submitting || !ready || !newKey.trim()}>{submitting ? 'Creating…' : 'Create endpoint'}</Button></>}>
+    <CandidateReview token={token || ''} open={reviewOpen} onOpen={() => setReviewOpen(true)} onClose={() => setReviewOpen(false)} onCreated={id => { choose(id); setNotice(t('rel.reviewFrozen')); void fetchEndpoints(); }} />
+    <Dialog title={t('rel.newEndpointTitle')} description={t('rel.newEndpointHint')} open={showModal} onClose={() => setShowModal(false)}
+      footer={<><Button type="button" disabled={submitting} onClick={() => setShowModal(false)}>{t('common.cancel')}</Button><Button form={endpointFormId} type="submit" variant="primary" disabled={submitting || !ready || !newKey.trim()}>{submitting ? t('rel.creating') : t('rel.createEndpoint')}</Button></>}>
       <form id={endpointFormId} data-ui="form" onSubmit={handleCreateEndpoint}>
         <div data-ui="field-grid">
-          <TextControl label="Endpoint key" placeholder="svg-generation-primary" value={newKey} onChange={e => setNewKey(e.target.value)} required />
-          <TextControl label="Display name" placeholder="SVG generation primary" value={newName} onChange={e => setNewName(e.target.value)} />
+          <TextControl label={t('rel.endpointKey')} placeholder="svg-generation-primary" value={newKey} onChange={e => setNewKey(e.target.value)} required />
+          <TextControl label={t('rel.displayName')} placeholder="SVG generation primary" value={newName} onChange={e => setNewName(e.target.value)} />
         </div>
       </form>
     </Dialog>
