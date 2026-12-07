@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Chat template preview</title>
+<style>
+  :root { --fg:#1c1917; --muted:#6b6560; --line:#e7e2dc; --field:#faf8f6; --code:#f4f1ee; --accent:#cc4a22; --tag:#a33b1b; color-scheme: light; }
+  :root[data-theme="dark"] { --fg:#f2efec; --muted:#a8a29c; --line:#34312e; --field:#232120; --code:#161514; --accent:#ff7a4a; --tag:#ff9b72; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:2px; background:transparent; color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+  .grid { display:grid; grid-template-columns: 1fr 1.3fr; gap:14px; }
+  .fields { display:grid; gap:8px; }
+  label { display:grid; gap:4px; font-weight:600; font-size:12px; color:var(--muted); }
+  textarea, select { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--fg); font:inherit; }
+  textarea { resize:vertical; min-height:44px; }
+  textarea:focus, select:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  pre { margin:0; padding:12px; min-height:100%; border:1px solid var(--line); border-radius:8px; background:var(--code); font:12px/1.55 "JetBrains Mono", ui-monospace, monospace; white-space:pre-wrap; word-break:break-word; }
+  .tag { color:var(--tag); font-weight:600; }
+  .meta { display:flex; justify-content:space-between; margin-top:6px; color:var(--muted); font-size:12px; }
+  @media (max-width: 620px) { .grid { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <div class="fields">
+      <label>Template<select id="format">
+        <option value="chatml">ChatML (Qwen, SmolLM)</option><option value="llama3">Llama 3</option><option value="gemma">Gemma</option>
+        <option value="mistral">Mistral instruct</option><option value="phi3">Phi-3</option>
+      </select></label>
+      <label>System<textarea id="system">You are a concise support assistant.</textarea></label>
+      <label>User<textarea id="user">How do I compare two fine-tuned runs?</textarea></label>
+      <label>Assistant<textarea id="assistant">Open Evaluate, pick both runs and the same held-out suite, then read the per-case differences.</textarea></label>
+    </div>
+    <div>
+      <pre id="out" aria-live="polite"></pre>
+      <div class="meta"><span id="chars"></span><span>Highlighted parts are special tokens.</span></div>
+    </div>
+  </div>
+<script>
+  const T = {
+    chatml: (s, u, a) => [[`<|im_start|>system\n`, s, `<|im_end|>\n<|im_start|>user\n`, u, `<|im_end|>\n<|im_start|>assistant\n`, a, `<|im_end|>`]],
+    llama3: (s, u, a) => [[`<|begin_of_text|><|start_header_id|>system<|end_header_id|>\n\n`, s, `<|eot_id|><|start_header_id|>user<|end_header_id|>\n\n`, u, `<|eot_id|><|start_header_id|>assistant<|end_header_id|>\n\n`, a, `<|eot_id|>`]],
+    gemma: (s, u, a) => [[`<bos><start_of_turn>user\n`, (s ? s + '\n\n' : '') + u, `<end_of_turn>\n<start_of_turn>model\n`, a, `<end_of_turn>`]],
+    mistral: (s, u, a) => [[`<s>[INST] `, (s ? s + '\n\n' : '') + u, ` [/INST]`, ' ' + a, `</s>`]],
+    phi3: (s, u, a) => [[`<|system|>\n`, s, `<|end|>\n<|user|>\n`, u, `<|end|>\n<|assistant|>\n`, a, `<|end|>`]],
+  };
+  const $ = (id) => document.getElementById(id);
+  function render() {
+    const [parts] = T[$('format').value]($('system').value, $('user').value, $('assistant').value);
+    const out = $('out'); out.replaceChildren();
+    parts.forEach((text, i) => { const span = document.createElement('span'); if (i % 2 === 0) span.className = 'tag'; span.textContent = text; out.append(span); });
+    const full = parts.join('');
+    $('chars').textContent = `${full.length.toLocaleString('en-US')} characters · about ${Math.ceil(full.length / 4).toLocaleString('en-US')} tokens`;
+  }
+  document.querySelectorAll('select, textarea').forEach(el => el.addEventListener('input', render));
+  new ResizeObserver(() => parent.postMessage({ type: 'modelanvil:resize', height: Math.ceil(document.body.getBoundingClientRect().height) + 8 }, '*')).observe(document.body);
+  addEventListener('message', (event) => {
+    if (event.source === parent && event.data && event.data.type === 'modelanvil:context') document.documentElement.dataset.theme = event.data.theme === 'dark' ? 'dark' : 'light';
+  });
+  render();
+</script>
+</body>
+</html>

@@ -32,7 +32,7 @@ def _source_digest():
         'modelanvil/runners/mcp_connections.py','scripts/tool_candidate_infer.py','scripts/mcp_tool_client.py',
         'scripts/bounded_math_mcp.py','scripts/tool_sandbox_guard.py','modelanvil/runners/tool_jobs.py',
         'modelanvil/runners/management/commands/reconcile_tool_completions.py','modelanvil/runners/management/commands/setup_tools.py',
-        'modelanvil/api/views/tools.py','modelanvil/runners/tool_completion.py','modelanvil/api/views/model_workspace.py','modelanvil/core/privacy.py','modelanvil/jobs/models.py','modelanvil/device_admission.py']
+        'modelanvil/api/views/tools.py','modelanvil/runners/tool_completion.py','modelanvil/api/views/model_workspace.py','modelanvil/core/privacy.py','modelanvil/plugins/registry.py','modelanvil/jobs/models.py','modelanvil/device_admission.py']
     return hashlib.sha256(b''.join((ROOT/n).read_bytes() for n in names)).hexdigest()
 
 

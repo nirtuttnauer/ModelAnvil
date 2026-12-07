@@ -1,0 +1,21 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "qa-metrics",
+  "name": "QA metrics",
+  "version": "1.0.0",
+  "description": "Forgiving scorers for question answering: lenient match, token F1, keyword coverage and JSON fields, plus a playground to try them on Evaluate.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["ui_panel"],
+  "contributes": {
+    "metrics": [
+      {"id": "lenient_match", "name": "Lenient match", "description": "Passes when the reply equals the expected answer after ignoring case, punctuation, articles and extra spaces.", "kind": "normalized_match"},
+      {"id": "token_f1", "name": "Token F1", "description": "Word-overlap F1 between reply and expected answer, as in SQuAD. Passes at 0.6 or above.", "kind": "token_f1", "options": {"threshold": 0.6}},
+      {"id": "keyword_coverage", "name": "Keyword coverage", "description": "Write the expected output as comma-separated keywords. Scores the share found in the reply; passes at 0.75.", "kind": "keyword_coverage", "options": {"threshold": 0.75, "separator": ","}},
+      {"id": "json_fields", "name": "JSON fields", "description": "The reply must be a JSON object whose fields match every field of the expected JSON object.", "kind": "json_match", "options": {"threshold": 1.0}}
+    ],
+    "panels": [
+      {"id": "playground", "title": "Metric playground", "placement": "evaluation", "entry": "panels/playground.html", "height": 380}
+    ]
+  }
+}
