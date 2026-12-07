@@ -19,7 +19,7 @@ from modelanvil.identity.models import Project
 from modelanvil.jobs.models import WorkerPool
 from modelanvil.runners import model_catalog
 from modelanvil.runners.inference import generate, local_session, validate_messages
-from modelanvil.runners.models import ChatComparison, ChatConversation, InferenceRequest, ModelImport, ModelVersion
+from modelanvil.runners.models import ChatComparison, ChatConversation, ChatPreset, InferenceRequest, ModelImport, ModelVersion
 from modelanvil.identity.models import get_accessible_queryset
 
 
@@ -255,6 +255,58 @@ class ConversationViewSet(TenantScopedViewSet):
                 raise WorkflowConflict('This conversation changed; refresh before saving.')
             serializer.instance = current
             serializer.save(revision_no=current.revision_no + 1)
+
+
+class PresetSerializer(serializers.ModelSerializer):
+    name = serializers.CharField(max_length=80, trim_whitespace=True)
+    system_prompt = serializers.CharField(max_length=8000, allow_blank=True, required=False, trim_whitespace=False)
+    temperature = serializers.FloatField(min_value=0, max_value=2, required=False)
+    max_tokens = serializers.IntegerField(min_value=1, max_value=256, required=False)
+    seed = serializers.IntegerField(min_value=0, max_value=2147483647, required=False)
+    prompt_format = serializers.ChoiceField(choices=['model', 'plain', 'chatml'], required=False)
+
+    class Meta:
+        model = ChatPreset
+        fields = ['preset_id', 'name', 'description', 'system_prompt', 'temperature', 'max_tokens', 'seed', 'prompt_format', 'created_at', 'updated_at']
+        read_only_fields = ['preset_id', 'created_at', 'updated_at']
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError('Unsupported preset fields: ' + ', '.join(sorted(unknown)))
+        if 'temperature' in attrs and not math.isfinite(attrs['temperature']):
+            raise serializers.ValidationError('Temperature must be finite.')
+        if not attrs.get('name', getattr(self.instance, 'name', '')).strip():
+            raise serializers.ValidationError('Name the preset.')
+        return attrs
+
+
+class PresetViewSet(TenantScopedViewSet):
+    """Named chat settings shared within the active project."""
+    queryset = ChatPreset.objects.all()
+    serializer_class = PresetSerializer
+    lookup_field = 'preset_id'
+    http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(project=selected_project())
+
+    def _save(self, serializer, **extra):
+        from django.db import transaction
+        try:
+            with transaction.atomic():
+                serializer.save(**extra)
+        except IntegrityError:
+            raise serializers.ValidationError('A preset with this name already exists in this project.') from None
+
+    def perform_create(self, serializer):
+        if self.get_queryset().count() >= 100:
+            raise serializers.ValidationError('A project can keep at most 100 chat presets.')
+        self._save(serializer, tenant_id=get_active_tenant(), project=selected_project(), created_by=str(self.request.user.pk))
+
+    def perform_update(self, serializer):
+        self._save(serializer)
 
 
 class ComparisonInput(serializers.Serializer):
