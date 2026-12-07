@@ -1,6 +1,6 @@
 # End-to-end browser tests
 
-The Playwright suite in `web/e2e/` drives the built web app against a real API. It covers the journeys a new user takes: sign-up and sign-in, Data Lab upload and publishing, local model import, Playground chat (including a blind side-by-side comparison), the guided fine-tune, evaluation suites and settings. `visual.spec.ts` keeps screenshots of the main screens so design changes are deliberate.
+The Playwright suite in `web/e2e/` drives the built web app against a real API. It covers the journeys a new user takes: sign-up and sign-in, Data Lab upload and publishing, local model import, Playground chat (including a blind side-by-side comparison), tool-call approvals, the guided fine-tune, evaluation suites and settings. `visual.spec.ts` keeps screenshots of the main screens so design changes are deliberate.
 
 ## What runs
 
@@ -10,6 +10,8 @@ The Playwright suite in `web/e2e/` drives the built web app against a real API. 
 - `vite build` then `vite preview` on port 4173, proxying `/api` to the API.
 
 GPU training needs torch and an accelerator, which CI does not have. `stubManagedTraining()` in `e2e/fixtures.ts` intercepts the guided fine-tune's compute check and model setup in the browser. File inspection, column mapping and validation still go through the real API. The token-limit preview needs the pinned SmolLM2 tokenizer, so the fine-tune spec stubs that response too.
+
+Tool runs need the pinned Qwen3 CPU tool model and a worker, so `tool-approvals.spec.ts` stubs the tool-run API in the browser with a small state machine that pauses before each call, like the worker does. The backend side is covered by `modelanvil/runners/test_tool_approvals.py`.
 
 Tests that need an empty workspace sign up a new account. Chat uses the bootstrap workspace, because the fake providers are installed there.
 
