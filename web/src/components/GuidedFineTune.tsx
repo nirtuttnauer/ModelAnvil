@@ -169,7 +169,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <p className="muted">{t(options.model.parameters >= 1000000000 ? 'guided.params1700m' : 'guided.params135m')} · {options.model.license} · {t('guided.maxTokens', { count: options.model.max_tokens })} · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">{t('guided.license')}</a></p>
         </div>
       </div>
-      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? t('guided.ready') : t('guided.notAvailable')} /><span>{options.compute.message} {t('guided.setUpForYou')}</span></p>
+      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? t('guided.ready') : t('guided.notAvailable')} /><span><ComputeMessage text={options.compute.message} />{options.compute.available ? ` ${t('guided.setUpForYou')}` : ''}</span></p>
       {options.compute.desktop_runtime && <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} onChange={() => setRetry(v => v + 1)} />}
       <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>{t('guided.useModel')} <ArrowRight size={16} aria-hidden="true" /></Button></div>
       <Disclosure summary={t('guided.requirements')}><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>
@@ -203,3 +203,10 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
 }
 
 function SplitCounts({ splits }: { splits: Record<string, number> }) { return <dl className="guided-splits">{[['train', t('guided.split.train')], ['validation', t('guided.split.validation')], ['test', t('guided.split.test')]].map(([key, label]) => <div key={key}><dt>{label}</dt><dd>{splits[key] ?? 0}</dd></div>)}</dl>; }
+
+/** A message that ends in a shell command shows the command as code, so it reads as something to run. */
+function ComputeMessage({ text }: { text: string }) {
+  const match = /^(.*?:)\s*((?:python|python3|make|npm) [^\s].*)$/.exec(text ?? '');
+  if (!match) return <>{text}</>;
+  return <>{match[1]} <code className="guided-command">{match[2].replace(/\.$/, '')}</code></>;
+}

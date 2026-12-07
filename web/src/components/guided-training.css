@@ -12,7 +12,7 @@
 .welcome-card h2 { margin-top: 0; font-size: var(--type-24); }
 .welcome-card details { border-top: 1px solid var(--border); padding-top: var(--space-20); margin-top: var(--space-20); }
 .welcome-switch { margin-top: var(--space-18); width: 100%; }
-.guided-training { display: grid; gap: var(--space-16); max-width: 820px; padding: var(--space-24) var(--space-32) var(--space-32); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-sm); }
+.guided-training { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-16); min-width: 0; max-width: 820px; padding: var(--space-24) var(--space-32) var(--space-32); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-sm); }
 .guided-training > h2 { font-size: var(--type-20); }
 .guided-training > h2:focus { outline: none; }
 .guided-training h3 { font-size: var(--type-16); }
@@ -75,4 +75,10 @@
 :root[data-theme="dark"] .welcome-logo-light { display: none; }
 :root[data-theme="dark"] .welcome-logo-dark { display: inline-block; }
 
+}
+.guided-command { padding: 1px var(--space-6); border-radius: 4px; background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.6 var(--font-mono); overflow-wrap: anywhere; }
+@media (max-width: 720px) {
+  .guided-training { padding: var(--space-20) var(--space-16) var(--space-24); }
+  .guided-model { gap: var(--space-12); padding: var(--space-12) var(--space-16); }
+  .guided-model-glyph { width: 36px; height: 36px; }
 }

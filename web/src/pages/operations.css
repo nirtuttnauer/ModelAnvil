@@ -1,6 +1,8 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .ops-page { display: grid; gap: var(--space-24); min-width: 0; }
+  /* The page grid already spaces its children, so sections only add the difference to 40px. */
+  .ops-page > section + section { margin-top: var(--space-16); }
   .ops-page > p { margin: 0; }
   .ops-main { display: grid; gap: var(--space-12); min-width: 0; }
   .ops-search { width: 240px; max-width: 100%; }
