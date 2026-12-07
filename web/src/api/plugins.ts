@@ -1,6 +1,6 @@
 import { apiDownload, apiRequest } from './client.ts';
 import type { RecipeDefinition } from './recipes.ts';
-import { t } from '../i18n/index.ts';
+import { t, tp } from '../i18n/index.ts';
 
 export type PanelPlacement = 'overview' | 'evaluation' | 'recipes' | 'training';
 
@@ -45,8 +45,8 @@ export interface Contributions {
 export interface PanelContent { plugin: string; version: string; id: string; title: string; height: number; csp: string; html: string }
 
 export const PERMISSION_LABELS: Record<string, string> = {
-  sandbox: 'Runs tool code in the offline Python sandbox',
-  ui_panel: 'Shows panels in a sandboxed frame',
+  get sandbox() { return t('plug.perm.sandbox'); },
+  get ui_panel() { return t('plug.perm.panel'); },
 };
 
 export const listPlugins = (token: string) => apiRequest<PluginListing>('/api/v1/plugins/', token);
@@ -79,13 +79,13 @@ export const testPluginTool = (token: string, plugin: string, tool: string, args
 /** One-line summary of what a plugin adds, e.g. "2 tools · 1 recipe". */
 export function contributionSummary(review: PluginReview): string {
   const parts: string[] = [];
-  const add = (count: number, one: string, many: string) => { if (count) parts.push(`${count} ${count === 1 ? one : many}`); };
-  add(review.tools.length, 'tool', 'tools');
-  add(review.recipes.length, 'recipe', 'recipes');
-  add(review.metrics.length, 'metric', 'metrics');
-  add(review.training_presets?.length ?? 0, 'training preset', 'training presets');
-  add(review.panels.length, 'panel', 'panels');
-  return parts.join(' · ') || 'Nothing';
+  const add = (count: number, key: string) => { if (count) parts.push(tp(`plug.n.${key}`, count)); };
+  add(review.tools.length, 'tool');
+  add(review.recipes.length, 'recipe');
+  add(review.metrics.length, 'metric');
+  add(review.training_presets?.length ?? 0, 'preset');
+  add(review.panels.length, 'panel');
+  return parts.join(' · ') || t('plug.nothing');
 }
 
 /**
