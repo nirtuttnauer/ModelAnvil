@@ -1,7 +1,8 @@
 """GGUF admission and accounting regressions; native execution is a separate bounded check."""
+import importlib.util
 import os
 import tempfile
-from unittest import TestCase
+from unittest import skipUnless, TestCase
 from unittest.mock import Mock
 
 from django.test import tag
@@ -156,6 +157,7 @@ class GGUFNative(TestCase if _GGUF_FIXTURE else object):
             requests.get(address + '/health', timeout=2)
 
 
+@skipUnless(importlib.util.find_spec('gguf') and importlib.util.find_spec('numpy'), 'GGUF writer is not installed')
 class GGUFMetadata(TestCase):
     def write(self, directory, *, template=None, context=4096, vocabulary=3000):
         import gguf
