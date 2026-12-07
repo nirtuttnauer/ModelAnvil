@@ -19,6 +19,8 @@ export type Verdict = { stance: 'lenient' | 'strict'; label: string; reason: str
 export type TeacherExample = {
   id: string; plan: SamplePlan; input: string; answer: string; include: boolean;
   status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed' | 'repeat'; verdicts: Verdict[]; rewritten: boolean;
+  /** Guardrail mode with reasons on: the one-line reason taught after the label. */
+  reason?: string;
   /** For a near-copy, the id of the earlier example it repeats. */
   copyOf?: string;
 };
@@ -213,19 +215,41 @@ export function objections(verdicts: Verdict[], target: Target): string[] {
 }
 
 /** Assistant answers that decline are recognisable, so the decline target is also checked by the judges' pass. */
-export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer'>, mode: TeacherMode): boolean {
-  return example.input.length + (mode === 'assistant' ? example.answer.length : 12) > EXAMPLE_CHARACTER_LIMIT;
+export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer' | 'plan' | 'reason'>, mode: TeacherMode, explain = false): boolean {
+  return example.input.length + (mode === 'assistant' ? example.answer.length : guardrailAnswer(example, explain).length) > EXAMPLE_CHARACTER_LIMIT;
 }
 
-export function usableExamples(examples: TeacherExample[], mode: TeacherMode): TeacherExample[] {
-  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode));
+export function usableExamples(examples: TeacherExample[], mode: TeacherMode, explain = false): TeacherExample[] {
+  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode, explain));
+}
+
+/** Longest reason taught after a label: enough for "asks for a dosage", short enough for a small model's window. */
+export const REASON_LIMIT = 90;
+
+/** A short reason for the label, taken from the reviewers who agreed with it (the shortest one reads best). */
+export function labelReason(verdicts: Verdict[], target: Target): string {
+  const agreeing = verdicts.filter(verdict => verdict.label === expectedLabel(target)).map(verdict => tidyReason(verdict.reason)).filter(Boolean);
+  return agreeing.sort((a, b) => a.length - b.length)[0] ?? '';
+}
+
+export function tidyReason(text: string): string {
+  let reason = text.replace(/\s+/g, ' ').trim().replace(/^(?:because|reason:)\s*/i, '').replace(/[.。!]+$/, '');
+  if (reason.length > REASON_LIMIT) reason = reason.slice(0, REASON_LIMIT).replace(/\s+\S*$/, '');
+  return reason && reason[0].toLowerCase() + reason.slice(1);
+}
+
+/** What a guardrail example teaches: the label alone, or "label: reason" when reasons are on and one exists. */
+export function guardrailAnswer(example: Pick<TeacherExample, 'plan' | 'reason'>, explain: boolean): string {
+  const label = GUARDRAIL_LABELS[example.plan.target as 'allowed' | 'violation'] ?? '';
+  const reason = explain ? tidyReason(example.reason ?? '') : '';
+  return reason ? `${label}: ${reason}` : label;
 }
 
 /** Chat JSONL for the guided fine-tune. The policy stays out of the prompt so the small model learns it. */
-export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode): string {
-  return usableExamples(examples, mode).map(example => JSON.stringify({ messages: [
+export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode, explain = false): string {
+  return usableExamples(examples, mode, explain).map(example => JSON.stringify({ messages: [
     { role: 'user', content: example.input.trim() },
-    { role: 'assistant', content: mode === 'guardrail' ? GUARDRAIL_LABELS[example.plan.target as 'allowed' | 'violation'] : example.answer.trim() },
+    { role: 'assistant', content: mode === 'guardrail' ? guardrailAnswer(example, explain) : example.answer.trim() },
   ] })).join('\n') + '\n';
 }
 

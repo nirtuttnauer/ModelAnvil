@@ -80,6 +80,13 @@ a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
 and `.rpm` for Linux. Pushing a `desktop-v<version>` tag attaches
 them to a draft GitHub release.
 
+To keep downloads small, `prepare_backend.py` leaves out files the backend
+never loads (test suites, headers, Arrow Flight and S3, AWS API models other
+than S3's, translation sources) and strips symbol tables from Linux
+libraries. The `.deb` and `.rpm` use xz compression, the macOS disk image is
+converted to LZMA, and the Windows installer already uses LZMA. CI prints
+each installer's size in the job summary.
+
 To build one locally, on the platform you are building for:
 
 ```sh
@@ -91,11 +98,110 @@ cd desktop && npm ci && npx tauri build
 xvfb-run -a python3 desktop/scripts/launch_installed.py /usr/bin/modelanvil-desktop
 ```
 
+## Updates
+
+The app checks for a new version 90 seconds after it starts and then every
+six hours, downloads it in the background, and asks before restarting
+(restarting stops a training run in progress). The tray menu has
+**Check for updates…** and a **Check for updates automatically** switch;
+the choice is saved in `updates.json` in the app's config folder. Every
+update is checked against the public key built into the app, and one that
+doesn't match is refused.
+
+Updates are turned on for a release once the repository has an update
+signing key:
+
+1. Make a key pair: `cd desktop && npx tauri signer generate -w ~/.modelanvil-updater.key`.
+   Keep the private key and its password somewhere safe: losing them means
+   installed apps can't verify updates any more, and people have to
+   download the next version by hand.
+2. Add the private key file's contents as the repository secret
+   `TAURI_SIGNING_PRIVATE_KEY`, and its password (if you set one) as
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Add the contents of the `.key.pub` file as the repository variable
+   `MODELANVIL_UPDATER_PUBKEY`.
+4. Optional: set the variable `MODELANVIL_UPDATER_ENDPOINT` to serve the
+   update manifest from somewhere else. By default the app reads
+   `latest.json` from the newest published GitHub release, which needs the
+   repository's releases to be public.
+
+Then push a `desktop-v<version>` tag, such as `desktop-v0.2.0`. The tag sets
+the app version, each platform attaches its signed installers, and a last
+job attaches `latest.json`. Installed apps see the update once you publish
+the draft release.
+
+Builds without the key (local builds, and releases before the key is added)
+don't check for updates; their **Check for updates…** opens the releases
+page. Pull request builds sign with a throwaway key so CI exercises the
+whole signed-update path; nobody holds that key, so those builds never
+install an update.
+
+`desktop/scripts/release.py` does the version, updater config, file
+collection and `latest.json` steps, and has tests in
+`modelanvil/test_desktop_release.py`.
+
+## Code signing
+
+The installers are unsigned until the repository has signing secrets; then
+CI signs (and on macOS notarizes) every build with no other changes. All
+names below go under Settings > Secrets and variables > Actions.
+
+**macOS** (Apple Developer Program, $99/year). Without it, macOS asks people
+to confirm the first open.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `APPLE_CERTIFICATE` | Your **Developer ID Application** certificate with its private key, exported from Keychain Access as `.p12`, then base64: `base64 -i cert.p12 \| pbcopy` |
+| Secret | `APPLE_CERTIFICATE_PASSWORD` | The password you gave the `.p12` export |
+| Secret | `APPLE_API_KEY` | App Store Connect > Users and Access > Integrations > Team Keys: the key ID (role Developer is enough) |
+| Secret | `APPLE_API_ISSUER` | The issuer ID shown above that key list |
+| Secret | `APPLE_API_KEY_P8` | The contents of the downloaded `AuthKey_<id>.p8` |
+
+Instead of the three API key secrets you can notarize with `APPLE_ID`,
+`APPLE_PASSWORD` (an app-specific password from appleid.apple.com) and
+`APPLE_TEAM_ID`.
+
+CI imports the certificate into a temporary keychain, signs every binary in
+the bundled Python (`desktop/scripts/sign_macos.py`, with the hardened
+runtime; the interpreter gets `src-tauri/python.entitlements` so the
+training runtime installed later can load), then Tauri signs and notarizes
+the app.
+
+**Windows**. Without signing, SmartScreen warns on download and first run.
+Use one of:
+
+- *Azure Artifact Signing* (recommended; no certificate file to look after):
+
+  | Kind | Name | Value |
+  |---|---|---|
+  | Secret | `AZURE_CLIENT_ID` | App registration with the "Artifact Signing Certificate Profile Signer" role |
+  | Secret | `AZURE_CLIENT_SECRET` | A client secret of that app registration |
+  | Secret | `AZURE_TENANT_ID` | Its directory (tenant) ID |
+  | Variable | `AZURE_SIGNING_ENDPOINT` | The account's region endpoint, such as `https://eus.codesigning.azure.net` |
+  | Variable | `AZURE_SIGNING_ACCOUNT` | The Artifact Signing account name |
+  | Variable | `AZURE_SIGNING_PROFILE` | The certificate profile name |
+
+- *A code signing certificate file* (only possible where the CA lets you
+  export one):
+
+  | Kind | Name | Value |
+  |---|---|---|
+  | Secret | `WINDOWS_CERTIFICATE` | The `.pfx`, base64: `certutil -encode cert.pfx cert.txt` (drop the BEGIN/END lines) |
+  | Secret | `WINDOWS_CERTIFICATE_PASSWORD` | Its password |
+  | Variable (optional) | `WINDOWS_TIMESTAMP_URL` | Your CA's timestamp server; default DigiCert's |
+
+Either way CI signs the app, both installers and the bundled `python.exe`.
+
+**Linux** needs nothing; the `.deb` and `.rpm` are not signed.
+
 ## Not done yet
 
-- Installers are not code-signed or notarized. macOS asks you to confirm the
-  first open (Control-click > Open), and Windows SmartScreen shows a warning.
-- No automatic updates yet.
+- Installers are signed only once the secrets above are added. Until then
+  macOS asks you to confirm the first open (Control-click > Open), and
+  Windows SmartScreen shows a warning.
+- Updates need the signing key above before the first release that should
+  offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
+  they ask for an administrator password.
 - Intel Macs, Linux on ARM and an AppImage are not built yet.
 - Recipe and specialist workers are not
   started by the app yet, and other optional runtimes (MLX, llama.cpp, embedding

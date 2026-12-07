@@ -46,6 +46,18 @@
     "linux": {
       "appimage": {
         "bundleMediaFramework": false
+      },
+      "deb": {
+        "compression": {
+          "type": "xz",
+          "level": 6
+        }
+      },
+      "rpm": {
+        "compression": {
+          "type": "xz",
+          "level": 6
+        }
       }
     },
     "macOS": {

@@ -22,3 +22,13 @@ test('verdict counts near-copies and contradictions together', () => {
   assert.match(healthVerdict({ ...health, conflicting_rows: 0, near_duplicate_rows: 0 }), /^No near-copies/);
   assert.equal(healthVerdict(undefined), '');
 });
+
+test('health fixes name what they remove', async () => {
+  const { healthFix, fixedMessage } = await import('../src/api/training-dataset.ts');
+  const health = { checked_rows: 9, conflicting_rows: 1, near_duplicate_rows: 3, labels: null, length: null, fixable: { conflicting_replies: [4], near_duplicates: [5, 6, 7] } };
+  assert.deepEqual(healthFix(health, 'conflicting_replies'), { code: 'conflicting_replies', rows: [4], label: 'Keep the first reply, remove the other' });
+  assert.equal(healthFix(health, 'near_duplicates').label, 'Remove 3 near-copies');
+  assert.equal(healthFix(health, 'label_imbalance'), null);
+  assert.equal(healthFix(undefined, 'near_duplicates'), null);
+  assert.equal(fixedMessage(1), 'Removed 1 row and checked the file again.');
+});

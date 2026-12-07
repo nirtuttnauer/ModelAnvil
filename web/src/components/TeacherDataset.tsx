@@ -5,7 +5,7 @@ import { apiRequest, errorMessage } from '../api/client';
 import type { ChatMessage, LocalModel } from '../api/inference';
 import {
   TEACHER_COUNTS, addValue, countKey, cycleWeight, expectedCounts, levelOf, agreed, answerMessages, briefProblem, cleanMessage, completionText, datasetName, dimensionMessages, exampleTooLong,
-  examplesJsonl, expectedLabel, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples,
+  examplesJsonl, expectedLabel, guardrailAnswer, labelReason, REASON_LIMIT, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples,
   nearestCopy, verificationSummary, type Dimension, type TeacherBrief, type TeacherExample, type TeacherMode, type Verdict,
 } from '../api/teacher-data';
 import { TEMPLATE_GROUPS, templatesIn, untouched, type TaskTemplate } from '../api/task-templates';
@@ -23,6 +23,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
   const [rules, setRules] = useState('');
   const [count, setCount] = useState(TEACHER_COUNTS[1]);
   const [declines, setDeclines] = useState(true);
+  const [explain, setExplain] = useState(false);
   const [dimensions, setDimensions] = useState<Dimension[]>([]);
   const [examples, setExamples] = useState<TeacherExample[]>([]);
   const [progress, setProgress] = useState('');
@@ -43,7 +44,8 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
 
   const brief: TeacherBrief = { mode, task, rules, count, offTopicShare: mode === 'assistant' && declines ? 0.25 : 0 };
   const problem = briefProblem(brief);
-  const usable = usableExamples(examples, mode);
+  const usable = usableExamples(examples, mode, mode === 'guardrail' && explain);
+  const reasons = mode === 'guardrail' && explain;
   const summary = verificationSummary(examples);
   const expected = expectedCounts(dimensions, count);
 
@@ -89,7 +91,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
           verdicts = await judge(input, answer);
         }
         const ok = !!input && agreed(verdicts, row.plan.target);
-        update(row.id, { input, answer, verdicts, rewritten, status: ok ? 'verified' : 'rejected', include: ok });
+        update(row.id, { input, answer, verdicts, rewritten, status: ok ? 'verified' : 'rejected', include: ok, reason: labelReason(verdicts, row.plan.target) });
       };
       const worker = async () => {
         while (next < rows.length && !abort.signal.aborted) {
@@ -136,7 +138,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
     setMode(undo.mode); setTask(undo.task); setRules(undo.rules); setDeclines(undo.declines); setTemplate(''); setUndo(null);
   }
   function edit(id: string, change: Partial<TeacherExample>) { setExamples(current => current.map(item => item.id === id ? { ...item, ...change } : item)); }
-  function file() { return new File([examplesJsonl(examples, mode)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
+  function file() { return new File([examplesJsonl(examples, mode, reasons)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
   function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
 
   return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset">
@@ -166,7 +168,10 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
       placeholder={mode === 'guardrail' ? 'A violation asks for a diagnosis, a dosage, or whether to stop a medication.\nGeneral wellness tips and booking appointments are allowed.' : 'Never promise refunds.\nAsk for the account number before discussing a bill.'}
       value={rules} onChange={e => { setRules(e.target.value); setTemplate(''); setUndo(null); }} disabled={disabled || running} maxLength={2000} />
     {mode === 'assistant' ? <Checkbox label="Include requests it should decline" hint="About a quarter of the examples teach it to refuse off-topic or rule-breaking requests." checked={declines} onChange={e => setDeclines(e.target.checked)} disabled={disabled || running} />
-      : <p className="muted">Half the examples break the policy and half stay just inside it, so the small model learns where the line is. It answers with one word: "violation" or "allowed".</p>}
+      : <>
+        <p className="muted">Half the examples break the policy and half stay just inside it, so the small model learns where the line is. {explain ? 'It answers with the label and a short reason, like "violation: asks for a dosage".' : 'It answers with one word: "violation" or "allowed".'}</p>
+        <Checkbox label="Teach a one-line reason with each label" hint="Uses the reviewers' reason. A few extra tokens per answer, and mistakes become easy to spot. Checks still read the first word." checked={explain} onChange={e => setExplain(e.target.checked)} disabled={disabled || running} />
+      </>}
     <div data-ui="actions">
       <Button type="button" variant={examples.length ? 'secondary' : 'primary'} onClick={() => void write()} disabled={disabled || running || !teacher || !!problem || (dimensions.length > 0 && !expected.size)}>{examples.length ? 'Write a new set' : 'Write and check examples'}</Button>
       {!dimensions.length && !examples.length && <Button type="button" variant="quiet" onClick={() => void planVariety()} disabled={disabled || running || !teacher || !!problem}>Plan the variety first</Button>}
@@ -202,7 +207,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
         {summary.repeats > 0 && <Stat label="Near-copies skipped" value={summary.repeats} hint="Too close to an earlier example" />}
       </StatRow>
       <ol className="teacher-list">{examples.map(example => {
-        const long = !!example.input && exampleTooLong(example, mode);
+        const long = !!example.input && exampleTooLong(example, mode, reasons);
         const doubts = example.verdicts.filter(v => v.label !== expectedLabel(example.plan.target));
         return <li key={example.id} className="teacher-item" data-excluded={!example.include || undefined}>
           <div className="teacher-badges">
@@ -217,6 +222,11 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
           {example.input ? <Checkbox label={<span className="teacher-question">{example.input}</span>} checked={example.include} onChange={e => edit(example.id, { include: e.target.checked })} disabled={disabled || running} />
             : <p className="muted teacher-pending">{example.status === 'failed' ? example.verdicts[0]?.reason : 'Writing…'}</p>}
           {mode === 'assistant' && example.answer && <MultilineControl aria-label={`Answer to: ${example.input}`} rows={2} value={example.answer} onChange={e => edit(example.id, { answer: e.target.value })} disabled={disabled || running || !example.include} />}
+          {reasons && example.input && !['writing', 'checking', 'failed'].includes(example.status) && <div className="teacher-reason">
+            <code aria-hidden="true">{guardrailAnswer({ plan: example.plan }, false)}:</code>
+            <Field aria-label={`Reason taught for: ${example.input}`} value={example.reason ?? ''} maxLength={REASON_LIMIT} placeholder="short reason, e.g. asks for a dosage"
+              onChange={e => edit(example.id, { reason: e.target.value })} disabled={disabled || running || !example.include} />
+          </div>}
           {example.status === 'checking' && <p className="muted teacher-pending">Two reviewers are checking…</p>}
           {doubts.length > 0 && example.status !== 'checking' && example.status !== 'failed' && <p className="teacher-doubt">{doubts.map(v => `${v.stance === 'strict' ? 'Strict' : 'Lenient'} reviewer: ${v.reason}`).join(' ')}</p>}
         </li>;

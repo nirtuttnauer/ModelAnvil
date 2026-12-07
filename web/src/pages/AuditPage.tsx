@@ -1,4 +1,4 @@
-import { Button, Disclosure, Field, KeyValueList, LinkButton, RecordTable, Section, Select, StatusBadge, TextControl, Toolbar } from '../components/ui';
+import { Button, Disclosure, Field, KeyValueList, LinkButton, RecordTable, Section, Select, StatusBadge, TextControl, Toolbar, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { Identifier } from '../components/Identifier';
 import { InspectorPanel } from '../components/InspectorPanel';
@@ -113,7 +113,7 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
           {!!events.length && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>Time</th><th>Action</th><th>Resource</th><th>Actor</th><th>Outcome</th></tr></thead>
             <tbody>{events.map(e => <tr key={e.event_id} aria-selected={selected?.event_id === e.event_id || undefined}>
-              <td>{new Date(e.created_at).toLocaleString()}</td>
+              <td><When value={e.created_at} /></td>
               <td><Button type="button" variant="quiet" size="sm" onClick={() => { setSelected(e); setSelectedId(e.event_id); }}>{e.action}</Button></td>
               <td>{e.resource_type}</td>
               <td>{e.actor_kind}</td>
