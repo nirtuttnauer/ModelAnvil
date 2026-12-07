@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Dialog, Field, Notice, Section, Tab, TabList } from '../components/ui';
+import { Button, Dialog, Field, LinkButton, Notice, Section, Tab, TabList } from '../components/ui';
 import { apiPage, errorMessage, nextPagePath } from '../api/client';
 import { allResources } from '../api/resources';
 import { ResourceState } from '../components/ResourceState';
@@ -102,7 +102,8 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
       <div className={current ? 'models-split models-split-open' : 'models-split'}>
         <div className="models-main">
           {count && <p className="muted models-count">{count}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={models.length ? 'No models match your search.' : 'No models yet'} description={models.length ? undefined : 'Add a model from Hugging Face or local files to start.'} />}
+          {!loading && !error && !filtered.length && <EmptyState title={models.length ? 'No models match your search.' : 'No models yet'} description={models.length ? 'Try a shorter name, or clear the search.' : 'Start with the model recommended for this computer, or add any model from Hugging Face or local files.'}
+            action={models.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>Clear search</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">Set up the recommended model</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>Add a model</Button></>} />}
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>Load more models</Button>}
         </div>
