@@ -8,8 +8,13 @@
   .plugin-card[data-enabled="false"] .plugin-description, .plugin-card[data-enabled="false"] .plugin-chips { opacity: .7; }
   .plugin-card > header { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-12); align-items: center; }
   .plugin-card h3 { margin: 0; font-size: var(--type-16); line-height: 1.3; overflow-wrap: anywhere; }
-  .plugin-mark { display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary-text); border: 1px solid var(--primary-border); }
-  .plugin-mark[data-tone="subtle"] { background: var(--surface-subtle); color: var(--text-secondary); border-color: var(--border); }
+  .plugin-mark { --mark: var(--chart-1); display: inline-grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--mark) 14%, var(--surface)); color: var(--mark); border: 1px solid color-mix(in srgb, var(--mark) 28%, var(--surface)); }
+  .plugin-mark[data-kind="tools"] { --mark: var(--chart-2); }
+  .plugin-mark[data-kind="training"] { --mark: var(--chart-3); }
+  .plugin-mark[data-kind="recipes"] { --mark: var(--chart-4); }
+  .plugin-mark[data-muted] { --mark: var(--text-muted); }
+  .plugin-filter { justify-self: start; max-width: 100%; overflow-x: auto; margin-bottom: var(--space-16); }
+  .plugin-filter-count { margin-inline-start: var(--space-4); color: var(--text-muted); font-variant-numeric: tabular-nums; font-weight: 500; }
   .plugin-meta { margin: 2px 0 0; font-size: var(--type-12); color: var(--text-muted); }
   .plugin-description { margin: 0; color: var(--text-secondary); font-size: var(--type-13); line-height: 1.5; }
   .plugin-chips { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
@@ -18,6 +23,7 @@
   .plugin-permissions { display: flex; align-items: flex-start; gap: var(--space-6); margin: 0; font-size: var(--type-12); color: var(--text-muted); }
   .plugin-permissions svg { flex: none; margin-top: 2px; color: var(--success); }
   .plugin-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); border-top: 1px solid var(--border); margin-top: var(--space-4); padding-top: var(--space-12); }
+  .plugin-remove { margin-inline-start: auto; }
   .plugin-footnote { margin: var(--space-12) 0 0; font-size: var(--type-12); color: var(--text-muted); }
   .plugin-review { display: grid; gap: var(--space-20); }
   .plugin-review section { display: grid; gap: var(--space-8); }

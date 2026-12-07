@@ -65,3 +65,13 @@ test('training presets fill the Fine-tune draft and never pick a method the mode
   const calls = await capture(() => installAllBundled('token'));
   assert.deepEqual(calls.map(c => [c.method, c.url]), [['POST', '/api/v1/plugins/install-all/']]);
 });
+
+test('pluginKind picks what a plugin mostly adds', async () => {
+  const { pluginKind } = await import('../src/api/plugins.ts');
+  const review = (over) => ({ tools: [], recipes: [], metrics: [], panels: [], training_presets: [], permissions: [], ...over });
+  assert.equal(pluginKind(review({ metrics: [{}, {}] , panels: [{}] })), 'metrics');
+  assert.equal(pluginKind(review({ tools: [{}, {}], recipes: [{}] })), 'tools');
+  assert.equal(pluginKind(review({ training_presets: [{}] })), 'training');
+  assert.equal(pluginKind(review({ panels: [{}, {}] })), 'recipes');
+  assert.equal(pluginKind(review({ tools: [{}], metrics: [{}] })), 'tools');
+});
