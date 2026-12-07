@@ -1,0 +1,40 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "calculator",
+  "name": "Calculator",
+  "version": "1.0.0",
+  "description": "Exact arithmetic and unit conversion for small chat models, which are often wrong at maths. Parses expressions safely, without eval.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["sandbox"],
+  "contributes": {
+    "tools": [
+      {
+        "name": "calculate",
+        "description": "Evaluate an arithmetic expression exactly: + - * / // % ** and parentheses, plus sqrt, log, round, abs, min, max and pi.",
+        "parameters": {
+          "type": "object",
+          "properties": {"expression": {"type": "string", "maxLength": 300, "description": "For example (17 + 25) * 3 / 7"}},
+          "required": ["expression"],
+          "additionalProperties": false
+        },
+        "handler": "tools/calculate.py"
+      },
+      {
+        "name": "convert_units",
+        "description": "Convert between units of length, mass, data size, time and temperature.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "value": {"type": "number"},
+            "from_unit": {"type": "string", "maxLength": 16, "description": "For example km, lb, GiB, h, C"},
+            "to_unit": {"type": "string", "maxLength": 16}
+          },
+          "required": ["value", "from_unit", "to_unit"],
+          "additionalProperties": false
+        },
+        "handler": "tools/convert_units.py"
+      }
+    ]
+  }
+}

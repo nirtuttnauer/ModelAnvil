@@ -1,0 +1,44 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "dataset-hygiene",
+  "name": "Dataset hygiene",
+  "version": "1.0.0",
+  "description": "Find personal data and near-duplicate rows before you fine-tune, and a recipe that strips boilerplate and drops thin rows.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["sandbox"],
+  "contributes": {
+    "tools": [
+      {
+        "name": "find_pii",
+        "description": "Find likely personal data in a text: emails, phone numbers, card numbers, IP addresses and IBANs. Returns counts and a redacted copy.",
+        "parameters": {
+          "type": "object",
+          "properties": {"text": {"type": "string", "maxLength": 3500, "description": "The text to scan."}},
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "handler": "tools/find_pii.py"
+      },
+      {
+        "name": "find_duplicates",
+        "description": "Group near-duplicate lines, ignoring case, punctuation and spacing. Use it on one training example per line.",
+        "parameters": {
+          "type": "object",
+          "properties": {"lines": {"type": "array", "maxItems": 16, "items": {"type": "string", "maxLength": 200}}},
+          "required": ["lines"],
+          "additionalProperties": false
+        },
+        "handler": "tools/find_duplicates.py"
+      }
+    ],
+    "recipes": [
+      {
+        "id": "strip-boilerplate",
+        "name": "Strip email boilerplate",
+        "description": "Samples 32 rows, removes a common sign-off, trims whitespace and drops rows shorter than 60 characters.",
+        "recipe": "recipes/strip-boilerplate.json"
+      }
+    ]
+  }
+}

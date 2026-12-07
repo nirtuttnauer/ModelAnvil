@@ -1,0 +1,18 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "prompt-workbench",
+  "name": "Prompt workbench",
+  "version": "1.0.0",
+  "description": "A context budget calculator on Overview and a recipe that turns notes into instruction and reply pairs for fine-tuning.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["ui_panel"],
+  "contributes": {
+    "recipes": [
+      {"id": "instruction-pairs", "name": "Instruction pairs from notes", "description": "Samples 16 notes and asks a local model for one instruction and ideal reply each, ready for chat fine-tuning.", "recipe": "recipes/instruction-pairs.json"}
+    ],
+    "panels": [
+      {"id": "context-budget", "title": "Context budget", "placement": "overview", "entry": "panels/context-budget.html", "height": 340}
+    ]
+  }
+}

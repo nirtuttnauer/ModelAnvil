@@ -1,0 +1,38 @@
+{
+  "$schema": "https://raw.githubusercontent.com/nirtuttnauer/ModelAnvil/main/docs/plugin-manifest.schema.json",
+  "schema": "modelanvil.plugin.v1",
+  "id": "my-plugin",
+  "name": "My plugin",
+  "version": "0.1.0",
+  "description": "Describe in one or two sentences what this plugin adds and who it is for.",
+  "author": "Your name",
+  "license": "Apache-2.0",
+  "permissions": ["sandbox", "ui_panel"],
+  "contributes": {
+    "tools": [
+      {
+        "name": "reverse_text",
+        "description": "Reverse a text. Replace this with a tool your chat models need.",
+        "parameters": {
+          "type": "object",
+          "properties": {"text": {"type": "string", "maxLength": 2000}},
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "handler": "tools/reverse_text.py"
+      }
+    ],
+    "recipes": [
+      {"id": "starter", "name": "Starter recipe", "description": "Samples rows, trims them and keeps those with at least 20 characters.", "recipe": "recipes/starter.json"}
+    ],
+    "metrics": [
+      {"id": "close_enough", "name": "Close enough", "description": "Token F1 of at least 0.5 against the expected output.", "kind": "token_f1", "options": {"threshold": 0.5}}
+    ],
+    "training_presets": [
+      {"id": "starter-lora", "name": "Starter LoRA", "description": "A short LoRA run to check that your data and model work together.", "recipe": "lora_adapter", "steps": 50, "learning_rate": 0.0002, "validation_interval": 10, "model_size": "0.5B–3B"}
+    ],
+    "panels": [
+      {"id": "hello", "title": "Hello panel", "placement": "overview", "entry": "panels/hello.html", "height": 160}
+    ]
+  }
+}
