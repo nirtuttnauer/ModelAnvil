@@ -11,6 +11,7 @@ import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
 import { nextExperimentAction, type ImprovementTraining, type OverviewEvaluation } from '../api/improvement';
+import { PluginPanels } from '../components/PluginPanels';
 import './overview.css';
 
 export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onProjectCreated, onPrerequisiteAdded, onCreateProject }: {
@@ -62,6 +63,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
       <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={onNavigate} />
       <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={onNavigate} />
     </div>
+    <PluginPanels token={token} placement="overview" />
     <Disclosure summary="Team access" variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
     <p className="overview-usage">
       {errors.usage ? errors.usage : loading.usage ? 'Loading recorded usage…' : usage

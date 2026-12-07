@@ -1,0 +1,48 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "text-toolkit",
+  "name": "Text toolkit",
+  "version": "1.0.0",
+  "description": "Gives chat models exact word counts and pattern search, and adds a recipe that cleans short support notes into a dataset.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": ["sandbox"],
+  "contributes": {
+    "tools": [
+      {
+        "name": "count_words",
+        "description": "Count words, characters, sentences and paragraphs in a text, and estimate reading time. Use it instead of counting yourself.",
+        "parameters": {
+          "type": "object",
+          "properties": {"text": {"type": "string", "maxLength": 4096, "description": "The text to measure."}},
+          "required": ["text"],
+          "additionalProperties": false
+        },
+        "handler": "tools/count_words.py"
+      },
+      {
+        "name": "find_pattern",
+        "description": "Find up to 16 matches of a regular expression in a text, with their positions.",
+        "parameters": {
+          "type": "object",
+          "properties": {
+            "pattern": {"type": "string", "maxLength": 200, "description": "A Python regular expression."},
+            "text": {"type": "string", "maxLength": 3000},
+            "ignore_case": {"type": "boolean"}
+          },
+          "required": ["pattern", "text"],
+          "additionalProperties": false
+        },
+        "handler": "tools/find_pattern.py"
+      }
+    ],
+    "recipes": [
+      {
+        "id": "clean-support-notes",
+        "name": "Clean support notes",
+        "description": "Samples up to 32 notes from a JSON Lines file, trims whitespace and drops notes shorter than 40 characters.",
+        "recipe": "recipes/clean-support-notes.json"
+      }
+    ]
+  }
+}

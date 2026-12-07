@@ -11,7 +11,7 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -45,6 +45,7 @@ const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(mo
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
+const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
 
@@ -68,6 +69,7 @@ type Page =
   | 'Context Lab'
   | 'Releases'
   | 'Budgets'
+  | 'Plugins'
   | 'Audit'
   | 'Run Detail'
   | 'Resource Detail';
@@ -91,6 +93,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Releases', icon: Rocket, endpoint: '/api/v1/serving-endpoints/' },
   { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
   { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
+  { name: 'Plugins', icon: Puzzle, endpoint: '/api/v1/plugins/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
   // Reached only through a run deep link; it renders in no navigation group.
   { name: 'Resource Detail', icon: Database, endpoint: '/api/v1/model-versions/', slug: 'resources' },
@@ -126,7 +129,7 @@ const navigationGroups: { label: string; names: Page[] }[] = [
   { label: 'Data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', names: ['Workflows', 'Infrastructure', 'Budgets'] },
+  { label: 'Operations', names: ['Workflows', 'Infrastructure', 'Budgets', 'Plugins'] },
 ];
 
 const reviewNavigation: { label: string; names: Page[] }[] = [
@@ -152,6 +155,7 @@ const descriptions: Record<Page, string> = {
   Releases: 'Accept or reject a local model revision and keep the evidence record.',
   Infrastructure: 'Worker pools, capabilities and availability.',
   Budgets: 'Usage, reservations and spending policies.',
+  Plugins: 'Add tools, recipes, metrics and panels from plugins, each in its own sandbox.',
   Audit: 'See who changed what in this workspace.',
   'Resource Detail': 'One exact version, its evidence and next actions.',
   'Run Detail': 'One run end to end: state, attempts, evidence and recovery.',
@@ -713,6 +717,8 @@ export function App() {
               token={token}
               refreshKey={refreshKey}
             />
+          ) : active === 'Plugins' ? (
+            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : active === 'Audit' ? (
             <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : (
