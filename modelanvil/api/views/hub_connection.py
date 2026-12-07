@@ -116,3 +116,47 @@ class HubDatasetFile(APIView):
         response['Access-Control-Expose-Headers'] = 'Content-Disposition, X-Source-Format'
         response['Cache-Control'] = 'no-store'
         return response
+
+
+class PublishInput(serializers.Serializer):
+    repo_id = serializers.CharField(max_length=200)
+    private = serializers.BooleanField(default=True)
+
+
+class TrainingRunHubPublish(APIView):
+    """GET whether a finished run can be published; POST {repo_id, private} uploads its model files and a model card."""
+    permission_classes = [IsAuthenticated, TenantRBAC]
+    http_method_names = ['get', 'post', 'head', 'options']
+
+    def initial(self, request, *args, **kwargs):
+        self.required_role = Role.VIEWER if request.method in ('GET', 'HEAD', 'OPTIONS') else Role.ADMIN
+        return super().initial(request, *args, **kwargs)
+
+    def run(self, run_id):
+        from rest_framework.exceptions import NotFound
+        from modelanvil.identity.models import get_accessible_queryset
+        from modelanvil.runners.models import TrainingRun
+        project = selected_project()
+        run = get_accessible_queryset(TrainingRun).filter(run_id=run_id, project_id=project.pk).first()
+        if run is None:
+            raise NotFound('Training run not found in this project.')
+        return run
+
+    def get(self, request, run_id):
+        from django.conf import settings
+        from modelanvil.runners.hub_publish import eligibility
+        return Response({**eligibility(self.run(run_id)), 'public_allowed': bool(getattr(settings, 'MODELANVIL_HUB_PUBLISH_PUBLIC', False))})
+
+    def post(self, request, run_id):
+        from django.conf import settings
+        from modelanvil.runners.hub_publish import PublishRefused, publish_run
+        run = self.run(run_id)
+        form = PublishInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        if not form.validated_data['private'] and not getattr(settings, 'MODELANVIL_HUB_PUBLISH_PUBLIC', False):
+            raise serializers.ValidationError({'private': 'Publishing from the app creates private repositories. Make it public on Hugging Face when you are ready.'})
+        try:
+            receipt = publish_run(run, form.validated_data['repo_id'], private=form.validated_data['private'], actor=request.modelanvil_actor_id)
+        except PublishRefused as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        return Response(receipt, status=201)
