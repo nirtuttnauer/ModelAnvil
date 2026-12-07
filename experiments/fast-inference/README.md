@@ -614,6 +614,7 @@ Policy: use every logical CPU for both decode and prompts. Leaving SMT siblings 
 4. Wasm: found that the build skipped SIMD entirely (CMake processor check). Fixing that gave 2.4 to 2.7x.
 5. Mac runner: Accelerate BLAS and Metal offload measured. Neither helps on the virtual M1.
 6. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
+
 ## Board 2 group I: algorithmic decoding (ideas 49 to 54)
 
 Everything here is off unless `MODELANVIL_EXPERIMENTAL_KERNELS=1` is set together with the
