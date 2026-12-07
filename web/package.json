@@ -45,5 +45,10 @@
     "workerDirectory": [
       ".storybook/static"
     ]
+  },
+  "overrides": {
+    "@joshwooding/vite-plugin-react-docgen-typescript": {
+      "glob": "^14.0.8"
+    }
   }
 }
