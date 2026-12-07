@@ -153,6 +153,7 @@ urlpatterns = [
     path("fine-tuning/setup/", guided_training.GuidedSetup.as_view()),
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
+    path("fine-tuning/drop-rows/", guided_training.GuidedSourceDropRows.as_view()),
     path('build/', api_health.build, name='api-build'),
     path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
     path("observability/inference/", observability.InferenceMetricsView.as_view(), name="observability-inference"),
