@@ -8,8 +8,8 @@ test.describe('settings', () => {
 
   test('theme and density persist across reloads', async ({ page }) => {
     await openSettingsMenu(page);
-    await page.getByLabel('Color theme').selectOption('dark');
-    await page.getByLabel('Layout density').selectOption('comfortable');
+    await page.getByRole('group', { name: 'Color theme' }).getByRole('button', { name: 'Dark' }).click();
+    await page.getByRole('group', { name: 'Layout density' }).getByRole('button', { name: 'Comfortable' }).click();
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
     await expect(page.locator('html')).toHaveAttribute('data-density', 'comfortable');
 
