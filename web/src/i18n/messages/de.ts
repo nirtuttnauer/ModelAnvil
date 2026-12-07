@@ -249,4 +249,14 @@ export const de: Messages = {
   'chat.sendMessage': 'Nachricht senden',
   'chat.loading': 'Modelle und gespeicherte Unterhaltungen werden geladen…',
   'chat.replied.assistant': 'Der Assistent hat geantwortet', 'chat.replied.base': 'Das Basismodell hat geantwortet', 'chat.replied.trained': 'Das trainierte Modell hat geantwortet', 'chat.replied.anonymous': 'Eine Antwort ist fertig',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'Der Amboss ruht',
+  'fun.empty.comparisons': 'Noch nichts auf der Waage',
+  'fun.empty.runs': 'Noch keine Funken',
+  'fun.empty.arena': 'Die Arena ist leer',
+  'fun.empty.evaluations': 'Noch nichts auf die Probe gestellt',
+  'fun.empty.chatModels': 'Noch keine Modelle auf der Werkbank',
+  'fun.empty.models': 'Deine Werkstatt ist leer',
+  'fun.empty.logs': 'Alles ruhig in den Protokollen',
+  'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
 };

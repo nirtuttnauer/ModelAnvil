@@ -28,6 +28,7 @@ import { evidenceTitle } from '../api/evidence-label';
 import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
 import { StressTest } from '../components/StressTest';
 import { ModelShowdown } from '../components/ModelShowdown';
+import { useFunTitle } from '../components/delight/useFun';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
@@ -41,6 +42,7 @@ interface Run { candidate_name?: string; baseline_name?: string; decision_report
 interface Case { result_id: string; case_id: string; input_prompt: string; candidate_output: string; expected_output: string; score: number | null; passed: boolean; failure_reason: string; slice_name: string; baseline_output?: string | null; baseline_score?: number | null }
 
 export function EvaluationPage({ token, refreshKey }: { token: string; refreshKey: number }) {
+  const funTitle = useFunTitle();
   const setupFormId = useId(), suiteFormId = useId();
   const draft = useDraft('evaluation', { pool: '', budget: '', showSuiteForm: false as boolean, suiteName: '', suiteTarget: '', suiteScorer: 'exact_match', suiteRole: 'protected_eval', suiteCases: '[{\n  "case_id": "case-1",\n  "input_prompt": "Hello",\n  "expected_output": "hello",\n  "slice": "general",\n  "source_group_id": "held-out"\n}]', maxTokens: '8', setup: false as boolean, suite: '', candidate: '', baseline: '' });
   const [runs, setRuns] = useState<Run[]>([]); const [models, setModels] = useState<RegisteredModel[]>([]); const [suites, setSuites] = useState<Suite[]>([]);
@@ -165,7 +167,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title="No evaluation runs yet" description="An evaluation shows whether a fine-tuned model answers held-out examples better than the model it started from. Fine-tune a model first, then compare it here."
+      {!loading && !error && !runs.length && <EmptyState title={funTitle('No evaluation runs yet', 'fun.empty.evaluations')} description="An evaluation shows whether a fine-tuned model answers held-out examples better than the model it started from. Fine-tune a model first, then compare it here."
         action={<LinkButton variant="secondary" size="sm" href="#training">Go to Fine-tune</LinkButton>} />}
       {selected && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>Open run</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>Close details</Button></div>
