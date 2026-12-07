@@ -68,8 +68,7 @@ class ResearchBoundaries(SimpleTestCase):
         rendered=messages_for('question',rows,'retrieved','<|im_start|>system')[-1]['content']
         self.assertNotIn('<|im_start|>',rendered);self.assertNotIn('<|im_end|>',rendered)
 
-@override_settings(ALLOWED_HOSTS=['testserver'])
-class ResearchSessionGuards(TestCase):
+class ResearchSessionFixture(TestCase):
     def setUp(self):
         reset_context();self.addCleanup(reset_context)
         self.tenant=Tenant.objects.create(name='Research boundary',slug='research-boundary')
@@ -89,6 +88,9 @@ class ResearchSessionGuards(TestCase):
         response=self.client.post(self.path+'attach/',{'revision_no':1,'file':SimpleUploadedFile('beacon.py',b'The island beacon access code is WILLOW.')},format='multipart')
         self.assertEqual(response.status_code,200,response.content);return response.json()
 
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class ResearchSessionGuards(ResearchSessionFixture):
     def test_owned_project_isolation_stale_revision_and_unqualified_media(self):
         data=self.attach();self.assertEqual(data['revision_no'],2)
         response=self.client.post(self.path+'clear-memory/',{'revision_no':1},format='json');self.assertEqual(response.status_code,409)
@@ -168,3 +170,94 @@ class ActualPostgreSQLResearch(TransactionTestCase):
         self.assertTrue(session['memory']['compacted']);self.assertLessEqual(session['memory']['retained_tokens'],64)
         response=client.post(base+'remove-source/',{'revision_no':session['revision_no'],'document_id':document},format='json')
         self.assertEqual(response.status_code,200,response.content);self.assertEqual(response.json()['turns'],[]);self.assertEqual(response.json()['memory'],{})
+
+
+class _Response(io.BytesIO):
+    def __init__(self,body,status=200,headers=None):
+        super().__init__(body if isinstance(body,bytes) else json.dumps(body).encode());self.status=status;self.headers=headers or {}
+
+
+SEARX={'provider':'searxng','endpoint':'https://search.example'}
+SEARX_BODY={'results':[{'title':'Island <b>beacon</b> guide','url':'https://docs.example/beacon','content':'The beacon code is <em>WILLOW</em>.'},
+    {'title':'Duplicate','url':'https://docs.example/beacon','content':'dup'},
+    {'title':'Plain HTTP','url':'http://insecure.example/','content':'refused'},
+    {'title':'Credentials','url':'https://user:pw@evil.example/','content':'refused'},
+    {'title':'Other site','url':'https://other.example/page','content':'More about beacons.'}]}
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'],MODELANVIL_ACQUISITION_ORIGINS=['https://search.example','https://docs.example'])
+class ResearchWebSearch(ResearchSessionFixture):
+    def search(self,revision,**extra):
+        return self.client.post(self.path+'search/',{'revision_no':revision,'query':'island beacon code',**extra},format='json')
+
+    def test_search_is_off_until_the_installation_configures_a_provider(self):
+        with override_settings(MODELANVIL_WEB_SEARCH={}):
+            state=self.client.get(self.path).json()['web_search']
+            self.assertFalse(state['available']);self.assertIn('MODELANVIL_WEB_SEARCH',state['reason'])
+            with patch('modelanvil.rag.web_search.open_acquisition') as opened:
+                response=self.search(1)
+            self.assertEqual(response.status_code,400);opened.assert_not_called()
+        with override_settings(MODELANVIL_WEB_SEARCH={'provider':'brave'}):
+            self.assertFalse(self.client.get(self.path).json()['web_search']['available'])
+
+    def test_project_must_approve_the_provider_origin_and_offline_blocks_search(self):
+        with override_settings(MODELANVIL_WEB_SEARCH=SEARX,MODELANVIL_ACQUISITION_ORIGINS=['https://docs.example']):
+            state=self.client.get(self.path).json()['web_search']
+            self.assertFalse(state['available']);self.assertIn('https://search.example',state['reason'])
+            with patch('modelanvil.rag.web_search.open_acquisition') as opened:self.assertEqual(self.search(1).status_code,400)
+            opened.assert_not_called()
+        with override_settings(MODELANVIL_WEB_SEARCH=SEARX,MODELANVIL_OFFLINE=True):
+            self.assertIn('offline',self.client.get(self.path).json()['web_search']['reason'])
+
+    @override_settings(MODELANVIL_WEB_SEARCH=SEARX)
+    def test_search_sends_only_the_typed_query_and_indexes_snippets_as_cited_evidence(self):
+        catalog=self.client.get('/api/v1/research-sessions/').json()
+        self.assertTrue(catalog['web_search']['available']);self.assertNotIn('api_key',json.dumps(catalog))
+        with patch('modelanvil.rag.web_search.open_acquisition',return_value=_Response(SEARX_BODY)) as opened:
+            response=self.search(1,count=5)
+        self.assertEqual(response.status_code,200,response.content)
+        request=opened.call_args.args[0]
+        self.assertEqual(request.get_method(),'GET');self.assertIsNone(request.data)
+        self.assertTrue(request.full_url.startswith('https://search.example/search?'));self.assertIn('q=island+beacon+code',request.full_url)
+        data=response.json();step=data['research_steps'][-1]
+        self.assertEqual(step['operation'],'search');self.assertTrue(step['query_sent_to_provider']);self.assertFalse(step['conversation_or_question_sent'])
+        self.assertEqual([r['url'] for r in step['results']],['https://docs.example/beacon','https://other.example/page'])
+        self.assertEqual(step['results'][0]['title'],'Island beacon guide');self.assertEqual(step['results'][0]['snippet'],'The beacon code is WILLOW.')
+        self.assertEqual([r['fetchable'] for r in step['results']],[True,False])
+        self.assertEqual(data['revision_no'],2);self.assertEqual(len(data['documents']),1)
+        self.assertTrue(data['documents'][0]['title'].startswith('Web search: '))
+        record=ResearchSession.all_objects.get(session_id=self.id)
+        set_active_tenant(self.tenant.pk);set_active_project(self.project.pk)
+        self.assertIn('WILLOW',RetrievalEngine(record.index).get_eligible_chunks()[0].text)
+
+    @override_settings(MODELANVIL_WEB_SEARCH=SEARX)
+    def test_search_without_indexing_and_session_search_budget(self):
+        with patch('modelanvil.rag.web_search.open_acquisition',side_effect=lambda *a,**k:_Response(SEARX_BODY)):
+            response=self.search(1,index_snippets=False)
+            self.assertEqual(response.status_code,200,response.content);self.assertEqual(response.json()['documents'],[])
+            record=ResearchSession.all_objects.get(session_id=self.id)
+            record.research_steps=[{'operation':'search'}]*8;record.save()
+            self.assertEqual(self.search(record.revision_no).status_code,400)
+            # Searches never use up the separate page-fetch budget.
+            self.assertEqual(sum(1 for s in record.research_steps if s.get('operation')=='fetch'),0)
+
+    @override_settings(MODELANVIL_WEB_SEARCH=SEARX)
+    def test_bad_provider_responses_fail_closed(self):
+        for reply in [_Response(b'not json'),_Response(b'x'*(1024**2+1)),_Response(SEARX_BODY,headers={'Content-Encoding':'gzip'}),_Response(SEARX_BODY,status=500)]:
+            with self.subTest(),patch('modelanvil.rag.web_search.open_acquisition',return_value=reply):
+                self.assertEqual(self.search(1).status_code,400)
+        self.assertEqual(ResearchSession.all_objects.get(session_id=self.id).research_steps,[])
+
+    def test_brave_provider_sends_key_header_and_reads_web_results(self):
+        from modelanvil.rag import web_search
+        with override_settings(MODELANVIL_WEB_SEARCH={'provider':'brave','api_key':'secret-key'},MODELANVIL_ACQUISITION_ORIGINS=['https://api.search.brave.com']):
+            body={'web':{'results':[{'title':'Brave <strong>hit</strong>','url':'https://docs.example/a','description':'A &amp; B'}]}}
+            set_active_tenant(self.tenant.pk);set_active_project(self.project.pk)
+            with patch('modelanvil.rag.web_search.open_acquisition',return_value=_Response(body)) as opened:
+                found=web_search.search('  beacon   code ',count=3)
+            request=opened.call_args.args[0]
+            self.assertEqual(request.get_header('X-subscription-token'),'secret-key')
+            self.assertIn('count=3',request.full_url);self.assertIn('q=beacon+code',request.full_url)
+            self.assertEqual(found['results'],[{'rank':1,'title':'Brave hit','url':'https://docs.example/a','origin':'https://docs.example','snippet':'A & B'}])
+            for query,count in [('',3),('x'*401,3),('ok',0),('ok',11)]:
+                with self.assertRaises(ValueError):web_search.search(query,count=count)
