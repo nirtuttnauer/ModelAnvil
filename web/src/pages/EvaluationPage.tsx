@@ -25,6 +25,7 @@ import './improvement.css';
 import { DecisionReport as DecisionGateReport, type DecisionReportData } from '../components/DecisionReport';
 import { DevelopmentHandoff } from '../components/DevelopmentHandoff';
 import { evidenceTitle } from '../api/evidence-label';
+import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
 
 interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
@@ -162,7 +163,8 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title="No evaluation runs yet" description="Create an evaluation to compare a candidate on held-out cases." />}
+      {!loading && !error && !runs.length && <EmptyState title="No evaluation runs yet" description="An evaluation shows whether a fine-tuned model answers held-out examples better than the model it started from. Fine-tune a model first, then compare it here."
+        action={<LinkButton variant="secondary" size="sm" href="#training">Go to Fine-tune</LinkButton>} />}
       {selected && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>Open run</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>Close details</Button></div>
         <KeyValueList columns={2} items={[
@@ -208,6 +210,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         </div></Disclosure>
       </div>}
     </Section>
+    <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title="History" description="Each run keeps its own suite, candidate and evidence.">
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>Run</th><th>Candidate</th><th>Baseline</th><th>Suite</th><th>State</th></tr></thead>
@@ -218,7 +221,6 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           <td><StatusBadge status={r.status} /><small title={r.execution_evidence?.source}>{evidenceTitle(r.execution_evidence?.level)}</small></td>
         </tr>)}</tbody>
       </RecordTable></div>}
-      {!loading && !error && !runs.length && <p className="muted">No evaluation runs yet.</p>}
     </Section>
     <Dialog title="New evaluation" description="Compare a candidate on a pinned held-out suite, with an optional baseline." open={setup} onClose={() => setSetup(false)} size="lg"
       footer={<><Button type="button" disabled={busy} onClick={() => setSetup(false)}>Cancel</Button><Button form={setupFormId} type="submit" variant="primary" disabled={busy || !suite || !candidate}>Create evaluation configuration</Button></>}>
