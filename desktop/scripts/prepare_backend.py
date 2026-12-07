@@ -161,13 +161,19 @@ def main(argv: list[str] | None = None) -> None:
     python = interpreter(python_dir)
     for name in STDLIB_PRUNE:
         shutil.rmtree(stdlib_dir(python_dir) / name, ignore_errors=True)
+    # Tcl/Tk only serves tkinter, which is pruned above.
+    for tcl in [python_dir / 'tcl', *(python_dir / 'lib').glob('tcl*'), *(python_dir / 'lib').glob('tk*'), *(python_dir / 'lib').glob('itcl*')]:
+        shutil.rmtree(tcl, ignore_errors=True)
     subprocess.check_call([str(python), '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
-                           '--only-binary=:all:', '-r', str(REPO / 'requirements.txt'), '-r', str(REPO / 'requirements.desktop.txt')])
+                           '--only-binary=:all:', '--no-warn-script-location', '-r', str(REPO / 'requirements.txt'), '-r', str(REPO / 'requirements.desktop.txt')])
 
     app_dir = OUT / 'app'
     copy_app(app_dir)
     # The bundle is read-only once installed, so compile bytecode now for a fast first start.
-    subprocess.check_call([str(python), '-m', 'compileall', '-q', '-j', '0', str(python_dir), str(app_dir)])
+    # Third-party packages can ship deliberately invalid files (test fixtures), so
+    # only the backend's own code must compile cleanly.
+    subprocess.call([str(python), '-m', 'compileall', '-q', '-j', '0', str(stdlib_dir(python_dir))])
+    subprocess.check_call([str(python), '-m', 'compileall', '-q', '-j', '0', str(app_dir)])
     # A quick import check catches a missing wheel before it reaches an installer.
     subprocess.check_call([str(python), '-s', '-c', 'import django, rest_framework, waitress, whitenoise, numpy, pyarrow, tokenizers'],
                           env={**os.environ, 'PYTHONPATH': str(app_dir)})
