@@ -36,7 +36,9 @@ def _normalize(pattern: str) -> str | None:
 def _methods(callback) -> list[str]:
     actions = getattr(callback, "actions", None)
     if actions:
-        return sorted({m.upper() for m in actions}, key=lambda m: METHODS.index(m.lower()))
+        # DRF adds "head" to this dict after the first GET it serves, so keep
+        # only the methods listed here and the index stays the same.
+        return [m.upper() for m in METHODS if m in actions]
     cls = getattr(callback, "cls", None) or getattr(callback, "view_class", None)
     if cls is None:
         allowed = getattr(callback, "allowed_methods", None)
