@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
 import { questionInput, queueSpecialist, uploadOcrImage, type SpecialistCatalog, type SpecialistKind, type SpecialistResult } from '../api/specialists';
 import { LayoutRegions, SpecialistJobs } from '../components/SpecialistJobs';
+import { t } from '../i18n';
 import './ml-pages.css';
 import './specialists.css';
 
@@ -79,10 +80,10 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
   function acquire(e: FormEvent) {
     e.preventDefault();
     if (!catalog || !licenseAccepted) return;
-    void run('Queuing model acquisition', async signal => {
+    void run(t('spec.queuingAcq'), async signal => {
       const r = await apiRequest<{ job_id: string }>('/api/v1/specialists/acquire/', token, { method: 'POST', signal,
         body: JSON.stringify({ kind, name: `${catalog.catalog[kind].name} ${Date.now()}`, pool: Number(pool), accepted_license: catalog.catalog[kind].license, idempotency_key: crypto.randomUUID() }) });
-      if (!signal.aborted) { setAcquireOpen(false); setNotice(`Acquisition queued. Follow job ${r.job_id} in Workflows, then refresh to select the model.`); }
+      if (!signal.aborted) { setAcquireOpen(false); setNotice(t('spec.acqQueued', { job: r.job_id })); }
     });
   }
 
@@ -90,13 +91,13 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
     e.preventDefault();
     if (!file || !ocrModel) return;
     setOcrResult(null); setReviewed(false);
-    void run(durable ? 'Queuing document job' : 'Recognizing document', async signal => {
+    void run(durable ? t('spec.queuingDoc') : t('spec.recognizing'), async signal => {
       const uploaded = await uploadOcrImage(token, file, signal);
       const request = { model: ocrModel, image_artifact: uploaded.artifact_id, device: 'mlx:0', max_tokens: maxTokens,
         ...(layoutModel ? { layout_model: layoutModel } : {}) };
       if (durable) {
         const queued = await queueSpecialist(token, 'ocr', request, jobPool, budget, signal);
-        if (!signal.aborted) { setSelectedJob(queued.request_id); setNotice(`Document job queued: ${queued.job_id}.`); }
+        if (!signal.aborted) { setSelectedJob(queued.request_id); setNotice(t('spec.docQueued', { job: queued.job_id })); }
         return;
       }
       const result = await apiRequest<SpecialistResult>('/api/v1/specialists/ocr/', token, {
@@ -108,12 +109,12 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
 
   function decide(e: FormEvent) {
     e.preventDefault(); setLayaResult(null);
-    void run('Evaluating decision', async signal => {
+    void run(t('spec.evaluating'), async signal => {
       const question = questionInput(questionType, instructions, options);
       const request = { model: layaModel, device, state, questions: { answer: question } };
       if (durable) {
         const queued = await queueSpecialist(token, 'laya', request, jobPool, budget, signal);
-        if (!signal.aborted) { setSelectedJob(queued.request_id); setNotice(`Decision job queued: ${queued.job_id}.`); }
+        if (!signal.aborted) { setSelectedJob(queued.request_id); setNotice(t('spec.decisionQueued', { job: queued.job_id })); }
         return;
       }
       const result = await apiRequest<SpecialistResult>('/api/v1/specialists/decisions/', token, {
@@ -127,87 +128,87 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
   const missingAdmission = durable && (!jobPool || !budget);
   const entry = catalog?.catalog[kind];
   return <div className="ml-page">
-    <Section title="Document text and decisions" description="Read image text with GLM-OCR and ask Laya structured questions. Every run records its model, device, input digest and usage." actions={<Button type="button" variant="primary" disabled={disabled || !catalog} onClick={() => setAcquireOpen(true)}>Add specialist model</Button>}>
+    <Section title={t('spec.title')} description={t('spec.hint')} actions={<Button type="button" variant="primary" disabled={disabled || !catalog} onClick={() => setAcquireOpen(true)}>{t('spec.add')}</Button>}>
       {error && <Notice tone="error" role="alert">{error}</Notice>}
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {busy && <p role="status" className="muted">{busy}… Local inference allows up to 120 seconds.</p>}
-      {!catalog && !error && token.trim() && <Feedback state="loading" title="Loading specialist models…" />}
-      <Disclosure summary="Execution" variant="quiet">
+      {busy && <p role="status" className="muted">{t('spec.busy', { label: busy })}</p>}
+      {!catalog && !error && token.trim() && <Feedback state="loading" title={t('spec.loading')} />}
+      <Disclosure summary={t('spec.execution')} variant="quiet">
         <fieldset disabled={disabled} className="specialist-fields">
-          <SegmentedControl label="Execution" value={durable ? 'worker' : 'preview'} onChange={value => setDurable(value === 'worker')} options={[{ value: 'worker', label: 'Durable worker job' }, { value: 'preview', label: 'Synchronous preview' }]} />
+          <SegmentedControl label={t('spec.execution')} value={durable ? 'worker' : 'preview'} onChange={value => setDurable(value === 'worker')} options={[{ value: 'worker', label: t('spec.durable') }, { value: 'preview', label: t('spec.preview') }]} />
           {durable && <div data-ui="field-grid">
-            <Select label="Specialist worker pool" value={jobPool} onChange={e => setJobPool(e.target.value)}><option value="">Select a pool</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-            <Select label="Attempt quota" value={budget} onChange={e => setBudget(e.target.value)}><option value="">Select a specialist attempt quota</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
+            <Select label={t('spec.pool')} value={jobPool} onChange={e => setJobPool(e.target.value)}><option value="">{t('jobs.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+            <Select label={t('spec.quota')} value={budget} onChange={e => setBudget(e.target.value)}><option value="">{t('spec.selectQuota')}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
           </div>}
-          {durable && <p className="muted">Three attempts are reserved per job. Create a specialist_attempts policy in Budgets and start a specialist worker for the device.</p>}
+          {durable && <p className="muted">{t('spec.quotaNote')}</p>}
         </fieldset>
       </Disclosure>
       <div className="ml-charts">
-        <section className="ml-run" aria-label="Document text recognition">
-          <h3>Document text recognition</h3>
-          <p className="muted">PNG, JPEG or a scanned PDF of up to 5 pages and 8 MiB. Apple Metal is required.</p>
+        <section className="ml-run" aria-label={t('spec.ocrTitle')}>
+          <h3>{t('spec.ocrTitle')}</h3>
+          <p className="muted">{t('spec.ocrHint')}</p>
           <form onSubmit={recognize}>
             <fieldset disabled={disabled} className="specialist-fields">
-              <Select label="OCR model" required value={ocrModel} onChange={e => { setOcrModel(e.target.value); setOcrResult(null); }}><option value="">Select an acquired model</option>{catalog?.models.filter(m => m.kind === 'ocr').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
-              <FileInput label="Document source" accept="image/png,image/jpeg,application/pdf" required onChange={e => { setFile(e.target.files?.[0] || null); setOcrResult(null); setReviewed(false); }} />
-              <Select label="Layout extraction" value={layoutModel} onChange={e => { setLayoutModel(e.target.value); setOcrResult(null); setReviewed(false); }}><option value="">Whole page text</option>{catalog?.models.filter(m => m.kind === 'layout').map(m => <option key={m.id} value={m.id}>{m.name} · ordered regions</option>)}</Select>
-              <Select label="Maximum output tokens per page or region" value={String(maxTokens)} onChange={e => { setMaxTokens(Number(e.target.value)); setOcrResult(null); setReviewed(false); }} options={['256', '512', '1024'].map(value => ({ value, label: value }))} />
-              <div data-ui="actions"><Button variant="primary" disabled={disabled || missingAdmission || !file || !ocrModel}>{durable ? 'Queue document job' : 'Recognize text'}</Button></div>
+              <Select label={t('spec.ocrModel')} required value={ocrModel} onChange={e => { setOcrModel(e.target.value); setOcrResult(null); }}><option value="">{t('spec.selectAcquired')}</option>{catalog?.models.filter(m => m.kind === 'ocr').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+              <FileInput label={t('spec.source')} accept="image/png,image/jpeg,application/pdf" required onChange={e => { setFile(e.target.files?.[0] || null); setOcrResult(null); setReviewed(false); }} />
+              <Select label={t('spec.layout')} value={layoutModel} onChange={e => { setLayoutModel(e.target.value); setOcrResult(null); setReviewed(false); }}><option value="">{t('spec.wholePage')}</option>{catalog?.models.filter(m => m.kind === 'layout').map(m => <option key={m.id} value={m.id}>{t('spec.ordered', { name: m.name })}</option>)}</Select>
+              <Select label={t('spec.maxTokens')} value={String(maxTokens)} onChange={e => { setMaxTokens(Number(e.target.value)); setOcrResult(null); setReviewed(false); }} options={['256', '512', '1024'].map(value => ({ value, label: value }))} />
+              <div data-ui="actions"><Button variant="primary" disabled={disabled || missingAdmission || !file || !ocrModel}>{durable ? t('spec.queueDoc') : t('spec.recognize')}</Button></div>
             </fieldset>
           </form>
           {ocrResult && <div className="specialist-result">
-            <h4>Extracted text</h4>
-            <TextContent text={ocrResult.text} label="Extracted text" />
+            <h4>{t('spec.extracted')}</h4>
+            <TextContent text={ocrResult.text} label={t('spec.extracted')} />
             <LayoutRegions result={ocrResult} />
-            <p className="muted">{ocrResult.elapsed_seconds.toFixed(2)} seconds · {ocrResult.device}</p>
-            <Select label="Publish to dataset" disabled={disabled} value={dataset} onChange={e => setDataset(e.target.value)}><option value="">Select an existing dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.name}</option>)}</Select>
-            <Checkbox label="I have reviewed the extracted text." disabled={disabled} checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
-            <div data-ui="actions"><Button type="button" disabled={disabled || !reviewed || !dataset} onClick={() => void run('Publishing reviewed OCR text', async signal => {
+            <p className="muted">{t('spec.secondsDevice', { n: ocrResult.elapsed_seconds.toFixed(2), device: ocrResult.device })}</p>
+            <Select label={t('spec.publishTo')} disabled={disabled} value={dataset} onChange={e => setDataset(e.target.value)}><option value="">{t('spec.selectExisting')}</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.name}</option>)}</Select>
+            <Checkbox label={t('spec.reviewed')} disabled={disabled} checked={reviewed} onChange={e => setReviewed(e.target.checked)} />
+            <div data-ui="actions"><Button type="button" disabled={disabled || !reviewed || !dataset} onClick={() => void run(t('spec.publishing'), async signal => {
               const r = await apiRequest<{ revision_id: string; row_count: number }>(`/api/v1/datasets/${dataset}/prepare/`, token, { method: 'POST', signal,
                 body: JSON.stringify({ input_artifact_id: ocrResult.output_artifact?.artifact_id,
                   chunk_characters: ocrResult.pages?.some(p => p.regions?.length) ? null : 128, detect: true, dedup: true }) });
-              if (!signal.aborted) setNotice(`Published revision ${r.revision_id} with ${r.row_count} rows. Source privacy and deduplication checks completed.`);
-            })}>Publish with source checks</Button></div>
-            <Disclosure summary="Request, usage and source evidence" variant="quiet"><DataInspector value={ocrResult} /></Disclosure>
+              if (!signal.aborted) setNotice(t('spec.published', { id: r.revision_id, n: String(r.row_count) }));
+            })}>{t('spec.publish')}</Button></div>
+            <Disclosure summary={t('spec.ocrEvidence')} variant="quiet"><DataInspector value={ocrResult} /></Disclosure>
           </div>}
         </section>
-        <section className="ml-run" aria-label="Laya decisions">
-          <h3>Laya decisions</h3>
-          <p className="muted">Choice, ordered score or yes/no over English text. Results are suggestions for review.</p>
+        <section className="ml-run" aria-label={t('spec.layaTitle')}>
+          <h3>{t('spec.layaTitle')}</h3>
+          <p className="muted">{t('spec.layaHint')}</p>
           <form onSubmit={decide}>
             <fieldset disabled={disabled} className="specialist-fields">
-              <Select label="Laya model" required value={layaModel} onChange={e => { setLayaModel(e.target.value); setLayaResult(null); }}><option value="">Select an acquired model</option>{catalog?.models.filter(m => m.kind === 'laya').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
-              <Select label="Decision device" value={device} onChange={e => { setDevice(e.target.value); setLayaResult(null); }} options={[{ value: 'mps:0', label: 'Apple GPU' }, { value: 'cpu', label: 'CPU' }]} />
-              <MultilineControl label="State text" required rows={4} value={state} onChange={e => { setState(e.target.value); setLayaResult(null); }} />
-              <Select label="Answer type" value={questionType} onChange={e => { setQuestionType(e.target.value as typeof questionType); setLayaResult(null); }} options={[{ value: 'choice', label: 'Choice' }, { value: 'score', label: 'Ordered score' }, { value: 'noul', label: 'Yes/no probability' }]} />
-              <MultilineControl label="Question" required rows={2} value={instructions} onChange={e => { setInstructions(e.target.value); setLayaResult(null); }} />
-              {questionType !== 'noul' && <MultilineControl label={questionType === 'score' ? 'Ordered levels, lowest first' : 'Options, label: description'} hint="2–8 options, one per line." required rows={4} value={options} onChange={e => { setOptions(e.target.value); setLayaResult(null); }} />}
-              <div data-ui="actions"><Button variant="primary" disabled={disabled || missingAdmission || !layaModel}>{durable ? 'Queue decision job' : 'Evaluate decision'}</Button></div>
+              <Select label={t('spec.layaModel')} required value={layaModel} onChange={e => { setLayaModel(e.target.value); setLayaResult(null); }}><option value="">{t('spec.selectAcquired')}</option>{catalog?.models.filter(m => m.kind === 'laya').map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+              <Select label={t('spec.device')} value={device} onChange={e => { setDevice(e.target.value); setLayaResult(null); }} options={[{ value: 'mps:0', label: t('rec.appleGpu') }, { value: 'cpu', label: 'CPU' }]} />
+              <MultilineControl label={t('spec.state')} dir="auto" required rows={4} value={state} onChange={e => { setState(e.target.value); setLayaResult(null); }} />
+              <Select label={t('spec.answerType')} value={questionType} onChange={e => { setQuestionType(e.target.value as typeof questionType); setLayaResult(null); }} options={[{ value: 'choice', label: t('spec.choice') }, { value: 'score', label: t('spec.score') }, { value: 'noul', label: t('spec.yesNo') }]} />
+              <MultilineControl label={t('spec.question')} dir="auto" required rows={2} value={instructions} onChange={e => { setInstructions(e.target.value); setLayaResult(null); }} />
+              {questionType !== 'noul' && <MultilineControl label={questionType === 'score' ? t('spec.levels') : t('spec.options')} hint={t('spec.optionsHint')} dir="auto" required rows={4} value={options} onChange={e => { setOptions(e.target.value); setLayaResult(null); }} />}
+              <div data-ui="actions"><Button variant="primary" disabled={disabled || missingAdmission || !layaModel}>{durable ? t('spec.queueDecision') : t('spec.evaluate')}</Button></div>
             </fieldset>
           </form>
           {layaResult && <div className="specialist-result">
-            <h4>Typed answer</h4>
+            <h4>{t('spec.typed')}</h4>
             <DataInspector value={layaResult.answers} />
-            <p className="muted">{layaResult.elapsed_seconds.toFixed(2)} seconds · {layaResult.device} · No text generation</p>
-            <Disclosure summary="Request, usage and model evidence" variant="quiet"><DataInspector value={layaResult} /></Disclosure>
+            <p className="muted">{t('spec.secondsDevice', { n: layaResult.elapsed_seconds.toFixed(2), device: layaResult.device })}{t('spec.noGeneration')}</p>
+            <Disclosure summary={t('spec.layaEvidence')} variant="quiet"><DataInspector value={layaResult} /></Disclosure>
           </div>}
         </section>
       </div>
-      <Disclosure summary="Recent specialist jobs" variant="card" open={!!selectedJob}>
+      <Disclosure summary={t('spec.recent')} variant="card" open={!!selectedJob}>
         <SpecialistJobs token={token} selected={selectedJob} onSelect={setSelectedJob} onResult={(result, resultKind) => {
           if (resultKind === 'laya') setLayaResult(result); else { setOcrResult(result); setReviewed(false); }
         }} />
       </Disclosure>
     </Section>
-    <Dialog title="Add specialist model" description="Download a pinned specialist through a model-import worker." open={acquireOpen} onClose={() => setAcquireOpen(false)}
-      footer={<><Button type="button" disabled={Boolean(busy)} onClick={() => setAcquireOpen(false)}>Cancel</Button><Button form={acquireFormId} type="submit" variant="primary" disabled={disabled || !catalog || !pool || !licenseAccepted}>Download through worker</Button></>}>
+    <Dialog title={t('spec.add')} description={t('spec.addHint')} open={acquireOpen} onClose={() => setAcquireOpen(false)}
+      footer={<><Button type="button" disabled={Boolean(busy)} onClick={() => setAcquireOpen(false)}>{t('common.cancel')}</Button><Button form={acquireFormId} type="submit" variant="primary" disabled={disabled || !catalog || !pool || !licenseAccepted}>{t('spec.download')}</Button></>}>
       <form id={acquireFormId} data-ui="form" onSubmit={acquire}>
         <div data-ui="field-grid">
-          <Select label="Specialist" value={kind} onChange={e => { setKind(e.target.value as SpecialistKind); setLicenseAccepted(false); }} options={[{ value: 'ocr', label: 'GLM-OCR' }, { value: 'laya', label: 'Laya' }, { value: 'layout', label: 'PP-DocLayoutV3' }]} />
-          <Select label="Model-import pool" required value={pool} onChange={e => setPool(e.target.value)}><option value="">Select a pool</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+          <Select label={t('spec.specialist')} value={kind} onChange={e => { setKind(e.target.value as SpecialistKind); setLicenseAccepted(false); }} options={[{ value: 'ocr', label: 'GLM-OCR' }, { value: 'laya', label: 'Laya' }, { value: 'layout', label: 'PP-DocLayoutV3' }]} />
+          <Select label={t('spec.importPool')} required value={pool} onChange={e => setPool(e.target.value)}><option value="">{t('jobs.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
         </div>
-        {entry && <p className="muted">{entry.repo_id} · {(entry.byte_size / 1024**3).toFixed(2)} GiB · {entry.license} · revision <Identifier value={entry.revision} label="Pinned repository revision" display="code" /></p>}
-        <Checkbox label="I accept the displayed model license." checked={licenseAccepted} onChange={e => setLicenseAccepted(e.target.checked)} />
+        {entry && <p className="muted">{entry.repo_id} · {(entry.byte_size / 1024**3).toFixed(2)} GiB · {entry.license} · {t('spec.revision')} <Identifier value={entry.revision} label={t('spec.pinnedRevision')} display="code" /></p>}
+        <Checkbox label={t('spec.acceptLicense')} checked={licenseAccepted} onChange={e => setLicenseAccepted(e.target.checked)} />
       </form>
     </Dialog>
   </div>;
