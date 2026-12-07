@@ -52,7 +52,7 @@ def install(tenant, project, manifest, files, *, source, principal):
 
 def contributions(tenant, project):
     """Everything enabled plugins add to this project, in the shapes the pages use."""
-    result = {'tools': [], 'recipes': [], 'metrics': [], 'panels': []}
+    result = {'tools': [], 'recipes': [], 'metrics': [], 'panels': [], 'training_presets': []}
     for row in rows(tenant, project).filter(enabled=True):
         owner = {'plugin': row.plugin_id, 'plugin_name': row.name, 'version': row.version}
         contributes = row.manifest['contributes']
@@ -64,6 +64,8 @@ def contributions(tenant, project):
         for metric in contributes.get('metrics', []):
             result['metrics'].append({**owner, 'id': metric['id'], 'name': metric['name'], 'description': metric['description'],
                                       'kind': metric['kind'], 'options': metric.get('options', {})})
+        for preset in contributes.get('training_presets', []):
+            result['training_presets'].append({**owner, **preset})
         for panel in contributes.get('panels', []):
             result['panels'].append({**owner, 'id': panel['id'], 'title': panel['title'], 'placement': panel['placement'],
                                      'height': panel.get('height', 320)})

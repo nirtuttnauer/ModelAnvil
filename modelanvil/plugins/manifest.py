@@ -15,10 +15,11 @@ ITEM_ID = re.compile(r'^[a-z][a-z0-9_-]{0,31}$')
 VERSION = re.compile(r'^(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})\.(0|[1-9]\d{0,3})$')
 FILE_PATH = re.compile(r'^[a-z0-9][a-z0-9_.-]{0,63}(/[a-z0-9][a-z0-9_.-]{0,63}){0,3}$')
 PERMISSIONS = ('sandbox', 'ui_panel')
-PLACEMENTS = ('overview', 'evaluation', 'recipes')
+PLACEMENTS = ('overview', 'evaluation', 'recipes', 'training')
+TRAINING_RECIPES = ('full_sft', 'lora_adapter', 'qlora_adapter', 'continued_pretraining', 'scratch_pretraining')
 LIMITS = {'files': 32, 'file_bytes': 64 * 1024, 'plugin_bytes': 256 * 1024, 'zip_bytes': 512 * 1024,
-          'handler_bytes': 4096, 'tools': 8, 'recipes': 8, 'metrics': 8, 'panels': 4}
-TOP_FIELDS = {'schema', 'id', 'name', 'version', 'description', 'author', 'license', 'homepage', 'permissions', 'contributes'}
+          'handler_bytes': 4096, 'tools': 8, 'recipes': 8, 'metrics': 8, 'panels': 4, 'training_presets': 12}
+TOP_FIELDS = {'$schema', 'schema', 'id', 'name', 'version', 'description', 'author', 'license', 'homepage', 'permissions', 'contributes'}
 REQUIRED = {'schema', 'id', 'name', 'version', 'description', 'permissions', 'contributes'}
 
 
@@ -139,10 +140,33 @@ def _panels(contributes, files):
     return items
 
 
+def _training_presets(contributes):
+    items = _items(contributes, 'training_presets', {'id', 'name', 'description', 'recipe', 'steps'},
+                   {'learning_rate', 'validation_interval', 'seed', 'model_size', 'notes'})
+    for item in items:
+        if not isinstance(item['id'], str) or not ITEM_ID.fullmatch(item['id']):
+            raise PluginError('Training preset ids use lowercase letters, digits, - and _.')
+        _text(item['name'], 80, 'Training preset name')
+        _text(item['description'], 280, 'Training preset description')
+        _text(item.get('model_size'), 40, 'Model size', required=False)
+        _text(item.get('notes'), 500, 'Training preset notes', required=False)
+        if item['recipe'] not in TRAINING_RECIPES:
+            raise PluginError(f'Training preset recipe must be one of {", ".join(TRAINING_RECIPES)}.')
+        if type(item['steps']) is not int or not 1 <= item['steps'] <= 3000:
+            raise PluginError('Training preset steps must be a whole number from 1 to 3000.')
+        rate = item.get('learning_rate')
+        if rate is not None and (type(rate) not in (int, float) or not 0 < rate <= 0.2):
+            raise PluginError('Training preset learning_rate must be above 0 and at most 0.2.')
+        for key, maximum in (('validation_interval', 3000), ('seed', 2147483647)):
+            if key in item and (type(item[key]) is not int or not 0 <= item[key] <= maximum):
+                raise PluginError(f'Training preset {key} must be a whole number from 0 to {maximum}.')
+    return items
+
+
 def validate(manifest, files):
     """Return the normalized manifest; raise PluginError with a person-readable reason."""
-    if not isinstance(files, dict) or not 1 <= len(files) <= LIMITS['files']:
-        raise PluginError(f'A plugin has 1–{LIMITS["files"]} files.')
+    if not isinstance(files, dict) or len(files) > LIMITS['files']:
+        raise PluginError(f'A plugin has at most {LIMITS["files"]} files besides its manifest.')
     total = 0
     for path, text in files.items():
         if not isinstance(path, str) or not FILE_PATH.fullmatch(path) or '..' in path.split('/'):
@@ -168,11 +192,12 @@ def validate(manifest, files):
                                                   or not manifest['homepage'].startswith('https://')):
         raise PluginError('Homepage must be an https:// link up to 200 characters.')
     contributes = manifest['contributes']
-    if not isinstance(contributes, dict) or set(contributes) - {'tools', 'recipes', 'metrics', 'panels'}:
-        raise PluginError('contributes supports tools, recipes, metrics and panels.')
+    if not isinstance(contributes, dict) or set(contributes) - {'tools', 'recipes', 'metrics', 'panels', 'training_presets'}:
+        raise PluginError('contributes supports tools, recipes, metrics, panels and training_presets.')
     tools, recipes, metrics, panels = _tools(contributes, files), _recipes(contributes, files), _metrics(contributes), _panels(contributes, files)
-    if not (tools or recipes or metrics or panels):
-        raise PluginError('A plugin must contribute at least one tool, recipe, metric or panel.')
+    presets = _training_presets(contributes)
+    if not (tools or recipes or metrics or panels or presets):
+        raise PluginError('A plugin must contribute at least one tool, recipe, metric, panel or training preset.')
     needed = {p for p, used in (('sandbox', tools), ('ui_panel', panels)) if used}
     permissions = manifest['permissions']
     if (not isinstance(permissions, list) or any(p not in PERMISSIONS for p in permissions)
@@ -195,6 +220,8 @@ def review(manifest):
         'recipes': [{'id': r['id'], 'name': r['name'], 'description': r['description'], 'boundary': 'Validated recipe graph; no code'} for r in contributes.get('recipes', [])],
         'metrics': [{'id': m['id'], 'name': m['name'], 'description': m['description'], 'kind': m['kind'], 'options': m.get('options', {}),
                      'boundary': 'Declarative scorer interpreted by ModelAnvil; no code'} for m in contributes.get('metrics', [])],
+        'training_presets': [{k: t[k] for k in ('id', 'name', 'description', 'recipe', 'steps', 'learning_rate', 'validation_interval', 'seed', 'model_size', 'notes') if k in t}
+                             | {'boundary': 'Training settings applied in Fine-tune; you review them before launch'} for t in contributes.get('training_presets', [])],
         'panels': [{'id': p['id'], 'title': p['title'], 'placement': p['placement'], 'height': p.get('height', 320),
                     'boundary': 'Sandboxed frame with no network, storage or access to your session'} for p in contributes.get('panels', [])],
         'permissions': manifest['permissions'],
@@ -284,10 +311,20 @@ def bundled():
     if not BUNDLED_ROOT.is_dir():
         return catalog
     for folder in sorted(BUNDLED_ROOT.iterdir()):
-        if folder.is_dir() and (folder / MANIFEST).is_file():
+        if folder.is_dir() and not folder.name.startswith('_') and (folder / MANIFEST).is_file():
             try:
                 manifest, files = load_directory(folder)
             except (PluginError, OSError):
                 continue
             catalog[manifest['id']] = (manifest, files)
     return catalog
+
+
+def pack(manifest, files):
+    """A .zip of one plugin, in the layout `load_zip` and the Plugins page accept."""
+    raw = io.BytesIO()
+    with zipfile.ZipFile(raw, 'w', zipfile.ZIP_DEFLATED) as archive:
+        archive.writestr(MANIFEST, json.dumps(manifest, indent=2, ensure_ascii=False) + '\n')
+        for path in sorted(files):
+            archive.writestr(path, files[path])
+    return raw.getvalue()

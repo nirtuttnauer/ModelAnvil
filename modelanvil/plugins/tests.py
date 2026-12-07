@@ -21,6 +21,8 @@ from modelanvil.runners import tool_jobs, tool_runtime as runtime
 from modelanvil.runners.eval_executor import default_eval_scorer, validate_local_suite
 from modelanvil.runners.test_tool_jobs import ToolRecoveryTests
 
+BUNDLED = {'text-toolkit', 'qa-metrics', 'prompt-workbench', 'dataset-hygiene', 'calculator', 'answer-style', 'slm-presets', 'llm-presets', 'training-planner'}
+
 
 def example(plugin_id):
     return copy.deepcopy(bundle.bundled()[plugin_id])
@@ -48,9 +50,50 @@ def sandbox_stand_in(code, *, seconds=5, **_kwargs):
 class ManifestTests(TestCase):
     def test_bundled_examples_are_valid_and_cover_every_contribution_type(self):
         catalog = bundle.bundled()
-        self.assertEqual(set(catalog), {'text-toolkit', 'qa-metrics', 'prompt-workbench'})
+        self.assertEqual(set(catalog), BUNDLED)
         kinds = {kind for manifest, _ in catalog.values() for kind, items in manifest['contributes'].items() if items}
-        self.assertEqual(kinds, {'tools', 'recipes', 'metrics', 'panels'})
+        self.assertEqual(kinds, {'tools', 'recipes', 'metrics', 'panels', 'training_presets'})
+        self.assertNotIn('_template', catalog)
+        bundle.load_directory(bundle.BUNDLED_ROOT / '_template')
+
+    def test_bundled_tools_answer_their_sample_calls(self):
+        calls = [('calculator', 'calculate', {'expression': '(2 + 4) * 3'}, 18),
+                 ('calculator', 'convert_units', {'value': 1, 'from_unit': 'km', 'to_unit': 'm'}, 1000),
+                 ('dataset-hygiene', 'find_pii', {'text': 'Mail ana@example.com or call +1 415 555 0100.'}, 'EMAIL'),
+                 ('dataset-hygiene', 'find_duplicates', {'lines': ['Hello there', 'hello there!', 'Other']}, 'Hello there')]
+        for plugin_id, name, arguments, expected in calls:
+            manifest, files = example(plugin_id)
+            item = next(t for t in manifest['contributes']['tools'] if t['name'] == name)
+            okay, content = registry.interpret(sandbox_stand_in(registry.wrap(files[item['handler']], arguments)))
+            self.assertTrue(okay, (name, content))
+            self.assertIn(str(expected), content, name)
+            if name == 'find_pii':
+                self.assertNotIn('ana@example.com', json.loads(content)['redacted'])
+
+    def test_training_presets_are_bounded_and_need_no_permission(self):
+        manifest, files = example('slm-presets')
+        self.assertEqual(manifest['permissions'], [])
+        bundle.validate(copy.deepcopy(manifest), files)
+        for change, reason in (({'recipe': 'magic'}, 'recipe must be one of'), ({'steps': 0}, 'steps'), ({'steps': 2.5}, 'steps'),
+                               ({'learning_rate': 1}, 'learning_rate'), ({'seed': -1}, 'seed'), ({'gpu': 'a100'}, 'needs exactly')):
+            broken = copy.deepcopy(manifest)
+            broken['contributes']['training_presets'][0].update(change)
+            with self.assertRaisesRegex(bundle.PluginError, reason):
+                bundle.validate(broken, files)
+        self.assertEqual(bundle.review(manifest)['training_presets'][0]['recipe'],
+                         manifest['contributes']['training_presets'][0]['recipe'])
+
+    def test_published_json_schema_matches_the_validator_and_accepts_the_examples(self):
+        import jsonschema
+        from modelanvil.plugins.schema import build
+        published = json.loads((bundle.BUNDLED_ROOT.parent / 'docs' / 'plugin-manifest.schema.json').read_text())
+        self.assertEqual(published, json.loads(json.dumps(build())), 'Run manage.py plugin schema -o docs/plugin-manifest.schema.json')
+        validator = jsonschema.Draft202012Validator(published)
+        for plugin_id, (manifest, _) in bundle.bundled().items():
+            self.assertEqual([e.message for e in validator.iter_errors(manifest)], [], plugin_id)
+        broken = example('qa-metrics')[0]
+        broken['contributes']['metrics'][0]['kind'] = 'vibes'
+        self.assertTrue(list(validator.iter_errors(broken)))
 
     def test_permissions_must_match_contributions_exactly(self):
         manifest, files = example('text-toolkit')
@@ -185,7 +228,7 @@ class PluginApiTests(TestCase):
 
     def test_admins_install_review_toggle_and_uninstall_with_audit(self):
         listing = self.viewer.get('/api/v1/plugins/').json()
-        self.assertEqual({p['id'] for p in listing['catalog']}, {'text-toolkit', 'qa-metrics', 'prompt-workbench'})
+        self.assertEqual({p['id'] for p in listing['catalog']}, BUNDLED)
         self.assertFalse(listing['can_manage'])
         self.assertEqual(self.install('qa-metrics', self.viewer).status_code, 403)
         response = self.install('qa-metrics')
@@ -193,7 +236,7 @@ class PluginApiTests(TestCase):
         self.assertEqual(response.json()['review']['permissions'], ['ui_panel'])
         self.assertIn('no network', response.json()['review']['panels'][0]['boundary'])
         self.assertEqual(self.install('qa-metrics').status_code, 200)
-        self.assertEqual(self.admin.get('/api/v1/plugins/').json()['catalog'][1]['installed_version'], '1.0.0')
+        self.assertEqual(next(p for p in self.admin.get('/api/v1/plugins/').json()['catalog'] if p['id'] == 'qa-metrics')['installed_version'], '1.0.0')
         self.assertEqual(self.admin.post('/api/v1/plugins/qa-metrics/disable/').json()['enabled'], False)
         self.assertEqual(self.admin.get('/api/v1/plugins/contributions/').json()['metrics'], [])
         self.admin.post('/api/v1/plugins/qa-metrics/enable/')
@@ -261,6 +304,60 @@ class PluginApiTests(TestCase):
         self.assertTrue(response.json()['successful'], response.json())
         self.assertEqual(json.loads(response.json()['content'])['words'], 6)
         self.assertIn('import json as _json', run.call_args.args[0])
+
+
+    def test_install_all_and_the_starter_download(self):
+        self.assertEqual(self.viewer.post('/api/v1/plugins/install-all/').status_code, 403)
+        response = self.admin.post('/api/v1/plugins/install-all/')
+        self.assertEqual(response.status_code, 200, response.content)
+        self.assertEqual({p['id'] for p in response.json()['installed']}, BUNDLED)
+        self.assertEqual(AuditEvent.all_objects.filter(action='install', resource_type='plugin').count(), len(BUNDLED))
+        presets = self.admin.get('/api/v1/plugins/contributions/').json()['training_presets']
+        self.assertTrue({'tiny-chat-sft', 'llm-qlora'} <= {p['id'] for p in presets})
+        self.assertEqual(self.admin.post('/api/v1/plugins/install-all/').status_code, 200)
+        self.assertEqual(InstalledPlugin.all_objects.filter(project=self.project).count(), len(BUNDLED))
+        starter = self.viewer.get('/api/v1/plugins/starter/')
+        self.assertEqual(starter.status_code, 200)
+        self.assertEqual(starter['Content-Type'], 'application/zip')
+        manifest, files = bundle.load_zip(starter.content)
+        self.assertEqual(manifest['id'], 'my-plugin')
+        self.assertEqual({k for k, v in manifest['contributes'].items() if v}, {'tools', 'recipes', 'metrics', 'panels', 'training_presets'})
+        upload = io.BytesIO(starter.content)
+        upload.name = 'starter.zip'
+        self.assertEqual(self.admin.post('/api/v1/plugins/install/', {'file': upload}, format='multipart').status_code, 201)
+
+
+class PluginCommandTests(TestCase):
+    """manage.py plugin: the authoring kit."""
+
+    def call(self, *args):
+        from django.core.management import call_command
+        out = io.StringIO()
+        call_command('plugin', *args, stdout=out)
+        return out.getvalue()
+
+    def test_new_validate_test_tool_and_pack(self):
+        import tempfile
+        from pathlib import Path
+        from django.core.management import CommandError
+        with tempfile.TemporaryDirectory() as root:
+            self.assertIn('my-kit', self.call('new', 'my-kit', '--name', 'My kit', '--dest', root))
+            folder = Path(root) / 'my-kit'
+            manifest = json.loads((folder / bundle.MANIFEST).read_text())
+            self.assertEqual((manifest['id'], manifest['name']), ('my-kit', 'My kit'))
+            with self.assertRaises(CommandError):
+                self.call('new', 'my-kit', '--dest', root)
+            self.assertIn('reverse_text', self.call('validate', str(folder)))
+            self.assertIn('livna', self.call('test-tool', str(folder), 'reverse_text', '{"text": "anvil"}'))
+            target = Path(root) / 'kit.zip'
+            self.call('pack', str(folder), '-o', str(target))
+            self.assertEqual(bundle.load_zip(target.read_bytes())[0]['id'], 'my-kit')
+            self.assertIn('is valid', self.call('validate', str(target)))
+            (folder / 'tools' / 'reverse_text.py').write_text('print("no run function")\n')
+            with self.assertRaisesRegex(CommandError, 'run\\(args\\)'):
+                self.call('validate', str(folder))
+            with self.assertRaises(CommandError):
+                self.call('new', 'Bad_Id', '--dest', root)
 
 
 class PluginToolChatTests(TestCase):
@@ -340,9 +437,15 @@ class PluginApprovalTests(TestCase):
         ToolRecoveryTests.run_job(self, job, worker, frozen)
 
     def answer(self, record, decision):
-        def sleep(_seconds):
+        real_sleep = tool_jobs.time.sleep
+
+        # Patching tool_jobs.time.sleep patches time.sleep everywhere, including subprocess waits
+        # in the sandbox stand-in. Only answer while the run is actually waiting for approval.
+        def sleep(seconds):
             record.refresh_from_db()
-            waiting = record.configuration['awaiting_approval']
+            waiting = record.configuration.get('awaiting_approval')
+            if not waiting:
+                return real_sleep(seconds)
             self.assertEqual(waiting['binding']['kind'], 'plugin')
             tool_jobs.decide(record, principal='owner', call_id=waiting['id'], decision=decision)
         return patch.object(tool_jobs.time, 'sleep', side_effect=sleep)
@@ -351,22 +454,13 @@ class PluginApprovalTests(TestCase):
         from modelanvil.runners.test_tool_approvals import report
         call = '<tool_call>{"name":"count_words","arguments":{"text":"three short words"}}</tool_call>'
         job, record, worker, frozen = self.request()
-        problems, original = [], registry.run_tool
-
-        def recorded(*args, **kwargs):
-            # The executor keeps failures out of job logs, so keep the reason for the assertion message.
-            try:
-                return original(*args, **kwargs)
-            except Exception as exc:
-                problems.append(repr(exc))
-                raise
         with patch.object(runtime, 'generate', side_effect=[report(call), report('It has 3 words.')]), \
                 patch.object(tool_jobs.tool_sandbox, 'run', side_effect=sandbox_stand_in) as run, \
-                patch.object(registry, 'run_tool', side_effect=recorded), self.answer(record, 'always'):
+                self.answer(record, 'always'):
             self.run_job(job, worker, frozen)
         record.refresh_from_db()
         kinds = [event['kind'] for event in record.configuration['trace']]
-        self.assertEqual(kinds, ['model', 'approval_requested', 'approval', 'tool_started', 'tool_result', 'model', 'answer'], problems)
+        self.assertEqual(kinds, ['model', 'approval_requested', 'approval', 'tool_started', 'tool_result', 'model', 'answer'])
         run.assert_called_once()
         result = next(e for e in record.configuration['trace'] if e['kind'] == 'tool_result')
         self.assertTrue(result['successful'])
