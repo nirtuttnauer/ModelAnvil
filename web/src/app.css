@@ -63,8 +63,12 @@
   .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: 0 0 0 3px color-mix(in srgb, var(--success) 20%, transparent); flex-shrink: 0; }
   .status-dot.offline { background: var(--error); }
   .status-dot.checking { background: var(--caution); }
-  .theme-control { display: flex; align-items: center; gap: var(--space-8); color: var(--text-muted); font-weight: 400; }
-  .theme-control select { flex: 1; min-height: 36px; }
+  .theme-control { display: grid; gap: var(--space-6); color: var(--text-muted); font-size: var(--type-12); font-weight: 500; }
+  .theme-control [data-ui="segmented"] { display: flex; width: 100%; }
+  .theme-control [data-ui="segmented"] > button { flex: 1 1 0; gap: var(--space-6); }
+  .settings-menu [data-ui="menu-section"] [data-ui="button"][data-variant="quiet"] { min-height: 36px; color: var(--text); font-weight: 500; }
+  .settings-menu [data-ui="menu-section"] [data-ui="button"][data-variant="quiet"] svg { color: var(--text-muted); }
+  .settings-menu [data-ui="menu-section"] [data-ui="button"][data-variant="quiet"]:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
   .build-info { display: grid; gap: var(--space-4); font-size: var(--type-12); color: var(--text-secondary); }
   .build-info small { display: block; color: var(--text-muted); }
 
