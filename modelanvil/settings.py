@@ -56,6 +56,10 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 MODELANVIL_SELF_SERVICE_ACCOUNTS = os.environ.get("MODELANVIL_SELF_SERVICE_ACCOUNTS", "1" if DEBUG else "0") == "1"
 MODELANVIL_SEND_RESET_EMAIL = os.environ.get("MODELANVIL_SEND_RESET_EMAIL", "").lower() in {"1", "true", "yes"}
+# Without email delivery, a debug server can return the reset code in the API
+# response. Anyone who can reach the server could then reset any account, so it
+# stays off unless a developer opts in on a machine only they can reach.
+MODELANVIL_SHOW_RESET_CODE = DEBUG and os.environ.get("MODELANVIL_SHOW_RESET_CODE", "").lower() in {"1", "true", "yes"}
 MODELANVIL_LOCAL_MODEL_DIR = os.environ.get("MODELANVIL_LOCAL_MODEL_DIR", "")
 ALLOWED_HOSTS = [
     h.strip()
@@ -141,8 +145,15 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # request id + structured error envelope
     "modelanvil.core.middleware.RequestIdMiddleware",
+    # request timing for the Logs view and the optional Prometheus endpoint;
+    # it wraps ExceptionMiddleware so it also times requests that fail.
+    "modelanvil.ops.middleware.RequestTelemetryMiddleware",
     "modelanvil.core.middleware.ExceptionMiddleware",
 ]
+
+# Prometheus scraping is off unless an operator sets a bearer token. The
+# endpoint is /metrics; send "Authorization: Bearer <token>".
+MODELANVIL_PROMETHEUS_TOKEN = os.environ.get("MODELANVIL_PROMETHEUS_TOKEN", "")
 
 ROOT_URLCONF = "modelanvil.urls"
 
@@ -292,13 +303,26 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "formatter": "json",
         },
+        # Recent records for the in-app Logs view (raw text stays out).
+        "buffer": {"class": "modelanvil.ops.telemetry.BufferHandler"},
+        # Structured events (job, run and inference changes) on stdout.
+        "events_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "level": os.environ.get("MODELANVIL_EVENT_STDOUT_LEVEL", "INFO"),
+        },
     },
     "root": {
-        "handlers": ["console"],
+        "handlers": ["console", "buffer"],
         "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
-    "loggers": {name: {"handlers": ["console"], "level": "INFO", "propagate": False}
-                for name in ('django.server', 'django.request')},
+    "loggers": {
+        **{name: {"handlers": ["console", "buffer"], "level": "INFO", "propagate": False}
+           for name in ('django.server', 'django.request')},
+        "modelanvil.events": {"handlers": ["buffer", "events_console"], "level": "INFO", "propagate": False},
+        # Request timing stays in the Logs view; django.request already logs 4xx/5xx to stdout.
+        "modelanvil.events.http": {"handlers": ["buffer"], "level": "INFO", "propagate": False},
+    },
 }
 
 # Keep SQLite coverage while explicit --tag=pg runs fail if Postgres is missing.

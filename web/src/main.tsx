@@ -11,7 +11,7 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -47,6 +47,7 @@ const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(mo
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
+const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
 
@@ -72,6 +73,7 @@ type Page =
   | 'Releases'
   | 'Budgets'
   | 'Audit'
+  | 'Observability'
   | 'Run Detail'
   | 'Resource Detail';
 
@@ -96,6 +98,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
   { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
+  { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
   // Reached only through a run deep link; it renders in no navigation group.
   { name: 'Resource Detail', icon: Database, endpoint: '/api/v1/model-versions/', slug: 'resources' },
   { name: 'Run Detail', icon: Workflow, endpoint: '/api/v1/jobs/', slug: 'runs' },
@@ -113,6 +116,7 @@ const navigationLabels: Partial<Record<Page, string>> = {
   Evaluation: 'Evaluate',
   Releases: 'Release gate',
   Audit: 'Audit log',
+  Observability: 'Logs & metrics',
   Chat: 'Playground',
 };
 
@@ -131,7 +135,7 @@ const navigationGroups: { label: string; names: Page[] }[] = [
   { label: 'Data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', names: ['Workflows', 'Infrastructure', 'Budgets'] },
+  { label: 'Operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets'] },
 ];
 
 const reviewNavigation: { label: string; names: Page[] }[] = [
@@ -159,6 +163,7 @@ const descriptions: Record<Page, string> = {
   Infrastructure: 'Worker pools, capabilities and availability.',
   Budgets: 'Usage, reservations and spending policies.',
   Audit: 'See who changed what in this workspace.',
+  Observability: 'Live logs, inference latency and throughput, and a timeline of every job.',
   'Resource Detail': 'One exact version, its evidence and next actions.',
   'Run Detail': 'One run end to end: state, attempts, evidence and recovery.',
 };
@@ -726,6 +731,8 @@ export function App() {
             <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} onNavigate={(page) => load(page as Page)} />
           ) : active === 'Audit' ? (
             <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+          ) : active === 'Observability' ? (
+            <ObservabilityPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : (
             <OverviewPage
               key={`${token}-${activeProjectId}`}
