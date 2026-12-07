@@ -214,7 +214,8 @@ class InferenceRequest(TenantContextModel):
 class ToolApprovalRule(TenantContextModel):
     """A person's standing "always approve" for one tool in one project.
 
-    ``binding`` is ``python`` for the sandbox or the installed MCP target UUID.
+    ``binding`` is ``python`` for the sandbox, ``plugin:<id>`` for a plugin's tools,
+    or the installed MCP target UUID.
     Rules apply only to that person's tool runs; deleting one restores asking.
     """
     project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='tool_approval_rules')
