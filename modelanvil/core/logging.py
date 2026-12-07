@@ -7,7 +7,9 @@ context or ``request_id`` and ``tenant`` from record extras.
 
 Keys such as ``password``, ``token``, ``authorization``, and ``api_key``
 are replaced with ``[redacted]`` when they appear in record extras or in a
-dict message. The raw log text and traceback stay off the line.
+dict message. The raw log text and traceback stay off the line. Events recorded with
+:func:`modelanvil.ops.telemetry.emit` add their fixed ``event`` sentence,
+``source`` and cleaned scalar ``fields``.
 """
 
 from __future__ import annotations
@@ -143,6 +145,14 @@ class JsonFormatter(logging.Formatter):
         status = getattr(record, "status_code", None)
         if type(status) is int:
             payload["http_status"] = status
+        event = getattr(record, "observability", None)
+        if isinstance(event, dict):
+            # Recorded with modelanvil.ops.telemetry.emit: a fixed sentence plus
+            # scalar fields that emit() already cleaned.
+            payload["event"] = str(event.get("event", ""))
+            payload["source"] = str(event.get("source", ""))
+            if isinstance(event.get("fields"), dict) and event["fields"]:
+                payload["fields"] = event["fields"]
         if isinstance(record.msg, dict):
             _merge_mapping(payload, record.msg, include_plain=True)
         _merge_mapping(payload, _record_extras(record), include_plain=False)

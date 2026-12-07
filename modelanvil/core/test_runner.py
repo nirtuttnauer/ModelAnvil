@@ -1,3 +1,4 @@
+import logging
 import os
 import pickle
 import shutil
@@ -92,6 +93,11 @@ class Runner(DiscoverRunner):
 
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
+        # Tests create many jobs and runs; keep their INFO events off the console.
+        # The in-app log buffer still records them.
+        for handler in logging.getLogger("modelanvil.events").handlers:
+            if type(handler) is logging.StreamHandler:
+                handler.setLevel(logging.WARNING)
         # Keep test leases off the real device lock directory, so a test run
         # never reports a device busy because a local server holds it.
         self._saved_device_lock_root = (

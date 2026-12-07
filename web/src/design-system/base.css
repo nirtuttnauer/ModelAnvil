@@ -2,6 +2,8 @@
 /* Element defaults. Raw elements look like the primitives so unmigrated pages stay coherent. */
 @layer base {
   * { box-sizing: border-box; }
+  /* One icon language: every lucide glyph shares a stroke weight and never squashes in a flex row. */
+  svg.lucide { flex-shrink: 0; stroke-width: 1.75; }
   [hidden]:not([hidden="until-found"]) { display: none !important; }
   .muted { color: var(--text-muted); font-size: var(--type-13); }
   .error-text { color: var(--error); font-size: var(--type-13); }

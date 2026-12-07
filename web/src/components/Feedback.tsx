@@ -18,6 +18,7 @@ export function Feedback({ state, title, description, action, layout, className,
       <strong className="feedback-title">{title}</strong>
       {description && <p className="feedback-description">{description}</p>}
       {action && <div className="feedback-action">{action}</div>}
+      {state === 'loading' && layout !== 'centered' && <div className="feedback-skeleton" aria-hidden="true"><span /><span /><span /></div>}
     </div>
   </div>;
 }
