@@ -192,7 +192,18 @@ static inline __attribute__((always_inline)) void gemm_x8(int fmt, int n, float 
     const __m512i ones = _mm512_set1_epi8(1);
     int32_t offs[ANVIL_MAX_NB][4];
     float   da[ANVIL_MAX_NB][4];
-    for (int y = 0; y < nr / 4; y++) {
+    // Cache blocking (see anvil_q5k_x8_avx512.c): activation tiles of up to 64 rows stay in L2
+    // while the weights stream past in tiles of about 256 KB.
+    int Ta = (int)((512 * 1024) / ((size_t)nb * 34)) & ~3;
+    if (Ta < 4) Ta = 4;
+    if (Ta > 64) Ta = 64;
+    int T = (int)((256 * 1024) / ((size_t)nb * bsz)) * 8;  // rows (8 per block group)
+    if (T < 8) T = 8;
+    for (int y0 = 0; y0 < nr; y0 += Ta) {
+    const int yend = (nr - y0 < Ta ? nr : y0 + Ta) / 4;
+    for (int g0 = 0; g0 < nc; g0 += T) {
+    const int gend = (nc - g0 < T ? nc : g0 + T) / 8;
+    for (int y = y0 / 4; y < yend; y++) {
         const q8_0x4_t * A = (const q8_0x4_t *)vy + (size_t)y * nb;
         // Per activation row and block: offset * sum and scale.
         for (int b = 0; b < nb; b++) {
@@ -205,7 +216,7 @@ static inline __attribute__((always_inline)) void gemm_x8(int fmt, int n, float 
                 da[b][j] = _cvtsh_ss(A[b].d[j]);
             }
         }
-        for (int g = 0; g < nc / 8; g++) {
+        for (int g = g0 / 8; g < gend; g++) {
             const char * xg = (const char *)vx + (size_t)g * nb * bsz;
             __m512 f[4] = { _mm512_setzero_ps(), _mm512_setzero_ps(), _mm512_setzero_ps(), _mm512_setzero_ps() };
             for (int b = 0; b < nb; b++) {
@@ -228,6 +239,8 @@ static inline __attribute__((always_inline)) void gemm_x8(int fmt, int n, float 
                 _mm256_storeu_ps(s + (size_t)(y * 4 + j) * bs + g * 8, _mm512_castps512_ps256(_mm512_permutexvar_ps(pick, t)));
             }
         }
+    }
+    }
     }
 }
 
