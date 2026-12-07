@@ -265,6 +265,12 @@ MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_
 # issuer and MCP resource URLs match what agents see. Extra browser origins may call /mcp when listed here.
 MODELANVIL_PUBLIC_URL = os.environ.get('MODELANVIL_PUBLIC_URL', '').rstrip('/')
 MODELANVIL_MCP_ALLOWED_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_MCP_ALLOWED_ORIGINS', '').split(',') if v.strip()]
+# Remote MCP servers people connect from Settings. Credentials are sealed with a key derived from
+# MODELANVIL_SECRETS_KEY (falls back to SECRET_KEY). MODELANVIL_MCP_CONNECT_ORIGINS, when set, is the only
+# list of origins that may be connected; private addresses need MODELANVIL_MCP_ALLOW_PRIVATE.
+MODELANVIL_SECRETS_KEY = os.environ.get('MODELANVIL_SECRETS_KEY', '')
+MODELANVIL_MCP_CONNECT_ORIGINS = [v.strip().rstrip('/') for v in os.environ.get('MODELANVIL_MCP_CONNECT_ORIGINS', '').split(',') if v.strip()]
+MODELANVIL_MCP_ALLOW_PRIVATE = os.environ.get('MODELANVIL_MCP_ALLOW_PRIVATE', '').lower() in ('1', 'true', 'yes')
 MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')
 os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'

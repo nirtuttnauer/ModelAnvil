@@ -18,6 +18,8 @@ from modelanvil.runners import tool_schema
 NAMESPACE=uuid.UUID('6b194297-419e-45c4-92a8-fd765df8030e')
 BROKER=Path(__file__).resolve().parents[2]/'scripts/mcp_tool_client.py'
 PROTOCOL='2025-11-25'
+# Servers people connect from Settings may answer with an older revision of the same tools profile.
+CONNECTED_PROTOCOLS=(PROTOCOL,'2025-06-18','2025-03-26')
 
 
 def digest(value):return hashlib.sha256(json.dumps(value,sort_keys=True,separators=(',',':'),allow_nan=False).encode()).hexdigest()
@@ -68,11 +70,33 @@ def configured(tenant,project):
             # One unavailable customer target must not hide the local implementation or other targets.
             result[identifier]={'id':identifier,'name':'Unavailable installed MCP target','kind':'http','available':False,
                 'read_only':True,'allowed_tools':[],'reason':'Review the installed endpoint, read-only tool allowlist and scoped host credential.'}
+    result.update(connected(tenant,project))
+    return result
+
+
+def connected(tenant,project):
+    """Servers a project administrator connected in Settings; credentials are filled in only at use."""
+    from modelanvil.agent_access.models import RemoteMcpServer
+    result={}
+    if not tenant or not project:return result
+    for row in RemoteMcpServer.objects.filter(tenant_id=tenant,project_id=project):
+        identifier=str(row.id)
+        if row.status!=RemoteMcpServer.Status.CONNECTED or not row.allowed_tools:
+            result[identifier]={'id':identifier,'name':row.name,'kind':'http','available':False,'source':'connected',
+                'read_only':row.read_only,'allowed_tools':list(row.allowed_tools),
+                'reason':'Sign in again in Settings > Connect agents.' if row.status!=RemoteMcpServer.Status.CONNECTED else 'Choose which tools chat may use in Settings > Connect agents.'}
+            continue
+        endpoint=urlsplit(row.endpoint)
+        item={'id':identifier,'name':row.name,'kind':'http','endpoint':row.endpoint,'allowed_tools':sorted(row.allowed_tools),
+            'credential':'','read_only':row.read_only,'available':True,'source':'connected','epoch':row.credential_epoch,
+            'auth_header':row.header_name if row.auth_kind=='header' else 'Authorization','raw_header':row.auth_kind=='header',
+            'allow_http_loopback':bool(settings.DEBUG and endpoint.scheme=='http')}
+        item['signature']=_signature(item);result[identifier]=item
     return result
 
 
 def public_target(value):
-    return {k:v for k,v in value.items() if k not in ('credential','signature','allow_http_loopback')}
+    return {k:v for k,v in value.items() if k not in ('credential','signature','allow_http_loopback','resolve_to','auth_header','raw_header','epoch')}
 
 
 def installed_targets(tenant,project):return [public_target(v) for v in configured(tenant,project).values()]
@@ -84,13 +108,19 @@ def resolve(identifier,tenant,project):
     if value is None or not value['available'] or str(identifier) not in policy.get('mcp_targets',[]):
         raise ValueError('Select an installed read-only MCP target explicitly enabled in project Privacy settings.')
     if value['kind']=='http' and policy['offline']:raise ValueError('Remote MCP is disabled while the installation or project is offline.')
+    if value.get('source')=='connected':
+        from modelanvil.agent_access import remote
+        value={**value,**remote.transport(value['id'],tenant,project)}
     return value
 
 
-def _broker(value,operation,*,cancelled=lambda:False,lease_descriptor=None,**payload):
-    if value.get('available') is not True or value.get('read_only') is not True:raise ValueError('This MCP target is unavailable or consequential.')
+def _broker(value,operation,*,cancelled=lambda:False,lease_descriptor=None,consequential_ok=False,**payload):
+    # Tools that change data run only for chats admitted with approval=ask (each call is approved first).
+    if value.get('available') is not True or operation=='call' and value.get('read_only') is not True and not consequential_ok:
+        raise ValueError('This MCP target is unavailable or consequential.')
     server={k:value[k] for k in ('kind','allowed_tools')}
     if value['kind']=='http':server.update({k:value[k] for k in ('endpoint','credential','allow_http_loopback')})
+    if value.get('source')=='connected':server.update({k:value[k] for k in ('source','auth_header','raw_header','resolve_to')})
     raw=json.dumps({'server':server,'operation':operation,**payload},allow_nan=False).encode()
     if len(raw)>65536:raise ValueError('MCP request exceeds64KiB.')
     with tempfile.TemporaryDirectory(prefix='modelanvil-mcp-') as temp:
@@ -110,7 +140,8 @@ def _broker(value,operation,*,cancelled=lambda:False,lease_descriptor=None,**pay
             if child.returncode or not 0<len(output)<=256*1024:raise ValueError('MCP discovery or execution did not complete.')
             report=tool_schema.loads(output)
             if (report.get('schema_version')!='modelanvil.mcp-tool-client.v1' or report.get('status')!='completed'
-                    or report.get('protocol',{}).get('protocol_version')!=PROTOCOL or not isinstance(report.get('result'),dict)
+                    or report.get('protocol',{}).get('protocol_version') not in (CONNECTED_PROTOCOLS if value.get('source')=='connected' else (PROTOCOL,))
+                    or not isinstance(report.get('result'),dict)
                     or type(report.get('wall_seconds')) not in (int,float) or not math.isfinite(report['wall_seconds'])
                     or not 0<=report['wall_seconds']<=21):raise ValueError('MCP broker returned incomplete protocol evidence.')
             # The broker never prints credentials; check the host secret again before any model or artifact egress.
@@ -123,6 +154,14 @@ def _broker(value,operation,*,cancelled=lambda:False,lease_descriptor=None,**pay
                 child.wait()
                 for stream in (child.stdin,child.stdout):
                     if stream is not None and not stream.closed:stream.close()
+
+
+def full_catalog(value,**kwargs):
+    """Every tool a connected server offers (nothing is called), for choosing its allowlist."""
+    report=_broker({'signature':'',**value,'allowed_tools':value.get('allowed_tools') or ['-']},'catalog',**kwargs)
+    tools=report['result'].get('catalog')
+    if not isinstance(tools,list):raise ValueError('MCP catalog was incomplete.')
+    return {'tools':tools,'server_info':report['protocol'].get('server_info',{}),'protocol_version':report['protocol'].get('protocol_version')}
 
 
 def discover(identifier,tenant,project,**kwargs):
