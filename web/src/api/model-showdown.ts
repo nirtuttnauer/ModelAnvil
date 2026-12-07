@@ -1,4 +1,5 @@
 // Small model vs big model: the same questions, timed and priced, so the case for a fine-tuned SLM is concrete.
+import { t } from '../i18n/index.ts';
 import type { ChatMessage } from './inference.ts';
 import { speedStats, type Timing } from './generation-stats.ts';
 
@@ -56,8 +57,13 @@ export function ratio(small: number | null, big: number | null, lowerIsBetter: b
 
 export function formatRatio(value: number | null): string {
   if (value === null) return '—';
-  if (value >= 0.95 && value < 1.05) return 'About the same';
-  return value >= 1 ? `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}× faster` : `${(1 / value).toFixed(1)}× slower`;
+  if (value >= 0.95 && value < 1.05) return t('showdown.same');
+  return value >= 1 ? t('showdown.faster', { times: formatMultiplier(value) }) : t('showdown.slower', { times: formatMultiplier(1 / value) });
+}
+
+/** 5.04 → "5.0×", 12.3 → "12×". */
+export function formatMultiplier(value: number): string {
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}×`;
 }
 
 export function formatMoney(value: number | null): string {
