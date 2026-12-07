@@ -9,6 +9,7 @@ import { VersionSwitcher } from '../components/chat/VersionSwitcher';
 import { BranchState, addVersion, chooseVersion, readBranches, variantsAt } from '../api/chat-branches';
 import { ChatPresets } from '../components/chat/ChatPresets';
 import { fitPreset } from '../api/chat-presets';
+import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -83,6 +84,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [branches, setBranches] = useState<ChatMessage[][]>([]);
   const [branchSlot, setBranchSlot] = useState(0);
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
+  const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
   const stream = useRef<HTMLDivElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
@@ -263,6 +265,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     } catch (e) { setError(errorMessage(e)); }
     finally { setAttaching(false); }
   }
+  function saveExample(index: number, reply: string) {
+    const prior = messages.slice(0, index).filter(m => m.role !== 'system');
+    setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel?.name });
+  }
   function exportConversation() {
     const blob = new Blob([JSON.stringify({ conversation, messages, answers, comparisons: comparisons.filter(c => c.conversation_id === conversation?.conversation_id) }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
@@ -414,6 +420,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
             <span className="chat-message-tools">
               {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label={message.role === 'user' ? 'message' : 'response'}
                 onChange={position => void switchVersion(variants.targets[position])} />}
+              {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => saveExample(index, message.content)} />}
               {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label="Edit message" title="Edit and resend" disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
             </span></header>
           {isEditing ? <form className="chat-edit-form" onSubmit={submitEdit}>
@@ -427,7 +434,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         {singleAnswer && <article className="chat-message chat-assistant" aria-label="Assistant response">
           <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
             {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
-              return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}</header>
+              return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}
+            {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
           <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
           {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
@@ -489,6 +497,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     </form>
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
     </>}
+    <SaveExampleDialog token={token} draft={exampleDraft} onClose={() => setExampleDraft(null)}
+      onSaved={count => { setExampleDraft(null); setNotice(`Saved as a training example. ${count} saved in this project; use them from Fine-tune.`); }} />
     <ConversationDialogs title={conversation?.title} busy={busy} renameOpen={renameOpen} renameTitle={renameTitle} deleteOpen={deleteOpen}
       onRenameTitle={setRenameTitle} onRename={renameConversation} onCloseRename={() => setRenameOpen(false)} onDelete={() => { setDeleteOpen(false); void deleteConversation(); }} onCloseDelete={() => setDeleteOpen(false)} />
   </div>;

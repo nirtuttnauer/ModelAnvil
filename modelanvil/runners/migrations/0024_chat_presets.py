@@ -10,7 +10,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("identity", "0007_reviewer_invitations"),
-        ("runners", "0022_speech_output_head_recipe"),
+        ("runners", "0023_tool_approval_rules"),
     ]
 
     operations = [
