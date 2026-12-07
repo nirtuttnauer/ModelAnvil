@@ -1,3 +1,4 @@
+import { applyFunAttribute } from './components/delight/useFun';
 import { Button, Dialog, Field, Notice, PageHeader, WorkspaceHeader } from './components/ui';
 import { PrivacySettings } from './components/PrivacySettings';
 import { LocalMeasurements } from './components/LocalMeasurements';
@@ -764,6 +765,7 @@ function applySavedAppearance() {
   const dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.density = localStorage.getItem('modelanvil_density') === 'comfortable' ? 'comfortable' : 'compact';
+  applyFunAttribute();
 }
 
 // Storybook imports the real app without bootstrapping the production entry point.
