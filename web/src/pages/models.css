@@ -54,6 +54,19 @@
   .hub-capacity-icon { flex: none; margin-top: 3px; }
   .hub-capacity { display: flex; align-items: flex-start; gap: var(--space-6); margin: 0; color: var(--text-muted); font-size: var(--type-13); }
   .hub-capacity strong { color: var(--text); font-weight: 600; }
+  .hub-account {
+    display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-8); padding: var(--space-8) var(--space-12);
+    border: 1px dashed var(--control-border); border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--type-13);
+  }
+  .hub-account[data-connected] { border-style: solid; border-color: var(--primary-border); background: var(--primary-surface); }
+  .hub-account-icon { display: inline-flex; flex: none; color: var(--text-muted); }
+  .hub-account[data-connected] .hub-account-icon { color: var(--primary-text); }
+  .hub-account-text { flex: 1 1 240px; margin: 0; color: var(--text-secondary); }
+  .hub-account .error-text { flex-basis: 100%; margin: 0; }
+  .hub-connect { display: grid; gap: var(--space-16); }
+  .hub-connect-steps { display: grid; gap: var(--space-8); margin: 0; padding-left: var(--space-20); color: var(--text-secondary); }
+  .hub-connect-steps a { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .hub-connect > :last-child { justify-self: start; }
   .hub-featured, .hub-collection, .hub-results { display: grid; gap: var(--space-12); min-width: 0; }
   .hub-featured h3, .hub-collection h3, .hub-results h3 { margin: 0; font-size: var(--type-17); }
   .hub-collection-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-12); }

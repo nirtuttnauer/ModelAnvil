@@ -43,8 +43,26 @@ def revision_id(value):
 
 
 def hub_token(tenant, project):
-    # Never inherit a workstation's ambient Hub token across tenants/projects.
-    return getattr(settings, 'MODELANVIL_HUB_TOKENS', {}).get(f'{tenant}:{project}', False)
+    # Never inherit a workstation's ambient Hub token across tenants/projects:
+    # an operator-installed token wins, then the account connected in this project.
+    installed = getattr(settings, 'MODELANVIL_HUB_TOKENS', {}).get(f'{tenant}:{project}')
+    if installed:
+        return installed
+    from modelanvil.runners.hub_accounts import stored_token
+    return stored_token(tenant, project) or False
+
+
+def _hub_failure(exc, tenant, project, fallback):
+    """A message that says what to do for gated and private repositories, without echoing Hub error text."""
+    from huggingface_hub.errors import GatedRepoError, RepositoryNotFoundError
+    connected = bool(hub_token(tenant, project))
+    if isinstance(exc, GatedRepoError):
+        return ('This model is gated. Open it on huggingface.co with your connected account, accept its terms, then try again.'
+                if connected else 'This model is gated. Connect your Hugging Face account, accept the terms on its page, then try again.')
+    if isinstance(exc, RepositoryNotFoundError):
+        return ('Model not found. Check the name, or that your connected Hugging Face account can see this private repository.'
+                if connected else 'Model not found. If it is private, connect a Hugging Face account that can see it.')
+    return fallback
 
 
 def hub_client(tenant, project):
@@ -62,7 +80,7 @@ HUB_FORMATS = {'safetensors', 'gguf', 'mlx'}
 HUB_SIZES = {'tiny': 'max:1B', 'small': 'min:1B,max:4B', 'medium': 'min:4B,max:14B', 'large': 'min:14B'}
 HUB_SORTS = {'trending': 'trending_score', 'downloads': 'downloads', 'likes': 'likes', 'recent': 'last_modified'}
 HUB_EXPAND = ['sha', 'pipeline_tag', 'cardData', 'config', 'gated', 'downloads', 'likes', 'safetensors',
-              'gguf', 'siblings', 'tags', 'lastModified', 'library_name']
+              'gguf', 'siblings', 'tags', 'lastModified', 'library_name', 'private']
 QUANT = re.compile(r'(?<![A-Za-z0-9])(I?Q[1-8](?:_[0-9A-Z]{1,3}){0,2}|BF16|F16|F32)(?=[.-]|$)', re.IGNORECASE)
 STAFF_PICKS = Path(__file__).with_name('staff_picks.json')
 
@@ -100,7 +118,7 @@ def hub_row(m):
     modified = getattr(m, 'last_modified', None)
     license_value = card.get('license')
     return {'repo_id': m.id, 'revision': m.sha, 'task': m.pipeline_tag,
-            'license': license_value if isinstance(license_value, str) else None, 'gated': bool(m.gated),
+            'license': license_value if isinstance(license_value, str) else None, 'gated': bool(m.gated), 'private': bool(getattr(m, 'private', False)),
             'downloads': getattr(m, 'downloads', None), 'likes': getattr(m, 'likes', None),
             'architecture': config.get('model_type') or (gguf.get('architecture') if isinstance(gguf, dict) else None),
             'parameters': parameters if type(parameters) is int and parameters > 0 else None,
@@ -204,7 +222,7 @@ def _model_card(identifier, tenant, project):
     except PrivacyRefused:
         raise
     except Exception as exc:
-        raise ValueError('Model details are unavailable; check the repository name, Hub access and connectivity.') from exc
+        raise ValueError(_hub_failure(exc, tenant, project, 'Model details are unavailable; check the repository name, Hub access and connectivity.')) from exc
     row = hub_row(info)
     files, variant_sizes, weights = [], {}, 0
     for item in (info.siblings or [])[:400]:
@@ -253,7 +271,7 @@ def _inspect_model(identifier, revision, tenant, project, *, format='safetensors
     except PrivacyRefused:
         raise
     except Exception as exc:
-        raise ValueError('Pinned model metadata is unavailable; check revision and scoped Hub access.') from exc
+        raise ValueError(_hub_failure(exc, tenant, project, 'Pinned model metadata is unavailable; check revision and scoped Hub access.')) from exc
     if info.sha != revision:
         raise ValueError('Hub returned a different model revision.')
     files = {}

@@ -312,6 +312,20 @@ class ModelImport(TenantContextModel):
         constraints = [models.UniqueConstraint(fields=("tenant_id", "project", "idempotency_key"), name="model_import_idempotency")]
 
 
+class HubCredential(TenantContextModel):
+    """One project's Hugging Face access token, encrypted at rest and never returned by the API."""
+
+    project = models.OneToOneField("identity.Project", on_delete=models.CASCADE, related_name="hub_credential")
+    token_ciphertext = models.TextField()
+    token_hint = models.CharField(max_length=8, blank=True)
+    username = models.CharField(max_length=120, blank=True)
+    token_name = models.CharField(max_length=120, blank=True)
+    token_role = models.CharField(max_length=40, blank=True)
+    organizations = models.JSONField(default=list, blank=True)
+    connected_by = models.CharField(max_length=200, blank=True)
+    verified_at = models.DateTimeField(null=True)
+
+
 def validate_model_tokenizer_compatibility(model_version: ModelVersion, tokenizer_version: TokenizerVersion) -> None:
     """Validate compatibility between a ModelVersion and a TokenizerVersion."""
     model_vocab = (model_version.metadata or {}).get("vocab_size")
