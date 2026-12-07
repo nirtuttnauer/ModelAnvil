@@ -8,6 +8,14 @@
 extern "C" {
 #endif
 #define ANVIL_SIEVE_TILE 128
+// The gemv/gemm kernels need AVX-512 F/BW/VL/VNNI at compile time. Without it
+// they are abort() stubs and anvil_sieve_supported() returns 0.
+#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
+#define ANVIL_SIEVE_SIMD 1
+#else
+#define ANVIL_SIEVE_SIMD 0
+#endif
+int anvil_sieve_supported(void);
 // bytes needed for an N x K Q4_K matrix in Sieve-K layout (N % 128 == 0, K % 256 == 0)
 size_t anvil_sieve_q4k_size(int64_t N, int64_t K);
 // src: N rows of K/256 block_q4_K (ggml layout). dst: anvil_sieve_q4k_size bytes.
