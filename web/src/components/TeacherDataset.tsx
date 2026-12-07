@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { ShieldCheck, Sparkles } from 'lucide-react';
+import { Copy, ShieldCheck, Sparkles } from 'lucide-react';
 import { Badge, Button, Checkbox, Disclosure, Field, MultilineControl, Notice, SegmentedControl, Select, Stat, StatRow } from './ui';
 import { apiRequest, errorMessage } from '../api/client';
 import type { ChatMessage, LocalModel } from '../api/inference';
 import {
   TEACHER_COUNTS, addValue, countKey, cycleWeight, expectedCounts, levelOf, agreed, answerMessages, briefProblem, cleanMessage, completionText, datasetName, dimensionMessages, exampleTooLong,
   examplesJsonl, expectedLabel, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples,
-  verificationSummary, type Dimension, type TeacherBrief, type TeacherExample, type TeacherMode, type Verdict,
+  nearestCopy, verificationSummary, type Dimension, type TeacherBrief, type TeacherExample, type TeacherMode, type Verdict,
 } from '../api/teacher-data';
 import { TEMPLATE_GROUPS, templatesIn, untouched, type TaskTemplate } from '../api/task-templates';
 import './teacher-dataset.css';
@@ -66,10 +66,17 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
       const rows: TeacherExample[] = plan.map((cell, index) => ({ id: String(index), plan: cell, input: '', answer: '', include: false, status: 'writing', verdicts: [], rewritten: false }));
       setExamples(rows);
       let next = 0, done = 0;
+      // Messages already written in this batch, so new ones can steer away from near-copies.
+      const written: { id: string; input: string }[] = [];
       const judge = async (input: string, answer: string) => Promise.all((['lenient', 'strict'] as const).map(async stance =>
         parseVerdict(await ask(judgeMessages(brief, stance, input, answer), 96, 0), stance)));
       const one = async (row: TeacherExample) => {
         let input = cleanMessage(await ask(generatorMessages(brief, row.plan), 120, 0.9));
+        const first = nearestCopy(input, written);
+        if (first) input = cleanMessage(await ask(generatorMessages(brief, row.plan, [], '', first.input), 120, 1));
+        const copy = nearestCopy(input, written);
+        if (copy) { update(row.id, { input, status: 'repeat', include: false, copyOf: copy.id }); return; }
+        written.push({ id: row.id, input });
         let answer = mode === 'assistant' ? (await ask(answerMessages(brief, input), 128, 0.2)).trim() : '';
         update(row.id, { input, answer, status: 'checking' });
         let verdicts: Verdict[] = await judge(input, answer);
@@ -192,6 +199,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
         <Stat label="Verified by both reviewers" value={summary.verified} tone="success" hint={summary.balance || undefined} />
         <Stat label="Fixed after review" value={summary.rewritten} />
         <Stat label="Rejected" value={summary.rejected} tone={summary.rejected ? 'caution' : 'neutral'} hint="Left out unless you tick them" />
+        {summary.repeats > 0 && <Stat label="Near-copies skipped" value={summary.repeats} hint="Too close to an earlier example" />}
       </StatRow>
       <ol className="teacher-list">{examples.map(example => {
         const long = !!example.input && exampleTooLong(example, mode);
@@ -202,6 +210,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
             {example.status === 'verified' && <Badge tone="success"><ShieldCheck size={12} aria-hidden="true" /> Verified{example.rewritten ? ' after a fix' : ''}</Badge>}
             {example.status === 'rejected' && <Badge tone="error">Reviewers disagreed</Badge>}
             {example.status === 'failed' && <Badge tone="error">Could not write</Badge>}
+            {example.status === 'repeat' && <Badge tone="neutral"><Copy size={12} aria-hidden="true" /> Near-copy of example {Number(example.copyOf) + 1}</Badge>}
             {long && <Badge tone="caution">Too long for this model</Badge>}
             <small className="muted">{example.plan.dimension}: {example.plan.value}</small>
           </div>

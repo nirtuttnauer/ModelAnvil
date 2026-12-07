@@ -127,7 +127,7 @@ runs:
       if: runner.os == 'Linux'
       run: |
         sudo apt-get update
-        sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf rpm
+        sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev libxdo-dev libssl-dev patchelf rpm xvfb imagemagick
     - name: Build the web app
       shell: bash
       working-directory: web
@@ -292,6 +292,20 @@ runs:
       run: |
         npm ci
         npx tauri build --verbose --bundles ${{ inputs.bundles }} --config build/release.conf.json
+    - name: Install the .deb and launch it
+      if: runner.os == 'Linux'
+      shell: bash
+      run: |
+        sudo apt-get install -y ./desktop/src-tauri/target/release/bundle/deb/*.deb
+        xvfb-run -a -s '-screen 0 1600x1000x24' python3 desktop/scripts/launch_installed.py /usr/bin/modelanvil-desktop --screenshot installed-linux.png
+    - name: Keep the screenshot of the installed app
+      if: runner.os == 'Linux'
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: modelanvil-desktop-linux-screenshot
+        path: installed-linux.png
+        if-no-files-found: warn
+        retention-days: 14
     - name: Collect the installers and update files
       shell: bash
       run: python desktop/scripts/release.py collect --out desktop/dist

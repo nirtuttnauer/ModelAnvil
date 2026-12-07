@@ -45,6 +45,12 @@
   .training-plugin-panels:empty { display: none; }
   .training-plan { display: grid; gap: var(--space-12); max-width: 480px; }
   .training-plan p { margin: 0; }
+  .run-cost { display: grid; gap: var(--space-12); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .run-cost h3 { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-16); }
+  .run-cost p { margin: 0; }
+  .run-cost-price { display: grid; grid-template-columns: minmax(0, 320px) 120px max-content; align-items: start; gap: var(--space-12); }
+  .run-cost-price > button { margin-top: calc(var(--type-14) * 1.5 + var(--space-6)); }
+  @media (max-width: 768px) { .run-cost-price { grid-template-columns: minmax(0, 1fr); } .run-cost-price > button { margin-top: 0; justify-self: start; } }
   .training-run-preview { position: sticky; top: calc(var(--header-height) + var(--space-16)); display: grid; gap: var(--space-12); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); overflow-wrap: anywhere; }
   .training-run-preview h2 { font-size: var(--type-16); }
   .training-run-preview p { margin: 0; }

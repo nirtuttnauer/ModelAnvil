@@ -1,0 +1,158 @@
+"""The optional training runtime (PyTorch and friends) for the desktop app.
+
+The installer carries only the core backend. Training on the GPU needs
+requirements.gpu.txt, which is large and platform specific, so the desktop app
+installs it on request into ``<data folder>/runtime/<python tag>`` with the
+bundled interpreter's pip, and adds that folder to ``sys.path`` (after the
+bundled packages, which keep priority for shared dependencies).
+
+Only one install runs at a time. Progress goes to ``runtime/install.json`` and
+the pip output to ``runtime/install.log``.
+"""
+from __future__ import annotations
+
+import json
+import os
+import platform
+import shutil
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from django.conf import settings
+
+ROOT = Path(__file__).resolve().parent.parent
+REQUIREMENTS = ROOT / 'requirements.gpu.txt'
+_lock = threading.Lock()
+_listeners: list = []
+
+
+def _home() -> Path:
+    return Path(settings.MODELANVIL_HOME)
+
+
+def runtime_dir(home: Path | None = None) -> Path:
+    tag = f'py{sys.version_info.major}{sys.version_info.minor}-{sys.platform}-{platform.machine().lower()}'
+    return (home or _home()) / 'runtime' / tag
+
+
+def activate(home: Path) -> None:
+    """Make an installed runtime importable here and in child processes."""
+    target = runtime_dir(home)
+    if not (target / '.complete').is_file():
+        return
+    if str(target) not in sys.path:
+        sys.path.append(str(target))
+    paths = [p for p in os.environ.get('PYTHONPATH', '').split(os.pathsep) if p]
+    if str(target) not in paths:
+        os.environ['PYTHONPATH'] = os.pathsep.join([*paths, str(target)])
+
+
+def training_device() -> str | None:
+    """The GPU the managed training service uses here, or None where it can't train.
+
+    MODELANVIL_DESKTOP_TRAINING_DEVICE overrides it (a device such as cuda:1, or "off").
+    """
+    override = os.environ.get('MODELANVIL_DESKTOP_TRAINING_DEVICE')
+    if override:
+        return None if override == 'off' else override
+    if sys.platform == 'darwin' and platform.machine().lower() == 'arm64':
+        return 'mps:0'
+    if sys.platform.startswith('linux') and platform.machine().lower() in ('x86_64', 'amd64') and shutil.which('nvidia-smi'):
+        return 'cuda:0'
+    return None
+
+
+def platform_support() -> tuple[bool, str]:
+    """The managed training service runs on Apple GPUs and NVIDIA CUDA GPUs."""
+    device = training_device()
+    if device and device.startswith('mps'):
+        return True, 'Trains on your Mac\'s GPU. The download is about 300 MB.'
+    if device:
+        return True, 'Trains on your NVIDIA GPU. The download is about 3 GB.'
+    if os.environ.get('MODELANVIL_DESKTOP_TRAINING_DEVICE') == 'off':
+        return False, 'Training on this computer is turned off.'
+    if sys.platform == 'darwin':
+        return False, 'Training on this computer needs a Mac with Apple silicon.'
+    if sys.platform.startswith('linux'):
+        return False, 'Training on Linux needs an NVIDIA GPU with its driver installed.'
+    return False, 'Training on Windows isn\'t supported in the desktop app yet. Use a Mac with Apple silicon or Linux with an NVIDIA GPU.'
+
+
+def _state_file() -> Path:
+    return _home() / 'runtime' / 'install.json'
+
+
+def _write_state(**state) -> None:
+    path = _state_file()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    temporary = path.with_suffix('.tmp')
+    temporary.write_text(json.dumps({**state, 'updated_at': time.time()}))
+    os.replace(temporary, path)
+
+
+def status() -> dict:
+    supported, detail = platform_support()
+    installed = (runtime_dir() / '.complete').is_file()
+    try:
+        recorded = json.loads(_state_file().read_text())
+    except (FileNotFoundError, ValueError):
+        recorded = {}
+    state = 'installed' if installed else recorded.get('state', 'missing')
+    if state == 'installing' and not _lock.locked():
+        # The app quit during an install; it can be started again.
+        state = 'failed'
+        recorded['error'] = 'The install was interrupted. Start it again.'
+    return {'supported': supported, 'state': state, 'detail': detail,
+            'error': recorded.get('error') if state == 'failed' else None,
+            'restart_required': installed and str(runtime_dir()) not in sys.path}
+
+
+def on_installed(callback) -> None:
+    """Called after a successful install (the desktop backend restarts its training service)."""
+    _listeners.append(callback)
+
+
+def _pip_command(target: Path) -> list[str]:
+    return [sys.executable, '-m', 'pip', 'install', '--disable-pip-version-check', '--no-cache-dir',
+            '--only-binary=:all:', '--no-warn-script-location', '--upgrade', '--target', str(target),
+            '-r', str(REQUIREMENTS)]
+
+
+def start_install() -> dict:
+    supported, detail = platform_support()
+    if not supported:
+        raise ValueError(detail)
+    if not _lock.acquire(blocking=False):
+        return status()
+    target = runtime_dir()
+
+    def run() -> None:
+        try:
+            _write_state(state='installing')
+            target.mkdir(parents=True, exist_ok=True)
+            (target / '.complete').unlink(missing_ok=True)
+            log = _home() / 'runtime' / 'install.log'
+            with log.open('w', encoding='utf-8') as output:
+                result = subprocess.run(_pip_command(target), stdin=subprocess.DEVNULL, stdout=output,
+                                        stderr=subprocess.STDOUT, cwd=str(target),
+                                        creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+            if result.returncode != 0:
+                _write_state(state='failed', error=f'The download or install failed. Details are in {log}.')
+                return
+            (target / '.complete').write_text(REQUIREMENTS.read_text())
+            _write_state(state='installed')
+            activate(_home())
+            for callback in list(_listeners):
+                callback()
+        except Exception as error:  # Reported to the window; the traceback stays in the backend log.
+            _write_state(state='failed', error=f'The install could not start: {type(error).__name__}.')
+            raise
+        finally:
+            _lock.release()
+
+    _write_state(state='installing')
+    threading.Thread(target=run, name='training-runtime-install', daemon=True).start()
+    return status()
