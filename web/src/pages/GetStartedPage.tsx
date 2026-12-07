@@ -24,7 +24,7 @@ function Step({ step, open, done, icon, title, summary, children }: { step: Firs
   return <li className="first-run-step" data-state={done ? 'done' : open ? 'open' : 'waiting'} aria-current={open ? 'step' : undefined} id={`first-run-${step}`}>
     <span className="first-run-marker" aria-hidden="true">{done ? <Check size={16} strokeWidth={2.5} /> : icon}</span>
     <div className="first-run-body">
-      <h2>{title}{done && <span className="wb-sr-only"> (done)</span>}</h2>
+      <h2>{title}{done && <span className="sr-only"> (done)</span>}</h2>
       {summary && <div className="first-run-summary">{summary}</div>}
       {open && children && <div className="first-run-content">{children}</div>}
     </div>
