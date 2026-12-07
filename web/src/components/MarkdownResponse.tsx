@@ -58,7 +58,7 @@ export function MarkdownResponse({ text }: { text: string }) {
 
 export function ChatResponseContent({ text, copyable = true }: { text: string | null | undefined; copyable?: boolean }) {
   const structured = structuredResponse(text, false);
-  return <div className="response-content">
+  return <div className="response-content" dir="auto">
     {structured ? <DataInspector value={structured} /> : text ? <MarkdownResponse text={text} /> : <TextContent text={text} />}
     {text && copyable && <CopyResponseButton text={text} />}
   </div>;

@@ -3,6 +3,8 @@ import { Keyboard, KeyRound, LogOut, Plug, RefreshCw, Settings2 } from 'lucide-r
 import { Button } from './ui';
 import { Menu, MenuSection } from './primitives';
 import { ThemeControl } from './ThemeControl';
+import { t } from '../i18n';
+import { LanguageControl } from './LanguageControl';
 
 type OrganizationOption = { tenant_id: string; name: string };
 
@@ -12,29 +14,30 @@ export function SettingsMenu({ tenantName, organizations, currentOrganization, o
   onSelectOrganization(id: string): void; onRefresh(): void; isSession: boolean; connectionBusy: boolean; onConnection(): void; onSignOut(): void;
   apiStatus: string; onWorkspaceSettings(): void; onConnectApps?(): void; onShortcuts?(): void; about: ReactNode;
 }) {
+  const statusText = apiStatus === 'API unavailable' ? t('shell.apiUnavailable') : apiStatus === 'Checking API' ? t('shell.apiChecking') : apiStatus === 'API connected' ? t('shell.apiConnected') : apiStatus;
   const statusClass = apiStatus === 'API unavailable' ? 'offline' : apiStatus === 'Checking API' ? 'checking' : '';
-  return <Menu label="Settings" icon={<Settings2 size={18} aria-hidden="true" />} className="settings-menu">
-    <MenuSection label="Appearance"><ThemeControl /></MenuSection>
-    <MenuSection label="Organization">
-      <select aria-label="Organization" value={currentOrganization?.tenant_id || ''} disabled={organizationDisabled} onChange={event => onSelectOrganization(event.target.value)}>
+  return <Menu label={t('settings.label')} icon={<Settings2 size={18} aria-hidden="true" />} className="settings-menu">
+    <MenuSection label={t('settings.appearance')}><ThemeControl /><LanguageControl /></MenuSection>
+    <MenuSection label={t('settings.organization')}>
+      <select aria-label={t('settings.organization')} value={currentOrganization?.tenant_id || ''} disabled={organizationDisabled} onChange={event => onSelectOrganization(event.target.value)}>
         {!currentOrganization && <option value="" disabled>{tenantName}</option>}
         {organizations.map(organization => <option key={organization.tenant_id} value={organization.tenant_id}>{organization.name}</option>)}
-        <option value="connect-organization">Connect organization…</option>
+        <option value="connect-organization">{t('settings.connectOrganization')}</option>
       </select>
     </MenuSection>
-    <MenuSection label="Workspace">
-      <Button type="button" variant="quiet" onClick={onRefresh}><RefreshCw size={16} aria-hidden="true" />Refresh workspace</Button>
-      <Button type="button" variant="quiet" onClick={onWorkspaceSettings}><Settings2 size={16} aria-hidden="true" />Workspace settings</Button>
-      {onConnectApps && <Button type="button" variant="quiet" onClick={onConnectApps}><Plug size={16} aria-hidden="true" />Connect apps</Button>}
-      {onShortcuts && <Button type="button" variant="quiet" onClick={onShortcuts}><Keyboard size={16} aria-hidden="true" />Keyboard shortcuts</Button>}
+    <MenuSection label={t('settings.workspace')}>
+      <Button type="button" variant="quiet" onClick={onRefresh}><RefreshCw size={16} aria-hidden="true" />{t('settings.refresh')}</Button>
+      <Button type="button" variant="quiet" onClick={onWorkspaceSettings}><Settings2 size={16} aria-hidden="true" />{t('settings.workspaceSettings')}</Button>
+      {onConnectApps && <Button type="button" variant="quiet" onClick={onConnectApps}><Plug size={16} aria-hidden="true" />{t('settings.connectApps')}</Button>}
+      {onShortcuts && <Button type="button" variant="quiet" onClick={onShortcuts}><Keyboard size={16} aria-hidden="true" />{t('settings.shortcuts')}</Button>}
       {isSession
-        ? <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</Button>
+        ? <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />{t('settings.signOut')}</Button>
         : <>
-          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onConnection}><KeyRound size={16} aria-hidden="true" />Connection</Button>
-          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Disconnect this browser</Button>
+          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onConnection}><KeyRound size={16} aria-hidden="true" />{t('settings.connection')}</Button>
+          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />{t('settings.disconnect')}</Button>
         </>}
-      <p className="settings-status"><span className={`status-dot ${statusClass}`} aria-hidden="true" />{apiStatus}</p>
+      <p className="settings-status"><span className={`status-dot ${statusClass}`} aria-hidden="true" />{statusText}</p>
     </MenuSection>
-    <MenuSection label="About">{about}</MenuSection>
+    <MenuSection label={t('settings.about')}>{about}</MenuSection>
   </Menu>;
 }
