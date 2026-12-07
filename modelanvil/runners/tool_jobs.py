@@ -29,7 +29,7 @@ PYTHON={'type':'function','function':{'name':'python','description':'Execute bou
     'parameters':{'type':'object','properties':{'code':{'type':'string','maxLength':4096}},'required':['code'],'additionalProperties':False}}}
 
 
-def catalog(tenant,project,identifiers,code):
+def catalog(tenant,project,identifiers,code,plugin_tools=()):
     if (not isinstance(identifiers,list) or len(identifiers)>3 or any(not isinstance(i,str) for i in identifiers)
             or len(set(identifiers))!=len(identifiers) or type(code) is not bool):raise ValueError('Select at most3 installed MCP targets and an explicit code grant.')
     offered=[];bindings={};servers={}
@@ -40,21 +40,29 @@ def catalog(tenant,project,identifiers,code):
             if name in bindings or name=='python':raise ValueError('Selected MCP tool names conflict; select a distinct allowlist.')
             offered.append({'type':'function','function':{'name':name,'description':item.get('description',''), 'parameters':item['inputSchema']}})
             bindings[name]={'kind':'mcp','server_id':identifier}
-    sandbox=None
-    if code:
+    sandbox=None;plugins={}
+    if code or plugin_tools:
         if not project_policy(tenant,project)['code_execution']:raise ValueError('An administrator must enable code execution in project Privacy first.')
-        sandbox=tool_sandbox.available();offered.append(PYTHON);bindings['python']={'kind':'python'}
-    if not offered:raise ValueError('Select at least one permitted MCP target or the isolated Python tool.')
+        sandbox=tool_sandbox.available()
+    if code:offered.append(PYTHON);bindings['python']={'kind':'python'}
+    if plugin_tools:
+        from modelanvil.plugins import registry as plugin_registry
+        extra,extra_bindings,plugins=plugin_registry.catalog(tenant,project,list(plugin_tools))
+        if set(extra_bindings)&set(bindings):raise ValueError('Selected plugin tool names conflict with other tools; select a distinct allowlist.')
+        offered.extend(extra);bindings.update(extra_bindings)
+    if not offered:raise ValueError('Select at least one permitted MCP target, plugin tool or the isolated Python tool.')
     tool_schema.tools(offered)
-    return {'tools':offered,'bindings':bindings,'servers':servers,'sandbox':sandbox}
+    value={'tools':offered,'bindings':bindings,'servers':servers,'sandbox':sandbox}
+    if plugins:value['plugins']=plugins
+    return value
 
 
 @transaction.atomic
-def queue(*,tenant,project,principal,version,prompt,max_tokens,targets,code,pool,policy_id,key,approval='auto'):
+def queue(*,tenant,project,principal,version,prompt,max_tokens,targets,code,pool,policy_id,key,approval='auto',plugin_tools=()):
     if approval not in APPROVAL_MODES:raise ValueError('Select ask or auto tool approval.')
     if not isinstance(prompt,str) or not prompt.strip() or len(prompt)>2048:raise ValueError('Use1–2048 prompt characters.')
     runtime.require_packages();plan=runtime.candidate_bundle(version,tenant,project.pk)
-    tools=catalog(tenant,project.pk,targets,code);messages=[{'role':'user','content':prompt}]
+    tools=catalog(tenant,project.pk,targets,code,plugin_tools);messages=[{'role':'user','content':prompt}]
     runtime.native_input(messages,tools['tools'],max_tokens)
     frozen={'model_id':str(version.model_version_id),'model_identity':runtime_input_identity(version),'plan':plan,
         'catalog':tools,'messages':messages,'max_tokens':max_tokens,'approval':approval,'build_digest':runtime.build_digest(),'accelerator':runtime.observed_device()}
@@ -101,6 +109,9 @@ def current_inputs(record,job):
         if mcp.resolve(identifier,record.tenant_id,record.project_id)['signature']!=pin['configuration_signature']:
             raise ValueError('MCP permissions or installed credentials changed.')
     if cat['sandbox'] and not project_policy(record.tenant_id,record.project_id)['code_execution']:raise ValueError('Code execution permission was revoked.')
+    if cat.get('plugins'):
+        from modelanvil.plugins import registry as plugin_registry
+        plugin_registry.verify_pins(record.tenant_id,record.project_id,cat['plugins'])
     reservation=BudgetReservation.all_objects.select_for_update().get(tenant_id=job.tenant_id,job_id=job.job_id,state='reserved')
     policy=BudgetPolicy.all_objects.select_for_update().get(pk=reservation.policy_id,tenant_id=job.tenant_id)
     period,committed=BudgetReservation.current_commitment(policy)
@@ -142,6 +153,7 @@ def _cancelled(context):
 
 
 def binding_key(binding):
+    if binding['kind']=='plugin':return f"plugin:{binding['plugin']}"
     return 'python' if binding['kind']=='python' else str(binding['server_id'])
 
 
@@ -246,6 +258,11 @@ def tool_executor(descriptor,context):
                         result.pop('configuration_signature',None)
                         okay=result['result'].get('is_error') is False
                         content=json.dumps(result['result'].get('structured_content') or result['result']['content'],allow_nan=False)
+                    elif binding['kind']=='plugin':
+                        from modelanvil.plugins import registry as plugin_registry
+                        result=plugin_registry.run_tool(record.tenant_id,record.project_id,binding,call['name'],call['arguments'],
+                            cancelled=lambda:_cancelled(context),lease_descriptor=fd)
+                        okay,content=plugin_registry.interpret(result)
                     else:
                         result=tool_sandbox.run(call['arguments']['code'],seconds=5,cancelled=lambda:_cancelled(context),lease_descriptor=fd)
                         okay=result['status']=='completed' and result['exit_code']==0 and result['container_removed']
@@ -297,7 +314,7 @@ def validate_trace(record):
             name=started[event['id']]['call']['name']
             if event['name']!=name or event['binding']!=frozen['catalog']['bindings'][name]:raise ValueError('Tool result binding changed.')
             result=event['result']
-            if event['binding']['kind']=='python':
+            if event['binding']['kind'] in ('python','plugin'):
                 if result.get('status')!='completed' or result.get('exit_code')!=0 or result.get('container_removed') is not True or result.get('isolation',{}).get('network')!='none':raise ValueError('Sandbox evidence is incomplete.')
             elif result.get('status')!='completed' or result.get('result',{}).get('is_error') is not False or result.get('protocol',{}).get('protocol_version')!=mcp.PROTOCOL:
                 raise ValueError('MCP execution evidence is incomplete.')

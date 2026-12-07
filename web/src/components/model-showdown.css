@@ -14,4 +14,9 @@
   .showdown-model small { font-variant-numeric: tabular-nums; font-weight: 400; }
   .showdown-reason { margin: 0; color: var(--text-secondary); font-size: var(--type-14); }
   .showdown-error { color: var(--error); }
+  .showdown-teach { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-12) var(--space-16); margin-block: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--primary-surface); }
+  .showdown-teach > svg { color: var(--primary-text); }
+  .showdown-teach p { margin: var(--space-4) 0 0; font-size: var(--type-14); }
+  .showdown-save { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  @media (max-width: 640px) { .showdown-teach { grid-template-columns: minmax(0, 1fr); } .showdown-teach > svg { display: none; } }
 }

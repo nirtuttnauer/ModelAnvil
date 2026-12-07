@@ -81,7 +81,8 @@ class ModelVersionSerializer(serializers.ModelSerializer):
 
     def get_capabilities(self, obj):
         from modelanvil.runners.capabilities import model_capabilities
-        return model_capabilities(obj)
+        from modelanvil.runners.training.distillation import distillation_role
+        return {**model_capabilities(obj), 'distillation': distillation_role(obj)}
 
     def get_execution_evidence(self, obj):
         return self._evidence(obj)
@@ -225,6 +226,12 @@ class EvaluationSuiteViewSet(TenantScopedViewSet):
         cases = request.data.get('cases')
         scorer = request.data.get('scorer_type', 'exact_match')
         config = request.data.get('scorer_config', {})
+        if scorer == 'plugin_metric' and isinstance(config, dict) and set(config) == {'plugin', 'metric'} and isinstance(config.get('metric'), str):
+            from modelanvil.plugins.registry import freeze_metric
+            try:
+                config = freeze_metric(get_active_tenant(), get_active_project(), str(config['plugin']), config['metric'])
+            except ValueError as exc:
+                raise serializers.ValidationError({'scorer_config': str(exc)}) from exc
         try:
             validate_local_suite(cases, scorer, config, require_source_groups=True)
             if role == 'protected_eval':
