@@ -24,7 +24,7 @@ from modelanvil.api.views import health as api_health
 from modelanvil.api.views import identity as identity_views
 from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
-from modelanvil.api.views import model_workspace
+from modelanvil.api.views import model_workspace, hub_connection
 from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
 from modelanvil.api.views import system_monitor as system_monitor_views
@@ -121,6 +121,7 @@ urlpatterns = [
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
+    path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
     path('privacy/diagnostics/', privacy.Diagnostics.as_view()),
     path('privacy/purge-measurements/', privacy.PurgeMeasurements.as_view()),
     path('activation/events/', activation.ActivationEvents.as_view()),
