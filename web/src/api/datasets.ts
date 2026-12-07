@@ -26,8 +26,11 @@ export interface Dataset {
 }
 
 export interface DatasetRevision {
+  /** Database key; `Dataset.current_revision` points at it. */
+  id?: number;
   revision_id: string;
   dataset: number;
+  dataset_name?: string;
   revision_no: number;
   schema_version: string;
   manifest_digest: string;
