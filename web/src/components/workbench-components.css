@@ -48,6 +48,12 @@
 .preflight-samples > li { padding: var(--space-12) 0; }
 .wb-token-ids { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .wb-token-ids code { padding: 3px var(--space-6); background: var(--code-surface); border: 1px solid var(--border); border-radius: 4px; }
+.wb-token-ids code.wb-token-learned { background: var(--primary-surface); border-color: var(--primary-border); color: var(--text); font-weight: 600; }
+.wb-token-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin-block-start: var(--space-8); color: var(--text-muted); font-size: var(--type-12); }
+.wb-token-legend span { display: inline-block; inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--code-surface); border: 1px solid var(--border); }
+.wb-token-legend span:not(:first-child) { margin-inline-start: var(--space-8); }
+.wb-token-legend span.wb-token-learned { background: var(--primary-surface); border-color: var(--primary-border); }
+.preflight-conversation-note { margin: var(--space-8) 0 0; padding: var(--space-8) var(--space-12); border-inline-start: 3px solid var(--primary-border); background: var(--surface-subtle); border-radius: var(--radius-6); }
 .lineage-path h4 { font-size: var(--type-13); margin: var(--space-18) 0 var(--space-10); color: var(--text-secondary); }
 .lineage-path ol { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; gap: var(--space-12); }
 .lineage-path li { display: flex; align-items: center; gap: var(--space-12); flex: 1 1 180px; min-width: 0; }
