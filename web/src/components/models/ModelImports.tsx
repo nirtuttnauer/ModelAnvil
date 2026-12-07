@@ -1,26 +1,82 @@
-import { Button, RecordTable, Section, StatusBadge } from '../ui';
+import { useState } from 'react';
+import { HardDrive, MessageSquare, Pause, Play, Sparkles, Trash2 } from 'lucide-react';
+import { Badge, Button, LinkButton, Section } from '../ui';
 import { resourceHash } from '../../api/resource-routes';
 import { runHash } from '../../api/runs';
+import { PHASE_LABEL, diskShare, downloadPhase, formatBytes, formatEta, formatRate, importProgress, type StorageStatus } from '../../api/model-downloads';
 import type { ModelImport } from './useModelImports';
 
-/** Downloads and verified uploads, with cancel and resume where the job allows it. */
-export function ModelImports({ imports, busy, error, onChange }: { imports: ModelImport[]; busy: boolean; error?: string; onChange(item: ModelImport, action: 'cancel' | 'resume'): void }) {
-  if (!imports.length && !error) return null;
-  return <Section title="Imports" description="Downloads and verified uploads for this project.">
+const PHASE_TONE = { queued: 'neutral', downloading: 'info', verifying: 'info', paused: 'caution', failed: 'error', done: 'success' } as const;
+
+/** Downloads with live bytes, speed and time left; pause and resume; disk use; and the next step once a model is ready. */
+export function ModelImports({ imports, storage, busy, error, onChange, onClearPartials }: {
+  imports: ModelImport[]; storage?: StorageStatus | null; busy: boolean; error?: string;
+  onChange(item: ModelImport, action: 'cancel' | 'resume'): void; onClearPartials?(): Promise<string>;
+}) {
+  const [notice, setNotice] = useState('');
+  const hasPartials = !!storage?.partial_files;
+  if (!imports.length && !error && !hasPartials) return null;
+  return <Section title="Downloads" description="Files download in parallel and resume where they stopped. Every file is checked against its pinned hash before it is used.">
     {error && <p className="error-text" role="alert">{error}</p>}
-    {imports.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable>
-      <thead><tr><th>Import</th><th>Files verified</th><th>Status</th><th>Model</th><th>Actions</th></tr></thead>
-      <tbody>{imports.map(item => { const job = item.job_status || ''; return <tr key={item.import_id}>
-        <td>{item.name}</td>
-        <td>{Object.keys(item.acquired_files).length} of {Object.keys(item.files).length}</td>
-        <td><StatusBadge status={item.job_status || item.status} /></td>
-        <td>{item.candidate_id ? <a href={resourceHash('model-version', item.candidate_id)}>Open model version</a> : 'Pending'}</td>
-        <td><div data-ui="actions">
-          {item.job_id && <a href={runHash('job', item.job_id)}>Job</a>}
-          {['queued', 'running'].includes(job) && <Button type="button" size="sm" disabled={busy} onClick={() => onChange(item, 'cancel')}>Cancel</Button>}
-          {['failed', 'interrupted', 'cancelled'].includes(job) && <Button type="button" size="sm" disabled={busy} onClick={() => onChange(item, 'resume')}>Resume</Button>}
-        </div></td>
-      </tr>; })}</tbody>
-    </RecordTable></div>}
+    {storage && <StorageBar storage={storage} busy={busy} notice={notice} onClear={onClearPartials && (async () => setNotice(await onClearPartials()))} />}
+    {imports.length > 0 && <ul className="downloads">{imports.map(item => <DownloadRow key={item.import_id} item={item} busy={busy} onChange={onChange} />)}</ul>}
   </Section>;
+}
+
+function DownloadRow({ item, busy, onChange }: { item: ModelImport; busy: boolean; onChange(item: ModelImport, action: 'cancel' | 'resume'): void }) {
+  const phase = downloadPhase(item);
+  const progress = importProgress(item);
+  const job = item.job_status || '';
+  const percent = Math.round(progress.fraction * 100);
+  const files = Object.keys(item.files).length;
+  const live = phase === 'downloading' || phase === 'verifying';
+  const detail = progress.byFiles
+    ? `${progress.done} of ${progress.total} files verified`
+    : phase === 'done' ? `${formatBytes(progress.total)} · ${files} ${files === 1 ? 'file' : 'files'}` : `${formatBytes(progress.done)} of ${formatBytes(progress.total)}`;
+  const speed = live && phase === 'downloading' ? [formatRate(item.progress?.rate_bps), formatEta(item.progress?.eta_seconds), (item.progress?.parallel ?? 1) > 1 ? `${item.progress?.parallel} files at once` : ''].filter(Boolean).join(' · ') : '';
+  return <li className="download" data-phase={phase}>
+    <div className="download-head">
+      <div className="download-title"><strong>{item.name}</strong>{item.repo_id && <span className="download-repo">{item.repo_id}{item.format ? ` · ${item.format.toUpperCase()}` : ''}</span>}</div>
+      <Badge tone={PHASE_TONE[phase]}>{PHASE_LABEL[phase]}</Badge>
+    </div>
+    {phase !== 'done' && <div className="download-bar" role="progressbar" aria-label={`${item.name} download`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={percent}>
+      <span style={{ width: `${percent}%` }} />
+    </div>}
+    <div className="download-meta">
+      <span>{phase === 'done' ? detail : `${percent}% · ${detail}`}</span>
+      {speed && <span>{speed}</span>}
+      {phase === 'verifying' && <span>Checking hashes and registering the model…</span>}
+      {phase === 'paused' && <span>Partial files are kept. Resume continues from the last byte.</span>}
+      <span className="download-actions" data-ui="actions">
+        {['queued', 'running'].includes(job) && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => onChange(item, 'cancel')}><Pause size={14} aria-hidden="true" />Pause</Button>}
+        {['failed', 'interrupted', 'cancelled'].includes(job) && <Button type="button" size="sm" disabled={busy} onClick={() => onChange(item, 'resume')}><Play size={14} aria-hidden="true" />Resume</Button>}
+        {item.candidate_id && <>
+          <LinkButton size="sm" variant="primary" href={`#chat?model_version=${encodeURIComponent(item.candidate_id)}`}><MessageSquare size={14} aria-hidden="true" />Chat</LinkButton>
+          <LinkButton size="sm" href={`#training?model_version=${encodeURIComponent(item.candidate_id)}`}><Sparkles size={14} aria-hidden="true" />Fine-tune</LinkButton>
+          <LinkButton size="sm" variant="quiet" href={resourceHash('model-version', item.candidate_id)}>Open</LinkButton>
+        </>}
+        {item.job_id && <a href={runHash('job', item.job_id)} className="download-job">Job</a>}
+      </span>
+    </div>
+  </li>;
+}
+
+function StorageBar({ storage, busy, notice, onClear }: { storage: StorageStatus; busy: boolean; notice: string; onClear?: () => void }) {
+  const share = diskShare(storage);
+  return <div className="downloads-storage">
+    <div className="downloads-storage-head">
+      <span className="downloads-storage-title"><HardDrive size={16} aria-hidden="true" />{storage.free_bytes != null ? <><strong>{formatBytes(storage.free_bytes)}</strong>&nbsp;free{storage.total_bytes ? ` of ${formatBytes(storage.total_bytes)}` : ''}</> : 'Disk space not reported for this storage'}</span>
+      <span className="downloads-storage-legend">
+        <span data-key="models">Models {formatBytes(storage.models_bytes)}</span>
+        {storage.partial_files > 0 && <span data-key="partial">Partial downloads {formatBytes(storage.partial_bytes)}</span>}
+      </span>
+      {onClear && storage.partial_files > 0 && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={onClear}><Trash2 size={14} aria-hidden="true" />Clear partial downloads</Button>}
+    </div>
+    {share && <div className="downloads-disk" role="img" aria-label={`Disk ${Math.round(share.used * 100)}% used`}>
+      <span data-key="other" style={{ width: `${Math.max(0, share.used - share.models - share.partial) * 100}%` }} />
+      <span data-key="models" style={{ width: `${share.models * 100}%` }} />
+      <span data-key="partial" style={{ width: `${share.partial * 100}%` }} />
+    </div>}
+    {notice && <p className="muted" role="status">{notice}</p>}
+  </div>;
 }

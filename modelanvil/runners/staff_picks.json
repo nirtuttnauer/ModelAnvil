@@ -1,0 +1,196 @@
+{
+  "reviewed": "2026-12-07",
+  "note": "Hand-picked starting points. Facts are checked against each model card on the review date; the live model card is the source of truth.",
+  "collections": [
+    {
+      "id": "everyday",
+      "title": "Everyday chat",
+      "description": "Good first models for a laptop or desktop."
+    },
+    {
+      "id": "reasoning",
+      "title": "Reasoning",
+      "description": "Think step by step before answering. Slower, better at maths and logic."
+    },
+    {
+      "id": "coding",
+      "title": "Coding",
+      "description": "Write, explain and fix code."
+    },
+    {
+      "id": "finetune",
+      "title": "Fine-tune on this machine",
+      "description": "Small enough to train with ModelAnvil's built-in recipes."
+    }
+  ],
+  "picks": [
+    {
+      "repo_id": "google/gemma-4-E4B-it",
+      "name": "Gemma 4 E4B",
+      "publisher": "Google",
+      "collection": "everyday",
+      "summary": "The best all-rounder for a laptop. Reads images and audio as well as text, with a 128K context.",
+      "parameters": 8000000000,
+      "effective_parameters": 4500000000,
+      "context_length": 131072,
+      "license": "apache-2.0",
+      "task": "image-text-to-text",
+      "tags": [
+        "Vision",
+        "Audio",
+        "Long context"
+      ],
+      "recommended_format": "gguf",
+      "featured": true,
+      "gguf_repo": "unsloth/gemma-4-E4B-it-GGUF"
+    },
+    {
+      "repo_id": "Qwen/Qwen3-8B",
+      "name": "Qwen3 8B",
+      "publisher": "Qwen",
+      "collection": "reasoning",
+      "summary": "Switches between a fast answer mode and a thinking mode. Strong at tools and multilingual chat.",
+      "parameters": 8200000000,
+      "context_length": 32768,
+      "license": "apache-2.0",
+      "task": "text-generation",
+      "tags": [
+        "Thinking mode",
+        "Tool use"
+      ],
+      "recommended_format": "gguf",
+      "featured": true,
+      "gguf_repo": "unsloth/Qwen3-8B-GGUF"
+    },
+    {
+      "repo_id": "microsoft/Phi-4-mini-instruct",
+      "name": "Phi-4 mini",
+      "publisher": "Microsoft",
+      "collection": "everyday",
+      "summary": "Small, quick and good at instructions and maths. MIT licensed with a 128K context.",
+      "parameters": 3800000000,
+      "context_length": 131072,
+      "license": "mit",
+      "task": "text-generation",
+      "tags": [
+        "Long context"
+      ],
+      "recommended_format": "safetensors"
+    },
+    {
+      "repo_id": "google/gemma-4-12B-it",
+      "name": "Gemma 4 12B",
+      "publisher": "Google",
+      "collection": "everyday",
+      "summary": "A step up for machines with 16 GB or more. Text, image and audio input with a 256K context.",
+      "parameters": 11950000000,
+      "context_length": 262144,
+      "license": "apache-2.0",
+      "task": "image-text-to-text",
+      "tags": [
+        "Vision",
+        "Audio",
+        "Long context"
+      ],
+      "recommended_format": "gguf",
+      "gguf_repo": "unsloth/gemma-4-12b-it-GGUF"
+    },
+    {
+      "repo_id": "deepseek-ai/DeepSeek-R1-Distill-Qwen-1.5B",
+      "name": "DeepSeek R1 Distill 1.5B",
+      "publisher": "DeepSeek",
+      "collection": "reasoning",
+      "summary": "A tiny reasoning model that shows its working. Runs on a CPU.",
+      "parameters": 1780000000,
+      "context_length": 131072,
+      "license": "mit",
+      "task": "text-generation",
+      "tags": [
+        "Shows reasoning",
+        "CPU friendly"
+      ],
+      "recommended_format": "safetensors"
+    },
+    {
+      "repo_id": "Qwen/Qwen2.5-Coder-7B-Instruct",
+      "name": "Qwen2.5 Coder 7B",
+      "publisher": "Qwen",
+      "collection": "coding",
+      "summary": "A dependable local coding assistant for completion, refactoring and explaining code.",
+      "parameters": 7620000000,
+      "context_length": 131072,
+      "license": "apache-2.0",
+      "task": "text-generation",
+      "tags": [
+        "Code"
+      ],
+      "recommended_format": "gguf",
+      "featured": true,
+      "gguf_repo": "Qwen/Qwen2.5-Coder-7B-Instruct-GGUF"
+    },
+    {
+      "repo_id": "Qwen/Qwen3-0.6B",
+      "name": "Qwen3 0.6B",
+      "publisher": "Qwen",
+      "collection": "everyday",
+      "summary": "Runs almost anywhere, including small CPUs. Handy for quick tests and routing.",
+      "parameters": 600000000,
+      "context_length": 32768,
+      "license": "apache-2.0",
+      "task": "text-generation",
+      "tags": [
+        "CPU friendly",
+        "Thinking mode"
+      ],
+      "recommended_format": "safetensors"
+    },
+    {
+      "repo_id": "meta-llama/Llama-3.2-3B-Instruct",
+      "name": "Llama 3.2 3B",
+      "publisher": "Meta",
+      "collection": "everyday",
+      "summary": "A well-known small chat model with broad tooling support. Requires accepting Meta's licence on Hugging Face.",
+      "parameters": 3210000000,
+      "context_length": 131072,
+      "license": "llama3.2",
+      "gated": true,
+      "task": "text-generation",
+      "tags": [
+        "Access required"
+      ],
+      "recommended_format": "safetensors"
+    },
+    {
+      "repo_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
+      "name": "SmolLM2 1.7B",
+      "publisher": "Hugging Face",
+      "collection": "finetune",
+      "summary": "Fine-tunes on a GPU with ModelAnvil's larger guided recipe. Trained on fully open data.",
+      "parameters": 1710000000,
+      "context_length": 8192,
+      "license": "apache-2.0",
+      "task": "text-generation",
+      "tags": [
+        "Fine-tune ready",
+        "Open data"
+      ],
+      "recommended_format": "safetensors"
+    },
+    {
+      "repo_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
+      "name": "SmolLM2 135M",
+      "publisher": "Hugging Face",
+      "collection": "finetune",
+      "summary": "The fastest way to try fine-tuning. Trains on a CPU in minutes with the guided recipe.",
+      "parameters": 135000000,
+      "context_length": 8192,
+      "license": "apache-2.0",
+      "task": "text-generation",
+      "tags": [
+        "Fine-tune ready",
+        "CPU friendly"
+      ],
+      "recommended_format": "safetensors"
+    }
+  ]
+}

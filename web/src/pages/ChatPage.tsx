@@ -1,4 +1,4 @@
-import { Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
+import { announce, Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ContextTip } from '../components/ContextTip';
 import { ConversationDialogs } from '../components/chat/ConversationDialogs';
@@ -14,7 +14,7 @@ import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
 import { SpeedStats } from '../components/chat/SpeedStats';
 import { Timing, newTiming, recordChunk } from '../api/generation-stats';
-import { modelDisplayName, referenceInputError } from '../api/chat-input';
+import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/ResourceHandoff';
@@ -25,6 +25,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Paperclip, Check, X } from 'lucide-react';
 import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, TokenUsage } from '../api/inference';
+import { t, useLocale } from '../i18n';
 import './chat-page.css';
 
 interface Conversation { conversation_id: string; title: string; revision_no: number; messages: ChatMessage[]; configuration: Record<string, unknown> }
@@ -43,7 +44,15 @@ function answerMeta(answer: Answer): string {
   return `${answer.status}${answer.seconds ? ` · ${answer.seconds.toFixed(2)} seconds including model load` : ''}${answer.usage ? ` · ${answer.usage.prompt_tokens} input / ${answer.usage.completion_tokens} output tokens` : ''}`;
 }
 
+/** Who a finished reply is from, as read to screen readers. Blind comparisons stay anonymous. */
+function replyLabel(answer: Answer, count: number): string {
+  if (answer.role === 'base') return t('chat.replied.base');
+  if (answer.role === 'trained') return t('chat.replied.trained');
+  return count > 1 ? t('chat.replied.anonymous') : t('chat.replied.assistant');
+}
+
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
+  useLocale();
   const [models, setModels] = useState<LocalModel[]>([]);
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
@@ -78,6 +87,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [comparison, setComparison] = useState<Comparison | null>(null);
   const [voteBusy, setVoteBusy] = useState(false);
   const [busy, setBusy] = useState(false);
+  // Buttons swap while generating (Regenerate ↔ Stop); if focus fell to the page, bring it back to the message box.
+  const busyChanged = useRef(false);
+  useEffect(() => {
+    if (!busyChanged.current) { busyChanged.current = true; return; }
+    if (document.activeElement === document.body) composer.current?.focus({ preventScroll: true });
+  }, [busy]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
@@ -90,6 +105,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
   const stream = useRef<HTMLDivElement>(null);
+  const composer = useRef<HTMLTextAreaElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
     if (stream.current && followOutput.current) stream.current.scrollTop = stream.current.scrollHeight;
@@ -175,6 +191,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const input = system.trim() ? [{ role: 'system' as const, content: system }, ...generationHistory] : generationHistory;
     setAnswerInput(input);
     const identifiers = baseComparison ? [compare, model] : [model, ...(compare ? [compare] : [])];
+    announce(identifiers.length > 1 ? t('chat.generatingMany') : t('chat.generating'));
     const completed: Answer[] = [];
     setMessages(history); setAnswers(identifiers.map(id => ({ model: id, text: '', usage: null, seconds: 0, status: 'pending', role: baseComparison ? id === model ? 'trained' : 'base' : undefined })));
     let saveState = 'No completed output has been saved.';
@@ -190,6 +207,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
             usage => { result.usage = usage; });
           if (c.signal.aborted || controller.current !== c) return;
           result.seconds = (performance.now() - started) / 1000; result.status = 'completed'; completed.push({ ...result });
+          // The transcript is not a live region while it streams; read the finished reply once.
+          announce(`${replyLabel(result, identifiers.length)}: ${result.text || t('chat.noText')}`);
           setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a));
         } catch (e) {
           if (c.signal.aborted) throw e;
@@ -333,10 +352,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   function chooseModel(id: string) {
     setHandoffModel(null); setModel(id);
     const candidate = models.find(m => m.id === id);
-    setPromptFormat(candidate?.chat_template && (!baseComparison || matchedBaseModel(candidate, models)?.chat_template) ? 'model' : 'plain');
+    const defaults = modelDefaults(candidate);
+    setPromptFormat(candidate?.format === 'external' || candidate?.chat_template && (!baseComparison || matchedBaseModel(candidate, models)?.chat_template) ? defaults.promptFormat : 'plain');
     if (candidate?.format === 'cpu-reference') setTemperature(0);
     if (id === compare) setCompare('');
-    setDevice(candidate?.format === 'mlx' ? 'mlx:0' : 'cpu');
+    setDevice(defaults.device);
   }
   const savedNamed = comparison?.sides.some(side => side.role) ? comparison : namedComparisons.filter(pair => pair.conversation_id === conversationId).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
   const namedAnswers: Answer[] = answers.length ? answers : (savedNamed?.sides || []).filter(side => side.role && side.model).sort((a, b) => a.role === b.role ? 0 : a.role === 'base' ? -1 : 1).map(side => ({ model: side.model!, name: side.name, role: side.role, text: side.text, usage: side.usage || null, seconds: side.elapsed_seconds || 0, status: 'completed' }));
@@ -361,36 +381,36 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
 
   return <div className={`chat-page${baseComparison ? ' chat-page-comparison' : ''}`} data-options-open={showOptions}>
     <div className="chat-toolbar">
-      <SegmentedControl label="Chat view" value={workspace === 'conversation' ? view : workspace} onChange={next => { if (next === 'tools' || next === 'research') setWorkspace(next); else { setWorkspace('conversation'); changeView(next === 'compare'); } }}
-        options={[{ value: 'chat', label: 'Chat', disabled: locked }, { value: 'compare', label: 'Base vs trained', disabled: locked }, { value: 'tools', label: 'Tools', disabled: locked }, { value: 'research', label: 'Documents & research', disabled: locked }]} />
-      <Select className="chat-model-select" aria-label={baseComparison ? 'Trained model' : 'Model'} value={model} required disabled={busy} onChange={event => chooseModel(event.target.value)}>
-        <option value="">{baseComparison ? 'Select a trained model' : 'Select a model'}</option>
+      <SegmentedControl label={t('chat.view')} value={workspace === 'conversation' ? view : workspace} onChange={next => { if (next === 'tools' || next === 'research') setWorkspace(next); else { setWorkspace('conversation'); changeView(next === 'compare'); } }}
+        options={[{ value: 'chat', label: t('chat.viewChat'), disabled: locked }, { value: 'compare', label: t('chat.viewCompare'), disabled: locked }, { value: 'tools', label: t('chat.viewTools'), disabled: locked }, { value: 'research', label: t('chat.viewResearch'), disabled: locked }]} />
+      <Select className="chat-model-select" aria-label={baseComparison ? t('chat.trainedModel') : t('chat.model')} value={model} required disabled={busy} onChange={event => chooseModel(event.target.value)}>
+        <option value="">{baseComparison ? t('chat.selectTrained') : t('chat.selectModel')}</option>
         {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
       </Select>
       {!baseComparison && <ChatPresets token={token} refreshKey={refreshKey} disabled={locked}
         current={{ system_prompt: system, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }}
         onApply={preset => { const fitted = fitPreset(preset, selectedModel); setSystem(fitted.system_prompt); setTemperature(fitted.temperature); setMaxTokens(fitted.max_tokens); setSeed(fitted.seed); setPromptFormat(fitted.prompt_format); }}
         onError={setError} onNotice={setNotice} />}
-      {baseComparison && <Field className="chat-base-field" aria-label="Base model" readOnly value={pairedBase ? modelDisplayName(pairedBase.name) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
+      {baseComparison && <Field className="chat-base-field" aria-label={t('chat.baseModel')} readOnly value={pairedBase ? modelDisplayName(pairedBase.name) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
       <div className="chat-toolbar-actions">
-        <Button type="button" disabled={locked} onClick={() => select(null)}><Plus size={16} aria-hidden="true" />New conversation</Button>
-        <Menu label="Conversation actions" icon={<MoreHorizontal size={18} aria-hidden="true" />}>
+        <Button type="button" disabled={locked} onClick={() => select(null)}><Plus size={16} aria-hidden="true" />{t('chat.newConversation')}</Button>
+        <Menu label={t('chat.actions')} icon={<MoreHorizontal size={18} aria-hidden="true" />}>
           <MenuSection>
-            <Button type="button" variant="quiet" disabled={busy || !messages.length} onClick={exportConversation}><Download size={16} aria-hidden="true" />Export conversation</Button>
-            <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => { setRenameTitle(conversation?.title || ''); setRenameOpen(true); }}><Pencil size={16} aria-hidden="true" />Rename conversation…</Button>
-            <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => setDeleteOpen(true)}><Trash2 size={16} aria-hidden="true" />Delete conversation…</Button>
+            <Button type="button" variant="quiet" disabled={busy || !messages.length} onClick={exportConversation}><Download size={16} aria-hidden="true" />{t('chat.export')}</Button>
+            <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => { setRenameTitle(conversation?.title || ''); setRenameOpen(true); }}><Pencil size={16} aria-hidden="true" />{t('chat.rename')}</Button>
+            <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => setDeleteOpen(true)}><Trash2 size={16} aria-hidden="true" />{t('chat.delete')}</Button>
           </MenuSection>
         </Menu>
-        {baseComparison && <Button className="chat-mobile-options" type="button" variant="quiet" icon aria-label="Chat options" title="Chat options" aria-expanded={showOptions} aria-controls={optionsId} onClick={() => setOptionsOpen(value => !value)}><SlidersHorizontal size={17} aria-hidden="true" /></Button>}
+        {baseComparison && <Button className="chat-mobile-options" type="button" variant="quiet" icon aria-label={t('chat.options')} title={t('chat.options')} aria-expanded={showOptions} aria-controls={optionsId} onClick={() => setOptionsOpen(value => !value)}><SlidersHorizontal size={17} aria-hidden="true" /></Button>}
       </div>
     </div>
     {workspace === 'tools' ? <ToolsChat key={`tools-${token}`} token={token} refreshKey={refreshKey} /> : workspace === 'research' ? <ResearchChat key={`research-${token}`} token={token} refreshKey={refreshKey} /> : <>
     <div className="chat-options" id={optionsId}>
       <SavedConversations conversations={conversations} selectedId={conversation?.conversation_id || ''} locked={locked} open={historyOpen} onToggle={setHistoryOpen}
         onSelect={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }} />
-      <Disclosure summary="Generation settings" variant="quiet">
+      <Disclosure summary={t('chat.generationSettings')} variant="quiet">
         <div data-ui="field-grid" className="chat-settings-grid">
-          {!baseComparison && <Select label="Compare with" value={compare} disabled={busy} onChange={event => { setCompare(event.target.value); setCompareDevice(models.find(m => m.id === event.target.value)?.format === 'mlx' ? 'mlx:0' : 'cpu'); }}>
+          {!baseComparison && <Select label="Compare with" value={compare} disabled={busy} onChange={event => { setCompare(event.target.value); setCompareDevice(modelDefaults(models.find(m => m.id === event.target.value)).device); }}>
             <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
           </Select>}
           <Select label="Device" value={device} disabled={busy} onChange={event => setDevice(event.target.value)} options={deviceOptions(devices)} />
@@ -412,42 +432,42 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {handoffError && <p className="error-text" role="alert">{handoffError}</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
-    {loading && <p className="muted" role="status">Loading models and saved conversations…</p>}
+    {loading && <p className="muted" role="status">{t('chat.loading')}</p>}
     {baseComparison && !loading && !pairReady && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
     {!loading && !models.length && <EmptyState title="No chat models yet" description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
-      {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-busy={busy}>
-        {!messages.length && !answers.length && (loading || models.length > 0) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
+      {!baseComparison && <div className="chat-transcript" role="log" aria-label={t('chat.conversation')} aria-live="off" aria-busy={busy}>
+        {!messages.length && !answers.length && (loading || models.length > 0) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2><p>{model ? t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p></div>}
         {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
           const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
           const isEditing = editing?.index === index;
           return <article key={index} className={`chat-message chat-${message.role}`} data-editing={isEditing || undefined}>
-          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong>
+          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? t('chat.you') : message.role === 'assistant' ? t('chat.assistant') : t('chat.system')}</strong>
             <span className="chat-message-tools">
               {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label={message.role === 'user' ? 'message' : 'response'}
                 onChange={position => void switchVersion(variants.targets[position])} />}
               {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => saveExample(index, message.content)} />}
-              {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label="Edit message" title="Edit and resend" disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
+              {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
             </span></header>
           {isEditing ? <form className="chat-edit-form" onSubmit={submitEdit}>
-            <MultilineField aria-label="Edit message" autoFocus rows={3} maxLength={16000} value={editing.text} onChange={event => setEditing({ index, text: event.target.value })}
+            <MultilineField aria-label={t('chat.edit')} dir="auto" autoFocus rows={3} maxLength={16000} value={editing.text} onChange={event => setEditing({ index, text: event.target.value })}
               onKeyDown={event => { if (event.key === 'Escape') setEditing(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-            <div data-ui="actions"><Button type="button" size="sm" onClick={() => setEditing(null)}><X size={14} aria-hidden="true" />Cancel</Button>
-              <Button type="submit" size="sm" variant="primary" disabled={!editing.text.trim()}><Check size={14} aria-hidden="true" />Save and resend</Button></div>
-            <p className="muted">The earlier version is kept. Use the arrows to switch back.</p>
+            <div data-ui="actions"><Button type="button" size="sm" onClick={() => setEditing(null)}><X size={14} aria-hidden="true" />{t('chat.cancel')}</Button>
+              <Button type="submit" size="sm" variant="primary" disabled={!editing.text.trim()}><Check size={14} aria-hidden="true" />{t('chat.saveResend')}</Button></div>
+            <p className="muted">{t('chat.editKept')}</p>
           </form> : message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : message.role === 'user' ? <UserMessageContent content={message.content} /> : <TextContent text={message.content} />}
         </article>; })}
-        {singleAnswer && <article className="chat-message chat-assistant" aria-label="Assistant response">
-          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
+        {singleAnswer && <article className="chat-message chat-assistant" aria-label={t('chat.assistantResponse')}>
+          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
             {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
               return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}
             {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
-          <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
-          <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
+          <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
+          <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
           <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
-          {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
+          {singleAnswer.seconds > 0 && <Disclosure summary={t('chat.responseDetails')} variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
         </article>}
       </div>}
       {baseComparison && <section className="chat-model-comparison" aria-label="Base and trained model responses">
@@ -487,21 +507,21 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); void attachFiles(event.dataTransfer.files); }}>
       <AttachmentTray attachments={attachments} fitted={fittedAttachments} disabled={locked || attaching} onRemove={index => setAttachments(prior => prior.filter((_, i) => i !== index))} />
       {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
-      {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />Drop to attach</div>}
-      <label className="chat-composer-box"><span className="chat-visually-hidden">Message</span>
-        <MultilineField aria-label="Message" aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? 'Ask about the attached document…' : baseComparison ? 'Ask both models…' : 'Message your model…'} value={prompt} onChange={event => setPrompt(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} disabled={busy} required rows={1} />
+      {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />{t('chat.dropToAttach')}</div>}
+      <label className="chat-composer-box"><span className="chat-visually-hidden">{t('chat.message')}</span>
+        <MultilineField ref={composer} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : t('chat.placeholder')} value={prompt} onChange={event => setPrompt(event.target.value)}
+          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
       </label>
       <div className="chat-composer-footer">
         <div className="chat-composer-tools">
           <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void attachFiles(files); }} />
-          <Button type="button" variant="quiet" icon aria-label="Attach a document" title="Attach a document (PDF, DOCX or text, up to 1 MiB)" disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
-          <small id="chat-keyboard-hint">{attaching ? 'Reading document…' : 'Enter to send · Shift + Enter for a new line · Drop a file to attach'}</small>
+          <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
+          <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
         </div>
         <div data-ui="actions">
-          {busy ? <Button type="button" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" />Stop</Button>
-            : <Button type="button" variant="quiet" title="Regenerate" disabled={voteBusy || !messages.length || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />Regenerate</Button>}
-          <Button variant="primary" aria-label="Send message" disabled={locked || attaching || !model || !prompt.trim() || baseComparison && !pairReady}>Send<ArrowUp size={17} aria-hidden="true" /></Button>
+          {busy ? <Button type="button" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>
+            : <Button type="button" variant="quiet" title={t('chat.regenerate')} disabled={voteBusy || !messages.length || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />{t('chat.regenerate')}</Button>}
+          <Button variant="primary" aria-label={t('chat.sendMessage')} disabled={locked || attaching || !model || !prompt.trim() || baseComparison && !pairReady}>{t('chat.send')}<ArrowUp size={17} aria-hidden="true" /></Button>
         </div>
       </div>
     </form>
