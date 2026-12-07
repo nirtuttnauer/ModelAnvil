@@ -38,21 +38,49 @@
   --error-border: var(--color-error-border);
   --code-surface: var(--color-surface-subtle);
   /* Typography */
-  --font-sans: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+  --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+  --tracking-display: -0.022em;
+  --tracking-heading: -0.012em;
+  --tracking-caps: 0.06em;
   /* Shape, size and elevation */
-  --radius-control: var(--radius-6);
-  --radius-panel: var(--radius-8);
-  --control-height: 40px;
-  --control-height-sm: 32px;
-  --shadow-overlay: 0 12px 32px rgb(15 23 42 / .16), 0 1px 2px rgb(15 23 42 / .08);
-  --backdrop: rgb(15 23 42 / .45);
+  --radius-control: var(--radius-8);
+  --radius-panel: var(--radius-12);
+  --radius-overlay: 16px;
+  --radius-pill: 999px;
+  --control-height: 38px;
+  --control-height-sm: 30px;
+  --shadow-xs: 0 1px 2px rgb(16 24 40 / .05);
+  --shadow-sm: 0 1px 2px rgb(16 24 40 / .04), 0 1px 3px rgb(16 24 40 / .06);
+  --shadow-md: 0 2px 4px -1px rgb(16 24 40 / .05), 0 6px 16px -4px rgb(16 24 40 / .10);
+  --shadow-overlay: 0 24px 48px -12px rgb(16 24 40 / .22), 0 2px 6px rgb(16 24 40 / .06);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / .7);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
+  --ring-error: 0 0 0 3px color-mix(in srgb, var(--error) 22%, transparent);
+  --primary-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 88%, white) 0%, var(--primary) 100%);
+  --primary-shadow: 0 1px 2px rgb(16 24 40 / .12), inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .08);
+  --backdrop: rgb(10 12 16 / .42);
+  --glass: color-mix(in srgb, var(--surface) 82%, transparent);
+  --canvas-glow: radial-gradient(1200px 380px at 70% -120px, color-mix(in srgb, var(--primary) 7%, transparent), transparent 70%);
+  /* Motion */
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --duration-fast: 120ms;
+  --duration: 200ms;
+  /* Navigation rail: dark in both themes */
+  --rail: var(--color-rail);
+  --rail-text: var(--color-rail-text);
+  --rail-secondary: var(--color-rail-secondary);
+  --rail-muted: var(--color-rail-muted);
+  --rail-hover: rgb(255 255 255 / .05);
+  --rail-active: rgb(255 255 255 / .08);
+  --rail-border: rgb(255 255 255 / .06);
+  --rail-accent: #ff8a5c;
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2358677c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   /* Charts */
   --chart-1: var(--color-action);
-  --chart-2: #0f766e;
-  --chart-3: #5b6abf;
-  --chart-4: #b45309;
+  --chart-2: #0e9384;
+  --chart-3: #6172f3;
+  --chart-4: #c27803;
   --chart-neutral: var(--color-text-muted);
   --chart-grid: var(--color-border);
   /* Layout */
@@ -64,11 +92,19 @@
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --shadow-overlay: 0 12px 32px rgb(0 0 0 / .5), 0 1px 2px rgb(0 0 0 / .4);
-  --backdrop: rgb(0 0 0 / .6);
+  --shadow-xs: 0 1px 2px rgb(0 0 0 / .3);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .03);
+  --shadow-md: 0 8px 24px -6px rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .04);
+  --shadow-overlay: 0 24px 64px -12px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .04);
+  --highlight: inset 0 1px 0 rgb(255 255 255 / .04);
+  --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 32%, transparent);
+  --primary-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 86%, white) 0%, var(--primary) 100%);
+  --primary-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 0 16px -4px color-mix(in srgb, var(--primary) 50%, transparent), inset 0 1px 0 rgb(255 255 255 / .3);
+  --backdrop: rgb(0 0 0 / .62);
+  --canvas-glow: radial-gradient(1200px 420px at 70% -140px, color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3b2c7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
-  --chart-2: #5eead4;
-  --chart-3: #a5b4fc;
+  --chart-2: #5fe0c8;
+  --chart-3: #a4b0ff;
   --chart-4: #fbbf24;
 }
 
