@@ -10,11 +10,14 @@ import {
   levelCounts, levelTone, logsAsJson, logsPath, mergeLogs, queueWait, seriesPoints, spanDuration, spanGeometry, statusTone, windowTicks,
   type InferenceMetrics, type LogEntry, type LogPage, type MetricsWindow, type Timeline,
 } from '../api/observability';
+import { t, tp } from '../i18n';
+import { tabKeyTarget } from '../components/primitives/keyboard';
 import './observability.css';
+import { useFunTitle } from '../components/delight/useFun';
 
 type ObservabilityTab = 'logs' | 'inference' | 'timeline';
 const tabs: { value: ObservabilityTab; label: string }[] = [
-  { value: 'logs', label: 'Live logs' }, { value: 'inference', label: 'Inference metrics' }, { value: 'timeline', label: 'Job timeline' },
+  { value: 'logs', get label() { return t('obs.tab.logs'); } }, { value: 'inference', get label() { return t('obs.tab.inference'); } }, { value: 'timeline', get label() { return t('obs.tab.timeline'); } },
 ];
 
 function initialTab(): ObservabilityTab {
@@ -46,12 +49,12 @@ export function ObservabilityPage({ token, refreshKey }: { token: string; refres
     window.history.replaceState(null, '', `#observability?tab=${next}`);
   }
   return <div className="obs-page">
-    <TabList label="Observability views">
+    <TabList label={t('obs.views')}>
       {tabs.map((item, index) => <Tab key={item.value} ref={element => { tabRefs.current[index] = element; }}
         id={`obs-tab-${item.value}`} aria-controls={`obs-panel-${item.value}`} aria-selected={tab === item.value}
         tabIndex={tab === item.value ? 0 : -1} onClick={() => navigate(item.value)}
         onKeyDown={event => {
-          const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : null;
+          const next = tabKeyTarget(event.key, index, tabs.length, getComputedStyle(event.currentTarget).direction === 'rtl');
           if (next !== null) { event.preventDefault(); navigate(tabs[next].value); tabRefs.current[next]?.focus(); }
         }}>{item.label}</Tab>)}
     </TabList>
@@ -64,6 +67,7 @@ export function ObservabilityPage({ token, refreshKey }: { token: string; refres
 }
 
 function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number }) {
+  const funTitle = useFunTitle();
   const [entries, setEntries] = useState<LogEntry[]>([]);
   const [live, setLive] = useState(true);
   const [level, setLevel] = useState('');
@@ -107,25 +111,25 @@ function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number })
 
   return <section className="obs-section" aria-labelledby="obs-logs-title">
     <div className="obs-section-head">
-      <div><h2 id="obs-logs-title">Live logs</h2><p>Requests, inference, training, evaluation and job events as they happen. Prompts and message text are never logged.</p></div>
-      <span className={live ? 'obs-live' : 'obs-live obs-live-paused'} role="status">{live ? 'Live' : 'Paused'}</span>
+      <div><h2 id="obs-logs-title">{t('obs.tab.logs')}</h2><p>{t('obs.logsLead')}</p></div>
+      <span className={live ? 'obs-live' : 'obs-live obs-live-paused'} role="status">{live ? t('obs.live') : t('obs.paused')}</span>
     </div>
-    <Toolbar label="Log filters" actions={<>
-      <Button type="button" variant="secondary" onClick={() => setLive(value => !value)}>{live ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{live ? 'Pause' : 'Resume'}</Button>
-      <Button type="button" variant="quiet" onClick={() => { setEntries([]); setExpanded(null); }} disabled={!entries.length}><Trash2 size={16} aria-hidden="true" />Clear view</Button>
-      <Button type="button" variant="quiet" onClick={download} disabled={!entries.length}><Download size={16} aria-hidden="true" />Download</Button>
+    <Toolbar label={t('obs.filters')} actions={<>
+      <Button type="button" variant="secondary" onClick={() => setLive(value => !value)}>{live ? <Pause size={16} aria-hidden="true" /> : <Play size={16} aria-hidden="true" />}{live ? t('obs.pause') : t('obs.resume')}</Button>
+      <Button type="button" variant="quiet" onClick={() => { setEntries([]); setExpanded(null); }} disabled={!entries.length}><Trash2 size={16} aria-hidden="true" />{t('obs.clear')}</Button>
+      <Button type="button" variant="quiet" onClick={download} disabled={!entries.length}><Download size={16} aria-hidden="true" />{t('obs.download')}</Button>
     </>}>
-      <TextControl className="obs-search" type="search" aria-label="Search logs" placeholder="Search events and fields" value={query} onChange={event => setQuery(event.target.value)} />
-      <Select aria-label="Log level" value={level} onChange={event => setLevel(event.target.value)} options={LOG_LEVELS} />
+      <TextControl className="obs-search" type="search" aria-label={t('obs.search')} placeholder={t('obs.searchPlaceholder')} value={query} onChange={event => setQuery(event.target.value)} />
+      <Select aria-label={t('obs.level')} value={level} onChange={event => setLevel(event.target.value)} options={LOG_LEVELS} />
     </Toolbar>
-    <SegmentedControl className="obs-sources" label="Log source" value={source} onChange={setSource}
-      options={[{ value: 'all', label: 'All sources' }, ...Object.entries(SOURCE_LABELS).filter(([key]) => key !== 'system' || meta.includesSystem).map(([value, label]) => ({ value, label }))]} />
-    <p className="obs-count">{entries.length.toLocaleString('en-US')} entries shown{counts.errors ? ` · ${counts.errors} ${counts.errors === 1 ? 'error' : 'errors'}` : ''}{counts.warnings ? ` · ${counts.warnings} ${counts.warnings === 1 ? 'warning' : 'warnings'}` : ''}{meta.capacity ? ` · the server keeps the latest ${meta.capacity.toLocaleString('en-US')}` : ''}</p>
+    <SegmentedControl className="obs-sources" label={t('obs.source')} value={source} onChange={setSource}
+      options={[{ value: 'all', label: t('obs.allSources') }, ...Object.entries(SOURCE_LABELS).filter(([key]) => key !== 'system' || meta.includesSystem).map(([value, label]) => ({ value, label }))]} />
+    <p className="obs-count">{t('obs.shown', { n: entries.length.toLocaleString('en-US') })}{counts.errors ? tp('obs.errors', counts.errors) : ''}{counts.warnings ? tp('obs.warnings', counts.warnings) : ''}{meta.capacity ? t('obs.keeps', { n: meta.capacity.toLocaleString('en-US') }) : ''}</p>
     {error && <ResourceState loading={false} error={error} onRetry={() => { cursor.current = 0; setEntries([]); setLive(true); }} />}
-    {!loaded && !error && <p role="status" className="obs-count">Connecting to the log stream…</p>}
-    {loaded && !entries.length && !error ? <EmptyState title={appliedQuery || level || source !== 'all' ? 'No entries match these filters' : 'Nothing logged yet'}
-      description="Start a chat, a training run or an evaluation and its events appear here within a couple of seconds." /> : null}
-    {entries.length > 0 && <div className="obs-log" ref={list} tabIndex={0} role="log" aria-label="Log entries" aria-live="off"
+    {!loaded && !error && <p role="status" className="obs-count">{t('obs.connecting')}</p>}
+    {loaded && !entries.length && !error ? <EmptyState title={appliedQuery || level || source !== 'all' ? t('obs.noMatch') : funTitle(t('obs.nothing'), 'fun.empty.logs')}
+      description={t('obs.nothingHint')} /> : null}
+    {entries.length > 0 && <div className="obs-log" ref={list} tabIndex={0} role="log" aria-label={t('obs.entries')} aria-live="off"
       onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}>
       {entries.map(entry => {
         const tone = levelTone(entry.level);
@@ -135,15 +139,15 @@ function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number })
             <time dateTime={entry.timestamp}>{clockTime(entry.timestamp)}</time>
             <span className="obs-level">{entry.level}</span>
             <span className="obs-source">{SOURCE_LABELS[entry.source] ?? entry.source}</span>
-            <span className="obs-message">{entry.message}</span>
+            <span className="obs-message" dir="auto">{entry.message}</span>
             <span className="obs-fields">{fieldPairs(entry.fields).slice(0, 5).map(([key, value]) => <span key={key}><i>{key}</i>={value}</span>)}</span>
           </button>
           {open && <dl className="obs-log-detail">
             {fieldPairs(entry.fields).map(([key, value]) => <div key={key}><dt>{key}</dt><dd>{value}</dd></div>)}
             <div><dt>logger</dt><dd>{entry.logger}</dd></div>
-            {entry.request_id && <div><dt>request id</dt><dd>{entry.request_id}</dd></div>}
-            {entry.exception_type && <div><dt>exception</dt><dd>{entry.exception_type}</dd></div>}
-            <div><dt>recorded</dt><dd>{new Date(entry.timestamp).toLocaleString()}</dd></div>
+            {entry.request_id && <div><dt>{t('obs.requestId')}</dt><dd>{entry.request_id}</dd></div>}
+            {entry.exception_type && <div><dt>{t('obs.exception')}</dt><dd>{entry.exception_type}</dd></div>}
+            <div><dt>{t('obs.recorded')}</dt><dd>{new Date(entry.timestamp).toLocaleString()}</dd></div>
           </dl>}
         </div>;
       })}
@@ -152,7 +156,7 @@ function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number })
 }
 
 function WindowPicker({ value, onChange }: { value: MetricsWindow; onChange(value: MetricsWindow): void }) {
-  return <SegmentedControl label="Time window" value={value} onChange={onChange} options={WINDOWS} />;
+  return <SegmentedControl label={t('obs.window')} value={value} onChange={onChange} options={WINDOWS} />;
 }
 
 function InferencePanel({ token, refreshKey }: { token: string; refreshKey: number }) {
@@ -171,42 +175,42 @@ function InferencePanel({ token, refreshKey }: { token: string; refreshKey: numb
   const formatX = (value: number) => bucketLabel(value, window_);
   return <section className="obs-section" aria-labelledby="obs-inference-title">
     <div className="obs-section-head">
-      <div><h2 id="obs-inference-title">Inference metrics</h2><p>Latency, throughput and errors for every chat completion in this project, from recorded requests.</p></div>
+      <div><h2 id="obs-inference-title">{t('obs.tab.inference')}</h2><p>{t('obs.inferenceLead')}</p></div>
       <WindowPicker value={window_} onChange={setWindow} />
     </div>
     <ResourceState loading={!current && !error} error={error} onRetry={() => setRetry(value => value + 1)} />
     {s && <>
       <StatRow className="obs-stats">
-        <Stat label="Requests" value={formatNumber(s.requests)} hint={s.running ? `${s.running} running now` : `${formatNumber(s.finished)} finished`} />
-        <Stat label="Error rate" value={formatPercent(s.error_rate)} hint={`${s.failed} failed · ${s.cancelled} stopped`} tone={s.error_rate && s.error_rate >= 0.05 ? 'error' : s.failed ? 'caution' : undefined} />
-        <Stat label="Latency p50" value={formatSeconds(s.latency_p50_s)} hint={`p95 ${formatSeconds(s.latency_p95_s)}`} />
-        <Stat label="Throughput" value={formatRate(s.tokens_per_second_avg)} hint={`median ${formatRate(s.tokens_per_second_p50)}`} />
-        <Stat label="Tokens generated" value={formatNumber(s.completion_tokens)} hint={`${formatNumber(s.prompt_tokens)} prompt tokens`} />
+        <Stat label={t('obs.requests')} value={formatNumber(s.requests)} hint={s.running ? t('obs.runningNow', { n: String(s.running) }) : t('obs.finished', { n: formatNumber(s.finished) })} />
+        <Stat label={t('obs.errorRate')} value={formatPercent(s.error_rate)} hint={t('obs.failedStopped', { failed: String(s.failed), stopped: String(s.cancelled) })} tone={s.error_rate && s.error_rate >= 0.05 ? 'error' : s.failed ? 'caution' : undefined} />
+        <Stat label={t('obs.latencyP50')} value={formatSeconds(s.latency_p50_s)} hint={`p95 ${formatSeconds(s.latency_p95_s)}`} />
+        <Stat label={t('obs.throughput')} value={formatRate(s.tokens_per_second_avg)} hint={t('obs.median', { value: formatRate(s.tokens_per_second_p50) })} />
+        <Stat label={t('obs.tokensGenerated')} value={formatNumber(s.completion_tokens)} hint={t('obs.promptTokens', { n: formatNumber(s.prompt_tokens) })} />
       </StatRow>
-      {current.truncated && <p className="obs-count">Showing the latest 5,000 requests in this window.</p>}
+      {current.truncated && <p className="obs-count">{t('obs.truncated')}</p>}
       <div className="obs-charts">
-        <ChartPanel title="Latency" description="Median and 95th percentile wall time of completed requests." bordered>
-          <LineChart xLabel="Time" yLabel="Seconds" formatX={formatX} emptyMessage="No completed requests in this window yet."
+        <ChartPanel title={t('obs.latency')} description={t('obs.latencyHint')} bordered>
+          <LineChart xLabel={t('obs.time')} yLabel={t('obs.seconds')} formatX={formatX} emptyMessage={t('obs.noCompleted')}
             series={[{ name: 'p50', points: seriesPoints(current.series, 'latency_p50_s') }, { name: 'p95', points: seriesPoints(current.series, 'latency_p95_s') }]} />
         </ChartPanel>
-        <ChartPanel title="Throughput" description="Average generated tokens per second." bordered>
-          <LineChart xLabel="Time" yLabel="Tokens per second" formatX={formatX} emptyMessage="No completed requests in this window yet."
-            series={[{ name: 'Tokens per second', points: seriesPoints(current.series, 'tokens_per_second_avg') }]} />
+        <ChartPanel title={t('obs.throughput')} description={t('obs.throughputHint')} bordered>
+          <LineChart xLabel={t('obs.time')} yLabel={t('obs.tps')} formatX={formatX} emptyMessage={t('obs.noCompleted')}
+            series={[{ name: t('obs.tps'), points: seriesPoints(current.series, 'tokens_per_second_avg') }]} />
         </ChartPanel>
-        <ChartPanel title="Requests and errors" description={`Per ${formatSeconds(current.bucket_seconds)} bucket.`} bordered>
-          <LineChart xLabel="Time" yLabel="Requests" formatX={formatX} emptyMessage="No requests in this window yet."
-            series={s.requests ? [{ name: 'Requests', points: seriesPoints(current.series, 'requests') }, { name: 'Failed', points: seriesPoints(current.series, 'failed') }] : []} />
+        <ChartPanel title={t('obs.reqErrors')} description={t('obs.perBucket', { size: formatSeconds(current.bucket_seconds) })} bordered>
+          <LineChart xLabel={t('obs.time')} yLabel={t('obs.requests')} formatX={formatX} emptyMessage={t('obs.noRequests')}
+            series={s.requests ? [{ name: t('obs.requests'), points: seriesPoints(current.series, 'requests') }, { name: t('obs.failed'), points: seriesPoints(current.series, 'failed') }] : []} />
         </ChartPanel>
       </div>
-      <h3 className="obs-subhead">By model</h3>
+      <h3 className="obs-subhead">{t('obs.byModel')}</h3>
       {current.by_model.length ? <div className="table-scroll" tabIndex={0}><RecordTable>
-        <thead><tr><th>Model</th><th>Runtime</th><th>Requests</th><th>Error rate</th><th>Latency p50</th><th>Latency p95</th><th>Throughput</th><th>Tokens</th></tr></thead>
+        <thead><tr><th>{t('obs.model')}</th><th>{t('obs.runtime')}</th><th>{t('obs.requests')}</th><th>{t('obs.errorRate')}</th><th>{t('obs.latencyP50')}</th><th>{t('obs.latencyP95')}</th><th>{t('obs.throughput')}</th><th>{t('obs.tokens')}</th></tr></thead>
         <tbody>{current.by_model.map(row => <tr key={`${row.model_version}-${row.runtime}`}>
-          <td>{row.label}</td><td><Badge tone={row.runtime === 'local' ? 'info' : 'neutral'}>{row.runtime === 'local' ? 'Local' : 'External'}</Badge></td>
+          <td>{row.label}</td><td><Badge tone={row.runtime === 'local' ? 'info' : 'neutral'}>{row.runtime === 'local' ? t('obs.local') : t('obs.external')}</Badge></td>
           <td>{formatNumber(row.requests)}</td><td>{formatPercent(row.error_rate)}</td><td>{formatSeconds(row.latency_p50_s)}</td>
           <td>{formatSeconds(row.latency_p95_s)}</td><td>{formatRate(row.tokens_per_second_avg)}</td><td>{formatNumber(row.completion_tokens)}</td>
         </tr>)}</tbody>
-      </RecordTable></div> : <EmptyState title="No chat requests in this window" description="Open the Playground and send a message; its latency and tokens per second show up here." />}
+      </RecordTable></div> : <EmptyState title={t('obs.noChat')} description={t('obs.noChatHint')} />}
     </>}
   </section>;
 }
@@ -229,17 +233,17 @@ function TimelinePanel({ token, refreshKey }: { token: string; refreshKey: numbe
   const failed = current?.results.filter(item => statusTone(item.status) === 'error').length ?? 0;
   return <section className="obs-section" aria-labelledby="obs-timeline-title">
     <div className="obs-section-head">
-      <div><h2 id="obs-timeline-title">Job timeline</h2><p>Every job and run in the window, from queued to finished. The dashed lead-in before a bar is time spent waiting in the queue.</p></div>
+      <div><h2 id="obs-timeline-title">{t('obs.tab.timeline')}</h2><p>{t('obs.timelineLead')}</p></div>
       <WindowPicker value={window_} onChange={setWindow} />
     </div>
     <ResourceState loading={!current && !error} error={error} onRetry={() => setRetry(value => value + 1)} />
     {current && (current.results.length ? <>
-      <p className="obs-count">{current.results.length} jobs and runs · {running} running · {failed} failed</p>
-      <div className="obs-gantt" role="table" aria-label="Jobs and runs over time">
+      <p className="obs-count">{t('obs.timelineCount', { total: String(current.results.length), running: String(running), failed: String(failed) })}</p>
+      <div className="obs-gantt" role="table" aria-label={t('obs.overTime')}>
         <div className="obs-gantt-row obs-gantt-axis" role="row">
-          <span role="columnheader">Job or run</span>
-          <div className="obs-gantt-track" role="columnheader" aria-label="Time">{ticks.map((tick, index) => <span key={tick} style={{ left: `${index / (ticks.length - 1) * 100}%` }}>{bucketLabel(tick, window_)}</span>)}</div>
-          <span role="columnheader">Duration</span>
+          <span role="columnheader">{t('obs.jobOrRun')}</span>
+          <div className="obs-gantt-track" role="columnheader" aria-label={t('obs.time')}>{ticks.map((tick, index) => <span key={tick} style={{ left: `${index / (ticks.length - 1) * 100}%` }}>{bucketLabel(tick, window_)}</span>)}</div>
+          <span role="columnheader">{t('obs.duration')}</span>
         </div>
         {current.results.map(item => {
           const geometry = spanGeometry(item, current.start, current.end, now);
@@ -250,17 +254,17 @@ function TimelinePanel({ token, refreshKey }: { token: string; refreshKey: numbe
               {item.href ? <a href={item.href}>{item.label}</a> : <span>{item.label}</span>}
               <StatusBadge status={item.status} />
             </div>
-            <div className="obs-gantt-track" role="cell" aria-label={`${item.label}: ${item.status}, ${spanDuration(item, now)}${wait ? `, waited ${wait}` : ''}`}>
+            <div className="obs-gantt-track" role="cell" aria-label={`${item.label}: ${item.status}, ${spanDuration(item, now)}${wait ? `, ${t('obs.waited', { time: wait })}` : ''}`}>
               {geometry.queuedLeft < geometry.left && <span className="obs-gantt-wait" style={{ left: `${geometry.queuedLeft}%`, width: `${geometry.left - geometry.queuedLeft}%` }} />}
               <span className={`obs-gantt-bar obs-bar-${tone}`} data-open={geometry.open || undefined} style={{ left: `${geometry.left}%`, width: `${geometry.width}%` }}
                 title={`${item.label} · ${item.status} · ${spanDuration(item, now)}`}>
                 {item.progress !== null && item.status === 'running' && <i style={{ left: `${Math.round(item.progress * 100)}%` }} />}
               </span>
             </div>
-            <div className="obs-gantt-duration" role="cell">{spanDuration(item, now)}{wait && <small>waited {wait}</small>}{item.progress !== null && item.status === 'running' && <small>{Math.round(item.progress * 100)}% done</small>}</div>
+            <div className="obs-gantt-duration" role="cell">{spanDuration(item, now)}{wait && <small>{t('obs.waited', { time: wait })}</small>}{item.progress !== null && item.status === 'running' && <small>{t('obs.pctDone', { n: String(Math.round(item.progress * 100)) })}</small>}</div>
           </div>;
         })}
       </div>
-    </> : <EmptyState title="No jobs or runs in this window" description="Training, evaluation and worker jobs appear here with their queue wait and run time." />)}
+    </> : <EmptyState title={t('obs.noJobs')} description={t('obs.noJobsHint')} />)}
   </section>;
 }

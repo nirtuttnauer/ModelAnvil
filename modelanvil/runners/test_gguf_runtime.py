@@ -1,12 +1,13 @@
 """GGUF admission and accounting regressions; native execution is a separate bounded check."""
+import importlib.util
 import os
 import tempfile
-from unittest import TestCase
+from unittest import skipUnless, TestCase
 from unittest.mock import Mock
 
 from django.test import tag
 
-from modelanvil.runners.gguf_runtime import GGUFSession
+from modelanvil.runners.gguf_runtime import DEFAULT_TUNING, GGUFSession, resolve_tuning
 
 
 class GGUFGuards(TestCase):
@@ -15,6 +16,54 @@ class GGUFGuards(TestCase):
             weights.truncate(1024**3 + 1)
             with self.assertRaisesRegex(ValueError, '1 GiB limit'):
                 GGUFSession(weights.name)
+
+    def test_tuning_defaults_and_validation(self):
+        self.assertEqual(resolve_tuning(), DEFAULT_TUNING)
+        self.assertEqual(resolve_tuning({'threads': 4})['threads'], 4)
+        self.assertEqual(DEFAULT_TUNING['threads'], 'auto')
+        for bad in ({'n_parallel': 9}, {'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
+                    {'flash_attn': 'maybe'}, {'surprise': True}):
+            with self.assertRaises(ValueError):
+                resolve_tuning(bad)
+
+    @skipUnless(importlib.util.find_spec('requests'), 'requests ships with requirements.inference.txt')
+    def test_read_only_requests_retry_once_after_a_dropped_keep_alive_connection(self):
+        import requests
+        session = self.session()
+        session.base_url = 'http://127.0.0.1:1'
+        ok = Mock(status_code=200)
+        session.http = Mock()
+        session.http.request.side_effect = [requests.ConnectionError('closed'), ok]
+        self.assertIs(session._request('/slots'), ok)
+        session.http.request.side_effect = [requests.ConnectionError('closed'), requests.ConnectionError('closed')]
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            session._request('/slots')
+        session.http.request.side_effect = [requests.ConnectionError('closed'), ok]
+        with self.assertRaisesRegex(ValueError, 'unavailable'):
+            session._request('/v1/completions', {'prompt': 'x'})  # generation is never sent twice
+
+    def test_complete_many_returns_replies_in_input_order_across_slots(self):
+        session = self.session()
+        session.tuning = resolve_tuning({'n_parallel': 3})
+        session._json = Mock(return_value={'tokens': [1, 2]})
+
+        def request(path, body, timeout=None):
+            response = Mock()
+            response.__enter__ = Mock(return_value=response)
+            response.__exit__ = Mock(return_value=False)
+            response.json.return_value = {'choices': [{'text': body['prompt'].upper()}]}
+            return response
+        session._request = Mock(side_effect=request)
+        conversations = [[{'role': 'user', 'content': f'case {i}'}] for i in range(5)]
+        kwargs = dict(max_tokens=8, temperature=0, seed=42, prompt_format='plain')
+        self.assertEqual(session.complete_many(conversations, cancelled=lambda: False, **kwargs),
+                         [f'CASE {i}' for i in range(5)])
+        self.assertIsNone(session.complete_many(conversations, cancelled=lambda: True, **kwargs))
+        session._json = Mock(return_value={'tokens': list(range(2045))})
+        with self.assertRaisesRegex(ValueError, 'prompt and output'):
+            session.complete_many(conversations, cancelled=lambda: False, **kwargs)
+        with self.assertRaises(ValueError):
+            session.complete_many(conversations, cancelled=lambda: False, **{**kwargs, 'max_tokens': 999})
 
     def session(self):
         session = GGUFSession.__new__(GGUFSession)
@@ -154,3 +203,46 @@ class GGUFNative(TestCase if _GGUF_FIXTURE else object):
             model.close()
         with self.assertRaises(requests.ConnectionError):
             requests.get(address + '/health', timeout=2)
+
+
+@skipUnless(importlib.util.find_spec('gguf') and importlib.util.find_spec('numpy'), 'GGUF writer is not installed')
+class GGUFMetadata(TestCase):
+    def write(self, directory, *, template=None, context=4096, vocabulary=3000):
+        import gguf
+        import numpy as np
+        path = os.path.join(directory, f'model-{template is not None}-{context}.gguf')
+        writer = gguf.GGUFWriter(path, 'llama')
+        writer.add_context_length(context)
+        writer.add_file_type(7)
+        writer.add_token_list([f't{i}' for i in range(vocabulary)])
+        writer.add_token_scores([0.0] * vocabulary)
+        if template is not None:
+            writer.add_chat_template(template)
+        writer.add_tensor('token_embd.weight', np.zeros((vocabulary, 4), dtype=np.float16))
+        writer.write_header_to_file(); writer.write_kv_data_to_file(); writer.write_tensors_to_file(); writer.close()
+        return path
+
+    def test_matches_the_full_gguf_reader_without_loading_tensors(self):
+        import gguf
+        from modelanvil.runners.gguf_runtime import read_metadata
+        with tempfile.TemporaryDirectory() as directory:
+            for template, context in ((None, 4096), ('{{ messages }}', 512)):
+                path = self.write(directory, template=template, context=context)
+                reader = gguf.GGUFReader(path)
+                self.assertEqual(read_metadata(path), {
+                    'architecture': reader.fields['general.architecture'].contents(),
+                    'context_limit': min(reader.fields['llama.context_length'].contents(), 2048),
+                    'file_type': reader.fields['general.file_type'].contents(),
+                    'has_chat_template': template is not None})
+
+    def test_truncated_or_malformed_headers_are_refused(self):
+        from modelanvil.runners.gguf_runtime import read_metadata
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, template='{{ messages }}')
+            data = open(path, 'rb').read()
+            broken = os.path.join(directory, 'broken.gguf')
+            for content in (data[:200], b'GGUX' + data[4:], data[:24] + (2**62).to_bytes(8, 'little') + data[32:]):
+                with open(broken, 'wb') as stream:
+                    stream.write(content)
+                with self.assertRaisesRegex(ValueError, 'metadata is invalid'):
+                    read_metadata(broken)

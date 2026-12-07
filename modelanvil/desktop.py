@@ -23,8 +23,10 @@ import json
 import os
 import secrets
 import socket
+import subprocess
 import sys
 import threading
+import time
 from pathlib import Path
 
 READY_PREFIX = 'MODELANVIL_DESKTOP_READY '
@@ -63,6 +65,7 @@ def configure_environment(data_dir: Path) -> None:
     os.environ['MODELANVIL_SELF_SERVICE_ACCOUNTS'] = '0'
     os.environ['DJANGO_ALLOWED_HOSTS'] = '127.0.0.1,localhost'
     os.environ.setdefault('MODELANVIL_DEVICE_LOCK_ROOT', str(data_dir / 'device-locks'))
+    os.environ['MODELANVIL_DESKTOP'] = '1'
     # Installed builds carry no .git; desktop/scripts/prepare_backend.py records the revision.
     revision = ROOT / 'BUILD_REVISION'
     if revision.is_file():
@@ -181,12 +184,77 @@ def watch_parent() -> None:
     threading.Thread(target=wait, name='parent-watch', daemon=True).start()
 
 
+def training_device() -> str | None:
+    from modelanvil.desktop_runtime import training_device as detect
+    return detect()
+
+
+class TrainingSupervisor:
+    """Keeps the managed training service (run_managed_training) running beside the API.
+
+    It runs as a child process that exits with this one. When the service stops
+    (for example because the training runtime isn't installed yet) it is started
+    again after a growing delay, or at once after the runtime is installed.
+    """
+
+    def __init__(self, data_dir: Path, device: str):
+        self.data_dir, self.device = data_dir, device
+        self.wake = threading.Event()
+
+    def restart_soon(self) -> None:
+        self.wake.set()
+
+    def command(self) -> list[str]:
+        return [sys.executable, '-s', '-m', 'modelanvil.desktop', '--data-dir', str(self.data_dir),
+                '--service', 'training', '--device', self.device]
+
+    def run(self) -> None:
+        delay = 5.0
+        log_path = self.data_dir / 'logs' / 'training-service.log'
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        while True:
+            from modelanvil import desktop_runtime
+
+            # Without the runtime the service would only report that it is missing.
+            if desktop_runtime.status()['state'] == 'installed':
+                started = time.monotonic()
+                with log_path.open('a', encoding='utf-8') as log:
+                    child = subprocess.Popen(self.command(), cwd=str(ROOT), stdin=subprocess.PIPE, stdout=log,
+                                             stderr=subprocess.STDOUT, env=os.environ.copy(),
+                                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                    while child.poll() is None:
+                        if self.wake.wait(1):
+                            self.wake.clear()
+                            child.terminate()
+                            child.wait(10)
+                            delay = 0
+                if time.monotonic() - started > 300:
+                    delay = 5.0
+            self.wake.wait(delay)
+            self.wake.clear()
+            delay = min(max(delay, 5.0) * 2, 300.0)
+
+    def start(self) -> None:
+        threading.Thread(target=self.run, name='training-supervisor', daemon=True).start()
+
+
+def run_service(name: str, device: str) -> None:
+    from django.core.management import call_command
+
+    if name == 'training':
+        call_command('run_managed_training', device=device)
+    else:
+        raise SystemExit(f'Unknown service: {name}')
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--data-dir', type=Path, required=True, help='Per-user folder for the database, artifacts and models.')
     parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
     parser.add_argument('--threads', type=int, default=8)
     parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
+    parser.add_argument('--service', choices=['training'], help=argparse.SUPPRESS)
+    parser.add_argument('--device', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     data_dir = args.data_dir.expanduser().resolve()
@@ -198,11 +266,22 @@ def main(argv: list[str] | None = None) -> None:
     import django
     from django.core.management import call_command
 
+    from modelanvil import desktop_runtime
+
+    desktop_runtime.activate(data_dir)
     django.setup()
+    if args.service:
+        run_service(args.service, args.device)
+        return
     call_command('migrate', interactive=False, verbosity=0)
     token = ensure_workspace(data_dir)
     application = build_application()
     port = choose_port(data_dir, args.port)
+    device = training_device()
+    if device:
+        supervisor = TrainingSupervisor(data_dir, device)
+        desktop_runtime.on_installed(supervisor.restart_soon)
+        supervisor.start()
 
     from waitress import create_server
 

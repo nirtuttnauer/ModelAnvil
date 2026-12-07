@@ -1,4 +1,5 @@
 import { memoryBytes, type HardwareTarget } from './model-hardware.ts';
+import { t, tp, type MessageKey } from '../i18n/index.ts';
 
 /** One Hugging Face listing as returned by /api/v1/model-imports/search/. */
 export interface HubModel {
@@ -19,25 +20,29 @@ export interface StaffPicks { reviewed: string; note: string; collections: { id:
 export interface HubFilters { task: string; size: string; format: string; license: string; sort: string; fits: boolean }
 export const EMPTY_FILTERS: HubFilters = { task: '', size: '', format: '', license: '', sort: '', fits: false };
 
+/** A filter option whose label follows the interface language. */
+function option(value: string, key: MessageKey) { return { value, get label() { return t(key); } }; }
+/** A filter option whose label is a product or licence name and stays as written. */
+const named = (value: string, label: string) => ({ value, label });
 export const TASK_OPTIONS = [
-  { value: '', label: 'Any task' }, { value: 'text-generation', label: 'Chat & text' }, { value: 'image-text-to-text', label: 'Vision chat' },
-  { value: 'feature-extraction', label: 'Embeddings' }, { value: 'text-classification', label: 'Classification' },
-  { value: 'automatic-speech-recognition', label: 'Speech to text' }, { value: 'text-to-speech', label: 'Text to speech' },
+  option('', 'hub.task.any'), option('text-generation', 'hub.task.text'), option('image-text-to-text', 'hub.task.vision'),
+  option('feature-extraction', 'hub.task.embeddings'), option('text-classification', 'hub.task.classification'),
+  option('automatic-speech-recognition', 'hub.task.stt'), option('text-to-speech', 'hub.task.tts'),
 ];
 export const SIZE_OPTIONS = [
-  { value: '', label: 'Any size' }, { value: 'tiny', label: 'Under 1B' }, { value: 'small', label: '1–4B' },
-  { value: 'medium', label: '4–14B' }, { value: 'large', label: 'Over 14B' },
+  option('', 'hub.size.any'), option('tiny', 'hub.size.tiny'), named('small', '1–4B'),
+  named('medium', '4–14B'), option('large', 'hub.size.large'),
 ];
 export const FORMAT_OPTIONS = [
-  { value: '', label: 'Any format' }, { value: 'gguf', label: 'GGUF (quantized)' }, { value: 'safetensors', label: 'Safetensors' }, { value: 'mlx', label: 'MLX (Apple)' },
+  option('', 'hub.format.any'), option('gguf', 'hub.format.gguf'), named('safetensors', 'Safetensors'), option('mlx', 'hub.format.mlx'),
 ];
 export const LICENSE_OPTIONS = [
-  { value: '', label: 'Any licence' }, { value: 'apache-2.0', label: 'Apache 2.0' }, { value: 'mit', label: 'MIT' },
-  { value: 'gemma', label: 'Gemma' }, { value: 'llama3.2', label: 'Llama 3.2' }, { value: 'cc-by-4.0', label: 'CC BY 4.0' },
+  option('', 'hub.license.any'), named('apache-2.0', 'Apache 2.0'), named('mit', 'MIT'),
+  named('gemma', 'Gemma'), named('llama3.2', 'Llama 3.2'), named('cc-by-4.0', 'CC BY 4.0'),
 ];
 export const SORT_OPTIONS = [
-  { value: '', label: 'Best match' }, { value: 'trending', label: 'Trending' }, { value: 'downloads', label: 'Most downloaded' },
-  { value: 'likes', label: 'Most liked' }, { value: 'recent', label: 'Recently updated' },
+  option('', 'hub.sort.best'), option('trending', 'hub.sort.trending'), option('downloads', 'hub.sort.downloads'),
+  option('likes', 'hub.sort.likes'), option('recent', 'hub.sort.recent'),
 ];
 
 /** Whether anything other than the hardware toggle needs the Hub. */
@@ -104,7 +109,10 @@ export function hubFit(required: number | null, capacity: Capacity | null): HubF
   return 'too-big';
 }
 
-export const FIT_LABEL: Record<HubFit, string> = { fits: 'Fits your hardware', tight: 'Tight fit', 'too-big': 'Too big', unknown: 'Fit unknown' };
+export const FIT_LABEL: Record<HubFit, string> = {
+  get fits() { return t('hub.fit.fits'); }, get tight() { return t('hub.fit.tight'); },
+  get 'too-big'() { return t('hub.fit.tooBig'); }, get unknown() { return t('hub.fit.unknown'); },
+};
 export const FIT_TONE: Record<HubFit, 'success' | 'caution' | 'error' | 'neutral'> = { fits: 'success', tight: 'caution', 'too-big': 'error', unknown: 'neutral' };
 
 /** The format to plan for: GGUF when the repo offers it, else plain weights. */
@@ -135,24 +143,30 @@ export function compactCount(count: number | null | undefined): string {
   return String(count);
 }
 
-export function compactContext(tokens: number | null | undefined): string {
+/** 32_768 → "32K". */
+export function compactTokens(tokens: number | null | undefined): string {
   if (!tokens || tokens <= 0) return '';
-  return tokens >= 1024 ? `${Math.round(tokens / 1024)}K context` : `${tokens} context`;
+  return tokens >= 1024 ? `${Math.round(tokens / 1024)}K` : String(tokens);
+}
+
+export function compactContext(tokens: number | null | undefined): string {
+  const size = compactTokens(tokens);
+  return size ? t('hub.contextSize', { size }) : '';
 }
 
 export function relativeDate(iso: string | null | undefined, now = Date.now()): string {
   const time = iso ? Date.parse(iso) : NaN;
   if (!Number.isFinite(time)) return '';
   const days = Math.floor((now - time) / 86400000);
-  if (days < 1) return 'today';
-  if (days < 2) return 'yesterday';
-  if (days < 30) return `${days} days ago`;
-  if (days < 365) return `${Math.floor(days / 30)} mo ago`;
-  return `${Math.floor(days / 365)} yr ago`;
+  if (days < 1) return t('hub.date.today');
+  if (days < 2) return t('hub.date.yesterday');
+  if (days < 30) return tp('hub.date.days', days);
+  if (days < 365) return tp('hub.date.months', Math.floor(days / 30));
+  return tp('hub.date.years', Math.floor(days / 365));
 }
 
 export function licenseLabel(license: string | null | undefined): string {
-  if (!license) return 'Licence not listed';
+  if (!license) return t('hub.license.none');
   return LICENSE_OPTIONS.find(item => item.value === license)?.label || license;
 }
 
@@ -202,16 +216,17 @@ export function runBytesFromFile(byteSize: number | null | undefined): number | 
   return byteSize && byteSize > 0 ? Math.round(byteSize * 1.1 + 0.5 * GIB) : null;
 }
 
-const QUALITY: [RegExp, string][] = [[/^(F16|BF16|F32)$/, 'Full quality, largest'], [/^Q8/, 'Near full quality'], [/^Q6/, 'Very high quality'],
-  [/^Q5/, 'High quality'], [/^(Q4|IQ4)/, 'Balanced, recommended for most machines'], [/^(Q3|IQ3)/, 'Smaller, some quality loss'], [/^(Q2|IQ2|IQ1)/, 'Smallest, noticeable quality loss']];
+const QUALITY: [RegExp, MessageKey][] = [[/^(F16|BF16|F32)$/, 'hub.quality.full'], [/^Q8/, 'hub.quality.q8'], [/^Q6/, 'hub.quality.q6'],
+  [/^Q5/, 'hub.quality.q5'], [/^(Q4|IQ4)/, 'hub.quality.q4'], [/^(Q3|IQ3)/, 'hub.quality.q3'], [/^(Q2|IQ2|IQ1)/, 'hub.quality.q2']];
 export function quantizationDetail(quantization: string): string {
-  return QUALITY.find(([pattern]) => pattern.test(quantization))?.[1] || 'Quantized weights';
+  const key = QUALITY.find(([pattern]) => pattern.test(quantization))?.[1];
+  return key ? t(key) : t('hub.quality.other');
 }
 
 /** Every file a person can download from this repo, largest importable first, with fit and import-limit checks. */
 export function downloadOptions(card: ModelCardData, capacity: Capacity | null): DownloadOption[] {
   const limit = card.import_limit_bytes;
-  const tooLarge = (size: number | null) => size && size > limit ? `Larger than the ${formatGiB(limit)} import limit` : '';
+  const tooLarge = (size: number | null) => size && size > limit ? t('hub.tooLarge', { limit: formatGiB(limit) }) : '';
   const variants = card.gguf_variants || [];
   const recommended = variants.length ? defaultQuantization(variants.map(item => item.quantization), 'gguf') : '';
   const options: DownloadOption[] = variants.map((item): DownloadOption => {
@@ -223,7 +238,7 @@ export function downloadOptions(card: ModelCardData, capacity: Capacity | null):
   if (card.formats.includes('safetensors') && card.safetensors_bytes) {
     const required = runBytesFromFile(card.safetensors_bytes);
     const format: DownloadOption['format'] = card.formats.includes('mlx') ? 'mlx' : 'safetensors';
-    options.push({ id: format, label: format === 'mlx' ? 'MLX weights' : 'Safetensors', detail: format === 'mlx' ? 'Apple silicon weights' : 'Original weights. Needed for fine-tuning',
+    options.push({ id: format, label: format === 'mlx' ? t('hub.weights.mlx') : 'Safetensors', detail: format === 'mlx' ? t('hub.weights.mlxDetail') : t('hub.weights.original'),
       format, quantization: 'BF16', byteSize: card.safetensors_bytes, required, fit: hubFit(required, capacity), recommended: !variants.length, blocked: tooLarge(card.safetensors_bytes) });
   }
   if (options.some(item => item.recommended && item.blocked)) {
@@ -251,4 +266,11 @@ export function benchmarkScale(value: number): number | null {
   if (value >= 0 && value <= 1) return value * 100;
   if (value > 1 && value <= 100) return value;
   return null;
+}
+
+/** A stable tint per publisher, so the same lab always looks the same across picks and results. */
+export function avatarTone(name: string) {
+  let hash = 0;
+  for (const char of name.toLowerCase()) hash = (hash * 31 + char.charCodeAt(0)) >>> 0;
+  return String(hash % 4 + 1);
 }

@@ -8,11 +8,13 @@ on:
     paths:
       - 'desktop/**'
       - 'modelanvil/desktop.py'
+      - 'modelanvil/desktop_runtime.py'
       - 'modelanvil/test_desktop.py'
       - 'requirements.txt'
       - 'requirements.desktop.txt'
       - '.github/workflows/desktop.yml'
       - '.github/actions/desktop-build/**'
+      - 'modelanvil/test_desktop_release.py'
   push:
     tags: ['desktop-v*']
   workflow_dispatch:
@@ -50,6 +52,19 @@ jobs:
           name: macos-arm64
           bundles: app,dmg
           token: ${{ github.token }}
+          updater_targets: darwin-aarch64-app
+          updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
+          updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
+          signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          apple_certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          apple_certificate_password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          apple_api_issuer: ${{ secrets.APPLE_API_ISSUER }}
+          apple_api_key: ${{ secrets.APPLE_API_KEY }}
+          apple_api_key_p8: ${{ secrets.APPLE_API_KEY_P8 }}
+          apple_id: ${{ secrets.APPLE_ID }}
+          apple_password: ${{ secrets.APPLE_PASSWORD }}
+          apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
 
   build-windows:
     needs: release
@@ -69,6 +84,20 @@ jobs:
           name: windows-x64
           bundles: nsis,msi
           token: ${{ github.token }}
+          updater_targets: windows-x86_64-nsis windows-x86_64-msi
+          updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
+          updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
+          signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          windows_certificate: ${{ secrets.WINDOWS_CERTIFICATE }}
+          windows_certificate_password: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          windows_timestamp_url: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          azure_client_id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure_client_secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+          azure_signing_endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          azure_signing_account: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          azure_signing_profile: ${{ vars.AZURE_SIGNING_PROFILE }}
 
   build-linux:
     needs: release
@@ -85,3 +114,31 @@ jobs:
           name: linux-x64
           bundles: deb,rpm
           token: ${{ github.token }}
+          updater_targets: linux-x86_64-deb linux-x86_64-rpm
+          updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
+          updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
+          signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+
+  # Publishes latest.json, which installed apps read to find updates, once all
+  # three platforms have attached their signed installers to the release.
+  update-manifest:
+    needs: [build-macos, build-windows, build-linux]
+    if: startsWith(github.ref, 'refs/tags/desktop-v') && vars.MODELANVIL_UPDATER_PUBKEY != ''
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Write and attach latest.json
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/assets"
+          gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/assets" \
+            -p '*.sig' -p '*.app.tar.gz' -p '*-setup.exe' -p '*.msi' -p '*.deb' -p '*.rpm'
+          python3 desktop/scripts/release.py manifest --assets "$RUNNER_TEMP/assets" --out "$RUNNER_TEMP/latest.json" \
+            --tag "$TAG" --notes "See the release notes at https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --require darwin-aarch64-app --require windows-x86_64-nsis --require linux-x86_64-deb
+          gh release upload "$TAG" "$RUNNER_TEMP/latest.json" -R "$GITHUB_REPOSITORY" --clobber

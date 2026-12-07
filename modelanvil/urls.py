@@ -12,6 +12,7 @@ from django.http import JsonResponse
 from django.urls import include, path
 from django.views.generic import TemplateView
 
+from modelanvil.agent_access.urls import site_urlpatterns as agent_access_urls
 from modelanvil.api.views.observability import prometheus as prometheus_metrics
 
 
@@ -48,5 +49,6 @@ urlpatterns = [
     path("metrics", prometheus_metrics, name="prometheus-metrics"),
     path("api/v1/health/", health, name="api-health"),
     path("api/v1/ready/", readiness, name="api-ready"),
+    *agent_access_urls,
     path("", index, name="index"),
 ]

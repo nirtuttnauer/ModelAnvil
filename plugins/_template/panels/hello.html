@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Hello panel</title>
+<style>
+  /* Panels run in a sandboxed frame: inline CSS and JS only, no network, no access to the app. */
+  :root { --fg:#1c1917; --muted:#6b6560; --accent:#cc4a22; color-scheme: light; }
+  :root[data-theme="dark"] { --fg:#f2efec; --muted:#a8a29c; --accent:#ff7a4a; color-scheme: dark; }
+  body { margin:0; padding:2px; background:transparent; color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+  button { padding:6px 12px; border:0; border-radius:8px; background:var(--accent); color:white; font:inherit; font-weight:600; cursor:pointer; }
+  p { color:var(--muted); }
+</style>
+</head>
+<body>
+  <p id="where">Waiting for the host…</p>
+  <button type="button" id="count">Clicked 0 times</button>
+<script>
+  let clicks = 0;
+  document.getElementById('count').addEventListener('click', (e) => { e.target.textContent = `Clicked ${++clicks} times`; });
+  // The host posts the theme and page on load and when the theme changes.
+  addEventListener('message', (event) => {
+    if (event.source !== parent || !event.data || event.data.type !== 'modelanvil:context') return;
+    document.documentElement.dataset.theme = event.data.theme === 'dark' ? 'dark' : 'light';
+    document.getElementById('where').textContent = `Running on ${event.data.page} in the ${event.data.theme} theme.`;
+  });
+  // Ask the host to fit the frame to the content (clamped to 120–800 px).
+  new ResizeObserver(() => parent.postMessage({ type: 'modelanvil:resize', height: Math.ceil(document.body.getBoundingClientRect().height) + 8 }, '*')).observe(document.body);
+</script>
+</body>
+</html>

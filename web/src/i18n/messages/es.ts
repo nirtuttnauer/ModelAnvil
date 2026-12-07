@@ -1,4 +1,16 @@
 import type { Messages } from './en.ts';
+import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 
 /** Español (neutral). */
 export const es: Messages = {
@@ -22,6 +34,7 @@ export const es: Messages = {
   'nav.releases': 'Control de publicación', 'desc.releases': 'Acepta o rechaza una revisión local del modelo y conserva el registro de evidencia.',
   'nav.infrastructure': 'Infraestructura', 'desc.infrastructure': 'Grupos de workers, capacidades y disponibilidad.',
   'nav.budgets': 'Presupuestos', 'desc.budgets': 'Uso, reservas y políticas de gasto.',
+  'nav.plugins': 'Plugins', 'desc.plugins': 'Añade herramientas, recetas, métricas y paneles desde plugins, cada uno en su propio entorno aislado.',
   'nav.audit': 'Registro de auditoría', 'desc.audit': 'Consulta quién cambió qué en este espacio de trabajo.',
   'nav.resources': 'Detalles del recurso', 'desc.resources': 'Una versión exacta, su evidencia y las siguientes acciones.',
   'nav.runs': 'Detalles de la ejecución', 'desc.runs': 'Una ejecución de principio a fin: estado, intentos, evidencia y recuperación.',
@@ -71,6 +84,7 @@ export const es: Messages = {
   'settings.workspace': 'Espacio de trabajo',
   'settings.refresh': 'Actualizar el espacio de trabajo',
   'settings.workspaceSettings': 'Configuración del espacio de trabajo',
+  'settings.connectAgents': 'Conectar agentes',
   'settings.connectApps': 'Conectar aplicaciones',
   'settings.shortcuts': 'Atajos de teclado',
   'settings.signOut': 'Cerrar sesión',
@@ -85,13 +99,46 @@ export const es: Messages = {
   'density.compact': 'Compacta', 'density.comfortable': 'Cómoda',
 
   'search.button': 'Ir a…',
-  'search.buttonTitle': 'Ir a una página (⌘ o Ctrl K)',
-  'search.title': 'Ir a una página',
-  'search.close': 'Cerrar la búsqueda de páginas',
-  'search.input': 'Buscar una página',
-  'search.placeholder': 'Escribe el nombre de una página',
-  'search.noMatch': 'Ninguna página coincide con «{query}».',
-  'search.hint': 'Intro abre la primera coincidencia. Tab recorre los resultados. Escape cierra esta ventana.',
+  'search.buttonTitle': 'Buscar páginas y acciones (⌘ o Ctrl K)',
+  'palette.label': 'Paleta de comandos',
+  'palette.input': 'Buscar páginas y acciones',
+  'palette.placeholder': 'Buscar páginas y acciones…',
+  'palette.results': 'Resultados',
+  'palette.group.recent': 'Recientes',
+  'palette.group.actions': 'Acciones',
+  'palette.group.pages': 'Páginas',
+  'palette.kind.action': 'Acción',
+  'palette.kind.page': 'Página',
+  'palette.enter': 'Intro',
+  'palette.noMatch': 'Nada coincide con «{query}». Prueba con el nombre de una página o acción.',
+  'palette.move': 'mover',
+  'palette.open': 'abrir',
+  'palette.close': 'cerrar',
+  'action.fineTune': 'Iniciar un ajuste fino',
+  'action.fineTune.desc': 'Elige un modelo, añade ejemplos y revisa el plan.',
+  'action.dataset': 'Subir un conjunto de datos',
+  'action.dataset.desc': 'Prepara ejemplos JSONL, JSON o CSV para el entrenamiento.',
+  'action.model': 'Añadir un modelo',
+  'action.model.desc': 'Importa un modelo preentrenado o registra archivos locales.',
+  'action.chat': 'Chatear con un modelo',
+  'action.chat.desc': 'Prueba una versión del modelo antes de publicarla.',
+  'action.evaluate': 'Comparar dos modelos',
+  'action.evaluate.desc': 'Puntúa un candidato frente a una referencia con ejemplos reservados.',
+  'action.release': 'Revisar una publicación',
+  'action.release.desc': 'Acepta o rechaza una versión con su evidencia.',
+  'action.themeDark': 'Cambiar al tema oscuro',
+  'action.themeLight': 'Cambiar al tema claro',
+  'action.theme.desc': 'Cambia el tema de color en este navegador.',
+  'action.densityComfortable': 'Usar densidad cómoda',
+  'action.densityCompact': 'Usar densidad compacta',
+  'action.density.desc': 'Cambia el espaciado de tablas y listas.',
+  'journey.label': 'Recorrido del modelo',
+  'journey.model': 'Modelo',
+  'journey.data': 'Datos',
+  'journey.fineTune': 'Ajuste fino',
+  'journey.evaluate': 'Evaluar',
+  'journey.release': 'Publicar',
+  'journey.next': 'Siguiente: {step}',
   'monitor.label': 'Monitor del sistema',
   'jobs.label': 'Trabajos activos',
 
@@ -249,4 +296,25 @@ export const es: Messages = {
   'chat.sendMessage': 'Enviar mensaje',
   'chat.loading': 'Cargando modelos y conversaciones guardadas…',
   'chat.replied.assistant': 'El asistente respondió', 'chat.replied.base': 'El modelo base respondió', 'chat.replied.trained': 'El modelo entrenado respondió', 'chat.replied.anonymous': 'Una respuesta ha terminado',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'El yunque está en silencio',
+  'fun.empty.comparisons': 'Todavía no hay nada en la balanza',
+  'fun.empty.runs': 'Todavía no hay chispas',
+  'fun.empty.arena': 'La arena está vacía',
+  'fun.empty.evaluations': 'Todavía no se ha puesto nada a prueba',
+  'fun.empty.chatModels': 'Todavía no hay modelos en el banco',
+  'fun.empty.models': 'Tu taller está vacío',
+  'fun.empty.logs': 'Todo tranquilo en los registros',
+  'fun.empty.trainingRun': 'Todavía no hay nada en el yunque',
+  ...column(training, 2),
+  ...column(workbench, 2),
+  ...column(observe, 2),
+  ...column(plugins, 2),
+  ...column(ops, 2),
+  ...column(setup, 2),
+  ...column(releases, 2),
+  ...column(evaluation, 2),
+  ...column(models, 2),
+  ...column(data, 2),
+  ...column(runs, 2),
 };

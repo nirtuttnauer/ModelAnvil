@@ -12,6 +12,7 @@ from typing import Any
 
 from modelanvil.runners.training import general_runtime, hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime
 from modelanvil.runners.training import runtime as character_runtime
+from modelanvil.runners.training.distillation import split_hyperparameters
 
 CHARACTER_RUNTIME_ID = character_runtime.RUNTIME_ID
 
@@ -46,7 +47,17 @@ def resolve_inputs(**kwargs):
     if module is None:
         raise ValueError('The selected base model architecture is not a supported training runtime.')
     # Native MLX accepts only its validated optimization profile; the other pretrained profiles accept nothing.
-    if module in (hf_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime) and kwargs.pop('hyperparameters', None):
+    if module is hf_runtime:
+        # The GPU profile accepts only run-shape settings that leave the optimizer pinned: early stopping,
+        # and one experimental setting, a bigger teacher to distill from.
+        distillation, rest = split_hyperparameters(kwargs.pop('hyperparameters', None))
+        if set(rest) - {'early_stopping'}:
+            raise ValueError('This pinned pretrained profile does not expose custom optimizer or validation settings.')
+        if distillation:
+            kwargs['distillation'] = distillation
+        if rest.get('early_stopping'):
+            kwargs['early_stopping'] = rest['early_stopping']
+    if module in (cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime) and kwargs.pop('hyperparameters', None):
         raise ValueError('This pinned pretrained profile does not expose custom optimizer or validation settings.')
     if module not in (hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime):
         if kwargs.pop('recipe_type', 'full_sft') != 'full_sft':

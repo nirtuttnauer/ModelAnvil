@@ -1,4 +1,16 @@
 import type { Messages } from './en.ts';
+import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
 export const de: Messages = {
@@ -22,6 +34,7 @@ export const de: Messages = {
   'nav.releases': 'Freigabe', 'desc.releases': 'Eine lokale Modellrevision annehmen oder ablehnen und die Belege aufbewahren.',
   'nav.infrastructure': 'Infrastruktur', 'desc.infrastructure': 'Worker-Pools, Fähigkeiten und Verfügbarkeit.',
   'nav.budgets': 'Budgets', 'desc.budgets': 'Nutzung, Reservierungen und Ausgaberichtlinien.',
+  'nav.plugins': 'Plugins', 'desc.plugins': 'Füge Tools, Rezepte, Metriken und Panels aus Plugins hinzu, jedes in seiner eigenen Sandbox.',
   'nav.audit': 'Audit-Log', 'desc.audit': 'Sehen, wer in diesem Workspace was geändert hat.',
   'nav.resources': 'Ressourcendetails', 'desc.resources': 'Eine exakte Version, ihre Belege und die nächsten Schritte.',
   'nav.runs': 'Laufdetails', 'desc.runs': 'Ein Lauf von Anfang bis Ende: Status, Versuche, Belege und Wiederherstellung.',
@@ -71,6 +84,7 @@ export const de: Messages = {
   'settings.workspace': 'Workspace',
   'settings.refresh': 'Workspace aktualisieren',
   'settings.workspaceSettings': 'Workspace-Einstellungen',
+  'settings.connectAgents': 'Agenten verbinden',
   'settings.connectApps': 'Apps verbinden',
   'settings.shortcuts': 'Tastenkürzel',
   'settings.signOut': 'Abmelden',
@@ -85,13 +99,46 @@ export const de: Messages = {
   'density.compact': 'Kompakt', 'density.comfortable': 'Komfortabel',
 
   'search.button': 'Gehe zu…',
-  'search.buttonTitle': 'Zu einer Seite gehen (⌘ oder Strg K)',
-  'search.title': 'Zu einer Seite gehen',
-  'search.close': 'Seitensuche schließen',
-  'search.input': 'Seite suchen',
-  'search.placeholder': 'Seitennamen eingeben',
-  'search.noMatch': 'Keine Seite passt zu „{query}“.',
-  'search.hint': 'Eingabe öffnet den ersten Treffer. Tab wechselt zwischen den Ergebnissen. Escape schließt dieses Fenster.',
+  'search.buttonTitle': 'Seiten und Aktionen suchen (⌘ oder Strg K)',
+  'palette.label': 'Befehlspalette',
+  'palette.input': 'Seiten und Aktionen suchen',
+  'palette.placeholder': 'Seiten und Aktionen suchen…',
+  'palette.results': 'Ergebnisse',
+  'palette.group.recent': 'Zuletzt',
+  'palette.group.actions': 'Aktionen',
+  'palette.group.pages': 'Seiten',
+  'palette.kind.action': 'Aktion',
+  'palette.kind.page': 'Seite',
+  'palette.enter': 'Eingabe',
+  'palette.noMatch': 'Nichts passt zu „{query}“. Versuch es mit dem Namen einer Seite oder Aktion.',
+  'palette.move': 'bewegen',
+  'palette.open': 'öffnen',
+  'palette.close': 'schließen',
+  'action.fineTune': 'Feinabstimmung starten',
+  'action.fineTune.desc': 'Modell wählen, Beispiele hinzufügen und den Plan prüfen.',
+  'action.dataset': 'Datensatz hochladen',
+  'action.dataset.desc': 'JSONL-, JSON- oder CSV-Beispiele fürs Training vorbereiten.',
+  'action.model': 'Modell hinzufügen',
+  'action.model.desc': 'Ein vortrainiertes Modell importieren oder lokale Dateien registrieren.',
+  'action.chat': 'Mit einem Modell chatten',
+  'action.chat.desc': 'Eine Modellversion ausprobieren, bevor du sie freigibst.',
+  'action.evaluate': 'Zwei Modelle vergleichen',
+  'action.evaluate.desc': 'Einen Kandidaten auf zurückgehaltenen Beispielen gegen eine Baseline bewerten.',
+  'action.release': 'Freigabe prüfen',
+  'action.release.desc': 'Eine Version mit ihren Nachweisen annehmen oder ablehnen.',
+  'action.themeDark': 'Zum dunklen Design wechseln',
+  'action.themeLight': 'Zum hellen Design wechseln',
+  'action.theme.desc': 'Das Farbschema für diesen Browser ändern.',
+  'action.densityComfortable': 'Großzügige Dichte verwenden',
+  'action.densityCompact': 'Kompakte Dichte verwenden',
+  'action.density.desc': 'Abstände in Tabellen und Listen ändern.',
+  'journey.label': 'Modell-Ablauf',
+  'journey.model': 'Modell',
+  'journey.data': 'Daten',
+  'journey.fineTune': 'Feinabstimmung',
+  'journey.evaluate': 'Evaluieren',
+  'journey.release': 'Freigabe',
+  'journey.next': 'Weiter: {step}',
   'monitor.label': 'Systemmonitor',
   'jobs.label': 'Aktive Jobs',
 
@@ -249,4 +296,25 @@ export const de: Messages = {
   'chat.sendMessage': 'Nachricht senden',
   'chat.loading': 'Modelle und gespeicherte Unterhaltungen werden geladen…',
   'chat.replied.assistant': 'Der Assistent hat geantwortet', 'chat.replied.base': 'Das Basismodell hat geantwortet', 'chat.replied.trained': 'Das trainierte Modell hat geantwortet', 'chat.replied.anonymous': 'Eine Antwort ist fertig',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'Der Amboss ruht',
+  'fun.empty.comparisons': 'Noch nichts auf der Waage',
+  'fun.empty.runs': 'Noch keine Funken',
+  'fun.empty.arena': 'Die Arena ist leer',
+  'fun.empty.evaluations': 'Noch nichts auf die Probe gestellt',
+  'fun.empty.chatModels': 'Noch keine Modelle auf der Werkbank',
+  'fun.empty.models': 'Deine Werkstatt ist leer',
+  'fun.empty.logs': 'Alles ruhig in den Protokollen',
+  'fun.empty.trainingRun': 'Noch nichts auf dem Amboss',
+  ...column(training, 3),
+  ...column(workbench, 3),
+  ...column(observe, 3),
+  ...column(plugins, 3),
+  ...column(ops, 3),
+  ...column(setup, 3),
+  ...column(releases, 3),
+  ...column(evaluation, 3),
+  ...column(models, 3),
+  ...column(data, 3),
+  ...column(runs, 3),
 };

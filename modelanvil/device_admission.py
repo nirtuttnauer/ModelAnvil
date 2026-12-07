@@ -12,10 +12,18 @@ class DeviceBusy(ValueError):
     pass
 
 
+def _account():
+    """The OS account: its uid on POSIX, its user name on Windows (which has no getuid)."""
+    if hasattr(os, 'getuid'):
+        return str(os.getuid())
+    import getpass
+    return getpass.getuser()
+
+
 def host_key():
     """Stable local coordination namespace; remote hosts/accounts require separate qualification."""
     import hashlib,socket
-    value=f'{socket.gethostname()}:{os.getuid()}:{Path(settings.MODELANVIL_DEVICE_LOCK_ROOT).resolve()}'
+    value=f'{socket.gethostname()}:{_account()}:{Path(settings.MODELANVIL_DEVICE_LOCK_ROOT).resolve()}'
     return hashlib.sha256(value.encode()).hexdigest()
 
 
@@ -36,6 +44,10 @@ def device_key(selector):
 @contextmanager
 def device_lease(selector, *, pass_descriptor=False):
     key = device_key(selector)
+    if os.name == 'nt':
+        with _windows_device_lease(key, pass_descriptor) as value:
+            yield value
+        return
     try:
         import fcntl
     except ImportError:
@@ -57,6 +69,30 @@ def device_lease(selector, *, pass_descriptor=False):
         yield descriptor if pass_descriptor else key
     finally:
         os.close(descriptor)  # The OS also releases the lock if a process dies.
+
+
+@contextmanager
+def _windows_device_lease(key, pass_descriptor):
+    """Windows: a byte-range lock on a file in the per-user lock folder.
+
+    The folder lives under the account's own profile (the desktop app uses its
+    data folder), whose ACL already limits it to that account, so the POSIX
+    owner and mode checks have no Windows equivalent here.
+    """
+    import msvcrt
+    root = Path(settings.MODELANVIL_DEVICE_LOCK_ROOT)
+    root.mkdir(parents=True, exist_ok=True)
+    if root.is_symlink():
+        raise ValueError('Device admission directory must not be a link.')
+    descriptor = os.open(root / (key + '.lock'), os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOINHERIT', 0) | getattr(os, 'O_BINARY', 0), 0o600)
+    try:
+        try:
+            msvcrt.locking(descriptor, msvcrt.LK_NBLCK, 1)
+        except OSError:
+            raise DeviceBusy('This local device is busy in another inference or training process; retry when it finishes.') from None
+        yield descriptor if pass_descriptor else key
+    finally:
+        os.close(descriptor)  # Closing the file, or the process ending, releases the lock.
 
 
 def device_available(selector):

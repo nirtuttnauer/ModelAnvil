@@ -64,6 +64,7 @@ def runner_manifest():
     value['capabilities'][0].update(architectures=[RUNTIME_ID], output_schema_refs=['mlx:quantized_lora_safetensors'])
     value['limitations'] = ['One pinned SmolLM2-135M snapshot and one explicit mlx:0 Metal device.',
         'Four-bit affine group-32 frozen base, FP32 rank-8 q/v adapters and optimizer state; FP32 or BF16 compute only.',
+        'Conversations learn assistant replies only; system and user turns are context.',
         'No FP16, FP8, distributed or other-vendor qualification.']
     return value
 
@@ -113,8 +114,9 @@ def resolve_inputs(*, hyperparameters=None, **kwargs):
     profile = validate_hyperparameters(hyperparameters)
     kwargs.setdefault('recipe_type', 'qlora_adapter')
     inputs = hf.resolve_inputs(**kwargs, profile=sys.modules[__name__])
-    if any('labels' in sample for sample in inputs['samples']):
-        raise ValueError('Chat SFT currently requires the managed FP32 GPU profile; native QLoRA accepts plain text only.')
+    # Conversations train on assistant replies only; reject malformed labels before any device work.
+    for sample in inputs['samples']:
+        optimization.supervision(sample)
     inputs['pins'].update(optimization=profile, optimizer=optimization.OPTIMIZERS[profile['optimizer']])
     return inputs
 
@@ -218,6 +220,7 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                 metrics = {'step': step, 'loss': loss, 'post_update_loss': post_loss,
                     'sample_id': samples[0]['sample_id'], 'sample_ids': batch['sample_ids'], 'training_pairs': batch['pairs'],
                     'computed_positions': batch['positions'], 'padding_positions': batch['padding_positions'],
+                    'context_positions': batch['context_positions'],
                     'cpu_seconds': time.process_time() - cpu_started, 'engine_wall_seconds': elapsed,
                     'gpu_backend': 'mlx', 'gpu_device': 'mlx:0', 'device_residency_checked': True,
                     'gradient_norm': grad_norm, 'trainable_parameters': trainable,

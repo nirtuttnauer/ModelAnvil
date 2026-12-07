@@ -1,0 +1,18 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .capture-summary { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .capture-models { display: grid; gap: var(--space-8); margin: var(--space-12) 0; padding: 0; border: 0; }
+  .capture-models legend { margin-bottom: var(--space-8); font-weight: 600; }
+  .capture-connect { display: grid; gap: var(--space-8); margin: var(--space-12) 0; }
+  .capture-connect p { margin: 0; }
+  .capture-connect pre { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--type-12); }
+  .capture-review > header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin-bottom: var(--space-12); }
+  .capture-review h3 { margin: 0; }
+  .capture-list { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+  .capture-item { display: grid; gap: var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .capture-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .capture-question, .capture-reply, .capture-turns p { display: grid; gap: var(--space-4); margin: 0; white-space: pre-wrap; }
+  .capture-question strong, .capture-reply strong, .capture-turns strong { color: var(--text-secondary); font-size: var(--type-12); }
+  .capture-reply { padding: var(--space-8) var(--space-12); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .capture-turns { display: grid; gap: var(--space-8); }
+}

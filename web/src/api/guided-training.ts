@@ -5,8 +5,12 @@ export interface GuidedInputs {
   project: string; execution_mode: 'worker'; recipe_type: 'full_sft' | 'lora_adapter'; base_model_version: number;
   tokenizer_version: number; runner_manifest: number; pool: number; budget_policy_id: string; initialization_seed: number;
 }
+/** Only the desktop app reports this: the optional training runtime it can install. */
+export interface DesktopRuntime {
+  supported: boolean; state: 'missing' | 'installing' | 'installed' | 'failed'; detail: string; error: string | null; restart_required: boolean;
+}
 export interface GuidedOptions {
-  compute: { available: boolean; busy: boolean; device: string | null; message: string; memory_bytes?: number | null; memory_observed_at?: string | null; memory_basis?: string };
+  compute: { available: boolean; busy: boolean; device: string | null; message: string; memory_bytes?: number | null; memory_observed_at?: string | null; memory_basis?: string; desktop_runtime?: DesktopRuntime };
   model: { id: string; name: string; description: string; parameters: number; license: string; max_examples: number; max_tokens: number; source: { repo_id: string; revision: string }; memory_requirements?: ModelMemory };
   default_epochs: number; max_steps: number;
 }

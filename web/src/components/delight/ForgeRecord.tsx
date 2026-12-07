@@ -1,14 +1,15 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Award, CalendarCheck, Flame, FlaskConical, Hammer, Medal, Repeat, TrendingUp, Trophy, X } from 'lucide-react';
+import { Award, CalendarCheck, Flame, FlaskConical, Hammer, Medal, Repeat, Swords, TrendingUp, Trophy, X } from 'lucide-react';
 import { Button, Section } from '../ui';
 import { milestoneKey, milestones, newlyEarned, type Milestone, type MilestoneEvaluation, type MilestoneId, type MilestoneRun } from '../../api/delight';
 import { useFun } from './useFun';
 import { playChime } from './chime';
+import { loadSmallWin } from './Celebration';
 import './delight.css';
 
 const ICONS: Record<MilestoneId, ReactNode> = {
   'first-spark': <Flame size={16} aria-hidden="true" />, forged: <Hammer size={16} aria-hidden="true" />, smarter: <TrendingUp size={16} aria-hidden="true" />,
-  tested: <FlaskConical size={16} aria-hidden="true" />, accepted: <Trophy size={16} aria-hidden="true" />, 'five-runs': <Repeat size={16} aria-hidden="true" />,
+  tested: <FlaskConical size={16} aria-hidden="true" />, accepted: <Trophy size={16} aria-hidden="true" />, 'giant-slayer': <Swords size={16} aria-hidden="true" />, 'five-runs': <Repeat size={16} aria-hidden="true" />,
   'ten-runs': <Award size={16} aria-hidden="true" />, 'streak-3': <CalendarCheck size={16} aria-hidden="true" />,
 };
 
@@ -19,7 +20,8 @@ export function ForgeRecord({ runs, evaluations, project, loading, now = Date.no
   runs: MilestoneRun[]; evaluations: MilestoneEvaluation[]; project?: string | null; loading: boolean; now?: number;
 }) {
   const { fun, sounds } = useFun();
-  const record = milestones(runs, evaluations, now);
+  const [smallWin] = useState(loadSmallWin);
+  const record = milestones(runs, evaluations, now, undefined, smallWin);
   const [fresh, setFresh] = useState<Milestone[]>([]);
   const earnedIds = record.list.filter(item => item.earned).map(item => item.id).join(',');
 

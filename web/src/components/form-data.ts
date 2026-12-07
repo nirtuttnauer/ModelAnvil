@@ -140,5 +140,12 @@ export function alignmentFields(algorithm: string): FormField[] {
     { key: 'max_new_tokens', label: 'Maximum new tokens', kind: 'number', min: 1, max: 16, step: 1, defaultValue: '8' },
     { key: 'value_learning_rate', label: 'Value learning rate', kind: 'number', min: 0.000001, max: 0.2, defaultValue: '0.05' },
   );
+  if (algorithm === 'grpo') fields.push(
+    { key: 'kl_coefficient', label: 'KL coefficient', kind: 'number', min: 0, max: 2, defaultValue: '0.1' },
+    { key: 'clip_range', label: 'Clip range', kind: 'number', min: 0.01, max: 0.5, defaultValue: '0.2' },
+    { key: 'ppo_epochs', label: 'Policy epochs per group', kind: 'number', min: 1, max: 4, step: 1, defaultValue: '2' },
+    { key: 'group_size', label: 'Answers sampled per question', kind: 'number', min: 2, max: 8, step: 1, defaultValue: '4' },
+    { key: 'max_new_tokens', label: 'Maximum new tokens', kind: 'number', min: 1, max: 16, step: 1, defaultValue: '8' },
+  );
   return fields;
 }

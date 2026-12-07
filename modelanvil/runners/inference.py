@@ -1,6 +1,7 @@
 """Bounded local generation from verified, project-scoped snapshots."""
 from __future__ import annotations
 
+import atexit
 from contextlib import contextmanager, ExitStack
 import gc
 import hashlib
@@ -17,6 +18,9 @@ from modelanvil.identity.models import check_resource_access
 from modelanvil.device_admission import device_lease
 
 _allocation = threading.Lock()
+# The one GGUF model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
+_parked = None
+DEFAULT_KEEP_ALIVE_SECONDS = 300
 MAX_BYTES = 8 * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
                  for name in ('inference.py', 'gguf_runtime.py', 'vulkan_runtime.py', 'training/hf_runtime.py', 'capabilities.py',
@@ -100,6 +104,8 @@ def runtime_observation(session):
             value.update(evidence)
         else:
             value.update(backend='llama.cpp-cpu', gpu_execution=False, gpu_layers=0, kv_offload=False, op_offload=False)
+        if session.get('warm'):
+            value['warm_start'] = dict(session['warm'])
         if session.get('fallback'):
             # Opt-in CPU fallback is recorded and labelled CPU; it is never GPU execution.
             value['fallback'] = dict(session['fallback'])
@@ -328,12 +334,92 @@ def rendered_prompt(tokenizer, messages, prompt_format='model'):
     raise ValueError('This base model has no chat template; use one user prompt or import an instruction model.')
 
 
+def keep_alive_seconds():
+    """Seconds an idle GGUF model stays loaded; 0 unloads after every request (the old behavior)."""
+    from django.conf import settings
+    value = getattr(settings, 'MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS', DEFAULT_KEEP_ALIVE_SECONDS)
+    return value if type(value) is int and 0 <= value <= 86400 else DEFAULT_KEEP_ALIVE_SECONDS
+
+
+def _warm_key(plan, tenant, project, device):
+    """Same verified weights, same project, same device. The prompt (KV) cache never crosses projects,
+    so one project's cached prefixes cannot speed up, and so reveal themselves to, another."""
+    return json.dumps({'files': plan['files'], 'tenant': str(tenant), 'project': str(project), 'device': device},
+                      sort_keys=True, default=str)
+
+
+def _close_entry(entry):
+    if entry['timer'] is not None:
+        entry['timer'].cancel()
+    try:
+        entry['model'].close()
+    finally:
+        entry['files'].close()
+        gc.collect()
+
+
+def _evict(keep=None):
+    """One model per process: drop the parked model unless it is the one about to be reused. Hold _allocation."""
+    global _parked
+    if _parked is not None and _parked['key'] != keep:
+        entry, _parked = _parked, None
+        _close_entry(entry)
+
+
+def _park(entry, seconds):
+    global _parked
+    entry['timer'] = threading.Timer(seconds, _expire, args=(entry,))
+    entry['timer'].daemon = True
+    _parked = entry
+    entry['timer'].start()
+
+
+def _expire(entry):
+    global _parked
+    if not _allocation.acquire(blocking=False):
+        return  # In use right now; that request parks it again with a fresh timer, or evicted it already.
+    try:
+        if _parked is entry:
+            _parked = None
+            _close_entry(entry)
+    finally:
+        _allocation.release()
+
+
+def unload_idle_models():
+    """Unload a parked model now (shutdown, tests, or before a memory-hungry job in this process)."""
+    with _allocation:
+        _evict()
+
+
+atexit.register(lambda: _parked is not None and unload_idle_models())
+
+
+def warm_status():
+    """What is loaded right now, for observability; never blocks a request."""
+    entry = _parked
+    if entry is None:
+        return {'loaded': False, 'keep_alive_seconds': keep_alive_seconds()}
+    return {'loaded': True, 'keep_alive_seconds': keep_alive_seconds(), 'requests_served': entry['uses'],
+            'loaded_at': entry['loaded_at'], 'last_used_at': entry['last_used_at']}
+
+
 @contextmanager
-def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False):
+def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False,
+                  gguf_tuning=None):
     """One model per process and exclusive local device use; close always unloads.
 
     ``allow_cpu_fallback`` is for callers that report ``session['fallback']`` as CPU execution; even then the
     operator must opt in through MODELANVIL_VULKAN_INFERENCE.
+
+    ``keep_warm`` (interactive chat) keeps a CPU GGUF model loaded for keep_alive_seconds() after the request,
+    like Ollama's keep-alive, so the next turn skips copying, hashing and loading the weights and reuses the
+    llama.cpp prompt cache. Access and artifact state are still verified on every request. The device lease
+    is released between requests, so training is never blocked by an idle model. Vulkan stays per-request:
+    its server process holds the Apple GPU lease for as long as it runs.
+
+    ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
+    example parallel slots for batch evaluation; other formats ignore it.
     """
     from modelanvil.runners.training import runtime, general_runtime
     if version.state in ('archived', 'rejected'):
@@ -346,6 +432,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         if not _allocation.acquire(blocking=False):
             raise ValueError('Local inference is busy; retry after the current request finishes.')
         try:
+            _evict()
             with device_lease(device):
                 yield {'format': 'cpu-reference', 'bundle': bundle}
         finally:
@@ -360,6 +447,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         from modelanvil.runners.vlm_inference import session as vision_session
         if not _allocation.acquire(blocking=False): raise ValueError('Local inference is busy.')
         try:
+            _evict()
             with vision_session(plan, image_id=image_id, tenant=tenant, project=project, device=device) as session:
                 yield session
         finally: _allocation.release()
@@ -369,8 +457,14 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         raise ValueError('Local inference is busy; retry after the current request finishes.')
     model, session, admission = None, {}, ExitStack()
     try:
+        warm = keep_warm and plan['format'] == 'gguf' and device == 'cpu' and keep_alive_seconds() > 0
+        key = _warm_key(plan, tenant, project, device) if warm else None
+        _evict(key)
         lease = admission.enter_context(ExitStack())
         descriptor = lease.enter_context(device_lease(device, pass_descriptor=True))
+        if warm:
+            yield from _warm_gguf(plan, key, session, tenant, project)
+            return
         with staged_snapshot(plan['files'], tenant, project) as directory:
             if plan['format'] == 'gguf':
                 if device not in ('cpu', 'vulkan:0'):
@@ -396,7 +490,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                         session['fallback'] = {'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
                                                'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu'}
                 else:
-                    model = GGUFSession(directory / weights[0])
+                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning)
                 session.update(format='gguf', model=model, device=actual)
                 yield session
             elif plan['format'] == 'mlx':
@@ -500,6 +594,48 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                 _allocation.release()
 
 
+def _warm_gguf(plan, key, session, tenant, project):
+    """Serve from the parked CPU GGUF model, loading it first if needed; park it again on success."""
+    global _parked
+    from modelanvil.runners.gguf_runtime import GGUFSession
+    for ref in plan['files'].values():
+        verified_artifact(ref, tenant, project)  # Current access, commit state and tombstones, every request.
+    entry, started = _parked, time.monotonic()
+    if entry is not None:
+        _parked = None
+        entry['timer'].cancel()
+        entry['timer'] = None
+    else:
+        weights = [n for n in plan['files'] if n.endswith('.gguf')]
+        if len(weights) != 1:
+            raise ValueError('Import exactly one GGUF file.')
+        files = ExitStack()
+        try:
+            directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
+            model = GGUFSession(directory / weights[0], tuning={'cache_prompt': True})
+        except BaseException:
+            files.close()
+            raise
+        entry = {'key': key, 'model': model, 'files': files, 'timer': None, 'uses': 0,
+                 'loaded_at': time.time(), 'last_used_at': None}
+    reused = entry['uses'] > 0
+    entry['uses'] += 1
+    completed = False
+    try:
+        session.update(format='gguf', model=entry['model'], device='cpu',
+                       warm={'reused': reused, 'requests_served': entry['uses'],
+                             'load_seconds': 0.0 if reused else round(time.monotonic() - started, 3)})
+        yield session
+        completed = True
+    finally:
+        entry['last_used_at'] = time.time()
+        seconds = keep_alive_seconds()
+        if completed and seconds > 0 and not session.get('failed'):
+            _park(entry, seconds)
+        else:
+            _close_entry(entry)  # A failed or interrupted request never leaves a model behind.
+
+
 def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, prompt_format='model', cancelled=lambda: False):
     """Yield actual decoded tokens and finish with measured usage. No answer fixtures."""
     validate_messages(messages)
@@ -545,8 +681,12 @@ def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, pro
                'usage': {'prompt_tokens': prompt_count, 'completion_tokens': count, 'total_tokens': prompt_count+count}}
         return
     if session['format'] == 'gguf':
-        yield from session['model'].generate(messages, max_tokens=max_tokens, temperature=temperature,
-            seed=seed, prompt_format=prompt_format, cancelled=cancelled, started=started, measurement=measured)
+        try:
+            yield from session['model'].generate(messages, max_tokens=max_tokens, temperature=temperature,
+                seed=seed, prompt_format=prompt_format, cancelled=cancelled, started=started, measurement=measured)
+        except Exception:
+            session['failed'] = True  # A kept-alive model that just failed is unloaded, not parked.
+            raise
         return
     if session['format'] == 'mlx':
         import mlx.core as mx

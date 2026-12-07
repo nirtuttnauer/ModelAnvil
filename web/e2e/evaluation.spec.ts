@@ -3,7 +3,8 @@ import { expect, openPage, signUp, test, uniqueEmail } from './fixtures';
 test('register a protected evaluation suite and hand it to a new evaluation', async ({ page }) => {
   await signUp(page, { name: 'Eval Tester', email: uniqueEmail(), password: 'held-out-cases-1' });
   await openPage(page, 'evaluation', 'Evaluate');
-  await expect(page.getByText('No evaluation runs yet').first()).toBeVisible();
+  // Fun touches are on by default, so empty states show their playful title.
+  await expect(page.getByText('Nothing put to the test yet').first()).toBeVisible();
 
   await page.getByRole('button', { name: 'Register evaluation suite' }).click();
   const register = page.getByRole('dialog', { name: 'Register evaluation suite' });

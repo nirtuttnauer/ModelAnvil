@@ -1,5 +1,6 @@
 import { useId, useState, type ChangeEvent, type ComponentPropsWithRef, type ReactNode } from 'react';
 import { ChevronDown, Upload } from 'lucide-react';
+import { t } from '../../i18n';
 
 export function Field(props: ComponentPropsWithRef<'input'>) { return <input data-ui="field" {...props} />; }
 export function MultilineField(props: ComponentPropsWithRef<'textarea'>) { return <textarea data-ui="field" {...props} />; }
@@ -56,7 +57,7 @@ export function Radio({ label, hint, className, ...props }: ComponentPropsWithRe
 
 /** A styled file picker. The native input stays in the tree (hidden) so uploads and tests keep working. */
 /** `selectedName` shows a file the app chose for the user, such as an example file, which the native input cannot hold. */
-export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel = 'No file selected', selectedName, onChange, className, id, ...props }: Omit<ComponentPropsWithRef<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode; buttonLabel?: string; emptyLabel?: string; selectedName?: string | null }) {
+export function FileInput({ label, hint, buttonLabel = t('common.chooseFile'), emptyLabel = t('common.noFile'), selectedName, onChange, className, id, ...props }: Omit<ComponentPropsWithRef<'input'>, 'type'> & { label: ReactNode; hint?: ReactNode; buttonLabel?: string; emptyLabel?: string; selectedName?: string | null }) {
   const generated = useId(); const inputId = id ?? generated;
   const [names, setNames] = useState('');
   function change(event: ChangeEvent<HTMLInputElement>) {
@@ -69,7 +70,7 @@ export function FileInput({ label, hint, buttonLabel = 'Choose file', emptyLabel
       <input type="file" data-ui="file-input-native" id={inputId} aria-describedby={hint ? `${inputId}-hint` : undefined} onChange={change} {...props} />
       <span data-ui="button" data-variant="secondary" data-size="sm" aria-hidden="true"><Upload size={15} aria-hidden="true" />{buttonLabel}</span>
       <span data-ui="file-input-name">{(selectedName === undefined ? names : selectedName) || emptyLabel}</span>
-      {!(selectedName === undefined ? names : selectedName) && <span data-ui="file-input-drop" aria-hidden="true">or drop a file here</span>}
+      {!(selectedName === undefined ? names : selectedName) && <span data-ui="file-input-drop" aria-hidden="true">{t('common.dropFile')}</span>}
     </span>
     {hint && <small data-ui="control-hint" id={`${inputId}-hint`}>{hint}</small>}
   </div>;

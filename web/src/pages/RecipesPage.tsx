@@ -5,7 +5,10 @@ import { apiRequest, errorMessage } from '../api/client';
 import { allResources } from '../api/resources';
 import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
+import { pluginContributions, type Contributions } from '../api/plugins';
+import { PluginPanels } from '../components/PluginPanels';
 import { documentQaRecipe, graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
+import { t } from '../i18n';
 import './ml-pages.css';
 import './recipes.css';
 
@@ -24,8 +27,16 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
   const [protectedOptions,setProtectedOptions] = useState<{artifact_id:string;object_key:string;sha256:string;metadata:{kind?:string}}[]>([]);
   const [preview,setPreview] = useState(''); const [reviewed,setReviewed] = useState(false); const [addType,setAddType] = useState<RecipeKind>('validate');
   const [busy,setBusy] = useState(false); const [error,setError] = useState(''); const [notice,setNotice] = useState('');
+  const [plugins,setPlugins] = useState<Contributions|null>(null);
   const lock = useRef(false); const delivery = useRef(''); const ordinal = useRef(1);
   const needsModel = recipe.steps.some(s => s.type === 'generate'); const errors = graphErrors(recipe);
+
+  useEffect(() => {
+    if (!token.trim()) return;
+    let live = true;
+    pluginContributions(token).then(value => { if (live) setPlugins(value); }).catch(() => { if (live) setPlugins(null); });
+    return () => { live = false; };
+  }, [token,refreshKey]);
 
   useEffect(() => {
     if (!token.trim()) return;
@@ -90,7 +101,7 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
       const recipeId=version || await save();const refs={...sources};
       for (const step of recipe.steps.filter(s => s.type==='source')) {
         if (!Object.hasOwn(refs,step.id)) {
-          if (!Object.hasOwn(files,step.id)) throw new Error(`Choose the source for ${step.id}.`);
+          if (!Object.hasOwn(files,step.id)) throw new Error(t('rec.chooseSource', { id: step.id }));
           refs[step.id]=(await uploadRecipeSource(token,files[step.id],step.format || 'json')).artifact_id;
         }
       }
@@ -99,7 +110,7 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
         ...(needsModel ? {model} : {}),device:needsModel ? device : 'cpu',pool:Number(pool),budget_policy:policy,
         idempotency_key:crypto.randomUUID(),preview:isPreview,protected_sources:protectedSources,
         ...(!isPreview ? {dataset,preview_run:preview,reviewed_preview:reviewed} : {})})});
-      setSelected(run.run_id);setNotice(`${isPreview ? 'Preview' : 'Full recipe'} queued as job ${run.job_id}.`);
+      setSelected(run.run_id);setNotice(t(isPreview ? 'rec.queuedPreview' : 'rec.queuedFull', { job: run.job_id }));
     });
   }
   function exportDefinition() {
@@ -109,32 +120,37 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
     const steps=[...recipe.steps];const next=newStep(addType,`step_${ordinal.current++}`,steps.at(-2)?.id || '');steps.splice(steps.length-1,0,next);steps[steps.length-1]={...steps.at(-1)!,input:next.id};change({...recipe,steps});
   }
   const canQueue=token.trim() && pool && policy && !errors.length && (!needsModel || model) && recipe.steps.filter(s => s.type==='source').every(s => Object.hasOwn(sources,s.id) || Object.hasOwn(files,s.id));
-  const runLabel = (run: RecipeRun, index: number) => `${run.preview ? 'Preview' : 'Full run'} ${index + 1}`;
+  const runLabel = (run: RecipeRun, index: number) => `${run.preview ? t('rec.preview') : t('rec.fullRun')} ${index + 1}`;
   const selectedIndex = recent.findIndex(r => r.run_id === selected);
 
   return <div className="ml-page">
-    <Section title="Recipe" description="Compose typed source, transform and generation steps, preview a sample, then publish through a worker job." actions={<>
-      <Button type="button" disabled={busy} onClick={() => change(starterRecipe(false))}>Prepare documents</Button>
-      <Button type="button" disabled={busy} onClick={() => change(starterRecipe())}>Generate summaries</Button>
-      <Button type="button" disabled={busy} onClick={() => change(documentQaRecipe())}>Q&amp;A from documents</Button>
-      <Button type="button" variant="quiet" disabled={busy} onClick={exportDefinition}>Export definition</Button>
+    <Section title={t('rec.title')} description={t('rec.hint')} actions={<>
+      <Button type="button" disabled={busy} onClick={() => change(starterRecipe(false))}>{t('rec.prepare')}</Button>
+      <Button type="button" disabled={busy} onClick={() => change(starterRecipe())}>{t('rec.summaries')}</Button>
+      <Button type="button" disabled={busy} onClick={() => change(documentQaRecipe())}>{t('rec.qa')}</Button>
+      <Button type="button" variant="quiet" disabled={busy} onClick={exportDefinition}>{t('rec.export')}</Button>
     </>}>
+      {!!plugins?.recipes.length && <div className="recipe-plugins" role="group" aria-label={t('rec.fromPluginsLabel')}>
+        <span>{t('rec.fromPlugins')}</span>
+        {plugins.recipes.map(item => <Button key={`${item.plugin}/${item.id}`} type="button" size="sm" variant="secondary" disabled={busy} title={`${item.description} (${item.plugin_name} ${item.version})`}
+          onClick={() => { change(item.recipe); setNotice(t('rec.loaded', { name: item.name, plugin: item.plugin_name })); }}>{item.name}</Button>)}
+      </div>}
       {error && <Notice tone="error" role="alert">{error}</Notice>}
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <fieldset disabled={busy} className="recipe-step">
         <div data-ui="field-grid">
-          <TextControl label="Recipe name" maxLength={100} value={recipe.name} onChange={e => change({...recipe,name:e.target.value})} />
-          <Select label="Saved versions" value={version} onChange={e => void operation(async () => {
+          <TextControl label={t('rec.name')} maxLength={100} value={recipe.name} onChange={e => change({...recipe,name:e.target.value})} />
+          <Select label={t('rec.versions')} value={version} onChange={e => void operation(async () => {
             const id=e.target.value;if (!id) return;
             const v=await apiRequest<{definition:RecipeDefinition}>(`/api/v1/recipes/versions/${id}/`,token);change(v.definition);setVersion(id);setSources({});setFiles({});
-          })}><option value="">Select a version</option>{versions.map((v, index) => <option key={v.artifact_id} value={v.artifact_id}>{v.name} · version {index + 1}</option>)}</Select>
-          <FileInput label="Import recipe JSON" accept="application/json" onChange={e => {
-            const file=e.target.files?.[0];if (file) void operation(async () => {if (file.size>64000) throw new Error('Recipe import exceeds 64,000 bytes.');change(importRecipe(await file.text()));setSources({});setFiles({});});
+          })}><option value="">{t('rec.selectVersion')}</option>{versions.map((v, index) => <option key={v.artifact_id} value={v.artifact_id}>{t('rec.versionN', { name: v.name, n: String(index + 1) })}</option>)}</Select>
+          <FileInput label={t('rec.import')} accept="application/json" onChange={e => {
+            const file=e.target.files?.[0];if (file) void operation(async () => {if (file.size>64000) throw new Error(t('rec.tooBig'));change(importRecipe(await file.text()));setSources({});setFiles({});});
           }} />
         </div>
       </fieldset>
-      <Disclosure summary="Recipe dependency map" variant="quiet">
-        <svg className="recipe-graph" role="img" aria-label="Recipe dependencies; editable list follows" viewBox={`0 0 480 ${recipe.steps.length*72}`}>
+      <Disclosure summary={t('rec.map')} variant="quiet">
+        <svg className="recipe-graph" role="img" aria-label={t('rec.mapLabel')} viewBox={`0 0 480 ${recipe.steps.length*72}`}>
           {recipe.steps.map((step,i) => <g key={i}>
             {(step.type==='merge' ? step.inputs || [] : step.input ? [step.input] : []).map(input => {
               const parent=recipe.steps.findIndex(s => s.id===input);return parent>=0 ? <path key={input} d={`M 240 ${parent*72+48} C 450 ${parent*72+55},450 ${i*72-7},240 ${i*72}`} /> : null;
@@ -147,73 +163,74 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
         <Disclosure summary={`${index+1}. ${step.type} · ${step.id}`} variant="card" open={index === 0}>
           <fieldset disabled={busy} className="recipe-step">
             <div data-ui="field-grid">
-              <TextControl label="Step ID" value={step.id} pattern="[a-z][a-z0-9_\-]{0,31}" onChange={e => update(index,{id:e.target.value})} />
-              {step.type!=='source' && step.type!=='merge' && <Select label="Input step" value={step.input || ''} onChange={e => update(index,{input:e.target.value})}><option value="">Select an earlier step</option>{recipe.steps.slice(0,index).map((s,i) => <option key={i} value={s.id}>{s.id} · {s.type}</option>)}</Select>}
+              <TextControl label={t('rec.stepId')} value={step.id} pattern="[a-z][a-z0-9_\-]{0,31}" onChange={e => update(index,{id:e.target.value})} />
+              {step.type!=='source' && step.type!=='merge' && <Select label={t('rec.input')} value={step.input || ''} onChange={e => update(index,{input:e.target.value})}><option value="">{t('rec.selectEarlier')}</option>{recipe.steps.slice(0,index).map((s,i) => <option key={i} value={s.id}>{s.id} · {s.type}</option>)}</Select>}
               {step.type==='source' && <>
-                <Select label="Source format" value={step.format} onChange={e => {update(index,{format:e.target.value,...(['docx','pdf'].includes(e.target.value) ? {text_field:'text',group_field:null} : {})});setSources(current => {const next={...current};delete next[step.id];return next;});}} options={['json','csv','jsonl','docx','pdf'].map(f => ({ value: f, label: f }))} />
-                {['json','csv'].includes(step.format || '') && <TextControl label="Text field" value={step.text_field || 'text'} onChange={e => update(index,{text_field:e.target.value})} />}
-                <FileInput label="Source file" hint={Object.hasOwn(sources,step.id) ? `Bound source ${sources[step.id]}` : undefined} onChange={e => {
+                <Select label={t('rec.format')} value={step.format} onChange={e => {update(index,{format:e.target.value,...(['docx','pdf'].includes(e.target.value) ? {text_field:'text',group_field:null} : {})});setSources(current => {const next={...current};delete next[step.id];return next;});}} options={['json','csv','jsonl','docx','pdf'].map(f => ({ value: f, label: f }))} />
+                {['json','csv'].includes(step.format || '') && <TextControl label={t('rec.textField')} value={step.text_field || 'text'} onChange={e => update(index,{text_field:e.target.value})} />}
+                <FileInput label={t('rec.sourceFile')} hint={Object.hasOwn(sources,step.id) ? t('rec.bound', { id: sources[step.id] }) : undefined} onChange={e => {
                   const f=e.target.files?.[0];if (f) {setFiles(current => ({...current,[step.id]:f}));setSources(current => {const next={...current};delete next[step.id];return next;});setPreview('');setSelected('');setReviewed(false);}
                 }} />
               </>}
-              {step.type==='sample' && <><TextControl label="Sample limit" type="number" min={1} max={32} value={step.limit} onChange={e => update(index,{limit:Number(e.target.value)})} /><TextControl label="Sampler seed" type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}
-              {step.type==='chunk' && <><TextControl label="Passage characters" hint="Passages split at paragraph, sentence or word boundaries." type="number" min={200} max={4000} value={step.max_characters} onChange={e => update(index,{max_characters:Number(e.target.value)})} /><TextControl label="Overlap characters" type="number" min={0} max={Math.floor((step.max_characters || 200)/2)} value={step.overlap || 0} onChange={e => update(index,{overlap:Number(e.target.value)})} /></>}
-              {step.type==='output' && <Select label="Publish as" hint={step.format==='chat' ? 'Each question/answer pair becomes a user/assistant conversation ready for fine-tuning. Rows without both fields are rejected.' : undefined} value={step.format || 'sample'} onChange={e => update(index,{format:e.target.value === 'sample' ? undefined : e.target.value})} options={[{ value: 'sample', label: 'Generated rows' }, { value: 'chat', label: 'Chat training pairs (question → answer)' }]} />}
-              {step.type==='expression' && <><Select label="Text operation" value={step.operation} onChange={e => update(index,{operation:e.target.value})} options={['strip','lower','upper','replace'].map(v => ({ value: v, label: v }))} />{step.operation==='replace' && <><TextControl label="Find literal" value={step.find || ''} onChange={e => update(index,{find:e.target.value})} /><TextControl label="Replacement" value={step.replace || ''} onChange={e => update(index,{replace:e.target.value})} /></>}</>}
-              {step.type==='template' && <div data-span="full"><MultilineControl label="Prompt template" hint={`Literal placeholders: {{value}} and {{source}}.`} rows={3} value={step.template} onChange={e => update(index,{template:e.target.value})} /></div>}
-              {step.type==='generate' && <><Select label="Generated output" value={step.output} onChange={e => update(index,{output:e.target.value})} options={[{ value: 'text', label: 'Text' }, { value: 'json', label: 'Finite JSON' }, { value: 'code', label: 'Python code' }]} /><TextControl label="Maximum new tokens" type="number" min={1} max={256} value={step.max_tokens} onChange={e => update(index,{max_tokens:Number(e.target.value)})} /><TextControl label="Generation seed" hint="JSON must parse completely. Python output is checked for syntax and kept as data." type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}
-              {step.type==='validate' && <><TextControl label="Minimum characters" type="number" min={0} value={step.min_characters || 0} onChange={e => update(index,{min_characters:Number(e.target.value)})} /><MultilineControl label="Required literals, one per line" rows={3} value={(step.contains || []).join('\n')} onChange={e => update(index,{contains:e.target.value.split('\n').filter(Boolean)})} /><MultilineControl label="Required JSON keys, one per line" rows={3} value={(step.required_keys || []).join('\n')} onChange={e => update(index,{required_keys:e.target.value.split('\n').filter(Boolean)})} /></>}
-              {step.type==='merge' && <div className="recipe-merge" data-span="full"><span data-ui="control-label">Merge inputs</span>{recipe.steps.slice(0,index).map((s,i) => <Checkbox key={i} label={s.id} checked={step.inputs?.includes(s.id) || false} onChange={e => update(index,{inputs:e.target.checked ? [...step.inputs || [],s.id] : step.inputs?.filter(v => v!==s.id)})} />)}</div>}
+              {step.type==='sample' && <><TextControl label={t('rec.sampleLimit')} type="number" min={1} max={32} value={step.limit} onChange={e => update(index,{limit:Number(e.target.value)})} /><TextControl label={t('rec.samplerSeed')} type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}
+              {step.type==='chunk' && <><TextControl label={t('rec.passage')} hint={t('rec.passageHint')} type="number" min={200} max={4000} value={step.max_characters} onChange={e => update(index,{max_characters:Number(e.target.value)})} /><TextControl label={t('rec.overlap')} type="number" min={0} max={Math.floor((step.max_characters || 200)/2)} value={step.overlap || 0} onChange={e => update(index,{overlap:Number(e.target.value)})} /></>}
+              {step.type==='output' && <Select label={t('rec.publishAs')} hint={step.format==='chat' ? t('rec.chatHint') : undefined} value={step.format || 'sample'} onChange={e => update(index,{format:e.target.value === 'sample' ? undefined : e.target.value})} options={[{ value: 'sample', label: t('rec.generatedRows') }, { value: 'chat', label: t('rec.chatPairs') }]} />}
+              {step.type==='expression' && <><Select label={t('rec.operation')} value={step.operation} onChange={e => update(index,{operation:e.target.value})} options={['strip','lower','upper','replace'].map(v => ({ value: v, label: v }))} />{step.operation==='replace' && <><TextControl label={t('rec.find')} value={step.find || ''} onChange={e => update(index,{find:e.target.value})} /><TextControl label={t('rec.replacement')} value={step.replace || ''} onChange={e => update(index,{replace:e.target.value})} /></>}</>}
+              {step.type==='template' && <div data-span="full"><MultilineControl label={t('rec.template')} hint={t('rec.templateHint')} rows={3} value={step.template} onChange={e => update(index,{template:e.target.value})} /></div>}
+              {step.type==='generate' && <><Select label={t('rec.output')} value={step.output} onChange={e => update(index,{output:e.target.value})} options={[{ value: 'text', label: t('rec.out.text') }, { value: 'json', label: t('rec.out.json') }, { value: 'code', label: t('rec.out.code') }]} /><TextControl label={t('rec.maxTokens')} type="number" min={1} max={256} value={step.max_tokens} onChange={e => update(index,{max_tokens:Number(e.target.value)})} /><TextControl label={t('rec.genSeed')} hint={t('rec.genSeedHint')} type="number" min={0} value={step.seed} onChange={e => update(index,{seed:Number(e.target.value)})} /></>}
+              {step.type==='validate' && <><TextControl label={t('rec.minChars')} type="number" min={0} value={step.min_characters || 0} onChange={e => update(index,{min_characters:Number(e.target.value)})} /><MultilineControl label={t('rec.literals')} rows={3} value={(step.contains || []).join('\n')} onChange={e => update(index,{contains:e.target.value.split('\n').filter(Boolean)})} /><MultilineControl label={t('rec.keys')} rows={3} value={(step.required_keys || []).join('\n')} onChange={e => update(index,{required_keys:e.target.value.split('\n').filter(Boolean)})} /></>}
+              {step.type==='merge' && <div className="recipe-merge" data-span="full"><span data-ui="control-label">{t('rec.mergeInputs')}</span>{recipe.steps.slice(0,index).map((s,i) => <Checkbox key={i} label={s.id} checked={step.inputs?.includes(s.id) || false} onChange={e => update(index,{inputs:e.target.checked ? [...step.inputs || [],s.id] : step.inputs?.filter(v => v!==s.id)})} />)}</div>}
             </div>
-            {step.type!=='output' && <div data-ui="actions"><Button type="button" variant="quiet" size="sm" onClick={() => change({...recipe,steps:recipe.steps.filter((_,i) => i!==index)})}>Remove step {index+1}</Button></div>}
+            {step.type!=='output' && <div data-ui="actions"><Button type="button" variant="quiet" size="sm" onClick={() => change({...recipe,steps:recipe.steps.filter((_,i) => i!==index)})}>{t('rec.removeStep', { n: String(index + 1) })}</Button></div>}
           </fieldset>
         </Disclosure>
       </li>)}</ol>
       {errors.length>0 && <Notice tone="error" role="alert"><ul>{errors.map((message,i) => <li key={i}>{message}</li>)}</ul></Notice>}
       <div data-ui="actions">
-        <Select aria-label="Add a step" disabled={busy} value={addType} onChange={e => setAddType(e.target.value as RecipeKind)} options={STEP_KINDS.map(v => ({ value: v, label: v }))} />
-        <Button type="button" disabled={busy || recipe.steps.length>=12} onClick={addStep}>Add step</Button>
-        <Button type="button" disabled={busy || Boolean(errors.length)} onClick={() => void operation(async () => {await save();setNotice('Saved immutable recipe version.');})}>Save version</Button>
+        <Select aria-label={t('rec.addStepLabel')} disabled={busy} value={addType} onChange={e => setAddType(e.target.value as RecipeKind)} options={STEP_KINDS.map(v => ({ value: v, label: v }))} />
+        <Button type="button" disabled={busy || recipe.steps.length>=12} onClick={addStep}>{t('rec.addStep')}</Button>
+        <Button type="button" disabled={busy || Boolean(errors.length)} onClick={() => void operation(async () => {await save();setNotice(t('rec.saved'));})}>{t('rec.save')}</Button>
       </div>
-      <Disclosure summary="Execution settings" variant="card">
+      <Disclosure summary={t('rec.execution')} variant="card">
         <fieldset disabled={busy} className="recipe-step">
           <div data-ui="field-grid">
-            {needsModel && <><Select label="Local generator" value={model} onChange={e => {setModel(e.target.value);setPreview('');setReviewed(false);}}><option value="">Select a local model</option>{models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select><Select label="Generation device" value={device} onChange={e => {setDevice(e.target.value);setPreview('');setReviewed(false);}} options={[{ value: 'mps:0', label: 'Apple GPU' }, { value: 'cpu', label: 'CPU' }, { value: 'mlx:0', label: 'MLX Metal' }]} /></>}
-            <Select label="Recipe worker pool" value={pool} onChange={e => setPool(e.target.value)}><option value="">Select a pool</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
-            <Select label="Recipe attempt quota" value={policy} onChange={e => setPolicy(e.target.value)}><option value="">Select a recipe_attempts quota</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
-            <div data-span="full"><Select label="Protected sources and held-out manifests" hint="Canonical sources exclude their complete source groups. Prepared manifests exclude validation and test groups." multiple value={protectedSources} onChange={e => {setProtectedSources([...e.target.selectedOptions].map(o => o.value));setPreview('');setReviewed(false);}}>{protectedOptions.map((a, index) => <option key={a.artifact_id} value={a.artifact_id}>{a.metadata.kind || 'Canonical source'} · source {index + 1}</option>)}</Select></div>
-            <Select label="Output dataset" value={dataset} onChange={e => setDataset(e.target.value)}><option value="">Select a dataset</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.name}</option>)}</Select>
-            <div data-span="full"><Checkbox label="I reviewed the matching preview and rejections." checked={reviewed} disabled={!preview} onChange={e => setReviewed(e.target.checked)} /></div>
+            {needsModel && <><Select label={t('rec.generator')} value={model} onChange={e => {setModel(e.target.value);setPreview('');setReviewed(false);}}><option value="">{t('rec.selectLocal')}</option>{models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select><Select label={t('rec.device')} value={device} onChange={e => {setDevice(e.target.value);setPreview('');setReviewed(false);}} options={[{ value: 'mps:0', label: t('rec.appleGpu') }, { value: 'cpu', label: 'CPU' }, { value: 'mlx:0', label: 'MLX Metal' }]} /></>}
+            <Select label={t('rec.pool')} value={pool} onChange={e => setPool(e.target.value)}><option value="">{t('jobs.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
+            <Select label={t('rec.quota')} value={policy} onChange={e => setPolicy(e.target.value)}><option value="">{t('rec.selectQuota')}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
+            <div data-span="full"><Select label={t('rec.protected')} hint={t('rec.protectedHint')} multiple value={protectedSources} onChange={e => {setProtectedSources([...e.target.selectedOptions].map(o => o.value));setPreview('');setReviewed(false);}}>{protectedOptions.map((a, index) => <option key={a.artifact_id} value={a.artifact_id}>{t('rec.sourceN', { kind: a.metadata.kind || t('rec.canonical'), n: String(index + 1) })}</option>)}</Select></div>
+            <Select label={t('rec.outputDataset')} value={dataset} onChange={e => setDataset(e.target.value)}><option value="">{t('rec.selectDataset')}</option>{datasets.map(d => <option key={d.dataset_id} value={d.dataset_id}>{d.name}</option>)}</Select>
+            <div data-span="full"><Checkbox label={t('rec.reviewed')} checked={reviewed} disabled={!preview} onChange={e => setReviewed(e.target.checked)} /></div>
           </div>
-          <p className="muted">Three attempts are reserved per run. Previews generate at most three rows per step; full runs at most 32. Completed step and row checkpoints survive worker interruption.</p>
+          <p className="muted">{t('rec.attemptsNote')}</p>
           <div data-ui="actions">
-            <Button type="button" variant="primary" disabled={!canQueue} onClick={() => queue(true)}>Queue preview</Button>
-            <Button type="button" disabled={!canQueue || !preview || !reviewed || !dataset} onClick={() => queue(false)}>Run and publish recipe</Button>
+            <Button type="button" variant="primary" disabled={!canQueue} onClick={() => queue(true)}>{t('rec.queuePreview')}</Button>
+            <Button type="button" disabled={!canQueue || !preview || !reviewed || !dataset} onClick={() => queue(false)}>{t('rec.publish')}</Button>
           </div>
         </fieldset>
       </Disclosure>
     </Section>
-    <Section title="Runs" description="Preview and full runs with their checkpoints." actions={<Select aria-label="Recent recipe runs" value={selected} onChange={e => {setSelected(e.target.value);setReviewed(false);}}><option value="">Select a run</option>{recent.map((r, index) => <option key={r.run_id} value={r.run_id}>{runLabel(r, index)} · {r.status}</option>)}</Select>}>
+    <Section title={t('rec.runs')} description={t('rec.runsHint')} actions={<Select aria-label={t('rec.recent')} value={selected} onChange={e => {setSelected(e.target.value);setReviewed(false);}}><option value="">{t('rec.selectRun')}</option>{recent.map((r, index) => <option key={r.run_id} value={r.run_id}>{runLabel(r, index)} · {r.status}</option>)}</Select>}>
       {status ? <div className="ml-run">
-        <div className="ml-run-head"><h3>{runLabel(status, selectedIndex < 0 ? recent.length : selectedIndex)}</h3><StatusBadge status={status.status} /><span role="status" className="muted">Attempt {status.attempt_count} of {status.max_attempts} · {status.completed_steps.length} steps and {status.saved_rows} row checkpoints saved</span></div>
+        <div className="ml-run-head"><h3>{runLabel(status, selectedIndex < 0 ? recent.length : selectedIndex)}</h3><StatusBadge status={status.status} /><span role="status" className="muted">{t('rec.attemptLine', { attempt: String(status.attempt_count), max: String(status.max_attempts), steps: String(status.completed_steps.length), rows: String(status.saved_rows) })}</span></div>
         {status.error && <p role="alert" className="error-text">{status.error}</p>}
         <div data-ui="actions">
-          <Button type="button" size="sm" disabled={busy || !['queued','running','interrupted'].includes(status.status) || status.desired_action==='cancel'} onClick={() => void operation(async () => {await apiRequest(`/api/v1/recipes/runs/${selected}/cancel/`,token,{method:'POST'});})}>Cancel recipe run</Button>
-          <Button type="button" size="sm" disabled={busy || !['failed','interrupted'].includes(status.status) || status.desired_action==='cancel' || status.attempt_count>=status.max_attempts} onClick={() => void operation(async () => {await apiRequest(`/api/v1/recipes/runs/${selected}/retry/`,token,{method:'POST'});})}>Retry recipe run</Button>
-          {status.job_id && <LinkButton size="sm" href={runHash('job', status.job_id)}>Open job</LinkButton>}
+          <Button type="button" size="sm" disabled={busy || !['queued','running','interrupted'].includes(status.status) || status.desired_action==='cancel'} onClick={() => void operation(async () => {await apiRequest(`/api/v1/recipes/runs/${selected}/cancel/`,token,{method:'POST'});})}>{t('rec.cancel')}</Button>
+          <Button type="button" size="sm" disabled={busy || !['failed','interrupted'].includes(status.status) || status.desired_action==='cancel' || status.attempt_count>=status.max_attempts} onClick={() => void operation(async () => {await apiRequest(`/api/v1/recipes/runs/${selected}/retry/`,token,{method:'POST'});})}>{t('rec.retry')}</Button>
+          {status.job_id && <LinkButton size="sm" href={runHash('job', status.job_id)}>{t('rec.openJob')}</LinkButton>}
         </div>
         {status.result && <>
           <KeyValueList columns={2} items={[
-            { label: 'Accepted rows', value: status.publication.row_count },
-            { label: 'Rejected rows', value: status.publication.rejected_count },
-            ...(status.publication.usage ? [{ label: 'Generation calls', value: status.publication.usage.completed_generation_calls }, { label: 'Measured tokens', value: status.publication.usage.total_tokens }] : []),
-            ...(status.publication.revision_id ? [{ label: 'Published dataset version', value: <a href={resourceHash('dataset-revision', status.publication.revision_id)}>Open dataset version</a> }] : []),
-            { label: 'Run ID', value: <Identifier value={status.run_id} label="Recipe run ID" display="code" /> },
+            { label: t('rec.accepted'), value: status.publication.row_count },
+            { label: t('rec.rejected'), value: status.publication.rejected_count },
+            ...(status.publication.usage ? [{ label: t('rec.calls'), value: status.publication.usage.completed_generation_calls }, { label: t('rec.tokens'), value: status.publication.usage.total_tokens }] : []),
+            ...(status.publication.revision_id ? [{ label: t('rec.publishedVersion'), value: <a href={resourceHash('dataset-revision', status.publication.revision_id)}>{t('rec.openVersion')}</a> }] : []),
+            { label: t('rec.runId'), value: <Identifier value={status.run_id} label={t('rec.runIdLabel')} display="code" /> },
           ]} />
-          <Disclosure summary="Accepted rows and origins" variant="quiet" open><pre className="recipe-pre" tabIndex={0} aria-label="Accepted recipe rows and origins">{JSON.stringify(status.result.rows,null,2)}</pre></Disclosure>
-          <Disclosure summary="Rejections and measured generation usage" variant="quiet"><pre className="recipe-pre" tabIndex={0} aria-label="Recipe rejections and usage">{JSON.stringify(status.result.rejected,null,2)}</pre></Disclosure>
+          <Disclosure summary={t('rec.acceptedRows')} variant="quiet" open><pre className="recipe-pre" tabIndex={0} aria-label={t('rec.acceptedRowsLabel')}>{JSON.stringify(status.result.rows,null,2)}</pre></Disclosure>
+          <Disclosure summary={t('rec.rejections')} variant="quiet"><pre className="recipe-pre" tabIndex={0} aria-label={t('rec.rejectionsLabel')}>{JSON.stringify(status.result.rejected,null,2)}</pre></Disclosure>
         </>}
-      </div> : <p className="muted">{recent.length ? 'Select a run to follow its progress.' : 'Queue a preview to start a run.'}</p>}
+      </div> : <p className="muted">{recent.length ? t('rec.selectToFollow') : t('rec.queueToStart')}</p>}
     </Section>
+    <PluginPanels token={token} placement="recipes" contributions={plugins} />
   </div>;
 }

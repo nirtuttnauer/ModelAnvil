@@ -2,6 +2,7 @@ import { Button, Disclosure } from './ui';
 import { createContext, useContext, useEffect, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import { assertDraftFields, draftKey, pruneDrafts, readDraft, writeDraft, type DraftValues } from '../api/drafts';
 import { DRAFT_TTL_MS } from '../api/drafts';
+import { t } from '../i18n';
 
 const memoryDrafts = new Map<string, { values: DraftValues; expiresAt: number; status: string }>();
 /** Reset volatile drafts when creating an isolated preview session. */
@@ -68,11 +69,11 @@ export function useDraft<T extends DraftValues>(form: string, defaults: T, resou
 
 /** One-line draft state with Restore/Discard; the storage explanation folds away. */
 export function DraftIndicator({ draft, disabled = false }: { draft: { status: string; restore(): void; discard(): void }; disabled?: boolean }) {
-  const text = ({ saved: 'Draft saved in this tab', restored: 'Draft restored', empty: 'No draft', unsaved: 'Draft unsaved · browser storage unavailable', expired: 'Draft expired', unavailable: 'Draft storage unavailable' } as Record<string, string>)[draft.status] ?? 'Draft unsaved';
-  return <div data-ui="draft" aria-label="Local draft">
+  const text = ({ saved: t('draft.saved'), restored: t('draft.restored'), empty: t('draft.empty'), unsaved: t('draft.unsavedStorage'), expired: t('draft.expired'), unavailable: t('draft.unavailable') } as Record<string, string>)[draft.status] ?? t('draft.unsaved');
+  return <div data-ui="draft" aria-label={t('draft.local')}>
     <span role="status">{text}</span>
-    {['saved', 'restored'].includes(draft.status) && <Button type="button" variant="quiet" size="sm" disabled={disabled} onClick={draft.restore}>Restore</Button>}
-    {draft.status !== 'empty' && <Button type="button" variant="quiet" size="sm" disabled={disabled} onClick={draft.discard}>Discard draft</Button>}
-    <Disclosure summary="About drafts" variant="quiet"><p className="muted">Drafts use this tab’s session storage and expire 8 hours after an edit. File contents and credentials are never stored.</p></Disclosure>
+    {['saved', 'restored'].includes(draft.status) && <Button type="button" variant="quiet" size="sm" disabled={disabled} onClick={draft.restore}>{t('draft.restore')}</Button>}
+    {draft.status !== 'empty' && <Button type="button" variant="quiet" size="sm" disabled={disabled} onClick={draft.discard}>{t('draft.discard')}</Button>}
+    <Disclosure summary={t('draft.about')} variant="quiet"><p className="muted">{t('draft.aboutText')}</p></Disclosure>
   </div>;
 }

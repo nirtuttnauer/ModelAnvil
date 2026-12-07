@@ -127,6 +127,12 @@ class TrainingRunSerializer(serializers.ModelSerializer):
     def get_export_options(self, obj):
         return training_export_options(obj)
 
+    economics = serializers.SerializerMethodField()
+
+    def get_economics(self, obj):
+        from modelanvil.runners.training.economics import run_economics
+        return run_economics(obj)
+
     def get_quality_summary(self, obj):
         if not obj.output_model_version_id:
             return None
@@ -198,7 +204,7 @@ class TrainingRunSerializer(serializers.ModelSerializer):
             "dataset_revision", "dataset_manifest_digest", "pool", "job",
             "budget_policy_id", "estimated_amount",
             "initialization_seed", "hyperparameters", "purpose", "total_steps", "current_step", "status",
-            "latest_loss", "metrics_log", "output_model_version", "output_model_version_uuid", "progress_step", "export_options", "quality_summary", "checkpoints",
+            "latest_loss", "metrics_log", "output_model_version", "output_model_version_uuid", "progress_step", "export_options", "quality_summary", "economics", "checkpoints",
             "created_at", "updated_at", "started_at", "completed_at"
         )
         read_only_fields = (
@@ -760,7 +766,7 @@ class AlignmentRunSerializer(serializers.ModelSerializer):
     def get_execution_evidence(self, obj):
         if obj.execution_pins:
             result = evidence('integrated_execution' if obj.current_step else 'configuration_only',
-                ('Bounded pretrained CPU reward/RLOO stages with separate resource budgets and independent qualification gates.' if obj.algorithm in ('reward_model', 'rloo') else 'Bounded Apple GPU DPO on pinned preference bytes and model weights; independent qualification gates apply.') if obj.job_id else
+                ('Bounded pretrained CPU reward/RLOO/checked-answer RL stages with separate resource budgets and independent qualification gates.' if obj.algorithm in ('reward_model', 'rloo', 'grpo') else 'Bounded Apple GPU DPO on pinned preference bytes and model weights; independent qualification gates apply.') if obj.job_id else
                 'Bounded CPU character alignment on pinned preference bytes and model weights; no hardware or production qualification.')
             result['runtime_scope'] = obj.execution_pins.get('runtime')
             return result
@@ -930,7 +936,7 @@ class AlignmentRunViewSet(TenantScopedViewSet):
         if not run.job_id or run.status != 'completed' or not run.output_model_version_id:
             raise serializers.ValidationError('Complete a pretrained worker alignment run before downloading its weights.')
         try:
-            module = hf_rlhf if run.algorithm in ('reward_model', 'rloo') else mps_dpo
+            module = hf_rlhf if run.algorithm in ('reward_model', 'rloo', 'grpo') else mps_dpo
             if module is mps_dpo:
                 snapshot(run.output_model_version, run.tenant_id, run.project_id)
             bundle = module.candidate_bundle(run.output_model_version, run.tenant_id, run.project_id)
@@ -999,3 +1005,38 @@ class AlignmentRunViewSet(TenantScopedViewSet):
         if project_id:
             qs = qs.filter(project_id=serializers.UUIDField().run_validation(project_id))
         return qs
+
+
+class ComputePriceViewSet(viewsets.ViewSet):
+    """Hourly compute price per worker pool, used to cost training runs (append-only history)."""
+    permission_classes = (permissions.IsAuthenticated, TenantRBAC)
+    required_role = Role.VIEWER
+
+    def initial(self, request, *args, **kwargs):
+        self.required_role = Role.VIEWER if request.method in ('GET', 'HEAD', 'OPTIONS') else Role.MANAGER
+        return super().initial(request, *args, **kwargs)
+
+    def list(self, request):
+        from modelanvil.jobs.models import WorkerPool
+        from modelanvil.runners.training.economics import current_price, price_json
+        tenant = get_active_tenant()
+        pools = WorkerPool.all_objects.filter(tenant_id=tenant).order_by('name')
+        return Response({'results': [{'pool': pool.pk, 'pool_name': pool.name, 'price': price_json(current_price(tenant, pool.pk))} for pool in pools]})
+
+    def create(self, request):
+        from modelanvil.jobs.models import WorkerPool
+        from modelanvil.runners.training.economics import price_json, set_price
+        data = request.data if isinstance(request.data, dict) else {}
+        unknown = set(data) - {'pool', 'price_per_hour', 'currency'}
+        if unknown:
+            raise serializers.ValidationError('Unsupported price fields: ' + ', '.join(sorted(unknown)))
+        tenant = get_active_tenant()
+        pool = WorkerPool.all_objects.filter(tenant_id=tenant, pk=data.get('pool') if isinstance(data.get('pool'), int) else None).first()
+        if pool is None:
+            raise serializers.ValidationError({'pool': 'Choose a worker pool in this workspace.'})
+        try:
+            rate = set_price(tenant=tenant, pool_id=pool.pk, price=data.get('price_per_hour'), currency=data.get('currency', 'USD'), actor=request.user.pk)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit('compute_price.set', 'worker_pool', pool.pk, input_snapshot={'price_per_hour': str(rate.unit_price), 'currency': rate.currency})
+        return Response({'pool': pool.pk, 'pool_name': pool.name, 'price': price_json(rate)}, status=201)

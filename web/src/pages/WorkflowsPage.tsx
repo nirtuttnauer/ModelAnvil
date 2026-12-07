@@ -1,4 +1,5 @@
-import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
+import { PanelRightOpen } from 'lucide-react';
+import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ObjectFields } from '../components/FormEditors';
 import { objectInput } from '../components/form-data';
@@ -13,6 +14,7 @@ import { allResources } from '../api/resources';
 import { runHash } from '../api/runs';
 import { statusLabel } from '../api/status';
 import { ChartPanel, ChartEmpty, SegmentBar, EventTimeline } from '../components/Charts';
+import { t } from '../i18n';
 import './operations.css';
 
 interface DurableJob {
@@ -124,7 +126,7 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
     setBusy(true);
     try {
       const job = await apiRequest<DurableJob>(endpoint, token, { method: 'POST', body, headers: { 'Idempotency-Key': submission.current.key } });
-      setNotice(`Job “${job.name}” created. Current state: ${job.status}.`);
+      setNotice(t('jobs.created', { name: job.name, state: job.status }));
       submission.current = null; setShowForm(false); setName('');
       await load(); setSelected(job);
     } catch (e) { setFormError(errorMessage(e)); }
@@ -136,7 +138,7 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
       await apiRequest(job.cancel_endpoint || `${endpoint}${job.job_id}/cancel/`, token, { method: 'POST', body: '{}' });
       const updated = await apiRequest<DurableJob>(`${endpoint}${job.job_id}/`, token);
       setJobs(current => current.map(j => j.job_id === updated.job_id ? updated : j)); setSelected(updated);
-      setNotice(updated.status === 'cancelled' ? `Job “${job.name}” cancelled.` : 'Cancellation requested. The worker must stop before the job is cancelled.');
+      setNotice(updated.status === 'cancelled' ? t('jobs.cancelled', { name: job.name }) : t('jobs.cancelRequested'));
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function loadMore() {
@@ -147,7 +149,7 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
       setJobs(current => [...current, ...page.results.filter(j => !current.some(x => x.job_id === j.job_id))]); setNext(page.next || null);
     } catch (e) { setError(errorMessage(e)); } finally { setLoading(false); }
   }
-  const poolName = (id: number) => pools.find(p => p.id === id)?.name || 'Pool unavailable';
+  const poolName = (id: number) => pools.find(p => p.id === id)?.name || t('jobs.poolUnavailable');
   const statuses = [...new Set(jobs.map(j => j.status))];
   const filtered = jobs.filter(j => `${j.name} ${j.job_id}`.toLowerCase().includes(query.toLowerCase()) && (status === 'all' || j.status === status));
   const jobStates = statuses.map(label => ({ label: statusLabel(label), value: jobs.filter(j => j.status === label).length }));
@@ -155,82 +157,83 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
   const ready = !!token.trim();
 
   return <div className="ops-page">
-    <Section title="Jobs" description="Durable work from queue to recorded outcome." actions={<>
-      <Field className="ops-search" aria-label="Search jobs" placeholder="Search jobs" value={query} onChange={e => setQuery(e.target.value)} />
-      <Select aria-label="Job status" value={status} onChange={e => setStatus(e.target.value)}>
-        <option value="all">All states</option>{statuses.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
+    <Section title={t('jobs.title')} description={t('jobs.hint')} actions={<>
+      <Field className="ops-search" aria-label={t('jobs.search')} placeholder={t('jobs.search')} value={query} onChange={e => setQuery(e.target.value)} />
+      <Select aria-label={t('jobs.status')} value={status} onChange={e => setStatus(e.target.value)}>
+        <option value="all">{t('jobs.allStates')}</option>{statuses.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
       </Select>
-      <Button type="button" variant="primary" disabled={!ready || busy} onClick={() => { setFormError(null); setShowForm(true); }}>Create job</Button>
+      <Button type="button" variant="primary" disabled={!ready || busy} onClick={() => { setFormError(null); setShowForm(true); }}>{t('jobs.create')}</Button>
     </>}>
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <ResourceState loading={loading && !jobs.length} error={error} onRetry={() => void load()} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && jobs.length > 0 && <p className="ops-count">{filtered.length} of {jobs.length} loaded jobs</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? 'No jobs match these filters.' : 'No jobs yet'} description={jobs.length ? undefined : 'Create a job to start.'} />}
+          {!loading && !error && jobs.length > 0 && <p className="ops-count">{t('jobs.count', { shown: String(filtered.length), total: String(jobs.length) })}</p>}
+          {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? t('jobs.noMatch') : t('jobs.empty')} description={jobs.length ? undefined : t('jobs.emptyHint')} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>Job</th><th>Status</th><th>Pool</th><th>Attempts</th><th>Updated</th></tr></thead>
+            <thead><tr><th>{t('jobs.col.job')}</th><th>{t('jobs.col.status')}</th><th>{t('infra.pool')}</th><th>{t('jobs.col.attempts')}</th><th>{t('jobs.col.updated')}</th><th aria-label={t('common.actions')} /></tr></thead>
             <tbody>{filtered.map(j => <tr key={j.job_id} aria-selected={selected?.job_id === j.job_id || undefined}>
-              <td><a href={runHash('job', j.job_id)}>{j.name}</a><div className="ops-row-actions"><Button type="button" variant="quiet" size="sm" onClick={() => setSelected(j)}>Inline details</Button></div></td>
-              <td><StatusBadge status={j.status} />{j.desired_action === 'cancel' && j.status !== 'cancelled' && <small>Cancellation requested</small>}</td>
+              <td><a href={runHash('job', j.job_id)}>{j.name}</a></td>
+              <td><StatusBadge status={j.status} />{j.desired_action === 'cancel' && j.status !== 'cancelled' && <small>{t('jobs.cancelRequestedShort')}</small>}</td>
               <td>{poolName(j.pool)}</td>
-              <td>{j.attempt_count} / {j.max_attempts || 'default'}</td>
-              <td>{new Date(j.updated_at).toLocaleString()}</td>
+              <td>{j.attempt_count} / {j.max_attempts || t('jobs.default')}</td>
+              <td><When value={j.updated_at} /></td>
+              <td className="ops-row-end"><Button type="button" variant="quiet" size="sm" icon aria-label={t('jobs.inlineFor', { name: j.name })} title={t('jobs.inline')} aria-pressed={selected?.job_id === j.job_id} onClick={() => setSelected(j)}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
             </tr>)}</tbody>
           </RecordTable></div>}
-          {next && <Button type="button" disabled={loading} onClick={() => void loadMore()}>Load more jobs</Button>}
+          {next && <Button type="button" disabled={loading} onClick={() => void loadMore()}>{t('jobs.loadMore')}</Button>}
         </div>
-        {selected && <InspectorPanel key={selected.job_id} title={selected.name} eyebrow="Job" closeLabel="Close job details" onClose={() => setSelected(null)}>
+        {selected && <InspectorPanel key={selected.job_id} title={selected.name} eyebrow={t('jobs.col.job')} closeLabel={t('jobs.close')} onClose={() => setSelected(null)}>
           <div data-ui="actions"><StatusBadge status={selected.status} /></div>
-          {cancelRequested && <Notice tone="caution">Cancellation requested. The job stays in its current state until the worker stops.</Notice>}
+          {cancelRequested && <Notice tone="caution">{t('jobs.cancelNotice')}</Notice>}
           <KeyValueList items={[
-            { label: 'Observed state', value: statusLabel(selected.status) },
-            { label: 'Desired action', value: selected.desired_action ? statusLabel(selected.desired_action) : 'None' },
-            { label: 'Priority', value: selected.priority },
-            { label: 'Pool', value: poolName(selected.pool) },
-            { label: 'Attempts', value: `${selected.attempt_count} / ${selected.max_attempts || 'default'}` },
-            { label: 'Created', value: new Date(selected.created_at).toLocaleString() },
-            { label: 'Job ID', value: <Identifier value={selected.job_id} label="Job ID" display="code" /> },
+            { label: t('jobs.observedState'), value: statusLabel(selected.status) },
+            { label: t('jobs.desiredAction'), value: selected.desired_action ? statusLabel(selected.desired_action) : t('budget.none') },
+            { label: t('jobs.priority'), value: selected.priority },
+            { label: t('infra.pool'), value: poolName(selected.pool) },
+            { label: t('jobs.col.attempts'), value: `${selected.attempt_count} / ${selected.max_attempts || t('jobs.default')}` },
+            { label: t('jobs.createdLabel'), value: new Date(selected.created_at).toLocaleString() },
+            { label: t('jobs.jobId'), value: <Identifier value={selected.job_id} label={t('jobs.jobId')} display="code" /> },
           ]} />
           <div data-ui="actions">
-            <LinkButton variant="primary" href={runHash('job', selected.job_id)}>Open run</LinkButton>
-            {['queued', 'running'].includes(selected.status) && !cancelRequested && <Button type="button" disabled={busy} onClick={() => void cancelJob(selected)}>Cancel job</Button>}
+            <LinkButton variant="primary" href={runHash('job', selected.job_id)}>{t('jobs.openRun')}</LinkButton>
+            {['queued', 'running'].includes(selected.status) && !cancelRequested && <Button type="button" disabled={busy} onClick={() => void cancelJob(selected)}>{t('jobs.cancel')}</Button>}
           </div>
-          <h3>Attempts</h3>
+          <h3>{t('jobs.col.attempts')}</h3>
           <ResourceState error={attemptError} />
           {attempts.length ? <EventTimeline events={[...attempts].sort((a, b) => Date.parse(a.started_at) - Date.parse(b.started_at)).map((a, index) => ({
-            label: `Attempt ${index + 1}`, status: a.status,
-            detail: `Started ${new Date(a.started_at).toLocaleString()} · ${Math.round(a.progress * 100)}% progress${a.error ? ` · ${a.error}` : ''}`,
-          }))} /> : <p className="muted">No attempts in this page.</p>}
-          <Disclosure summary="Payload and requirements" variant="quiet"><DataInspector value={{ payload: selected.payload, requirements: selected.requirements }} /></Disclosure>
-          <p className="ops-footnote">Progress, worker evidence and recovery blockers live in the run view.</p>
+            label: t('jobs.attempt', { n: String(index + 1) }), status: a.status,
+            detail: `${t('jobs.attemptDetail', { time: new Date(a.started_at).toLocaleString(), pct: String(Math.round(a.progress * 100)) })}${a.error ? ` · ${a.error}` : ''}`,
+          }))} /> : <p className="muted">{t('jobs.noAttempts')}</p>}
+          <Disclosure summary={t('jobs.payload')} variant="quiet"><DataInspector value={{ payload: selected.payload, requirements: selected.requirements }} /></Disclosure>
+          <p className="ops-footnote">{t('jobs.runViewNote')}</p>
         </InspectorPanel>}
       </div>
     </Section>
-    <Disclosure summary="Execution overview" variant="card"><div className="ops-charts">
-      <ChartPanel title="Observed execution states" description={`${jobs.length} loaded jobs · observed backend state, separate from desired action.`}>{jobs.length ? <SegmentBar data={jobStates} unit="jobs" /> : <ChartEmpty message="Create a durable job to see its recorded execution state." />}</ChartPanel>
-      <ChartPanel title="Recent execution records" description="Created and last updated timestamps from the loaded job list.">{jobs.length ? <EventTimeline events={[...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 4).map(j => ({ label: j.name, detail: `Created ${new Date(j.created_at).toLocaleString()} · updated ${new Date(j.updated_at).toLocaleString()}${j.desired_action === 'cancel' ? ' · cancellation requested' : ''}`, status: j.status }))} /> : <ChartEmpty message="Execution records appear after a job is created." />}</ChartPanel>
+    <Disclosure summary={t('jobs.overview')} variant="card"><div className="ops-charts">
+      <ChartPanel title={t('jobs.states')} description={t('jobs.statesHint', { n: String(jobs.length) })}>{jobs.length ? <SegmentBar data={jobStates} unit={t('jobs.unitJobs')} /> : <ChartEmpty message={t('jobs.statesEmpty')} />}</ChartPanel>
+      <ChartPanel title={t('jobs.recent')} description={t('jobs.recentHint')}>{jobs.length ? <EventTimeline events={[...jobs].sort((a, b) => Date.parse(b.updated_at) - Date.parse(a.updated_at)).slice(0, 4).map(j => ({ label: j.name, detail: `${t('jobs.recentDetail', { created: new Date(j.created_at).toLocaleString(), updated: new Date(j.updated_at).toLocaleString() })}${j.desired_action === 'cancel' ? t('jobs.recentCancel') : ''}`, status: j.status }))} /> : <ChartEmpty message={t('jobs.recentEmpty')} />}</ChartPanel>
     </div></Disclosure>
-    <Dialog title="Create a job" description="Queue durable work on a worker pool." open={showForm} onClose={() => setShowForm(false)} size="lg"
-      footer={<><Button type="button" disabled={busy} onClick={() => setShowForm(false)}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? 'Submitting…' : 'Queue job'}</Button></>}>
+    <Dialog title={t('jobs.dialog')} description={t('jobs.dialogHint')} open={showForm} onClose={() => setShowForm(false)} size="lg"
+      footer={<><Button type="button" disabled={busy} onClick={() => setShowForm(false)}>{t('common.cancel')}</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !name.trim()}>{busy ? t('jobs.submitting') : t('jobs.queue')}</Button></>}>
       <form id={formId} data-ui="form" onSubmit={createJob}>
         <DraftIndicator draft={draft} disabled={busy} />
         {formError && <Notice tone="error" role="alert">{formError}</Notice>}
         <div data-ui="field-grid">
-          <TextControl label="Job name" required maxLength={200} value={name} onChange={e => setName(e.target.value)} />
-          <Select label="Worker pool" hint={<>Check <a href="#infrastructure">Infrastructure</a> for worker capabilities.</>} required value={pool} onChange={e => setPool(e.target.value)}>
-            <option value="">Select a pool</option>{pools.map(p => <option key={p.id} value={p.id} disabled={p.status !== 'active'}>{p.name} · {statusLabel(p.status)}</option>)}
+          <TextControl label={t('jobs.name')} required maxLength={200} value={name} onChange={e => setName(e.target.value)} />
+          <Select label={t('infra.workerPool')} hint={<>{t('jobs.poolHintBefore')}<a href="#infrastructure">{t('jobs.infrastructure')}</a>{t('jobs.poolHintAfter')}</>} required value={pool} onChange={e => setPool(e.target.value)}>
+            <option value="">{t('jobs.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id} disabled={p.status !== 'active'}>{p.name} · {statusLabel(p.status)}</option>)}
           </Select>
-          <TextControl label="Priority" required type="number" min="0" max="32767" step="1" value={priority} onChange={e => setPriority(e.target.value)} />
-          <TextControl label="Execution slots" required type="number" min="1" max="1024" step="1" value={slots} onChange={e => setSlots(e.target.value)} />
-          <Select label="Accelerator" value={accelerator} onChange={e => setAccelerator(e.target.value)}
-            options={[{ value: '', label: 'Any compatible worker' }, { value: 'cpu', label: 'CPU' }, { value: 'gpu', label: 'GPU' }, { value: 'tpu', label: 'TPU' }]} />
-          <Select label="Budget policy" required={policies.length > 0} value={policy} onChange={e => setPolicy(e.target.value)}>
-            <option value="">{policies.length ? 'Select an enabled policy' : 'No enabled policies'}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name} ({p.unit})</option>)}
+          <TextControl label={t('jobs.priority')} required type="number" min="0" max="32767" step="1" value={priority} onChange={e => setPriority(e.target.value)} />
+          <TextControl label={t('jobs.slots')} required type="number" min="1" max="1024" step="1" value={slots} onChange={e => setSlots(e.target.value)} />
+          <Select label={t('jobs.accelerator')} value={accelerator} onChange={e => setAccelerator(e.target.value)}
+            options={[{ value: '', label: t('jobs.anyWorker') }, { value: 'cpu', label: 'CPU' }, { value: 'gpu', label: 'GPU' }, { value: 'tpu', label: 'TPU' }]} />
+          <Select label={t('jobs.policy')} required={policies.length > 0} value={policy} onChange={e => setPolicy(e.target.value)}>
+            <option value="">{policies.length ? t('jobs.selectPolicy') : t('jobs.noPolicies')}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name} ({p.unit})</option>)}
           </Select>
-          {policy && <TextControl label="Estimated usage" required type="number" min="0.000001" step="0.000001" value={estimate} onChange={e => setEstimate(e.target.value)} />}
+          {policy && <TextControl label={t('jobs.estimate')} required type="number" min="0.000001" step="0.000001" value={estimate} onChange={e => setEstimate(e.target.value)} />}
         </div>
-        <ObjectFields title="Job inputs" description="Named values for the worker. Use groups and lists for nested inputs." value={payload} onChange={setPayload} disabled={busy} />
+        <ObjectFields title={t('jobs.inputs')} description={t('jobs.inputsHint')} value={payload} onChange={setPayload} disabled={busy} />
       </form>
     </Dialog>
   </div>;

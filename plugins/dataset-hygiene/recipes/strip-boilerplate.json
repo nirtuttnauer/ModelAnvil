@@ -1,0 +1,12 @@
+{
+  "schema": "modelanvil.recipe.v1",
+  "name": "Strip email boilerplate",
+  "steps": [
+    {"id": "rows", "type": "source", "format": "jsonl", "text_field": "text"},
+    {"id": "sample", "type": "sample", "input": "rows", "limit": 32, "seed": 11},
+    {"id": "signoff", "type": "expression", "input": "sample", "operation": "replace", "find": "Sent from my phone", "replace": ""},
+    {"id": "trim", "type": "expression", "input": "signoff", "operation": "strip"},
+    {"id": "substantial", "type": "validate", "input": "trim", "min_characters": 60, "required_keys": [], "contains": []},
+    {"id": "output", "type": "output", "input": "substantial", "format": "sample"}
+  ]
+}

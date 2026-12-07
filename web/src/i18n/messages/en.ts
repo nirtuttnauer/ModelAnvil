@@ -1,3 +1,15 @@
+import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
   // Languages
@@ -22,6 +34,7 @@ export const en = {
   'nav.releases': 'Release gate', 'desc.releases': 'Accept or reject a local model revision and keep the evidence record.',
   'nav.infrastructure': 'Infrastructure', 'desc.infrastructure': 'Worker pools, capabilities and availability.',
   'nav.budgets': 'Budgets', 'desc.budgets': 'Usage, reservations and spending policies.',
+  'nav.plugins': 'Plugins', 'desc.plugins': 'Add tools, recipes, metrics and panels from plugins, each in its own sandbox.',
   'nav.audit': 'Audit log', 'desc.audit': 'See who changed what in this workspace.',
   'nav.resources': 'Resource details', 'desc.resources': 'One exact version, its evidence and next actions.',
   'nav.runs': 'Run details', 'desc.runs': 'One run end to end: state, attempts, evidence and recovery.',
@@ -73,6 +86,7 @@ export const en = {
   'settings.workspace': 'Workspace',
   'settings.refresh': 'Refresh workspace',
   'settings.workspaceSettings': 'Workspace settings',
+  'settings.connectAgents': 'Connect agents',
   'settings.connectApps': 'Connect apps',
   'settings.shortcuts': 'Keyboard shortcuts',
   'settings.signOut': 'Sign out',
@@ -88,13 +102,46 @@ export const en = {
 
   // Header tools
   'search.button': 'Go to…',
-  'search.buttonTitle': 'Go to a page (⌘ or Ctrl K)',
-  'search.title': 'Go to a page',
-  'search.close': 'Close page search',
-  'search.input': 'Find a page',
-  'search.placeholder': 'Type a page name',
-  'search.noMatch': 'No page matches “{query}”.',
-  'search.hint': 'Enter opens the first match. Tab moves through the results. Escape closes this window.',
+  'search.buttonTitle': 'Search pages and actions (⌘ or Ctrl K)',
+  'palette.label': 'Command palette',
+  'palette.input': 'Search pages and actions',
+  'palette.placeholder': 'Search pages and actions…',
+  'palette.results': 'Results',
+  'palette.group.recent': 'Recent',
+  'palette.group.actions': 'Actions',
+  'palette.group.pages': 'Pages',
+  'palette.kind.action': 'Action',
+  'palette.kind.page': 'Page',
+  'palette.enter': 'Enter',
+  'palette.noMatch': 'Nothing matches “{query}”. Try a page or action name.',
+  'palette.move': 'move',
+  'palette.open': 'open',
+  'palette.close': 'close',
+  'action.fineTune': 'Start a fine-tune',
+  'action.fineTune.desc': 'Pick a model, add examples and review the plan.',
+  'action.dataset': 'Upload a dataset',
+  'action.dataset.desc': 'Prepare JSONL, JSON or CSV examples for training.',
+  'action.model': 'Add a model',
+  'action.model.desc': 'Import a pretrained model or register local files.',
+  'action.chat': 'Chat with a model',
+  'action.chat.desc': 'Try a model revision before you release it.',
+  'action.evaluate': 'Compare two models',
+  'action.evaluate.desc': 'Score a candidate against a baseline on held-out examples.',
+  'action.release': 'Review a release',
+  'action.release.desc': 'Accept or reject a revision with its evidence.',
+  'action.themeDark': 'Switch to dark theme',
+  'action.themeLight': 'Switch to light theme',
+  'action.theme.desc': 'Change the color theme for this browser.',
+  'action.densityComfortable': 'Use comfortable density',
+  'action.densityCompact': 'Use compact density',
+  'action.density.desc': 'Change spacing in tables and lists.',
+  'journey.label': 'Model journey',
+  'journey.model': 'Model',
+  'journey.data': 'Data',
+  'journey.fineTune': 'Fine-tune',
+  'journey.evaluate': 'Evaluate',
+  'journey.release': 'Release',
+  'journey.next': 'Next: {step}',
   'monitor.label': 'System monitor',
   'jobs.label': 'Active jobs',
 
@@ -258,6 +305,27 @@ export const en = {
   'chat.sendMessage': 'Send message',
   'chat.loading': 'Loading models and saved conversations…',
   'chat.replied.assistant': 'Assistant replied', 'chat.replied.base': 'Base model replied', 'chat.replied.trained': 'Trained model replied', 'chat.replied.anonymous': 'A response finished',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'The anvil is quiet',
+  'fun.empty.comparisons': 'Nothing on the scales yet',
+  'fun.empty.runs': 'No sparks yet',
+  'fun.empty.arena': 'The arena is empty',
+  'fun.empty.evaluations': 'Nothing put to the test yet',
+  'fun.empty.chatModels': 'No models on the bench yet',
+  'fun.empty.models': 'Your workshop is empty',
+  'fun.empty.logs': 'All quiet in the logs',
+  'fun.empty.trainingRun': 'Nothing on the anvil yet',
+  ...column(training, 0),
+  ...column(workbench, 0),
+  ...column(observe, 0),
+  ...column(plugins, 0),
+  ...column(ops, 0),
+  ...column(setup, 0),
+  ...column(releases, 0),
+  ...column(evaluation, 0),
+  ...column(models, 0),
+  ...column(data, 0),
+  ...column(runs, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;

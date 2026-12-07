@@ -29,4 +29,4 @@ ModelAnvil targets WCAG 2.2 AA in both Forge themes. These are the rules the web
 
 - `npm test` runs the contrast and keyboard helper tests.
 - Storybook runs axe at error level for every story (`a11y: { test: 'error' }`).
-- The Playwright suite runs axe (WCAG 2.2 A/AA) on the main screens in both themes and checks keyboard flows; see `docs/engineering/e2e-tests.md`.
+- `web/e2e/accessibility.spec.ts` (Playwright) runs axe (WCAG 2.0–2.2 A/AA plus best practice) against the real app: eight main screens in light and dark, sign-in, the shortcuts dialog, and Hebrew right to left. It also checks keyboard and screen-reader behaviour that axe can't see: focus stays in the chat box after sending, the finished reply is announced once, page changes are announced, and Tab stays inside the open phone menu. `axe-core` is a pinned dev dependency.
