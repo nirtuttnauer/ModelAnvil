@@ -1,7 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .active-jobs-trigger[aria-expanded="true"] { background: var(--primary-surface); color: var(--primary-text); }
-  .active-jobs-drawer { position: fixed; top: calc(var(--header-height) + 8px); right: 8px; bottom: 8px; left: auto; width: var(--inspector-width); height: auto; max-height: none; max-width: calc(100% - 16px); margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; z-index: 40; }
+  .active-jobs-drawer { position: fixed; top: calc(var(--header-height) + 8px); inset-inline-end: 8px; bottom: 8px; inset-inline-start: auto; width: var(--inspector-width); height: auto; max-height: none; max-width: calc(100% - 16px); margin: 0; padding: 0; border: 0; background: transparent; color: var(--text); overflow: visible; z-index: 40; }
   .active-jobs-drawer::backdrop { background: var(--backdrop); }
   html:has(.active-jobs-drawer:modal) { overflow: hidden; }
   .active-jobs-drawer [data-ui="inspector"] { height: 100%; margin: 0; overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--shadow-overlay); background: var(--surface); }
@@ -19,9 +19,9 @@
   .active-jobs-empty svg { color: var(--text-muted); }
   .active-jobs-empty h3 { color: var(--text); font-size: var(--type-14); margin: var(--space-8) 0 var(--space-4); }
   .active-jobs-empty p { font-size: var(--type-13); color: var(--text-muted); margin: 0; }
-  @media (min-width: 1200px) { .layout:has(.active-jobs-drawer) .page-content { margin-right: calc(var(--inspector-width) + 24px); } }
+  @media (min-width: 1200px) { .layout:has(.active-jobs-drawer) .page-content { margin-inline-end: calc(var(--inspector-width) + 24px); } }
   @media (max-width: 768px) {
-    .active-jobs-drawer { top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); right: 8px; width: calc(100% - 16px); max-width: none; }
+    .active-jobs-drawer { top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); inset-inline-end: 8px; width: calc(100% - 16px); max-width: none; }
   }
   @media (max-width: 1199px) and (max-height: 500px) {
     .active-jobs-drawer { top: max(8px, env(safe-area-inset-top)); bottom: max(8px, env(safe-area-inset-bottom)); }

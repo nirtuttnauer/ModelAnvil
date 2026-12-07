@@ -24,7 +24,8 @@ from modelanvil.api.views import health as api_health
 from modelanvil.api.views import identity as identity_views
 from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
-from modelanvil.api.views import model_workspace
+from modelanvil.api.views import model_workspace, hub_connection
+from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
 from modelanvil.api.views import system_monitor as system_monitor_views
 from modelanvil.api.views import recipes as recipe_views
@@ -86,6 +87,8 @@ router.register("recipes", recipe_views.RecipeViewSet, basename="recipe")
 router.register("model-imports", model_workspace.ModelImportViewSet, basename="model-import")
 router.register("chat-conversations", model_workspace.ConversationViewSet, basename="chat-conversation")
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
+router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
+router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")
@@ -118,6 +121,7 @@ urlpatterns = [
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
+    path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
     path('privacy/diagnostics/', privacy.Diagnostics.as_view()),
     path('privacy/purge-measurements/', privacy.PurgeMeasurements.as_view()),
     path('activation/events/', activation.ActivationEvents.as_view()),
@@ -138,6 +142,9 @@ urlpatterns = [
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
     path('build/', api_health.build, name='api-build'),
+    path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
+    path("observability/inference/", observability.InferenceMetricsView.as_view(), name="observability-inference"),
+    path("observability/timeline/", observability.TimelineView.as_view(), name="observability-timeline"),
     path("inference/models", model_workspace.InferenceViewSet.as_view({'get': 'list'}), name="local-inference-models"),
     path("inference/chat/completions", model_workspace.InferenceViewSet.as_view({'post': 'completions'}), name="local-chat-completions"),
     path("health/", api_health.health, name="api-health"),
