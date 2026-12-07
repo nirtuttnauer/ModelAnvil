@@ -360,3 +360,116 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 - H (43 to 48): runtime/system thread.
 - I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
 - J (55 to 60): platforms thread.
+
+## Group H results: decode loop and system (ideas 43 to 48)
+
+Same Xeon (4 vCPU). llama.cpp-side changes are in `llama.cpp-anvil.patch` and only act with
+`MODELANVIL_EXPERIMENTAL_KERNELS=1`; each also has its own off switch for A/B (`MODELANVIL_FUSED_SAMPLING=0`,
+`MODELANVIL_PARALLEL_REPACK=0`). App-side numbers come from the fixed benchmark (`scripts/inference_bench`,
+model `smol-q8` = SmolLM2-135M shapes) or from focused alternating A/B scripts, as noted.
+
+```bash
+L=/tmp/k/llama.cpp; cd experiments/fast-inference/sampling   # after scripts/setup.sh
+g++ -O3 -march=native -I$L/include -I$L/ggml/include bench_sampling.cpp anvil_topk.cpp -L$L/build/bin -lllama -lggml -lggml-base -Wl,-rpath,$L/build/bin -o /tmp/bench_sampling && /tmp/bench_sampling 151936 0
+g++ -O3 -march=native -I$L/include -I$L/common -I$L/ggml/include -I$L/vendor decode_loop.cpp -L$L/build/bin -lllama-common -lllama -lggml -lggml-base -Wl,-rpath,$L/build/bin -o /tmp/decode_loop
+MODELANVIL_EXPERIMENTAL_KERNELS=1 /tmp/decode_loop /tmp/k/models/smol135-Q8_0.gguf 4 0 8 128     # make_model.py smol135 / qwen05b151k
+g++ -O2 -I$L/include -I$L/ggml/include load_bench.cpp -L$L/build-zen4/bin -lllama -lggml -lggml-base -Wl,-rpath,$L/build-zen4/bin -o /tmp/load_bench
+MODELANVIL_EXPERIMENTAL_KERNELS=1 MODELANVIL_PARALLEL_REPACK=1 /tmp/load_bench /tmp/k/models/llama1b-Q4_K_M.gguf 4 warm auto 5
+python -m scripts.inference_bench.run warm-cache-threads warm-cache-threads-ramcache   # from the repo root
+```
+
+| Idea | Result | Verdict |
+|---|---|---|
+| 43 fused top-k sampling | Sampler CPU per token 4 to 7x lower; end to end decode +2 to 5% (135M), +1 to 2% (0.5B, 151k vocab). Same tokens in every step checked | Keep (flagged) |
+| 44 execution-order layout + madvise | Already done upstream: GGUF tensors are in execution order and the loader uses sequential + willneed + populate. Cold load runs at disk speed | Nothing to add |
+| 45 load cost (repack, prefault) | Repack was 72% of a warm 1B load. Parallel repack + 2 MB pages: warm load 358 to 139 ms, cold 535 to 317 ms; logits byte-identical | Keep (flagged) |
+| 46 prefix cache across chats | RAM cache of saved chat states: switching between two chats, time to first token 0.73 to 0.43 s; other workloads unchanged; +130 MB RSS | Keep (flagged, app) |
+| 47 per-token server/streaming overhead | App read the token stream one byte at a time (~400 us of Python per token): +15% decode when fixed. Job callers ran a lease heartbeat per streamed line: throttled, 2x decode with a 10 ms heartbeat | Ship (lossless fixes) |
+| 48 repacked-weight disk cache | Not built: a copying cache can't beat parallel repack (reading the file into RAM alone is 228 ms vs 139 ms), and a zero-copy one would save at most ~125 ms per load, once per keep-alive window | Drop for now |
+
+### 43: fused top-k sampling
+
+For every generated token llama.cpp's CPU sampler writes all `n_vocab` candidates as 12-byte structs and
+partially sorts them for top-k (default 40), even for greedy decoding, whose chain still runs top-k first.
+`sampling/anvil_topk.cpp` does one streaming pass over the raw logits: an AVX-512 compare of 64 logits at a
+time against the current k-th best, with the rare hits going into a 40-entry min-heap. The output is the same
+sorted top-k array, so the rest of the chain (top-p, min-p, temperature, dist/greedy) runs unchanged on it.
+It is used only when every sampler before top-k is a no-op (default penalties, DRY off, top-n-sigma off, no
+logit bias, no grammar, no reasoning budget, `n_probs` 0). Exact float ties at the k-th place may keep a
+different equal-logit token than `std::partial_sort`, which leaves ties unordered anyway.
+
+Microbenchmark (`sampling/bench_sampling.cpp`, Gaussian logits with a peaked head, 2,000 steps, same seed):
+
+| Vocab | Temp | llama.cpp | Fused | Speedup | Token mismatches |
+|---|---|---|---|---|---|
+| 32,000 | 0 | 44 us | 12 us | 3.9x | 0 |
+| 49,152 | 0 | 93 us | 18 us | 5.3x | 0 |
+| 49,152 | 0.8 | 62 us | 13 us | 4.8x | 0 |
+| 151,936 | 0 | 225 us | 31 us | 7.4x | 0 |
+| 151,936 | 0.8 | 196 us | 28 us | 7.1x | 0 |
+
+End to end (`sampling/decode_loop.cpp`: the common sampler + decode, as llama-server runs it; 8 alternating
+rounds of 128 tokens, 4 threads, Q8_0):
+
+| Model | Temp | Off | On | Speedup | Identical outputs |
+|---|---|---|---|---|---|
+| SmolLM2-135M shapes (49k vocab) | 0 | 250.8 t/s | 263.2 t/s | 1.05x | 8/8 |
+| SmolLM2-135M shapes | 0.8 | 268.6 t/s | 275.2 t/s | 1.03x | 8/8 |
+| Qwen2.5-0.5B shapes (151k vocab) | 0 | 73.8 t/s | 75.5 t/s | 1.02x | 8/8 |
+| Qwen2.5-0.5B shapes | 0.8 | 71.4 t/s | 71.9 t/s | 1.01x | 8/8 |
+
+Small but free. The 0.5B model's lm_head matmul (151k x 896) dwarfs sampling, so the gain there is small.
+
+### 45: load cost
+
+`sampling/load_bench.cpp` times load, context creation and the first 16+1 tokens, cold (file evicted with
+`posix_fadvise(DONTNEED)`) or warm, and prints a fingerprint of the first logits. Llama-3.2-1B shapes, Q4_K_M:
+
+| Build | Load path | Warm load | Cold load | Note |
+|---|---|---|---|---|
+| Zen 4 class AVX-512 (CPU_REPACK) | stock | 358 ms | 535 ms | repack 8x8 at load |
+| Zen 4 class AVX-512 | no repack at all | 12 ms | - | upper bound for any repack cache (slower decode) |
+| Zen 4 class AVX-512 | parallel repack, 1 thread per row band | 171 ms | - | tensors over 4 MB only |
+| Zen 4 class AVX-512 | parallel repack, tensors over 512 KB, 2 MB pages | **139 ms** | **317 ms** | logits fingerprint identical |
+| Native (AMX) | stock | 102 ms | 297 ms | AMX conversion is already parallel (OpenMP) |
+
+Repacking interleaves groups of 8 or 16 rows, and the repacked bytes of rows [r0, r1) sit at the same offset as
+the source rows, so a tensor splits into independent 64-row bands, one per thread, with a byte-identical result.
+2 MB pages (`MADV_HUGEPAGE` on the repack buffer) cut page faults from 139k to 26k. Whole cold start (load +
+context + first token): 476 to 262 ms warm, 660 to 440 ms cold. This helps AVX2 and AVX-512 machines without AMX
+(most desktops and laptops, AMD). `mmap` stays the best load mode; reading into RAM (`none`) is slower everywhere.
+
+### 46: prefix cache across chats (app)
+
+New benchmark workload `switch_chats`: two chats with the same system prompt, alternating turns (A1 B1 A2 B2
+A3 B3), as when a person switches conversations on a warm model. With one slot and the prompt cache, switching
+keeps only the shared system prompt; each return re-reads that chat's history. llama.cpp's RAM cache of saved
+prompt states (`cache_ram_mib`) restores the chat instead. New engine knob `cache_ram_mib` (default 0) and
+experiment `warm-cache-threads-ramcache` (256 MiB). The warm chat model uses it only with
+`MODELANVIL_EXPERIMENTAL_KERNELS=1` (`inference.warm_chat_tuning`). The warm model is per tenant and project.
+
+| Run | switch_chats wall TTFT | chat TTFT | Decode | Peak RSS |
+|---|---|---|---|---|
+| warm-cache-threads (recorded) | 0.728 s | unchanged | 88.8 t/s | 327 MB |
+| warm-cache-threads-ramcache (recorded) | **0.429 s** | unchanged | 85.2 t/s | 457 MB |
+| two more unrecorded pairs | 0.68 / 0.66 s vs 0.43 / 0.42 s | | | |
+
+Fidelity: outputs match for the first four turns and differ in the last two. The cause is the same one the
+shipped single-chat prompt cache already has: KV computed while decoding (one token at a time) differs slightly
+from KV computed by a batch prefill of the same text. Measured with `n_probs` on this random-weight model: the
+plain prompt cache drifts 0.10 nats against a fresh prefill on turns 2 to 4 of `chat`; restored chat states drift
+0.11 to 0.15 nats; turns that only reuse the prefilled system prompt drift 0. Random weights make near-tied logits,
+so real models should flip far less often; check on a real model before turning it on by default.
+
+### 47: per-token server and streaming overhead (app, ships without a flag)
+
+- `GGUFSession.generate` read the SSE stream with `iter_lines(chunk_size=1)`: one Python iteration per byte,
+  about 400 us of CPU per token on a core the decode threads use. `chunk_size=None` reads each HTTP chunk as it
+  arrives (one event per token), still with no added latency. Focused A/B (5 alternating rounds, 256 tokens):
+  client CPU 398 to 421 -> 96 to 113 us/token; decode seen by the app 105.4 / 113.8 -> 129.5 / 133.0 t/s,
+  against the engine's own 130 to 144 t/s. The full benchmark is noisier on this VM: +3 to 9% decode.
+- `inference.generate` now asks the caller's `cancelled()` at most every 0.2 s (`throttled_cancel`). Recipe jobs
+  and single-prompt evaluation pass a lease heartbeat there (a database transaction, or an HTTP round trip for a
+  remote worker), and it ran once per streamed line: 521 heartbeats per 256-token reply, now 11 to 14. With a
+  simulated 10 ms heartbeat, decode goes 48.5 -> 95.8 t/s; with 1 ms, 108 -> 115 t/s. Cancellation is seen within
+  0.2 s; errors raised by the callback (recipe row deadline) still propagate.
