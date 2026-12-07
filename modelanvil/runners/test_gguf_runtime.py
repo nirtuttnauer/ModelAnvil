@@ -154,3 +154,45 @@ class GGUFNative(TestCase if _GGUF_FIXTURE else object):
             model.close()
         with self.assertRaises(requests.ConnectionError):
             requests.get(address + '/health', timeout=2)
+
+
+class GGUFMetadata(TestCase):
+    def write(self, directory, *, template=None, context=4096, vocabulary=3000):
+        import gguf
+        import numpy as np
+        path = os.path.join(directory, f'model-{template is not None}-{context}.gguf')
+        writer = gguf.GGUFWriter(path, 'llama')
+        writer.add_context_length(context)
+        writer.add_file_type(7)
+        writer.add_token_list([f't{i}' for i in range(vocabulary)])
+        writer.add_token_scores([0.0] * vocabulary)
+        if template is not None:
+            writer.add_chat_template(template)
+        writer.add_tensor('token_embd.weight', np.zeros((vocabulary, 4), dtype=np.float16))
+        writer.write_header_to_file(); writer.write_kv_data_to_file(); writer.write_tensors_to_file(); writer.close()
+        return path
+
+    def test_matches_the_full_gguf_reader_without_loading_tensors(self):
+        import gguf
+        from modelanvil.runners.gguf_runtime import read_metadata
+        with tempfile.TemporaryDirectory() as directory:
+            for template, context in ((None, 4096), ('{{ messages }}', 512)):
+                path = self.write(directory, template=template, context=context)
+                reader = gguf.GGUFReader(path)
+                self.assertEqual(read_metadata(path), {
+                    'architecture': reader.fields['general.architecture'].contents(),
+                    'context_limit': min(reader.fields['llama.context_length'].contents(), 2048),
+                    'file_type': reader.fields['general.file_type'].contents(),
+                    'has_chat_template': template is not None})
+
+    def test_truncated_or_malformed_headers_are_refused(self):
+        from modelanvil.runners.gguf_runtime import read_metadata
+        with tempfile.TemporaryDirectory() as directory:
+            path = self.write(directory, template='{{ messages }}')
+            data = open(path, 'rb').read()
+            broken = os.path.join(directory, 'broken.gguf')
+            for content in (data[:200], b'GGUX' + data[4:], data[:24] + (2**62).to_bytes(8, 'little') + data[32:]):
+                with open(broken, 'wb') as stream:
+                    stream.write(content)
+                with self.assertRaisesRegex(ValueError, 'metadata is invalid'):
+                    read_metadata(broken)
