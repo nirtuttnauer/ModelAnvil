@@ -273,6 +273,16 @@ class ApiKeyViewSet(_TenantRBACViewSet):
             raise serializers.ValidationError({"role": "Cannot grant a role above your own."})
         secret, secret_hash = generate_api_key()
         project_id = ser.validated_data.get("project")
+        caller_project = getattr(request.user, "project_id", None)
+        if caller_project:
+            # A project-scoped key can only mint keys for that same project;
+            # otherwise it could escape its scope with a tenant-wide key.
+            if project_id and project_id != caller_project:
+                return Response(
+                    {"error": {"code": "forbidden", "message": "This key can only create keys for its own project."}},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+            project_id = caller_project
         if project_id:
             if not Project.objects.filter(tenant_id=tenant, id=project_id).exists():
                 return Response(
