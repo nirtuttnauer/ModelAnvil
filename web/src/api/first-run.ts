@@ -1,4 +1,5 @@
 import type { LocalModel } from './inference.ts';
+import { t } from '../i18n/index.ts';
 
 /** First-run milestones, kept on this device only. Times are epoch milliseconds. */
 export interface FirstRunRecord {
@@ -74,26 +75,26 @@ export function formatClock(milliseconds: number): string {
 }
 
 export function deviceLabel(device: string | null | undefined): string {
-  if (!device) return 'Not detected yet';
+  if (!device) return t('start.notDetected');
   const kind = device.split(':')[0];
   if (kind === 'cuda') return 'NVIDIA GPU';
   if (kind === 'mps') return 'Apple Silicon GPU';
   if (kind === 'mlx') return 'Apple Silicon GPU (MLX)';
   if (kind === 'rocm' || kind === 'hip') return 'AMD GPU';
   if (kind === 'xpu') return 'Intel GPU';
-  if (kind === 'cpu') return 'CPU only';
+  if (kind === 'cpu') return t('start.cpuOnly');
   return device;
 }
 
 export function memoryLabel(bytes: number | null | undefined): string {
-  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return 'Not reported';
+  if (!bytes || !Number.isFinite(bytes) || bytes <= 0) return t('common.notReported');
   const gib = bytes / 1024 ** 3;
   return `${gib >= 10 ? Math.round(gib) : gib.toFixed(1)} GB`;
 }
 
 export function parameterLabel(parameters: number): string {
-  if (parameters >= 1e9) return `${(parameters / 1e9).toFixed(parameters % 1e9 ? 1 : 0)}B parameters`;
-  return `${Math.round(parameters / 1e6)}M parameters`;
+  if (parameters >= 1e9) return t('start.paramsB', { n: (parameters / 1e9).toFixed(parameters % 1e9 ? 1 : 0) });
+  return t('start.paramsM', { n: String(Math.round(parameters / 1e6)) });
 }
 
 /** Short prompts that a small instruction model answers well. */
