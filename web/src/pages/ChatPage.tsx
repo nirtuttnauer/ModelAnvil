@@ -3,7 +3,7 @@ import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
 import { SavedConversations } from '../components/chat/SavedConversations';
-import { modelDisplayName, referenceInputError } from '../api/chat-input';
+import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/ResourceHandoff';
@@ -266,10 +266,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   function chooseModel(id: string) {
     setHandoffModel(null); setModel(id);
     const candidate = models.find(m => m.id === id);
-    setPromptFormat(candidate?.chat_template && (!baseComparison || matchedBaseModel(candidate, models)?.chat_template) ? 'model' : 'plain');
+    const defaults = modelDefaults(candidate);
+    setPromptFormat(candidate?.format === 'external' || candidate?.chat_template && (!baseComparison || matchedBaseModel(candidate, models)?.chat_template) ? defaults.promptFormat : 'plain');
     if (candidate?.format === 'cpu-reference') setTemperature(0);
     if (id === compare) setCompare('');
-    setDevice(candidate?.format === 'mlx' ? 'mlx:0' : 'cpu');
+    setDevice(defaults.device);
   }
   const savedNamed = comparison?.sides.some(side => side.role) ? comparison : namedComparisons.filter(pair => pair.conversation_id === conversationId).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
   const namedAnswers: Answer[] = answers.length ? answers : (savedNamed?.sides || []).filter(side => side.role && side.model).sort((a, b) => a.role === b.role ? 0 : a.role === 'base' ? -1 : 1).map(side => ({ model: side.model!, name: side.name, role: side.role, text: side.text, usage: side.usage || null, seconds: side.elapsed_seconds || 0, status: 'completed' }));
@@ -313,7 +314,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         onSelect={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }} />
       <Disclosure summary="Generation settings" variant="quiet">
         <div data-ui="field-grid" className="chat-settings-grid">
-          {!baseComparison && <Select label="Compare with" value={compare} disabled={busy} onChange={event => { setCompare(event.target.value); setCompareDevice(models.find(m => m.id === event.target.value)?.format === 'mlx' ? 'mlx:0' : 'cpu'); }}>
+          {!baseComparison && <Select label="Compare with" value={compare} disabled={busy} onChange={event => { setCompare(event.target.value); setCompareDevice(modelDefaults(models.find(m => m.id === event.target.value)).device); }}>
             <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
           </Select>}
           <Select label="Device" value={device} disabled={busy} onChange={event => setDevice(event.target.value)} options={deviceOptions(devices)} />

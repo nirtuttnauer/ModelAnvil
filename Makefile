@@ -4,7 +4,7 @@ PYTHON ?= .venv/bin/python
 test-production:
 	$(PYTHON) scripts/production_integration.py
 
-.PHONY: check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
+.PHONY: check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web test-e2e migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
 check:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py check
 
@@ -95,3 +95,7 @@ logs:
 # Installation owner entry point; user training runs are launched in the browser.
 local:
 	.venv-gpu/bin/python manage.py run_local
+
+# Browser journeys against a throwaway API and the built web app (needs web/node_modules).
+test-e2e:
+	cd web && E2E_PYTHON=$(abspath $(PYTHON)) npx playwright test
