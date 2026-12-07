@@ -27,7 +27,10 @@ export function SettingsMenu({ tenantName, organizations, currentOrganization, o
       <Button type="button" variant="quiet" onClick={onWorkspaceSettings}><Settings2 size={16} aria-hidden="true" />Workspace settings</Button>
       {isSession
         ? <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Sign out</Button>
-        : <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onConnection}><KeyRound size={16} aria-hidden="true" />Connection</Button>}
+        : <>
+          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onConnection}><KeyRound size={16} aria-hidden="true" />Connection</Button>
+          <Button type="button" variant="quiet" disabled={connectionBusy} onClick={onSignOut}><LogOut size={16} aria-hidden="true" />Disconnect this browser</Button>
+        </>}
       <p className="settings-status"><span className={`status-dot ${statusClass}`} aria-hidden="true" />{apiStatus}</p>
     </MenuSection>
     <MenuSection label="About">{about}</MenuSection>
