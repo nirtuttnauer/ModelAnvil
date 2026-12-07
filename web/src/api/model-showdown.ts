@@ -86,3 +86,14 @@ export function qualityKept(rows: ShowdownRow[]): { kept: number; graded: number
   const graded = rows.filter(r => r.grade);
   return { kept: graded.filter(r => r.grade === 'kept').length, graded: graded.length };
 }
+
+/** Questions where the judge found the small answer worse and the big model gave a usable answer. */
+export function missedRows(rows: ShowdownRow[]): ShowdownRow[] {
+  return rows.filter(r => r.grade === 'worse' && !!r.big?.text.trim() && !r.big.error);
+}
+
+/** A training example that teaches the small model the big model's answer. */
+export function exampleFromMiss(row: ShowdownRow, bigModelName: string): { messages: ChatMessage[]; model_name: string; edited: boolean; conversation_id: null } {
+  return { messages: [{ role: 'user', content: row.question }, { role: 'assistant', content: (row.big?.text ?? '').trim() }],
+    model_name: bigModelName.slice(0, 180), edited: false, conversation_id: null };
+}

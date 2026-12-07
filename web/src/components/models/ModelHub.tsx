@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Heart, Search, Sparkles, SlidersHorizontal, Cpu } from 'lucide-react';
-import { Badge, Button, Checkbox, Field, LinkButton, Select } from '../ui';
+import { Badge, Button, Checkbox, Field, LinkButton, SegmentedControl, Select } from '../ui';
 import { EmptyState } from '../Feedback';
 import { apiRequest, errorMessage } from '../../api/client';
 import { formatMemory, workerHardware } from '../../api/model-hardware';
@@ -12,7 +12,7 @@ import {
 import { useHardwareInventory } from '../useHardwareInventory';
 import { ModelCard } from './ModelCard';
 import { HubAccount } from './HubAccount';
-import { parseHubReference } from '../../api/hub-account';
+import { ACCOUNT_MODELS_PATH, ownerOptions, parseHubReference, type HubConnection } from '../../api/hub-account';
 
 /** Discover Hugging Face models: staff picks first, then search with filters and a hardware fit for every result. */
 export function ModelHub({ token, onDownload }: { token: string; onDownload(preset: ModelPreset): void }) {
@@ -39,6 +39,20 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
     return () => controller.abort();
   }, [token]);
   useEffect(() => () => request.current?.abort(), []);
+  const [connection, setConnection] = useState<HubConnection | null>(null);
+  const [mine, setMine] = useState<{ owners: string[]; unavailable: string[]; results: (HubModel & { owner: string })[] } | null>(null);
+  const [mineError, setMineError] = useState('');
+  const [owner, setOwner] = useState('');
+  const linked = !!connection?.connected && !!connection.username;
+  useEffect(() => {
+    setMine(null); setMineError(''); setOwner('');
+    if (!linked || !token.trim()) return;
+    const controller = new AbortController();
+    apiRequest<NonNullable<typeof mine>>(ACCOUNT_MODELS_PATH, token, { signal: controller.signal })
+      .then(value => { if (!controller.signal.aborted) setMine(value); })
+      .catch(e => { if (!controller.signal.aborted) setMineError(errorMessage(e)); });
+    return () => controller.abort();
+  }, [linked, connection?.username, token]);
 
   async function run(nextQuery = query, nextFilters = filters) {
     request.current?.abort();
@@ -118,7 +132,7 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
       <p className="hub-capacity" role="status"><Cpu size={14} aria-hidden="true" className="hub-capacity-icon" /><span>{capacity
         ? <>Comparing with <strong>{capacity.name}</strong>, {formatMemory(capacity.bytes)} {capacity.kind === 'accelerator' ? 'GPU memory' : 'memory'}</>
         : <>Connect a computer under <a href="#infrastructure">Infrastructure</a> to see which models fit.</>}</span></p>
-      <HubAccount token={token} />
+      <HubAccount token={token} onChange={setConnection} />
     </div>
 
     {error && <p className="error-text" role="alert">{error}</p>}
@@ -131,6 +145,18 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
       {!busy && !shown.length && !error && <EmptyState title="No models match" description="Try a shorter search or remove a filter." />}
       <ul className="hub-grid">{shown.map(model => <li key={model.repo_id}><HubCard model={model} capacity={capacity} now={now} onDownload={() => onDownload(presetFor({ model }))} onDetails={() => setDetails({ repo: model.repo_id })} /></li>)}</ul>
     </div> : <>
+      {linked && <div className="hub-collection hub-mine">
+        <div className="hub-collection-head">
+          <h3>Your models</h3>
+          <p className="muted">Models on @{connection?.username}{connection && connection.organizations.length ? ' and your organizations' : ''}, private ones included. Newest first.</p>
+          {mine && mine.results.length > 0 && mine.owners.length > 1 && <SegmentedControl className="hub-owner-filter" label="Owner" value={owner} onChange={setOwner} options={ownerOptions(mine.owners, mine.results)} />}
+        </div>
+        {mineError && <p className="muted" role="status">Your models are unavailable: {mineError}</p>}
+        {!mine && !mineError && <p className="muted" role="status">Loading your models…</p>}
+        {mine && mine.unavailable.length > 0 && <p className="muted">Couldn’t list {mine.unavailable.join(', ')}.</p>}
+        {mine && !mine.results.length && <EmptyState title="No models on your account yet" description="Models you push to Hugging Face, or fine-tune here and publish, will show up here." />}
+        {mine && mine.results.length > 0 && <ul className="hub-grid">{mine.results.filter(row => !owner || row.owner === owner).slice(0, 12).map(model => <li key={model.repo_id}><HubCard model={model} capacity={capacity} now={now} onDownload={() => onDownload(presetFor({ model }))} onDetails={() => setDetails({ repo: model.repo_id })} /></li>)}</ul>}
+      </div>}
       {picksError && <p className="muted" role="status">Staff picks are unavailable: {picksError}</p>}
       {featured.length > 0 && <div className="hub-featured">
         <h3>Staff picks</h3>
