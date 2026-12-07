@@ -134,6 +134,7 @@ export const de: Messages = {
   'welcome.cannotConnect': 'Keine Verbindung zu ModelAnvil. Versuche es erneut, wenn die App läuft.',
   'welcome.signInFailed': 'Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.',
 
+  'getStarted.title': 'Neu hier? Deine erste Antwort in wenigen Minuten.', 'getStarted.body': 'Wir prüfen deinen Computer, richten ein passendes Modell ein und öffnen einen Chat damit.',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',
   'overview.team': 'Teamzugriff',
   'overview.loadingUsage': 'Erfasste Nutzung wird geladen…',
