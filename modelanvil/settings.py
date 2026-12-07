@@ -14,6 +14,9 @@ import json
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
+# checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
+MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
 
 # Operator-owned allowlist; entries bind installed code and secret references to tenants.
 MODELANVIL_PLUGINS = json.loads(os.environ.get("MODELANVIL_PLUGINS") or "{}")
@@ -34,6 +37,8 @@ MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT
 
 # Operator secrets are keyed by tenant UUID:project UUID; ambient Hub credentials are ignored.
 MODELANVIL_HUB_TOKENS = json.loads(os.environ.get('MODELANVIL_HUB_TOKENS', '{}'))
+# Files of one Hub model download fetched at the same time (1 = one after another).
+MODELANVIL_MODEL_IMPORT_PARALLEL = max(1, min(8, int(os.environ.get('MODELANVIL_MODEL_IMPORT_PARALLEL', '4'))))
 MODELANVIL_MCP_SERVERS = json.loads(os.environ.get('MODELANVIL_MCP_SERVERS', '{}'))
 MODELANVIL_MCP_SERVER_KEYS = json.loads(os.environ.get('MODELANVIL_MCP_SERVER_KEYS', '{}'))
 if not isinstance(MODELANVIL_MCP_SERVERS, dict) or not isinstance(MODELANVIL_MCP_SERVER_KEYS, dict):
@@ -56,6 +61,10 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 MODELANVIL_SELF_SERVICE_ACCOUNTS = os.environ.get("MODELANVIL_SELF_SERVICE_ACCOUNTS", "1" if DEBUG else "0") == "1"
 MODELANVIL_SEND_RESET_EMAIL = os.environ.get("MODELANVIL_SEND_RESET_EMAIL", "").lower() in {"1", "true", "yes"}
+# Without email delivery, a debug server can return the reset code in the API
+# response. Anyone who can reach the server could then reset any account, so it
+# stays off unless a developer opts in on a machine only they can reach.
+MODELANVIL_SHOW_RESET_CODE = DEBUG and os.environ.get("MODELANVIL_SHOW_RESET_CODE", "").lower() in {"1", "true", "yes"}
 MODELANVIL_LOCAL_MODEL_DIR = os.environ.get("MODELANVIL_LOCAL_MODEL_DIR", "")
 ALLOWED_HOSTS = [
     h.strip()
@@ -84,7 +93,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / os.environ.get("DATABASE_NAME", "modelanvil.db"),
+            "NAME": MODELANVIL_HOME / os.environ.get("DATABASE_NAME", "modelanvil.db"),
             # Acquire the writer lock before reads so worker heartbeats cannot
             # invalidate a later lock upgrade in a local API write transaction.
             "OPTIONS": {"transaction_mode": "IMMEDIATE"},
@@ -141,8 +150,15 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
     # request id + structured error envelope
     "modelanvil.core.middleware.RequestIdMiddleware",
+    # request timing for the Logs view and the optional Prometheus endpoint;
+    # it wraps ExceptionMiddleware so it also times requests that fail.
+    "modelanvil.ops.middleware.RequestTelemetryMiddleware",
     "modelanvil.core.middleware.ExceptionMiddleware",
 ]
+
+# Prometheus scraping is off unless an operator sets a bearer token. The
+# endpoint is /metrics; send "Authorization: Bearer <token>".
+MODELANVIL_PROMETHEUS_TOKEN = os.environ.get("MODELANVIL_PROMETHEUS_TOKEN", "")
 
 ROOT_URLCONF = "modelanvil.urls"
 
@@ -199,8 +215,9 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "60/min",
-        "accounts": "10/min",
+        # Overridable so the end-to-end suite (scripts/e2e_server.py) can create many accounts quickly.
+        "anon": os.environ.get("MODELANVIL_ANON_THROTTLE", "60/min"),
+        "accounts": os.environ.get("MODELANVIL_ACCOUNTS_THROTTLE", "10/min"),
         "activation": "60/min",
         "user": "600/min",
         "worker": "1200/min",
@@ -246,7 +263,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = MODELANVIL_HOME / "media"
 
 # ---------------------------------------------------------------------------
 # ModelAnvil platform settings
@@ -260,7 +277,7 @@ MODELANVIL_SYSTEM_MONITOR = os.environ.get("MODELANVIL_SYSTEM_MONITOR", "1") != 
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(
-        "MODELANVIL_ARTIFACT_ROOT", str(BASE_DIR / "storage" / "artifacts")
+        "MODELANVIL_ARTIFACT_ROOT", str(MODELANVIL_HOME / "storage" / "artifacts")
     ),
     "s3_endpoint_url": os.environ.get("MODELANVIL_S3_ENDPOINT", ""),
     "s3_bucket": os.environ.get("MODELANVIL_S3_BUCKET", ""),
@@ -291,13 +308,26 @@ LOGGING = {
             "class": "logging.StreamHandler",
             "formatter": "json",
         },
+        # Recent records for the in-app Logs view (raw text stays out).
+        "buffer": {"class": "modelanvil.ops.telemetry.BufferHandler"},
+        # Structured events (job, run and inference changes) on stdout.
+        "events_console": {
+            "class": "logging.StreamHandler",
+            "formatter": "json",
+            "level": os.environ.get("MODELANVIL_EVENT_STDOUT_LEVEL", "INFO"),
+        },
     },
     "root": {
-        "handlers": ["console"],
+        "handlers": ["console", "buffer"],
         "level": os.environ.get("LOG_LEVEL", "INFO"),
     },
-    "loggers": {name: {"handlers": ["console"], "level": "INFO", "propagate": False}
-                for name in ('django.server', 'django.request')},
+    "loggers": {
+        **{name: {"handlers": ["console", "buffer"], "level": "INFO", "propagate": False}
+           for name in ('django.server', 'django.request')},
+        "modelanvil.events": {"handlers": ["buffer", "events_console"], "level": "INFO", "propagate": False},
+        # Request timing stays in the Logs view; django.request already logs 4xx/5xx to stdout.
+        "modelanvil.events.http": {"handlers": ["buffer"], "level": "INFO", "propagate": False},
+    },
 }
 
 # Keep SQLite coverage while explicit --tag=pg runs fail if Postgres is missing.

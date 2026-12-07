@@ -10,10 +10,11 @@ import * as data from '../src/stories/data-fixtures.ts';
 import * as ml from '../src/stories/ml-fixtures.ts';
 import * as operations from '../src/stories/operations-fixtures.ts';
 import * as workspace from '../src/stories/workspace-fixtures.ts';
+import * as observability from '../src/stories/observability-fixtures.ts';
 
 // Bundle only the actual TS handler module; its external imports use the real MSW and shared fixture modules.
 const bundle = await build({ input: fileURLToPath(new URL('../src/stories/demo-network.ts', import.meta.url)), external: () => true, output: { format: 'cjs' }, write: false });
-const imports = { msw, './data-fixtures': data, './ml-fixtures': ml, './operations-fixtures': operations, './workspace-fixtures': workspace };
+const imports = { msw, './data-fixtures': data, './ml-fixtures': ml, './operations-fixtures': operations, './workspace-fixtures': workspace, './observability-fixtures': observability };
 const module = { exports: {} };
 const loggedErrors = [];
 vm.runInNewContext(bundle.output.find(chunk => chunk.type === 'chunk').code, {

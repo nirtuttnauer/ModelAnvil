@@ -1,6 +1,7 @@
-import { Button } from './ui';
-import { Children, isValidElement, useState, type ComponentProps } from 'react';
-import { Check, Copy } from 'lucide-react';
+import { Button, SegmentedControl } from './ui';
+import { Children, isValidElement, useEffect, useId, useRef, useState, type ComponentProps, type ReactNode } from 'react';
+import { Check, Code2, Copy, Eye } from 'lucide-react';
+import { clampHeight, previewDocument, previewKind, type PreviewKind } from '../api/response-preview';
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { structuredResponse } from '../api/response-content';
@@ -35,6 +36,8 @@ const components: Components = {
     const code = isValidElement<ComponentProps<'code'>>(child) ? child : null;
     const value = typeof code?.props.children === 'string' ? code.props.children.replace(/\n$/, '') : '';
     const language = code?.props.className?.replace(/^language-/, '') || 'Code';
+    const kind = previewKind(language, value);
+    if (kind) return <PreviewableCode kind={kind} language={language} value={value}>{children}</PreviewableCode>;
     return <div className="response-code-block">
       <div className="response-code-toolbar"><span>{language}</span><CopyResponseButton text={value} label="Copy code" /></div>
       <pre tabIndex={0} aria-label={`${language} code block`}>{children}</pre>
@@ -52,13 +55,41 @@ const components: Components = {
   },
 };
 
+/** HTML or SVG code with a sandboxed live preview: no network, no cookies, no access to this page. */
+function PreviewableCode({ kind, language, value, children }: { kind: PreviewKind; language: string; value: string; children: ReactNode }) {
+  const [view, setView] = useState<'preview' | 'code'>('preview');
+  const [height, setHeight] = useState(kind === 'svg' ? 200 : 260);
+  const frame = useRef<HTMLIFrameElement>(null);
+  const token = useId();
+  useEffect(() => {
+    function receive(event: MessageEvent) {
+      if (event.source !== frame.current?.contentWindow || event.data?.modelanvilPreview !== token) return;
+      const next = clampHeight(event.data.height); if (next) setHeight(next);
+    }
+    window.addEventListener('message', receive);
+    return () => window.removeEventListener('message', receive);
+  }, [token]);
+  const label = kind === 'svg' ? 'SVG' : 'HTML';
+  return <div className="response-code-block response-previewable" data-view={view}>
+    <div className="response-code-toolbar">
+      <SegmentedControl className="response-view-toggle" label={`${label} view`} value={view} onChange={next => setView(next as "preview" | "code")}
+        options={[{ value: 'preview', label: <><Eye size={14} aria-hidden="true" />Preview</> }, { value: 'code', label: <><Code2 size={14} aria-hidden="true" />{language === 'Code' ? label : language}</> }]} />
+      <CopyResponseButton text={value} label="Copy code" />
+    </div>
+    {view === 'preview'
+      ? <iframe ref={frame} className="response-preview-frame" title={`${label} preview`} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height }} srcDoc={previewDocument(kind, value, token)} />
+      : <pre tabIndex={0} aria-label={`${language} code block`}>{children}</pre>}
+    {view === 'preview' && <p className="response-preview-note">Preview runs in an isolated frame with network access blocked.</p>}
+  </div>;
+}
+
 export function MarkdownResponse({ text }: { text: string }) {
   return <div className="response-markdown"><Markdown remarkPlugins={[remarkGfm]} components={components}>{text}</Markdown></div>;
 }
 
 export function ChatResponseContent({ text, copyable = true }: { text: string | null | undefined; copyable?: boolean }) {
   const structured = structuredResponse(text, false);
-  return <div className="response-content">
+  return <div className="response-content" dir="auto">
     {structured ? <DataInspector value={structured} /> : text ? <MarkdownResponse text={text} /> : <TextContent text={text} />}
     {text && copyable && <CopyResponseButton text={text} />}
   </div>;

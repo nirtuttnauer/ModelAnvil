@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, type ComponentPropsWithRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { Button } from './Button';
+import { t } from '../../i18n';
 
 /** Native modal dialog rendered in place (no portal) so tests scoped to the app tree can see it. */
-export function Dialog({ title, description, open, onClose, footer, size, closeLabel = 'Close', children, ...props }: Omit<ComponentPropsWithRef<'dialog'>, 'title' | 'open'> & {
+export function Dialog({ title, description, open, onClose, footer, size, closeLabel, children, ...props }: Omit<ComponentPropsWithRef<'dialog'>, 'title' | 'open'> & {
   title: ReactNode; description?: ReactNode; open: boolean; onClose(): void; footer?: ReactNode; size?: 'md' | 'lg'; closeLabel?: string;
 }) {
   const ref = useRef<HTMLDialogElement>(null); const id = useId();
@@ -17,7 +18,7 @@ export function Dialog({ title, description, open, onClose, footer, size, closeL
     onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }} {...props}>
     <header><div><h2 id={`${id}-title`}>{title}</h2>{description && <p id={`${id}-description`}>{description}</p>}</div>
-      <Button type="button" variant="quiet" icon aria-label={closeLabel} onClick={onClose}><X size={18} aria-hidden="true" /></Button></header>
+      <Button type="button" variant="quiet" icon aria-label={closeLabel ?? t('common.close')} onClick={onClose}><X size={18} aria-hidden="true" /></Button></header>
     <div data-ui="dialog-body">{children}</div>
     {footer && <footer>{footer}</footer>}
   </dialog>;

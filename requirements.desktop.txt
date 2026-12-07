@@ -1,0 +1,4 @@
+# Desktop app backend (python -m modelanvil.desktop): a cross-platform WSGI server
+# and static serving for the built web app. Installed on top of requirements.txt.
+waitress==3.0.2
+whitenoise==6.12.0

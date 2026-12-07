@@ -10,11 +10,11 @@ Make ModelAnvil the easiest private workspace for a small team to improve an AI 
 
 The initial category is **private model improvement for small product teams**. Start with text classification, structured extraction, and constrained response tasks. Validate one of these as the first commercial use case before broadening. Teams with changing factual knowledge should also compare retrieval and prompt changes before choosing training.
 
-## Strategy and competitive position
+## Strategy and position
 
-Training through a friendly interface is already available. [Unsloth](https://unsloth.ai/docs) provides a local interface for running and training models. [LlamaFactory](https://github.com/hiyouga/LlamaFactory) provides a broad fine-tuning CLI and web UI. [AutoTrain](https://huggingface.co/docs/autotrain/main/tasks/llm_finetuning) documents CSV/JSONL input, chat templates, and local/cloud training. [Argilla](https://docs.argilla.io/v2.4/) focuses on collaborative data and feedback. [MLflow](https://mlflow.org/docs/latest/genai/datasets) connects application traces to evaluation datasets.
+Fine-tuning, data review, evaluation and release each have capable standalone tools today, but a small team has to stitch them together.
 
-The strategic opportunity is to make those activities feel like one dependable product for a small team: understand a failure, review a correction, improve a candidate, compare it fairly, and release or reject it. This is a positioning hypothesis to validate with users and comparative pilots. Local execution, evaluation, and feedback are each established capabilities in the market.
+The strategic opportunity is to make these activities feel like one dependable product for a small team: understand a failure, review a correction, improve a candidate, compare it fairly, and release or reject it. This is a positioning hypothesis to validate with users and comparative pilots. Local execution, evaluation, and feedback are each established capabilities in the market.
 
 Build an advantage through excellent defaults, a short time to useful evidence, task-specific data guidance, reliable operations, and complete portability. Keep customer datasets and weights under customer control. Improvements to recipes and onboarding should come from permissioned research and reproducible examples.
 
