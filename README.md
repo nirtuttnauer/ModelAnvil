@@ -219,7 +219,7 @@ docker compose -f compose.yaml up --build
 
 This starts the development browser at `http://localhost:5173`, the API at `http://localhost:8000` and the SeaweedFS S3 endpoint at `http://localhost:8333`, alongside PostgreSQL, RabbitMQ, the outbox publisher and the lease reconciler. The database and object store use named volumes. `docker compose -f compose.yaml down` stops the stack; adding `-v` deletes its persisted volumes.
 
-The Compose reference uses development credentials and Django's development server. Keep it local. TLS, production secrets, backups and availability need an operator's deployment design. Managed S3 behavior and broader operational readiness remain unqualified.
+The Compose reference uses development credentials and Django's development server. Keep it local. Its ports listen on `127.0.0.1` only. Setting `MODELANVIL_BIND_ADDRESS=0.0.0.0` exposes the stack to your network, together with its development credentials and debug mode. With no email delivery configured, password reset never returns the code in the response. To get the code back in a local debug run, set `MODELANVIL_SHOW_RESET_CODE=1`. TLS, production secrets, backups and availability need an operator's deployment design. Managed S3 behavior and broader operational readiness remain unqualified.
 
 ### Worker and transfer reference
 
