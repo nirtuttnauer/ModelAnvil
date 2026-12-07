@@ -324,8 +324,11 @@ class ModelWorkspaceTests(TransactionTestCase):
     def test_import_worker_executes_only_compatible_job_and_publishes_through_fence(self):
         from modelanvil.runners.model_catalog import launch_import
         from modelanvil.jobs.setup import observe_local_worker
-        self.key.role = Role.ADMIN; self.key.save(update_fields=['role'])
-        registered = self.client.post('/api/v1/workers/setup/', {'worker_name':'acquisition', 'pool':'imports', 'profile':'model-import'}, format='json')
+        # Worker administration needs an organization-scoped admin key; self.key is restricted to one project.
+        admin_secret, admin_hash = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name='org-admin', role=Role.ADMIN, secret_hash=admin_hash)
+        admin = APIClient(); admin.credentials(HTTP_AUTHORIZATION=f'Bearer {admin_secret}')
+        registered = admin.post('/api/v1/workers/setup/', {'worker_name':'acquisition', 'pool':'imports', 'profile':'model-import'}, format='json')
         self.assertEqual(registered.status_code, 201, registered.json())
         self.assertIsNone(registered.data['runner_id'])
         worker = Worker.all_objects.get(pk=registered.data['worker_id']); pool = worker.pool
