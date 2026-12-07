@@ -1,5 +1,5 @@
 import { Identifier } from '../components/Identifier';
-import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge } from '../components/ui';
+import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
 import { RunLinks } from '../components/run-detail/RunLinks';
@@ -318,7 +318,7 @@ export function RunDetailPage({
                           <td><StatusBadge status={attempt.status} /></td>
                           <td>{attempt.worker ?? 'Unassigned'}{attempt.worker_status && <small>{attempt.worker_status}</small>}</td>
                           <td>{Math.round((attempt.progress ?? 0) * 100)}%</td>
-                          <td>{new Date(attempt.started_at).toLocaleString()}</td>
+                          <td><When value={attempt.started_at} /></td>
                           <td>{attempt.error || (attempt.has_result ? 'Result envelope recorded' : 'No outcome recorded')}</td>
                         </tr>
                       ))}

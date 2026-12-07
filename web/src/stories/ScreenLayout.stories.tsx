@@ -61,7 +61,7 @@ export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play:
 
 export const WorkflowDetails: Story = { parameters: { demoRoute: '#workflows' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  const trigger = (await canvas.findAllByRole('button', { name: 'Inline details' }))[0];
+  const trigger = (await canvas.findAllByRole('button', { name: /^Inline details for / }))[0];
   await expect(canvas.getByText('Observed execution states', { selector: 'h3' })).not.toBeVisible();
   await userEvent.click(trigger);
   const panel = await canvas.findByRole('complementary', { name: 'Anvil Assistant · SFT demo' });
