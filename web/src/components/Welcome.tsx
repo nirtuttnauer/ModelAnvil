@@ -3,7 +3,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { authHeaders, apiRequest, errorMessage, setActiveProjectId } from '../api/client';
 import './guided-training.css';
 
-export function Welcome({ onConnected }: { onConnected: (token: string) => void }) {
+export function Welcome({ onConnected }: { onConnected: (token: string, newAccount?: boolean) => void }) {
   const [mode, setMode] = useState<'signup' | 'signin'>('signup');
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -38,7 +38,7 @@ export function Welcome({ onConnected }: { onConnected: (token: string) => void 
         throw new Error(result.error?.message ? result.error.message + (Array.isArray(detail) ? ' ' + detail.map((d: { message: string }) => d.message).join(' ') : '')
           : typeof result.detail === 'string' ? result.detail : 'Could not sign in. Check your email and password.');
       }
-      setPassword(''); onConnected(result.token);
+      setPassword(''); onConnected(result.token, mode === 'signup');
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }

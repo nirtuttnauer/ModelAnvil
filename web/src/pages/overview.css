@@ -1,6 +1,11 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .overview-page { display: grid; gap: var(--space-24); }
+  .get-started-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12) var(--space-16); }
+  .get-started-card > div { flex: 1 1 320px; min-width: 0; }
+  .get-started-card h2 { margin: 0; font-size: var(--type-17); }
+  .get-started-card p { margin: var(--space-4) 0 0; color: var(--text-secondary); }
+  .get-started-card-icon { color: var(--primary-text); flex-shrink: 0; }
   .overview-page .next-step { display: grid; gap: var(--space-12); }
   .overview-page .next-step h2 { font-size: var(--type-20); }
   .overview-page .next-step p { margin: var(--space-4) 0 0; color: var(--text-secondary); max-width: 70ch; }
