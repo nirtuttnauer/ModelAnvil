@@ -27,6 +27,8 @@ export interface ModelCapabilities {
   train: { eligible: boolean; recipes: string[]; reason: string };
   evaluate: { eligible: boolean; reason: string };
   chat: { eligible: boolean; devices: string[]; reason: string };
+  /** Pinned-source role for learning from a bigger model while fine-tuning. */
+  distillation?: 'teacher' | 'student' | null;
 }
 export interface RegisteredModel { id: number; model_version_id: string; model_name: string; revision_no: number; state: string; capabilities?: ModelCapabilities }
 

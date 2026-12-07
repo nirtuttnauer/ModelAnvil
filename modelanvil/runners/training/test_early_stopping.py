@@ -59,3 +59,13 @@ class RegistryTests(SimpleTestCase):
         for bad in ({'learning_rate': 1e-4}, {'early_stopping': {}, 'optimization': {}}):
             with self.subTest(bad=bad), self.assertRaisesRegex(ValueError, 'does not expose custom'):
                 registry.resolve_inputs(base=base, hyperparameters=bad)
+
+    def test_gpu_profile_passes_early_stopping_and_distillation_side_by_side(self):
+        base = SimpleNamespace(architecture_ref=hf_runtime.RUNTIME_ID)
+        teacher = {'teacher_model_version': '00000000-0000-0000-0000-000000000001', 'temperature': 2, 'alpha': 0.5}
+        with patch('modelanvil.runners.training.registry.split_hyperparameters',
+                   side_effect=lambda h: (h.get('distillation'), {k: v for k, v in h.items() if k != 'distillation'})), \
+                patch.object(hf_runtime, 'resolve_inputs', return_value='ok') as resolved:
+            registry.resolve_inputs(base=base, hyperparameters={'early_stopping': {'patience': 2}, 'distillation': teacher})
+        self.assertEqual(resolved.call_args.kwargs['early_stopping'], {'patience': 2})
+        self.assertEqual(resolved.call_args.kwargs['distillation'], teacher)

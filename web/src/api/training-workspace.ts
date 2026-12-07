@@ -1,4 +1,5 @@
 import { earlyStopBlocker, earlyStoppingHyperparameters } from './early-stopping.ts';
+import { distillationHyperparameters } from './distillation.ts';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from './guided-training.ts';
 
 export const trainingDefaults = {
@@ -9,6 +10,7 @@ export const trainingDefaults = {
   currentRunId: '', project: '', launchKey: '', launchInputs: '',
   columnMappingJson: '{"mode":"auto"}',
   earlyStop: '', earlyPatience: '2',
+  teacher: '', distillTemperature: '2', distillAlpha: '0.5',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -40,6 +42,8 @@ export function migrateGuidedTraining(legacy: typeof legacyGuidedDefaults): Trai
 export function trainingLaunchPayload(config: TrainingConfiguration, steps: number, referenceRuntime: boolean, validationExamples = 0): Record<string, unknown> {
   const stopping = config.mode === 'worker' ? earlyStoppingHyperparameters(config.earlyStop === 'on', config.earlyPatience,
     earlyStopBlocker({ synthetic: false, referenceRuntime, preset: config.preset, validation: validationExamples, steps })) : null;
+  const distillation = referenceRuntime ? null : distillationHyperparameters({ teacher: config.teacher, temperature: config.distillTemperature,
+    alpha: config.distillAlpha, recipe: config.recipe, mode: config.mode });
   return {
     execution_mode: config.mode, recipe_type: config.recipe,
     ...(config.tokenizer ? { tokenizer_version: Number(config.tokenizer) } : {}),
@@ -48,7 +52,7 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
     ...(config.mode === 'worker' && referenceRuntime ? { hyperparameters: {
       ...(config.learningRate ? { learning_rate: Number(config.learningRate) } : {}), validation_interval: Number(config.validationInterval),
     } } : {}),
-    ...(stopping ? { hyperparameters: stopping } : {}),
+    ...(stopping || distillation ? { hyperparameters: { ...(distillation || {}), ...(stopping || {}) } } : {}),
     ...(config.selectedDataset ? { dataset_revision: Number(config.selectedDataset) } : {}),
     ...(config.mode === 'worker' && config.selectedPool ? { pool: Number(config.selectedPool) } : {}),
     ...(config.mode === 'worker' && config.selectedPolicy ? { budget_policy_id: config.selectedPolicy } : {}),

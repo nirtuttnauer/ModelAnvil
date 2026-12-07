@@ -1,0 +1,30 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .teacher-dataset { margin-block: var(--space-16); }
+  .teacher-dataset [data-ui="disclosure-body"] { display: grid; gap: var(--space-12); }
+  .teacher-summary { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .teacher-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-12); }
+  .teacher-progress { display: flex; align-items: center; gap: var(--space-8); color: var(--text-secondary); margin: 0; }
+  .teacher-review { display: grid; gap: var(--space-12); border-top: 1px solid var(--border); padding-top: var(--space-12); }
+  .teacher-review header { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-8); }
+  .teacher-review h3 { margin: 0; font-size: var(--type-16); }
+  .teacher-list { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; max-height: 560px; overflow: auto; }
+  .teacher-item { display: grid; gap: var(--space-4); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-panel); }
+  .teacher-item[data-excluded] { opacity: 0.6; }
+  .teacher-question { font-weight: 600; }
+  .teacher-badges { display: flex; gap: var(--space-4); }
+  .teacher-pending { margin: 0; }
+  .teacher-badges { flex-wrap: wrap; align-items: center; }
+  .teacher-badges [data-ui="badge"] { display: inline-flex; align-items: center; gap: 2px; }
+  .teacher-doubt { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .teacher-dimensions { margin: 0; padding-inline-start: var(--space-16); color: var(--text-secondary); }
+  .teacher-templates { display: grid; gap: var(--space-8); margin: var(--space-4) 0 var(--space-12); }
+  .teacher-templates-title { font-weight: 600; }
+  .teacher-template-group { display: grid; grid-template-columns: 72px 1fr; align-items: center; gap: var(--space-12); }
+  .teacher-templates p { margin: 0; }
+  .teacher-dimensions { display: grid; gap: var(--space-12); list-style: none; padding: 0; }
+  .teacher-dimensions > li { display: grid; gap: var(--space-4); }
+  .teacher-value-off { text-decoration: line-through; }
+  .teacher-value-count { margin-inline-start: var(--space-8); font-variant-numeric: tabular-nums; opacity: 0.75; font-size: var(--type-12); }
+  .teacher-add-value { display: inline-flex; width: 200px; }
+}

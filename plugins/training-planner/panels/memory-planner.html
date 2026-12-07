@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Memory and time planner</title>
+<style>
+  :root { --fg:#1c1917; --muted:#6b6560; --line:#e7e2dc; --field:#faf8f6; --accent:#cc4a22; --soft:#f6d9cd; --ok:#0e9384; --warn:#c27803; --over:#b42318; color-scheme: light; }
+  :root[data-theme="dark"] { --fg:#f2efec; --muted:#a8a29c; --line:#34312e; --field:#232120; --accent:#ff7a4a; --soft:#5a3324; --ok:#22a892; --warn:#c48f10; --over:#f97066; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:2px; background:transparent; color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+  .inputs { display:grid; grid-template-columns:repeat(5, minmax(0, 1fr)); gap:10px; }
+  label { display:grid; gap:4px; font-weight:600; font-size:12px; color:var(--muted); }
+  select, input { width:100%; padding:7px 9px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--fg); font:inherit; }
+  select:focus, input:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  .result { display:grid; grid-template-columns: 1.2fr 1fr; gap:18px; margin-top:14px; }
+  .stack { display:flex; height:14px; border-radius:7px; overflow:hidden; background:var(--line); }
+  .stack span { display:block; height:100%; }
+  .legend { display:grid; gap:4px; margin:10px 0 0; padding:0; list-style:none; font-size:12px; }
+  .legend li { display:flex; justify-content:space-between; gap:8px; }
+  .legend i { display:inline-block; width:9px; height:9px; border-radius:2px; margin-right:6px; vertical-align:middle; }
+  .num { font-family:"JetBrains Mono", ui-monospace, monospace; font-variant-numeric:tabular-nums; }
+  .total { font:600 22px/1.2 "JetBrains Mono", ui-monospace, monospace; }
+  small { color:var(--muted); font-size:11px; text-transform:uppercase; letter-spacing:.06em; }
+  table { width:100%; border-collapse:collapse; font-size:12px; }
+  td { padding:5px 0; border-bottom:1px solid var(--line); }
+  td:last-child { text-align:right; font-weight:600; }
+  .ok { color:var(--ok); } .warn { color:var(--warn); } .over { color:var(--over); }
+  p.note { margin:10px 0 0; color:var(--muted); font-size:12px; }
+  @media (max-width: 620px) { .inputs { grid-template-columns:1fr 1fr; } .result { grid-template-columns:1fr; } }
+</style>
+</head>
+<body>
+  <div class="inputs">
+    <label>Model size<select id="params">
+      <option value="0.135">135M</option><option value="0.5">0.5B</option><option value="1.5" selected>1.5B</option>
+      <option value="3">3B</option><option value="7">7B</option><option value="8">8B</option><option value="14">14B</option><option value="70">70B</option>
+    </select></label>
+    <label>Method<select id="method"><option value="full">Full fine-tune</option><option value="lora" selected>LoRA</option><option value="qlora">QLoRA 4-bit</option></select></label>
+    <label>Sequence length<select id="seq"><option>512</option><option selected>1024</option><option>2048</option><option>4096</option></select></label>
+    <label>Batch size<input id="batch" type="number" min="1" max="64" value="4"></label>
+    <label>Steps<input id="steps" type="number" min="1" max="100000" value="300"></label>
+  </div>
+  <div class="result">
+    <div>
+      <small>Estimated GPU memory</small>
+      <div class="total" id="total">0 GB</div>
+      <div class="stack" id="stack" role="img"></div>
+      <ul class="legend" id="legend"></ul>
+    </div>
+    <div>
+      <small>Fits on</small>
+      <table id="fits"></table>
+    </div>
+  </div>
+  <p class="note" id="time"></p>
+  <p class="note">Rough planning numbers: bf16 weights, Adam, gradient checkpointing and 1% trainable parameters for adapters. Real use varies with the model and runtime.</p>
+<script>
+  const SHAPES = [[0.135, 30, 576], [0.5, 24, 896], [1.5, 28, 1536], [3, 36, 2048], [7, 28, 3584], [8, 32, 4096], [14, 48, 5120], [70, 80, 8192]];
+  const GPUS = [['Apple M-series, 16 GB', 16, 14], ['RTX 4070, 12 GB', 12, 58], ['RTX 4090, 24 GB', 24, 165], ['L40S, 48 GB', 48, 362], ['A100, 80 GB', 80, 312], ['H100, 80 GB', 80, 989]];
+  const $ = (id) => document.getElementById(id);
+  const gb = (bytes) => bytes / 1024 ** 3;
+  const fmt = (v) => v >= 100 ? v.toFixed(0) : v.toFixed(1);
+  function render() {
+    const billions = Number($('params').value), method = $('method').value, seq = Number($('seq').value);
+    const batch = Math.max(1, Number($('batch').value) || 1), steps = Math.max(1, Number($('steps').value) || 1);
+    const n = billions * 1e9, [, layers, hidden] = SHAPES.find(s => s[0] === billions);
+    const weights = n * (method === 'qlora' ? 0.55 : 2);
+    const trainable = method === 'full' ? n : n * 0.01;
+    const optimizer = trainable * (method === 'full' ? 14 : 16);
+    const activations = batch * seq * hidden * layers * 2 * 6;
+    const overhead = 1.2 * 1024 ** 3;
+    const parts = [['Weights', weights, 'var(--accent)'], ['Gradients and optimizer', optimizer, 'color-mix(in srgb, var(--accent) 55%, transparent)'],
+      ['Activations', activations, 'color-mix(in srgb, var(--accent) 28%, transparent)'], ['Runtime overhead', overhead, 'var(--muted)']];
+    const total = parts.reduce((sum, p) => sum + p[1], 0);
+    $('total').textContent = `${fmt(gb(total))} GB`;
+    $('stack').replaceChildren(...parts.map(([name, value, color]) => { const s = document.createElement('span'); s.style.width = `${value / total * 100}%`; s.style.background = color; s.title = name; return s; }));
+    $('stack').setAttribute('aria-label', `About ${fmt(gb(total))} GB of GPU memory`);
+    $('legend').replaceChildren(...parts.map(([name, value, color]) => { const li = document.createElement('li'); li.innerHTML = `<span><i style="background:${color}"></i></span><span class="num">${fmt(gb(value))} GB</span>`; li.firstChild.append(name); return li; }));
+    $('fits').replaceChildren(...GPUS.map(([name, memory]) => {
+      const tr = document.createElement('tr'), ratio = gb(total) / memory;
+      tr.innerHTML = `<td></td><td class="${ratio <= 0.85 ? 'ok' : ratio <= 1 ? 'warn' : 'over'}">${ratio <= 0.85 ? 'Fits' : ratio <= 1 ? 'Tight' : 'Too big'}</td>`;
+      tr.firstChild.textContent = name; return tr;
+    }));
+    const best = GPUS.find(([, memory]) => gb(total) <= memory);
+    const tokens = steps * batch * seq, flops = 6 * n * tokens * (method === 'full' ? 1 : 0.7);
+    $('time').textContent = best
+      ? `About ${(tokens / 1e6).toFixed(1)}M training tokens. On ${best[0]} that is roughly ${Math.max(1, Math.round(flops / (best[2] * 1e12 * 0.3) / 60))} minutes at 30% utilization.`
+      : 'This setup does not fit on a single listed GPU. Try QLoRA, a shorter sequence or a smaller batch.';
+  }
+  document.querySelectorAll('select, input').forEach(el => el.addEventListener('input', render));
+  new ResizeObserver(() => parent.postMessage({ type: 'modelanvil:resize', height: Math.ceil(document.body.getBoundingClientRect().height) + 8 }, '*')).observe(document.body);
+  addEventListener('message', (event) => {
+    if (event.source === parent && event.data && event.data.type === 'modelanvil:context') document.documentElement.dataset.theme = event.data.theme === 'dark' ? 'dark' : 'light';
+  });
+  render();
+</script>
+</body>
+</html>
