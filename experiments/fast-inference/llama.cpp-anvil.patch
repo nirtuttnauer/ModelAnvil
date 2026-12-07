@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789b..4fc9008 100644
+index 172789bd7..361b48b57 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -11,7 +11,7 @@ index 172789b..4fc9008 100644
              )
  
          # MSVC proper (not clang-cl) has no -mcpu/-march for ARM: features can only be
-@@ -283,6 +285,16 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -283,6 +285,17 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          list(APPEND GGML_CPU_SOURCES
              ggml-cpu/arch/x86/quants.c
              ggml-cpu/arch/x86/repack.cpp
@@ -21,6 +21,7 @@ index 172789b..4fc9008 100644
 +            ggml-cpu/arch/x86/anvil_amx_q6k.c
 +            ggml-cpu/arch/x86/anvil_q4k_avx256.c
 +            ggml-cpu/arch/x86/anvil_sieve.c
++            ggml-cpu/arch/x86/anvil_tq2.c
 +            ggml-cpu/arch/x86/anvil_q4b32_avx512.c
 +            ggml-cpu/arch/x86/anvil_x8_avx512.c
 +            ggml-cpu/arch/x86/anvil_q5k_x8_avx512.c
@@ -28,7 +29,7 @@ index 172789b..4fc9008 100644
              )
  
          if (MSVC)
-@@ -615,7 +627,9 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -615,7 +628,9 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          endif()
  
          ggml_add_cpu_backend_features(${GGML_CPU_NAME} s390 ${ARCH_DEFINITIONS})
@@ -40,7 +41,7 @@ index 172789b..4fc9008 100644
          list (APPEND GGML_CPU_SOURCES ggml-cpu/arch/wasm/quants.c)
      else()
 diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
-index 554a206..f1807f3 100644
+index 554a2066a..f1807f311 100644
 --- a/ggml/src/ggml-cpu/amx/amx.cpp
 +++ b/ggml/src/ggml-cpu/amx/amx.cpp
 @@ -143,12 +143,21 @@ static size_t ggml_backend_amx_buffer_type_get_alignment(ggml_backend_buffer_typ
@@ -66,7 +67,7 @@ index 554a206..f1807f3 100644
          auto * src1 = op->src[1];
  
 diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
-index 9f3a744..585b482 100644
+index 9f3a744b5..585b482fd 100644
 --- a/ggml/src/ggml-cpu/amx/mmq.cpp
 +++ b/ggml/src/ggml-cpu/amx/mmq.cpp
 @@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
@@ -112,7 +113,7 @@ index 9f3a744..585b482 100644
          constexpr int COLS = BLOCK_N / 16;
          const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index 31b4850..815abe7 100644
+index 31b48506f..815abe7ce 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
 @@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
@@ -158,7 +159,7 @@ index 31b4850..815abe7 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1ceba..e5b55d9 100644
+index af1cebad1..e5b55d9f7 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
 @@ -1445,7 +1445,20 @@ static void gemm_q4_b32_8x8_q8_0_lut_avx(int n, float * GGML_RESTRICT s, size_t
@@ -240,7 +241,7 @@ index af1ceba..e5b55d9 100644
      __m256i signextendlut = _mm256_castsi128_si256(_mm_loadu_si128((const __m128i*)kvalues_iq4nl));
      signextendlut = _mm256_permute2f128_si256(signextendlut, signextendlut, 0);
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
-index 56943f0..1af99bb 100644
+index 56943f0cd..1af99bb25 100644
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
 @@ -5,6 +5,7 @@
@@ -364,7 +365,7 @@ index 56943f0..1af99bb 100644
  
  #ifdef GGML_USE_OPENMP
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c57..c7768b9 100644
+index f515c577c..a72a632c2 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
 @@ -17,6 +17,24 @@
@@ -528,7 +529,7 @@ index f515c57..c7768b9 100644
          // INFO: Quantization is done in planes to avoid extra complexity in chunking.
          // Flattening dimensions not multiple of INTER_SIZE would require extra handling depending on how
          // the planes are broadcast.
-@@ -4927,7 +5051,252 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+@@ -4927,7 +5051,322 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
  
  }  // namespace ggml::cpu::repack
  
@@ -644,6 +645,7 @@ index f515c57..c7768b9 100644
 +#if defined(__AVX512F__) && defined(__AVX512BW__) && defined(__AVX512VL__) && defined(__AVX512VNNI__)
 +#include "arch/x86/anvil_sieve.h"
 +#include <atomic>
++#include "arch/x86/anvil_tq2.h"
 +#include <cstdlib>
 +namespace ggml::cpu::repack {
 +// idea 52: the decode loop can change the density between tokens (adaptive density).
@@ -670,9 +672,16 @@ index f515c57..c7768b9 100644
 +    ggml::cpu::repack::anvil_sieve_override.store(d, std::memory_order_relaxed);
 +}
 +namespace ggml::cpu::repack {
++// MODELANVIL_SIEVE_ONLY=<substring>: Sieve only tensors whose name contains it, e.g.
++// "ffn_down" for ReLU-fine-tuned models, whose FFN hidden state is exactly sparse:
++// at density 1.0 Sieve then skips only all-zero input quads, so it is lossless.
++static bool anvil_sieve_name_ok(const struct ggml_tensor * t) {
++    static const char * only = std::getenv("MODELANVIL_SIEVE_ONLY");
++    return !only || !only[0] || strstr(t->name, only) != nullptr;
++}
 +static bool anvil_sieve_wants(const struct ggml_tensor * t) {
 +    return anvil_sieve_supported() && anvil_sieve_density() <= 1.0f && (t->type == GGML_TYPE_Q4_K || t->type == GGML_TYPE_Q6_K) && ggml_n_dims(t) == 2 &&
-+           t->ne[1] % ANVIL_SIEVE_TILE == 0 && t->ne[0] % 256 == 0;
++           t->ne[1] % ANVIL_SIEVE_TILE == 0 && t->ne[0] % 256 == 0 && anvil_sieve_name_ok(t);
 +}
 +class sieve_q4_K_traits : public tensor_traits_base {
 +    static size_t per_thread(const struct ggml_tensor * op) {
@@ -740,6 +749,64 @@ index f515c57..c7768b9 100644
 +        return 0;
 +    }
 +};
++
++// ---- ModelAnvil ternary (TQ2_0) decode (experimental, MODELANVIL_EXPERIMENTAL_KERNELS=1) ----
++// 8 rows interleaved block-major (lossless, same size); activations quantized like
++// Q8_K and shuffled once per token into the weights' bit-plane order.
++static bool anvil_kernels_on() {
++    static const bool on = [] { const char * v = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS"); return v && v[0] == '1'; }();
++    return on;
++}
++static bool anvil_tq2_wants(const struct ggml_tensor * t) {
++    return anvil_kernels_on() && anvil_tq2_supported() && t->type == GGML_TYPE_TQ2_0 && ggml_n_dims(t) == 2 &&
++           t->ne[1] % ANVIL_TQ2_ROWS == 0 && t->ne[0] % 256 == 0;
++}
++class anvil_tq2_traits : public tensor_traits_base {
++    // shared work buffer: per activation column K bytes (xr) + K/256*16 int32 (ycorr) + K/256 floats (dy)
++    static size_t per_col(int64_t K) { return GGML_PAD((size_t) K + (size_t) K / 256 * 68, 64); }
++    bool work_size(int n_threads, const struct ggml_tensor * op, size_t & size) override {
++        GGML_UNUSED(n_threads);
++        if (op->op != GGML_OP_MUL_MAT) return false;
++        size = per_col(op->src[0]->ne[0]) * ggml_nrows(op->src[1]) + 64;
++        return true;
++    }
++    bool compute_forward(struct ggml_compute_params * params, struct ggml_tensor * op) override {
++        if (op->op != GGML_OP_MUL_MAT) return false;
++        const ggml_tensor * src0 = op->src[0];
++        const ggml_tensor * src1 = op->src[1];
++        const int64_t N = src0->ne[1], K = src0->ne[0], nb = K / 256;
++        const int ith = params->ith, nth = params->nth;
++        char * wbase = (char *) GGML_PAD((uintptr_t) params->wdata, 64);
++        const int64_t n1 = src1->ne[1], ncols = ggml_nrows(src1);
++        // 1. all threads quantize + shuffle the activations together (block-parallel)
++        const int64_t units = ncols * nb, u0 = units * ith / nth, u1 = units * (ith + 1) / nth;
++        for (int64_t u = u0; u < u1; ) {
++            const int64_t col = u / nb, b0 = u % nb, b1 = std::min(nb, b0 + (u1 - u));
++            const int64_t i11 = col % n1, i12 = (col / n1) % src1->ne[2], i13 = col / (n1 * src1->ne[2]);
++            const float * x = (const float *) ((const char *) src1->data + i11 * src1->nb[1] + i12 * src1->nb[2] + i13 * src1->nb[3]);
++            char * w = wbase + per_col(K) * col;
++            anvil_tq2_prep(x + b0 * 256, (b1 - b0) * 256, (int8_t *) w + b0 * 256, (int32_t *) (w + K) + b0 * 16, (float *) (w + K + nb * 64) + b0);
++            u += b1 - b0;
++        }
++        ggml_barrier(params->threadpool);
++        // 2. each thread owns a range of 8-row tiles
++        const int64_t ntile = N / ANVIL_TQ2_ROWS;
++        const int64_t r0 = ntile * ith / nth * ANVIL_TQ2_ROWS, r1 = ntile * (ith + 1) / nth * ANVIL_TQ2_ROWS;
++        if (r0 >= r1) return true;
++        for (int64_t col = 0; col < ncols; col++) {
++            const int64_t i11 = col % n1, i12 = (col / n1) % src1->ne[2], i13 = col / (n1 * src1->ne[2]);
++            float * y = (float *) ((char *) op->data + i11 * op->nb[1] + i12 * op->nb[2] + i13 * op->nb[3]);
++            const char * w = wbase + per_col(K) * col;
++            anvil_tq2_gemv(src0->data, K, r0, r1, (const int8_t *) w, (const int32_t *) (w + K), (const float *) (w + K + nb * 64), y);
++        }
++        return true;
++    }
++    int repack(struct ggml_tensor * t, const void * data, size_t data_size) override {
++        GGML_UNUSED(data_size);
++        anvil_tq2_pack(data, t->data, t->ne[1], t->ne[0]);
++        return 0;
++    }
++};
 +}  // namespace ggml::cpu::repack
 +// Used by the AMX buffer type to step aside so Sieve can take these weights.
 +bool ggml_anvil_sieve_wants(const struct ggml_tensor * t) { return ggml::cpu::repack::anvil_sieve_wants(t) || ggml::cpu::repack::anvil_lmhead_wants(t); }
@@ -776,12 +843,16 @@ index f515c57..c7768b9 100644
 +        static ggml::cpu::repack::sieve_q4_K_traits sieve_q4_K;
 +        return &sieve_q4_K;
 +    }
++    if (ggml::cpu::repack::anvil_tq2_wants(cur)) {
++        static ggml::cpu::repack::anvil_tq2_traits anvil_tq2;
++        return &anvil_tq2;
++    }
 +#endif
 +
      // instance for Q1_0
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 4, 4, GGML_TYPE_Q8_0> q1_0_4x4_q8_0;
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 8, 4, GGML_TYPE_Q8_0> q1_0_4x8_q8_0;
-@@ -5062,6 +5431,12 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+@@ -5062,6 +5501,12 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
              #endif
          }
      } else if (cur->type == GGML_TYPE_Q5_K) {
@@ -794,7 +865,7 @@ index f515c57..c7768b9 100644
          if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
              if (cur->ne[1] % 8 == 0) {
                  return &q5_K_8x8_q8_K;
-@@ -5116,7 +5491,20 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
+@@ -5116,7 +5561,20 @@ static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(cons
                  return &mxfp4_4x4_q8_0;
              }
          }
@@ -815,7 +886,7 @@ index f515c57..c7768b9 100644
          if (ggml_cpu_has_neon() && ggml_cpu_has_matmul_int8()) {
              if (cur->ne[1] % 4 == 0) {
                  return &q8_0_4x8_q8_0;
-@@ -5203,6 +5591,21 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+@@ -5203,6 +5661,21 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
      return buffer;
  }
  
@@ -837,7 +908,7 @@ index f515c57..c7768b9 100644
  static size_t ggml_backend_cpu_repack_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
      return TENSOR_ALIGNMENT;
  
-@@ -5266,7 +5669,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
+@@ -5266,7 +5739,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
                             /* .alloc_buffer_n       = */ nullptr,
                             /* .get_alignment        = */ ggml_backend_cpu_repack_buffer_type_get_alignment,
                             /* .get_max_size         = */ nullptr,  // defaults to SIZE_MAX
@@ -847,7 +918,7 @@ index f515c57..c7768b9 100644
                             /* .is_host              = */ nullptr,
                             },
 diff --git a/src/llama-hparams.h b/src/llama-hparams.h
-index bc93fe5..65dad85 100644
+index bc93fe591..65dad852a 100644
 --- a/src/llama-hparams.h
 +++ b/src/llama-hparams.h
 @@ -566,9 +566,17 @@ struct llama_hparams {
@@ -869,7 +940,7 @@ index bc93fe5..65dad85 100644
              case LLAMA_SWA_TYPE_NONE:
                  {
 diff --git a/src/llama-kv-cache-iswa.cpp b/src/llama-kv-cache-iswa.cpp
-index 8ce8e01..e00384a 100644
+index 8ce8e0165..e00384a3a 100644
 --- a/src/llama-kv-cache-iswa.cpp
 +++ b/src/llama-kv-cache-iswa.cpp
 @@ -70,7 +70,7 @@ llama_kv_cache_iswa::llama_kv_cache_iswa(
@@ -881,11 +952,23 @@ index 8ce8e01..e00384a 100644
  
      // when using full-size SWA cache, we set the SWA cache size to be equal to the base cache size
      if (swa_full) {
+diff --git a/src/llama-model.cpp b/src/llama-model.cpp
+index 83c9f9444..01dddf064 100644
+--- a/src/llama-model.cpp
++++ b/src/llama-model.cpp
+@@ -1335,6 +1335,7 @@ static const std::map<std::string, llm_ffn_op_type> LLM_FFN_OP_TYPES_FROM_STRING
+     { "swish",             LLM_FFN_SWIGLU    },
+     { "swiglu",            LLM_FFN_SWIGLU    },
+     { "relu",              LLM_FFN_RELU      },
++    { "relu2",             LLM_FFN_RELU_SQR  },
+     { "reglu",             LLM_FFN_REGLU     },
+ };
+ 
 diff --git a/src/models/llama.cpp b/src/models/llama.cpp
-index 8e1dbed..2ac05b7 100644
+index 8e1dbed90..9550e7215 100644
 --- a/src/models/llama.cpp
 +++ b/src/models/llama.cpp
-@@ -1,5 +1,15 @@
+@@ -1,11 +1,29 @@
  #include "models.h"
  
 +#include <cstdlib>
@@ -901,7 +984,21 @@ index 8e1dbed..2ac05b7 100644
  void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
      uint32_t n_vocab = 0;
      ml.get_key(LLM_KV_VOCAB_SIZE, n_vocab, false) || ml.get_arr_n(LLM_KV_TOKENIZER_LIST, n_vocab, false);
-@@ -29,6 +39,25 @@ void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
+ 
+     ml.get_key(LLM_KV_ATTENTION_LAYERNORM_RMS_EPS, hparams.f_norm_rms_eps);
+ 
++    // ModelAnvil: models fine-tuned with a ReLU / ReLU^2 gate (activation-sparse FFN)
++    // say so with llama.hidden_activation; everything else stays SwiGLU.
++    hparams.llm_ffn_op = LLM_FFN_SILU;
++    std::string hidden_act;
++    if (ml.get_key(LLM_KV_HIDDEN_ACT, hidden_act, false)) {
++        hparams.llm_ffn_op = llm_ffn_op_type_from_string(hidden_act, LLM_FFN_SILU);
++    }
++
+     if (hparams.n_expert == 8) {
+         switch (hparams.n_layer()) {
+             case 32: type = LLM_TYPE_8x7B; break;
+@@ -29,6 +47,25 @@ void llama_model_llama::load_arch_hparams(llama_model_loader & ml) {
              default: type = LLM_TYPE_UNKNOWN;
          }
      }
@@ -927,7 +1024,7 @@ index 8e1dbed..2ac05b7 100644
  }
  
  void llama_model_llama::load_arch_tensors(llama_model_loader &) {
-@@ -92,11 +121,14 @@ void llama_model_llama::load_arch_tensors(llama_model_loader &) {
+@@ -92,11 +129,14 @@ void llama_model_llama::load_arch_tensors(llama_model_loader &) {
  }
  
  std::unique_ptr<llm_graph_context> llama_model_llama::build_arch_graph(const llm_graph_params & params) const {
@@ -944,7 +1041,7 @@ index 8e1dbed..2ac05b7 100644
      const int64_t n_embd_head = hparams.n_embd_head_v();
  
      GGML_ASSERT(n_embd_head == hparams.n_embd_head_k());
-@@ -110,11 +142,14 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+@@ -110,11 +150,14 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
      // inp_pos - contains the positions
      ggml_tensor * inp_pos = build_inp_pos();
  
@@ -960,7 +1057,7 @@ index 8e1dbed..2ac05b7 100644
      } else {
          inp_attn = build_attn_inp_kv();
      }
-@@ -123,7 +158,9 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+@@ -123,7 +166,9 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
  
      ggml_tensor * inp_out_ids = build_inp_out_ids();
  
@@ -971,7 +1068,7 @@ index 8e1dbed..2ac05b7 100644
          res->t_layer_inp[il] = inpL;
  
          ggml_tensor * inpSA = inpL;
-@@ -159,7 +196,7 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+@@ -159,7 +204,7 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
                      Qcur, Kcur, Vcur, nullptr, nullptr, nullptr, kq_scale, il);
              cb(cur, "attn_out", il);
          }
@@ -980,7 +1077,16 @@ index 8e1dbed..2ac05b7 100644
              cur   = ggml_get_rows(ctx0,   cur, inp_out_ids);
              inpSA = ggml_get_rows(ctx0, inpSA, inp_out_ids);
          }
-@@ -221,7 +258,17 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+@@ -179,7 +224,7 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+                     model.layers[il].ffn_gate, model.layers[il].ffn_gate_b,
+                     model.layers[il].ffn_down, model.layers[il].ffn_down_b,
+                     NULL,
+-                    LLM_FFN_SILU, LLM_FFN_PAR, il);
++                    hparams.llm_ffn_op == LLM_FFN_NONE ? LLM_FFN_SILU : hparams.llm_ffn_op, LLM_FFN_PAR, il);
+             cb(cur, "ffn_out", il);
+         } else {
+             // MoE branch
+@@ -221,7 +266,17 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
  
      if constexpr (!embed) {
          // lm_head
@@ -999,13 +1105,13 @@ index 8e1dbed..2ac05b7 100644
  
          cb(cur, "result_output", -1);
          res->t_logits = cur;
-@@ -230,3 +277,4 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
+@@ -230,3 +285,4 @@ llama_model_llama::graph<embed>::graph(const llm_graph_params & params) : llm_gr
  
  template struct llama_model_llama::graph<false>;
  template struct llama_model_llama::graph<true>;
 +template struct llama_model_llama::graph<false, true>;
 diff --git a/src/models/models.h b/src/models/models.h
-index ebb1f21..fc8ce4e 100644
+index ebb1f2113..fc8ce4ef7 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -174,7 +174,7 @@ struct llama_model_llama : public llama_model_base {
