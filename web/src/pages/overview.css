@@ -1,14 +1,23 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .overview-page { display: grid; gap: var(--space-24); }
-  .overview-page .next-step { display: grid; gap: var(--space-12); }
-  .overview-page .next-step h2 { font-size: var(--type-20); }
+  .overview-page .next-step {
+    position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--space-20); padding: var(--space-32);
+    background: radial-gradient(640px 280px at 100% 0%, color-mix(in srgb, var(--primary) 16%, transparent), transparent 70%), radial-gradient(420px 200px at 0% 120%, color-mix(in srgb, var(--chart-3) 8%, transparent), transparent 70%), var(--surface);
+  }
+  .overview-page .next-step::after {
+    content: ""; position: absolute; inset: 0 0 0 45%; z-index: -1; pointer-events: none;
+    background-image: radial-gradient(color-mix(in srgb, var(--text-muted) 32%, transparent) 1px, transparent 1.2px); background-size: 18px 18px;
+    mask-image: linear-gradient(90deg, transparent, black 60%); -webkit-mask-image: linear-gradient(90deg, transparent, black 60%);
+  }
+  .overview-page .next-step h2 { font-size: var(--type-28); }
   .overview-page .next-step p { margin: var(--space-4) 0 0; color: var(--text-secondary); max-width: 70ch; }
   .overview-page .overview-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); }
   .overview-page .overview-columns > * + * { margin-top: 0; }
   .overview-usage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); margin: 0; font-size: var(--type-13); color: var(--text-muted); }
-  .setup-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
-  .setup-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); padding: var(--space-10) var(--space-16); border-top: 1px solid var(--border); }
+  .setup-rows { display: grid; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-sm); overflow: hidden; }
+  .setup-rows li { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-20); border-top: 1px solid var(--border); transition: background-color var(--duration-fast) var(--ease-out); }
+  .setup-rows li:hover { background: var(--surface-subtle); }
   .setup-rows li:first-child { border-top: 0; }
   .setup-rows li > svg { flex-shrink: 0; }
   .setup-rows li > div { flex: 1 1 240px; min-width: 0; }
