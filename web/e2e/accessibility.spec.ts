@@ -69,6 +69,12 @@ test('Hebrew lays out right to left without WCAG violations', async ({ devPage: 
   await openPage(page, 'observability', 'יומנים ומדדים');
   await expect(page.getByRole('tab', { name: 'יומנים חיים' })).toBeVisible();
   expect(await axeViolations(page)).toEqual([]);
+  await openPage(page, 'annotation', 'תיוג');
+  await expect(page.getByRole('heading', { level: 2, name: 'בדיקה' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
+  await openPage(page, 'context-lab', 'מעבדת הקשר');
+  await expect(page.getByRole('heading', { level: 2, name: 'מהדר' })).toBeVisible();
+  expect(await axeViolations(page)).toEqual([]);
 });
 
 test('sending a chat message keeps focus in the message box and reads the reply once', async ({ devPage: page }) => {
