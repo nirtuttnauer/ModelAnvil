@@ -21,8 +21,10 @@
 #if defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
 #include <arm_neon.h>
 
+// Software prefetch distance in super-blocks (0 = off). First Neoverse N2 runs
+// with distance 2 and a streaming hint halved bandwidth from RAM, so it is off by default.
 #ifndef ANVIL_PF_DIST
-#define ANVIL_PF_DIST 2
+#define ANVIL_PF_DIST 0
 #endif
 
 // Decode one 12-byte chunk: 6-bit scales and mins of 8 columns for one sub-block.
@@ -54,9 +56,9 @@ void anvil_gemv_q4_K_8x8_q8_K_neon(int n, float * s, size_t bs, const void * vx,
         for (int b = 0; b < nb; b++) {
             const anvil_block_q4_Kx8 * x = xg + b;
             const anvil_block_q8_K * y = Y + b;
-            if (b + ANVIL_PF_DIST < nb) {
+            if (ANVIL_PF_DIST > 0 && b + ANVIL_PF_DIST < nb) {
                 const char * pf = (const char *)(x + ANVIL_PF_DIST);
-                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 0);
+                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 3);
             }
             int16_t bsum[8];
             vst1q_s16(bsum, vpaddq_s16(vld1q_s16(y->bsums), vld1q_s16(y->bsums + 8)));
@@ -141,9 +143,9 @@ void anvil_gemv_q4_K_8x8_q8_K_neon_b(int n, float * s, size_t bs, const void * v
         for (int b = 0; b < nb; b++) {
             const anvil_block_q4_Kx8 * x = xg + b;
             const anvil_block_q8_K * y = Y + b;
-            if (b + ANVIL_PF_DIST < nb) {
+            if (ANVIL_PF_DIST > 0 && b + ANVIL_PF_DIST < nb) {
                 const char * pf = (const char *)(x + ANVIL_PF_DIST);
-                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 0);
+                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 3);
             }
             int16_t bsum[8];
             vst1q_s16(bsum, vpaddq_s16(vld1q_s16(y->bsums), vld1q_s16(y->bsums + 8)));
@@ -213,9 +215,9 @@ void anvil_gemv_q4_K_8x4_q8_K_neon(int n, float * s, size_t bs, const void * vx,
         for (int b = 0; b < nb; b++) {
             const anvil_block_q4_Kx8 * x = xg + b;
             const anvil_block_q8_K * y = Y + b;
-            if (b + ANVIL_PF_DIST < nb) {
+            if (ANVIL_PF_DIST > 0 && b + ANVIL_PF_DIST < nb) {
                 const char * pf = (const char *)(x + ANVIL_PF_DIST);
-                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 0);
+                for (int l = 0; l < (int)sizeof(*x); l += 64) __builtin_prefetch(pf + l, 0, 3);
             }
             int16_t bsum[8];
             vst1q_s16(bsum, vpaddq_s16(vld1q_s16(y->bsums), vld1q_s16(y->bsums + 8)));

@@ -23,8 +23,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04-arm, macos-14, macos-15]
+        os: [ubuntu-24.04-arm, macos-15, macos-26]
     runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash -eo pipefail {0}
     timeout-minutes: 60
     env:
       WORK: ${{ github.workspace }}/../k
@@ -47,6 +50,8 @@ jobs:
           CC=cc; FLAGS="-O3 -mcpu=native"
           $CC $FLAGS -DHAVE_GGML -I$L/ggml/include bench_q4k_arm.c anvil_q4k_neon.c anvil_ref.c repack_q4k.c \
             -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o $WORK/bench_arm
+          $CC $FLAGS -DHAVE_GGML -DANVIL_PF_DIST=2 -I$L/ggml/include bench_q4k_arm.c anvil_q4k_neon.c anvil_ref.c repack_q4k.c \
+            -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o $WORK/bench_arm_pf2
           echo '### Kernel microbenchmark (${{ matrix.os }}, in cache)' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           $WORK/bench_arm | tee -a $GITHUB_STEP_SUMMARY
@@ -54,6 +59,10 @@ jobs:
           echo '### Kernel microbenchmark (${{ matrix.os }}, from RAM)' >> $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
           $WORK/bench_arm stream | tee -a $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          echo '### Same, software prefetch distance 2 (from RAM)' >> $GITHUB_STEP_SUMMARY
+          echo '```' >> $GITHUB_STEP_SUMMARY
+          $WORK/bench_arm_pf2 stream | tee -a $GITHUB_STEP_SUMMARY
           echo '```' >> $GITHUB_STEP_SUMMARY
       - name: Logits match stock ggml
         run: |
