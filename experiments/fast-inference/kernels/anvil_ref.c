@@ -22,8 +22,7 @@ static void decode_chunk(const uint8_t * b, uint8_t sc[8], uint8_t mn[8]) {
     }
 }
 
-void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
-    (void)bs; (void)nr;
+static void gemv_q4_K_ref(int bl, int n, float * s, const void * vx, const void * vy, int nc) {
     const int nb = n / ANVIL_QK_K;
     const anvil_block_q4_Kx8 * X = vx;
     const anvil_block_q8_K * Y = vy;
@@ -40,8 +39,8 @@ void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, 
                 for (int c = 0; c < 8; c++) {
                     int32_t dot = 0;
                     for (int k = 0; k < 32; k++) {
-                        // byte for element k of sub-block: group k/8, column c, offset k%8
-                        uint8_t byte = x->qs[sb * 256 + (k / 8) * 64 + c * 8 + (k % 8)];
+                        // byte for element k of sub-block: group k/bl, column c, offset k%bl (bl = interleave 8 or 4)
+                        uint8_t byte = x->qs[sb * 256 + (k / bl) * 8 * bl + c * bl + (k % bl)];
                         int q = hi ? (byte >> 4) : (byte & 15);
                         dot += q * y->qs[sub * 32 + k];
                     }
@@ -55,4 +54,14 @@ void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, 
         }
         for (int c = 0; c < 8; c++) s[g * 8 + c] = acc[c];
     }
+}
+
+void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
+    (void)bs; (void)nr;
+    gemv_q4_K_ref(8, n, s, vx, vy, nc);
+}
+
+void anvil_gemv_q4_K_8x4_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc) {
+    (void)bs; (void)nr;
+    gemv_q4_K_ref(4, n, s, vx, vy, nc);
 }
