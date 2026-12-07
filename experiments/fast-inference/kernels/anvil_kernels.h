@@ -31,6 +31,8 @@ void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, 
 void anvil_gemv_q4_K_8x8_q8_K_avx256(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 const char * anvil_q4k_avx256_isa(void);
 void anvil_gemv_q4_K_8x8_q8_K_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+// Few-token version: nr (any count) rows of Q8_K in vy, read the weights once per 8 rows; row t -> s + t*bs.
+void anvil_gemm_q4_K_8x8_q8_K_nt_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 
 // ARM NEON dotprod. 8x8 = ggml's layout on CPUs with i8mm (Apple M2+, Graviton 3/4),
 // 8x4 = its layout on dotprod-only CPUs (Apple M1). Same signature as ggml's kernels.
@@ -48,6 +50,8 @@ typedef struct {
 } anvil_block_q6_K;
 
 // *s = dot(vx row, vy). Same signature as ggml_vec_dot_q6_K_q8_K (nrc must be 1).
+// Few-token Q6_K on plain rows: s[t*bs + r] = row r (stride bx) . Q8_K row t (stride by), t < nt, r < nrows.
+void anvil_q6_K_nt_avx512vnni(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nt, int nrows);
 void anvil_vec_dot_q6_K_q8_K_avx512(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
 
 

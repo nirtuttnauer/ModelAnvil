@@ -517,6 +517,26 @@ Shapes: random-weight GGUFs with real SmolLM2-135M (hidden 576, vocab 49k) and Q
 
 Combined on 135M IQ4_NL, zen4, 4 threads (35 + 36 + 33): 280 to 310 t/s (1.11x), nearly all of it from the lm_head. Against the stock Q4_K_M file, the small-model recipe (IQ4_NL + two-pass lm_head) is about 1.6x to 2x faster.
 
+### Idea 22: few-token kernels (verify several draft tokens for about the price of one)
+
+Speculative decoding needs the model to check 4 to 8 draft tokens at once. ggml runs a separate GEMV per token for fewer than 4 tokens, and gemm(4) plus GEMVs for the rest, so checking 4 tokens cost 1.3x to 2.1x a normal step. Two new kernels read (and decode) each weight once for up to 8 tokens:
+
+- `anvil_gemm_q4_K_8x8_q8_K_nt_avx512vnni`: ggml's 8-row repacked Q4_K. Integer sums are identical to the GEMV; only the float accumulation order differs.
+- `anvil_q6_K_nt_avx512vnni`: plain Q6_K rows (ffn_down, attn_v and lm_head in Q4_K_M files). Max abs error vs ggml's own Q6_K dot is 1e-5. It is 2.2x to 3x faster than ggml for 2 to 8 tokens.
+
+They're on with `MODELANVIL_EXPERIMENTAL_KERNELS=1` (`MODELANVIL_FEW_TOKEN=0` turns them off) and apply to the AVX-512 VNNI + VBMI builds (repack path). Check: `kernels/bench_few.c` (kernel level), `kernels/few_token_check.cpp` (logits).
+
+Zen 4 class build, 1.1B Q4_K_M, time for one batch relative to a single-token step (alternating runs, llama-bench `-p k -n 0`):
+
+| Tokens checked at once | 1 thread before | 1 thread after | 4 threads before | 4 threads after |
+|---|---|---|---|---|
+| 2 | 1.53 to 1.64x | 0.97 to 1.19x | 1.13 to 1.31x | 0.99 to 1.12x |
+| 4 | 1.72 to 2.06x | **1.19 to 1.22x** | 1.32 to 1.76x | **1.12 to 1.14x** |
+| 5 | 2.22 to 2.96x | 1.33 to 1.36x | 1.75 to 2.38x | 1.28 to 1.40x |
+| 8 | 3.28 to 4.33x | 2.35 to 2.41x | 2.53 to 3.34x | 1.94 to 2.04x |
+
+What it means: the distilled draft from group G accepts about 3 tokens per check. With a 5-token check now costing about 1.3x a step instead of 2.7x, speculative decoding should come out ahead (rough estimate 1.6x to 1.8x, to be measured with a real draft). The native AMX build still sends batches to AMX, so these kernels don't apply there yet.
+
 ### Board 2 parallel plan
 
 - F (31 to 36): kernels thread.
