@@ -1,25 +1,28 @@
 import { useEffect } from 'react';
 import { Dialog } from './ui';
+import { t } from '../i18n';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
 
-/** Keys joined by + are pressed together; keys joined by / are alternatives. */
-const groups: { title: string; items: [keys: string[], action: string, either?: boolean][] }[] = [
-  { title: 'Anywhere', items: [
-    [[isMac ? '⌘' : 'Ctrl', 'K'], 'Go to a page'],
-    [['?'], 'Show keyboard shortcuts'],
-    [['Esc'], 'Close a dialog, menu or panel'],
-    [['Tab'], 'Move to the next control'],
-  ] },
-  { title: 'Playground', items: [
-    [['Enter'], 'Send the message'],
-    [['Shift', 'Enter'], 'Start a new line'],
-  ] },
-  { title: 'Tabs and option groups', items: [
-    [['←', '→'], 'Move between tabs', true],
-    [['Home', 'End'], 'First or last tab', true],
-  ] },
-];
+/** Keys joined by + are pressed together; keys joined by "or" are alternatives. */
+function shortcutGroups(): { title: string; items: [keys: string[], action: string, either?: boolean][] }[] {
+  return [
+    { title: t('shortcuts.anywhere'), items: [
+      [[isMac ? '⌘' : 'Ctrl', 'K'], t('shortcuts.goTo')],
+      [['?'], t('shortcuts.show')],
+      [['Esc'], t('shortcuts.close')],
+      [['Tab'], t('shortcuts.next')],
+    ] },
+    { title: t('shortcuts.playground'), items: [
+      [['Enter'], t('shortcuts.send')],
+      [['Shift', 'Enter'], t('shortcuts.newLine')],
+    ] },
+    { title: t('shortcuts.tabs'), items: [
+      [['←', '→'], t('shortcuts.moveTabs'), true],
+      [['Home', 'End'], t('shortcuts.firstLast'), true],
+    ] },
+  ];
+}
 
 function typing(target: EventTarget | null) {
   const element = target as HTMLElement | null;
@@ -37,11 +40,11 @@ export function KeyboardShortcuts({ open, onOpenChange }: { open: boolean; onOpe
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, [onOpenChange]);
-  return <Dialog title="Keyboard shortcuts" description="Everything in ModelAnvil works from the keyboard." open={open} onClose={() => onOpenChange(false)} className="keyboard-shortcuts">
-    {groups.map(group => <section key={group.title} aria-labelledby={`shortcuts-${group.title}`}>
-      <h3 id={`shortcuts-${group.title}`}>{group.title}</h3>
+  return <Dialog title={t('shortcuts.title')} description={t('shortcuts.description')} open={open} onClose={() => onOpenChange(false)} className="keyboard-shortcuts">
+    {shortcutGroups().map((group, groupIndex) => <section key={groupIndex} aria-labelledby={`shortcuts-${groupIndex}`}>
+      <h3 id={`shortcuts-${groupIndex}`}>{group.title}</h3>
       <dl>{group.items.map(([keys, action, either]) => <div key={action}>
-        <dt>{keys.map((key, index) => <span key={key}>{index > 0 && <span> {either ? 'or' : '+'} </span>}<kbd>{key}</kbd></span>)}</dt>
+        <dt>{keys.map((key, index) => <span key={key}>{index > 0 && <span> {either ? t('shortcuts.or') : '+'} </span>}<kbd>{key}</kbd></span>)}</dt>
         <dd>{action}</dd>
       </div>)}</dl>
     </section>)}

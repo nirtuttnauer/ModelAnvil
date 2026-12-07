@@ -20,7 +20,7 @@
   .evaluation-preview-case { padding-block: var(--space-16); border-top: 1px solid var(--border); overflow-wrap: anywhere; }
   .evaluation-preview-case p { white-space: pre-wrap; }
   .improvement-report table { font-variant-numeric: tabular-nums; }
-  .improvement-report caption { padding-bottom: var(--space-12); text-align: left; }
+  .improvement-report caption { padding-bottom: var(--space-12); text-align: start; }
   .comparison-resources { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-16); margin: 0; }
   .comparison-resources dt { color: var(--text-secondary); font-size: var(--type-12); }
   .comparison-resources dd { margin: var(--space-8) 0 0; font-weight: 600; overflow-wrap: anywhere; }
