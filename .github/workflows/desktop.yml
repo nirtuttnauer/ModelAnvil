@@ -74,6 +74,8 @@ jobs:
     needs: release
     if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
     runs-on: ubuntu-22.04
+    # No AppImage yet: linuxdeploy tries to re-resolve every library inside the
+    # bundled Python runtime and fails on psycopg's vendored ones.
     permissions:
       contents: write
     steps:
@@ -81,5 +83,5 @@ jobs:
       - uses: ./.github/actions/desktop-build
         with:
           name: linux-x64
-          bundles: deb,rpm,appimage
+          bundles: deb,rpm
           token: ${{ github.token }}

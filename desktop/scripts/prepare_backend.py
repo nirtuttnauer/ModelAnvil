@@ -47,10 +47,9 @@ APP_PATHS = [
     'docs/engineering/verification/sequence-envelope-2026-10-28',
 ]
 # Installed files the backend never loads: build headers and Cython sources,
-# package test suites, Arrow Flight (RPC), pip itself, and the PostgreSQL client
-# libraries (the desktop app uses SQLite; linuxdeploy also can't resolve them
-# for the AppImage).
-SITE_PRUNE = ['psycopg_binary', 'psycopg_binary.libs', 'psycopg_binary-*.dist-info', 'pyarrow/include', 'pyarrow/src', 'pyarrow/tests', 'pyarrow/*flight*', 'pyarrow/**/*.pxd',
+# package test suites, Arrow Flight (RPC), and pip itself. psycopg's binary
+# stays: pgvector's Django fields import the PostgreSQL backend even on SQLite.
+SITE_PRUNE = ['pyarrow/include', 'pyarrow/src', 'pyarrow/tests', 'pyarrow/*flight*', 'pyarrow/**/*.pxd',
               'pyarrow/**/*.pyx', 'numpy/*/tests', 'numpy/tests', 'pip', 'pip-*.dist-info']
 # Parts of the standard library a server never imports.
 STDLIB_PRUNE = ['test', 'idlelib', 'tkinter', 'turtledemo', 'ensurepip', 'lib2to3']
