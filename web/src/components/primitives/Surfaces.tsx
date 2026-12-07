@@ -35,7 +35,9 @@ export function Divider(props: ComponentPropsWithRef<'hr'>) { return <hr data-ui
 export function StatRow(props: ComponentPropsWithRef<'div'>) { return <div data-ui="stat-row" role="list" {...props} />; }
 
 export function Stat({ label, value, hint, tone, ...props }: ComponentPropsWithRef<'div'> & { label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: 'neutral' | 'success' | 'caution' | 'error' }) {
-  return <div data-ui="stat" data-tone={tone} role="listitem" {...props}><span data-ui="stat-label">{label}</span><strong data-ui="stat-value">{value}</strong>{hint != null && <small>{hint}</small>}</div>;
+  // A sentence such as "Not reported" is a placeholder, not a reading: show it quieter than a number.
+  const placeholder = typeof value === 'string' && !/\d/.test(value);
+  return <div data-ui="stat" data-tone={tone} role="listitem" {...props}><span data-ui="stat-label">{label}</span><strong data-ui="stat-value" data-placeholder={placeholder || undefined}>{value}</strong>{hint != null && <small>{hint}</small>}</div>;
 }
 
 /** `labels="narrow"` suits short labels in a narrow panel, leaving the room to the values. */

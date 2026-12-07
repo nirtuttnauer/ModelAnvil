@@ -1,32 +1,93 @@
-import { Button, Field } from './ui';
-import { useEffect, useRef, useState } from 'react';
-import { ArrowUpRight, Search, X } from 'lucide-react';
+import { Button } from './ui';
+import { useEffect, useId, useMemo, useRef, useState, type ElementType } from 'react';
+import { CornerDownLeft, History, Search, Zap } from 'lucide-react';
+import { rankCommands, readRecentPages, rememberPage, type PaletteCommand } from './command-palette';
 import { t } from '../i18n';
 
-export function WorkspaceSearch({ pages, onNavigate }: { pages: { name: string; label: string }[]; onNavigate: (page: string) => void }) {
+export type { PaletteCommand };
+
+const groupKeys = { Recent: 'palette.group.recent', Actions: 'palette.group.actions', Pages: 'palette.group.pages' } as const;
+
+/**
+ * The command palette (⌘K / Ctrl K): jump to any page, run common actions and reopen recent pages.
+ * A combobox with a listbox of results, so arrow keys, Home/End, Enter and Escape all work from the field.
+ */
+export function WorkspaceSearch({ pages, actions = [], active, onNavigate }: {
+  pages: { name: string; label: string; description?: string; icon?: ElementType }[];
+  actions?: Omit<PaletteCommand, 'group'>[];
+  active?: string;
+  onNavigate: (page: string) => void;
+}) {
   const dialog = useRef<HTMLDialogElement>(null);
   const input = useRef<HTMLInputElement>(null);
-  function openSearch() { setQuery(''); dialog.current?.showModal(); input.current?.focus(); }
+  const list = useRef<HTMLDivElement>(null);
+  const id = useId();
   const [query, setQuery] = useState('');
+  const [cursor, setCursor] = useState(0);
+  const [recent, setRecent] = useState<string[]>(readRecentPages);
+
+  function openPalette() { setQuery(''); setCursor(0); setRecent(readRecentPages()); dialog.current?.showModal(); input.current?.focus(); }
   useEffect(() => {
     function keydown(e: KeyboardEvent) {
-      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
-        e.preventDefault();
-        openSearch();
-      }
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); if (dialog.current?.open) dialog.current.close(); else openPalette(); }
     }
     window.addEventListener('keydown', keydown);
     return () => window.removeEventListener('keydown', keydown);
   }, []);
-  const matches = pages.filter(page => `${page.label} ${page.name}`.toLowerCase().includes(query.toLowerCase()));
-  function choose(page: string) { onNavigate(page); dialog.current?.close(); }
-  return <><Button type="button" className="workspace-search" title={t('search.buttonTitle')} onClick={openSearch}><Search size={16} aria-hidden="true" /><span>{t('search.button')}</span><kbd aria-hidden="true">⌘K</kbd></Button>
-    <dialog data-ui="dialog" ref={dialog} aria-labelledby="workspace-search-title">
-      <header><div><h2 id="workspace-search-title">{t('search.title')}</h2></div><Button type="button" variant="quiet" icon aria-label={t('search.close')} onClick={() => dialog.current?.close()}><X size={18} aria-hidden="true" /></Button></header>
-      <div data-ui="dialog-body">
-        <label className="search-input"><Search size={18} aria-hidden="true" /><Field ref={input} autoFocus aria-label={t('search.input')} value={query} onChange={e => setQuery(e.target.value)} placeholder={t('search.placeholder')} onKeyDown={e => { if (e.key === 'Enter' && matches.length) { e.preventDefault(); choose(matches[0].name); } }} /></label>
-        <div className="search-results">{matches.map(page => <Button type="button" key={page.name} onClick={() => choose(page.name)}><span>{page.label}</span><ArrowUpRight size={15} aria-hidden="true" /></Button>)}{!matches.length && <p className="muted">{t('search.noMatch', { query })}</p>}</div>
-        <p className="search-hint">{t('search.hint')}</p>
+  useEffect(() => { if (active && pages.some(page => page.name === active)) rememberPage(active); }, [active, pages]);
+
+  const commands = useMemo<PaletteCommand[]>(() => {
+    const go = (name: string) => () => onNavigate(name);
+    const pageCommands = pages.map(page => ({ id: `page:${page.name}`, label: page.label, description: page.description, keywords: page.name, icon: page.icon, group: 'Pages' as const, run: go(page.name) }));
+    const recentCommands = recent.filter(name => name !== active).map(name => pageCommands.find(page => page.keywords === name)).filter((page): page is typeof pageCommands[number] => !!page)
+      .map(page => ({ ...page, id: `recent:${page.keywords}`, group: 'Recent' as const }));
+    return [...recentCommands, ...actions.map(action => ({ ...action, group: 'Actions' as const })), ...pageCommands];
+  }, [pages, actions, recent, active, onNavigate]);
+  const results = useMemo(() => rankCommands(commands, query), [commands, query]);
+  const current = Math.min(cursor, Math.max(results.length - 1, 0));
+
+  useEffect(() => { list.current?.querySelector(`[data-index="${current}"]`)?.scrollIntoView({ block: 'nearest' }); }, [current]);
+
+  function run(command: PaletteCommand | undefined) {
+    if (!command) return;
+    dialog.current?.close();
+    command.run();
+  }
+  function keydown(e: React.KeyboardEvent<HTMLInputElement>) {
+    const last = results.length - 1;
+    const next = e.key === 'ArrowDown' ? (current >= last ? 0 : current + 1) : e.key === 'ArrowUp' ? (current <= 0 ? last : current - 1)
+      : e.key === 'Home' && e.ctrlKey ? 0 : e.key === 'End' && e.ctrlKey ? last : null;
+    if (next !== null) { e.preventDefault(); setCursor(next); return; }
+    if (e.key === 'Enter') { e.preventDefault(); run(results[current]); }
+  }
+
+  let lastGroup: string | null = null;
+  return <><Button type="button" className="workspace-search" title={t('search.buttonTitle')} onClick={openPalette}><Search size={16} aria-hidden="true" /><span>{t('search.button')}</span><kbd aria-hidden="true">⌘K</kbd></Button>
+    <dialog data-ui="dialog" className="command-palette" ref={dialog} aria-label={t('palette.label')} onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}>
+      <div className="command-palette-field">
+        <Search size={18} aria-hidden="true" />
+        <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-activedescendant={results.length ? `${id}-${current}` : undefined} aria-autocomplete="list"
+          aria-label={t('palette.input')} placeholder={t('palette.placeholder')} value={query} spellCheck={false}
+          onChange={e => { setQuery(e.target.value); setCursor(0); }} onKeyDown={keydown} />
+        <kbd aria-hidden="true">Esc</kbd>
       </div>
+      <div className="command-palette-list" id={`${id}-list`} role="listbox" aria-label={t('palette.results')} ref={list}>
+        {results.map((command, index) => {
+          const header = command.group !== lastGroup && !query.trim() ? command.group : null;
+          lastGroup = command.group;
+          const Icon = (command.icon as ElementType | undefined) ?? (command.group === 'Recent' ? History : command.group === 'Actions' ? Zap : Search);
+          return <div key={command.id} role="presentation">
+            {header && <div className="command-palette-group" role="presentation">{t(groupKeys[header])}</div>}
+            <div id={`${id}-${index}`} role="option" aria-selected={index === current} data-index={index} className="command-palette-option"
+              onMouseMove={() => { if (index !== current) setCursor(index); }} onClick={() => run(command)}>
+              <span className="command-palette-icon" aria-hidden="true"><Icon size={16} /></span>
+              <span className="command-palette-text"><strong>{command.label}</strong>{command.description && <small>{command.description}</small>}</span>
+              <span className="command-palette-kind">{index === current ? <CornerDownLeft size={14} aria-label={t('palette.enter')} /> : command.group === 'Actions' ? t('palette.kind.action') : t('palette.kind.page')}</span>
+            </div>
+          </div>;
+        })}
+        {!results.length && <p className="command-palette-empty">{t('palette.noMatch', { query })}</p>}
+      </div>
+      <footer className="command-palette-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.move')}</span><span><kbd>↵</kbd> {t('palette.open')}</span><span><kbd>Esc</kbd> {t('palette.close')}</span></footer>
     </dialog></>;
 }
