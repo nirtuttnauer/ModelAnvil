@@ -20,6 +20,15 @@ gcc -O3 -march=native -I$L/ggml/include bench_q4k.c anvil_ref.c anvil_q4k_avx512
   -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o /tmp/bench_q4k && /tmp/bench_q4k stream
 gcc -O3 -march=native bench_amx.c anvil_amx_q4k.c anvil_amx_q6k.c -lm -o /tmp/bench_amx && /tmp/bench_amx q4 stream   # AMX-layout decode
 BENCH=$L/build/bin/llama-bench ../scripts/ab.sh /tmp/k/models/llama1b-Q4_K_M.gguf 4 6   # native (AMX) build A/B
+F="-I$L/ggml/include -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm"
+gcc -O3 -march=native bench_b32.c anvil_q4b32_avx512.c $F -o /tmp/bench_b32 && /tmp/bench_b32 q4_0   # or iq4_nl
+gcc -O3 -march=native bench_x8.c anvil_x8_avx512.c $F -o /tmp/bench_x8 && /tmp/bench_x8 q8_0       # or q5_0
+gcc -O3 -march=native bench_q5k.c anvil_q5k_x8_avx512.c $F -o /tmp/bench_q5k && /tmp/bench_q5k
+# laptop-class kernels, built without AVX-512:
+gcc -O3 -mavx2 -mfma -mf16c -mavxvnni bench_avxvnni.c anvil_avxvnni.c anvil_q4b32_avx512.c anvil_x8_avx512.c $F -o /tmp/bench_avv && /tmp/bench_avv
+# prompt speed A/B and the laptop build:
+AB_ARGS="-p 256 -n 0" ../scripts/ab.sh /tmp/k/models/llama1b-Q8_0.gguf 4 4
+BENCH=$L/build-avxvnni/bin/llama-bench ../scripts/ab.sh /tmp/k/models/smol135-Q5_0.gguf 1 4
 ```
 
 ARM (Apple Silicon or ARM Linux): `scripts/ci_arm_bench.sh` builds, checks and benchmarks everything.
@@ -91,6 +100,83 @@ Correctness: kernel outputs match a scalar reference to float rounding. End-to-e
 logits with the flag on differ from stock ggml by as much as ggml's own AVX2 and AMX
 backends differ from each other (max abs 0.25 vs 0.20 on a 4.8-scale logit range).
 
+### More formats: Q8_0, Q5_0, Q5_K, Q4_0, IQ4_NL, and AVX-VNNI laptops (ideas 3 to 6)
+
+Small models are often shipped as Q8_0, Q5_0 or Q4_0, and models whose width isn't a
+multiple of 256 (SmolLM2-135M is 576 wide) can't use K-quants for most tensors. Stock ggml
+has no x86 repack for Q8_0, Q5_0 and Q5_K, so a token's matrix-vector product runs one
+weight row at a time. These kernels interleave 8 rows so one 64-byte load feeds 8 rows,
+the activation is a single 64-bit broadcast, and the 8 row sums stay in one register:
+
+- `anvil_q4b32_avx512.c`: Q4_0 / IQ4_NL GEMV on ggml's own 8x8 repack. A 16-entry VPSHUFB
+  table turns each 4-bit code into an unsigned byte (value + offset), so VPDPBUSD needs no
+  sign trick; the offset is removed once per block with a shared activation sum.
+- `anvil_x8_avx512.c`: new 8-row layouts for Q8_0 (stored as w + 128) and Q5_0 (nibbles plus
+  the 5th bits as 64-bit masks, applied with one masked byte add), with GEMV and a GEMM for
+  prompts (4 activation rows per pass, cache-blocked).
+- `anvil_q5k_x8_avx512.c`: 8-row Q5_K: 6-bit scales/mins packed to the same 96 bytes, unpacked
+  with two shifts; GEMV, plus a GEMM that runs 16 activation rows per pass over a weight tile.
+- `anvil_avxvnni.c`: the Q4_0, IQ4_NL, Q8_0 and Q5_0 kernels at 256 bits with VEX VPDPBUSD,
+  for Intel Core 12th gen+ CPUs that lack AVX-512 (built as `build-avxvnni`; tested here, since
+  this Xeon also has AVX-VNNI).
+
+All are wired through ggml's CPU_REPACK buffer with tag types (`anvil_x8_*`), only when
+`MODELANVIL_EXPERIMENTAL_KERNELS=1`; otherwise stock ggml runs. Every kernel is checked
+against a scalar reference in its microbenchmark (`bench_b32.c`, `bench_x8.c`, `bench_q5k.c`,
+`bench_avxvnni.c`; max error about 1e-6 of the output's RMS). End to end
+(`logits_check_batch.cpp`: 150-token prompt through the GEMM path, then 16 decode steps),
+flag on vs off differs by max 0.03 (135M) and 0.16 to 0.26 (1B) on a 4 to 4.5 logit range,
+the same as ggml's own AVX-512 vs AMX backends differ (0.03 and 0.16 to 0.25).
+
+Decode (tg64), flag off vs on, median of 4 to 6 alternating rounds. `smol135` = SmolLM2-135M
+shapes, `llama1b` = Llama-3.2-1B shapes:
+
+| Build | Model | Format | 1 thread | 4 threads |
+|---|---|---|---|---|
+| Zen 4 class (AVX-512) | smol135 | Q8_0 | 51.9 -> 71.9 (1.39x) | 152.9 -> 236.0 (1.54x) |
+| | smol135 | Q5_0 | 51.2 -> 100.5 (1.96x) | 187.6 -> 309.2 (1.65x) |
+| | smol135 | Q4_0 | 85.2 -> 118.9 (1.40x) | 307.1 -> 413.1 (1.35x) |
+| | smol135 | IQ4_NL | 83.8 -> 117.5 (1.40x) | 304.0 -> 388.9 (1.28x) |
+| | llama1b | Q8_0 | 7.5 -> 9.1 (1.22x) | 24.6 -> 30.3 (1.23x) |
+| | llama1b | Q5_0 | 6.4 -> 13.0 (2.03x) | 19.6 -> 39.8 (2.03x) |
+| | llama1b | Q5_K_M | 7.3 -> 12.6 (1.72x) | 23.1 -> 42.2 (1.83x) |
+| | llama1b | Q4_0 | 12.8 -> 15.5 (1.21x) | 28.2 -> 45.4 (1.61x) |
+| | llama1b | IQ4_NL | 12.3 -> 15.1 (1.23x) | 33.8 -> 47.0 (1.39x) |
+| AVX-VNNI laptop class | smol135 | Q8_0 | 55.8 -> 83.0 (1.49x) | 169.7 -> 231.2 (1.36x) |
+| | smol135 | Q5_0 | 60.4 -> 117.3 (1.94x) | 241.2 -> 323.3 (1.34x) |
+| | smol135 | Q4_0 | 122.8 -> 140.3 (1.14x) | 334.6 -> 389.3 (1.16x) |
+| | smol135 | IQ4_NL | 122.0 -> 126.3 (1.04x) | 267.0 -> 316.2 (1.18x) |
+| | llama1b | Q8_0 | 8.4 -> 11.0 (1.31x) | 23.5 -> 31.7 (1.35x) |
+| | llama1b | Q5_0 | 6.0 -> 11.3 (1.89x) | 19.6 -> 30.4 (1.55x) |
+| | llama1b | Q4_0 | 11.9 -> 15.5 (1.30x) | 27.9 -> 43.7 (1.56x) |
+| | llama1b | IQ4_NL | 9.9 -> 12.1 (1.23x) | 28.5 -> 43.6 (1.53x) |
+
+Smol135 Q5_K_M gains only 1.07x to 1.14x: at 576 wide most of its tensors fall back to non-K formats.
+
+Prompt (pp256, llama1b, 4 threads; the GEMM path): Q8_0 191 -> 398 t/s (2.08x), Q5_0 168 -> 276
+(1.64x, measured before the last tile-size fix, which lifted Q8_0 from 1.21x), Q4_0 unchanged
+(1.01x, ggml's GEMM is kept), **Q5_K_M 462 -> 436 (0.94x)**. Laptop-class build: Q8_0 166 -> 356
+(2.14x), Q5_0 110 -> 241 (2.20x). The Q5_K GEMM is the one honest
+loss left: stock ggml's 16x16 tiled single-row dot is already efficient for prompts, and
+VPDPBUSD at 512 bits is the bottleneck at the same 64 multiply-adds per cycle. For a chat turn
+(100-token prompt, 200-token reply) Q5_K_M is still 1.7x faster overall.
+
+Not done here: on AMX Xeons (the native build) ggml's AMX buffer claims Q4_0, Q8_0 and Q5_K
+weights first, so these kernels only engage there for Q5_0 and IQ4_NL. An AMX step-aside for
+decode like the Sieve one would be the next step.
+
+Iteration log for this section:
+
+| # | Experiment | Result | Kept? |
+|---|---|---|---|
+| F1 | Q4_0 / IQ4_NL 8x8 GEMV, AVX-512 VNNI, unsigned table + shared activation sums | kernel 1.3x to 2.0x; decode 1.2x to 1.6x | yes |
+| F2 | Single-row AVX-512 dot for Q8_0, Q5_0, Q5_K (2 blocks per register, qh as a byte mask) | 0.8x to 1.0x vs ggml: per-row overhead (scale conversion, horizontal sums, 34-byte misaligned blocks) dominates | no (kept as `anvil_vecdot_avx512.c` for the record) |
+| F3 | 8-row Q8_0 / Q5_0 repack + GEMV + 4-row GEMM | kernel 1.3x to 2.9x; decode Q8_0 1.2x to 1.5x, Q5_0 1.6x to 2.0x; prompts 2.2x / 2.5x | yes |
+| F4 | 8-row Q5_K (scales and mins unpacked from 96 bytes with two shifts) | kernel 1.4x to 2.6x; decode 1.7x to 1.8x; prompts 0.81x | yes |
+| F5 | Q5_K GEMM: float sub-block scales (no VPMULLD), 8 then 16 activation rows per weight decode | prompts 0.81x -> 0.88x | yes |
+| F6 | Cache blocking: 64-row activation tiles x 256 KB weight tiles | Q5_K prompts 0.94x; a tile-size bug (tiles 8x too small) first cost Q8_0 half its prompt gain | yes (fixed) |
+| F7 | AVX-VNNI 256-bit versions (Q4_0, IQ4_NL, Q8_0, Q5_0) | decode 1.04x to 1.94x on the laptop-class build | yes |
+
 ### Iteration log
 
 | # | Experiment | Result | Kept? |
@@ -101,6 +187,18 @@ backends differ from each other (max abs 0.25 vs 0.20 on a 4.8-scale logit range
 | 3 | Sieve v1: column-quad layout, int32 accumulators in L1 | dense 0.81x, 50% density 1.25x, 30% 1.75x | superseded |
 | 4 | Sieve v2: tile-major layout, register accumulators | dense 0.93x, 50% 1.00x (skipped lines still fetched by prefetcher) | no |
 | 5 | Sieve v3: quad-major layout (whole 4 KB runs skipped) + register accumulators per 128-output tile | dense 0.97x to 1.01x, **70%: 1.28x to 1.35x, 50%: 1.64x to 1.76x, 30%: 2.30x to 2.51x** | yes (quality TBD) |
+| M1 | (10) Transparent huge pages: 2 MiB-aligned weight/KV buffers + `madvise(MADV_HUGEPAGE)` (477 MB of weights on huge pages) | 4 thr +2.5% with mmap'd file; **+7.6 to 8.6% with `-lm none`** (all weights in anonymous memory); 1 thr +7 to 9% | yes |
+| M2 | (11) Prefetch tuning in the Q4_K kernel: distance 2/4/8, T0 vs T1, prefetch across column groups | dist 2: 0.98x, 8: 0.95x, T1: 1.01x, cross-group: **0.88 to 0.91x**, off: 0.87x. Distance 4 / T0 is the optimum here | no change |
+| M3 | (13) Non-temporal prefetch (`PREFETCHNTA`) for weights | **0.77x** | no |
+| M4 | (12) Thread placement: strict pinning (`-C 0xF --cpu-strict 1`), `--prio 2`, `--poll 100`, 3 threads | 0.94x, 0.96x, 1.00x, 0.81x (homogeneous 4 vCPU VM, no SMT/E-cores to avoid) | no |
+| M5 | Baseline long context (d=3968): stock no flash-attn vs stock flash-attn | **flash-attn 0.74x**; stock 8-bit KV a further 0.77x | finding |
+| M6 | (15) Grouped-query flash-decoding kernel, F16 KV: all query heads of a KV head together, 16 keys per step, vector exp, threads own KV chunks | kernel 4.4 ns per key-head (warm); decode at d=3968: **38 to 41 t/s vs 33.6 stock no-FA (1.14x), 23.8 stock FA (1.6x)** | yes |
+| M7 | (14) Same kernel on a Q8_0 KV cache | first try 0.97x of F16 (latency bound: each head reads 2 lines out of every 1 KB KV row) | iterated |
+| M8 | + prefetch both cache lines of each head row, 16 rows ahead | cold attention 380 → 215 us (q8), 350 us (f16); in llama.cpp attention **0.23 ms/layer (q8) vs 0.31 (f16)**, decode d=3968 **43.4 t/s** | yes |
+| M9 | Position-block loop across heads (16 to 1024 positions) | within noise | no |
+| M10 | (16) Small models: 135M (hidden 576) and 0.5B (hidden 896) shapes | compute and sync bound, not cache bound (scale ~linearly with threads). Hidden sizes not divisible by 256 turn Q4_K_M into mostly Q5_0/Q8_0, which ggml doesn't repack | finding |
+| M11 | 135M shape: Q4_0 instead of Q4_K_M | **323 vs 168 t/s at 4 thr, 96 vs 47 at 1 thr (1.9 to 2.0x)**; quality cost needs a real model | finding (for idea 27) |
+| M12 | 135M Q4_0 at d=2048: stock no-FA vs anvil FA + q8 KV | **1.51x** (102 → 154 t/s) | yes |
 
 | 6 | Sieve-K: Sieve on ggml's own Q4_K data (lossless re-layout, keeps 6-bit scales/mins as bytes; 148 vs 144 bytes per 256 weights), tile-major loop | exact vs ggml at density 1, but dense only 0.45x | superseded |
 | 7 | Sieve-K, 64-output sub-tiles / L1 partial sums | dense 0.39x to 0.58x: not register pressure, not VPMULLD | no |
@@ -117,6 +215,57 @@ hardware prefetcher either fetches the skipped lines anyway or loses track.
 
 Sieve numbers are single-thread GEMV from RAM vs the anvil dense Q4_K kernel
 on the same matrix (2048x8192 and 8192x2048).
+
+## Memory and attention (ideas 10 to 16)
+
+Iteration log rows M1 to M12 above.
+
+Combined, flag on (`MODELANVIL_EXPERIMENTAL_KERNELS=1`, `-lm none -fa 1 -ctk q8_0 -ctv q8_0`)
+vs stock defaults, 1.1B Q4_K_M, 4 threads, alternating medians:
+
+| Context | Stock | Flag on, all of the above | Speedup |
+|---|---|---|---|
+| 0 | 40.6 t/s | 51.2 t/s | 1.26x (noisy run; Q4_K kernel alone measured 1.37x) |
+| 3968 tokens | 20.3 t/s | 42.2 t/s | **2.08x** |
+
+What's in `llama.cpp-anvil-memattn.patch` (applied after `llama.cpp-anvil.patch`):
+
+- **Huge pages** (`ggml.c`): buffers of 2 MiB or more are 2 MiB aligned and marked
+  `MADV_HUGEPAGE` (Linux). Works on the repacked weights and the KV cache. Loading
+  weights into RAM (`-lm none`, no mmap) puts every weight on huge pages. `ANVIL_THP=0` turns it off.
+- **Decode attention** (`ops.cpp` hook, kernel in `kernels/anvil_attn_decode.c`): one
+  query token, F16 or Q8_0 KV, head size 64 or 128 (any multiple of 16 up to 128),
+  up to 8 query heads per KV head, no ALiBi/softcap/sinks. Anything else falls back to
+  stock ggml. `ANVIL_ATTN=0` turns it off, `ANVIL_TRACE=1` prints per-call timing.
+
+Correctness: `kernels/fa_op_check.c` + `cmp_fa.py` run GGML_OP_FLASH_ATTN_EXT on random
+data and compare with a float64 reference. F16 KV: max abs error 2e-8 to 6e-8, same as
+stock. Q8_0 KV: 1.5e-4 to 1.6e-3, lower than stock 8-bit in every case (stock also
+rounds Q to 8 bits; this kernel keeps Q in f32). End to end (`attn_check.cpp`, 1500-token
+prompt, 32 decode steps) the mean logit change from 8-bit KV is the same as stock 8-bit
+KV (0.066 vs 0.068 on a 8.6-wide logit range). Random weights give flat logits, so
+argmax agreement there says little; a real-model check is still to do.
+
+Reproduce:
+
+```bash
+K=experiments/fast-inference/kernels; L=/tmp/k/llama.cpp
+gcc -O3 -march=native -o /tmp/test_attn $K/test_attn.c $K/anvil_attn_decode.c -lm && /tmp/test_attn 4 64 4096
+gcc -O2 -I$L/ggml/include $K/fa_op_check.c -L$L/build-zen4/bin -lggml -lggml-base -lggml-cpu -Wl,-rpath,$L/build-zen4/bin -lm -o /tmp/fa_op_check
+for a in 0 1; do MODELANVIL_EXPERIMENTAL_KERNELS=1 ANVIL_ATTN=$a /tmp/fa_op_check /tmp/fa$a.bin 4096 4000 32 8 64 4 q8; python3 $K/cmp_fa.py /tmp/fa$a.bin 4096 4000 32 8 64; done
+# any two llama-bench configurations, alternating rounds:
+experiments/fast-inference/scripts/abx.py 6 'MODELANVIL_EXPERIMENTAL_KERNELS=0' \
+  'MODELANVIL_EXPERIMENTAL_KERNELS=1 -lm none -fa 1 -ctk q8_0 -ctv q8_0' -- -m /tmp/k/models/llama1b-Q4_K_M.gguf -t 4 -p 0 -n 32 -d 3968
+```
+
+What it means for the app: with the flag on, the runtime should load weights into RAM
+(no mmap), turn flash attention on and use an 8-bit KV cache. For the small models
+ModelAnvil trains (hidden size 576 or 896), Q4_0 export doubles decode speed over
+Q4_K_M on x86, pending a quality check on a real model.
+
+Not tested here: core-aware thread counts on hybrid (P/E-core) CPUs and SMT hosts;
+this VM has 4 identical vCPUs. ModelAnvil's runtime already defaults to llama.cpp's
+`auto` threads (physical performance cores).
 
 ### Results reported by other threads
 
@@ -263,22 +412,22 @@ Status: done, wip, todo. Owner groups are listed under "Parallel plan".
 **A. x86 kernels**
 1. Q4_K AVX-512 VNNI GEMV (done)
 2. Q6_K 8-row repacked AVX-512 GEMV (the other 25% of a Q4_K_M model, plus lm_head)
-3. Q8_0 multi-row VNNI GEMV (unsigned-offset trick, shared activation sums)
-4. Q4_0 / IQ4_NL AVX-512 GEMV (replaces ggml's AVX2 LUT path)
-5. Q5_K / Q5_0 AVX-512 GEMV
-6. AVX-VNNI (256-bit) variants for Intel Core 12th gen+ laptops without AVX-512
+3. Q8_0 multi-row VNNI GEMV (unsigned-offset trick, shared activation sums) (done: 8-row repack, decode 1.2x to 1.5x, prompts 2.1x)
+4. Q4_0 / IQ4_NL AVX-512 GEMV (replaces ggml's AVX2 LUT path) (done: decode 1.2x to 1.6x)
+5. Q5_K / Q5_0 AVX-512 GEMV (done: Q5_0 decode 2x; Q5_K decode 1.8x, prompts 0.94x)
+6. AVX-VNNI (256-bit) variants for Intel Core 12th gen+ laptops without AVX-512 (done for Q4_0, IQ4_NL, Q8_0, Q5_0; Q4_K and Q5_K still AVX-512 only)
 7. Quantize each activation once per layer and reuse it for Q/K/V and gate/up
 8. Fused FFN: gate+up in one pass, SiLU*mul fused, result kept in L1
 9. Fused QKV projection
 
 **B. Memory system and attention**
-10. Transparent huge pages for weight buffers (fewer TLB misses while streaming)
-11. Prefetch distance auto-tuned per CPU
-12. Core-aware thread split (P-cores vs E-cores, SMT siblings) and pinning
-13. Non-temporal loads so weights don't evict activations and KV from cache
-14. Quantized KV cache (q8/q4) with a matching attention kernel
-15. Flash-decoding attention on CPU (split KV across threads) for long contexts
-16. Keep small models fully cache-resident when they fit in L3
+10. Transparent huge pages for weight buffers (done: +8% with weights in RAM)
+11. Prefetch distance auto-tuned per CPU (done: distance 4 is best here, spread under 5%; not worth an auto-tuner on this CPU)
+12. Core-aware thread split (P-cores vs E-cores, SMT siblings) and pinning (pinning tested: no gain on 4 vCPU; hybrid untested)
+13. Non-temporal loads so weights don't evict activations and KV from cache (done: 0.77x, dropped)
+14. Quantized KV cache (q8/q4) with a matching attention kernel (done: q8)
+15. Flash-decoding attention on CPU (split KV across threads) for long contexts (done: 2.08x at 4k with 14)
+16. Keep small models fully cache-resident when they fit in L3 (done: compute bound, not cache bound; Q4_0 is 2x Q4_K_M for 135M shapes)
 
 **C. Sparsity: Sieve (skip weights for near-zero inputs)**
 17. Sieve for the FFN down projection (SwiGLU output is the sparsest input)
@@ -353,13 +502,28 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 59. WebAssembly SIMD build for in-browser demos. Done, 2.4 to 2.7x
 60. Thread count and SMT policy per CPU family. Done: use all logical CPUs
 
+### Board 2, group F results (small-model decode)
+
+Shapes: random-weight GGUFs with real SmolLM2-135M (hidden 576, vocab 49k) and Qwen2.5-0.5B (hidden 896, vocab 152k) shapes (`make_model.py smol135 / qwen25_05b`). Alternating rounds, medians, 4-vCPU Xeon (noisy, so treat anything under about 5% as noise). "zen4" = the AMD Zen 4 class build, "native" = default build with AMX.
+
+| # | Experiment | Result | Verdict |
+|---|---|---|---|
+| 31 | Per-op profile (`ANVIL_PROFILE=1` prints each op's share of time and its barrier wait at exit) | 135M Q4_K_M: matmuls are 85 to 96% of a step. Q5_0 fallbacks alone take 67%. The lm_head is 17 to 28% once the body is fast. Graph overhead and small ops are under 5% on 1 thread. At 4 threads thread 0 waits about 25% at barriers | Tool kept |
+| 32 | Right format for 576/896-wide models | Q4_K_M silently becomes mostly Q5_0 (576 isn't a multiple of 256), which ggml doesn't repack. IQ4_NL: 1.42 to 1.85x faster than Q4_K_M on both builds. Q4_0: 1.36 to 2.64x (best on AMX) | **Keep**: recommend IQ4_NL (Q4_0 on AMX) for small models, no kernel needed. Quality needs a real model |
+| 33 | Two-pass lm_head: scan the vocabulary with a 4-bit copy, recompute each thread's top 32 exactly (`MODELANVIL_FAST_LMHEAD=1`, Q8_0 or Q6_K output) | Top-10 logits identical (0.0 difference on zen4), top-1 agreement 100%. 135M IQ4_NL: +13% / +16% (zen4, 1 / 4 threads), +3% / +6% native. Qwen 0.5B shape: +9 to 14% zen4, noise on native. 1B (32k vocab): noise | **Keep, opt-in** for CPUs without AMX. Costs +4-bit copy of lm_head in RAM |
+| 34 | Fused RMSNorm + quantize | Profile caps it: RMS_NORM is 0.6 to 2% of a step and quantizing the activation is under 1% | Skipped |
+| 35 | Barrier-free decode GEMV (per-thread activation copy, static split, `MODELANVIL_FAST_SYNC=1`) | +2 to 4% on 135M zen4, 0% native, -4 to +3% on 1B: noise | Kept opt-in, off. The barrier wait is load imbalance from the noisy VM, not barrier cost |
+| 36 | Skip barriers between independent matmuls (`MODELANVIL_SKIP_BARRIERS=1`, on top of 35) | Exact output; 2 barriers skipped per layer; +2%: noise | Kept opt-in, off. Full layer fusion is not worth building given 34 to 36 |
+
+Combined on 135M IQ4_NL, zen4, 4 threads (35 + 36 + 33): 280 to 310 t/s (1.11x), nearly all of it from the lm_head. Against the stock Q4_K_M file, the small-model recipe (IQ4_NL + two-pass lm_head) is about 1.6x to 2x faster.
+
 ### Board 2 parallel plan
 
 - F (31 to 36): kernels thread.
 - G (37 to 42): needs training runs; a thread with the SLM training context.
 - H (43 to 48): runtime/system thread.
-- I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
-- J (55 to 60): platforms thread.
+- I (49 to 54): the "Make local inference faster" thread (owns decoding strategies). Results: "Board 2 group I" below.
+- J (55 to 60): platforms thread. Results: "Hardware reach" below.
 
 ## Hardware reach (ideas 55 to 60)
 
@@ -450,3 +614,62 @@ Policy: use every logical CPU for both decode and prompts. Leaving SMT siblings 
 4. Wasm: found that the build skipped SIMD entirely (CMake processor check). Fixing that gave 2.4 to 2.7x.
 5. Mac runner: Accelerate BLAS and Metal offload measured. Neither helps on the virtual M1.
 6. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
+## Board 2 group I: algorithmic decoding (ideas 49 to 54)
+
+Everything here is off unless `MODELANVIL_EXPERIMENTAL_KERNELS=1` is set together with the
+idea's own variable. Native build (`build/`), 4 threads, tg64, alternating medians of 3 to 5
+rounds (`scripts/abm_cfg.sh`). Models are random-weight GGUFs with SmolLM2-135M/360M shapes
+(`make_model.py smol135` / `smol360`, plus `layers=` and `vocab=` overrides for ceilings).
+Fidelity: `scripts/anvil_fidelity.cpp` feeds a fixed token-id prompt (the synthetic models
+have no tokenizer), greedily decodes and dumps logits; `scripts/fidelity.py` compares two dumps.
+Random weights can show whether a change is exact, not how much quality an approximation costs:
+every "needs real weights" below is waiting on a real SmolLM2 checkpoint.
+
+| Idea | Switch | Result | Fidelity |
+|---|---|---|---|
+| 53 sliding window + sinks | `MODELANVIL_SWA=<window>` `MODELANVIL_SINKS=<n>` | smol135 Q8_0 at 4k context: 78 to 178 t/s with a 512 window (**2.27x**), 220 t/s with 256 (2.81x); at 2k context 1.48x (512). smol135 Q4_K_M 4k: 2.31x. smol360 Q8_0 4k: 2.04x | bit-exact when window ≥ context; approximate beyond it (4 sinks lower step-0 KL from 0.169 to 0.156 on random weights). Needs real weights |
+| 51 vocabulary head | `MODELANVIL_VOCAB_HEAD=<n>` (rounded down to 256) | short context: Q8_0 327 to 395 t/s (**1.21x**), Q4_K_M 238 to 330 t/s (**1.38x**) at 8,192 of 49,152 tokens; same speed as a model built with an 8k vocab | logits of kept tokens exact (max diff 0); other tokens get -inf. Needs real weights for "mass outside the head" |
+| 49 early exit (static) | `MODELANVIL_EXIT_LAYER=<n>` | smol135 Q8_0: 286 to 616 t/s at 15 of 30 layers (**2.15x**), 472 t/s at 20 (1.65x) | exact when n = all layers; without a trained exit head the output is a different model, so it's mainly a self-speculative draft (idea 24) |
+| 52 adaptive Sieve density | `ggml_anvil_sieve_set_density(d)` from the decode loop; `anvil_fidelity` has `ANVIL_ADAPT_P` and `ANVIL_DENSE_EVERY` | 1.1B Q4_K_M: anvil kernels 60 t/s, Sieve 0.3 70 to 80 t/s; switching costs nothing, but a dense token on the Sieve layout runs at ~40 t/s. 1 in 4 dense: 63 t/s; 1 in 2: 52 to 55 t/s | the policy only beats plain anvil kernels while under about 25% of tokens go dense. Side finding: Sieve's dense prompt path is not bit-exact with stock (step-0 KL 0.018) |
+| 54 H2O eviction | not built | at the same KV budget the speed equals idea 53 (decode cost follows the number of cached cells, and new tokens refill evicted cells). It can only win on quality, which random weights can't show | needs real weights; design below |
+| 50 Medusa heads | not built | verify cost of k tokens in one pass: smol135 Q8_0 1.17x (2), 1.28x (4), 1.47x (8) a single token; 1.1B Q4_K_M 1.30x / 1.73x / 1.85x | acceptance needs trained heads; see notes |
+
+Stacking 53 and 51 at 4k context: smol135 Q4_K_M 67 to 168 t/s (2.52x). On smol360 Q8_0 the
+vocab head added nothing over the window (76 vs 70 t/s, within noise), because the head is a
+smaller share of a 360M step.
+
+How 53 works: when the variables are set, plain llama models load as sliding-window models
+(every layer, standard window), so llama.cpp uses its existing sliding-window KV cache. That cache holds
+window + sinks + one batch of cells instead of the whole context, so decode attention stops
+growing with the chat. Sink positions (the first n tokens) are never masked or evicted.
+Positions stay absolute (no re-numbering), so this is the simpler "window attention with
+sinks" variant, not StreamingLLM's re-positioning.
+
+Notes for the ideas that need real weights:
+
+- 54 (H2O): read the attention probabilities with an eval callback on the non-flash-attention
+  path, keep a running score per cell, and evict the lowest-scoring cells with
+  `llama_memory_seq_rm(mem, seq, p, p + 1)`. Evicted holes are reused by new tokens, so the
+  cache stays at the budget. The callback forces a sync per layer, so compare it against 53
+  at the same budget on a real model before building it into the runtime.
+- 50 (Medusa): each head needs its own output projection. On a 135M model the output
+  matrix is about a fifth of the weights (49k × 576), so three full heads cost more per step than
+  the verification saves. Heads should use the idea 51 vocabulary head (8k tokens), which makes
+  each head about 6x cheaper. With 3 heads and 1.5 accepted tokens per step, the verify cost
+  above gives about 1.9x on smol135. Training the heads belongs in the SLM training recipes.
+- 49 (adaptive early exit): a per-token exit needs the upper layers' KV for the skipped
+  tokens, which a static graph can't skip. The workable version is the static exit as a draft
+  plus a full-model verify (self-speculative decoding).
+
+### Group I iteration log
+
+| # | Change | Result | Kept |
+|---|---|---|---|
+| 1 | Ceilings: models with half the layers / 8k vocab | 1.8 to 1.9x / 1.24x | measurement |
+| 2 | Decode vs context depth | 294 t/s at 0, 110 at 2k, 74 at 4k: attention dominates long chats | measurement |
+| 3 | Forced sliding window on llama arch | 2.3 to 2.8x at 4k | yes (flagged) |
+| 4 | Attention sinks in the window mask and cache size | same speed, lower drift | yes (flagged) |
+| 5 | Runtime vocabulary head (view of the output matrix, -inf fill) | 1.21x / 1.38x | yes (flagged) |
+| 6 | Unaligned head size (49,151 rows) | broke repacked weights ("Unexpected n block size") | fixed: round down to 256 |
+| 7 | Static early exit | 2.15x at half the layers | yes (flagged, draft use) |
+| 8 | Runtime Sieve density setter | free switching, dense-on-Sieve tokens 0.65x of anvil | yes (hook only) |
