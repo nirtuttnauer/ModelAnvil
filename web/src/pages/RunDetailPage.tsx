@@ -1,5 +1,5 @@
 import { Identifier } from '../components/Identifier';
-import { Button, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge } from '../components/ui';
+import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge } from '../components/ui';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
 import { RunLinks } from '../components/run-detail/RunLinks';
@@ -289,7 +289,7 @@ export function RunDetailPage({
             </div>
           )}
 
-          <KeyValueList columns={2} items={[
+          <Card as="div" padded className="runs-facts"><KeyValueList columns={2} items={[
             { label: 'Observed state', value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · job ${statusLabel(detail.observed.job_state)}` : ''}` },
             { label: 'Desired action', value: desiredAction },
             { label: 'Progress', value: detail.observed.current_step === null ? 'Not tracked by this run type' : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
@@ -300,7 +300,7 @@ export function RunDetailPage({
             { label: 'Evidence', value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : 'No runtime evidence level' },
             { label: 'Updated', value: new Date(detail.observed.updated_at).toLocaleString() },
             { label: 'Run ID', value: <Identifier value={runId} label="Run ID" display="code" /> },
-          ]} />
+          ]} /></Card>
           {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
 
           {Boolean(detail.links.job) && (
