@@ -3,6 +3,8 @@ import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
 import { SavedConversations } from '../components/chat/SavedConversations';
+import { ChatPresets } from '../components/chat/ChatPresets';
+import { fitPreset } from '../api/chat-presets';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -294,6 +296,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         <option value="">{baseComparison ? 'Select a trained model' : 'Select a model'}</option>
         {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
       </Select>
+      {!baseComparison && <ChatPresets token={token} refreshKey={refreshKey} disabled={locked}
+        current={{ system_prompt: system, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }}
+        onApply={preset => { const fitted = fitPreset(preset, selectedModel); setSystem(fitted.system_prompt); setTemperature(fitted.temperature); setMaxTokens(fitted.max_tokens); setSeed(fitted.seed); setPromptFormat(fitted.prompt_format); }}
+        onError={setError} onNotice={setNotice} />}
       {baseComparison && <Field className="chat-base-field" aria-label="Base model" readOnly value={pairedBase ? modelDisplayName(pairedBase.name) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
       <div className="chat-toolbar-actions">
         <Button type="button" disabled={locked} onClick={() => select(null)}><Plus size={16} aria-hidden="true" />New conversation</Button>
