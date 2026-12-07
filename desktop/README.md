@@ -140,10 +140,65 @@ install an update.
 collection and `latest.json` steps, and has tests in
 `modelanvil/test_desktop_release.py`.
 
+## Code signing
+
+The installers are unsigned until the repository has signing secrets; then
+CI signs (and on macOS notarizes) every build with no other changes. All
+names below go under Settings > Secrets and variables > Actions.
+
+**macOS** (Apple Developer Program, $99/year). Without it, macOS asks people
+to confirm the first open.
+
+| Kind | Name | Value |
+|---|---|---|
+| Secret | `APPLE_CERTIFICATE` | Your **Developer ID Application** certificate with its private key, exported from Keychain Access as `.p12`, then base64: `base64 -i cert.p12 \| pbcopy` |
+| Secret | `APPLE_CERTIFICATE_PASSWORD` | The password you gave the `.p12` export |
+| Secret | `APPLE_API_KEY` | App Store Connect > Users and Access > Integrations > Team Keys: the key ID (role Developer is enough) |
+| Secret | `APPLE_API_ISSUER` | The issuer ID shown above that key list |
+| Secret | `APPLE_API_KEY_P8` | The contents of the downloaded `AuthKey_<id>.p8` |
+
+Instead of the three API key secrets you can notarize with `APPLE_ID`,
+`APPLE_PASSWORD` (an app-specific password from appleid.apple.com) and
+`APPLE_TEAM_ID`.
+
+CI imports the certificate into a temporary keychain, signs every binary in
+the bundled Python (`desktop/scripts/sign_macos.py`, with the hardened
+runtime; the interpreter gets `src-tauri/python.entitlements` so the
+training runtime installed later can load), then Tauri signs and notarizes
+the app.
+
+**Windows**. Without signing, SmartScreen warns on download and first run.
+Use one of:
+
+- *Azure Artifact Signing* (recommended; no certificate file to look after):
+
+  | Kind | Name | Value |
+  |---|---|---|
+  | Secret | `AZURE_CLIENT_ID` | App registration with the "Artifact Signing Certificate Profile Signer" role |
+  | Secret | `AZURE_CLIENT_SECRET` | A client secret of that app registration |
+  | Secret | `AZURE_TENANT_ID` | Its directory (tenant) ID |
+  | Variable | `AZURE_SIGNING_ENDPOINT` | The account's region endpoint, such as `https://eus.codesigning.azure.net` |
+  | Variable | `AZURE_SIGNING_ACCOUNT` | The Artifact Signing account name |
+  | Variable | `AZURE_SIGNING_PROFILE` | The certificate profile name |
+
+- *A code signing certificate file* (only possible where the CA lets you
+  export one):
+
+  | Kind | Name | Value |
+  |---|---|---|
+  | Secret | `WINDOWS_CERTIFICATE` | The `.pfx`, base64: `certutil -encode cert.pfx cert.txt` (drop the BEGIN/END lines) |
+  | Secret | `WINDOWS_CERTIFICATE_PASSWORD` | Its password |
+  | Variable (optional) | `WINDOWS_TIMESTAMP_URL` | Your CA's timestamp server; default DigiCert's |
+
+Either way CI signs the app, both installers and the bundled `python.exe`.
+
+**Linux** needs nothing; the `.deb` and `.rpm` are not signed.
+
 ## Not done yet
 
-- Installers are not code-signed or notarized. macOS asks you to confirm the
-  first open (Control-click > Open), and Windows SmartScreen shows a warning.
+- Installers are signed only once the secrets above are added. Until then
+  macOS asks you to confirm the first open (Control-click > Open), and
+  Windows SmartScreen shows a warning.
 - Updates need the signing key above before the first release that should
   offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
   they ask for an administrator password.

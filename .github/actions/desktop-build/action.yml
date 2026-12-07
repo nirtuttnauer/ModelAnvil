@@ -26,6 +26,75 @@ inputs:
     description: Password for the update signing key, if it has one.
     required: false
     default: ''
+  # Code signing. Every one is optional; without them the installers are unsigned.
+  apple_certificate:
+    description: Base64 of the Developer ID Application certificate (.p12).
+    required: false
+    default: ''
+  apple_certificate_password:
+    description: Password of the .p12.
+    required: false
+    default: ''
+  apple_api_issuer:
+    description: App Store Connect API issuer ID, for notarization.
+    required: false
+    default: ''
+  apple_api_key:
+    description: App Store Connect API key ID, for notarization.
+    required: false
+    default: ''
+  apple_api_key_p8:
+    description: Contents of the App Store Connect API private key (.p8).
+    required: false
+    default: ''
+  apple_id:
+    description: Apple ID, for notarization without an API key.
+    required: false
+    default: ''
+  apple_password:
+    description: App-specific password of the Apple ID.
+    required: false
+    default: ''
+  apple_team_id:
+    description: Apple Developer team ID.
+    required: false
+    default: ''
+  windows_certificate:
+    description: Base64 of a code signing certificate (.pfx).
+    required: false
+    default: ''
+  windows_certificate_password:
+    description: Password of the .pfx.
+    required: false
+    default: ''
+  windows_timestamp_url:
+    description: Timestamp server for the certificate file; defaults to DigiCert's.
+    required: false
+    default: ''
+  azure_client_id:
+    description: Azure app registration for Artifact Signing.
+    required: false
+    default: ''
+  azure_client_secret:
+    description: Its client secret.
+    required: false
+    default: ''
+  azure_tenant_id:
+    description: Its tenant.
+    required: false
+    default: ''
+  azure_signing_endpoint:
+    description: Artifact Signing endpoint, such as https://eus.codesigning.azure.net.
+    required: false
+    default: ''
+  azure_signing_account:
+    description: Artifact Signing account name.
+    required: false
+    default: ''
+  azure_signing_profile:
+    description: Artifact Signing certificate profile name.
+    required: false
+    default: ''
   updater_targets:
     description: Space-separated updater targets this platform must produce, such as darwin-aarch64-app.
     required: true
@@ -104,9 +173,111 @@ runs:
         else
           echo "No update signing key in this repository; this release will not offer automatic updates."
         fi
-    - name: Configure the version and updater
+    - name: Import the Apple signing certificate
+      if: runner.os == 'macOS' && inputs.apple_certificate != ''
       shell: bash
+      env:
+        APPLE_CERTIFICATE: ${{ inputs.apple_certificate }}
+        APPLE_CERTIFICATE_PASSWORD: ${{ inputs.apple_certificate_password }}
+      run: |
+        keychain="$RUNNER_TEMP/signing.keychain-db"
+        password=$(openssl rand -hex 16)
+        echo "$APPLE_CERTIFICATE" | base64 --decode > "$RUNNER_TEMP/certificate.p12"
+        security create-keychain -p "$password" "$keychain"
+        security set-keychain-settings -lut 21600 "$keychain"
+        security unlock-keychain -p "$password" "$keychain"
+        security import "$RUNNER_TEMP/certificate.p12" -P "$APPLE_CERTIFICATE_PASSWORD" -A -t cert -f pkcs12 -k "$keychain"
+        rm -f "$RUNNER_TEMP/certificate.p12"
+        security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$password" "$keychain" >/dev/null
+        security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+        identity=$(security find-identity -v -p codesigning "$keychain" | sed -n 's/.*"\(Developer ID Application: .*\)"/\1/p' | head -1)
+        if [ -z "$identity" ]; then
+          echo "::error::The certificate has no 'Developer ID Application' identity. Export that certificate (with its private key) from Keychain Access as .p12."
+          exit 1
+        fi
+        echo "Signing as: $identity"
+        echo "APPLE_SIGNING_IDENTITY=$identity" >> "$GITHUB_ENV"
+    - name: Sign the bundled Python for notarization
+      if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+      shell: bash
+      run: python desktop/scripts/sign_macos.py --identity "$APPLE_SIGNING_IDENTITY"
+    - name: Import the Windows signing certificate
+      if: runner.os == 'Windows' && inputs.windows_certificate != '' && inputs.azure_client_id == ''
+      shell: pwsh
+      env:
+        WINDOWS_CERTIFICATE: ${{ inputs.windows_certificate }}
+        WINDOWS_CERTIFICATE_PASSWORD: ${{ inputs.windows_certificate_password }}
+      run: |
+        $path = Join-Path $env:RUNNER_TEMP 'certificate.pfx'
+        [IO.File]::WriteAllBytes($path, [Convert]::FromBase64String($env:WINDOWS_CERTIFICATE))
+        $password = ConvertTo-SecureString -String $env:WINDOWS_CERTIFICATE_PASSWORD -Force -AsPlainText
+        $certificate = Import-PfxCertificate -FilePath $path -CertStoreLocation Cert:\CurrentUser\My -Password $password
+        Remove-Item $path
+        "WINDOWS_CERTIFICATE_THUMBPRINT=$($certificate.Thumbprint)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+        # signtool ships with the Windows SDK on the runner but is not on PATH.
+        $signtool = Get-ChildItem 'C:\Program Files (x86)\Windows Kits\10\bin\*\x64\signtool.exe' | Sort-Object FullName | Select-Object -Last 1
+        $signtool.DirectoryName | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+    - name: Install the Azure Artifact Signing client
+      if: runner.os == 'Windows' && inputs.azure_client_id != ''
+      shell: bash
+      run: cargo install artifact-signing-cli --locked
+    - name: Sign the bundled Python
+      if: runner.os == 'Windows' && (inputs.azure_client_id != '' || inputs.windows_certificate != '')
+      shell: bash
+      env:
+        AZURE_CLIENT_ID: ${{ inputs.azure_client_id }}
+        AZURE_CLIENT_SECRET: ${{ inputs.azure_client_secret }}
+        AZURE_TENANT_ID: ${{ inputs.azure_tenant_id }}
+        AZURE_SIGNING_ENDPOINT: ${{ inputs.azure_signing_endpoint }}
+        AZURE_SIGNING_ACCOUNT: ${{ inputs.azure_signing_account }}
+        AZURE_SIGNING_PROFILE: ${{ inputs.azure_signing_profile }}
+        WINDOWS_TIMESTAMP_URL: ${{ inputs.windows_timestamp_url }}
+      run: python desktop/scripts/release.py sign-windows desktop/build/backend/python/python.exe desktop/build/backend/python/pythonw.exe
+    - name: Configure the version, updater and signing
+      shell: bash
+      env:
+        AZURE_CLIENT_ID: ${{ inputs.azure_client_id }}
+        AZURE_CLIENT_SECRET: ${{ inputs.azure_client_secret }}
+        AZURE_TENANT_ID: ${{ inputs.azure_tenant_id }}
+        AZURE_SIGNING_ENDPOINT: ${{ inputs.azure_signing_endpoint }}
+        AZURE_SIGNING_ACCOUNT: ${{ inputs.azure_signing_account }}
+        AZURE_SIGNING_PROFILE: ${{ inputs.azure_signing_profile }}
+        WINDOWS_TIMESTAMP_URL: ${{ inputs.windows_timestamp_url }}
       run: python desktop/scripts/release.py config --out desktop/build/release.conf.json
+    - name: Prepare notarization
+      # Tauri notarizes when these are set, and treats a set-but-empty value as
+      # set, so only the ones the repository has are passed on.
+      if: runner.os == 'macOS' && env.APPLE_SIGNING_IDENTITY != ''
+      shell: bash
+      env:
+        APPLE_API_ISSUER: ${{ inputs.apple_api_issuer }}
+        APPLE_API_KEY: ${{ inputs.apple_api_key }}
+        APPLE_API_KEY_P8: ${{ inputs.apple_api_key_p8 }}
+        APPLE_ID: ${{ inputs.apple_id }}
+        APPLE_PASSWORD: ${{ inputs.apple_password }}
+        APPLE_TEAM_ID: ${{ inputs.apple_team_id }}
+      run: |
+        if [ -n "$APPLE_API_KEY_P8" ] && [ -n "$APPLE_API_KEY" ] && [ -n "$APPLE_API_ISSUER" ]; then
+          umask 077
+          printf '%s\n' "$APPLE_API_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+          {
+            echo "APPLE_API_KEY_PATH=$RUNNER_TEMP/AuthKey.p8"
+            echo "APPLE_API_KEY=$APPLE_API_KEY"
+            echo "APPLE_API_ISSUER=$APPLE_API_ISSUER"
+          } >> "$GITHUB_ENV"
+          echo "Notarizing with an App Store Connect API key."
+        elif [ -n "$APPLE_ID" ] && [ -n "$APPLE_PASSWORD" ] && [ -n "$APPLE_TEAM_ID" ]; then
+          echo "::add-mask::$APPLE_PASSWORD"
+          {
+            echo "APPLE_ID=$APPLE_ID"
+            echo "APPLE_PASSWORD=$APPLE_PASSWORD"
+            echo "APPLE_TEAM_ID=$APPLE_TEAM_ID"
+          } >> "$GITHUB_ENV"
+          echo "Notarizing with an Apple ID."
+        else
+          echo "::error::The app is signed but there are no notarization credentials. Add APPLE_API_KEY, APPLE_API_ISSUER and APPLE_API_KEY_P8 (or APPLE_ID, APPLE_PASSWORD and APPLE_TEAM_ID)."
+          exit 1
+        fi
     - name: Build the installers
       working-directory: desktop
       shell: bash
@@ -114,6 +285,10 @@ runs:
         # linuxdeploy's bundled strip can't read the newer ELF sections in the
         # Python runtime's libraries, which fails the AppImage.
         NO_STRIP: 'true'
+        # Azure Artifact Signing (Windows) reads these through signCommand.
+        AZURE_CLIENT_ID: ${{ inputs.azure_client_id }}
+        AZURE_CLIENT_SECRET: ${{ inputs.azure_client_secret }}
+        AZURE_TENANT_ID: ${{ inputs.azure_tenant_id }}
       run: |
         npm ci
         npx tauri build --verbose --bundles ${{ inputs.bundles }} --config build/release.conf.json

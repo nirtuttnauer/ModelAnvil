@@ -57,6 +57,14 @@ jobs:
           updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
           signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          apple_certificate: ${{ secrets.APPLE_CERTIFICATE }}
+          apple_certificate_password: ${{ secrets.APPLE_CERTIFICATE_PASSWORD }}
+          apple_api_issuer: ${{ secrets.APPLE_API_ISSUER }}
+          apple_api_key: ${{ secrets.APPLE_API_KEY }}
+          apple_api_key_p8: ${{ secrets.APPLE_API_KEY_P8 }}
+          apple_id: ${{ secrets.APPLE_ID }}
+          apple_password: ${{ secrets.APPLE_PASSWORD }}
+          apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
 
   build-windows:
     needs: release
@@ -81,6 +89,15 @@ jobs:
           updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
           signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          windows_certificate: ${{ secrets.WINDOWS_CERTIFICATE }}
+          windows_certificate_password: ${{ secrets.WINDOWS_CERTIFICATE_PASSWORD }}
+          windows_timestamp_url: ${{ vars.WINDOWS_TIMESTAMP_URL }}
+          azure_client_id: ${{ secrets.AZURE_CLIENT_ID }}
+          azure_client_secret: ${{ secrets.AZURE_CLIENT_SECRET }}
+          azure_tenant_id: ${{ secrets.AZURE_TENANT_ID }}
+          azure_signing_endpoint: ${{ vars.AZURE_SIGNING_ENDPOINT }}
+          azure_signing_account: ${{ vars.AZURE_SIGNING_ACCOUNT }}
+          azure_signing_profile: ${{ vars.AZURE_SIGNING_PROFILE }}
 
   build-linux:
     needs: release
