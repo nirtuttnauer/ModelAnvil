@@ -13,7 +13,7 @@ import { evaluationFields, recordsInput } from '../components/form-data';
 import { useResourceHandoff } from '../components/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { EvaluationCase } from '../components/DataInspector';
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { allResources, type RegisteredModel } from '../api/resources';
 import { ResourceState } from '../components/ResourceState';
@@ -33,6 +33,7 @@ interface Comparison { compatible: boolean; reason: string }
 interface Pins { scorer_version?: string; decoding?: string; prompt_format?: string; device?: string; runtime?: string; training_overlap?: string; environment?: { runtime?: string; device?: string; prompt_format?: string; decoding?: string } }
 interface Pool { id: number; name: string; status: string }
 interface Budget { policy_id: string; name: string; unit: string; enabled: boolean; allowance?: { remaining_amount: string } }
+const isActiveRun = (run: Run) => Boolean(run.job) && ['pending', 'running'].includes(run.status);
 interface Run { candidate_name?: string; baseline_name?: string; decision_report?: DecisionReport; improvement_decision?: Decision | null; job?: string | null; protocol_ref?: { completed_cases?: number; total_cases?: number; decoding?: string; pins?: Pins }; case_coverage?: Coverage; comparison?: Comparison; execution_evidence?: { level: string; source: string }; run_id: string; suite_version: number; candidate_model_version: number; baseline_model_version: number | null; status: string; metrics: Metric[]; baseline_metrics?: Metric[]; created_at: string }
 interface Case { result_id: string; case_id: string; input_prompt: string; candidate_output: string; expected_output: string; score: number | null; passed: boolean; failure_reason: string; slice_name: string; baseline_output?: string | null; baseline_score?: number | null }
 
@@ -41,7 +42,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const draft = useDraft('evaluation', { pool: '', budget: '', showSuiteForm: false as boolean, suiteName: '', suiteTarget: '', suiteScorer: 'exact_match', suiteRole: 'protected_eval', suiteCases: '[{\n  "case_id": "case-1",\n  "input_prompt": "Hello",\n  "expected_output": "hello",\n  "slice": "general",\n  "source_group_id": "held-out"\n}]', maxTokens: '8', setup: false as boolean, suite: '', candidate: '', baseline: '' });
   const [runs, setRuns] = useState<Run[]>([]); const [models, setModels] = useState<RegisteredModel[]>([]); const [suites, setSuites] = useState<Suite[]>([]);
   const [pools, setPools] = useState<Pool[]>([]); const [budgets, setBudgets] = useState<Budget[]>([]); const [pool, setPool] = draft.field('pool'); const [budget, setBudget] = draft.field('budget');
-  const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [retry, setRetry] = useState(0); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
+  const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [retry, setRetry] = useState(0); const [selectedPoll, setSelectedPoll] = useState(0); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
   const [showSuiteForm, setShowSuiteForm] = draft.field('showSuiteForm'); const [suiteName, setSuiteName] = draft.field('suiteName'); const [suiteTarget, setSuiteTarget] = draft.field('suiteTarget'); const [suiteScorer, setSuiteScorer] = draft.field('suiteScorer'); const [suiteRole, setSuiteRole] = draft.field('suiteRole'); const [suiteCases, setSuiteCases] = draft.field('suiteCases'); const [maxTokens, setMaxTokens] = draft.field('maxTokens');
   const [setup, setSetup] = draft.field('setup'); const [suite, setSuite] = draft.field('suite'); const [candidate, setCandidate] = draft.field('candidate'); const [baseline, setBaseline] = draft.field('baseline');
   const [route, setRoute] = useState(() => evaluationSelection(window.location.hash));
@@ -56,7 +57,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   useEffect(() => { const c = new AbortController(); setGateReport(null); if (!selectedId) return () => c.abort();
     apiRequest<DecisionReportData>(`/api/v1/evaluation-runs/${selectedId}/decision-report/`, token, { signal: c.signal }).then(result => { if (!c.signal.aborted) setGateReport(result); }).catch(() => { if (!c.signal.aborted) setGateReport(null); });
     return () => c.abort();
-  }, [selectedId, token, refreshKey, retry]);
+  }, [selectedId, token, refreshKey, retry, selectedPoll]);
   const runLabel = (id: string) => `Evaluation run ${runs.findIndex(item => item.run_id === id) + 1}`;
   const modelName = (id: number | null) => models.find(m => m.id === id) ? `${models.find(m => m.id === id)!.model_name} · r${models.find(m => m.id === id)!.revision_no}` : id === null ? 'None' : 'Model unavailable';
   useEffect(() => { const changed = () => { const value = evaluationSelection(window.location.hash); setRoute(value); if (value.evaluationRun) setSelectedId(value.evaluationRun); }; window.addEventListener('hashchange', changed); return () => window.removeEventListener('hashchange', changed); }, []);
@@ -74,12 +75,30 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   }, [token, refreshKey, retry]);
   useEffect(() => { const c = new AbortController(); setCases([]); setNext(null); setCasesLoading(false); if (!selectedId) return () => c.abort(); setCasesLoading(true);
     apiPage<Case>(`/api/v1/evaluation-runs/${selectedId}/cases/`, token, c.signal).then(p => { if (!c.signal.aborted) { setCases(p.results); setNext(p.next || null); } }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); }).finally(() => { if (!c.signal.aborted) setCasesLoading(false); }); return () => c.abort();
-  }, [selectedId, token, refreshKey, retry]);
+  }, [selectedId, token, refreshKey, retry, selectedPoll]);
+  // While a run executes, refresh only the evaluation list, and the selected run's cases while it changes.
+  // Models, suites, pools and budgets do not change with run progress, so they load once.
+  const hasActiveRun = runs.some(isActiveRun);
+  const runsRef = useRef(runs); runsRef.current = runs;
+  const selectedRef = useRef(selectedId); selectedRef.current = selectedId;
   useEffect(() => {
-    if (!runs.some(r => r.job && ['pending', 'running'].includes(r.status))) return;
-    const timer = window.setInterval(() => setRetry(v => v + 1), 3000);
-    return () => window.clearInterval(timer);
-  }, [runs]);
+    if (!hasActiveRun) return;
+    const c = new AbortController(); let pending = false;
+    const timer = window.setInterval(() => {
+      if (pending || document.visibilityState !== 'visible') return;
+      pending = true;
+      allResources<Run>('/api/v1/evaluation-runs/', token, c.signal)
+        .then(r => {
+          if (c.signal.aborted) return;
+          const before = runsRef.current.find(run => run.run_id === selectedRef.current), after = r.find(run => run.run_id === selectedRef.current);
+          setRuns(r);
+          if (after && (isActiveRun(after) || before?.status !== after.status)) setSelectedPoll(v => v + 1);
+        })
+        .catch(() => {})
+        .finally(() => { pending = false; });
+    }, 3000);
+    return () => { c.abort(); window.clearInterval(timer); };
+  }, [hasActiveRun, token]);
   async function create(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(null);
     try { const r = await apiRequest<Run>('/api/v1/evaluation-runs/', token, { method: 'POST', body: JSON.stringify({ suite_version: Number(suite), candidate_model_version: Number(candidate), baseline_model_version: baseline ? Number(baseline) : null }) }); setRuns(current => [r, ...current]); setSelectedId(r.run_id); setSetup(false); setNotice(`Evaluation configuration created: ${r.status}.`); }

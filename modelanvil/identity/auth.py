@@ -10,6 +10,7 @@ The DRF auth/permission wiring in ``settings.py`` references these.
 from __future__ import annotations
 
 import uuid
+from datetime import timedelta
 from typing import Optional
 
 from django.urls import Resolver404, resolve
@@ -19,6 +20,18 @@ from django.utils import timezone
 
 from modelanvil.core.tenancy import set_active_project, set_active_tenant
 from modelanvil.identity.models import ApiKey, Role, Tenant, hash_api_key, role_at_least
+
+
+# Polling clients authenticate every few seconds. Recording use at most once per
+# interval keeps every read request from also writing the credential row.
+LAST_USED_INTERVAL = timedelta(seconds=60)
+
+
+def touch_last_used(credential) -> None:
+    now = timezone.now()
+    if credential.last_used_at is None or now - credential.last_used_at >= LAST_USED_INTERVAL:
+        credential.last_used_at = now
+        credential.save(update_fields=["last_used_at"])
 
 
 class ApiKeyAuthentication(authentication.BaseAuthentication):
@@ -95,8 +108,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
         request.modelanvil_actor_kind = "api_key"  # type: ignore[attr-defined]
         request.modelanvil_role = key.role  # type: ignore[attr-defined]
 
-        key.last_used_at = timezone.now()
-        key.save(update_fields=["last_used_at"])
+        touch_last_used(key)
 
         # DRF's IsAuthenticated permission checks request.user.is_authenticated.
         # API keys are the authenticated principal, so mark the instance for
@@ -138,8 +150,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
         request.modelanvil_role = Role.WORKER  # type: ignore[attr-defined]
         request.modelanvil_worker_id = credential.worker_id  # type: ignore[attr-defined]
 
-        credential.last_used_at = timezone.now()
-        credential.save(update_fields=["last_used_at"])
+        touch_last_used(credential)
         credential.worker.is_authenticated = True
         return (credential.worker, credential)
 
