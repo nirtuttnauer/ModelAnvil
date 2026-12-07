@@ -10,6 +10,8 @@ import { BranchState, addVersion, chooseVersion, readBranches, variantsAt } from
 import { ChatPresets } from '../components/chat/ChatPresets';
 import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
+import { SpeedStats } from '../components/chat/SpeedStats';
+import { Timing, newTiming, recordChunk } from '../api/generation-stats';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -24,7 +26,7 @@ import { ChatMessage, LocalModel, streamCompletion, TokenUsage } from '../api/in
 import './chat-page.css';
 
 interface Conversation { conversation_id: string; title: string; revision_no: number; messages: ChatMessage[]; configuration: Record<string, unknown> }
-interface Answer { model: string; text: string; usage: TokenUsage | null; seconds: number; status: string; requestId?: string; error?: string; role?: 'base' | 'trained'; name?: string }
+interface Answer { model: string; text: string; usage: TokenUsage | null; seconds: number; status: string; timing?: Timing; requestId?: string; error?: string; role?: 'base' | 'trained'; name?: string }
 interface Comparison { review_campaign_id?: string | null; comparison_id: string; conversation_id: string; messages: ChatMessage[]; vote: string; created_at: string;
   sides: { label: string; text: string; model?: string; role?: 'base' | 'trained'; name?: string; usage?: TokenUsage; elapsed_seconds?: number; configuration?: Record<string, unknown> }[] }
 
@@ -175,12 +177,12 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     try {
       for (const identifier of identifiers) {
         const started = performance.now();
-        const result: Answer = { model: identifier, text: '', usage: null, seconds: 0, status: 'generating', role: baseComparison ? identifier === model ? 'trained' : 'base' : undefined };
+        const result: Answer = { model: identifier, text: '', usage: null, seconds: 0, status: 'generating', timing: newTiming(started), role: baseComparison ? identifier === model ? 'trained' : 'base' : undefined };
         if (c.signal.aborted || controller.current !== c) return;
         setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a));
         try {
           result.requestId = await streamCompletion(token, { model: identifier, messages: input, device: identifier === model ? device : compareDevice, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }, c.signal,
-            text => { result.text += text; if (controller.current === c) setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a)); },
+            text => { result.text += text; result.timing = recordChunk(result.timing!, performance.now()); if (controller.current === c) setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a)); },
             usage => { result.usage = usage; });
           if (c.signal.aborted || controller.current !== c) return;
           result.seconds = (performance.now() - started) / 1000; result.status = 'completed'; completed.push({ ...result });
@@ -438,6 +440,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
             {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
           <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
+          <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
           {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
         </article>}
       </div>}
@@ -452,6 +455,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
           <header><div><p data-ui="kicker">{answer.role === 'base' ? 'Base model' : 'Trained model'}</p><h3>{modelDisplayName(answer.name || models.find(value => value.id === answer.model)?.name || answer.model)}</h3></div>{answer.text && <CopyResponseButton text={answer.text} />}</header>
           <div className="chat-comparison-text" role="region" aria-label={`${answer.role === 'base' ? 'Base' : 'Trained'} answer text`} tabIndex={0}><ChatResponseContent copyable={false} text={answerText(answer, 'Send a message below. The response will appear here.')} /></div>
           {answer.error && <p role="alert" className="error-text">{answer.error}</p>}
+          <SpeedStats timing={answer.timing} completionTokens={answer.usage?.completion_tokens} totalSeconds={answer.seconds} live={answer.status === 'generating'} />
           {answer.status !== 'idle' && <p className={`muted chat-comparison-status chat-comparison-status-${answer.status}`} role="status">{answerMeta(answer)}</p>}
         </article>)}</div></div>
       </section>}
@@ -469,7 +473,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
           <p className="muted">This comparison is informal. An arena vote does not become qualified human feedback.</p>
         </fieldset>
       </section>}
-      {!comparison && !baseComparison && answers.length > 1 && <div className="chat-arena chat-arena-pair">{answers.map((answer, index) => <article className="chat-message chat-comparison-card" key={answer.model}><h2>Response {index + 1}</h2><ChatResponseContent copyable={!!answer.text} text={answerText(answer, '')} /><p className="muted" role="status">{answerMeta(answer)}</p></article>)}</div>}
+      {!comparison && !baseComparison && answers.length > 1 && <div className="chat-arena chat-arena-pair">{answers.map((answer, index) => <article className="chat-message chat-comparison-card" key={answer.model}><h2>Response {index + 1}</h2><ChatResponseContent copyable={!!answer.text} text={answerText(answer, '')} /><SpeedStats timing={answer.timing} completionTokens={answer.usage?.completion_tokens} totalSeconds={answer.seconds} live={answer.status === 'generating'} /><p className="muted" role="status">{answerMeta(answer)}</p></article>)}</div>}
     </div>
     <form className="chat-composer" onSubmit={send} data-dragging={dragging || undefined}
       onDragOver={event => { if (event.dataTransfer.types.includes('Files') && !locked) { event.preventDefault(); setDragging(true); } }}
