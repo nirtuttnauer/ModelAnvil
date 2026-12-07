@@ -1,0 +1,11 @@
+{
+  "schema": "modelanvil.recipe.v1",
+  "name": "Clean support notes",
+  "steps": [
+    {"id": "notes", "type": "source", "format": "jsonl", "text_field": "text"},
+    {"id": "sample", "type": "sample", "input": "notes", "limit": 32, "seed": 7},
+    {"id": "trim", "type": "expression", "input": "sample", "operation": "strip"},
+    {"id": "long-enough", "type": "validate", "input": "trim", "min_characters": 40, "required_keys": [], "contains": []},
+    {"id": "output", "type": "output", "input": "long-enough", "format": "sample"}
+  ]
+}

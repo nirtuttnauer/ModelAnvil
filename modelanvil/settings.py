@@ -129,6 +129,7 @@ INSTALLED_APPS = [
     "modelanvil.artifacts",
     "modelanvil.data",
     "modelanvil.runners",
+    "modelanvil.plugins",
     "modelanvil.budgets",
     "modelanvil.annotation",
     "modelanvil.rag",

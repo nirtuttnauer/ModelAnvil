@@ -15,7 +15,7 @@ import { announce } from './components/primitives';
 import { applyLocale, t, useLocale, type MessageKey } from './i18n';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -51,6 +51,7 @@ const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(mo
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
+const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
 const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
@@ -76,6 +77,7 @@ type Page =
   | 'Context Lab'
   | 'Releases'
   | 'Budgets'
+  | 'Plugins'
   | 'Audit'
   | 'Observability'
   | 'Run Detail'
@@ -101,6 +103,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Releases', icon: Rocket, endpoint: '/api/v1/serving-endpoints/' },
   { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
   { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
+  { name: 'Plugins', icon: Puzzle, endpoint: '/api/v1/plugins/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
   { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
   // Reached only through a run deep link; it renders in no navigation group.
@@ -132,7 +135,7 @@ const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
   { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets'] },
+  { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Plugins'] },
 ];
 
 const reviewNavigation: { label: string; key: MessageKey; names: Page[] }[] = [
@@ -714,6 +717,8 @@ export function App() {
             />
           ) : active === 'Get Started' ? (
             <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} onNavigate={(page) => load(page as Page)} />
+          ) : active === 'Plugins' ? (
+            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : active === 'Audit' ? (
             <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : active === 'Observability' ? (

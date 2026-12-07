@@ -22,6 +22,7 @@ export const en = {
   'nav.releases': 'Release gate', 'desc.releases': 'Accept or reject a local model revision and keep the evidence record.',
   'nav.infrastructure': 'Infrastructure', 'desc.infrastructure': 'Worker pools, capabilities and availability.',
   'nav.budgets': 'Budgets', 'desc.budgets': 'Usage, reservations and spending policies.',
+  'nav.plugins': 'Plugins', 'desc.plugins': 'Add tools, recipes, metrics and panels from plugins, each in its own sandbox.',
   'nav.audit': 'Audit log', 'desc.audit': 'See who changed what in this workspace.',
   'nav.resources': 'Resource details', 'desc.resources': 'One exact version, its evidence and next actions.',
   'nav.runs': 'Run details', 'desc.runs': 'One run end to end: state, attempts, evidence and recovery.',

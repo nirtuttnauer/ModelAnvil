@@ -22,6 +22,7 @@ export const de: Messages = {
   'nav.releases': 'Freigabe', 'desc.releases': 'Eine lokale Modellrevision annehmen oder ablehnen und die Belege aufbewahren.',
   'nav.infrastructure': 'Infrastruktur', 'desc.infrastructure': 'Worker-Pools, Fähigkeiten und Verfügbarkeit.',
   'nav.budgets': 'Budgets', 'desc.budgets': 'Nutzung, Reservierungen und Ausgaberichtlinien.',
+  'nav.plugins': 'Plugins', 'desc.plugins': 'Füge Tools, Rezepte, Metriken und Panels aus Plugins hinzu, jedes in seiner eigenen Sandbox.',
   'nav.audit': 'Audit-Log', 'desc.audit': 'Sehen, wer in diesem Workspace was geändert hat.',
   'nav.resources': 'Ressourcendetails', 'desc.resources': 'Eine exakte Version, ihre Belege und die nächsten Schritte.',
   'nav.runs': 'Laufdetails', 'desc.runs': 'Ein Lauf von Anfang bis Ende: Status, Versuche, Belege und Wiederherstellung.',
