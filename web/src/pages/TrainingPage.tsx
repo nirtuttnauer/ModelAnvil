@@ -55,7 +55,6 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const [setupBusy, setSetupBusy] = useState(false);
   const [routeHash, setRouteHash] = useState(window.location.hash);
   const tab = trainingTab(routeHash);
-  const tabRefs = useRef<Array<HTMLButtonElement | null>>([]);
   const tabPanel = useRef<HTMLDivElement>(null);
   function navigateTab(next: TrainingTab, runId?: string) {
     const query = new URLSearchParams(window.location.hash.split('?')[1]);
@@ -284,13 +283,10 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   return <div className="training-page">
     <PageActions><Button type="button" variant="primary" hidden={tab === 'configure'} disabled={!token.trim() || loading} onClick={startNewRun}>New training run</Button></PageActions>
     <TabList label="Training workspace">
-      {tabs.map((item, index) => <Tab key={item.value} ref={element => { tabRefs.current[index] = element; }}
+      {tabs.map(item => <Tab key={item.value}
         type="button" id={`training-tab-${item.value}`} aria-controls={`training-panel-${item.value}`}
         aria-selected={tab === item.value} tabIndex={tab === item.value ? 0 : -1}
-        onClick={() => navigateTab(item.value)} onKeyDown={event => {
-          const next = event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 : null;
-          if (next !== null) { event.preventDefault(); navigateTab(tabs[next].value); tabRefs.current[next]?.focus(); }
-        }}>{item.label}{item.value === 'current-run' && hasActiveRuns && <span className="training-live-dot" aria-label="Training active" />}</Tab>)}
+        onClick={() => navigateTab(item.value)}>{item.label}{item.value === 'current-run' && hasActiveRuns && <span className="training-live-dot" aria-label="Training active" />}</Tab>)}
     </TabList>
     {handoffError && <p role="alert">{handoffError}</p>}
     <ResourceState loading={loading} error={error} onRetry={() => setRetry(v => v + 1)} />
