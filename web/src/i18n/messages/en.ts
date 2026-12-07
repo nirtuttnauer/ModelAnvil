@@ -258,6 +258,16 @@ export const en = {
   'chat.sendMessage': 'Send message',
   'chat.loading': 'Loading models and saved conversations…',
   'chat.replied.assistant': 'Assistant replied', 'chat.replied.base': 'Base model replied', 'chat.replied.trained': 'Trained model replied', 'chat.replied.anonymous': 'A response finished',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'The anvil is quiet',
+  'fun.empty.comparisons': 'Nothing on the scales yet',
+  'fun.empty.runs': 'No sparks yet',
+  'fun.empty.arena': 'The arena is empty',
+  'fun.empty.evaluations': 'Nothing put to the test yet',
+  'fun.empty.chatModels': 'No models on the bench yet',
+  'fun.empty.models': 'Your workshop is empty',
+  'fun.empty.logs': 'All quiet in the logs',
+  'fun.empty.trainingRun': 'Nothing on the anvil yet',
 } as const;
 
 export type MessageKey = keyof typeof en;
