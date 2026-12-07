@@ -15,6 +15,13 @@ export function ThemeControl() {
     return saved === 'dark' || saved === 'system' ? saved : 'light';
   });
   useEffect(() => {
+    // The command palette changes these too; follow it so both controls agree.
+    const onTheme = (event: Event) => { const value = (event as CustomEvent<string>).detail; if (value === 'light' || value === 'dark' || value === 'system') setTheme(value); };
+    const onDensity = (event: Event) => { const value = (event as CustomEvent<string>).detail; if (value === 'compact' || value === 'comfortable') setDensity(value); };
+    window.addEventListener('modelanvil:theme', onTheme); window.addEventListener('modelanvil:density', onDensity);
+    return () => { window.removeEventListener('modelanvil:theme', onTheme); window.removeEventListener('modelanvil:density', onDensity); };
+  }, []);
+  useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)');
     const apply = () => { document.documentElement.dataset.theme = theme === 'system' ? (media.matches ? 'dark' : 'light') : theme; };
     apply();

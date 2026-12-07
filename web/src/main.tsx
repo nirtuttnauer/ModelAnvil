@@ -11,7 +11,7 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -167,6 +167,26 @@ const descriptions: Record<Page, string> = {
   'Resource Detail': 'One exact version, its evidence and next actions.',
   'Run Detail': 'One run end to end: state, attempts, evidence and recovery.',
 };
+
+/** Command palette actions: the common next steps of the model journey, plus display settings. Only pages this person can open appear. */
+function paletteActions(visible: Page[], go: (page: Page) => void) {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const comfortable = document.documentElement.dataset.density === 'comfortable';
+  const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page }[] = [
+    { id: 'action:fine-tune', label: 'Start a fine-tune', description: 'Pick a model, add examples and review the plan.', keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
+    { id: 'action:dataset', label: 'Upload a dataset', description: 'Prepare JSONL, JSON or CSV examples for training.', keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
+    { id: 'action:model', label: 'Add a model', description: 'Import a pretrained model or register local files.', keywords: 'download import register weights', icon: Package, page: 'Models' },
+    { id: 'action:chat', label: 'Chat with a model', description: 'Try a model revision in the Playground.', keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
+    { id: 'action:evaluate', label: 'Compare two models', description: 'Score a candidate against a baseline on held-out examples.', keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
+    { id: 'action:release', label: 'Review a release', description: 'Accept or reject a revision with its evidence.', keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
+  ];
+  const set = (key: string, value: string, event: string) => { localStorage.setItem(key, value); window.dispatchEvent(new CustomEvent(event, { detail: value })); };
+  return [
+    ...journey.filter((item) => visible.includes(item.page)).map(({ page, ...item }) => ({ ...item, run: () => go(page) })),
+    { id: 'action:theme', label: dark ? 'Switch to light theme' : 'Switch to dark theme', description: 'Change the color theme for this browser.', keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
+    { id: 'action:density', label: comfortable ? 'Use compact density' : 'Use comfortable density', description: 'Change spacing in tables and lists.', keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
+  ];
+}
 
 /** The rail item that represents a route, including the URL-only detail routes. */
 function navigationTarget(active: Page, runRoute: ReturnType<typeof parseRunRoute>, resourceRoute: ReturnType<typeof parseResourceRoute>): Page {
@@ -532,7 +552,8 @@ export function App() {
             </label>
           </div>
           <div className="header-actions" id="workspace-actions">
-            <WorkspaceSearch pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name) })))} onNavigate={(name) => load(name as Page)} />
+            <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(visibleGroups.flatMap((group) => group.names), load)}
+              pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name), description: descriptions[name], icon: pages.find((page) => page.name === name)?.icon })))} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
