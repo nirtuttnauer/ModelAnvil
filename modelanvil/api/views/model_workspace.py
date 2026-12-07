@@ -19,7 +19,7 @@ from modelanvil.identity.models import Project
 from modelanvil.jobs.models import WorkerPool
 from modelanvil.runners import model_catalog
 from modelanvil.runners.inference import generate, local_session, validate_messages
-from modelanvil.runners.models import ChatComparison, ChatConversation, InferenceRequest, ModelImport, ModelVersion
+from modelanvil.runners.models import ChatComparison, ChatConversation, ChatExample, InferenceRequest, ModelImport, ModelVersion
 from modelanvil.identity.models import get_accessible_queryset
 
 
@@ -255,6 +255,68 @@ class ConversationViewSet(TenantScopedViewSet):
                 raise WorkflowConflict('This conversation changed; refresh before saving.')
             serializer.instance = current
             serializer.save(revision_no=current.revision_no + 1)
+
+
+MAX_CHAT_EXAMPLES = 1000
+
+
+class ExampleSerializer(serializers.ModelSerializer):
+    conversation_id = serializers.UUIDField(required=False, allow_null=True, write_only=True)
+    source_conversation_id = serializers.UUIDField(source='conversation.conversation_id', read_only=True, allow_null=True)
+    model_name = serializers.CharField(max_length=180, allow_blank=True, required=False)
+
+    class Meta:
+        model = ChatExample
+        fields = ['example_id', 'messages', 'conversation_id', 'source_conversation_id', 'model_name', 'edited', 'created_at']
+        read_only_fields = ['example_id', 'source_conversation_id', 'created_at']
+
+    def validate_messages(self, value):
+        try:
+            messages = validate_messages(value)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+        if messages[-1]['role'] != 'assistant' or not any(m['role'] == 'user' for m in messages):
+            raise serializers.ValidationError('A training example needs at least one user message and ends with the assistant reply.')
+        return messages
+
+    def validate(self, attrs):
+        unknown = set(self.initial_data) - set(self.fields)
+        if unknown:
+            raise serializers.ValidationError('Unsupported example fields: ' + ', '.join(sorted(unknown)))
+        identifier = attrs.pop('conversation_id', None)
+        if identifier is not None:
+            conversation = ConversationViewSet.queryset.filter(tenant_id=get_active_tenant(), project=selected_project(), conversation_id=identifier).first()
+            if conversation is None:
+                raise serializers.ValidationError('Select a conversation in this project.')
+            attrs['conversation'] = conversation
+        return attrs
+
+
+class ExampleViewSet(TenantScopedViewSet):
+    """Chat replies saved as training records, ready to download or fine-tune on."""
+    queryset = ChatExample.objects.select_related('conversation')
+    serializer_class = ExampleSerializer
+    lookup_field = 'example_id'
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        return super().get_queryset().filter(project=selected_project())
+
+    def perform_create(self, serializer):
+        if self.get_queryset().count() >= MAX_CHAT_EXAMPLES:
+            raise serializers.ValidationError(f'A project keeps at most {MAX_CHAT_EXAMPLES:,} saved examples. Download and remove some first.')
+        serializer.save(tenant_id=get_active_tenant(), project=selected_project(), created_by=str(self.request.user.pk))
+
+    @action(detail=False, methods=['get'])
+    def export(self, request):
+        """JSONL in the role-preserving {"messages": [...]} shape the fine-tuning import accepts."""
+        from django.http import HttpResponse
+        rows = self.get_queryset().order_by('created_at', 'pk')
+        body = ''.join(json.dumps({'messages': row.messages}, ensure_ascii=False) + '\n' for row in rows)
+        response = HttpResponse(body.encode(), content_type='application/x-ndjson; charset=utf-8')
+        response['Content-Disposition'] = 'attachment; filename="chat-examples.jsonl"'
+        return response
 
 
 class ComparisonInput(serializers.Serializer):
