@@ -31,6 +31,10 @@ NVIDIA CUDA, AMD ROCm and Intel XPU training profiles are configuration only: th
 
 To try it, follow [Bounded CPU SmolLM2 checkout](#bounded-cpu-smollm2-checkout). `scripts/golden_path.sh <sha>` clones a pinned commit, runs only the README install commands, trains 3 CPU steps and loads the export in two separate processes. It needs Python 3.12, about 2 GB of free memory and a network connection for the pinned model download. If you run it, please tell us how it went with the [golden path feedback form](https://github.com/nirtuttnauer/ModelAnvil/issues/new?template=golden-path-feedback.md).
 
+### Desktop app
+
+ModelAnvil also runs as a native app for macOS (Apple Silicon), Windows and Linux, with a tray icon, start at login and a private single-user workspace. The installer carries its own Python runtime, so nothing else needs installing. CI builds the installers; see [desktop/README.md](desktop/README.md) for how it works, how to build one, and what is not done yet (signing, updates, background training workers).
+
 ## Measured RAG reference
 
 <!-- rag-results:start -->
