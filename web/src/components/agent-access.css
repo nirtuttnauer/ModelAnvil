@@ -50,14 +50,14 @@
   .agent-connect-panel { display: grid; gap: var(--space-20); min-width: 0; }
 
   /* MCP servers for chat */
-  .remote-add-button { margin-left: auto; }
+  .remote-add-button { margin-inline-start: auto; }
   .remote-add { display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
   .remote-add-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-12); align-items: start; }
   .remote-add-advanced { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
   .remote-add-advanced p { margin: 0; font-size: var(--type-13); }
   .remote-add-advanced code { overflow-wrap: anywhere; font-size: var(--type-12); }
   .remote-add-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
-  .remote-server .agent-grant-meta svg { vertical-align: -2px; margin-right: var(--space-4); }
+  .remote-server .agent-grant-meta svg { vertical-align: -2px; margin-inline-end: var(--space-4); }
   .remote-error { margin: 0; font-size: var(--type-13); color: var(--caution); }
   .remote-tools { border: 0; margin: 0; padding: var(--space-8) 0 0; display: grid; gap: var(--space-4); min-width: 0; }
   .remote-tools legend { padding: 0; margin-bottom: var(--space-8); font-size: var(--type-13); }

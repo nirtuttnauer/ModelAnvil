@@ -1,4 +1,5 @@
 import test from 'node:test';
+import { readEnglishSource } from './english-source.mjs';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -356,7 +357,7 @@ test('dataset page integration surface exists and typechecks with existing React
   const cssUrl = new URL('../src/pages/datasets.css', import.meta.url);
   assert.ok(existsSync(pageUrl), 'DatasetsPage must exist before checking the integration surface');
   assert.ok(existsSync(cssUrl), 'scoped dataset styles must exist');
-  const source = readFileSync(pageUrl, 'utf8');
+  const source = readEnglishSource(pageUrl);
   assert.match(source, /export function DatasetsPage/);
   assert.match(source, /token: string/);
   assert.match(source, /refreshKey\?: number/);

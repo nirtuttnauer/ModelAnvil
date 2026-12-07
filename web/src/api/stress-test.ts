@@ -3,6 +3,7 @@
  * a teacher model plays varied users against the model under test, two reviewers judge each conversation against
  * the job and rules, and failures can be fixed by the teacher and saved as training examples.
  */
+import { t } from '../i18n/index.ts';
 import type { ChatMessage } from './inference.ts';
 import type { SamplePlan, TeacherBrief, Verdict } from './teacher-data.ts';
 
@@ -50,7 +51,7 @@ export function summarize(results: StressResult[]): { overall: Breakdown; byTarg
     return [...map.values()].sort((a, b) => a.passed / a.total - b.passed / b.total || b.total - a.total);
   };
   return { overall: group(() => 'All')[0] ?? { label: 'All', total: 0, passed: 0, failed: 0, unsure: 0 },
-    byTarget: group(r => r.plan.target === 'decline' ? 'Requests it should decline' : 'Requests it should help with'),
+    byTarget: group(r => r.plan.target === 'decline' ? t('stress.byDecline') : t('stress.byHelp')),
     byDimension: group(r => r.plan.dimension) };
 }
 

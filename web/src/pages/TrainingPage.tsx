@@ -29,11 +29,11 @@ import { useEffect, useState, useCallback, useRef } from 'react';
 import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
-import { PREPARE_STEPS } from '../api/journey';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
 import { useFunTitle } from '../components/delight/useFun';
+import { t } from '../i18n';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -148,7 +148,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     setLoading(true);
     setError(null);
     try {
-      const [r, t, m, dRes, pRes, bRes, manifests] = await Promise.all([
+      const [r, toks, m, dRes, pRes, bRes, manifests] = await Promise.all([
         allResources<TrainingRun>('/api/v1/training-runs/', token, signal),
         allResources<Tokenizer>('/api/v1/tokenizers/', token, signal),
         allResources<ModelVersion>('/api/v1/model-versions/', token, signal),
@@ -160,7 +160,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       if (!signal?.aborted) {
         setRuns(r); setRunsRefreshedAt(Date.now()); setProgressError(null);
         setSelected(current => current ? r.find(run => run.run_id === current.run_id) || null : null);
-        setTokenizers(t); setModels(m);
+        setTokenizers(toks); setModels(m);
         setDatasetRevisions(dRes.filter(d => d.state === 'published'));
         setPools(pRes.filter(p => p.status === 'active'));
         setPolicies(bRes.filter(p => p.enabled && p.unit === 'training_steps' && !p.currency));
@@ -227,7 +227,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       const run = await apiRequest<TrainingRun>('/api/v1/training-runs/', token, { method: 'POST', headers: { 'Idempotency-Key': key }, body });
       setLaunchKey(''); setLaunchInputs('');
       setCurrentRunId(run.run_id);
-      setNotice('Training started. Follow its progress below.');
+      setNotice(t('train.started'));
       setPreflight(null); navigateTab('current-run', run.run_id); requestAnimationFrame(() => tabPanel.current?.focus());
       setRuns(current => [run, ...current]);
       setSelected(run);
@@ -243,7 +243,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     setBusy(true); setError(null);
     try {
       const updated = await apiRequest<TrainingRun>(`/api/v1/training-runs/${runId}/cancel/`, token, { method: 'POST' });
-      setNotice(updated.status === 'cancelled' ? 'Run cancelled.' : 'Cancellation requested; waiting for the worker to acknowledge it.');
+      setNotice(updated.status === 'cancelled' ? t('train.cancelled') : t('train.cancelRequested'));
       setRuns(current => current.map(r => (r.run_id === runId ? updated : r)));
       setSelected(updated);
       if (tab === 'current-run') setCurrentRunId(runId);
@@ -277,7 +277,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       const body = JSON.stringify({ ...inputs, preflight_token: pilotReport.preflight_token });
       const run = await apiRequest<TrainingRun>('/api/v1/training-runs/', token, { method: 'POST', headers: { 'Idempotency-Key': key }, body });
       setLaunchKey(''); setLaunchInputs(''); setPilotReport(null); setRuns(current => [run, ...current]); setSelected(run); setCurrentRunId(run.run_id); navigateTab('current-run', run.run_id);
-      setNotice(`Pilot run queued: ${pilotSteps} optimizer steps. Cost stays unknown unless priced usage is recorded.`);
+      setNotice(t('train.pilotQueued', { steps: pilotSteps }));
     } catch (e) { setError(errorMessage(e)); } finally { setPilotBusy(false); }
   }
   const compared = comparisonIds.split(',').filter(Boolean).map(id => runs.find(run => run.run_id === id)).filter((run): run is TrainingRun => !!run);
@@ -288,7 +288,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     else { setSelectedDataset(String(value.id)); setGuidedStage(base ? 2 : 0); }
     setModelName(''); setPreset('recommended'); setAdvanced(false); setPreflight(null);
   });
-  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: 'Configure' }, { value: 'current-run', label: 'Current run' }, { value: 'history', label: 'History' }, { value: 'sweeps', label: 'Sweeps' }];
+  const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: t('train.tab.configure') }, { value: 'current-run', label: t('train.tab.currentRun') }, { value: 'history', label: t('train.tab.history') }, { value: 'sweeps', label: t('train.tab.sweeps') }];
   const locked = busy || setupBusy || pilotBusy;
   const historicalRuns = [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
   const runLabel = (id: string) => trainingRunLabel(runs, id);
@@ -296,12 +296,12 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const showSummary = advanced || !!(base && selectedDataset);
 
   return <div className="training-page">
-    <PageActions><Button type="button" variant="primary" hidden={tab === 'configure'} disabled={!token.trim() || loading} onClick={startNewRun}>New training run</Button></PageActions>
-    <TabList label="Training workspace">
+    <PageActions><Button type="button" variant="primary" hidden={tab === 'configure'} disabled={!token.trim() || loading} onClick={startNewRun}>{t('train.newRun')}</Button></PageActions>
+    <TabList label={t('train.workspace')}>
       {tabs.map(item => <Tab key={item.value}
         type="button" id={`training-tab-${item.value}`} aria-controls={`training-panel-${item.value}`}
         aria-selected={tab === item.value} tabIndex={tab === item.value ? 0 : -1}
-        onClick={() => navigateTab(item.value)}>{item.label}{item.value === 'current-run' && hasActiveRuns && <span className="training-live-dot" aria-label="Training active" />}</Tab>)}
+        onClick={() => navigateTab(item.value)}>{item.label}{item.value === 'current-run' && hasActiveRuns && <span className="training-live-dot" aria-label={t('train.active')} />}</Tab>)}
     </TabList>
     {handoffError && <p role="alert">{handoffError}</p>}
     <ResourceState loading={loading} error={error} onRetry={() => setRetry(v => v + 1)} />
@@ -309,9 +309,9 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
 
     <div id="training-panel-configure" role="tabpanel" aria-labelledby="training-tab-configure" hidden={tab !== 'configure'}>
       <div className="training-config-toolbar" data-ui="toolbar">
-        <div data-ui="toolbar-filters">{!advanced && mode === 'worker' && <JourneySteps steps={PREPARE_STEPS} current={guidedStage} compact label="Prepare steps" />}</div>
+        <div data-ui="toolbar-filters">{!advanced && mode === 'worker' && <JourneySteps steps={[t('train.guide.model'), t('train.guide.examples'), t('train.guide.plan')]} current={guidedStage} compact label={t('train.prepareSteps')} />}</div>
         <div data-ui="toolbar-actions"><Button type="button" aria-expanded={advanced} aria-controls="training-advanced-settings" disabled={locked || preflightBusy}
-          onClick={() => { setAdvanced(value => !value); if (advanced) setGuidedStage(base && selectedDataset ? 2 : base ? 1 : 0); }}>{advanced ? 'Hide advanced settings' : 'Advanced settings'}</Button></div>
+          onClick={() => { setAdvanced(value => !value); if (advanced) setGuidedStage(base && selectedDataset ? 2 : base ? 1 : 0); }}>{advanced ? t('train.hideAdvanced') : t('train.advanced')}</Button></div>
       </div>
       <div className={`training-config-layout${showSummary ? '' : ' training-config-guided'}`}>
         <div className="training-config-fields">
@@ -332,21 +332,21 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
               if (changes.recipe) setRecipe(changes.recipe);
               if (changes.steps) { setPreset('custom'); setSteps(changes.steps); }
               if (changes.learningRate) setLearningRate(changes.learningRate);
-              setNotice('Recommended settings applied. Run preflight to check them on your hardware.');
+              setNotice(t('train.adviceApplied'));
             }} />}
-          {advanced && mode === 'worker' && <Disclosure summary="Measured pilot (optional)">
-            <Select label="Pilot optimizer steps" hint="A pilot trains real weights and reserves its own steps." value={pilotSteps} onChange={e => setPilotSteps(e.target.value)} disabled={locked} options={['1', '2', '3', '5', '10'].map(value => ({ value, label: value }))} />
-            <div data-ui="actions"><Button type="button" disabled={locked || !canReview} onClick={() => void previewPilot()}>Run pilot preflight</Button></div>
-            {pilotReport && <PreflightChecklist report={pilotReport} busy={locked} title="Pilot preflight" launchLabel="Start pilot run" onLaunch={() => void launchPilot()} onRefresh={() => void previewPilot()} />}
+          {advanced && mode === 'worker' && <Disclosure summary={t('train.pilot.summary')}>
+            <Select label={t('train.pilot.steps')} hint={t('train.pilot.stepsHint')} value={pilotSteps} onChange={e => setPilotSteps(e.target.value)} disabled={locked} options={['1', '2', '3', '5', '10'].map(value => ({ value, label: value }))} />
+            <div data-ui="actions"><Button type="button" disabled={locked || !canReview} onClick={() => void previewPilot()}>{t('train.pilot.preflight')}</Button></div>
+            {pilotReport && <PreflightChecklist report={pilotReport} busy={locked} title={t('train.pilot.preflightTitle')} launchLabel={t('train.pilot.start')} onLaunch={() => void launchPilot()} onRefresh={() => void previewPilot()} />}
           </Disclosure>}
           {advanced && <SweepPlanner token={token} basePayload={launchPayload} allowLearningRate={mode === 'simulation' || referenceRuntime} disabled={locked || !canReview}
-            onLaunched={launched => { setRuns(current => [...launched, ...current]); setNotice(`Started ${launched.length} runs. Their results appear side by side here.`); navigateTab('sweeps'); }} />}
-          <Disclosure summary="Saved configuration" variant="quiet"><DraftIndicator draft={draft} disabled={locked || preflightBusy} /></Disclosure>
+            onLaunched={launched => { setRuns(current => [...launched, ...current]); setNotice(t('train.sweepStarted', { count: launched.length })); navigateTab('sweeps'); }} />}
+          <Disclosure summary={t('train.savedConfiguration')} variant="quiet"><DraftIndicator draft={draft} disabled={locked || preflightBusy} /></Disclosure>
         </div>
         {!showSummary && mode === 'worker' && <GuidedTrainingAside current={guidedStage} />}
-        {showSummary && <RunSummary model={base ? modelLabel || `Model #${base}` : recipe === 'scratch_pretraining' ? 'Random initialization' : 'Choose a model'}
-          dataset={selectedDataset ? datasetLabel || `Version #${selectedDataset}` : 'Choose a dataset'} recipe={recipe}
-          compute={mode === 'simulation' ? 'Synthetic run' : pools.find(pool => String(pool.id) === selectedPool)?.name || 'Set up when training starts'}
+        {showSummary && <RunSummary model={base ? modelLabel || t('train.summary.modelNumber', { id: base }) : recipe === 'scratch_pretraining' ? t('train.summary.randomInit') : t('train.summary.chooseModel')}
+          dataset={selectedDataset ? datasetLabel || t('train.summary.versionNumber', { id: selectedDataset }) : t('train.summary.chooseDataset')} recipe={recipe}
+          compute={mode === 'simulation' ? t('train.syntheticRun') : pools.find(pool => String(pool.id) === selectedPool)?.name || t('train.summary.computeLater')}
           steps={steps} synthetic={mode === 'simulation'} canReview={canReview} busy={locked} checking={preflightBusy} onPreflight={() => void runPreflight()} />}
       </div>
       {preflight && <PreflightChecklist report={preflight} busy={locked || preflightBusy} form="training-launch" compact={!advanced} onRefresh={() => void runPreflight()} />}
@@ -355,11 +355,11 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
 
     <div ref={tabPanel} tabIndex={-1} id="training-panel-current-run" role="tabpanel" aria-labelledby="training-tab-current-run" hidden={tab !== 'current-run'}>
       <div data-ui="toolbar" className="training-run-toolbar"><div data-ui="toolbar-filters">
-        <Select aria-label="Current training run" value={focusRun?.run_id || ''} onChange={event => { setCurrentRunId(event.target.value); navigateTab('current-run', event.target.value); }}>
-          <option value="">Select a run</option>{historicalRuns.map(run => <option key={run.run_id} value={run.run_id}>{runLabel(run.run_id)} · {trainingMethodLabel(run.recipe_type)} · {run.status}</option>)}
+        <Select aria-label={t('train.currentRunSelect')} value={focusRun?.run_id || ''} onChange={event => { setCurrentRunId(event.target.value); navigateTab('current-run', event.target.value); }}>
+          <option value="">{t('train.selectRun')}</option>{historicalRuns.map(run => <option key={run.run_id} value={run.run_id}>{runLabel(run.run_id)} · {trainingMethodLabel(run.recipe_type)} · {run.status}</option>)}
         </Select>
       </div></div>
-      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? 'This run is unavailable' : funTitle('No training run yet', 'fun.empty.trainingRun')} description={currentRunId ? 'Refresh the workspace or choose another run.' : 'Choose a model and add your examples, then start training.'} action={<Button type="button" onClick={() => navigateTab('configure')}>New training run</Button>} />}
+      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? t('train.unavailable') : funTitle(t('train.empty.title'), 'fun.empty.trainingRun')} description={currentRunId ? t('train.unavailableHint') : t('train.empty.description')} action={<Button type="button" onClick={() => navigateTab('configure')}>{t('train.newRun')}</Button>} />}
       {focusRun && tab === 'current-run' && <CurrentRun run={focusRun} label={runLabel(focusRun.run_id)} refreshedAt={runsRefreshedAt} progressError={progressError} onRefresh={() => void refreshProgress()} onCancel={cancelRun} busy={busy} token={token} tokenizers={tokenizers} models={models} />}
     </div>
 

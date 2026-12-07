@@ -1,5 +1,6 @@
 import { apiDownload, apiRequest } from './client.ts';
 import type { RecipeDefinition } from './recipes.ts';
+import { t } from '../i18n/index.ts';
 
 export type PanelPlacement = 'overview' | 'evaluation' | 'recipes' | 'training';
 
@@ -144,9 +145,10 @@ export const MODE_RECIPES: Record<string, string[]> = {
   simulation: ['full_sft', 'lora_adapter', 'continued_pretraining', 'scratch_pretraining'],
 };
 
+// Getters so each lookup reads the active language.
 export const RECIPE_LABELS: Record<string, string> = {
-  full_sft: 'Full fine-tuning', lora_adapter: 'LoRA adapter', qlora_adapter: 'QLoRA adapter, 4-bit',
-  continued_pretraining: 'Continued pretraining', scratch_pretraining: 'Train from scratch',
+  get full_sft() { return t('train.method.full'); }, get lora_adapter() { return t('train.method.lora'); }, get qlora_adapter() { return t('train.method.qlora4bit'); },
+  get continued_pretraining() { return t('train.method.continued'); }, get scratch_pretraining() { return t('train.method.scratch'); },
 };
 
 /**
