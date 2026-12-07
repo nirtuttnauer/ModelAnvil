@@ -1,5 +1,5 @@
 /**
- * Stress-test a model with simulated users (in the spirit of Plurai's IntellAgent and its simulation product):
+ * Stress-test a model with simulated users:
  * a teacher model plays varied users against the model under test, two reviewers judge each conversation against
  * the job and rules, and failures can be fixed by the teacher and saved as training examples.
  */
