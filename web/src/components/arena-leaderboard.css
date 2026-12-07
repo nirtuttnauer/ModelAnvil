@@ -5,7 +5,7 @@
   .arena-rank { display: inline-grid; place-items: center; min-width: 28px; height: 28px; border-radius: 999px; background: var(--surface-subtle); color: var(--text-secondary); font-weight: 600; font-variant-numeric: tabular-nums; }
   .arena-rank[data-rank="1"] { background: var(--primary); color: var(--on-primary); }
   .arena-rank[data-rank="2"], .arena-rank[data-rank="3"] { background: var(--primary-surface); color: var(--primary-text); }
-  .arena-table strong { margin-right: var(--space-8); }
+  .arena-table strong { margin-inline-end: var(--space-8); }
   .arena-rivalry { display: block; margin-top: var(--space-4); color: var(--text-muted); font-size: var(--type-12); }
   .arena-rating { display: inline-flex; align-items: center; gap: var(--space-8); font-variant-numeric: tabular-nums; font-weight: 600; }
   .arena-bar { display: inline-block; width: 96px; height: 8px; overflow: hidden; border-radius: 999px; background: var(--surface-subtle); }
