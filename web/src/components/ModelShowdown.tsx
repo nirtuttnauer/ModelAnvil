@@ -4,7 +4,7 @@ import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Noti
 import { apiRequest, errorMessage } from '../api/client';
 import { streamCompletion, type LocalModel } from '../api/inference';
 import { formatRate, formatSeconds, newTiming, recordChunk } from '../api/generation-stats';
-import { EXAMPLE_PRICES, MAX_QUESTIONS, MONTHLY_REQUESTS, costPerRequest, exampleFromMiss, missedRows, formatMoney, formatMultiplier, formatRatio, gradeMessages, parseGrade, parseQuestions, qualityKept, ratio, summarizeSide, type Attempt, type ShowdownRow, type Side } from '../api/model-showdown';
+import { EXAMPLE_PRICES, MAX_QUESTIONS, MONTHLY_REQUESTS, costPerRequest, exampleFromMiss, trafficQuestions, missedRows, formatMoney, formatMultiplier, formatRatio, gradeMessages, parseGrade, parseQuestions, qualityKept, ratio, summarizeSide, type Attempt, type ShowdownRow, type Side } from '../api/model-showdown';
 import { showdownWin } from '../api/delight';
 import { SmallWinBanner, saveSmallWin } from './delight/Celebration';
 import './model-showdown.css';
@@ -77,6 +77,15 @@ export function ModelShowdown({ token }: { token: string }) {
     } catch (e) { setError(errorMessage(e)); }
   }
 
+  async function capturedQuestions() {
+    try {
+      const page = await apiRequest<{ results: { messages: { role: 'system' | 'user' | 'assistant'; content: string }[] }[] }>('/api/v1/captured-exchanges/', token);
+      const asked = trafficQuestions(page.results);
+      if (!asked.length) { setError(t('showdown.noTraffic')); return; }
+      setError(''); setQuestions(asked.join('\n'));
+    } catch (e) { setError(errorMessage(e)); }
+  }
+
   async function run() {
     const abort = new AbortController(); controller.current = abort;
     const update = (id: string, change: Partial<ShowdownRow>) => setRows(current => current.map(r => r.id === id ? { ...r, ...change } : r));
@@ -139,6 +148,7 @@ export function ModelShowdown({ token }: { token: string }) {
       <div data-ui="actions">
         <Button type="button" variant="primary" onClick={() => void run()} disabled={running || !small || !big || small === big || !list.length}>{done ? t('stress.again') : t('showdown.compare')}</Button>
         <Button type="button" variant="quiet" onClick={() => void savedQuestions()} disabled={running}>{t('showdown.useSaved')}</Button>
+        <Button type="button" variant="quiet" onClick={() => void capturedQuestions()} disabled={running}>{t('showdown.useCaptured')}</Button>
         {running && <Button type="button" variant="quiet" onClick={() => controller.current?.abort()}>{t('stress.stop')}</Button>}
       </div>
       {small && small === big && <p className="muted">{t('showdown.pickTwo')}</p>}

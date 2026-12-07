@@ -1,4 +1,4 @@
-import { Badge, Button, Dialog, Disclosure, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
+import { Badge, Button, Dialog, Disclosure, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { Identifier } from '../components/Identifier';
 import { runHash } from '../api/runs';
@@ -156,7 +156,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
               <td><Button type="button" variant="quiet" size="sm" onClick={() => choose(v.release_version_id)}>{t('rel.releaseR', { revision: String(v.revision_no) })}</Button></td>
               <td>{v.candidate_type || t('common.notReported')}</td>
               <td><StatusBadge status={v.status} />{v.recorded_status && v.recorded_status !== v.status && <small>{t('rel.recordedState', { state: statusLabel(v.recorded_status) })}</small>}</td>
-              <td>{v.created_at ? new Date(v.created_at).toLocaleString() : t('common.notReported')}</td>
+              <td>{v.created_at ? <When value={v.created_at} /> : t('common.notReported')}</td>
             </tr>)}</tbody>
           </RecordTable></div>}
         </div>

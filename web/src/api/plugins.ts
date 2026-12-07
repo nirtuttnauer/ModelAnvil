@@ -164,3 +164,13 @@ export function presetDraft(preset: TrainingPreset, mode: string): { fields: Rec
   if (preset.seed !== undefined) fields.seed = String(preset.seed);
   return { fields, unsupported };
 }
+
+/** What a plugin mostly adds decides its glyph, its tint and the filter it sits under. Ties go to the earlier kind. */
+export type PluginKind = 'metrics' | 'tools' | 'training' | 'recipes';
+export function pluginKind(review: PluginReview): PluginKind {
+  const ranked: [PluginKind, number][] = [
+    ['tools', review.tools.length], ['metrics', review.metrics.length],
+    ['training', review.training_presets?.length ?? 0], ['recipes', review.recipes.length + review.panels.length],
+  ];
+  return ranked.reduce((best, entry) => entry[1] > best[1] ? entry : best)[0];
+}

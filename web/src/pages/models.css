@@ -85,7 +85,10 @@
   .hub-card:hover { border-color: var(--control-border); box-shadow: var(--shadow-md); transform: translateY(-1px); }
   .hub-card-featured { padding: var(--space-20); border-color: var(--primary-border); background: linear-gradient(160deg, var(--primary-surface), var(--surface) 55%); box-shadow: var(--shadow-sm); }
   .hub-card-head { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: start; gap: var(--space-12); }
-  .hub-avatar { display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--primary-gradient); color: var(--on-primary); font-weight: 600; box-shadow: var(--shadow-xs); }
+  .hub-avatar { --avatar: var(--chart-1); display: grid; place-items: center; width: 36px; height: 36px; border-radius: var(--radius-control); background: color-mix(in srgb, var(--avatar) 16%, var(--surface)); border: 1px solid color-mix(in srgb, var(--avatar) 30%, var(--surface)); color: var(--avatar); font-weight: 700; }
+  .hub-avatar[data-tone="2"] { --avatar: var(--chart-2); }
+  .hub-avatar[data-tone="3"] { --avatar: var(--chart-3); }
+  .hub-avatar[data-tone="4"] { --avatar: var(--chart-4); }
   .hub-card-title { display: grid; gap: 2px; min-width: 0; }
   .hub-card-title h4 { margin: 0; font-size: var(--type-16); font-weight: 600; overflow-wrap: anywhere; }
   .hub-card-owner { overflow: hidden; color: var(--text-muted); font-family: var(--font-mono); font-size: var(--type-12); white-space: nowrap; text-overflow: ellipsis; }

@@ -18,10 +18,11 @@ import { AgentConsent } from './components/AgentConsent';
 import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
+import { JourneyNav } from './components/JourneyNav';
 import { ActiveJobs } from './components/ActiveJobs';
 import { SystemMonitor } from './components/SystemMonitor';
 import { startActivation } from './api/activation';
@@ -141,10 +142,39 @@ const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
   { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Plugins'] },
 ];
 
+/** The main small-model journey, in order. Each page shows it under its title with a link to the next step. */
+const journeySteps: { page: Page; key: MessageKey }[] = [
+  { page: 'Models', key: 'journey.model' },
+  { page: 'Datasets', key: 'journey.data' },
+  { page: 'Training', key: 'journey.fineTune' },
+  { page: 'Evaluation', key: 'journey.evaluate' },
+  { page: 'Releases', key: 'journey.release' },
+];
+
 const reviewNavigation: { label: string; key: MessageKey; names: Page[] }[] = [
   { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Annotation', 'Evaluation', 'Releases'] },
 ];
 
+
+/** Command palette actions: the common next steps of the model journey, plus display settings. Only pages this person can open appear. */
+function paletteActions(visible: Page[], go: (page: Page) => void) {
+  const dark = document.documentElement.dataset.theme === 'dark';
+  const comfortable = document.documentElement.dataset.density === 'comfortable';
+  const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page }[] = [
+    { id: 'action:fine-tune', label: t('action.fineTune'), description: t('action.fineTune.desc'), keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
+    { id: 'action:dataset', label: t('action.dataset'), description: t('action.dataset.desc'), keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
+    { id: 'action:model', label: t('action.model'), description: t('action.model.desc'), keywords: 'download import register weights', icon: Package, page: 'Models' },
+    { id: 'action:chat', label: t('action.chat'), description: t('action.chat.desc'), keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
+    { id: 'action:evaluate', label: t('action.evaluate'), description: t('action.evaluate.desc'), keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
+    { id: 'action:release', label: t('action.release'), description: t('action.release.desc'), keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
+  ];
+  const set = (key: string, value: string, event: string) => { localStorage.setItem(key, value); window.dispatchEvent(new CustomEvent(event, { detail: value })); };
+  return [
+    ...journey.filter((item) => visible.includes(item.page)).map(({ page, ...item }) => ({ ...item, run: () => go(page) })),
+    { id: 'action:theme', label: t(dark ? 'action.themeLight' : 'action.themeDark'), description: t('action.theme.desc'), keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
+    { id: 'action:density', label: t(comfortable ? 'action.densityCompact' : 'action.densityComfortable'), description: t('action.density.desc'), keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
+  ];
+}
 
 /** The rail item that represents a route, including the URL-only detail routes. */
 function navigationTarget(active: Page, runRoute: ReturnType<typeof parseRunRoute>, resourceRoute: ReturnType<typeof parseResourceRoute>): Page {
@@ -542,7 +572,8 @@ export function App() {
             </label>
           </div>
           <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
-            <WorkspaceSearch pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name) })))} onNavigate={(name) => load(name as Page)} />
+            <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(visibleGroups.flatMap((group) => group.names), load)}
+              pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon })))} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
@@ -644,7 +675,7 @@ export function App() {
             title={pageTitle(active)}
             description={pageDescription(active)}
             actions={<div id="page-actions" data-ui="actions" />}
-          />}
+          ><JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visibleGroups.some((group) => group.names.includes(step.page))).map((step) => ({ page: step.page, label: t(step.key), href: `#${slugFor(step.page)}` }))} /></PageHeader>}
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
