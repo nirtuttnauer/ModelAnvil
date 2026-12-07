@@ -198,3 +198,108 @@ class CollectAndManifestTests(SimpleTestCase):
             signature.unlink()
         with self.assertRaises(release.ReleaseError):
             release.build_manifest(out, "1.0.0", "https://example.com")
+
+
+AZURE = {
+    "AZURE_SIGNING_ENDPOINT": "https://eus.codesigning.azure.net",
+    "AZURE_SIGNING_ACCOUNT": "modelanvil",
+    "AZURE_SIGNING_PROFILE": "public",
+    "AZURE_CLIENT_ID": "id",
+    "AZURE_CLIENT_SECRET": "secret",
+    "AZURE_TENANT_ID": "tenant",
+}
+
+
+class WindowsSigningTests(SimpleTestCase):
+    def test_unsigned_without_settings(self):
+        self.assertIsNone(release.windows_signing({}))
+        self.assertNotIn("bundle", release.build_config({}))
+
+    def test_certificate_thumbprint(self):
+        overlay = release.build_config({"WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"})
+        self.assertEqual(
+            overlay["bundle"]["windows"],
+            {
+                "certificateThumbprint": "ABC123",
+                "digestAlgorithm": "sha256",
+                "timestampUrl": "http://timestamp.digicert.com",
+            },
+        )
+
+    def test_azure_artifact_signing_wins(self):
+        overlay = release.build_config(
+            {**AZURE, "WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"}
+        )
+        self.assertEqual(
+            overlay["bundle"]["windows"],
+            {
+                "signCommand": "artifact-signing-cli -e https://eus.codesigning.azure.net "
+                "-a modelanvil -c public -d ModelAnvil %1"
+            },
+        )
+
+    def test_partial_azure_settings_are_an_error(self):
+        settings = dict(AZURE)
+        del settings["AZURE_SIGNING_PROFILE"]
+        with self.assertRaisesMessage(release.ReleaseError, "AZURE_SIGNING_PROFILE"):
+            release.build_config(settings)
+
+    def test_signing_and_updates_share_the_bundle_block(self):
+        overlay = release.build_config(
+            {**KEYS, "WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"}
+        )
+        self.assertTrue(overlay["bundle"]["createUpdaterArtifacts"])
+        self.assertEqual(
+            overlay["bundle"]["windows"]["certificateThumbprint"], "ABC123"
+        )
+
+
+SIGN_SCRIPT = (
+    Path(__file__).resolve().parent.parent / "desktop" / "scripts" / "sign_macos.py"
+)
+sign_spec = importlib.util.spec_from_file_location("desktop_sign_macos", SIGN_SCRIPT)
+sign_macos = importlib.util.module_from_spec(sign_spec)
+sign_spec.loader.exec_module(sign_macos)
+
+
+class MacSigningTests(SimpleTestCase):
+    def test_finds_mach_o_files_only(self):
+        root = Path(tempfile.mkdtemp())
+        files = {
+            "python/bin/python3.12": b"\xcf\xfa\xed\xfe" + b"\0" * 8,
+            "python/lib/libpython3.12.dylib": b"\xcf\xfa\xed\xfe" + b"\0" * 8,
+            "site/numpy/_core/_multiarray.so": b"\xca\xfe\xba\xbe\0\0\0\x02"
+            + b"\0" * 8,
+            "site/jars/Example.class": b"\xca\xfe\xba\xbe\0\0\0\x41" + b"\0" * 8,
+            "site/module.py": b"print('hi')\n",
+            "site/data.bin": b"\0\0",
+        }
+        for name, content in files.items():
+            path = root / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(content)
+        found = [
+            path.relative_to(root).as_posix() for path in sign_macos.find_code(root)
+        ]
+        self.assertEqual(
+            found,
+            [
+                "python/bin/python3.12",
+                "python/lib/libpython3.12.dylib",
+                "site/numpy/_core/_multiarray.so",
+            ],
+        )
+
+    def test_interpreter_gets_entitlements_and_libraries_do_not(self):
+        interpreter = sign_macos.codesign_command(
+            Path("/b/python/bin/python3.12"), "Developer ID Application: X (T)"
+        )
+        library = sign_macos.codesign_command(
+            Path("/b/python/lib/libpython3.12.dylib"), "Developer ID Application: X (T)"
+        )
+        for command in (interpreter, library):
+            self.assertIn("--timestamp", command)
+            self.assertEqual(command[command.index("--options") + 1], "runtime")
+        self.assertIn("--entitlements", interpreter)
+        self.assertNotIn("--entitlements", library)
+        self.assertTrue(sign_macos.ENTITLEMENTS.exists())

@@ -105,6 +105,86 @@ def updater_settings(env: dict[str, str]) -> dict | None:
     }
 
 
+DEFAULT_TIMESTAMP_URL = "http://timestamp.digicert.com"
+AZURE_SIGNING = (
+    "AZURE_SIGNING_ENDPOINT",
+    "AZURE_SIGNING_ACCOUNT",
+    "AZURE_SIGNING_PROFILE",
+)
+AZURE_CREDENTIALS = ("AZURE_CLIENT_ID", "AZURE_CLIENT_SECRET", "AZURE_TENANT_ID")
+
+
+def windows_sign_command(env: dict[str, str]) -> str | None:
+    """The Azure Artifact Signing command, with %1 for the file, if configured."""
+    values = {
+        name: env.get(name, "").strip() for name in AZURE_SIGNING + AZURE_CREDENTIALS
+    }
+    present = [name for name, value in values.items() if value]
+    if not present:
+        return None
+    missing = [name for name, value in values.items() if not value]
+    if missing:
+        raise ReleaseError(
+            "Azure Artifact Signing is partly configured; also set "
+            + ", ".join(missing)
+            + "."
+        )
+    return (
+        f"artifact-signing-cli -e {values['AZURE_SIGNING_ENDPOINT']} -a {values['AZURE_SIGNING_ACCOUNT']} "
+        f"-c {values['AZURE_SIGNING_PROFILE']} -d ModelAnvil %1"
+    )
+
+
+def windows_signing(env: dict[str, str]) -> dict | None:
+    """bundle.windows settings for Authenticode signing, or None when unsigned.
+
+    Azure Artifact Signing wins over a certificate file. A certificate file is
+    imported by CI, which then sets WINDOWS_CERTIFICATE_THUMBPRINT.
+    """
+    command = windows_sign_command(env)
+    if command:
+        return {"signCommand": command}
+    thumbprint = env.get("WINDOWS_CERTIFICATE_THUMBPRINT", "").strip()
+    if thumbprint:
+        return {
+            "certificateThumbprint": thumbprint,
+            "digestAlgorithm": "sha256",
+            "timestampUrl": env.get("WINDOWS_TIMESTAMP_URL", "").strip()
+            or DEFAULT_TIMESTAMP_URL,
+        }
+    return None
+
+
+def command_sign_windows(args: argparse.Namespace) -> int:
+    """Sign extra Windows executables (the bundled Python) like the app itself."""
+    env = dict(os.environ)
+    command = windows_sign_command(env)
+    settings = windows_signing(env)
+    if not settings:
+        print("Windows signing is not configured; leaving files unsigned.")
+        return 0
+    for name in args.files:
+        if command:
+            parts = [part if part != "%1" else name for part in command.split()]
+        else:
+            parts = [
+                "signtool",
+                "sign",
+                "/sha1",
+                settings["certificateThumbprint"],
+                "/fd",
+                "sha256",
+                "/tr",
+                settings["timestampUrl"],
+                "/td",
+                "sha256",
+                name,
+            ]
+        subprocess.run(parts, check=True)
+        print(f"signed {name}")
+    return 0
+
+
 def build_config(env: dict[str, str]) -> dict:
     overlay: dict = {}
     version = version_from_tag(
@@ -116,8 +196,11 @@ def build_config(env: dict[str, str]) -> dict:
         overlay["version"] = version
     updater = updater_settings(env)
     if updater:
-        overlay["bundle"] = {"createUpdaterArtifacts": True}
+        overlay.setdefault("bundle", {})["createUpdaterArtifacts"] = True
         overlay["plugins"] = {"updater": updater}
+    windows = windows_signing(env)
+    if windows:
+        overlay.setdefault("bundle", {})["windows"] = windows
     return overlay
 
 
@@ -136,9 +219,24 @@ def command_config(args: argparse.Namespace) -> int:
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(overlay, indent=2) + "\n", encoding="utf-8")
     updates = "plugins" in overlay
+    windows = overlay.get("bundle", {}).get("windows", {})
+    windows_mode = (
+        "Azure Artifact Signing"
+        if "signCommand" in windows
+        else "certificate"
+        if windows
+        else "off"
+    )
     print(f"version: {overlay.get('version', 'from tauri.conf.json')}")
     print(f"signed updates: {'on' if updates else 'off (no update signing key)'}")
-    write_github_output({"config": str(out), "updater": "true" if updates else "false"})
+    print(f"Windows code signing: {windows_mode}")
+    write_github_output(
+        {
+            "config": str(out),
+            "updater": "true" if updates else "false",
+            "windows_signing": "true" if windows else "false",
+        }
+    )
     return 0
 
 
