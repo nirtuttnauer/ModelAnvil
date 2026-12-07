@@ -7,6 +7,7 @@ import { useHardwareInventory } from '../useHardwareInventory';
 import { savedModelFiles, validateModelFiles, type ModelFileRef } from '../../api/model-files';
 import { workerHardware, type ModelMemory } from '../../api/model-hardware';
 import { apiRequest, errorMessage, getActiveProjectId } from '../../api/client';
+import type { ModelPreset } from '../../api/model-hub';
 
 interface HubModel { repo_id: string; revision: string; task: string; license: string; gated: boolean; architecture: string }
 interface Plan extends HubModel { format: string; byte_size: number; parameters_count: number | null; files: Record<string, unknown>; training_supported: boolean; memory_requirements?: ModelMemory }
@@ -15,7 +16,7 @@ interface Imported { candidate_id: string | null }
 const COMMIT = /^[a-f0-9]{40}$/;
 
 /** The "Add a model" form: search the Hub or upload local files, then import a verified snapshot. */
-export function AddModelForm({ token, onImported }: { token: string; onImported(message: string): void }) {
+export function AddModelForm({ token, onImported, preset }: { token: string; onImported(message: string): void; preset?: ModelPreset }) {
   const hardware = useHardwareInventory(token);
   const workers = hardware.workers.filter(worker => worker.connection_state === 'connected' && worker.capabilities.model_import && ['available', 'busy'].includes(worker.status));
   const pools = [...new Map(workers.map(worker => [worker.pool, worker])).values()];
@@ -44,19 +45,40 @@ export function AddModelForm({ token, onImported }: { token: string; onImported(
   const [progress, setProgress] = useState('');
   const [importKey, setImportKey] = draft.field('importKey');
   useEffect(() => () => actionRequest.current?.abort(), []);
+  useEffect(() => { if (mode === 'hub' && !pool && pools.length === 1) setPool(String(pools[0].pool)); }, [mode, pool, pools, setPool]);
   function changed() { setPlan(null); setAccepted(false); setImportKey(''); }
   async function search(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     try { setResults((await apiRequest<{ results: HubModel[] }>(`/api/v1/model-imports/search/?q=${encodeURIComponent(query)}`, token)).results); }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  async function inspect() {
+  async function inspect(target = { repo, revision, format, filename }) {
     setBusy(true); setError(''); setAccepted(false);
     try {
-      const result = await apiRequest<Plan>('/api/v1/model-imports/inspect/', token, { method: 'POST', body: JSON.stringify({ repo_id: repo, revision, format, ...(format === 'gguf' ? { filename } : {}) }) });
+      const result = await apiRequest<Plan>('/api/v1/model-imports/inspect/', token, { method: 'POST', body: JSON.stringify({ repo_id: target.repo, revision: target.revision, format: target.format, ...(target.format === 'gguf' ? { filename: target.filename } : {}) }) });
       setPlan(result); setLicense(result.license); setImportKey(crypto.randomUUID());
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
+  const presetApplied = useRef(false);
+  useEffect(() => {
+    // A model chosen in the hub fills the form, pins the latest commit and checks the snapshot right away.
+    if (!preset || presetApplied.current || !token.trim()) return;
+    presetApplied.current = true;
+    setMode('hub'); changed(); setRepo(preset.repo); setName(preset.name); setFormat(preset.format); setFilename(preset.filename || '');
+    void (async () => {
+      let pinned = preset.revision || '';
+      if (!COMMIT.test(pinned)) {
+        setBusy(true);
+        try {
+          const found = (await apiRequest<{ results: HubModel[] }>(`/api/v1/model-imports/search/?q=${encodeURIComponent(preset.repo)}`, token)).results.find(item => item.repo_id === preset.repo);
+          pinned = found?.revision || '';
+          if (!pinned) setError('Could not find the latest commit for this model. Enter it below.');
+        } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+      }
+      setRevision(pinned);
+      if (COMMIT.test(pinned)) await inspect({ repo: preset.repo, revision: pinned, format: preset.format, filename: preset.filename || '' });
+    })();
+  }, [preset, token]);
   async function acquire(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
     const controller = new AbortController(); actionRequest.current = controller; const project = getActiveProjectId();
@@ -92,7 +114,7 @@ export function AddModelForm({ token, onImported }: { token: string; onImported(
     <SegmentedControl label="Source" value={mode} onChange={value => { setMode(value); changed(); }} options={[{ value: 'hub', label: 'Hugging Face' }, { value: 'local', label: 'Local files' }]} />
     {error && <p className="error-text" role="alert">{error}</p>}
     {hardware.error && <p className="muted" role="status">Hardware inventory unavailable: {hardware.error}</p>}
-    {mode === 'hub' && <>
+    {mode === 'hub' && !preset && <>
       <form className="models-search-form" onSubmit={search}>
         <TextControl label="Search the Hub" value={query} maxLength={120} onChange={event => setQuery(event.target.value)} required />
         <Button disabled={busy || !token.trim()}>Search</Button>

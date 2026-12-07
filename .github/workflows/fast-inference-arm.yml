@@ -1,0 +1,57 @@
+name: Fast inference kernels (ARM)
+
+# Benchmarks the experimental ARM NEON kernels (experiments/fast-inference) on real
+# Apple Silicon and ARM server runners: kernel correctness + microbenchmarks,
+# end-to-end decode speed with MODELANVIL_EXPERIMENTAL_KERNELS off vs on, a logits
+# comparison against stock ggml and the auto-tuner. Results go to the job summary.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "experiments/fast-inference/**"
+      - "!experiments/fast-inference/README.md"
+      - ".github/workflows/fast-inference-arm.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-inference-arm-${{ github.ref }}
+  cancel-in-progress: true
+
+# One job per runner with a literal runs-on label (repo policy: no expression runners).
+# The steps live in scripts/ci_arm_bench.sh so the jobs stay identical.
+# macos-14 is retired on GitHub ("configuration not supported"); macos-15 and 26 are Apple M1 class.
+jobs:
+  bench-linux-arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, check and benchmark
+        run: experiments/fast-inference/scripts/ci_arm_bench.sh
+
+  bench-macos-15:
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, check and benchmark
+        run: experiments/fast-inference/scripts/ci_arm_bench.sh
+
+  bench-macos-26:
+    runs-on: macos-26
+    timeout-minutes: 60
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build, check and benchmark
+        run: experiments/fast-inference/scripts/ci_arm_bench.sh

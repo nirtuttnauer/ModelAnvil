@@ -1,0 +1,15 @@
+{
+  "name": "modelanvil-desktop",
+  "private": true,
+  "version": "0.1.0",
+  "description": "ModelAnvil desktop app: a Tauri shell that runs the Django backend as a child process.",
+  "scripts": {
+    "tauri": "tauri",
+    "backend": "python3 scripts/prepare_backend.py",
+    "dev": "tauri dev",
+    "build": "tauri build"
+  },
+  "devDependencies": {
+    "@tauri-apps/cli": "2.13.0"
+  }
+}

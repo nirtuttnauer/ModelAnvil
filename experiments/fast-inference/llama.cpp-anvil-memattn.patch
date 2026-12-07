@@ -1,27 +1,30 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
+index bec66ece8..bb2923bc4 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
-@@ -285,6 +285,7 @@
-             ggml-cpu/arch/x86/repack.cpp
-             ggml-cpu/arch/x86/anvil_q4k_avx512.c
-             ggml-cpu/arch/x86/anvil_ref.c
+@@ -290,6 +290,7 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+             ggml-cpu/arch/x86/anvil_amx_q4k.c
+             ggml-cpu/arch/x86/anvil_amx_q6k.c
+             ggml-cpu/arch/x86/anvil_sieve.c
 +            ggml-cpu/arch/x86/anvil_attn_decode.c
              )
  
          if (MSVC)
 diff --git a/ggml/src/ggml-cpu/ops.cpp b/ggml/src/ggml-cpu/ops.cpp
-index d960e94c4..91063899b 100644
+index d960e94c4..e5ef16ee4 100644
 --- a/ggml/src/ggml-cpu/ops.cpp
 +++ b/ggml/src/ggml-cpu/ops.cpp
-@@ -7,6 +7,7 @@
+@@ -7,6 +7,9 @@
  #include "ggml.h"
  #include "unary-ops.h"
  #include "vec.h"
++#if defined(__AVX512F__)
 +#include "arch/x86/anvil_attn.h"
++#endif
  
  #include <algorithm>
  #include <cfloat>
-@@ -9636,6 +9637,57 @@ static void ggml_compute_forward_flash_attn_ext_f16(
+@@ -9636,6 +9639,57 @@ static void ggml_compute_forward_flash_attn_ext_f16(
      const bool kv_is_f32_or_f16 = (k->type == GGML_TYPE_F32 || k->type == GGML_TYPE_F16);
      const bool use_split_kv_path = !use_ref && !kv_rows && (neq1 == 1 && neq3 == 1) && kv_is_f32_or_f16 && (k->type == v->type) && q->type == GGML_TYPE_F32 && nek1 >= 512;
  

@@ -44,8 +44,8 @@ const meta = {
 } satisfies Meta<typeof App>;
 export default meta;
 type Story = StoryObj<typeof meta>;
-const apiPaths: Record<string, string> = { Overview: 'training-runs', 'Dataset Bank': 'dataset-bank/sources', Datasets: 'datasets', Annotation: 'labeling-campaigns', Models: 'models', Training: 'fine-tuning/options', Alignment: 'alignment-runs', Evaluation: 'evaluation-runs', Workflows: 'jobs', RAG: 'index-versions', 'Context Lab': 'context-recipe-versions', Releases: 'release-versions', Infrastructure: 'worker-inventory', Budgets: 'usage-events/summary', Audit: 'audit', 'Run Detail': 'run-details/training/30000000-0000-4000-8000-000000000001' };
-const headings: Record<string, string> = { Overview: 'Project overview', RAG: 'Retrieval workbench', Datasets: 'Data Lab', Training: 'Fine-tune', Evaluation: 'Evaluate', Releases: 'Release gate', Audit: 'Audit log', Chat: 'Playground' };
+const apiPaths: Record<string, string> = { Overview: 'training-runs', 'Dataset Bank': 'dataset-bank/sources', Datasets: 'datasets', Annotation: 'labeling-campaigns', Models: 'models', Training: 'fine-tuning/options', Alignment: 'alignment-runs', Evaluation: 'evaluation-runs', Workflows: 'jobs', RAG: 'index-versions', 'Context Lab': 'context-recipe-versions', Releases: 'release-versions', Infrastructure: 'worker-inventory', Budgets: 'usage-events/summary', Audit: 'audit', Observability: 'observability/logs', 'Run Detail': 'run-details/training/30000000-0000-4000-8000-000000000001' };
+const headings: Record<string, string> = { Overview: 'Project overview', RAG: 'Retrieval workbench', Datasets: 'Data Lab', Training: 'Fine-tune', Evaluation: 'Evaluate', Releases: 'Release gate', Audit: 'Audit log', Chat: 'Playground', Observability: 'Logs & metrics' };
 const route = (name: string, hash?: string) => ({ demoHeading: headings[name] ?? name, demoApiPath: `/api/v1/${apiPaths[name]}/`, demoRoute: hash ?? `#${name.toLowerCase().replaceAll(' ', '-')}` });
 export const Overview: Story = { name: '01 · Overview', parameters: route('Overview') };
 export const DatasetBank: Story = { name: '02 · Dataset Bank', parameters: route('Dataset Bank') };
@@ -92,6 +92,9 @@ export const Audit: Story = { name: '15 · Audit', parameters: route('Audit') };
 export const RunDetail: Story = { name: '16 · Run Detail', parameters: route('Run Detail', '#runs/training/30000000-0000-4000-8000-000000000001') };
 export const Recipes: Story = { name: '17 · Recipes', parameters: { demoRoute: '#recipes', demoHeading: 'Recipes', demoApiPath: '/api/v1/recipes/' } };
 export const Specialists: Story = { name: '18 · Specialists', parameters: { demoRoute: '#specialists', demoHeading: 'Specialists', demoApiPath: '/api/v1/specialists/' } };
+export const Observability: Story = { name: '19 · Logs & metrics', parameters: route('Observability', '#observability?tab=logs') };
+export const ObservabilityInference: Story = { name: '19b · Inference metrics', parameters: { ...route('Observability', '#observability?tab=inference'), demoApiPath: '/api/v1/observability/inference/' } };
+export const ObservabilityTimeline: Story = { name: '19c · Job timeline', parameters: { ...route('Observability', '#observability?tab=timeline'), demoApiPath: '/api/v1/observability/timeline/' } };
 export const Audio: Story = {
   name: '19 · Audio', parameters: { demoRoute: '#audio', demoHeading: 'Audio', demoApiPath: '/api/v1/audio/' },
   play: async ({ canvasElement, parameters }) => {

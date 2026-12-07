@@ -14,6 +14,9 @@ import json
 from pathlib import Path
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+# Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
+# checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
+MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
 
 # Operator-owned allowlist; entries bind installed code and secret references to tenants.
 MODELANVIL_PLUGINS = json.loads(os.environ.get("MODELANVIL_PLUGINS") or "{}")
@@ -34,6 +37,8 @@ MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT
 
 # Operator secrets are keyed by tenant UUID:project UUID; ambient Hub credentials are ignored.
 MODELANVIL_HUB_TOKENS = json.loads(os.environ.get('MODELANVIL_HUB_TOKENS', '{}'))
+# Files of one Hub model download fetched at the same time (1 = one after another).
+MODELANVIL_MODEL_IMPORT_PARALLEL = max(1, min(8, int(os.environ.get('MODELANVIL_MODEL_IMPORT_PARALLEL', '4'))))
 MODELANVIL_MCP_SERVERS = json.loads(os.environ.get('MODELANVIL_MCP_SERVERS', '{}'))
 MODELANVIL_MCP_SERVER_KEYS = json.loads(os.environ.get('MODELANVIL_MCP_SERVER_KEYS', '{}'))
 if not isinstance(MODELANVIL_MCP_SERVERS, dict) or not isinstance(MODELANVIL_MCP_SERVER_KEYS, dict):
@@ -88,7 +93,7 @@ else:
     DATABASES = {
         "default": {
             "ENGINE": "django.db.backends.sqlite3",
-            "NAME": BASE_DIR / os.environ.get("DATABASE_NAME", "modelanvil.db"),
+            "NAME": MODELANVIL_HOME / os.environ.get("DATABASE_NAME", "modelanvil.db"),
             # Acquire the writer lock before reads so worker heartbeats cannot
             # invalidate a later lock upgrade in a local API write transaction.
             "OPTIONS": {"transaction_mode": "IMMEDIATE"},
@@ -210,8 +215,9 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "60/min",
-        "accounts": "10/min",
+        # Overridable so the end-to-end suite (scripts/e2e_server.py) can create many accounts quickly.
+        "anon": os.environ.get("MODELANVIL_ANON_THROTTLE", "60/min"),
+        "accounts": os.environ.get("MODELANVIL_ACCOUNTS_THROTTLE", "10/min"),
         "activation": "60/min",
         "user": "600/min",
         "worker": "1200/min",
@@ -257,7 +263,7 @@ STATIC_URL = "static/"
 STATIC_ROOT = BASE_DIR / "staticfiles"
 
 MEDIA_URL = "media/"
-MEDIA_ROOT = BASE_DIR / "media"
+MEDIA_ROOT = MODELANVIL_HOME / "media"
 
 # ---------------------------------------------------------------------------
 # ModelAnvil platform settings
@@ -271,7 +277,7 @@ MODELANVIL_SYSTEM_MONITOR = os.environ.get("MODELANVIL_SYSTEM_MONITOR", "1") != 
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(
-        "MODELANVIL_ARTIFACT_ROOT", str(BASE_DIR / "storage" / "artifacts")
+        "MODELANVIL_ARTIFACT_ROOT", str(MODELANVIL_HOME / "storage" / "artifacts")
     ),
     "s3_endpoint_url": os.environ.get("MODELANVIL_S3_ENDPOINT", ""),
     "s3_bucket": os.environ.get("MODELANVIL_S3_BUCKET", ""),
