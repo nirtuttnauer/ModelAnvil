@@ -1,3 +1,4 @@
+import { earlyStopBlocker, earlyStoppingHyperparameters } from './early-stopping.ts';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from './guided-training.ts';
 
 export const trainingDefaults = {
@@ -7,6 +8,7 @@ export const trainingDefaults = {
   preset: 'recommended', guidedStage: 0, modelName: '', name: '', revisionJson: '', resumeJson: '',
   currentRunId: '', project: '', launchKey: '', launchInputs: '',
   columnMappingJson: '{"mode":"auto"}',
+  earlyStop: '', earlyPatience: '2',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -35,7 +37,9 @@ export function migrateGuidedTraining(legacy: typeof legacyGuidedDefaults): Trai
   return config;
 }
 
-export function trainingLaunchPayload(config: TrainingConfiguration, steps: number, referenceRuntime: boolean): Record<string, unknown> {
+export function trainingLaunchPayload(config: TrainingConfiguration, steps: number, referenceRuntime: boolean, validationExamples = 0): Record<string, unknown> {
+  const stopping = config.mode === 'worker' ? earlyStoppingHyperparameters(config.earlyStop === 'on', config.earlyPatience,
+    earlyStopBlocker({ synthetic: false, referenceRuntime, preset: config.preset, validation: validationExamples, steps })) : null;
   return {
     execution_mode: config.mode, recipe_type: config.recipe,
     ...(config.tokenizer ? { tokenizer_version: Number(config.tokenizer) } : {}),
@@ -44,6 +48,7 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
     ...(config.mode === 'worker' && referenceRuntime ? { hyperparameters: {
       ...(config.learningRate ? { learning_rate: Number(config.learningRate) } : {}), validation_interval: Number(config.validationInterval),
     } } : {}),
+    ...(stopping ? { hyperparameters: stopping } : {}),
     ...(config.selectedDataset ? { dataset_revision: Number(config.selectedDataset) } : {}),
     ...(config.mode === 'worker' && config.selectedPool ? { pool: Number(config.selectedPool) } : {}),
     ...(config.mode === 'worker' && config.selectedPolicy ? { budget_policy_id: config.selectedPolicy } : {}),

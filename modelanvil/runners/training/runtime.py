@@ -284,7 +284,8 @@ def _finalize_worker_job(job, status, *, runtime_id, contract_digest, model_name
     if not is_worker_run(run):
         return
     if status == Job.Status.SUCCEEDED:
-        if run.current_step != run.total_steps:
+        from modelanvil.runners.training.early_stopping import stopped_early
+        if run.current_step != run.total_steps and not stopped_early(run):
             raise ValueError('Worker cannot declare success before all checkpointed steps complete.')
         checkpoint = select_checkpoint(run) if select_checkpoint else run.checkpoints.get(step=run.current_step)
         bundle = checkpoint_bundle(run, checkpoint)

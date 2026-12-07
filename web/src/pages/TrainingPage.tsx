@@ -15,6 +15,7 @@ import { SweepResults } from '../components/training/SweepResults';
 import { ModelExport } from '../components/ModelExport';
 import { useHardwareInventory } from '../components/useHardwareInventory';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from '../api/guided-training';
+import { earlyStopBlocker } from '../api/early-stopping';
 import { trainingDefaults, legacyGuidedDefaults, preparedTrainingFields, migrateGuidedTraining, trainingStepCount, trainingLaunchPayload, trainingTab, latestTrainingRun, type TrainingTab } from '../api/training-workspace';
 import { comparisonBlockers } from '../api/run-comparison';
 import { allResources } from '../api/resources';
@@ -100,8 +101,9 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const registeredRevision = datasetRevisions.find(revision => String(revision.id) === selectedDataset);
   const revision = uploadedRevision && String(uploadedRevision.id) === selectedDataset ? uploadedRevision :
     registeredRevision?.metadata && registeredRevision.row_count != null ? registeredRevision as GuidedRevision : null;
+  const [earlyStop, setEarlyStop] = draft.field('earlyStop'), [earlyPatience, setEarlyPatience] = draft.field('earlyPatience');
   const configuration = { ...trainingDefaults, mode, recipe, base, tokenizer, runner, selectedDataset, selectedPool, selectedPolicy,
-    seed, steps: manualSteps, learningRate, validationInterval, preset, project };
+    seed, steps: manualSteps, learningRate, validationInterval, preset, project, earlyStop, earlyPatience };
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
   const selectedModel = models.find(model => String(model.id) === base);
@@ -198,7 +200,8 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   }, [hasActiveRuns, refreshProgress]);
 
   const referenceRuntime = ['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(selectedModel?.architecture_ref || '');
-  function launchPayload() { return trainingLaunchPayload(configuration, steps, referenceRuntime); }
+  const validationExamples = revision?.metadata.split_counts.validation ?? 0;
+  function launchPayload() { return trainingLaunchPayload(configuration, steps, referenceRuntime, validationExamples); }
   function requestKey(inputs: Record<string, unknown>) {
     const fingerprint = JSON.stringify(inputs);
     if (launchKey && launchInputs === fingerprint) return launchKey;
@@ -313,7 +316,9 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
             <fieldset disabled={locked || preflightBusy} className="training-fieldset">
               <div id="training-advanced-settings">{advanced && <AdvancedTrainingForm draft={draft} tokenizers={tokenizers} models={models} datasetRevisions={datasetRevisions} pools={pools} policies={policies} runners={runners}
                 loading={loading} busy={busy || preflightBusy} hardware={hardware} referenceRuntime={referenceRuntime} token={token} refreshKey={refreshKey} />}</div>
-              {(advanced || selectedDataset) && <TrainingPlanPicker preset={preset} onPreset={setPreset} manualSteps={manualSteps} onSteps={setSteps} steps={steps} revision={revision} plan={plan} synthetic={mode === 'simulation'} canReview={canReview} />}
+              {(advanced || selectedDataset) && <TrainingPlanPicker preset={preset} onPreset={setPreset} manualSteps={manualSteps} onSteps={setSteps} steps={steps} revision={revision} plan={plan} synthetic={mode === 'simulation'} canReview={canReview}
+                earlyStop={{ enabled: earlyStop === 'on', patience: earlyPatience, onEnabled: value => setEarlyStop(value ? 'on' : ''), onPatience: setEarlyPatience,
+                  blocker: earlyStopBlocker({ synthetic: mode === 'simulation', referenceRuntime, preset, validation: validationExamples, steps }) }} />}
             </fieldset>
           </form>
           {advanced && mode === 'worker' && <Disclosure summary="Measured pilot (optional)">

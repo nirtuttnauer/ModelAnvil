@@ -1,9 +1,10 @@
-import { Button, Disclosure, KeyValueList, LinkButton, StatusBadge } from '../ui';
+import { Button, Disclosure, KeyValueList, LinkButton, Notice, StatusBadge } from '../ui';
 import { Identifier } from '../Identifier';
 import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
+import { earlyStopSummary, type EarlyStopRecord } from '../../api/early-stopping';
 
 /** The facts behind one run: inputs, result, checkpoints and the inference check. */
 export function RunDetailsPanel({ run, label, tokenizers, models, token, variant, busy, onCancel, onClose, children }: {
@@ -13,6 +14,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
   const active = run.status === 'running' || run.status === 'pending';
   const trained = run.status === 'completed' && !!run.output_model_version_uuid;
   const summary = run.quality_summary;
+  const earlyStop = (run.runtime as { early_stop?: EarlyStopRecord } | undefined)?.early_stop;
   return <div className="training-run-details">
     {variant === 'history' && <div className="training-run-details-head">
       <div><h2>{label}</h2><StatusBadge status={run.status} /></div>
@@ -25,6 +27,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
         {onClose && <Button type="button" variant="quiet" onClick={onClose}>Close details</Button>}
       </div>
     </div>}
+    {earlyStop && <Notice tone="success" className="training-early-stop-note">{earlyStopSummary(earlyStop)}</Notice>}
     {children}
     {variant === 'history' && summary && <p>Selected checkpoint: step {summary.selected_step} of {run.total_steps}.{summary.validation_loss != null && summary.baseline_loss != null ? ` Validation loss ${summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} → ${summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 })} on ${summary.validation_examples} examples.` : ' No validation examples were available.'}</p>}
     <KeyValueList columns={2} items={[
