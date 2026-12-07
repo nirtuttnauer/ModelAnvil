@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("runners", "0023_tool_approval_rules"),
+        ("runners", "0025_chat_examples"),
     ]
 
     operations = [
