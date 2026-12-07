@@ -3,6 +3,8 @@ import { expect, fixture, openPage, signUp, test, uniqueEmail } from './fixtures
 test('import a local GGUF model', async ({ page }) => {
   await signUp(page, { name: 'Model Tester', email: uniqueEmail(), password: 'import-a-model-1' });
   await openPage(page, 'models', 'Models');
+  // With no models the page opens on Discover; the library lives under "My models".
+  await page.getByRole('tab', { name: /My models/ }).click();
   await expect(page.getByText('No models yet')).toBeVisible();
 
   await page.getByRole('button', { name: 'Add model' }).first().click();
