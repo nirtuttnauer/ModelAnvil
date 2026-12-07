@@ -3,7 +3,7 @@ import uuid
 from types import SimpleNamespace
 from unittest.mock import patch
 
-from django.test import SimpleTestCase
+from django.test import SimpleTestCase, override_settings
 
 from modelanvil.runners.training import cpu_hf_runtime, distillation, hf_runtime, registry
 
@@ -12,6 +12,7 @@ LARGE = {'vocab_size': 49152, 'hidden_size': 2048, 'num_hidden_layers': 24}
 SOURCES = (hf_runtime.SOURCE, hf_runtime.GUIDED_SOURCE, hf_runtime.LARGE_GUIDED_SOURCE)
 
 
+@override_settings(MODELANVIL_EXPERIMENTAL_DISTILLATION=True)
 class DistillationSpecTests(SimpleTestCase):
     def test_defaults_and_ranges(self):
         self.assertIsNone(distillation.validate_spec(None))
@@ -67,6 +68,7 @@ class ReferenceLossTests(SimpleTestCase):
             distillation.kd_loss_reference(student, teacher, [-100, -100])
 
 
+@override_settings(MODELANVIL_EXPERIMENTAL_DISTILLATION=True)
 class RuntimeWiringTests(SimpleTestCase):
     def test_registry_passes_only_distillation_to_the_gpu_profile(self):
         base = SimpleNamespace(architecture_ref=hf_runtime.RUNTIME_ID)
@@ -134,3 +136,12 @@ class RuntimeWiringTests(SimpleTestCase):
         self.assertEqual(distillation.distillation_role(version(hf_runtime.SOURCE)), 'student')
         self.assertIsNone(distillation.distillation_role(version(hf_runtime.LARGE_GUIDED_SOURCE, source_run_id='x')))
         self.assertIsNone(distillation.distillation_role(SimpleNamespace(architecture_ref='other', state='draft', metadata={})))
+
+
+class FlagTests(SimpleTestCase):
+    def test_off_by_default(self):
+        with self.assertRaisesRegex(ValueError, 'MODELANVIL_EXPERIMENTAL_DISTILLATION'):
+            distillation.validate_spec({'teacher_model_version': 7})
+        self.assertIsNone(distillation.validate_spec(None))
+        version = SimpleNamespace(architecture_ref=hf_runtime.RUNTIME_ID, state='draft', metadata={'source': hf_runtime.LARGE_GUIDED_SOURCE})
+        self.assertIsNone(distillation.distillation_role(version))
