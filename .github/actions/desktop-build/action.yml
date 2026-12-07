@@ -10,6 +10,25 @@ inputs:
   token:
     description: GitHub token for the runtime download and release upload.
     required: true
+  updater_pubkey:
+    description: Public key for signed updates (the MODELANVIL_UPDATER_PUBKEY variable).
+    required: false
+    default: ''
+  updater_endpoint:
+    description: Optional update manifest URL; defaults to latest.json on the newest release.
+    required: false
+    default: ''
+  signing_key:
+    description: Private key for signed updates (the TAURI_SIGNING_PRIVATE_KEY secret).
+    required: false
+    default: ''
+  signing_key_password:
+    description: Password for the update signing key, if it has one.
+    required: false
+    default: ''
+  updater_targets:
+    description: Space-separated updater targets this platform must produce, such as darwin-aarch64-app.
+    required: true
 runs:
   using: composite
   steps:
@@ -54,6 +73,40 @@ runs:
     - name: Check that the staged backend starts
       shell: bash
       run: python desktop/scripts/smoke_backend.py
+    - name: Choose the update signing key
+      shell: bash
+      env:
+        SIGNING_KEY: ${{ inputs.signing_key }}
+        SIGNING_KEY_PASSWORD: ${{ inputs.signing_key_password }}
+        UPDATER_PUBKEY: ${{ inputs.updater_pubkey }}
+        UPDATER_ENDPOINT: ${{ inputs.updater_endpoint }}
+      run: |
+        if [ -n "$SIGNING_KEY" ] || [ -n "$UPDATER_PUBKEY" ]; then
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY<<KEY_EOF"; echo "$SIGNING_KEY"; echo "KEY_EOF"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD<<KEY_EOF"; echo "$SIGNING_KEY_PASSWORD"; echo "KEY_EOF"
+            echo "MODELANVIL_UPDATER_PUBKEY=$UPDATER_PUBKEY"
+            echo "MODELANVIL_UPDATER_ENDPOINT=$UPDATER_ENDPOINT"
+          } >> "$GITHUB_ENV"
+          echo "Signing updates with the repository's key."
+        elif [[ "$GITHUB_REF" != refs/tags/* ]]; then
+          # No key yet: sign this test build with a throwaway key, so the
+          # signed-update steps are exercised before the real key is added.
+          # Nobody holds the throwaway private key, so these builds can never
+          # install an update.
+          (cd desktop && npm ci --silent && npx tauri signer generate --ci -p "" -w "$RUNNER_TEMP/throwaway.key" -f >/dev/null)
+          {
+            echo "TAURI_SIGNING_PRIVATE_KEY=$(cat "$RUNNER_TEMP/throwaway.key")"
+            echo "TAURI_SIGNING_PRIVATE_KEY_PASSWORD="
+            echo "MODELANVIL_UPDATER_PUBKEY=$(cat "$RUNNER_TEMP/throwaway.key.pub")"
+          } >> "$GITHUB_ENV"
+          echo "No update signing key in this repository; using a throwaway key for this test build."
+        else
+          echo "No update signing key in this repository; this release will not offer automatic updates."
+        fi
+    - name: Configure the version and updater
+      shell: bash
+      run: python desktop/scripts/release.py config --out desktop/build/release.conf.json
     - name: Build the installers
       working-directory: desktop
       shell: bash
@@ -63,7 +116,7 @@ runs:
         NO_STRIP: 'true'
       run: |
         npm ci
-        npx tauri build --verbose --bundles ${{ inputs.bundles }}
+        npx tauri build --verbose --bundles ${{ inputs.bundles }} --config build/release.conf.json
     - name: Recompress the disk image
       # Tauri writes a zlib (UDZO) image; LZMA (ULMO) is smaller and opens on
       # macOS 10.15 and later, below the app's minimum of macOS 11.
@@ -98,16 +151,22 @@ runs:
         path: installed-linux.png
         if-no-files-found: warn
         retention-days: 14
+    - name: Collect the installers and update files
+      shell: bash
+      run: python desktop/scripts/release.py collect --out desktop/dist
+    - name: Check this platform's signed updates
+      if: env.MODELANVIL_UPDATER_PUBKEY != ''
+      shell: bash
+      run: |
+        version=$(python -c "import json;print(json.load(open('desktop/build/release.conf.json')).get('version') or json.load(open('desktop/src-tauri/tauri.conf.json'))['version'])")
+        required=()
+        for target in ${{ inputs.updater_targets }}; do required+=(--require "$target"); done
+        python desktop/scripts/release.py manifest --assets desktop/dist --out "$RUNNER_TEMP/latest.json" \
+          --version "$version" --base-url https://example.invalid "${required[@]}"
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: modelanvil-desktop-${{ inputs.name }}
-        path: |
-          desktop/src-tauri/target/release/bundle/dmg/*.dmg
-          desktop/src-tauri/target/release/bundle/nsis/*.exe
-          desktop/src-tauri/target/release/bundle/msi/*.msi
-          desktop/src-tauri/target/release/bundle/deb/*.deb
-          desktop/src-tauri/target/release/bundle/rpm/*.rpm
-          desktop/src-tauri/target/release/bundle/appimage/*.AppImage
+        path: desktop/dist/*
         if-no-files-found: error
         retention-days: 14
     - name: Attach the installers to the draft release
@@ -116,7 +175,4 @@ runs:
       env:
         GH_TOKEN: ${{ inputs.token }}
         TAG: ${{ github.ref_name }}
-      run: |
-        shopt -s nullglob
-        files=(desktop/src-tauri/target/release/bundle/{dmg/*.dmg,nsis/*.exe,msi/*.msi,deb/*.deb,rpm/*.rpm,appimage/*.AppImage})
-        gh release upload "$TAG" "${files[@]}" -R "$GITHUB_REPOSITORY" --clobber
+      run: gh release upload "$TAG" desktop/dist/* -R "$GITHUB_REPOSITORY" --clobber
