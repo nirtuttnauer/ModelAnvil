@@ -248,6 +248,10 @@ MEDIA_ROOT = BASE_DIR / "media"
 # ---------------------------------------------------------------------------
 # Where immutable artifacts live. In production this is object storage; the
 # filesystem backend is the dev/test default.
+# Live host CPU/memory/disk/GPU readings for engineers. Turn off (0) on a host
+# shared by several organizations, where host load is not one tenant's data.
+MODELANVIL_SYSTEM_MONITOR = os.environ.get("MODELANVIL_SYSTEM_MONITOR", "1") != "0"
+
 MODELANVIL = {
     "artifact_backend": os.environ.get("MODELANVIL_ARTIFACT_BACKEND", "filesystem"),
     "artifact_root": os.environ.get(
