@@ -9,6 +9,9 @@ import { trainingLossSeries } from '../../api/training-progress';
 import type { ModelVersion, Tokenizer, TrainingRun } from '../../api/training';
 import { GuidedDecision } from '../GuidedDecision';
 import { useState } from 'react';
+import { finishHeadline, smarterReveal } from '../../api/delight';
+import { useFun } from '../delight/useFun';
+import { Embers, FinishKicker, LossReveal, useCelebrateOnce } from '../delight/Celebration';
 
 const number = (value: number) => value.toLocaleString(undefined, { maximumSignificantDigits: 4 });
 
@@ -22,13 +25,19 @@ export function CurrentRun({ run, label, refreshedAt, progressError, onRefresh, 
   const summary = run.quality_summary;
   const runtimePin = run.runtime?.pins?.runtime || '';
   const [decisionOpen, setDecisionOpen] = useState(false);
+  const { fun } = useFun();
+  const reveal = smarterReveal(summary);
+  const celebrating = useCelebrateOnce(run.run_id, trained && !!reveal?.improved);
   return <div className="training-current">
     <TrainingRunProgress key={`progress-${run.run_id}`} run={run} label={label} refreshedAt={refreshedAt} refreshError={progressError} onRefresh={onRefresh} onCancel={() => onCancel(run.run_id)} cancelBusy={busy} />
-    {(summary || trained) && <Notice tone="success" className="training-candidate">
+    {(summary || trained) && <Notice tone="success" className="training-candidate celebrate-card" data-fun-glow={fun && trained && reveal?.improved ? '' : undefined} data-celebrating={celebrating ? '' : undefined}>
+      {celebrating && <Embers />}
       <div>
-        <strong>{trained ? 'Your trained model is ready.' : 'Training finished.'}</strong>
+        {fun && trained && reveal?.improved && <FinishKicker />}
+        <strong className="finish-headline">{finishHeadline(trained, reveal, fun)}</strong>
+        {reveal && <LossReveal reveal={reveal} examples={summary?.validation_examples} />}
         {summary && (summary.validation_loss != null && summary.baseline_loss != null
-          ? <><p>Validation loss: {number(summary.baseline_loss)} before training → {number(summary.validation_loss)} for the selected model. Lower is better.</p><p>{summary.validation_loss < summary.baseline_loss ? 'Validation improved' : 'Validation did not improve'} on {summary.validation_examples} examples; check real answers too. Selected checkpoint: step {summary.selected_step} of {run.total_steps}.</p></>
+          ? <>{!reveal && <p>Validation loss: {number(summary.baseline_loss)} before training → {number(summary.validation_loss)} for the selected model. Lower is better.</p>}<p>{summary.validation_loss < summary.baseline_loss ? 'Validation improved' : 'Validation did not improve'} on {summary.validation_examples} examples; check real answers too. Selected checkpoint: step {summary.selected_step} of {run.total_steps}.</p></>
           : <p>No validation examples were available. Test the model on independent examples before relying on it. Selected checkpoint: step {summary.selected_step} of {run.total_steps}.</p>)}
       </div>
       {trained && <div data-ui="actions">

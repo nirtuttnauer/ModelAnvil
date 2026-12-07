@@ -8,6 +8,7 @@ import { DataInspector } from '../components/DataInspector';
 import { SegmentBar } from '../components/Charts';
 import { DatasetVersionInspector } from '../components/datasets/DatasetVersionInspector';
 import { HubDatasetImport } from '../components/datasets/HubDatasetImport';
+import { DatasetMixer } from '../components/datasets/DatasetMixer';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } from '../api/datasets';
@@ -233,6 +234,8 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
         <span data-ui="actions"><LinkButton variant="primary" href={`#training?dataset_revision=${encodeURIComponent(visiblePrepared.revision.revision_id)}`}>Fine-tune with this dataset</LinkButton><LinkButton href={resourceHash('dataset-revision', visiblePrepared.revision.revision_id)}>Open version</LinkButton></span>
       </Notice>}
     </Section>
+
+    <DatasetMixer token={token} revisions={visiblePages?.revisions.results ?? []} onPublished={() => void refresh()} />
 
     <Section title="Datasets" description="Every dataset and the immutable versions published from it." aria-busy={listingLoading} actions={<>
       <div className="datasets-toolbar"><label className="datasets-search"><span className="datasets-visually-hidden">Search datasets and versions</span><Field type="search" placeholder="Search datasets and versions" value={query} onChange={e => setQuery(e.target.value)} /></label>
