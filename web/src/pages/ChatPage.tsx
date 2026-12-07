@@ -3,6 +3,7 @@ import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
 import { SavedConversations } from '../components/chat/SavedConversations';
+import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
 import { modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
@@ -70,6 +71,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
+  const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
   const stream = useRef<HTMLDivElement>(null);
   const followOutput = useRef(true);
   useEffect(() => {
@@ -208,6 +210,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const history = messages.at(-1)?.role === 'assistant' ? messages.slice(0, -1) : messages;
     if (history.at(-1)?.role === 'user') void run(history);
   }
+  function saveExample(index: number, reply: string) {
+    const prior = messages.slice(0, index).filter(m => m.role !== 'system');
+    setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel?.name });
+  }
   function exportConversation() {
     const blob = new Blob([JSON.stringify({ conversation, messages, answers, comparisons: comparisons.filter(c => c.conversation_id === conversation?.conversation_id) }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
@@ -342,11 +348,13 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       {!baseComparison && <div className="chat-transcript" role="log" aria-label="Conversation" aria-busy={busy}>
         {!messages.length && !answers.length && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>What would you like to try?</h2><p>{model ? 'Ask your model a question, or try an example from your dataset.' : 'Choose a model above, then send your first message.'}</p></div>}
         {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => <article key={index} className={`chat-message chat-${message.role}`}>
-          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong></header>
+          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? 'You' : message.role === 'assistant' ? 'Assistant' : 'System'}</strong>
+            {message.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(index, message.content)} /></span>}</header>
           {message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : <TextContent text={message.content} />}
         </article>)}
         {singleAnswer && <article className="chat-message chat-assistant" aria-label="Assistant response">
-          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span></header>
+          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>Assistant</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
+            {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? 'The model stopped without generating text.' : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? 'No completed response.' : 'Thinking…')} />
           <span className="chat-reply-status" role="status">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? 'Generating a response…' : singleAnswer.status === 'failed' ? 'Response failed' : singleAnswer.status === 'stopped' ? 'Generation stopped' : ''}</span>
           {singleAnswer.seconds > 0 && <Disclosure summary="Response details" variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
@@ -398,6 +406,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     </form>
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
     </>}
+    <SaveExampleDialog token={token} draft={exampleDraft} onClose={() => setExampleDraft(null)}
+      onSaved={count => { setExampleDraft(null); setNotice(`Saved as a training example. ${count} saved in this project; use them from Fine-tune.`); }} />
     <ConversationDialogs title={conversation?.title} busy={busy} renameOpen={renameOpen} renameTitle={renameTitle} deleteOpen={deleteOpen}
       onRenameTitle={setRenameTitle} onRename={renameConversation} onCloseRename={() => setRenameOpen(false)} onDelete={() => { setDeleteOpen(false); void deleteConversation(); }} onCloseDelete={() => setDeleteOpen(false)} />
   </div>;

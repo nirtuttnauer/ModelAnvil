@@ -220,6 +220,20 @@ class ChatConversation(TenantContextModel):
     revision_no = models.PositiveIntegerField(default=1)
 
 
+class ChatExample(TenantContextModel):
+    """A chat turn someone marked as a good answer, kept as a role-preserving training record."""
+    example_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='chat_examples')
+    messages = models.JSONField(default=list)
+    conversation = models.ForeignKey(ChatConversation, on_delete=models.SET_NULL, null=True, blank=True, related_name='examples')
+    model_name = models.CharField(max_length=180, blank=True)
+    edited = models.BooleanField(default=False)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        ordering = ('-created_at',)
+
+
 class ChatComparison(TenantContextModel):
     review_campaign = models.ForeignKey('annotation.LabelingCampaign', on_delete=models.PROTECT,
         null=True, blank=True, related_name='arena_comparisons')
