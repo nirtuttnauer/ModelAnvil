@@ -539,6 +539,18 @@ Fix for 8 tokens: at 8 or more rows ggml's tiled K-quant matmul took the Q6_K te
 
 What it means: the distilled draft from group G accepts about 3 tokens per check. With a 5-token check now costing about 1.3x a step instead of 2.7x, speculative decoding should come out ahead (rough estimate 1.6x to 1.8x, to be measured with a real draft). The native AMX build still sends batches to AMX, so these kernels don't apply there yet.
 
+**AMX builds (platforms thread):** `kernels/anvil_amx_nt.c` adds the same idea on ggml's AMX weight layout, for Q4_K and Q6_K (`anvil_amx_gemm_q4_K_nt_avx512`, `anvil_amx_gemm_q6_K_nt_avx512`). Each weight group is decoded once per 16-column tile and reused for 2 to 8 tokens, one tile at a time over all of K, about 8 weight registers plus 2 accumulators per token. In `amx/mmq.cpp`, 2 to 8 token Q4_K/Q6_K batches now go to it instead of the 16-row AMX tiles. Same switches: flag on, `MODELANVIL_FEW_TOKEN=0` turns it off. Kernel check: `kernels/bench_amx_nt.c` (Q6_K matches the reference exactly, Q4_K to 3e-7 of the max). From RAM, a kernel call costs 1.3x (2 tokens), 1.5x (4) and 1.8x (8) a single-token call.
+
+Native AMX build (Sapphire Rapids VM), 1B Q4_K_M, time for one batch relative to a single-token step, alternating runs with the switch on and off:
+
+| Tokens checked at once | 1 thread, AMX tiles | 1 thread, anvil | 4 threads, AMX tiles | 4 threads, anvil |
+|---|---|---|---|---|
+| 2 | 1.86x | **1.16x** | 1.96x | **1.30x** |
+| 4 | 2.0x | **1.25x** | 2.2x | **1.34x** |
+| 8 | 2.55x | **1.49x** | 2.6x | **1.77x** |
+
+Prompts (more than 8 tokens) still use AMX tiles.
+
 ### Board 2 parallel plan
 
 - F (31 to 36): kernels thread.
@@ -554,11 +566,11 @@ Platforms thread, Board 2 group J. Hardware we don't have in the cloud VM is rea
 | Idea | Status | Result |
 |---|---|---|
 | 55 Zen 4 256 vs 512-bit | done, kept | Zen 5 and Intel: zmm >= ymm end to end (Zen 5 1.17x vs 1.07x at 1 thread). New 256-bit Q4_K GEMV (`kernels/anvil_q4k_avx256.c`). 512-bit stays the default on AVX-512 machines; `ANVIL_X86_WIDTH=256` picks the ymm kernel. The ymm kernel also gives AVX-VNNI (Alder Lake and later) and plain AVX2 machines a hook. |
-| 56 Accelerate BLAS for prompts | done, not kept | No reliable win on the M1 runner: prompts -11% to +18% depending on length |
-| 57 SME for M4/M5 | written, untested on hardware | Kernel in `kernels/anvil_sme_q8.c`; no SME hardware reachable |
-| 58 iGPU prompts + CPU decode | done on CI, inconclusive | The runner's paravirtual GPU is slower than its CPU, so offloading prompts lost 8%. Needs a real Mac GPU |
+| 56 Accelerate BLAS for prompts | done, not kept | Ties the CPU build within 3% on an M5 Pro (6, 12 and 16 threads) and on the M1 runner |
+| 57 SME for M4/M5 | done, not kept | Correct on a real M5 Pro (all columns), but a plain NEON dotprod kernel is 3x faster per core (360 vs 120 GOPS) |
+| 58 iGPU prompts + CPU decode | done, not kept | On an M5 Pro the hybrid adds nothing; running the whole model on Metal wins (prompts 9x, decode 1.2x vs best CPU) |
 | 59 WebAssembly SIMD | done, kept | 2.4 to 2.7x decode vs the stock wasm build (stock built scalar code) |
-| 60 Thread / SMT policy | done | Use all logical CPUs on SMT machines; poll and pinning don't matter |
+| 60 Thread / SMT policy | done | x86/ARM servers: all logical CPUs. Apple M5 Pro: never all cores (18 threads collapses decode to 3-7 t/s); 12 is best |
 
 ### Idea 55: 256-bit vs 512-bit Q4_K decode
 
@@ -619,11 +631,47 @@ Medians of 3 alternating rounds, 1B Q4_K_M, flag on, 3 threads:
 
 Accelerate: ggml only sends large-batch matmuls to BLAS, and it has to dequantize Q4_K weights to F32 first. On this runner that is a wash for prompts. Decode never goes through BLAS, so its -14% is most likely runner noise. Not kept. The runner's GPU is a paravirtual device (4.7 GB, 29 s to compile shaders) that is 4x slower than the CPU at decode, so the hybrid result says nothing about a real M-series GPU. The Vulkan iGPU case on Linux and Windows has no runner with a GPU. Both need real hardware: an M4/M5 Mac would answer 56, 57 and 58 in one run (`scripts/ci_hw_reach.sh` runs as-is on macOS).
 
+### Ideas 56, 57 and 58 on a real Apple M5 Pro (18 cores: 6 + 12, 48 GB, macOS 27.2)
+
+Run on Nir's Mac with `scripts/ci_hw_reach.sh` plus a follow-up, 1B Q4_K_M (random weights), flag on, alternating rounds.
+
+Threads first. `-t 18` (every core) collapsed: decode 3 to 7 t/s and prompts around 320 t/s, and the first Accelerate and Metal comparisons ran at 18 threads, so they were discarded. Rerun, `--poll 100`, pp256 / tg64:
+
+| Threads | 6 | 12 | 16 | 17 | 18 |
+|---|---|---|---|---|---|
+| prompts t/s | 608 | 1077 | 1277 (noisy) | 967 (noisy) | ~320 |
+| decode t/s | 210 | **256** | 214 (noisy) | 108 | 3 to 7 |
+
+`--cpu-mask` is accepted but macOS has no hard affinity, so it changes nothing. The auto-tuner now also tries the larger core cluster and all cores minus two on Apple, and the CI script benchmarks the Mac at the larger cluster size.
+
+Idea 56, Accelerate BLAS (`GGML_BLAS_VENDOR=Apple`) vs the CPU build: within about 3% at 6, 12 and 16 threads on pp64, pp256 and pp512 (for example at 12 threads, pp256 1023 vs 996, tg32 246 vs 250). A tie. Not kept.
+
+Idea 58, Metal, 12 threads (medians of 3 rounds):
+
+| Config | pp256 | pp1024 | tg64 |
+|---|---|---|---|
+| `-ngl 0 -nopo 1` (all CPU) | 976 | 892 | 248 |
+| `-ngl 0 -nopo 0` (weights on CPU, big matmuls may go to GPU) | 969 | 900 | 251 |
+| `-ngl 99` (all GPU) | 8441 | 8747 | 298 |
+| `-ngl 99 -fa 1` | 8586 | 8973 | 315 |
+
+The hybrid (weights in CPU memory, prompts offloaded) does nothing measurable here. On Apple Silicon the GPU shares memory with the CPU, so the answer is simply to run the whole model on the GPU: about 9x the CPU on prompts and 1.2x on decode. The CPU kernels matter on Macs only when the GPU is busy (training) or unavailable.
+
+Idea 57, SME on real hardware: the tile kernel matches the reference in all 16 of 16 columns (the qemu odd-column failure was the emulator). Build with `-mcpu=apple-m4`. `-march=armv9-a+sme` compiles, but it crashes with SIGILL because it lets the compiler use SVE outside streaming mode, which Apple cores don't have. Speed, one core, Q8_0 x Q8_0 tile:
+
+| K | scalar reference | NEON dotprod kernel | SME tile |
+|---|---|---|---|
+| 512 | 32 GOPS | 371 GOPS | 119 GOPS |
+| 4096 | 17 GOPS | 362 GOPS | 119 GOPS |
+| 32768 | 7 GOPS | 348 GOPS | 121 GOPS |
+
+Threads (aggregate): SME 115 (1), 150 (2), 1490 (12), 1580 (18) GOPS. NEON: 344, 640, 3326, 3889. Two threads share one SME unit, but there are several units across the chip. The SME tile reads ZA back and scales it every 32-element block. One SMOPA covers only 4 bytes of K before that readback, so it runs at a flat ~120 GOPS. To beat NEON it would need to accumulate many blocks in int32 before the readback, or use all 4 ZA tiles. Not kept. Plain NEON dotprod is the better M-series CPU path, which matches the ARM results from round 1.
+
 ### Idea 57: SME kernels for Apple M4/M5
 
 `kernels/anvil_sme_q8.c` is an SME1 Q8_0 x Q8_0 tile kernel. Each 32-element block runs 8 `SMOPA` 4-way int8 outer products into a 32-bit ZA tile, then FMAs the tile rows with the block scales. Weights and activations are packed `[block][8][n][4]`. It's written with ACLE intrinsics (`arm_sme.h`, streaming mode), so clang 18 or newer builds it for Apple.
 
-Testing: `kernels/test_sme_q8.c` runs under `qemu-aarch64 -cpu max,sme512=on`. Even output columns match the scalar reference exactly. Odd columns are wrong, but `kernels/sme_mopa_probe.c` shows that qemu 8.2 itself drops the odd columns of 4-way `SMOPA`, so this is an emulator bug, not a kernel bug. No GitHub runner has SME (the macOS runners are M1). Speed is unknown until it runs on an M4/M5 Mac. It is not wired into ggml yet; that waits on a hardware number.
+Testing: `kernels/test_sme_q8.c` runs under `qemu-aarch64 -cpu max,sme512=on`. Even output columns match the scalar reference exactly. Odd columns are wrong, but `kernels/sme_mopa_probe.c` shows that qemu 8.2 itself drops the odd columns of 4-way `SMOPA`, so this is an emulator bug, not a kernel bug. No GitHub runner has SME (the macOS runners are M1). On a real M5 Pro it is correct in every column but 3x slower than plain NEON dotprod (results above), so it stays unwired.
 
 ### Idea 60: thread count and SMT policy
 
@@ -634,6 +682,7 @@ Testing: `kernels/test_sme_q8.c` runs under `qemu-aarch64 -cpu max,sme512=on`. E
 | EPYC 7763 (2 cores / 4 threads) | 4 threads, 49.7 t/s | +28% (38.9 at 2) | +8% | no effect |
 | Xeon 6975P-C (2 / 4) | 4 threads, 43.9 t/s | +4% (42.3 at 2) | +31% (285 to 373) | no effect |
 | Apple M1, virtual (3 cores) | 3 threads, 62 t/s | n/a | n/a | no effect (within noise) |
+| Apple M5 Pro (6 + 12 cores, no SMT) | 12 threads, 256 t/s | n/a | n/a | all 18 cores collapses to 3-7 t/s |
 | Neoverse N2 (4 cores, no SMT) | 4 threads, 61 t/s | n/a | n/a | no effect |
 | Cloud VM Sapphire Rapids (4 vCPU) | 4 threads | n/a | n/a | no effect |
 
@@ -647,7 +696,8 @@ Policy: use every logical CPU for both decode and prompts. Leaving SMT siblings 
 4. Wasm: found that the build skipped SIMD entirely (CMake processor check). Fixing that gave 2.4 to 2.7x.
 5. Mac runner: Accelerate BLAS and Metal offload measured. Neither helps on the virtual M1.
 6. Second CI run: end-to-end Xeon and AMD Zen 5 numbers. zmm stays the default.
-7. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
+7. Real M5 Pro run: SME correct but 3x slower than NEON dotprod; Accelerate ties; whole-model Metal wins; all-core threading collapses on Apple, so the tuner and CI now try cluster-sized counts.
+8. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
 
 ## Board 2 group I: algorithmic decoding (ideas 49 to 54)
 

@@ -14,7 +14,7 @@ if [ ! -d "$WORK/llama.cpp" ]; then
   git -C "$WORK/llama.cpp" apply "$HERE/llama.cpp-anvil.patch"
   git -C "$WORK/llama.cpp" apply "$HERE/llama.cpp-anvil-memattn.patch"   # huge pages + decode attention
   cp "$HERE"/kernels/anvil_kernels.h "$HERE"/kernels/anvil_ref.c "$HERE"/kernels/anvil_q4k_avx512.c \
-     "$HERE"/kernels/anvil_amx_q4k.c "$HERE"/kernels/anvil_amx_q6k.c "$HERE"/kernels/anvil_q4k_avx256.c \
+     "$HERE"/kernels/anvil_amx_q4k.c "$HERE"/kernels/anvil_amx_q6k.c "$HERE"/kernels/anvil_amx_nt.c "$HERE"/kernels/anvil_q4k_avx256.c \
      "$HERE"/kernels/anvil_sieve.h "$HERE"/kernels/anvil_sieve.c \
      "$HERE"/kernels/anvil_q4b32_avx512.c "$HERE"/kernels/anvil_x8_avx512.c \
      "$HERE"/kernels/anvil_q5k_x8_avx512.c "$HERE"/kernels/anvil_avxvnni.c \
