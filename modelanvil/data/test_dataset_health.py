@@ -74,3 +74,30 @@ class DatasetHealthTests(TestCase):
         started = time.monotonic()
         health_report(rows)
         self.assertLess(time.monotonic() - started, 5)
+
+
+class DropSourceRowsTests(TestCase):
+    def drop(self, raw, rows):
+        from modelanvil.data.training_import import drop_source_rows
+        return drop_source_rows(raw, rows)
+
+    def test_jsonl_keeps_other_lines_exactly(self):
+        raw = b'{"prompt":"a","response":"1"}\n\n{"prompt":"b", "response":"2"}\n{"prompt":"c","response":"3"}\n'
+        self.assertEqual(self.drop(raw, [2]), ('{"prompt":"a","response":"1"}\n{"prompt":"c","response":"3"}\n', 'application/x-ndjson'))
+
+    def test_json_array_and_csv_with_quoted_newlines(self):
+        content, media = self.drop(json.dumps([{'prompt': 'a', 'response': '1'}, {'prompt': 'b', 'response': '2'}]).encode(), [1])
+        self.assertEqual((json.loads(content), media), ([{'prompt': 'b', 'response': '2'}], 'application/json'))
+        raw = b'Prompt,Response\n"line one\nline two",1\nsecond,2\n'
+        self.assertEqual(self.drop(raw, [2]), ('Prompt,Response\n"line one\nline two",1\n', 'text/csv'))
+
+    def test_rows_are_checked(self):
+        from modelanvil.data.source_import import SourceImportError
+        raw = b'{"prompt":"a","response":"1"}\n'
+        for rows in ([], [0], [2], ['1'], [True], 'x'):
+            with self.assertRaises(SourceImportError):
+                self.drop(raw, rows)
+
+    def test_health_lists_every_fixable_row(self):
+        rows = [(n, chat('Same question', f'answer {n}')) for n in range(1, 9)]
+        self.assertEqual(health_report(rows)['fixable'], {'conflicting_replies': [2, 3, 4, 5, 6, 7, 8]})

@@ -15,9 +15,24 @@ export interface TrainingDatasetValidation {
   health?: DatasetHealth;
 }
 export interface DatasetHealth {
+  fixable?: Partial<Record<FixCode, number[]>>;
   checked_rows: number; conflicting_rows: number; near_duplicate_rows: number;
   labels: { label: string; count: number }[] | null;
   length: { median_tokens: number; p95_tokens: number; max_tokens: number; window_tokens: number; over_window: number; estimate: string } | null;
+}
+export type FixCode = 'conflicting_replies' | 'near_duplicates' | 'echo_replies';
+const FIX_TEXT: Record<FixCode, (n: number) => string> = {
+  conflicting_replies: n => `Keep the first reply, remove ${n === 1 ? 'the other' : `${n} others`}`,
+  near_duplicates: n => `Remove ${n} ${n === 1 ? 'near-copy' : 'near-copies'}`,
+  echo_replies: n => `Remove ${n} ${n === 1 ? 'echo reply' : 'echo replies'}`,
+};
+/** The one-click fix offered for a health issue, or null when there is nothing to remove. */
+export function healthFix(health: DatasetHealth | undefined, code: string): { code: FixCode; rows: number[]; label: string } | null {
+  const rows = health?.fixable?.[code as FixCode];
+  return rows?.length && code in FIX_TEXT ? { code: code as FixCode, rows, label: FIX_TEXT[code as FixCode](rows.length) } : null;
+}
+export function fixedMessage(removed: number): string {
+  return `Removed ${removed} ${removed === 1 ? 'row' : 'rows'} and checked the file again.`;
 }
 export interface LabelShare { label: string; count: number; percent: number }
 /** Label counts with whole-number shares that always add up to 100. */
