@@ -137,7 +137,7 @@ def generate(index,model,project,*,query,condition='retrieved',retrieval_mode='l
     if condition!='none' and not rows:
         receipt.update(reason='no_authorized_evidence',budget=None,usage=None)
     else:
-        with inference.local_session(model,tenant=tenant,project=project.pk,device='cpu') as session:
+        with inference.local_session(model,tenant=tenant,project=project.pk,device='cpu',keep_warm=True) as session:
             if session['format']!='safetensors':raise ValueError('RAG generation currently requires a supported local Safetensors text snapshot.')
             from modelanvil.rag.conversation import compact
             if type(memory_tokens) is not int or not 64<=memory_tokens<=512:raise ValueError('Use64–512 memory tokens.')
