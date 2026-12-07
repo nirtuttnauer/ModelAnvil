@@ -42,6 +42,7 @@ credentials*
 *.pth
 *.ckpt
 *.gguf
+!web/e2e/fixtures/*.gguf
 
 # Storybook generated output
 storybook-static/
