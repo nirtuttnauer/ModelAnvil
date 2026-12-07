@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Monitor, Moon, Sun } from 'lucide-react';
 import { SegmentedControl } from './primitives';
+import { t } from '../i18n';
 
 type Theme = 'light' | 'dark' | 'system';
 
@@ -23,13 +24,13 @@ export function ThemeControl() {
     return () => media.removeEventListener('change', apply);
   }, [theme]);
   return <>
-    <div className="theme-control"><span>Theme</span><SegmentedControl<Theme> label="Color theme" value={theme} onChange={setTheme} options={[
-      { value: 'light', label: <><Sun size={14} aria-hidden="true" />Light</> },
-      { value: 'dark', label: <><Moon size={14} aria-hidden="true" />Dark</> },
-      { value: 'system', label: <><Monitor size={14} aria-hidden="true" />System</> },
+    <div className="theme-control"><span>{t('theme.label')}</span><SegmentedControl<Theme> label={t('theme.aria')} value={theme} onChange={setTheme} options={[
+      { value: 'light', label: <><Sun size={14} aria-hidden="true" />{t('theme.light')}</> },
+      { value: 'dark', label: <><Moon size={14} aria-hidden="true" />{t('theme.dark')}</> },
+      { value: 'system', label: <><Monitor size={14} aria-hidden="true" />{t('theme.system')}</> },
     ]} /></div>
-    <div className="theme-control"><span>Density</span><SegmentedControl<'compact' | 'comfortable'> label="Layout density" value={density} onChange={setDensity} options={[
-      { value: 'compact', label: 'Compact' }, { value: 'comfortable', label: 'Comfortable' },
+    <div className="theme-control"><span>{t('density.label')}</span><SegmentedControl<'compact' | 'comfortable'> label={t('density.aria')} value={density} onChange={setDensity} options={[
+      { value: 'compact', label: t('density.compact') }, { value: 'comfortable', label: t('density.comfortable') },
     ]} /></div>
   </>;
 }

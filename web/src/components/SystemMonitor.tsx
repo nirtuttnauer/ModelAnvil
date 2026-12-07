@@ -6,6 +6,7 @@ import { InspectorPanel } from './InspectorPanel';
 import { useFocusReturn } from './primitives';
 import { Button, Notice } from './ui';
 import './system-monitor.css';
+import { t } from '../i18n';
 
 const POLL_MS = 5000;
 
@@ -49,8 +50,8 @@ export function SystemMonitor({ token }: { token: string }) {
   const gpu = sample ? busiestGpu(sample.gpus) : null;
   const chips: [string, number | null][] = sample ? [['CPU', sample.cpu.percent], ['RAM', sample.memory.percent], ...(gpu ? [['GPU', gpu.memory_percent] as [string, number | null]] : [])] : [];
   return <>
-    <Button type="button" variant="quiet" className="system-monitor-trigger" title="System monitor" aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
-      <Gauge size={18} aria-hidden="true" /><span className="visually-hidden">System monitor</span>
+    <Button type="button" variant="quiet" className="system-monitor-trigger" title={t('monitor.label')} aria-expanded={open} aria-controls={id} onClick={() => setOpen(value => !value)}>
+      <Gauge size={18} aria-hidden="true" /><span className="visually-hidden">{t('monitor.label')}</span>
       {chips.map(([label, percent]) => <span key={label} className="system-monitor-chip" data-pressure={pressure(percent)}>{label} {formatPercent(percent)}</span>)}
     </Button>
     {open && <dialog ref={drawer} className="system-monitor-drawer" id={id} aria-label="System monitor" onCancel={() => setOpen(false)}><InspectorPanel title="System monitor" eyebrow="This computer" closeLabel="Close system monitor" onClose={() => setOpen(false)}>
