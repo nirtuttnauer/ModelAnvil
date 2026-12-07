@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789bd7..bec66ece8 100644
+index 172789b..bec66ec 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -24,7 +24,7 @@ index 172789bd7..bec66ece8 100644
  
          if (MSVC)
 diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
-index 554a2066a..f1807f311 100644
+index 554a206..f1807f3 100644
 --- a/ggml/src/ggml-cpu/amx/amx.cpp
 +++ b/ggml/src/ggml-cpu/amx/amx.cpp
 @@ -143,12 +143,21 @@ static size_t ggml_backend_amx_buffer_type_get_alignment(ggml_backend_buffer_typ
@@ -50,7 +50,7 @@ index 554a2066a..f1807f311 100644
          auto * src1 = op->src[1];
  
 diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
-index 9f3a744b5..585b482fd 100644
+index 9f3a744..585b482 100644
 --- a/ggml/src/ggml-cpu/amx/mmq.cpp
 +++ b/ggml/src/ggml-cpu/amx/mmq.cpp
 @@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
@@ -96,7 +96,7 @@ index 9f3a744b5..585b482fd 100644
          constexpr int COLS = BLOCK_N / 16;
          const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index 31b48506f..815abe7ce 100644
+index 31b4850..815abe7 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
 @@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
@@ -142,7 +142,7 @@ index 31b48506f..815abe7ce 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1cebad1..d99451c27 100644
+index af1ceba..d99451c 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
 @@ -1461,7 +1461,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo
@@ -173,14 +173,250 @@ index af1cebad1..d99451c27 100644
      const int qk = QK_K;
      const int nb = n / qk;
      const int ncols_interleaved = 8;
+diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
+index 56943f0..3b6bf81 100644
+--- a/ggml/src/ggml-cpu/ggml-cpu.c
++++ b/ggml/src/ggml-cpu/ggml-cpu.c
+@@ -3255,6 +3255,47 @@ static int ggml_cpu_try_fuse_ops(
+     return 0;
+ }
+ 
++bool ggml_anvil_fast_gemv_node(const struct ggml_tensor * n);
++// ModelAnvil experimental: per-op decode profile (ANVIL_PROFILE=1). Thread 0 times
++// each node's own compute and its wait at the barrier; the table prints at exit.
++#include <time.h>
++#define ANVIL_PROF_N 512
++static struct { char key[96]; double t_op, t_bar; long n; } anvil_prof[ANVIL_PROF_N];
++static int anvil_prof_used;
++static double anvil_now(void) { struct timespec ts; clock_gettime(CLOCK_MONOTONIC, &ts); return ts.tv_sec + ts.tv_nsec * 1e-9; }
++static int anvil_prof_on(void) {
++    static int on = -1;
++    if (on < 0) { const char * v = getenv("ANVIL_PROFILE"); on = v && v[0] == '1'; }
++    return on;
++}
++static void anvil_prof_dump(void) {
++    double tot = 0; for (int i = 0; i < anvil_prof_used; i++) tot += anvil_prof[i].t_op + anvil_prof[i].t_bar;
++    fprintf(stderr, "ANVIL_PROFILE total %.3f s\n%-60s %8s %8s %6s %10s\n", tot, "op", "op%", "wait%", "", "calls");
++    for (int i = 0; i < anvil_prof_used; i++) for (int j = i + 1; j < anvil_prof_used; j++)
++        if (anvil_prof[j].t_op + anvil_prof[j].t_bar > anvil_prof[i].t_op + anvil_prof[i].t_bar) { __typeof__(anvil_prof[0]) t = anvil_prof[i]; anvil_prof[i] = anvil_prof[j]; anvil_prof[j] = t; }
++    for (int i = 0; i < anvil_prof_used; i++)
++        fprintf(stderr, "%-60s %7.1f%% %7.1f%% %6s %10ld\n", anvil_prof[i].key, 100 * anvil_prof[i].t_op / tot, 100 * anvil_prof[i].t_bar / tot, "", anvil_prof[i].n);
++}
++static void anvil_prof_add(const struct ggml_tensor * node, int n_fused, double t_op, double t_bar) {
++    char key[96];
++    if (node->op == GGML_OP_MUL_MAT || node->op == GGML_OP_MUL_MAT_ID) {
++        const char * nm = node->src[0]->name;
++        const char * cls = strcmp(nm, "output.weight") == 0 ? "lm_head" : strstr(nm, "ffn_down") ? "down" : strstr(nm, "ffn_") ? "gate/up" :
++                           strstr(nm, "attn_output") ? "attn_out" : strstr(nm, "attn_") ? "qkv" : nm;
++        snprintf(key, sizeof key, "%sMUL_MAT %s %s n=%lld", n_fused < 0 ? "barrier skipped after " : "", cls, ggml_type_name(node->src[0]->type), (long long) node->src[1]->ne[1]);
++    } else {
++        snprintf(key, sizeof key, "%s%s", ggml_op_desc(node), n_fused > 0 ? " (fused)" : "");
++    }
++    int i = 0;
++    for (; i < anvil_prof_used; i++) if (strcmp(anvil_prof[i].key, key) == 0) break;
++    if (i == anvil_prof_used) {
++        if (anvil_prof_used == ANVIL_PROF_N) return;
++        if (anvil_prof_used == 0) atexit(anvil_prof_dump);
++        snprintf(anvil_prof[i].key, sizeof anvil_prof[i].key, "%s", key); anvil_prof_used++;
++    }
++    anvil_prof[i].t_op += t_op; anvil_prof[i].t_bar += t_bar; anvil_prof[i].n++;
++}
++
+ static thread_ret_t ggml_graph_compute_thread(void * data) {
+     struct ggml_compute_state * state = (struct ggml_compute_state *) data;
+     struct ggml_threadpool    * tp    = state->threadpool;
+@@ -3297,7 +3338,10 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+ 
+         // TODO: move fused-op detection into ggml_graph_plan so fusion decisions are made once at planning time
+         // Try fused ops, fall back to normal compute
++        const int anvil_p = state->ith == 0 && anvil_prof_on();
++        const double anvil_t0 = anvil_p ? anvil_now() : 0;
+         const int n_fused = ggml_cpu_try_fuse_ops(cgraph, node_n, &params, cplan);
++        const int anvil_node = node_n;
+         if (n_fused > 0) {
+             node_n += n_fused;
+         } else {
+@@ -3310,9 +3354,19 @@ static thread_ret_t ggml_graph_compute_thread(void * data) {
+             tp->ec    = GGML_STATUS_ABORTED;
+         }
+ 
++        const double anvil_t1 = anvil_p ? anvil_now() : 0;
+         if (node_n + 1 < cgraph->n_nodes) {
+-            ggml_barrier(state->threadpool);
++            int nn = node_n + 1;
++            while (nn + 1 < cgraph->n_nodes && (ggml_op_is_empty(cgraph->nodes[nn]->op) || (cgraph->nodes[nn]->flags & GGML_TENSOR_FLAG_COMPUTE) == 0)) nn++;
++            const struct ggml_tensor * nx = cgraph->nodes[nn];
++            static int anvil_skips = -1;
++            const bool skip = n_fused == 0 && nx->src[1] == node->src[1] && nx->src[1] != node &&
++                              ggml_anvil_fast_gemv_node(node) && ggml_anvil_fast_gemv_node(nx);
++            if (skip && anvil_p) anvil_prof_add(node, -1, 0, 0);
++            (void) anvil_skips;
++            if (!skip) ggml_barrier(state->threadpool);
+         }
++        if (anvil_p) anvil_prof_add(cgraph->nodes[anvil_node], n_fused, anvil_t1 - anvil_t0, anvil_now() - anvil_t1);
+     }
+ 
+ #ifdef GGML_USE_OPENMP
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c577c..ff2652dfd 100644
+index f515c57..f47fac8 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
-@@ -4927,7 +4927,109 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+@@ -4552,14 +4552,25 @@ class tensor_traits_base : public ggml::cpu::tensor_traits {
+     virtual int repack(struct ggml_tensor * t, const void * data, size_t data_size) = 0;
+ };
+ 
++static bool anvil_fast_sync() {
++    static const bool on = [] {
++        const char * k = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        const char * f = std::getenv("MODELANVIL_FAST_SYNC");
++        return k && k[0] == '1' && f && f[0] == '1';
++    }();
++    return on;
++}
++
+ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PARAM_TYPE> class tensor_traits : public tensor_traits_base {
+ 
+-    bool work_size(int /* n_threads */, const struct ggml_tensor * op, size_t & size) override {
++    bool work_size(int n_threads, const struct ggml_tensor * op, size_t & size) override {
+         // not realy a GGML_TYPE_Q8_0 but same size.
+         switch (op->op) {
+             case GGML_OP_MUL_MAT:
+                 {
+                     size = ggml_row_size(PARAM_TYPE, ggml_nelements(op->src[1]));
++                    // room for one quantized row per thread (barrier-free decode GEMV)
++                    size = std::max(size, (size_t) n_threads * GGML_PAD(ggml_row_size(PARAM_TYPE, op->src[1]->ne[0]), 64));
+                     return true;
+                 }
+             case GGML_OP_MUL_MAT_ID:
+@@ -4687,6 +4698,26 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
+ 
+         const ggml_from_float_t from_float = ggml_get_type_traits_cpu(PARAM_TYPE)->from_float;
+ 
++        // ModelAnvil experimental (idea 35): barrier-free decode GEMV. Every thread
++        // quantizes the single activation row into its own slot and takes a static
++        // NB_COLS-aligned slice of the rows, so neither the post-quantize barrier nor
++        // the chunk-counter reset is needed.
++        if (ne11 == 1 && ne12 == 1 && nth > 1 && anvil_fast_sync()) {
++            const size_t slot = GGML_PAD(nbw1, 64);
++            if (params->wsize >= slot * nth) {
++                ggml_compute_params p = *params;
++                p.wdata = wdata + slot * ith;
++                p.wsize = slot;
++                from_float((const float *) src1->data, p.wdata, ne10);
++                const int64_t nr0 = ggml_nrows(op->src[0]);
++                const int64_t nblk = (nr0 + NB_COLS - 1) / NB_COLS;
++                const int64_t b0 = nblk * ith / nth, b1 = nblk * (ith + 1) / nth;
++                const int64_t r0 = b0 * NB_COLS, r1 = MIN(b1 * NB_COLS, nr0);
++                if (r0 < r1) forward_mul_mat_one_chunk(&p, dst, r0, r1, 0, 1);
++                return;
++            }
++        }
++
+         // INFO: Quantization is done in planes to avoid extra complexity in chunking.
+         // Flattening dimensions not multiple of INTER_SIZE would require extra handling depending on how
+         // the planes are broadcast.
+@@ -4927,7 +4958,229 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
  
  }  // namespace ggml::cpu::repack
  
++
++// ---- ModelAnvil two-pass lm_head (experimental, idea 33) ----
++// MODELANVIL_EXPERIMENTAL_KERNELS=1 MODELANVIL_FAST_LMHEAD=1: for a Q8_0 or Q6_K output.weight,
++// keep a 4-bit (Q4_0) copy next to it. Decode scores the whole vocabulary with the
++// 4-bit copy (about half the bytes), then each thread recomputes its own top
++// ANVIL_LMHEAD_TOPK rows exactly from Q8_0. The global top-k is a subset of the union of
++// per-thread top-k sets, so greedy and top-k sampling see exact logits for the best
++// candidates; the tail keeps 4-bit logits (exact rows use the tensor's own format). Prompts (n > 1) compute everything exactly.
++#include <cstdlib>
++#include <cstring>
++namespace ggml::cpu::repack {
++#define ANVIL_LMHEAD_TOPK 32
++static bool anvil_lmhead_wants(const struct ggml_tensor * t) {
++    static const bool on = [] {
++        const char * k = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        const char * f = std::getenv("MODELANVIL_FAST_LMHEAD");
++        return k && k[0] == '1' && f && f[0] == '1';
++    }();
++    return on && (t->type == GGML_TYPE_Q8_0 || t->type == GGML_TYPE_Q6_K) && ggml_n_dims(t) == 2 && t->ne[0] % 32 == 0 && t->ne[1] % 8 == 0 &&
++           strcmp(t->name, "output.weight") == 0;
++}
++static size_t anvil_lmhead_q4_bytes(const struct ggml_tensor * t) { return (size_t) t->ne[1] * ggml_row_size(GGML_TYPE_Q4_0, t->ne[0]); }
++class lmhead_twopass_traits : public tensor_traits_base {
++    static size_t slot(const struct ggml_tensor * op) {
++        const ggml_type vt = ggml_get_type_traits_cpu(op->src[0]->type)->vec_dot_type;
++        return GGML_PAD(ggml_row_size(GGML_TYPE_Q8_0, op->src[0]->ne[0]), 64) + GGML_PAD(ggml_row_size(vt, op->src[0]->ne[0]), 64);
++    }
++    bool work_size(int n_threads, const struct ggml_tensor * op, size_t & size) override {
++        if (op->op != GGML_OP_MUL_MAT) return false;
++        size = slot(op) * n_threads + 64;
++        return true;
++    }
++    bool compute_forward(struct ggml_compute_params * params, struct ggml_tensor * op) override {
++        if (op->op != GGML_OP_MUL_MAT) return false;
++        const ggml_tensor * src0 = op->src[0];
++        const ggml_tensor * src1 = op->src[1];
++        const int64_t N = src0->ne[1], K = src0->ne[0];
++        const int ith = params->ith, nth = params->nth;
++        char * xq = (char *) GGML_PAD((uintptr_t) params->wdata, 64) + slot(op) * ith;
++        const auto * q8 = ggml_get_type_traits_cpu(GGML_TYPE_Q8_0);     // scan activation format
++        const auto * ex = ggml_get_type_traits_cpu(src0->type);         // exact weights (Q8_0 or Q6_K)
++        const auto * exv = ggml_get_type_traits_cpu(ex->vec_dot_type);
++        char * xe = xq + GGML_PAD(ggml_row_size(GGML_TYPE_Q8_0, K), 64);
++        const size_t rs8 = ggml_row_size(src0->type, K), rs4 = ggml_row_size(GGML_TYPE_Q4_0, K);
++        const char * w8 = (const char *) src0->data;
++        const char * w4 = w8 + rs8 * N;
++        const int64_t r0 = (N / 8) * ith / nth * 8, r1 = (N / 8) * (ith + 1) / nth * 8;
++        for (int64_t i13 = 0; i13 < src1->ne[3]; i13++)
++        for (int64_t i12 = 0; i12 < src1->ne[2]; i12++)
++        for (int64_t i11 = 0; i11 < src1->ne[1]; i11++) {
++            const float * x = (const float *) ((const char *) src1->data + i11 * src1->nb[1] + i12 * src1->nb[2] + i13 * src1->nb[3]);
++            float * y = (float *) ((char *) op->data + i11 * op->nb[1] + i12 * op->nb[2] + i13 * op->nb[3]);
++            q8->from_float(x, xq, K);
++            exv->from_float(x, xe, K);
++            if (src1->ne[1] > 1) {
++                for (int64_t r = r0; r < r1; r++) ex->vec_dot(K, y + r, 0, w8 + r * rs8, 0, xe, 0, 1);
++                continue;
++            }
++            float tv[ANVIL_LMHEAD_TOPK]; int64_t ti[ANVIL_LMHEAD_TOPK]; int nt = 0, mn = 0;
++            // 4-bit scan with ggml's 8-row interleaved Q4_0 GEMV
++            if (r1 > r0) gemv<block_q4_0, 8, 8, GGML_TYPE_Q8_0>((int) K, y + r0, 0, w4 + r0 * rs4, xq, 1, (int) (r1 - r0));
++            for (int64_t r = r0; r < r1; r++) {
++                const float v = y[r];
++                if (nt < ANVIL_LMHEAD_TOPK) {
++                    tv[nt] = v; ti[nt] = r;
++                    if (++nt == ANVIL_LMHEAD_TOPK) { mn = 0; for (int j = 1; j < nt; j++) if (tv[j] < tv[mn]) mn = j; }
++                } else if (v > tv[mn]) {
++                    tv[mn] = v; ti[mn] = r;
++                    mn = 0; for (int j = 1; j < nt; j++) if (tv[j] < tv[mn]) mn = j;
++                }
++            }
++            for (int j = 0; j < nt; j++) ex->vec_dot(K, y + ti[j], 0, w8 + ti[j] * rs8, 0, xe, 0, 1);
++        }
++        return true;
++    }
++    int repack(struct ggml_tensor * t, const void * data, size_t data_size) override {
++        const int64_t N = t->ne[1], K = t->ne[0];
++        memcpy(t->data, data, data_size);
++        const size_t rs8 = ggml_row_size(t->type, K), rs4 = ggml_row_size(GGML_TYPE_Q4_0, K);
++        char * w4 = (char *) t->data + rs8 * N;
++        float * tmp = (float *) malloc(sizeof(float) * K);
++        const auto * tr = ggml_get_type_traits(t->type);
++        const auto * q4 = ggml_get_type_traits_cpu(GGML_TYPE_Q4_0);
++        char * plain = (char *) malloc(rs4 * N);
++        for (int64_t r = 0; r < N; r++) {
++            tr->to_float((const char *) data + r * rs8, tmp, K);
++            q4->from_float(tmp, plain + r * rs4, K);
++        }
++        // interleave 8 rows (block_q4_0x8) for ggml's fast Q4_0 GEMV
++        ggml_tensor t4 = *t;
++        t4.type = GGML_TYPE_Q4_0; t4.data = w4;
++        t4.nb[0] = sizeof(block_q4_0); t4.nb[1] = rs4; t4.nb[2] = t4.nb[3] = rs4 * N;
++        const int rc = ggml::cpu::repack::repack<block_q4_0, 8, 8>(&t4, plain, rs4 * N);
++        free(plain); free(tmp);
++        return rc;
++    }
++};
++}  // namespace ggml::cpu::repack
 +
 +// ---- ModelAnvil Sieve (experimental): activation-sparse Q4_K decode ----
 +// Enabled with MODELANVIL_EXPERIMENTAL_KERNELS=1 and MODELANVIL_SIEVE_DENSITY=<0..1>.
@@ -272,11 +508,33 @@ index f515c577c..ff2652dfd 100644
 +};
 +}  // namespace ggml::cpu::repack
 +// Used by the AMX buffer type to step aside so Sieve can take these weights.
-+bool ggml_anvil_sieve_wants(const struct ggml_tensor * t) { return ggml::cpu::repack::anvil_sieve_wants(t); }
++bool ggml_anvil_sieve_wants(const struct ggml_tensor * t) { return ggml::cpu::repack::anvil_sieve_wants(t) || ggml::cpu::repack::anvil_lmhead_wants(t); }
 +#define ANVIL_HAVE_SIEVE 1
 +#endif
 +
++static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(const struct ggml_tensor * cur);
++
++// ModelAnvil experimental (idea 36): true when a node is a single-token matmul that the
++// barrier-free GEMV path handles (each thread reads only its own quantized row), so two
++// such nodes reading the same input need no barrier between them.
++extern "C" bool ggml_anvil_fast_gemv_node(const struct ggml_tensor * n) {
++    static const bool on = [] { const char * v = std::getenv("MODELANVIL_SKIP_BARRIERS"); return v && v[0] == '1'; }();
++    if (!on || !ggml::cpu::repack::anvil_fast_sync()) return false;
++    if (n->op != GGML_OP_MUL_MAT || n->src[1]->ne[1] != 1 || n->src[1]->ne[2] != 1 || n->src[1]->ne[3] != 1) return false;
++    const ggml_tensor * w = n->src[0];
++    if (!w->buffer || w->buffer->buft != ggml_backend_cpu_repack_buffer_type() || !w->extra) return false;
++    if (ggml::cpu::repack::anvil_lmhead_wants(w)) return false;
++#ifdef ANVIL_HAVE_SIEVE
++    if (ggml::cpu::repack::anvil_sieve_wants(w)) return false;
++#endif
++    return true;
++}
++
  static const ggml::cpu::tensor_traits * ggml_repack_get_optimal_repack_type(const struct ggml_tensor * cur) {
++    if (ggml::cpu::repack::anvil_lmhead_wants(cur)) {
++        static ggml::cpu::repack::lmhead_twopass_traits lmhead_q8_0;
++        return &lmhead_q8_0;
++    }
 +#ifdef ANVIL_HAVE_SIEVE
 +    if (ggml::cpu::repack::anvil_sieve_wants(cur)) {
 +        static ggml::cpu::repack::sieve_q4_K_traits sieve_q4_K;
@@ -287,12 +545,15 @@ index f515c577c..ff2652dfd 100644
      // instance for Q1_0
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 4, 4, GGML_TYPE_Q8_0> q1_0_4x4_q8_0;
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 8, 4, GGML_TYPE_Q8_0> q1_0_4x8_q8_0;
-@@ -5203,6 +5305,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+@@ -5203,6 +5456,21 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
      return buffer;
  }
  
 +static size_t ggml_backend_cpu_repack_buffer_type_get_alloc_size(ggml_backend_buffer_type_t buft, const struct ggml_tensor * tensor) {
 +    GGML_UNUSED(buft);
++    if (ggml::cpu::repack::anvil_lmhead_wants(tensor)) {
++        return ggml_nbytes(tensor) + ggml::cpu::repack::anvil_lmhead_q4_bytes(tensor);
++    }
 +#ifdef ANVIL_HAVE_SIEVE
 +    if (ggml::cpu::repack::anvil_sieve_wants(tensor)) {
 +        const size_t sz = tensor->type == GGML_TYPE_Q6_K ? anvil_sieve_q6k_size(tensor->ne[1], tensor->ne[0])
@@ -306,7 +567,7 @@ index f515c577c..ff2652dfd 100644
  static size_t ggml_backend_cpu_repack_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
      return TENSOR_ALIGNMENT;
  
-@@ -5266,7 +5380,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
+@@ -5266,7 +5534,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
                             /* .alloc_buffer_n       = */ nullptr,
                             /* .get_alignment        = */ ggml_backend_cpu_repack_buffer_type_get_alignment,
                             /* .get_max_size         = */ nullptr,  // defaults to SIZE_MAX

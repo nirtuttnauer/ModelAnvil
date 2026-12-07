@@ -353,6 +353,21 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 59. WebAssembly SIMD build for in-browser demos
 60. Thread count and SMT policy per CPU family
 
+### Board 2, group F results (small-model decode)
+
+Shapes: random-weight GGUFs with real SmolLM2-135M (hidden 576, vocab 49k) and Qwen2.5-0.5B (hidden 896, vocab 152k) shapes (`make_model.py smol135 / qwen25_05b`). Alternating rounds, medians, 4-vCPU Xeon (noisy, so treat anything under about 5% as noise). "zen4" = the AMD Zen 4 class build, "native" = default build with AMX.
+
+| # | Experiment | Result | Verdict |
+|---|---|---|---|
+| 31 | Per-op profile (`ANVIL_PROFILE=1` prints each op's share of time and its barrier wait at exit) | 135M Q4_K_M: matmuls are 85 to 96% of a step. Q5_0 fallbacks alone take 67%. The lm_head is 17 to 28% once the body is fast. Graph overhead and small ops are under 5% on 1 thread. At 4 threads thread 0 waits about 25% at barriers | Tool kept |
+| 32 | Right format for 576/896-wide models | Q4_K_M silently becomes mostly Q5_0 (576 isn't a multiple of 256), which ggml doesn't repack. IQ4_NL: 1.42 to 1.85x faster than Q4_K_M on both builds. Q4_0: 1.36 to 2.64x (best on AMX) | **Keep**: recommend IQ4_NL (Q4_0 on AMX) for small models, no kernel needed. Quality needs a real model |
+| 33 | Two-pass lm_head: scan the vocabulary with a 4-bit copy, recompute each thread's top 32 exactly (`MODELANVIL_FAST_LMHEAD=1`, Q8_0 or Q6_K output) | Top-10 logits identical (0.0 difference on zen4), top-1 agreement 100%. 135M IQ4_NL: +13% / +16% (zen4, 1 / 4 threads), +3% / +6% native. Qwen 0.5B shape: +9 to 14% zen4, noise on native. 1B (32k vocab): noise | **Keep, opt-in** for CPUs without AMX. Costs +4-bit copy of lm_head in RAM |
+| 34 | Fused RMSNorm + quantize | Profile caps it: RMS_NORM is 0.6 to 2% of a step and quantizing the activation is under 1% | Skipped |
+| 35 | Barrier-free decode GEMV (per-thread activation copy, static split, `MODELANVIL_FAST_SYNC=1`) | +2 to 4% on 135M zen4, 0% native, -4 to +3% on 1B: noise | Kept opt-in, off. The barrier wait is load imbalance from the noisy VM, not barrier cost |
+| 36 | Skip barriers between independent matmuls (`MODELANVIL_SKIP_BARRIERS=1`, on top of 35) | Exact output; 2 barriers skipped per layer; +2%: noise | Kept opt-in, off. Full layer fusion is not worth building given 34 to 36 |
+
+Combined on 135M IQ4_NL, zen4, 4 threads (35 + 36 + 33): 280 to 310 t/s (1.11x), nearly all of it from the lm_head. Against the stock Q4_K_M file, the small-model recipe (IQ4_NL + two-pass lm_head) is about 1.6x to 2x faster.
+
 ### Board 2 parallel plan
 
 - F (31 to 36): kernels thread.
