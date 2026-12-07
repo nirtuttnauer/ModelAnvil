@@ -531,7 +531,7 @@ Platforms thread, Board 2 group J. Hardware we don't have in the cloud VM is rea
 
 | Idea | Status | Result |
 |---|---|---|
-| 55 Zen 4 256 vs 512-bit | done, kept | New 256-bit Q4_K GEMV (`kernels/anvil_q4k_avx256.c`). 512-bit stays the default on AVX-512 machines; `ANVIL_X86_WIDTH=256` picks the ymm kernel. The ymm kernel also gives AVX-VNNI (Alder Lake and later) and plain AVX2 machines a hook. |
+| 55 Zen 4 256 vs 512-bit | done, kept | Zen 5 and Intel: zmm >= ymm end to end (Zen 5 1.17x vs 1.07x at 1 thread). New 256-bit Q4_K GEMV (`kernels/anvil_q4k_avx256.c`). 512-bit stays the default on AVX-512 machines; `ANVIL_X86_WIDTH=256` picks the ymm kernel. The ymm kernel also gives AVX-VNNI (Alder Lake and later) and plain AVX2 machines a hook. |
 | 56 Accelerate BLAS for prompts | done, not kept | No reliable win on the M1 runner: prompts -11% to +18% depending on length |
 | 57 SME for M4/M5 | written, untested on hardware | Kernel in `kernels/anvil_sme_q8.c`; no SME hardware reachable |
 | 58 iGPU prompts + CPU decode | done on CI, inconclusive | The runner's paravirtual GPU is slower than its CPU, so offloading prompts lost 8%. Needs a real Mac GPU |
@@ -551,6 +551,17 @@ Kernel only (Q4_K 8x8 GEMV, 7 shapes from 135M to 8B models, speedup vs ggml's k
 | EPYC 7763, Zen 3 (CI) | n/a | n/a | n/a | n/a | 1.10 to 1.30x / 1.12 to 1.15x |
 
 End to end on the cloud VM (Zen 4 style build, AVX-512 on, AMX off): zmm 1.34 to 1.37x decode vs stock, ymm 1.06 to 1.10x. An AVX-VNNI-only build (`-march=x86-64-v3 -mavxvnni`) gets +16% decode at 1 thread and +8% at 4.
+
+End to end on CI (1B Q4_K_M, alternating medians of 5, decode t/s, flag off vs on):
+
+| Machine | Threads | Stock | anvil zmm (default) | anvil ymm (`ANVIL_X86_WIDTH=256`) |
+|---|---|---|---|---|
+| Xeon 6975P-C | 1 | 15.6 | 23.1 (1.48x) | 22.5 (1.45x) |
+| Xeon 6975P-C | 4 | 34.1 | 46.2 (1.36x) | 46.1 (1.35x) |
+| AMD EPYC 9V45 (Zen 5, AVX-512) | 1 | 45.2 | 52.7 (1.17x) | 48.4 (1.07x) |
+| AMD EPYC 9V45 (Zen 5, AVX-512) | 4 | 64.0 | 65.7 (1.03x) | 66.2 (1.02x) |
+
+The `ubuntu-22.04` runner pool is mixed: one run got a Zen 3 EPYC 7763 and the next a Zen 5 EPYC 9V45. On the first AMD AVX-512 chip we could reach, zmm beats or ties ymm. Zen 5 has full 512-bit units, unlike Zen 4, so a real Zen 4 is still the open case. At 4 threads Zen 5 is bandwidth-bound, so the kernels add little.
 
 Findings:
 - On Intel, zmm wins clearly. On Zen 4, decode is memory-bound, and from RAM the zmm and ymm gap shrinks to about 10%. So the 256-bit kernel should be close to zmm there even if double pumping hurts. The auto-tuner tries both widths on AVX-512 machines and keeps the faster one.
@@ -613,7 +624,8 @@ Policy: use every logical CPU for both decode and prompts. Leaving SMT siblings 
 3. Thread sweep on four machines: SMT helps, poll and pinning don't.
 4. Wasm: found that the build skipped SIMD entirely (CMake processor check). Fixing that gave 2.4 to 2.7x.
 5. Mac runner: Accelerate BLAS and Metal offload measured. Neither helps on the virtual M1.
-6. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
+6. Second CI run: end-to-end Xeon and AMD Zen 5 numbers. zmm stays the default.
+7. SME: kernel and test written. Found the qemu 4-way SMOPA bug with a probe, so the emulator can only check even columns.
 
 ## Board 2 group I: algorithmic decoding (ideas 49 to 54)
 
