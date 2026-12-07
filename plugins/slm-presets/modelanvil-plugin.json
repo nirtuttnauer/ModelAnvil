@@ -1,0 +1,26 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "slm-presets",
+  "name": "SLM training presets",
+  "version": "1.0.0",
+  "description": "Tested starting points for fine-tuning small language models (under 4B parameters) on a laptop or a single GPU.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": [],
+  "contributes": {
+    "training_presets": [
+      {"id": "tiny-chat-sft", "name": "Tiny chat SFT", "model_size": "135M–500M", "recipe": "full_sft", "steps": 300, "learning_rate": 0.0001, "validation_interval": 50, "seed": 42,
+       "description": "Full fine-tuning for very small chat models. Fits in 8 GB and learns a new tone or format quickly.",
+       "notes": "Use 300–2,000 short conversations. If validation loss rises after step 150, stop early or halve the learning rate."},
+      {"id": "quick-lora", "name": "Quick LoRA adapter", "model_size": "0.5B–3B", "recipe": "lora_adapter", "steps": 200, "learning_rate": 0.0002, "validation_interval": 25, "seed": 42,
+       "description": "A small adapter for one task such as classification, extraction or a house style. Trains in minutes on one GPU.",
+       "notes": "Adapters keep the base model frozen, so you can stack several tasks on one base and switch between them."},
+      {"id": "laptop-qlora", "name": "Laptop QLoRA", "model_size": "1B–4B", "recipe": "qlora_adapter", "steps": 400, "learning_rate": 0.0002, "validation_interval": 50, "seed": 42,
+       "description": "4-bit QLoRA for Apple GPUs and 16 GB machines. Slower per step than LoRA, but uses about a third of the memory.",
+       "notes": "Keep sequences under 1,024 tokens. Close other apps that use GPU memory."},
+      {"id": "domain-adapt", "name": "Domain vocabulary", "model_size": "135M–1.7B", "recipe": "continued_pretraining", "steps": 1000, "learning_rate": 0.00005, "validation_interval": 100, "seed": 42,
+       "description": "Continued pretraining on your raw documents so a small model learns domain terms before you instruction-tune it.",
+       "notes": "Follow with a short SFT run. Use a low learning rate to avoid forgetting general language."}
+    ]
+  }
+}

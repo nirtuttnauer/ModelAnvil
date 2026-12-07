@@ -5,12 +5,13 @@ import { apiRequest, errorMessage } from '../api/client';
 import type { ChatMessage, LocalModel } from '../api/inference';
 import { answerMessages, briefProblem, cleanMessage, completionText, dimensionMessages, generatorMessages, judgeMessages, parseDimensions, parseVerdict, planSamples, type TeacherBrief } from '../api/teacher-data';
 import { MAX_TURNS, STRESS_COUNTS, fixedConversation, followUpMessages, isDone, outcome, passRate, summarize, transcript, type StressResult } from '../api/stress-test';
+import { casesFromResults, defaultSetName, resultsFromStress, type TestSet } from '../api/test-sets';
 import './stress-test.css';
 
 const OUTCOME = { pass: { tone: 'success', label: 'Passed' }, fail: { tone: 'error', label: 'Failed' }, unsure: { tone: 'caution', label: 'Reviewers split' } } as const;
 
 /** Simulated users probe a model against its job and rules; failures become teacher-fixed training examples. */
-export function StressTest({ token }: { token: string }) {
+export function StressTest({ token, onSavedSet }: { token: string; onSavedSet?: () => void }) {
   const [models, setModels] = useState<LocalModel[]>([]);
   const [target, setTarget] = useState('');
   const [teacher, setTeacher] = useState('');
@@ -22,6 +23,7 @@ export function StressTest({ token }: { token: string }) {
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(0);
+  const [savedSet, setSavedSet] = useState('');
   const controller = useRef<AbortController | null>(null);
   const running = !!progress;
 
@@ -48,7 +50,7 @@ export function StressTest({ token }: { token: string }) {
     const call = async (model: string, messages: ChatMessage[], maxTokens: number, temperature: number) => completionText(await apiRequest<unknown>('/api/v1/inference/chat/completions', token,
       { method: 'POST', signal: abort.signal, body: JSON.stringify({ model, messages, max_tokens: maxTokens, temperature, stream: false }) }));
     const update = (id: string, change: Partial<StressResult>) => setResults(current => current.map(r => r.id === id ? { ...r, ...change } : r));
-    setError(''); setResults([]); setSaved(0);
+    setError(''); setResults([]); setSaved(0); setSavedSet('');
     try {
       setProgress('Planning varied users');
       const dimensions = parseDimensions(await call(teacher, dimensionMessages(brief), 256, 0.7));
@@ -86,6 +88,16 @@ export function StressTest({ token }: { token: string }) {
       if (controller.current === abort) controller.current = null;
       setProgress('');
     }
+  }
+
+  async function saveSet() {
+    try {
+      const existing = (await apiRequest<TestSet[]>('/api/v1/conversation-test-sets/', token)).map(s => s.name);
+      const setName = defaultSetName(task, existing);
+      const created = await apiRequest<TestSet>('/api/v1/conversation-test-sets/', token, { method: 'POST', body: JSON.stringify({ name: setName, job: task, rules, cases: casesFromResults(results) }) });
+      await apiRequest(`/api/v1/conversation-test-sets/${created.set_id}/runs/`, token, { method: 'POST', body: JSON.stringify({ model_id: target, model_name: name(target), judge_name: name(teacher), results: resultsFromStress(results) }) });
+      setSavedSet(setName); onSavedSet?.();
+    } catch (e) { setError(errorMessage(e)); }
   }
 
   async function writeFix(row: StressResult) {
@@ -132,6 +144,10 @@ export function StressTest({ token }: { token: string }) {
         <Stat label="Reviewers split" value={report.overall.unsure} hint="Worth a human look" />
         {saved > 0 && <Stat label="Fixes saved" value={saved} tone="success" hint="Ready for the next fine-tune" />}
       </StatRow>
+      <div data-ui="actions" className="stress-save-set">
+        <Button type="button" size="sm" onClick={() => void saveSet()} disabled={running || !!savedSet}>{savedSet ? `Saved as “${savedSet}”` : 'Save as a regression set'}</Button>
+        <span className="muted">{savedSet ? 'Replay it against each new fine-tune under Regression tests.' : 'Keep these conversations to replay against future versions.'}</span>
+      </div>
       <div className="stress-breakdowns">
         {[{ title: 'By kind of request', rows: report.byTarget }, { title: 'By what varied', rows: report.byDimension }].map(table => <div key={table.title} className="table-scroll" tabIndex={0}><RecordTable>
           <caption>{table.title}</caption>

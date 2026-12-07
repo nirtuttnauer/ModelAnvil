@@ -1,5 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
+  .recipe-plugins { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); padding: var(--space-8) var(--space-12); border: 1px dashed var(--primary-border); border-radius: var(--radius-control); background: var(--primary-surface); }
+  .recipe-plugins > span { font-size: var(--type-12); font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--primary-text); }
   .recipe-steps { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-8); }
   .recipe-step { display: grid; gap: var(--space-12); border: 0; padding: 0; margin: 0; min-width: 0; }
   .recipe-merge { display: grid; gap: var(--space-4); }

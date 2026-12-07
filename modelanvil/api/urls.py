@@ -12,6 +12,7 @@ from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
 from modelanvil.api.views import accounts, capability_ledger, guided_training
+from modelanvil.api.views import desktop as desktop_views
 from modelanvil.api.views import activation
 from modelanvil.api.views.deployment import DeploymentCapabilities
 from modelanvil.api.views import privacy
@@ -27,6 +28,7 @@ from modelanvil.api.views import models_evals
 from modelanvil.api.views import model_workspace, hub_connection
 from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
+from modelanvil.api.views import plugins as plugin_views
 from modelanvil.api.views import system_monitor as system_monitor_views
 from modelanvil.api.views import recipes as recipe_views
 from modelanvil.api.views import openapi as openapi_views
@@ -38,6 +40,7 @@ from modelanvil.api.views import training_views
 from modelanvil.api.views import worker_artifacts as worker_artifact_views
 from modelanvil.api.views import workers as worker_views
 from modelanvil.data.bank import views as bank_views
+from modelanvil.agent_access.urls import api_urlpatterns as agent_access_api
 
 router = DefaultRouter()
 router.register("research-sessions", research.ResearchViewSet, basename="research-session")
@@ -81,6 +84,7 @@ router.register("worker-inventory", infrastructure_views.WorkerViewSet, basename
 # Models & Evaluations
 router.register("models", models_evals.ModelViewSet, basename="model")
 router.register("tools", tools.ToolsViewSet, basename="tools")
+router.register("plugins", plugin_views.PluginViewSet, basename="plugin")
 router.register("audio", audio.AudioViewSet, basename="audio")
 router.register("specialists", specialists.SpecialistViewSet, basename="specialist")
 router.register("recipes", recipe_views.RecipeViewSet, basename="recipe")
@@ -88,7 +92,11 @@ router.register("model-imports", model_workspace.ModelImportViewSet, basename="m
 router.register("chat-conversations", model_workspace.ConversationViewSet, basename="chat-conversation")
 router.register("chat-comparisons", model_workspace.ComparisonViewSet, basename="chat-comparison")
 router.register("chat-presets", model_workspace.PresetViewSet, basename="chat-preset")
+router.register("deployments", model_workspace.DeploymentViewSet, basename="model-deployment")
+router.register("compute-prices", training_views.ComputePriceViewSet, basename="compute-price")
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
+router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
+router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")
@@ -141,6 +149,7 @@ urlpatterns = [
     path("accounts/invitations/", accounts.AccountInvite.as_view()),
     path("accounts/invitations/<uuid:invitation_id>/", accounts.AccountInviteRevoke.as_view()),
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),
+    path("desktop/training-runtime/", desktop_views.DesktopTrainingRuntime.as_view()),
     path("fine-tuning/options/", guided_training.GuidedOptions.as_view()),
     path("fine-tuning/setup/", guided_training.GuidedSetup.as_view()),
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
@@ -160,6 +169,7 @@ urlpatterns = [
          name="worker-artifact-grant-revoke"),
     path("workers/artifact-grants/<uuid:grant_id>/download/", worker_artifact_views.download,
          name="worker-artifact-download"),
+    path("agent-access/", include(agent_access_api)),
     path("workers/", include(worker_views.urls)),
     path("", include(run_detail_views.urlpatterns)),
     path("", include(router.urls)),
