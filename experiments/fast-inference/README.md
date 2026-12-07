@@ -190,7 +190,37 @@ Real-hardware runs go through GitHub's ARM runners (`.github/workflows/fast-infe
 script `scripts/ci_arm_bench.sh`, also runnable by hand on any ARM Mac or Linux box):
 `ubuntu-24.04-arm` is Neoverse N2 and `macos-15`/`macos-26` are Apple M1 class (3 cores, virtual).
 
-ARM_RESULTS_PLACEHOLDER
+Kernel vs ggml's own NEON kernel on the same data (single thread):
+
+| Runner | ggml layout | anvil 8x8 A, in cache | from RAM | anvil 8x4, in cache |
+|---|---|---|---|---|
+| Neoverse N2 (`ubuntu-24.04-arm`, i8mm) | 8x8 | **1.07x** (14.1 -> 15.1 GB/s) | **1.06x to 1.13x** | 0.89x |
+| Apple M1 (`macos-15`, no i8mm) | 8x4 | 1.11x to 1.14x | noisy (0.8x to 1.35x) | 1.03x to 1.07x |
+
+End to end (llama-bench tg64, flag off vs on, 5 alternating rounds):
+
+| Runner | 1 thread | all cores |
+|---|---|---|
+| Neoverse N2, 4 cores, run 1 | 17.41 -> 18.15 t/s (1.04x) | 56.85 -> 60.40 t/s (1.06x) |
+| Neoverse N2, 4 cores, run 2 (other host) | 14.76 -> 14.76 t/s (1.00x) | 52.60 -> 53.00 t/s (1.01x) |
+| Apple M1 (virtual), 3 cores, run 1 | 36.6 -> 36.8 t/s (1.00x) | 56.5 -> 54.7 t/s (0.97x, within noise) |
+| Apple M1 (virtual), 3 cores, run 2 | 40.1 -> 43.0 t/s (1.07x, noisy) | 82.4 -> 82.9 t/s (1.01x) |
+
+Honest summary: **0 to 6% on ARM servers and nothing reliable on M1.** ggml's ARM
+kernels are already close to what the memory system gives a core, so this idea doesn't
+get anywhere near 3x on ARM. The kernels stay behind the flag and the auto-tuner only
+turns them on where they measure faster. Two findings matter more than the kernels:
+- On Neoverse N2, ggml's **8x4** GEMV (16.7 GB/s) beats its own 8x8 GEMV (14.1 GB/s), but
+  ggml picks 8x8 whenever the CPU has i8mm (for faster prompt GEMMs). Decode-heavy use
+  on i8mm CPUs could gain about 18% from the 8x4 layout.
+- Software prefetch with a streaming hint halves bandwidth on N2 (0.5x to 0.6x), so it's off on ARM.
+- Logits with the flag on differ from stock by 0.22 (N2) and 0.27 (M1) on a 4.8 range,
+  the same size as the x86 kernels. On random weights the top token flips on 6% (N2)
+  and 19% (M1) of steps because the test model's logits are nearly tied.
+- The auto-tuner picked anvil on N2 (61.1 vs 57.4 and 54.0 vs 52.8 t/s) and **stock ggml on M1** both times, which is right.
+
+Not covered yet: M2 and later (i8mm, so the 8x8 path) and M4/M5 SME. GitHub's macOS
+runners are all M1 class. Nir's Mac would answer that, with permission.
 
 ### Idea 30: first-run auto-tuner
 
@@ -218,7 +248,8 @@ real model.
 | P3 | AMX-layout Q6_K decode kernel, same tricks | **1.7x to 1.9x** from RAM; decode 1.73x end to end with P2 | yes |
 | P4 | Quant sweep, 9 mixes x 2 builds x flag | Q4_K + Q6_K output fastest; smaller formats slower | yes, recipe |
 | P5 | NEON 8x8 A (integer accumulation), 8x8 B (TBL scale expansion), 8x4, prefetch dist 2 | first N2 run: A 0.93x to 1.03x in cache, B and 8x4 slower; **from RAM 0.5x to 0.6x** (the streaming prefetch hint hurt) | no |
-| P6 | NEON, prefetch off | see ARM table | ARM_P6_PLACEHOLDER |
+| P6 | NEON, prefetch off, error metric relative to max output | N2: 8x8 A 1.07x in cache, 1.06x to 1.13x from RAM, decode +4 to 6%; M1: no end-to-end gain | A yes (default), B no |
+| P8 | NEON 8x4 with 8 accumulator chains instead of 4 | no change (N2 still 0.85x of ggml's 8x4, M1 0.97x to 1.04x): the gap isn't SDOT latency | kept, neutral |
 | P7 | Auto-tuner with logits gate | 36 to 69 s per machine, picks verified configs only | yes |
 
 ## The 30-idea board
