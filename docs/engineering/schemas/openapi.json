@@ -4581,7 +4581,11 @@
                 "adapter",
                 "json",
                 "merged",
-                "gguf-q8"
+                "gguf-f16",
+                "gguf-q8",
+                "gguf-q6_k",
+                "gguf-q5_k_m",
+                "gguf-q4_k_m"
               ],
               "default": "native"
             },
@@ -4590,7 +4594,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Verified ZIP archive or JSON bundle/manifest. Native includes separate base and adapters. Adapter-only includes tokenizer/configuration and exact base provenance. Prepared merged or Q8_0 archives retain immutable IDs and checksum ETags; no API conversion or release approval is implied.",
+            "description": "Verified ZIP archive or JSON bundle/manifest. Native includes separate base and adapters. Adapter-only includes tokenizer/configuration and exact base provenance. Prepared merged or GGUF (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M) archives retain immutable IDs and checksum ETags; no API conversion or release approval is implied.",
             "content": {
               "application/zip": {
                 "schema": {
@@ -4658,7 +4662,11 @@
                 "adapter",
                 "json",
                 "merged",
-                "gguf-q8"
+                "gguf-f16",
+                "gguf-q8",
+                "gguf-q6_k",
+                "gguf-q5_k_m",
+                "gguf-q4_k_m"
               ],
               "default": "native"
             },
@@ -4667,7 +4675,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Verified ZIP archive or JSON bundle/manifest. Native includes separate base and adapters. Adapter-only includes tokenizer/configuration and exact base provenance. Prepared merged or Q8_0 archives retain immutable IDs and checksum ETags; no API conversion or release approval is implied.",
+            "description": "Verified ZIP archive or JSON bundle/manifest. Native includes separate base and adapters. Adapter-only includes tokenizer/configuration and exact base provenance. Prepared merged or GGUF (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M) archives retain immutable IDs and checksum ETags; no API conversion or release approval is implied.",
             "content": {
               "application/zip": {
                 "schema": {
@@ -10813,7 +10821,7 @@
           "export_options": {
             "type": "array",
             "readOnly": true,
-            "description": "Supported formats for this completed run. Merged Safetensors and Q8_0 GGUF appear only after trusted local preparation. Loadability, quality and release gates are separate.",
+            "description": "Supported formats for this completed run. Merged Safetensors and GGUF levels (F16, Q8_0, Q6_K, Q5_K_M, Q4_K_M) appear only after trusted local preparation. Loadability, quality and release gates are separate.",
             "items": {
               "type": "object",
               "required": [
@@ -10830,7 +10838,11 @@
                     "adapter",
                     "json",
                     "merged",
-                    "gguf-q8"
+                    "gguf-f16",
+                    "gguf-q8",
+                    "gguf-q6_k",
+                    "gguf-q5_k_m",
+                    "gguf-q4_k_m"
                   ]
                 },
                 "label": {

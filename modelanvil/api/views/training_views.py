@@ -52,10 +52,11 @@ def training_export_options(run):
             options.append({'format': 'adapter', 'label': 'LoRA adapter only (ZIP)', 'extension': 'zip',
                             'description': 'Includes adapter weights, adapter configuration and base provenance. Requires the exact base model recorded in the provenance.'})
     if module is cpu_hf_runtime:
-        from modelanvil.runners.training.cpu_exports import export_records, FORMATS
+        from modelanvil.runners.training.cpu_exports import export_records, FORMATS, GGUF_LEVELS
         prepared = {v['cpu_export']['format'] for v in export_records(run).values_list('metadata', flat=True)}
         options.extend({'format': name, 'label': label, 'extension': 'zip',
-                        'description': 'Prepared immutable CPU export with verified files and load receipt. Quality and release qualification remain separate.'}
+                        'description': ((GGUF_LEVELS[name]['summary'] + ' ') if name in GGUF_LEVELS else '')
+                                       + 'Prepared immutable CPU export with verified files and load receipt. Quality and release qualification remain separate.'}
                        for name, label in FORMATS.items() if name in prepared)
     options.append({'format': 'json', 'label': 'Snapshot manifest (JSON)' if transformer else 'Reference bundle (JSON)', 'extension': 'json',
                     'description': 'Artifact references and provenance only; model weights are downloaded with the ZIP options.' if transformer
@@ -419,7 +420,8 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 review = guided_review(run, evaluation)
             except ValueError as exc:
                 raise serializers.ValidationError(str(exc)) from None
-        if selected_format in {'merged', 'gguf-q8'}:
+        from modelanvil.runners.training.cpu_exports import FORMATS as CPU_EXPORT_FORMATS
+        if selected_format in CPU_EXPORT_FORMATS:
             from modelanvil.runners.training.cpu_exports import open_export
             try:
                 record, stream = open_export(run, selected_format)
