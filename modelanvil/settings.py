@@ -17,6 +17,8 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
 # checkout; the desktop app points it at the per-user data folder because its bundled code is read-only.
 MODELANVIL_HOME = Path(os.environ.get("MODELANVIL_HOME") or BASE_DIR)
+# Set by modelanvil.desktop: a single-user install on the person's own computer.
+MODELANVIL_DESKTOP = os.environ.get("MODELANVIL_DESKTOP") == "1"
 
 # Operator-owned allowlist; entries bind installed code and secret references to tenants.
 MODELANVIL_PLUGINS = json.loads(os.environ.get("MODELANVIL_PLUGINS") or "{}")
