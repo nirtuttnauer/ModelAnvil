@@ -2,8 +2,11 @@ import { Button } from './ui';
 import { useEffect, useId, useMemo, useRef, useState, type ElementType } from 'react';
 import { CornerDownLeft, History, Search, Zap } from 'lucide-react';
 import { rankCommands, readRecentPages, rememberPage, type PaletteCommand } from './command-palette';
+import { t } from '../i18n';
 
 export type { PaletteCommand };
+
+const groupKeys = { Recent: 'palette.group.recent', Actions: 'palette.group.actions', Pages: 'palette.group.pages' } as const;
 
 /**
  * The command palette (⌘K / Ctrl K): jump to any page, run common actions and reopen recent pages.
@@ -59,32 +62,32 @@ export function WorkspaceSearch({ pages, actions = [], active, onNavigate }: {
   }
 
   let lastGroup: string | null = null;
-  return <><Button type="button" className="workspace-search" title="Search pages and actions (⌘ or Ctrl K)" onClick={openPalette}><Search size={16} aria-hidden="true" /><span>Go to…</span><kbd aria-hidden="true">⌘K</kbd></Button>
-    <dialog data-ui="dialog" className="command-palette" ref={dialog} aria-label="Command palette" onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}>
+  return <><Button type="button" className="workspace-search" title={t('search.buttonTitle')} onClick={openPalette}><Search size={16} aria-hidden="true" /><span>{t('search.button')}</span><kbd aria-hidden="true">⌘K</kbd></Button>
+    <dialog data-ui="dialog" className="command-palette" ref={dialog} aria-label={t('palette.label')} onClick={e => { if (e.target === dialog.current) dialog.current?.close(); }}>
       <div className="command-palette-field">
         <Search size={18} aria-hidden="true" />
         <input ref={input} autoFocus role="combobox" aria-expanded="true" aria-controls={`${id}-list`} aria-activedescendant={results.length ? `${id}-${current}` : undefined} aria-autocomplete="list"
-          aria-label="Search pages and actions" placeholder="Search pages and actions…" value={query} spellCheck={false}
+          aria-label={t('palette.input')} placeholder={t('palette.placeholder')} value={query} spellCheck={false}
           onChange={e => { setQuery(e.target.value); setCursor(0); }} onKeyDown={keydown} />
         <kbd aria-hidden="true">Esc</kbd>
       </div>
-      <div className="command-palette-list" id={`${id}-list`} role="listbox" aria-label="Results" ref={list}>
+      <div className="command-palette-list" id={`${id}-list`} role="listbox" aria-label={t('palette.results')} ref={list}>
         {results.map((command, index) => {
           const header = command.group !== lastGroup && !query.trim() ? command.group : null;
           lastGroup = command.group;
           const Icon = (command.icon as ElementType | undefined) ?? (command.group === 'Recent' ? History : command.group === 'Actions' ? Zap : Search);
           return <div key={command.id} role="presentation">
-            {header && <div className="command-palette-group" role="presentation">{header}</div>}
+            {header && <div className="command-palette-group" role="presentation">{t(groupKeys[header])}</div>}
             <div id={`${id}-${index}`} role="option" aria-selected={index === current} data-index={index} className="command-palette-option"
               onMouseMove={() => { if (index !== current) setCursor(index); }} onClick={() => run(command)}>
               <span className="command-palette-icon" aria-hidden="true"><Icon size={16} /></span>
               <span className="command-palette-text"><strong>{command.label}</strong>{command.description && <small>{command.description}</small>}</span>
-              <span className="command-palette-kind">{index === current ? <CornerDownLeft size={14} aria-label="Enter" /> : command.group === 'Actions' ? 'Action' : 'Page'}</span>
+              <span className="command-palette-kind">{index === current ? <CornerDownLeft size={14} aria-label={t('palette.enter')} /> : command.group === 'Actions' ? t('palette.kind.action') : t('palette.kind.page')}</span>
             </div>
           </div>;
         })}
-        {!results.length && <p className="command-palette-empty">Nothing matches “{query}”. Try a page name such as “fine-tune” or “logs”.</p>}
+        {!results.length && <p className="command-palette-empty">{t('palette.noMatch', { query })}</p>}
       </div>
-      <footer className="command-palette-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> move</span><span><kbd>↵</kbd> open</span><span><kbd>Esc</kbd> close</span></footer>
+      <footer className="command-palette-footer" aria-hidden="true"><span><kbd>↑</kbd><kbd>↓</kbd> {t('palette.move')}</span><span><kbd>↵</kbd> {t('palette.open')}</span><span><kbd>Esc</kbd> {t('palette.close')}</span></footer>
     </dialog></>;
 }

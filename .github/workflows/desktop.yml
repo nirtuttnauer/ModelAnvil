@@ -1,0 +1,88 @@
+name: Desktop
+
+# Builds the desktop installers on each platform. Pull requests that touch the
+# desktop app or the backend launcher get installers as workflow artifacts; a
+# "desktop-v*" tag also attaches them to a draft GitHub release.
+on:
+  pull_request:
+    paths:
+      - 'desktop/**'
+      - 'modelanvil/desktop.py'
+      - 'modelanvil/desktop_runtime.py'
+      - 'modelanvil/test_desktop.py'
+      - 'requirements.txt'
+      - 'requirements.desktop.txt'
+      - '.github/workflows/desktop.yml'
+      - '.github/actions/desktop-build/**'
+  push:
+    tags: ['desktop-v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: desktop-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  release:
+    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Create a draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --title "ModelAnvil desktop ${TAG#desktop-v}" --generate-notes
+
+  build-macos:
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: macos-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: macos-arm64
+          bundles: app,dmg
+          token: ${{ github.token }}
+
+  build-windows:
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: windows-latest
+    permissions:
+      contents: write
+    steps:
+      # Windows runners check out with CRLF line endings by default. The token
+      # check, the build's source digest and pinned catalog checksums need the
+      # committed bytes, and the installer should carry them too.
+      - name: Keep committed line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: windows-x64
+          bundles: nsis,msi
+          token: ${{ github.token }}
+
+  build-linux:
+    needs: release
+    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    runs-on: ubuntu-22.04
+    # No AppImage yet: linuxdeploy tries to re-resolve every library inside the
+    # bundled Python runtime and fails on psycopg's vendored ones.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: linux-x64
+          bundles: deb,rpm
+          token: ${{ github.token }}

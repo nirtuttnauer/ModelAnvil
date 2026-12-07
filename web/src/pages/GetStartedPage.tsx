@@ -5,6 +5,7 @@ import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
 import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
+import { DesktopRuntimeSetup } from '../components/DesktopRuntimeSetup';
 import './get-started.css';
 
 const START_COMMAND = 'python manage.py run_local';
@@ -155,10 +156,17 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
           <span><small>Memory</small>{memoryLabel(options?.compute.memory_bytes)}</span>
           {record.computerAt && <span><small>Detected after</small>{formatDuration(record.computerAt - record.startedAt)}</span>}
         </span> : !open('computer') && hasModel ? <span className="muted">The training service is offline, but you already have a model to chat with.</span> : undefined}>
-        <p>ModelAnvil runs models with a small service on this computer. Start it in a terminal from the ModelAnvil folder:</p>
-        <CopyCommand command={START_COMMAND} />
-        <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Waiting for your computer. This step finishes by itself once the service is running.</p>
-        {options && !options.compute.available && options.compute.message && !options.compute.message.includes('run_local') && <Notice tone="caution" as="p">{options.compute.message}</Notice>}
+        {options?.compute.desktop_runtime ? <>
+          {/* The desktop app runs the service itself; it may only need the training runtime. */}
+          <p>{options.compute.message}</p>
+          <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} />
+          {options.compute.desktop_runtime.state === 'installed' && <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Waiting for your computer. This step finishes by itself.</p>}
+        </> : <>
+          <p>ModelAnvil runs models with a small service on this computer. Start it in a terminal from the ModelAnvil folder:</p>
+          <CopyCommand command={START_COMMAND} />
+          <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> Waiting for your computer. This step finishes by itself once the service is running.</p>
+          {options && !options.compute.available && options.compute.message && !options.compute.message.includes('run_local') && <Notice tone="caution" as="p">{options.compute.message}</Notice>}
+        </>}
         {optionsError && <Notice tone="error" role="alert">{optionsError}</Notice>}
       </Step>
 

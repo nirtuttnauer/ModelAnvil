@@ -1,0 +1,171 @@
+"""The desktop backend launcher: first-run workspace, key rotation and port reuse."""
+import os
+import socket
+import stat
+import tempfile
+from pathlib import Path
+from unittest import mock
+
+from django.test import TestCase, override_settings
+from rest_framework.test import APIClient
+
+from modelanvil import desktop
+from modelanvil.identity.models import ApiKey, Membership, Project, Role, Tenant, User, hash_api_key
+
+
+class EnsureWorkspaceTests(TestCase):
+    def setUp(self):
+        self.data_dir = Path(tempfile.mkdtemp())
+
+    def test_first_run_creates_a_private_owner_workspace_and_key(self):
+        token = desktop.ensure_workspace(self.data_dir)
+        user = User.objects.get(email='you@desktop.modelanvil.local')
+        self.assertFalse(user.has_usable_password())
+        membership = Membership.objects.get(user=user)
+        self.assertEqual(membership.role, Role.OWNER)
+        self.assertTrue(Project.objects.filter(tenant_id=membership.tenant_id).exists())
+        key = ApiKey.objects.get(secret_hash=hash_api_key(token))
+        self.assertEqual((key.role, key.is_active, key.tenant_id), (Role.OWNER, True, membership.tenant_id))
+        key_file = self.data_dir / 'desktop-key'
+        self.assertEqual(key_file.read_text(), token)
+        if os.name == 'posix':
+            self.assertEqual(stat.S_IMODE(key_file.stat().st_mode), 0o600)
+
+    def test_later_runs_reuse_the_workspace_and_key(self):
+        first = desktop.ensure_workspace(self.data_dir)
+        second = desktop.ensure_workspace(self.data_dir)
+        self.assertEqual(first, second)
+        self.assertEqual(Tenant.objects.count(), 1)
+        self.assertEqual(ApiKey.objects.count(), 1)
+
+    def test_a_revoked_key_is_replaced_and_old_keys_deactivated(self):
+        first = desktop.ensure_workspace(self.data_dir)
+        ApiKey.objects.filter(secret_hash=hash_api_key(first)).update(is_active=False)
+        second = desktop.ensure_workspace(self.data_dir)
+        self.assertNotEqual(first, second)
+        self.assertEqual(list(ApiKey.objects.filter(is_active=True).values_list('secret_hash', flat=True)), [hash_api_key(second)])
+
+    def test_a_tampered_key_file_does_not_grant_access(self):
+        desktop.ensure_workspace(self.data_dir)
+        (self.data_dir / 'desktop-key').write_text('mkv_not_a_real_key')
+        token = desktop.ensure_workspace(self.data_dir)
+        self.assertNotEqual(token, 'mkv_not_a_real_key')
+        self.assertTrue(ApiKey.objects.filter(secret_hash=hash_api_key(token), is_active=True).exists())
+
+
+class EnvironmentTests(TestCase):
+    def test_writable_state_moves_to_the_data_folder(self):
+        data_dir = Path(tempfile.mkdtemp())
+        with mock.patch.dict(os.environ, {}, clear=False):
+            desktop.configure_environment(data_dir)
+            self.assertEqual(os.environ['MODELANVIL_HOME'], str(data_dir))
+            self.assertEqual(os.environ['DJANGO_DEBUG'], '0')
+            self.assertEqual(os.environ['MODELANVIL_SELF_SERVICE_ACCOUNTS'], '0')
+            secret = os.environ['DJANGO_SECRET_KEY']
+            self.assertGreater(len(secret), 40)
+            desktop.configure_environment(data_dir)
+            self.assertEqual(os.environ['DJANGO_SECRET_KEY'], secret, 'the secret key persists across launches')
+
+
+class PortTests(TestCase):
+    def test_the_remembered_port_is_reused_and_a_busy_one_skipped(self):
+        data_dir = Path(tempfile.mkdtemp())
+        port = desktop.choose_port(data_dir, None)
+        self.assertEqual(desktop.choose_port(data_dir, None), port)
+        with socket.socket() as busy:
+            busy.bind(('127.0.0.1', port))
+            other = desktop.choose_port(data_dir, None)
+        self.assertNotEqual(other, port)
+        self.assertEqual((data_dir / 'port').read_text(), str(other))
+
+    def test_an_explicit_port_wins(self):
+        self.assertEqual(desktop.choose_port(Path(tempfile.mkdtemp()), 51234), 51234)
+
+
+class TrainingRuntimeTests(TestCase):
+    """The optional training runtime the desktop app installs on request."""
+
+    def setUp(self):
+        from modelanvil.core.tenancy import reset_context
+        from modelanvil.identity.models import generate_api_key
+        reset_context()
+        self.home = Path(tempfile.mkdtemp())
+        self.tenant = Tenant.objects.create(name='Desktop', slug='desktop-runtime')
+        self.clients = {}
+        for role in (Role.OWNER, Role.VIEWER):
+            secret, hashed = generate_api_key()
+            ApiKey.objects.create(tenant=self.tenant, name=role, role=role, secret_hash=hashed)
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+            self.clients[role] = client
+
+    def desktop(self):
+        return override_settings(MODELANVIL_DESKTOP=True, MODELANVIL_HOME=self.home, ALLOWED_HOSTS=['testserver'])
+
+    def test_server_installs_do_not_expose_the_endpoint(self):
+        with override_settings(MODELANVIL_DESKTOP=False, ALLOWED_HOSTS=['testserver']):
+            self.assertEqual(self.clients[Role.OWNER].get('/api/v1/desktop/training-runtime/').status_code, 404)
+            self.assertEqual(self.clients[Role.OWNER].post('/api/v1/desktop/training-runtime/', {}, format='json').status_code, 404)
+
+    def test_viewers_see_the_status_but_only_owners_install(self):
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(True, 'About 300 MB.')), \
+                mock.patch('modelanvil.desktop_runtime.threading.Thread') as thread:
+            status = self.clients[Role.VIEWER].get('/api/v1/desktop/training-runtime/')
+            self.assertEqual(status.status_code, 200)
+            self.assertEqual((status.data['supported'], status.data['state']), (True, 'missing'))
+            self.assertEqual(self.clients[Role.VIEWER].post('/api/v1/desktop/training-runtime/', {}, format='json').status_code, 403)
+            started = self.clients[Role.OWNER].post('/api/v1/desktop/training-runtime/', {}, format='json')
+            self.assertEqual(started.status_code, 202)
+            self.assertEqual(started.data['state'], 'installing')
+            thread.return_value.start.assert_called_once()
+        from modelanvil import desktop_runtime
+        desktop_runtime._lock.release()
+
+    def test_unsupported_computers_get_a_reason_not_an_install(self):
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(False, 'Needs Apple silicon.')):
+            response = self.clients[Role.OWNER].post('/api/v1/desktop/training-runtime/', {}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Needs Apple silicon.', response.content.decode())
+
+    def test_an_installed_runtime_is_added_to_the_import_path(self):
+        from modelanvil import desktop_runtime
+        with self.desktop():
+            target = desktop_runtime.runtime_dir(self.home)
+            target.mkdir(parents=True)
+            (target / '.complete').write_text('torch')
+            with mock.patch.object(desktop_runtime.sys, 'path', list(desktop_runtime.sys.path)), \
+                    mock.patch.dict(os.environ, {'PYTHONPATH': ''}):
+                desktop_runtime.activate(self.home)
+                self.assertEqual(desktop_runtime.sys.path[-1], str(target))
+                self.assertEqual(os.environ['PYTHONPATH'], str(target))
+                self.assertEqual(desktop_runtime.status()['state'], 'installed')
+
+    def test_the_compute_message_points_at_the_install_not_a_terminal(self):
+        from modelanvil.runners.training.managed import host_status
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(True, 'About 300 MB.')):
+            status = host_status()
+        self.assertFalse(status['available'])
+        self.assertNotIn('run_local', status['message'])
+        self.assertIn('Install the training runtime', status['message'])
+        self.assertEqual(status['desktop_runtime']['state'], 'missing')
+        with override_settings(MODELANVIL_DESKTOP=False):
+            self.assertIn('run_local', host_status()['message'])
+            self.assertNotIn('desktop_runtime', host_status())
+
+
+class TrainingSupervisorTests(TestCase):
+    def test_the_device_follows_the_platform_and_can_be_turned_off(self):
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': 'off'}):
+            self.assertIsNone(desktop.training_device())
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
+                mock.patch('modelanvil.desktop_runtime.sys.platform', 'darwin'), mock.patch('modelanvil.desktop_runtime.platform.machine', return_value='arm64'):
+            self.assertEqual(desktop.training_device(), 'mps:0')
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
+                mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'):
+            self.assertIsNone(desktop.training_device())
+
+    def test_the_service_runs_as_a_child_of_this_backend(self):
+        command = desktop.TrainingSupervisor(Path('/data'), 'mps:0').command()
+        self.assertEqual(command[1:4], ['-s', '-m', 'modelanvil.desktop'])
+        self.assertEqual(command[-4:], ['--service', 'training', '--device', 'mps:0'])
+        self.assertNotIn('--no-stdin-watch', command, 'the service must exit with the backend')

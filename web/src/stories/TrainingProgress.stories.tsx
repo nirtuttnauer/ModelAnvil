@@ -19,7 +19,7 @@ const meta = {
       http.get('/api/v1/training-runs/', () => {
         reads++;
         if (state === 'interrupted' && reads === 2) return HttpResponse.json({ detail: 'Demo connection interrupted' }, { status: 503 });
-        const step = state === 'live' ? Math.min(80, 20 + 10 * (reads - 1)) : ['completed', 'small-loss'].includes(state) ? 80 : state === 'queued' ? 0 : 20;
+        const step = state === 'live' ? Math.min(80, 20 + 10 * (reads - 1)) : ['completed', 'small-loss', 'smarter'].includes(state) ? 80 : state === 'queued' ? 0 : 20;
         const pending = state === 'queued', stopped = state === 'failed' || state === 'cancelled';
         const status = step === 80 ? 'completed' : pending ? 'pending' : stopped ? state : 'running';
         const metrics = state === 'missing' ? [] : Array.from({ length: Math.floor(step / 10) }, (_, i) => ({
@@ -31,7 +31,9 @@ const meta = {
           status, current_step: step, progress_step: pending || stopped || step === 80 ? step : step + 2, total_steps: 80,
           latest_loss: metrics.at(-1)?.loss ?? null, metrics_log: metrics, started_at: pending ? null : new Date(started).toISOString(),
           completed_at: stopped || status === 'completed' ? new Date().toISOString() : null,
-          output_model_version: null, output_model_version_uuid: null, quality_summary: state === 'small-loss' ? { selected_step: 80, baseline_loss: 3.838, validation_loss: 0.0003534, validation_examples: 6 } : null,
+          output_model_version: state === 'smarter' ? 2 : null, output_model_version_uuid: state === 'smarter' ? '20000000-0000-4000-8000-0000000000aa' : null,
+          quality_summary: state === 'small-loss' ? { selected_step: 80, baseline_loss: 3.838, validation_loss: 0.0003534, validation_examples: 6 }
+            : state === 'smarter' ? { selected_step: 70, baseline_loss: 2.418, validation_loss: 1.502, validation_examples: 240 } : null,
           checkpoints: metrics.map(row => ({ checkpoint_id: `demo-${row.step}`, step: row.step, is_valid: true, state_digest: 'd'.repeat(64) })) }], next: null });
       }),
     );
@@ -67,7 +69,17 @@ export const MissingMetrics: Story = { parameters: { progressState: 'missing' },
 export const Completed: Story = { parameters: { progressState: 'completed' }, play: check('Finished') };
 export const SmallValidationLoss: Story = { parameters: { progressState: 'small-loss' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Validation loss: 3.838 before training → 0.0003534 for the selected model. Lower is better.')).resolves.toBeVisible();
+  // The before/after reveal keeps tiny losses readable instead of rounding them to zero.
+  await expect(canvas.findByText('3.838')).resolves.toBeVisible();
+  await expect(canvas.getByText('0.0003534')).toBeVisible();
+  await expect(canvas.getByText('100% lower loss')).toBeVisible();
+  canvasElement.dataset.demoVerified = 'passed';
+} };
+/** A trained model that beat its base model: the "your model got smarter" reveal. */
+export const Smarter: Story = { parameters: { progressState: 'smarter' }, play: async ({ canvasElement }) => {
+  const canvas = within(canvasElement);
+  await expect(canvas.findByText('Your model got smarter')).resolves.toBeVisible();
+  await expect(canvas.getByText('38% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const Failed: Story = { parameters: { progressState: 'failed' }, play: check('Run stopped') };

@@ -1,3 +1,4 @@
+import { applyFunAttribute } from './components/delight/useFun';
 import { Button, Dialog, Field, Notice, PageHeader, WorkspaceHeader } from './components/ui';
 import { PrivacySettings } from './components/PrivacySettings';
 import { LocalMeasurements } from './components/LocalMeasurements';
@@ -9,9 +10,15 @@ import { ScreenBoundary } from './components/ScreenBoundary';
 import { NavigationRail } from './components/NavigationRail';
 import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
+import { KeyboardShortcuts } from './components/KeyboardShortcuts';
+import { announce } from './components/primitives';
+import { applyLocale, t, useLocale, type MessageKey } from './i18n';
+import { AgentConnections } from './components/AgentConnections';
+import { AgentConsent } from './components/AgentConsent';
+import { PENDING_KEY, agentRequestFromHash } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -48,6 +55,7 @@ const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(mo
 const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
 const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
+const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
 const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
@@ -73,6 +81,7 @@ type Page =
   | 'Context Lab'
   | 'Releases'
   | 'Budgets'
+  | 'Plugins'
   | 'Audit'
   | 'Observability'
   | 'Run Detail'
@@ -98,6 +107,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Releases', icon: Rocket, endpoint: '/api/v1/serving-endpoints/' },
   { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
   { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
+  { name: 'Plugins', icon: Puzzle, endpoint: '/api/v1/plugins/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
   { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
   // Reached only through a run deep link; it renders in no navigation group.
@@ -109,92 +119,60 @@ function slugFor(name: Page): string {
   return pages.find((page) => page.name === name)?.slug ?? name.toLowerCase().replaceAll(' ', '-');
 }
 
-/** Sidebar text only. Page names and #slugs stay so existing deep links keep working. */
-const navigationLabels: Partial<Record<Page, string>> = {
-  Datasets: 'Data Lab',
-  'Get Started': 'Get started',
-  Training: 'Fine-tune',
-  Evaluation: 'Evaluate',
-  Releases: 'Release gate',
-  Audit: 'Audit log',
-  Observability: 'Logs & metrics',
-  Chat: 'Playground',
-};
-
+/** Rail and title text come from the translation catalog, keyed by slug. Page names and #slugs stay English so deep links keep working. */
 function navigationLabel(name: Page): string {
-  return navigationLabels[name] ?? name;
+  return t(`nav.${slugFor(name)}` as MessageKey);
 }
 
 function pageTitle(name: Page): string {
-  if (name === 'Overview') return 'Project overview';
-  if (name === 'RAG') return 'Retrieval workbench';
+  if (name === 'Overview') return t('title.overview');
+  if (name === 'RAG') return t('title.rag');
   return navigationLabel(name);
 }
 
-const navigationGroups: { label: string; names: Page[] }[] = [
-  { label: 'Workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Releases', 'Audit', 'Chat'] },
-  { label: 'Data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
-  { label: 'Develop', names: ['Audio', 'Specialists', 'Alignment'] },
-  { label: 'Context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets'] },
+function pageDescription(name: Page): string {
+  return t(`desc.${slugFor(name)}` as MessageKey);
+}
+
+const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
+  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Releases', 'Audit', 'Chat'] },
+  { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
+  { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
+  { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
+  { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Plugins'] },
 ];
 
 /** The main small-model journey, in order. Each page shows it under its title with a link to the next step. */
-const journeySteps: { page: Page; label: string }[] = [
-  { page: 'Models', label: 'Model' },
-  { page: 'Datasets', label: 'Data' },
-  { page: 'Training', label: 'Fine-tune' },
-  { page: 'Evaluation', label: 'Evaluate' },
-  { page: 'Releases', label: 'Release' },
+const journeySteps: { page: Page; key: MessageKey }[] = [
+  { page: 'Models', key: 'journey.model' },
+  { page: 'Datasets', key: 'journey.data' },
+  { page: 'Training', key: 'journey.fineTune' },
+  { page: 'Evaluation', key: 'journey.evaluate' },
+  { page: 'Releases', key: 'journey.release' },
 ];
 
-const reviewNavigation: { label: string; names: Page[] }[] = [
-  { label: 'Workspace', names: ['Overview', 'Annotation', 'Evaluation', 'Releases'] },
+const reviewNavigation: { label: string; key: MessageKey; names: Page[] }[] = [
+  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Annotation', 'Evaluation', 'Releases'] },
 ];
 
-const descriptions: Record<Page, string> = {
-  Overview: 'Your next step, active work and latest results.',
-  'Get Started': 'Check your computer, set up a model and see your first reply.',
-  'Dataset Bank': 'Find source data and check its license and readiness.',
-  Datasets: 'Prepare local datasets and publish versions for training.',
-  Annotation: 'Review samples and build approved label snapshots.',
-  Models: 'Model versions and what they can do.',
-  Chat: 'Try a local model revision before you release it.',
-  Specialists: 'Read documents and make typed decisions with local models.',
-  Audio: 'Train speech output heads and generate audio locally.',
-  Recipes: 'Compose data recipes, preview them and publish runs.',
-  Training: 'Fine-tune a local model on your examples.',
-  Alignment: 'Configure preference learning and inspect outcomes.',
-  Evaluation: 'Compare local model versions on held-out examples.',
-  Workflows: 'Follow jobs from queue to outcome.',
-  RAG: 'Explore knowledge sources and retrieved evidence.',
-  'Context Lab': 'Compile exact inputs and see the token budget.',
-  Releases: 'Accept or reject a local model revision and keep the evidence record.',
-  Infrastructure: 'Worker pools, capabilities and availability.',
-  Budgets: 'Usage, reservations and spending policies.',
-  Audit: 'See who changed what in this workspace.',
-  Observability: 'Live logs, inference latency and throughput, and a timeline of every job.',
-  'Resource Detail': 'One exact version, its evidence and next actions.',
-  'Run Detail': 'One run end to end: state, attempts, evidence and recovery.',
-};
 
 /** Command palette actions: the common next steps of the model journey, plus display settings. Only pages this person can open appear. */
 function paletteActions(visible: Page[], go: (page: Page) => void) {
   const dark = document.documentElement.dataset.theme === 'dark';
   const comfortable = document.documentElement.dataset.density === 'comfortable';
   const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page }[] = [
-    { id: 'action:fine-tune', label: 'Start a fine-tune', description: 'Pick a model, add examples and review the plan.', keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
-    { id: 'action:dataset', label: 'Upload a dataset', description: 'Prepare JSONL, JSON or CSV examples for training.', keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
-    { id: 'action:model', label: 'Add a model', description: 'Import a pretrained model or register local files.', keywords: 'download import register weights', icon: Package, page: 'Models' },
-    { id: 'action:chat', label: 'Chat with a model', description: 'Try a model revision in the Playground.', keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
-    { id: 'action:evaluate', label: 'Compare two models', description: 'Score a candidate against a baseline on held-out examples.', keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
-    { id: 'action:release', label: 'Review a release', description: 'Accept or reject a revision with its evidence.', keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
+    { id: 'action:fine-tune', label: t('action.fineTune'), description: t('action.fineTune.desc'), keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
+    { id: 'action:dataset', label: t('action.dataset'), description: t('action.dataset.desc'), keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
+    { id: 'action:model', label: t('action.model'), description: t('action.model.desc'), keywords: 'download import register weights', icon: Package, page: 'Models' },
+    { id: 'action:chat', label: t('action.chat'), description: t('action.chat.desc'), keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
+    { id: 'action:evaluate', label: t('action.evaluate'), description: t('action.evaluate.desc'), keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
+    { id: 'action:release', label: t('action.release'), description: t('action.release.desc'), keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
   ];
   const set = (key: string, value: string, event: string) => { localStorage.setItem(key, value); window.dispatchEvent(new CustomEvent(event, { detail: value })); };
   return [
     ...journey.filter((item) => visible.includes(item.page)).map(({ page, ...item }) => ({ ...item, run: () => go(page) })),
-    { id: 'action:theme', label: dark ? 'Switch to light theme' : 'Switch to dark theme', description: 'Change the color theme for this browser.', keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
-    { id: 'action:density', label: comfortable ? 'Use compact density' : 'Use comfortable density', description: 'Change spacing in tables and lists.', keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
+    { id: 'action:theme', label: t(dark ? 'action.themeLight' : 'action.themeDark'), description: t('action.theme.desc'), keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
+    { id: 'action:density', label: t(comfortable ? 'action.densityCompact' : 'action.densityComfortable'), description: t('action.density.desc'), keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
   ];
 }
 
@@ -221,6 +199,7 @@ interface OrganizationConnection {
 }
 
 export function App() {
+  const locale = useLocale();
   const [active, setActive] = React.useState<Page>(currentPage);
   const [resourceRoute, setResourceRoute] = React.useState(() => parseResourceRoute(window.location.hash));
   const [runRoute, setRunRoute] = React.useState(() => parseRunRoute(window.location.hash));
@@ -255,12 +234,22 @@ export function App() {
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
+  const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
+  const [connectAgentsOpen, setConnectAgentsOpen] = React.useState(() => window.location.hash === '#settings/agents');
+  // An agent's sign-in lands on #authorize-agent?request=…; keep it through sign-in, which changes the hash.
+  const [agentRequest, setAgentRequest] = React.useState<string | null>(() => {
+    const fromHash = agentRequestFromHash(window.location.hash);
+    try {
+      if (fromHash) sessionStorage.setItem(PENDING_KEY, fromHash);
+      return fromHash ?? sessionStorage.getItem(PENDING_KEY);
+    } catch { return fromHash; }
+  });
 
   const currentOrganization =
     organizationConnection?.token === token ? organizationConnection.organization : null;
   const tenantName =
     currentOrganization?.name ||
-    (organizationLoading ? 'Loading organization…' : 'Organization unavailable');
+    (organizationLoading ? t('shell.loadingOrganization') : t('shell.organizationUnavailable'));
   const activeProject = projects.find((p) => p.id === activeProjectId) || null;
 
   const [navigationOpen, setNavigationOpen] = React.useState(false);
@@ -352,6 +341,9 @@ export function App() {
 
   React.useEffect(() => {
     const onHashChange = () => {
+      const request = agentRequestFromHash(window.location.hash);
+      if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }
+      if (window.location.hash === '#settings/agents') setConnectAgentsOpen(true);
       setRunRoute(parseRunRoute(window.location.hash));
       setResourceRoute(parseResourceRoute(window.location.hash));
       setActive(currentPage());
@@ -360,11 +352,18 @@ export function App() {
     return () => window.removeEventListener('hashchange', onHashChange);
   }, []);
 
+  // A client-side page change is silent to screen readers; say where the user landed (not on first load).
+  const announcedPage = React.useRef<Page | null>(null);
+  React.useEffect(() => {
+    if (announcedPage.current && announcedPage.current !== active) announce(t('nav.pageAnnouncement', { page: pageTitle(active) }));
+    announcedPage.current = active;
+  }, [active]);
+
   React.useEffect(() => {
     document.title = active === 'Run Detail' && runRoute
-      ? `Run details · ModelAnvil`
+      ? `${t('nav.runs')} · ModelAnvil`
       : `${navigationLabel(active)} · ModelAnvil`;
-  }, [active, runRoute]);
+  }, [active, runRoute, locale]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -383,7 +382,8 @@ export function App() {
   function load(page: Page) {
     setActive(page);
     setNavigationOpen(false);
-    if (navigationOpen) document.getElementById('workspace-content')?.focus();
+    // Wait for the rail to close: the content is inert until then and cannot take focus.
+    if (navigationOpen) requestAnimationFrame(() => document.getElementById('workspace-content')?.focus());
     window.scrollTo(0, 0);
     window.location.hash = slugFor(page);
     if (page === 'Datasets') setDatasetRefreshKey((value) => value + 1);
@@ -501,12 +501,17 @@ export function App() {
   }
 
   if (!token || (!organizationLoading && !currentOrganization)) return <Welcome onConnected={welcomeConnected} />;
+  if (agentRequest && currentOrganization) return <AgentConsent token={token} handle={agentRequest} onDone={() => {
+    try { sessionStorage.removeItem(PENDING_KEY); } catch { /* storage blocked */ }
+    setAgentRequest(null); load('Overview');
+  }} />;
 
   const reviewOnly = access?.token === token && ['reviewer', 'viewer'].includes(access.role);
   // The guide stays in the rail until it reaches a first reply or someone hides it.
   const showGuide = !reviewOnly && (active === 'Get Started' || !firstRunFinished(activeProjectId));
-  const visibleGroups = reviewOnly ? reviewNavigation : showGuide
-    ? navigationGroups.map((group, index) => index === 0 ? { ...group, names: ['Get Started' as Page, ...group.names] } : group) : navigationGroups;
+  const visibleGroups = (reviewOnly ? reviewNavigation : showGuide
+    ? navigationGroups.map((group, index) => index === 0 ? { ...group, names: ['Get Started' as Page, ...group.names] } : group) : navigationGroups)
+    .map(group => ({ ...group, label: t(group.key) }));
   const navigationPages = pages.filter((page) => !page.slug).map((page) => ({ name: page.name, icon: page.icon, label: navigationLabel(page.name) }));
 
   return (
@@ -519,7 +524,7 @@ export function App() {
           document.getElementById('workspace-content')?.focus();
         }}
       >
-        Skip to content
+        {t('shell.skipToContent')}
       </a>
       <NavigationRail
         groups={visibleGroups}
@@ -531,25 +536,25 @@ export function App() {
       />
       <main>
         <WorkspaceHeader>
-          <Button type="button" ref={menuButton} variant="quiet" icon className="menu-button" aria-label="Menu — toggle navigation" aria-expanded={navigationOpen} aria-controls="workspace-navigation" onClick={() => setNavigationOpen((value) => !value)}>
+          <Button type="button" ref={menuButton} variant="quiet" icon className="menu-button" aria-label={t('shell.menuToggle')} aria-expanded={navigationOpen} aria-controls="workspace-navigation" onClick={() => setNavigationOpen((value) => !value)}>
             <MenuIcon size={20} aria-hidden="true" />
           </Button>
-          <a className="brand-compact" href="#overview" aria-label="ModelAnvil overview">
+          <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')}>
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
-          <div className="scope" id="workspace-context">
+          <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
             <span className="scope-org" title={tenantName}>{tenantName}</span>
             <ChevronRight size={14} aria-hidden="true" />
             <label className="organization-select">
               <select
-                aria-label="Project"
+                aria-label={t('shell.project')}
                 value={activeProjectId || ''}
                 disabled={organizationLoading || connectionBusy || projectLoading}
                 onChange={(e) => selectProject(e.target.value)}
               >
                 {!activeProject && (
                   <option value="" disabled>
-                    {projectLoading ? 'Loading project…' : 'Select project…'}
+                    {projectLoading ? t('shell.loadingProject') : t('shell.selectProject')}
                   </option>
                 )}
                 {projects.map((p) => (
@@ -557,13 +562,13 @@ export function App() {
                     {p.name}
                   </option>
                 ))}
-                <option value="create-project">+ New project…</option>
+                <option value="create-project">{t('shell.newProject')}</option>
               </select>
             </label>
           </div>
-          <div className="header-actions" id="workspace-actions">
+          <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
             <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(visibleGroups.flatMap((group) => group.names), load)}
-              pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name), description: descriptions[name], icon: pages.find((page) => page.name === name)?.icon })))} />
+              pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon })))} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
@@ -580,6 +585,8 @@ export function App() {
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
               onConnectApps={() => setConnectAppsOpen(true)}
+              onShortcuts={() => setShortcutsOpen(true)}
+              onConnectAgents={() => setConnectAgentsOpen(true)}
               about={<BuildIdentity token={token} refreshKey={refreshKey} />}
             />
           </div>
@@ -593,10 +600,10 @@ export function App() {
         >
           <header>
             <div>
-              <h2 id="connection-title">Connect organization</h2>
-              <p>Enter an organization’s API key to verify access. Connected organizations stay available in this browser session.</p>
+              <h2 id="connection-title">{t('connection.title')}</h2>
+              <p>{t('connection.description')}</p>
             </div>
-            <Button type="button" variant="quiet" icon aria-label="Close connection settings" onClick={() => connectionDialog.current?.close()}>
+            <Button type="button" variant="quiet" icon aria-label={t('connection.close')} onClick={() => connectionDialog.current?.close()}>
               <X size={18} aria-hidden="true" />
             </Button>
           </header>
@@ -607,30 +614,38 @@ export function App() {
                   {connectionError}
                 </Notice>
               )}
-              <div data-ui="control"><label data-ui="control-label" htmlFor="api-key">API key</label>
+              <div data-ui="control"><label data-ui="control-label" htmlFor="api-key">{t('connection.apiKey')}</label>
               <Field
                 id="api-key"
                 required
                 disabled={connectionBusy}
                 type="password"
-                placeholder="Bearer API key"
+                placeholder={t('connection.placeholder')}
                 value={draftToken}
                 onChange={(e) => setDraftToken(e.target.value)}
               /></div>
               <div data-ui="actions"><Button variant="primary" type="submit" disabled={connectionBusy}>
-                {connectionBusy ? 'Verifying access…' : 'Connect'}
+                {connectionBusy ? t('connection.verifying') : t('connection.connect')}
               </Button></div>
             </form>
           </div>
         </dialog>
 
-        <Dialog title="Workspace settings" description="Privacy policy and local measurements for this project." size="lg" open={workspaceSettingsOpen} onClose={() => setWorkspaceSettingsOpen(false)}>
+        <Dialog title={t('workspaceSettings.title')} description={t('workspaceSettings.description')} size="lg" open={workspaceSettingsOpen} onClose={() => setWorkspaceSettingsOpen(false)}>
           <PrivacySettings token={token} />
           <LocalMeasurements token={token} />
         </Dialog>
 
-        <Dialog title="Connect apps" description="Use this project's models from editors, agents and chat apps." size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
+        <Dialog title={t('connectApps.title')} description={t('connectApps.description')} size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
           {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
+        </Dialog>
+
+        <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
+        <Dialog title={t('settings.connectAgents')} description="Let AI agents use ModelAnvil's tools, with the permissions you approve." size="lg" open={connectAgentsOpen} onClose={() => {
+          setConnectAgentsOpen(false);
+          if (window.location.hash === '#settings/agents') window.history.replaceState(null, '', '#overview');
+        }}>
+          {connectAgentsOpen && <AgentConnections token={token} />}
         </Dialog>
 
         <CreateProjectModal
@@ -643,22 +658,23 @@ export function App() {
           }}
         />
 
-        <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1}>
+        {/* While the phone navigation covers the page, only the rail and its toggle stay reachable. */}
+        <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}
-              <Button onClick={() => openConnection()}>Review connection</Button>
+              <Button onClick={() => openConnection()}>{t('shell.reviewConnection')}</Button>
             </Notice>
           )}
           {active !== 'Get Started' && <PageHeader
             title={pageTitle(active)}
-            description={descriptions[active]}
+            description={pageDescription(active)}
             actions={<div id="page-actions" data-ui="actions" />}
-          ><JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visibleGroups.some((group) => group.names.includes(step.page))).map((step) => ({ ...step, href: `#${slugFor(step.page)}` }))} /></PageHeader>}
+          ><JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visibleGroups.some((group) => group.names.includes(step.page))).map((step) => ({ page: step.page, label: t(step.key), href: `#${slugFor(step.page)}` }))} /></PageHeader>}
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
-          {projectLoading || organizationLoading ? (<p role="status">Loading project scope…</p>) : active === 'Resource Detail' ? (resourceRoute ? <ResourceDetailPage key={`${token}-${activeProjectId}-${resourceRoute.kind}-${resourceRoute.id}`} token={token} kind={resourceRoute.kind} id={resourceRoute.id} refreshKey={refreshKey} /> : <p role="alert">This resource address is invalid. Open an exact revision from Models or Datasets.</p>) : active === 'Run Detail' ? (
+          {projectLoading || organizationLoading ? (<p role="status">{t('shell.loadingScope')}</p>) : active === 'Resource Detail' ? (resourceRoute ? <ResourceDetailPage key={`${token}-${activeProjectId}-${resourceRoute.kind}-${resourceRoute.id}`} token={token} kind={resourceRoute.kind} id={resourceRoute.id} refreshKey={refreshKey} /> : <p role="alert">{t('shell.invalidResource')}</p>) : active === 'Run Detail' ? (
             runRoute ? (
               <RunDetailPage
                 key={`${token}-${activeProjectId}-${runRoute.kind}-${runRoute.id}`}
@@ -669,10 +685,8 @@ export function App() {
               />
             ) : (
               <Notice className="notice">
-                <span>
-                  This address has no run identifier. Open a run from its list to load a durable run link.
-                </span>
-                <Button onClick={() => load('Workflows')}>Go to workflows</Button>
+                <span>{t('shell.noRunId')}</span>
+                <Button onClick={() => load('Workflows')}>{t('shell.goToWorkflows')}</Button>
               </Notice>
             )
           ) : active === 'Dataset Bank' ? (
@@ -760,6 +774,8 @@ export function App() {
             />
           ) : active === 'Get Started' ? (
             <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} onNavigate={(page) => load(page as Page)} />
+          ) : active === 'Plugins' ? (
+            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : active === 'Audit' ? (
             <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
           ) : active === 'Observability' ? (
@@ -795,12 +811,14 @@ function applySavedAppearance() {
   const dark = saved === 'dark' || (saved === 'system' && window.matchMedia('(prefers-color-scheme: dark)').matches);
   document.documentElement.dataset.theme = dark ? 'dark' : 'light';
   document.documentElement.dataset.density = localStorage.getItem('modelanvil_density') === 'comfortable' ? 'comfortable' : 'compact';
+  applyFunAttribute();
 }
 
 // Storybook imports the real app without bootstrapping the production entry point.
 const rootElement = document.getElementById('root');
 if (rootElement) {
   applySavedAppearance();
+  applyLocale();
   const root =
     (import.meta.hot?.data.root as ReturnType<typeof createRoot> | undefined) ??
     createRoot(rootElement);

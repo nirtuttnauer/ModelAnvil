@@ -18,18 +18,40 @@ from modelanvil.runners.models import LocalTrainingHost, Model, ModelVersion, Ru
 from modelanvil.runners.training import hf_runtime
 
 
+OFFLINE_MESSAGE = 'Local training is offline. The installation owner needs to start the managed training service: python manage.py run_local'
+
+
+def _desktop_offline_message(host):
+    """The desktop app runs the training service itself; say what it is waiting for instead."""
+    from modelanvil import desktop_runtime
+    runtime = desktop_runtime.status()
+    if not runtime['supported']:
+        return runtime['detail'], runtime
+    if runtime['state'] == 'installing':
+        return 'Installing the training runtime. Training on this computer starts when it finishes.', runtime
+    if runtime['state'] != 'installed':
+        return 'Install the training runtime to fine-tune on this computer.', runtime
+    if host and host.status == 'error' and host.error:
+        return host.error, runtime  # The service stopped; it retries on its own.
+    return 'Local training is starting. This can take a minute the first time.', runtime
+
+
 def host_status():
     host = LocalTrainingHost.objects.filter(name='local').first()
     fresh = bool(host and host.last_heartbeat_at and 0 <= (timezone.now() - host.last_heartbeat_at).total_seconds() <= 15)
     available = bool(fresh and host.status in ('ready', 'training') and host.build_digest == hf_runtime.build_digest())
-    return {'available': available, 'busy': bool(available and host.status == 'training'),
+    offline, runtime = _desktop_offline_message(host) if settings.MODELANVIL_DESKTOP else (OFFLINE_MESSAGE, None)
+    status = {'available': available, 'busy': bool(available and host.status == 'training'),
             'device': host.device if available else None,
             'memory_bytes': host.memory_bytes if available and host.memory_bytes > 0 else None,
             'memory_observed_at': host.last_heartbeat_at if available else None,
             'memory_basis': 'Observed total system memory; currently free memory is not reported.',
             'message': 'Your computer is training another model. You can prepare your dataset while it finishes.' if available and host.status == 'training'
                        else 'Training runs on this computer. No server commands or cloud account needed.' if available
-                       else host.error if fresh and host.error else 'Local training is offline. The installation owner needs to start the managed training service: python manage.py run_local'}
+                       else host.error if fresh and host.error else offline}
+    if runtime is not None:
+        status['desktop_runtime'] = runtime
+    return status
 
 
 def refresh_evaluation_capabilities(worker, host):
@@ -49,7 +71,7 @@ def recommended_source():
 
 def verified_model_directory(*, download=False):
     source = recommended_source()
-    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.BASE_DIR / 'data' / source['repo_id'].split('/')[-1].lower()))
+    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
     hashes = hf_runtime.LARGE_GUIDED_FILE_HASHES if source == hf_runtime.LARGE_GUIDED_SOURCE else hf_runtime.GUIDED_FILE_HASHES
     for name, expected in hashes.items():
         path = directory / name

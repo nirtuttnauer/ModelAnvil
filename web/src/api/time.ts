@@ -6,8 +6,11 @@ export function formatWhen(value: string | number | Date, now: number | Date = D
   const time = date.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
   const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
   const days = Math.round((startOfDay(today) - startOfDay(date)) / 86_400_000);
-  if (days === 0) return `Today, ${time}`;
-  if (days === 1) return `Yesterday, ${time}`;
+  if (days === 0 || days === 1) {
+    // "today" / "yesterday" in the reader's language, capitalised for the start of a cell.
+    const word = new Intl.RelativeTimeFormat(locale, { numeric: 'auto' }).format(-days, 'day');
+    return `${word.charAt(0).toLocaleUpperCase(locale) + word.slice(1)}, ${time}`;
+  }
   const sameYear = date.getFullYear() === today.getFullYear();
   return `${date.toLocaleDateString(locale, { month: 'short', day: 'numeric', ...(sameYear ? {} : { year: 'numeric' }) })}, ${time}`;
 }
