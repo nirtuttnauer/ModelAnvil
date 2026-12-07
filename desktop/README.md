@@ -73,11 +73,55 @@ python3 desktop/scripts/smoke_backend.py     # starts it and calls every page's 
 cd desktop && npm ci && npx tauri build
 ```
 
+## Updates
+
+The app checks for a new version 90 seconds after it starts and then every
+six hours, downloads it in the background, and asks before restarting
+(restarting stops a training run in progress). The tray menu has
+**Check for updates…** and a **Check for updates automatically** switch;
+the choice is saved in `updates.json` in the app's config folder. Every
+update is checked against the public key built into the app, and one that
+doesn't match is refused.
+
+Updates are turned on for a release once the repository has an update
+signing key:
+
+1. Make a key pair: `cd desktop && npx tauri signer generate -w ~/.modelanvil-updater.key`.
+   Keep the private key and its password somewhere safe: losing them means
+   installed apps can't verify updates any more, and people have to
+   download the next version by hand.
+2. Add the private key file's contents as the repository secret
+   `TAURI_SIGNING_PRIVATE_KEY`, and its password (if you set one) as
+   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
+3. Add the contents of the `.key.pub` file as the repository variable
+   `MODELANVIL_UPDATER_PUBKEY`.
+4. Optional: set the variable `MODELANVIL_UPDATER_ENDPOINT` to serve the
+   update manifest from somewhere else. By default the app reads
+   `latest.json` from the newest published GitHub release, which needs the
+   repository's releases to be public.
+
+Then push a `desktop-v<version>` tag, such as `desktop-v0.2.0`. The tag sets
+the app version, each platform attaches its signed installers, and a last
+job attaches `latest.json`. Installed apps see the update once you publish
+the draft release.
+
+Builds without the key (local builds, and releases before the key is added)
+don't check for updates; their **Check for updates…** opens the releases
+page. Pull request builds sign with a throwaway key so CI exercises the
+whole signed-update path; nobody holds that key, so those builds never
+install an update.
+
+`desktop/scripts/release.py` does the version, updater config, file
+collection and `latest.json` steps, and has tests in
+`modelanvil/test_desktop_release.py`.
+
 ## Not done yet
 
 - Installers are not code-signed or notarized. macOS asks you to confirm the
   first open (Control-click > Open), and Windows SmartScreen shows a warning.
-- No automatic updates yet.
+- Updates need the signing key above before the first release that should
+  offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
+  they ask for an administrator password.
 - Intel Macs, Linux on ARM and an AppImage are not built yet.
 - Training, recipe and specialist workers are not started by the app yet, and
   optional runtimes (PyTorch, MLX, llama.cpp, embedding models) are not bundled.
