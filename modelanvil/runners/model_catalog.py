@@ -161,6 +161,7 @@ def launch_import(plan, *, name, tenant, project, pool, idempotency_key, accepte
     if str(pool.tenant_id) != str(tenant) or pool.status != 'active' or not Worker.all_objects.filter(
             tenant_id=tenant, pool=pool, status__in=['available', 'busy'], capabilities__model_import=True).exists():
         raise ValueError('Select an active pool with a model-import worker.')
+    require_disk_space(plan['files'], tenant, project_id)
     item = ModelImport.all_objects.create(tenant_id=tenant, project_id=project_id, name=name.strip(),
         repo_id=plan['repo_id'], revision=plan['revision'], format=plan['format'], license_expression=plan['license'],
         files=plan['files'], input_digest=fingerprint, idempotency_key=idempotency_key)
@@ -284,17 +285,45 @@ def publish_files(files, *, tenant, project, name, source, format, license_expre
                   'license_expression': license_expression, 'imported': True, 'load_tested': False, 'format_validation':format_validation})
 
 
-def download_file(item, name, pin, context):
-    """Resume pinned HTTP bytes; short read timeouts keep cancellation bounded."""
-    from modelanvil.core.privacy import guarded_session, acquisition_scope
-    from filelock import FileLock
-    from huggingface_hub import hf_hub_url
+GIB = 1024**3
+
+
+def _cache_dir(item):
     backend = artifact_storage_backend()
     if not hasattr(backend, 'root'):
         raise ValueError('Model acquisition requires local filesystem storage.')
-    cache = backend.root / '.model-cache' / str(item.tenant_id) / str(item.project_id) / item.revision
+    return backend.root / '.model-cache' / str(item.tenant_id) / str(item.project_id) / item.revision
+
+
+def partial_bytes(item, name):
+    try:
+        path = _cache_dir(item) / (name + '.partial')
+        return path.stat().st_size if path.is_file() and not path.is_symlink() else 0
+    except (OSError, ValueError):
+        return 0
+
+
+class _HeartbeatStop:
+    """Ask the job lease every two seconds whether a single-file transfer should stop."""
+
+    def __init__(self, context):
+        self.context, self.last, self.stopped = context, 0.0, False
+
+    def is_set(self):
+        if not self.stopped and time.monotonic() - self.last > 2:
+            self.last = time.monotonic()
+            self.stopped = not self.context.heartbeat()
+        return self.stopped
+
+
+def fetch_partial(item, name, pin, stop, tracker=None):
+    """Network only: resume pinned HTTP bytes into the per-file cache until it reaches the pinned size."""
+    from modelanvil.core.privacy import guarded_session, acquisition_scope
+    from filelock import FileLock
+    from huggingface_hub import hf_hub_url
+    cache = _cache_dir(item)
     cache.mkdir(parents=True, exist_ok=True)
-    if not cache.resolve().is_relative_to(backend.root):
+    if not cache.resolve().is_relative_to(artifact_storage_backend().root):
         raise ValueError('Model cache escapes its storage boundary.')
     partial = cache / (name + '.partial')
     if partial.is_symlink():
@@ -306,6 +335,8 @@ def download_file(item, name, pin, context):
         offset = partial.stat().st_size if partial.exists() else 0
         if offset > pin['byte_size']:
             partial.unlink(); offset = 0
+        if tracker:
+            tracker.update(name, offset)
         if offset < pin['byte_size']:
             if offset:
                 headers['Range'] = f'bytes={offset}-'
@@ -318,24 +349,114 @@ def download_file(item, name, pin, context):
                     offset = 0
                 else:
                     raise ValueError('Hub download returned an unsupported response.')
-                last_check = 0
                 with partial.open('ab' if offset else 'wb') as stream:
                     for block in response.iter_content(chunk_size=256 * 1024):
-                        if time.monotonic() - last_check > 2:
-                            last_check = time.monotonic()
-                            if not context.heartbeat():
-                                raise ValueError('Model download cancelled or lease lost.')
+                        if stop.is_set():
+                            raise ValueError('Model download cancelled or lease lost.')
                         offset += len(block)
                         if offset > pin['byte_size']:
                             raise ValueError('Downloaded bytes exceed the pinned file size.')
                         stream.write(block)
-        try:
-            with partial.open('rb') as stream:
-                return _store(stream, tenant=item.tenant_id, project=item.project_id, name=name,
-                              expected=pin['sha256'], size=pin['byte_size'])
-        except ValueError:
-            partial.unlink(missing_ok=True)
-            raise
+                        if tracker:
+                            tracker.update(name, offset)
+    return partial
+
+
+def download_file(item, name, pin, context):
+    """Resume pinned HTTP bytes, then verify and store them; short read timeouts keep cancellation bounded."""
+    tracker = getattr(context, 'tracker', None)
+    partial = fetch_partial(item, name, pin, _HeartbeatStop(context), tracker)
+    try:
+        with partial.open('rb') as stream:
+            ref = _store(stream, tenant=item.tenant_id, project=item.project_id, name=name,
+                         expected=pin['sha256'], size=pin['byte_size'])
+    except ValueError:
+        partial.unlink(missing_ok=True)
+        raise
+    # Verified bytes now live in artifact storage; the cache copy would only double disk use.
+    partial.unlink(missing_ok=True)
+    return ref
+
+
+class DownloadTracker:
+    """Display-only byte progress for one import, saved at most once a second."""
+
+    def __init__(self, item):
+        self.item = item
+        self.totals = {name: pin['byte_size'] for name, pin in item.files.items()}
+        self.bytes = {name: (size if name in item.acquired_files else min(partial_bytes(item, name), size))
+                      for name, size in self.totals.items()}
+        self.rate, self.saved_at, self.saved_bytes, self.parallel = 0.0, 0.0, sum(self.bytes.values()), 1
+
+    def update(self, name, offset):
+        self.bytes[name] = min(offset, self.totals.get(name, offset))
+
+    def fraction(self):
+        total = sum(self.totals.values())
+        return min(1.0, sum(self.bytes.values()) / total) if total else 0.0
+
+    def snapshot(self):
+        done, total = sum(self.bytes.values()), sum(self.totals.values())
+        return {'bytes_done': done, 'bytes_total': total, 'rate_bps': round(self.rate),
+                'eta_seconds': round((total - done) / self.rate) if self.rate > 0 and done < total else None,
+                'parallel': self.parallel, 'files': {n: {'bytes': self.bytes[n], 'total': t} for n, t in self.totals.items()},
+                'updated_at': timezone.now().isoformat()}
+
+    def save(self, force=False):
+        now = time.monotonic()
+        if not force and now - self.saved_at < 1:
+            return
+        done = sum(self.bytes.values())
+        if self.saved_at:
+            instant = max(0, done - self.saved_bytes) / max(now - self.saved_at, 1e-3)
+            self.rate = instant if not self.rate else 0.3 * instant + 0.7 * self.rate
+        self.saved_at, self.saved_bytes = now, done
+        ModelImport.all_objects.filter(pk=self.item.pk).update(progress=self.snapshot())
+
+
+class _TrackedContext:
+    """The job context plus the tracker, so download_file can report bytes without a new signature."""
+
+    def __init__(self, context, tracker):
+        self.context, self.tracker = context, tracker
+
+    def heartbeat(self, progress=None):
+        alive = self.context.heartbeat(progress=self.tracker.fraction() if progress is None else progress)
+        self.tracker.save()
+        return alive
+
+    def __getattr__(self, name):
+        return getattr(self.context, name)
+
+
+def _fetch_in_thread(item, name, pin, stop, tracker):
+    from django.db import connections
+    try:
+        fetch_partial(item, name, pin, stop, tracker)
+    finally:
+        connections.close_all()
+
+
+def prefetch_files(item, pending, context, tracker):
+    """Fetch several files at once (network only). Failures are left to the verified sequential pass."""
+    import contextvars
+    import threading
+    from concurrent.futures import ThreadPoolExecutor, wait
+    stop = threading.Event()
+    workers = min(getattr(settings, 'MODELANVIL_MODEL_IMPORT_PARALLEL', 4), len(pending))
+    tracker.parallel = workers
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix='model-import') as pool:
+        futures = [pool.submit(contextvars.copy_context().run, _fetch_in_thread, item, name, pin, stop, tracker)
+                   for name, pin in pending]
+        while True:
+            _, running = wait(futures, timeout=2)
+            if not context.heartbeat(progress=tracker.fraction()):
+                stop.set()
+            tracker.save()
+            if not running:
+                break
+    tracker.parallel = 1
+    return not stop.is_set()
 
 
 def model_import_executor(descriptor, context):
@@ -343,21 +464,32 @@ def model_import_executor(descriptor, context):
     item = ModelImport.all_objects.select_related('project').get(import_id=identifier, job=context.attempt.job, tenant_id=context.attempt.tenant_id)
     if not context.heartbeat():
         return None
+    tracker = DownloadTracker(item)
+    tracked = _TrackedContext(context, tracker)
+    pending = [(name, pin) for name, pin in item.files.items() if name not in item.acquired_files]
+    large = [(name, pin) for name, pin in pending if pin['byte_size'] >= 8 * 1024**2]
+    if getattr(settings, 'MODELANVIL_MODEL_IMPORT_PARALLEL', 4) > 1 and len(large) > 1:
+        if not prefetch_files(item, large, context, tracker):
+            return None
     for index, (name, pin) in enumerate(item.files.items()):
-        if not context.heartbeat(progress=index / len(item.files)):
+        if not context.heartbeat(progress=tracker.fraction() or index / len(item.files)):
             return None
         if name in item.acquired_files:
             continue
         # Per-file cache supports resume; no shared cross-tenant authenticated cache.
         try:
-            ref = download_file(item, name, pin, context)
+            ref = download_file(item, name, pin, tracked)
         except Exception:
+            tracker.save(force=True)
             raise ValueError('Pinned model download failed; retry with scoped Hub access. Partial cache remains resumable.') from None
+        tracker.update(name, pin['byte_size'])
         with transaction.atomic():
             item = _locked_live_import(context, identifier)
             item.acquired_files = {**item.acquired_files, name: ref}
             item.status = 'running'
             item.save(update_fields=['acquired_files', 'status', 'updated_at'])
+        tracker.item = item
+        tracker.save(force=True)
     if not context.heartbeat(progress=1):
         return None
     with transaction.atomic():
@@ -370,6 +502,62 @@ def model_import_executor(descriptor, context):
             item.status = 'completed'
             item.save(update_fields=['candidate', 'status', 'updated_at'])
     return None
+
+
+def storage_status(tenant, project):
+    """Disk the model library can use: free space, verified model bytes and resumable partial downloads."""
+    import shutil
+    from django.db.models import Sum
+    backend = artifact_storage_backend()
+    root = getattr(backend, 'root', None)
+    models_bytes = Artifact.all_objects.filter(tenant_id=tenant, project_id=project, object_key__startswith='model-imports/').aggregate(total=Sum('byte_size'))['total'] or 0
+    status = {'filesystem': root is not None, 'free_bytes': None, 'total_bytes': None, 'models_bytes': models_bytes, 'partial_bytes': 0, 'partial_files': 0}
+    if root is None:
+        return status
+    try:
+        usage = shutil.disk_usage(root if Path(root).exists() else Path(root).parent)
+        status.update(free_bytes=usage.free, total_bytes=usage.total)
+    except OSError:
+        pass
+    cache = Path(root) / '.model-cache' / str(tenant) / str(project)
+    if cache.is_dir() and not cache.is_symlink():
+        for path in cache.rglob('*.partial'):
+            if path.is_file() and not path.is_symlink():
+                status['partial_bytes'] += path.stat().st_size
+                status['partial_files'] += 1
+    return status
+
+
+def require_disk_space(files, tenant, project):
+    """Refuse a download that cannot finish: the cache plus the verified copy of the largest file must fit."""
+    status = storage_status(tenant, project)
+    if status['free_bytes'] is None or not files:
+        return
+    sizes = [pin['byte_size'] for pin in files.values()]
+    needed = sum(sizes) + max(sizes) + GIB // 2
+    if status['free_bytes'] < needed:
+        raise ValueError(f'Not enough disk space: this download needs about {needed / GIB:.1f} GiB and '
+                         f'{status["free_bytes"] / GIB:.1f} GiB is free. Clear partial downloads or free disk space first.')
+
+
+def clear_partial_downloads(tenant, project):
+    """Delete resumable partial files that no queued or running import still needs."""
+    backend = artifact_storage_backend()
+    root = getattr(backend, 'root', None)
+    if root is None:
+        return {'removed_files': 0, 'removed_bytes': 0}
+    live = set(ModelImport.all_objects.filter(tenant_id=tenant, project_id=project, job__status__in=['queued', 'running']).values_list('revision', flat=True))
+    cache = Path(root) / '.model-cache' / str(tenant) / str(project)
+    removed, freed = 0, 0
+    if cache.is_dir() and not cache.is_symlink():
+        for folder in cache.iterdir():
+            if folder.name in live or folder.is_symlink() or not folder.is_dir():
+                continue
+            for path in folder.glob('*.partial'):
+                if path.is_file() and not path.is_symlink():
+                    freed += path.stat().st_size; removed += 1
+                    path.unlink(missing_ok=True)
+    return {'removed_files': removed, 'removed_bytes': freed}
 
 
 def finalize_import(job, status):

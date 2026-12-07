@@ -441,7 +441,12 @@ class ModelWorkspaceTests(TransactionTestCase):
             self.assertEqual(request.call_args.kwargs['headers'], {'Range': 'bytes=6-'})
             self.assertIn(item.revision, request.call_args.args[0])
         self.assertEqual(ref['sha256'], pin['sha256'])
-        with self.assertRaisesMessage(ValueError, 'checksum'):
+        self.assertFalse(path.exists())  # verified bytes live in artifact storage; the cache copy is dropped
+        class Full(Reply):
+            status_code = 200
+            headers = {}
+            def iter_content(self, chunk_size): return iter([raw])
+        with patch('requests.sessions.Session.get', return_value=Full()), self.assertRaisesMessage(ValueError, 'checksum'):
             download_file(item, 'model.safetensors', {**pin, 'sha256': '0' * 64}, SimpleNamespace(heartbeat=lambda: True))
         self.assertFalse(path.exists())
 
