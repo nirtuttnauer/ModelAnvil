@@ -1,4 +1,5 @@
 import { column } from './areas/column.ts';
+import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
@@ -274,6 +275,7 @@ export const en = {
   'fun.empty.logs': 'All quiet in the logs',
   'fun.empty.trainingRun': 'Nothing on the anvil yet',
   ...column(training, 0),
+  ...column(data, 0),
   ...column(runs, 0),
 } as const;
 

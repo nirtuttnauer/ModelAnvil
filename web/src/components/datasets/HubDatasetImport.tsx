@@ -4,6 +4,7 @@ import { Badge, Button, Field, Notice, Section } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import { formatMemory } from '../../api/model-hardware';
 import { licenseLabel } from '../../api/model-hub';
+import { t } from '../../i18n';
 import { datasetReference, defaultFile, fetchDatasetFile, fileDescription, importName, inspectPath, type HubDataset, type HubDatasetFile } from '../../api/hub-datasets';
 
 /** Paste a Hugging Face dataset, pick one file at a pinned commit, and load it into the import form below. */
@@ -17,7 +18,7 @@ export function HubDatasetImport({ token, disabled, onUse }: { token: string; di
 
   async function inspect() {
     const repo = datasetReference(query);
-    if (!repo) { setError('Paste a Hugging Face dataset link, or owner/name.'); return; }
+    if (!repo) { setError(t('hubdata.pasteError')); return; }
     setBusy('inspect'); setError(''); setDataset(null); setLoaded('');
     try { const value = await apiRequest<HubDataset>(inspectPath(repo), token); setDataset(value); setChoice(defaultFile(value)?.filename || ''); }
     catch (e) { setError(errorMessage(e)); }
@@ -36,11 +37,11 @@ export function HubDatasetImport({ token, disabled, onUse }: { token: string; di
     finally { setBusy(''); }
   }
 
-  return <Section variant="card" title="Import from Hugging Face" description="Bring in a public, private or gated dataset. The file is pinned to the current commit, then prepared like any upload.">
+  return <Section variant="card" title={t('hubdata.title')} description={t('hubdata.description')}>
     <form className="hub-dataset-search" onSubmit={event => { event.preventDefault(); void inspect(); }}>
       <Search size={16} aria-hidden="true" className="hub-dataset-search-icon" />
-      <Field aria-label="Hugging Face dataset" placeholder="huggingface.co/datasets/owner/name, or owner/name" value={query} maxLength={300} onChange={event => setQuery(event.target.value)} disabled={disabled} />
-      <Button type="submit" disabled={disabled || busy !== '' || !token.trim() || !query.trim()}>{busy === 'inspect' ? 'Looking…' : 'Find dataset'}</Button>
+      <Field aria-label={t('hubdata.field')} placeholder={t('hubdata.placeholder')} value={query} maxLength={300} onChange={event => setQuery(event.target.value)} disabled={disabled} />
+      <Button type="submit" disabled={disabled || busy !== '' || !token.trim() || !query.trim()}>{busy === 'inspect' ? t('hubdata.looking') : t('hubdata.find')}</Button>
     </form>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {dataset && <div className="hub-dataset">
@@ -51,25 +52,25 @@ export function HubDatasetImport({ token, disabled, onUse }: { token: string; di
         </div>
         <div className="hub-dataset-badges">
           <Badge>{licenseLabel(dataset.license)}</Badge>
-          {dataset.private && <Badge tone="info">Private</Badge>}
-          {dataset.gated && <Badge tone="caution">Access required</Badge>}
-          <Badge title={dataset.revision}>commit {dataset.revision.slice(0, 7)}</Badge>
+          {dataset.private && <Badge tone="info">{t('hubdata.private')}</Badge>}
+          {dataset.gated && <Badge tone="caution">{t('hubdata.gated')}</Badge>}
+          <Badge title={dataset.revision}>{t('hubdata.commit', { sha: dataset.revision.slice(0, 7) })}</Badge>
         </div>
       </div>
-      {!dataset.files.length ? <p className="muted">This dataset has no JSONL, JSON, CSV or Parquet files to import.</p> : <>
+      {!dataset.files.length ? <p className="muted">{t('hubdata.noFiles')}</p> : <>
         <fieldset className="hub-dataset-files" disabled={disabled || busy !== ''}>
-          <legend>Choose a file <span className="muted">· up to {formatMemory(dataset.max_bytes)} and {dataset.max_rows.toLocaleString()} examples</span></legend>
+          <legend>{t('hubdata.chooseFile')} <span className="muted">· {t('hubdata.limits', { size: formatMemory(dataset.max_bytes), rows: dataset.max_rows })}</span></legend>
           {dataset.files.slice(0, 12).map(file => <label key={file.filename} className="hub-dataset-file" data-selected={file.filename === choice || undefined} data-blocked={!file.importable || undefined}>
             <input type="radio" name="hub-dataset-file" value={file.filename} checked={file.filename === choice} disabled={!file.importable} onChange={() => setChoice(file.filename)} />
             <span className="hub-dataset-file-name"><code>{file.filename}</code><small>{file.reason || fileDescription(file)}</small></span>
             <span className="hub-dataset-file-size">{file.byte_size ? formatMemory(file.byte_size) : '–'}</span>
           </label>)}
-          {dataset.file_count > 12 && <p className="muted">{dataset.file_count - 12} more files are not shown. Paste a link to a smaller dataset, or pick from the first files.</p>}
+          {dataset.file_count > 12 && <p className="muted">{t('hubdata.moreFiles', { count: dataset.file_count - 12 })}</p>}
         </fieldset>
         <div className="hub-dataset-actions">
-          {loaded && <span className="hub-dataset-loaded" role="status"><CheckCircle2 size={15} aria-hidden="true" />Loaded into the form below. Preview it, then prepare.</span>}
+          {loaded && <span className="hub-dataset-loaded" role="status"><CheckCircle2 size={15} aria-hidden="true" />{t('hubdata.loaded')}</span>}
           <Button type="button" variant="primary" disabled={!selected || disabled || busy !== ''} onClick={() => void use()}>
-            <Download size={15} aria-hidden="true" />{busy === 'fetch' ? 'Fetching…' : selected ? `Use ${selected.filename.split('/').pop()}` : 'Choose a file'}
+            <Download size={15} aria-hidden="true" />{busy === 'fetch' ? t('hubdata.fetching') : selected ? t('hubdata.use', { name: selected.filename.split('/').pop() ?? '' }) : t('hubdata.chooseFile')}
           </Button>
         </div>
       </>}
