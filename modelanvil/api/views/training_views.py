@@ -52,10 +52,11 @@ def training_export_options(run):
             options.append({'format': 'adapter', 'label': 'LoRA adapter only (ZIP)', 'extension': 'zip',
                             'description': 'Includes adapter weights, adapter configuration and base provenance. Requires the exact base model recorded in the provenance.'})
     if module is cpu_hf_runtime:
-        from modelanvil.runners.training.cpu_exports import export_records, FORMATS
+        from modelanvil.runners.training.cpu_exports import export_records, FORMATS, GGUF_LEVELS
         prepared = {v['cpu_export']['format'] for v in export_records(run).values_list('metadata', flat=True)}
         options.extend({'format': name, 'label': label, 'extension': 'zip',
-                        'description': 'Prepared immutable CPU export with verified files and load receipt. Quality and release qualification remain separate.'}
+                        'description': ((GGUF_LEVELS[name]['summary'] + ' ') if name in GGUF_LEVELS else '')
+                                       + 'Prepared immutable CPU export with verified files and load receipt. Quality and release qualification remain separate.'}
                        for name, label in FORMATS.items() if name in prepared)
     options.append({'format': 'json', 'label': 'Snapshot manifest (JSON)' if transformer else 'Reference bundle (JSON)', 'extension': 'json',
                     'description': 'Artifact references and provenance only; model weights are downloaded with the ZIP options.' if transformer
@@ -63,6 +64,14 @@ def training_export_options(run):
     if not is_worker_run(run):
         options[-1].update(method='POST', description='Synthetic reference bundle. Export registers a fixture candidate; it does not establish model quality.')
     return options
+
+
+def latest_attempt(job):
+    """Newest attempt by start time, then pk; reads prefetched attempts when present."""
+    cached = getattr(job, '_prefetched_objects_cache', {}).get('attempts')
+    if cached is None:
+        return job.attempts.order_by('-started_at', '-pk').first()
+    return max(cached, key=lambda item: (item.started_at, item.pk), default=None)
 
 
 class TrainingCheckpointSerializer(serializers.ModelSerializer):
@@ -112,7 +121,7 @@ class TrainingRunSerializer(serializers.ModelSerializer):
         return training_evidence(obj)
 
     def get_progress_step(self, obj):
-        attempt = obj.job.attempts.order_by('-started_at', '-pk').first() if obj.job_id else None
+        attempt = latest_attempt(obj.job) if obj.job_id else None
         return max(obj.current_step, min(obj.total_steps, int(attempt.progress * obj.total_steps))) if attempt else obj.current_step
 
     def get_export_options(self, obj):
@@ -122,7 +131,8 @@ class TrainingRunSerializer(serializers.ModelSerializer):
         if not obj.output_model_version_id:
             return None
         selected = obj.output_model_version.metadata.get('selected_checkpoint_step', obj.total_steps)
-        checkpoint = obj.checkpoints.filter(step=selected).first()
+        # Read the prefetched checkpoints; a filter() here costs a query per listed run.
+        checkpoint = next((item for item in obj.checkpoints.all() if item.step == selected), None)
         metrics = checkpoint.metrics if checkpoint else {}
         return {'selected_step': selected, 'baseline_loss': metrics.get('validation_loss_before_training'),
                 'validation_loss': metrics.get('validation_loss'), 'validation_examples': metrics.get('validation_samples', 0)}
@@ -230,7 +240,9 @@ class TrainingRunViewSet(TenantScopedViewSet):
         return Response({'evaluation': EvaluationRunSerializer(run).data, 'suite': EvaluationSuiteVersionSerializer(suite).data,
             'launch': launch, 'labels': labels, 'cases': suite.cases, 'warnings': warnings})
 
-    queryset = TrainingRun.objects.all().prefetch_related("checkpoints")
+    queryset = TrainingRun.objects.all().select_related(
+        "job", "output_model_version", "recovery_parent", "recovery_checkpoint",
+    ).prefetch_related("checkpoints", "job__attempts")
     serializer_class = TrainingRunSerializer
     lookup_field = "run_id"
 
@@ -419,7 +431,8 @@ class TrainingRunViewSet(TenantScopedViewSet):
                 review = guided_review(run, evaluation)
             except ValueError as exc:
                 raise serializers.ValidationError(str(exc)) from None
-        if selected_format in {'merged', 'gguf-q8'}:
+        from modelanvil.runners.training.cpu_exports import FORMATS as CPU_EXPORT_FORMATS
+        if selected_format in CPU_EXPORT_FORMATS:
             from modelanvil.runners.training.cpu_exports import open_export
             try:
                 record, stream = open_export(run, selected_format)

@@ -13,7 +13,10 @@ Supported steps:
 - Generate: actual local text, finite JSON or Python output from verified model files. Python is parsed for syntax and stored as data; it is never executed.
 - Validate: minimum characters, required literal strings and required JSON keys. Invalid generations are recorded with measured usage and rejection reasons.
 - Merge: combine two to four earlier outputs of the same type.
-- Output: one final step; every step must contribute to it.
+- Chunk: split each document into passages of 200–4000 characters at paragraph, sentence or word boundaries, with optional overlap of up to half a passage. Passages keep their source document, group and location. At most 128 passages per step.
+- Output: one final step; every step must contribute to it. `format: "chat"` (input must be generated JSON) publishes each `{"question", "answer"}` object, list of them, or `{"pairs": [...]}` (1–8 pairs) as a user/assistant conversation that the training picker accepts directly. Rows without both fields are recorded as rejections.
+
+The **Q&A from documents** starter wires these together: PDF source → 1,200-character passages → sample 32 → question/answer prompt → JSON generation → validation → chat output. The quality of the pairs depends on the generator model; review the preview before publishing.
 
 A generation worker loads the existing bounded local inference runtime, with explicit CPU, Apple MPS or MLX selection. Optional generation packages are not required for a deterministic CPU worker. Register workers with `manage.py run_recipes --pool-id <id> --name <name> --device cpu|mps:0|mlx:0`. Model/runtime failures fail the attempt rather than becoming ordinary validation rejections.
 

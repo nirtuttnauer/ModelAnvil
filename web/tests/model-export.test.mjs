@@ -93,8 +93,8 @@ test('DPO adapter downloads use the scoped alignment endpoint and reject unsuppo
   });
 });
 
-test('prepared merged and Q8 exports retain the scoped disk download path', async () => {
-  for (const format of ['merged', 'gguf-q8']) {
+test('prepared merged and every GGUF level retain the scoped disk download path', async () => {
+  for (const format of ['merged', 'gguf-f16', 'gguf-q8', 'gguf-q6_k', 'gguf-q5_k_m', 'gguf-q4_k_m']) {
     await fixture(response(), {}, async f => {
       await downloadModelExport('run-id', { ...native, format }, 'token', f.controller.signal, () => {});
       assert.equal(f.calls.find(v => v.path).path, `/api/v1/training-runs/run-id/download/?export_format=${format}`);

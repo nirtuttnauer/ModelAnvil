@@ -556,7 +556,18 @@ class InferenceViewSet(TenantScopedViewSet):
         if 'tools' in request.data or 'tool_choice' in request.data:
             from modelanvil.api.views.tools import compatible_completion
             return compatible_completion(self,request,project)
-        form = CompletionInput(data=request.data); form.is_valid(raise_exception=True)
+        from modelanvil.runners import openai_compat
+        try:
+            body, compatibility = openai_compat.normalize(request.data)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        response = self._completion(request, project, body)
+        if compatibility:
+            response['X-ModelAnvil-Compatibility'] = '; '.join(compatibility)
+        return response
+
+    def _completion(self, request, project, body):
+        form = CompletionInput(data=body); form.is_valid(raise_exception=True)
         options = form.validated_data
         if request.accepted_renderer.format == 'sse' and not options['stream']:
             raise serializers.ValidationError('Accept: text/event-stream requires stream: true.')

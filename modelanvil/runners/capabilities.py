@@ -35,16 +35,12 @@ def model_capabilities(version):
     module = runtime_for_architecture(version.architecture_ref)
     if module in (character, general_runtime):
         try:
-            if module is character:
-                from modelanvil.runners.local_execution import load_character_bundle
-                load_character_bundle(version, tenant=tenant, project=project)
-            else:
-                from modelanvil.runners.local_execution import load_reference_bundle
-                load_reference_bundle(version, tenant=tenant, project=project)
+            # One load per version; load_reference_bundle covers the character runtime too.
+            # Memoized verification keeps model listings from re-running the forward pass.
+            from modelanvil.runners.local_execution import load_reference_bundle
+            bundle, _, _ = load_reference_bundle(version, tenant=tenant, project=project, memoize=True)
             result['train'] = {'eligible': True, 'recipes': ['full_sft'], 'reason': 'Verified bounded CPU inputs; preflight checks data, capacity and budget.'}
             result['evaluate'] = {'eligible': True, 'reason': 'Verified CPU reference bundle; budgeted durable evaluation supports up to 64 cases.'}
-            from modelanvil.runners.local_execution import load_reference_bundle
-            bundle, _, _ = load_reference_bundle(version, tenant=tenant, project=project)
             result['chat'] = {'eligible': True, 'devices': ['cpu'], 'format': 'cpu-reference', 'max_tokens': 32,
                 'tokenizer_kind': 'byte-v1' if module == general_runtime else 'character-v1',
                 'context_limit': bundle['config.json'].get('context_window', 64),

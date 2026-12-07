@@ -10,7 +10,7 @@ from modelanvil.core.ids import uuid7
 from modelanvil.core.tenancy import get_active_project,get_active_tenant
 from modelanvil.identity.models import Project,get_accessible_queryset
 from modelanvil.rag.models import ResearchSession,KnowledgeBase,SourceDocument
-from modelanvil.rag import attachments,research,decoder
+from modelanvil.rag import attachments,research,decoder,web_search
 from modelanvil.runners.models import ModelVersion,InferenceRequest
 from modelanvil.runners.training.runtime import digest
 
@@ -20,6 +20,11 @@ class CreateInput(serializers.Serializer):
 
 class RevisionInput(serializers.Serializer):
     revision_no=serializers.IntegerField(min_value=1)
+
+class SearchInput(RevisionInput):
+    query=serializers.CharField(max_length=400)
+    count=serializers.IntegerField(min_value=1,max_value=10,default=5)
+    index_snippets=serializers.BooleanField(default=True)
 
 class AskInput(RevisionInput):
     question=serializers.CharField(max_length=8192,trim_whitespace=False)
@@ -48,7 +53,7 @@ class ResearchViewSet(TenantScopedViewSet):
             for s in self.get_queryset().order_by('-updated_at')[:50]],
             'models':[{'id':str(m.model_version_id),'name':m.model.name} for m in get_accessible_queryset(ModelVersion).select_related('model').filter(
                 metadata__source__rag_decoder_profile=digest(decoder.PINS)).exclude(state__in=['archived','rejected'])],
-            'limits':research.LIMITS})
+            'limits':research.LIMITS,'web_search':web_search.status(get_active_tenant(),get_active_project())})
 
     def retrieve(self,request,session_id=None):return Response(research.payload(self.get_object()))
 
@@ -101,6 +106,13 @@ class ResearchViewSet(TenantScopedViewSet):
         if set(request.data)!={'revision_no','urls'}:raise serializers.ValidationError('Submit revision_no and1–2 reviewed URLs.')
         urls=serializers.ListField(child=serializers.CharField(max_length=2048),min_length=1,max_length=2).run_validation(request.data['urls'])
         with self.edit(request.data) as session:result=research.pages(session,urls)
+        return Response(result)
+
+    @action(detail=True,methods=['post'])
+    def search(self,request,session_id=None):
+        value=validated(SearchInput,request.data)
+        with self.edit(value) as session:
+            result=research.search(session,value['query'],count=value['count'],index_snippets=value['index_snippets'])
         return Response(result)
 
     @action(detail=True,methods=['post'])

@@ -1,15 +1,31 @@
 PYTHON ?= .venv/bin/python
+# Test processes for `make test`. `auto` uses one per CPU core; set 1 for a serial run.
+TEST_PARALLEL ?= auto
+PYTHON3 ?= python3.12
+
+# First-time local setup: Python venv, migrations, dev workspace, web packages.
+.PHONY: setup
+setup:
+	test -x $(PYTHON) || $(PYTHON3) -m venv .venv
+	$(PYTHON) -m pip install -r requirements.txt
+	$(MAKE) migrate
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py bootstrap_dev
+	$(MAKE) check
+	cd web && npm ci
 
 .PHONY: test-production
 test-production:
 	$(PYTHON) scripts/production_integration.py
 
-.PHONY: check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
+.PHONY: lint check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
+lint:
+	$(PYTHON) -m ruff check .
+
 check:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py check
 
 test:
-	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --exclude-tag=pg
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --parallel $(TEST_PARALLEL) --exclude-tag=pg
 
 test-pg:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --tag=pg

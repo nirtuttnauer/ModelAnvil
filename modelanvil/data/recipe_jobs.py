@@ -235,6 +235,8 @@ def recipe_executor(descriptor,context):
                 previous=states[step['input']];cells=previous['cells'];rejected=list(previous['rejected'])
                 if step['type']=='sample':
                     cells=sorted(cells,key=lambda c:digest([step['seed'],c['key']]))[:step['limit']]
+                elif step['type']=='chunk':
+                    cells=recipes.chunk_cells(cells,step)
                 elif step['type'] in {'generate','expression','template','validate'}:
                     if step['type']=='generate' and len(cells)>recipes.MAX_ROWS:raise ValueError('Sample at most 32 rows before generation.')
                     if run.frozen['preview']:cells=cells[:3]
@@ -271,6 +273,9 @@ def recipe_executor(descriptor,context):
             value={'cells':cells,'rejected':rejected};states[key]=value
             ref=checkpoint(context,key,value);run.checkpoints[key]=ref
         final=states[definition['steps'][-1]['id']]
+        if definition['steps'][-1].get('format')=='chat':
+            chat,invalid=recipes.chat_rows(final['cells'])
+            final={'cells':chat,'rejected':[*final['rejected'],*invalid]}
         rows=recipes.envelopes(final['cells'],recipe_sha=run.frozen['recipe']['sha256'],
             model_sha=digest(run.frozen['model_snapshot']) if run.model_version else None,runtime=run.frozen['runtime'])
         prepared=prepare_envelopes(rows,detect=True,dedup=True,protected=protected) if rows else {'rows':[],'dropped':[]}

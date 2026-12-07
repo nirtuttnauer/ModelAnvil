@@ -7,6 +7,10 @@ const candidate = { available: true, reason: 'Valid demo checkpoint.', checkpoin
 const speechJobId = 'b0000000-0000-4000-8000-000000000001';
 const speechQueuedId = 'b0000000-0000-4000-8000-000000000002';
 const toolRunId = 'b1000000-0000-4000-8000-000000000001';
+const waitingToolRunId = 'b1000000-0000-4000-8000-000000000002';
+const waitingToolRun = { request_id: waitingToolRunId, job_id: '40000000-0000-4000-8000-000000000044', status: 'running', desired_action: 'run', attempt_count: 1, approval: 'ask', can_approve: true,
+  awaiting_approval: { id: 'call_0_0', name: 'add', arguments: { a: 17, b: 25 }, kind: 'mcp', target: 'bounded-math' },
+  trace: [{ kind: 'model', turn: 0 }, { kind: 'approval_requested', id: 'call_0_0', call: { name: 'add', arguments: { a: 17, b: 25 } } }] };
 const researchSessionId = 'b2000000-0000-4000-8000-000000000001';
 const fixtureEvidence = (what: string) => ({ level: 'fixture', source: `Storybook synthetic demo. ${what}` });
 const speechJob = { request_id: speechJobId, job_id: '40000000-0000-4000-8000-000000000041', status: 'succeeded', desired_action: 'run', text: 'Hello world.', seed: 42, max_seconds: 6,
@@ -61,7 +65,9 @@ export const workspaceResponses: Record<string, unknown> = {
       { id: 'bounded-math', name: 'Bounded math', kind: 'local', available: true, allowed_tools: ['add', 'multiply'], endpoint: 'stdio://bounded-math' },
       { id: 'remote-docs', name: 'Remote docs', kind: 'remote', available: false, allowed_tools: ['search'], endpoint: 'https://docs.example.test/mcp', reason: 'Offline mode blocks remote targets.' },
     ] },
-  '/api/v1/tools/jobs/': [toolRun],
+  '/api/v1/tools/jobs/': [toolRun, waitingToolRun],
+  [`/api/v1/tools/jobs/${waitingToolRunId}/`]: waitingToolRun,
+  '/api/v1/tools/approval-rules/': [{ id: 1, binding: 'python', tool_name: 'python', created_at: '2026-12-01T10:00:00Z' }],
   [`/api/v1/tools/jobs/${toolRunId}/`]: toolRun,
   '/api/v1/research-sessions/': { sessions: [{ session_id: researchSessionId, title: researchSession.title }], models: [{ id: '10000000-0000-4000-8000-000000000002', name: 'Local text model · Demo' }] },
   [`/api/v1/research-sessions/${researchSessionId}/`]: researchSession,
@@ -73,6 +79,10 @@ export const workspaceResponses: Record<string, unknown> = {
   '/api/v1/model-imports/': [],
   '/api/v1/build/': typeof __API_BUILD__ === 'undefined' ? { revision: 'storybook-demo', source_digest: 'synthetic-fixture', protocol: 'demo-only', dataset_formats: ['jsonl', 'csv', 'json', 'docx', 'pdf'] } : __API_BUILD__,
   '/api/v1/health/': { status: 'ok' },
+  '/api/v1/system/resources/': { schema_version: 1, sampled_at: 1765065600, cpu: { percent: 23.4, logical_cores: 12, load_average: [2.1, 1.8, 1.6] },
+    memory: { total_bytes: 34359738368, available_bytes: 13743895347, used_bytes: 20615843021, percent: 60 },
+    disk: { label: 'Artifact storage', total_bytes: 1000204886016, used_bytes: 612345678901, free_bytes: 387859207115, percent: 61.2 },
+    gpus: [{ id: 'cuda:0', vendor: 'NVIDIA', name: 'Synthetic GPU · Demo', memory_used_bytes: 21474836480, memory_total_bytes: 25769803776, memory_percent: 83.3, utilization_percent: 71, memory_scope: 'device' }] },
   '/api/v1/accounts/access/': { role: 'engineer' },
   '/api/v1/capability-ledger/': { generated_tokens: 32 },
   '/api/v1/tenants/': [{ tenant_id: 'demo-tenant', name: 'Anvil Research · Demo' }],
@@ -111,6 +121,11 @@ export const workspaceActions: Record<string, (body: Record<string, unknown>) =>
     const job = { request_id: `b0000000-0000-4000-8000-${String(100 + jobs.length).padStart(12, '0')}`, job_id: `40000000-0000-4000-8000-${String(100 + jobs.length).padStart(12, '0')}`, status: 'queued', desired_action: 'run', text: body.text, seed: body.seed, max_seconds: body.max_seconds };
     jobs.unshift(job); workspaceResponses[`/api/v1/audio/jobs/${job.request_id}/`] = job; return job;
   },
+  [`/api/v1/tools/jobs/${waitingToolRunId}/approval/`]: body => {
+    const run = workspaceResponses[`/api/v1/tools/jobs/${waitingToolRunId}/`] as Record<string, unknown>;
+    run.awaiting_approval = null; return { request_id: waitingToolRunId, call_id: body.call_id, decision: body.decision };
+  },
+  '/api/v1/api-keys/': body => ({ id: 'a0000000-0000-4000-8000-000000000001', name: body.name, role: body.role, project: body.project, secret: 'ma_demo_synthetic_key_not_valid' }),
   '/api/v1/tools/jobs/': body => {
     const runs = workspaceResponses['/api/v1/tools/jobs/'] as Array<Record<string, unknown>>;
     const run = { request_id: `b1000000-0000-4000-8000-${String(100 + runs.length).padStart(12, '0')}`, job_id: `40000000-0000-4000-8000-${String(200 + runs.length).padStart(12, '0')}`, status: 'queued', desired_action: 'run', attempt_count: 0, prompt: body.prompt, targets: body.targets, code_execution: body.code_execution };

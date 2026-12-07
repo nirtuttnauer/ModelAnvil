@@ -3,7 +3,7 @@
   .training-page { display: grid; gap: var(--space-16); }
   .training-page [hidden] { display: none; }
   .training-live-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary); }
-  .training-config-toolbar { margin-top: var(--space-4); }
+  .training-config-toolbar { margin: var(--space-4) 0 var(--space-16); }
   .training-config-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; align-items: start; gap: var(--space-24); }
   .training-config-guided { grid-template-columns: minmax(0, 1fr); }
   .training-config-fields { min-width: 0; display: grid; gap: var(--space-16); }
@@ -14,7 +14,7 @@
   .training-plan { display: grid; gap: var(--space-12); max-width: 480px; }
   .training-plan p { margin: 0; }
   .training-run-preview { position: sticky; top: calc(var(--header-height) + var(--space-16)); display: grid; gap: var(--space-12); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); overflow-wrap: anywhere; }
-  .training-run-preview h3 { font-size: var(--type-16); }
+  .training-run-preview h2 { font-size: var(--type-16); }
   .training-run-preview p { margin: 0; }
   .training-run-preview button { width: 100%; }
   .training-run-toolbar { margin-top: var(--space-4); }
