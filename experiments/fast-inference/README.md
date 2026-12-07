@@ -529,7 +529,7 @@ Combined on 135M IQ4_NL, zen4, 4 threads (35 + 36 + 33): 280 to 310 t/s (1.11x),
 
 Everything here is off unless `MODELANVIL_EXPERIMENTAL_KERNELS=1` is set together with the
 idea's own variable. Native build (`build/`), 4 threads, tg64, alternating medians of 3 to 5
-rounds (`scripts/abm.sh`). Models are random-weight GGUFs with SmolLM2-135M/360M shapes
+rounds (`scripts/abm_cfg.sh`). Models are random-weight GGUFs with SmolLM2-135M/360M shapes
 (`make_model.py smol135` / `smol360`, plus `layers=` and `vocab=` overrides for ceilings).
 Fidelity: `scripts/anvil_fidelity.cpp` feeds a fixed token-id prompt (the synthetic models
 have no tokenizer), greedily decodes and dumps logits; `scripts/fidelity.py` compares two dumps.
