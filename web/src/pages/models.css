@@ -71,6 +71,7 @@
   .hub-featured h3, .hub-collection h3, .hub-results h3 { margin: 0; font-size: var(--type-17); }
   .hub-collection-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-4) var(--space-12); }
   .hub-collection-head p { margin: 0; font-size: var(--type-13); }
+  .hub-owner-filter { margin-left: auto; }
   .hub-results-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); }
   .hub-results-head > :last-child { margin-left: auto; }
   .hub-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-12); }
@@ -109,7 +110,7 @@
   }
 
   /* Model card */
-  .hub-card-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
+  .hub-card-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; max-width: 100%; white-space: normal; overflow-wrap: anywhere; border-radius: var(--radius-control); }
   .hub-card-link:hover { color: var(--primary-text); }
   .hub-card-link:focus-visible { outline: none; box-shadow: var(--ring); }
   .model-card { display: grid; gap: var(--space-24); min-width: 0; }
