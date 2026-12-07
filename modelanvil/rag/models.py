@@ -303,3 +303,21 @@ class RAGGeneration(TenantContextModel):
     raw_output = models.TextField(blank=True)
     citations = models.JSONField(default=list)
     receipt = models.JSONField(default=dict)
+
+
+class KnowledgeFolder(TenantContextModel):
+    """A server folder kept in sync with one knowledge base; changed files are re-indexed."""
+    folder_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, null=True, blank=True)
+    knowledge_base = models.OneToOneField(KnowledgeBase, on_delete=models.CASCADE, related_name='folder')
+    root = models.CharField(max_length=64)  # key of MODELANVIL_KNOWLEDGE_FOLDER_ROOTS
+    relative_path = models.CharField(max_length=1024, blank=True, default='')
+    chunk_size = models.PositiveIntegerField(default=254)
+    chunk_overlap = models.PositiveIntegerField(default=32)
+    watch = models.BooleanField(default=True)
+    manifest = models.JSONField(default=dict, blank=True)  # relative path -> size, mtime, sha256, state
+    last_index = models.ForeignKey(IndexVersion, on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    last_checked_at = models.DateTimeField(null=True, blank=True)
+    last_synced_at = models.DateTimeField(null=True, blank=True)
+    last_result = models.JSONField(default=dict, blank=True)
+    last_error = models.TextField(blank=True, default='')

@@ -1,0 +1,15 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .connect-apps { display: grid; gap: var(--space-16); min-width: 0; }
+  .connect-apps > p { margin: 0; }
+  .connect-apps-facts { display: grid; gap: var(--space-12); margin: 0; }
+  .connect-apps-facts > div { display: grid; gap: var(--space-4); }
+  .connect-apps-facts dt { font-weight: 600; font-size: var(--type-13); }
+  .connect-apps-facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
+  .connect-apps-facts code { overflow-wrap: anywhere; }
+  .connect-apps-facts small { flex-basis: 100%; color: var(--text-muted); }
+  .connect-apps-snippet { display: grid; gap: var(--space-8); min-width: 0; }
+  .connect-apps-snippet-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }
+  .connect-apps-snippet-heading p { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .connect-apps-snippet pre { margin: 0; overflow-x: auto; }
+}
