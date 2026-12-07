@@ -12,7 +12,9 @@ if [ ! -d "$WORK/llama.cpp" ]; then
   git clone https://github.com/ggml-org/llama.cpp "$WORK/llama.cpp"
   git -C "$WORK/llama.cpp" checkout "$LLAMA_COMMIT"
   git -C "$WORK/llama.cpp" apply "$HERE/llama.cpp-anvil.patch"
+  git -C "$WORK/llama.cpp" apply "$HERE/llama.cpp-anvil-memattn.patch"   # huge pages + decode attention
   cp "$HERE"/kernels/anvil_kernels.h "$HERE"/kernels/anvil_q4k_avx512.c "$HERE"/kernels/anvil_ref.c \
+     "$HERE"/kernels/anvil_attn.h "$HERE"/kernels/anvil_attn_decode.c \
      "$WORK/llama.cpp/ggml/src/ggml-cpu/arch/x86/"
 fi
 cd "$WORK/llama.cpp"
@@ -27,5 +29,10 @@ cd "$WORK/models"
 [ -f llama1b-f16.gguf ] || "$WORK/venv/bin/python" -I "$HERE/scripts/make_model.py" llama1b-f16.gguf llama1b
 for q in Q4_K_M Q8_0 Q4_0; do
   [ -f llama1b-$q.gguf ] || "$WORK/llama.cpp/build/bin/llama-quantize" llama1b-f16.gguf llama1b-$q.gguf $q >/dev/null
+done
+# 135M-class small model (hidden size 576, like the SLMs ModelAnvil trains)
+[ -f smol135m-f16.gguf ] || "$WORK/venv/bin/python" -I "$HERE/scripts/make_model.py" smol135m-f16.gguf smol135m
+for q in Q4_K_M Q4_0; do
+  [ -f smol135m-$q.gguf ] || "$WORK/llama.cpp/build/bin/llama-quantize" smol135m-f16.gguf smol135m-$q.gguf $q >/dev/null
 done
 echo "ready: $WORK/llama.cpp/build{,-zen4}/bin/llama-bench, models in $WORK/models"
