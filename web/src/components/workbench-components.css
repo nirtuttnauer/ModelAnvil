@@ -20,10 +20,10 @@
 .version-chip strong, .version-chip a { font-size: var(--type-13); }
 .version-chip details { font-size: var(--type-12); }
 .version-chip code { display: block; margin: var(--space-8) 0; white-space: pre-wrap; overflow-wrap: anywhere; }
-.version-chip details button { min-height: 44px; margin-right: var(--space-12); }
+.version-chip details button { min-height: 44px; margin-inline-end: var(--space-12); }
 .metric-comparison { min-width: 0; }
 .metric-comparison table th, .metric-comparison table td { vertical-align: top; font-variant-numeric: tabular-nums; }
-.metric-comparison table tbody th { min-width: 130px; text-align: left; font-weight: 500; white-space: normal; }
+.metric-comparison table tbody th { min-width: 130px; text-align: start; font-weight: 500; white-space: normal; }
 .metric-comparison table small { display: block; color: var(--text-muted); font-size: var(--type-12); font-weight: 400; }
 .wb-baseline-interval { margin-top: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--border); }
 .wb-checklist { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: var(--space-12); }
@@ -44,7 +44,7 @@
 .wb-facts > div { display: grid; grid-template-columns: minmax(90px, 1fr) minmax(0, 1.3fr); gap: var(--space-12); }
 .wb-facts dd { margin: 0; }
 .preflight-checklist details > summary { cursor: pointer; min-height: 44px; padding: var(--space-10) 0; }
-.preflight-samples { padding-left: 22px; }
+.preflight-samples { padding-inline-start: 22px; }
 .preflight-samples > li { padding: var(--space-12) 0; }
 .wb-token-ids { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .wb-token-ids code { padding: 3px var(--space-6); background: var(--code-surface); border: 1px solid var(--border); border-radius: 4px; }

@@ -11,6 +11,7 @@ Knobs it searches:
   * kernels: MODELANVIL_EXPERIMENTAL_KERNELS=0 (stock ggml) or 1 (anvil kernels)
   * variant: ANVIL_NEON_VARIANT=a|b on ARM
   * threads: 1, performance cores, physical cores, all logical CPUs
+  * sieve:   MODELANVIL_SIEVE_DENSITY, only with --sieve 0.5,0.3 (it's lossy)
 
 Method (successive halving, alternating to cancel drift on noisy machines):
   1. every candidate gets a short decode run (tg16, 1 rep)
@@ -51,16 +52,20 @@ class Candidate:
     kernels: int
     threads: int
     variant: str = ""
+    sieve: str = ""  # MODELANVIL_SIEVE_DENSITY, lossy: only searched with --sieve
 
     def env(self) -> dict[str, str]:
         e = {"MODELANVIL_EXPERIMENTAL_KERNELS": str(self.kernels)}
         if self.variant:
             e["ANVIL_NEON_VARIANT"] = self.variant
+        if self.sieve:
+            e["MODELANVIL_SIEVE_DENSITY"] = self.sieve
         return e
 
     def label(self) -> str:
         v = f" variant={self.variant}" if self.variant else ""
-        return f"{self.build} kernels={'anvil' if self.kernels else 'stock'} threads={self.threads}{v}"
+        sv = f" sieve={self.sieve}" if self.sieve else ""
+        return f"{self.build} kernels={'anvil' if self.kernels else 'stock'} threads={self.threads}{v}{sv}"
 
 
 @dataclass
@@ -156,7 +161,8 @@ def logits_match(check: str, model: Path, c: Candidate, max_diff: float, min_agr
         paths = []
         for k in (0, 1):
             p = Path(d) / f"lg{k}.bin"
-            env = {**os.environ, **Candidate(c.bench, c.build, k, c.threads, c.variant).env()}
+            ref = Candidate(c.bench, c.build, 0, c.threads)
+            env = {**os.environ, **(c.env() if k else ref.env())}
             r = subprocess.run([check, str(model), str(p)], env=env, capture_output=True, timeout=600)
             if r.returncode != 0 or not p.exists():
                 return False, "logits check failed to run"
@@ -219,6 +225,8 @@ def tune(args) -> dict:
             cands.append(Candidate(bench, build, 0, th))
             for v in (("b", "a") if is_arm else ("",)):
                 cands.append(Candidate(bench, build, 1, th, v))
+                for d in args.sieve:
+                    cands.append(Candidate(bench, build, 1, th, v, d))
 
     log = []
     # Round 1: short run for everyone.
@@ -298,6 +306,8 @@ def main():
     ap.add_argument("--max-logit-diff", type=float, default=0.5)
     ap.add_argument("--min-argmax-agree", type=float, default=0.9,
                     help="share of steps whose top token must match stock ggml (random-weight test models have near ties)")
+    ap.add_argument("--sieve", type=lambda v: [d for d in v.split(",") if d], default=[],
+                    help="also try Sieve at these densities, e.g. 0.5,0.3 (lossy: still gated by the logits check)")
     ap.add_argument("--budget", type=float, default=120, help="seconds for the longer rounds")
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--finalists", type=int, default=3)

@@ -50,6 +50,10 @@ def default_eval_scorer(
         except (ValueError, TypeError):
             return 0.0, False
 
+    from modelanvil.runners import task_metrics
+    if scorer_type in task_metrics.TASK_SCORERS:
+        return task_metrics.score(predicted, expected, scorer_type, config)
+
     # Default fallback
     passed = (p == e)
     return (1.0 if passed else 0.0), passed
@@ -58,10 +62,13 @@ def default_eval_scorer(
 def validate_local_suite(cases, scorer_type, scorer_config, *, require_source_groups=False):
     if not isinstance(cases, list) or not 1 <= len(cases) <= 64:
         raise ValueError('A local evaluation suite requires 1–64 cases.')
-    if scorer_type not in {'exact_match', 'substring', 'numeric_tolerance'}:
-        raise ValueError('Select exact_match, substring, or numeric_tolerance scoring.')
+    from modelanvil.runners import task_metrics
+    if scorer_type not in {'exact_match', 'substring', 'numeric_tolerance', *task_metrics.TASK_SCORERS}:
+        raise ValueError('Select exact_match, substring, numeric_tolerance, label, json_match, token_f1 or regex scoring.')
     if not isinstance(scorer_config, dict):
         raise ValueError('Scorer configuration must be a JSON object.')
+    if scorer_type in task_metrics.TASK_SCORERS:
+        task_metrics.validate_config(scorer_type, scorer_config)
     tolerance = scorer_config.get('tolerance', 0.0001)
     if isinstance(tolerance, bool) or not isinstance(tolerance, (int, float)) or not math.isfinite(tolerance) or tolerance < 0:
         raise ValueError('Numeric tolerance must be a finite nonnegative number.')

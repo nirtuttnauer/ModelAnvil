@@ -13,6 +13,7 @@ Before opening a pull request, run:
 
 ```sh
 make lint check test migration-check smoke
+make test-e2e   # browser journeys, see docs/engineering/e2e-tests.md
 cd web
 npm test
 npm run build
