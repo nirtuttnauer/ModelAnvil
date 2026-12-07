@@ -1,3 +1,4 @@
+import type { SweepTag } from './training-sweeps';
 import type { ModelCapabilities } from './resources';
 import type { GuidedRevision } from './guided-training';
 import type { ModelExportOption } from './model-export';
@@ -19,7 +20,7 @@ export interface TrainingMetric extends TelemetryMetric {
 }
 export interface TrainingRun {
   guided_evaluation?: { eligible: boolean; reason: string };
-  runtime?: { execution_mode?: string; pins?: { runtime?: string; optimization?: OptimizationProfile } };
+  runtime?: { execution_mode?: string; pins?: { runtime?: string; optimization?: OptimizationProfile }; sweep?: SweepTag };
   execution_evidence?: { level: string; source: string };
   run_id: string; recipe_type: string; status: string; initialization_seed: number; current_step: number; progress_step?: number; total_steps: number;
   latest_loss: number | null; dataset_revision: number | null; dataset_manifest_digest?: string; pool: number | null; job: string | null;
