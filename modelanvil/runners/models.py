@@ -302,6 +302,8 @@ class ModelImport(TenantContextModel):
     license_expression = models.CharField(max_length=200)
     files = models.JSONField(default=dict)
     acquired_files = models.JSONField(default=dict)
+    # Display-only transfer progress (bytes per file, rate); never trusted for publication.
+    progress = models.JSONField(default=dict, blank=True)
     job = models.OneToOneField("jobs.Job", on_delete=models.PROTECT, null=True, related_name="model_import")
     candidate = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, null=True, related_name="imports")
     status = models.CharField(max_length=20, default="queued")

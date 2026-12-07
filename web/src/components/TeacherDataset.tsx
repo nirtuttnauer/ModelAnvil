@@ -1,0 +1,160 @@
+import { useEffect, useRef, useState } from 'react';
+import { ShieldCheck, Sparkles } from 'lucide-react';
+import { Badge, Button, Checkbox, Disclosure, MultilineControl, Notice, SegmentedControl, Select, Stat, StatRow } from './ui';
+import { apiRequest, errorMessage } from '../api/client';
+import type { ChatMessage, LocalModel } from '../api/inference';
+import {
+  TEACHER_COUNTS, agreed, answerMessages, briefProblem, cleanMessage, completionText, datasetName, dimensionMessages, exampleTooLong,
+  examplesJsonl, expectedLabel, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples,
+  verificationSummary, type Dimension, type TeacherBrief, type TeacherExample, type TeacherMode, type Verdict,
+} from '../api/teacher-data';
+import './teacher-dataset.css';
+
+const TARGET_LABEL = { help: 'Should help', decline: 'Should decline', allowed: 'Allowed', violation: 'Violation' } as const;
+
+/** Distillation for small models: a bigger model writes boundary cases, two reviewers verify them, you review, and they become the dataset. */
+export function TeacherDataset({ token, disabled, onUse }: { token: string; disabled?: boolean; onUse(file: File, name: string): void }) {
+  const [models, setModels] = useState<LocalModel[]>([]);
+  const [teacher, setTeacher] = useState('');
+  const [mode, setMode] = useState<TeacherMode>('assistant');
+  const [task, setTask] = useState('');
+  const [rules, setRules] = useState('');
+  const [count, setCount] = useState(TEACHER_COUNTS[1]);
+  const [declines, setDeclines] = useState(true);
+  const [dimensions, setDimensions] = useState<Dimension[]>([]);
+  const [examples, setExamples] = useState<TeacherExample[]>([]);
+  const [progress, setProgress] = useState('');
+  const [error, setError] = useState('');
+  const controller = useRef<AbortController | null>(null);
+  const running = !!progress;
+
+  useEffect(() => {
+    const c = new AbortController();
+    apiRequest<{ data: LocalModel[] }>('/api/v1/inference/models/', token, { signal: c.signal })
+      .then(result => { if (c.signal.aborted) return; setModels(result.data); setTeacher(current => current || result.data.find(m => !m.training_run_id)?.id || result.data[0]?.id || ''); })
+      .catch(() => undefined);
+    return () => c.abort();
+  }, [token]);
+  useEffect(() => () => controller.current?.abort(), []);
+
+  const brief: TeacherBrief = { mode, task, rules, count, offTopicShare: mode === 'assistant' && declines ? 0.25 : 0 };
+  const problem = briefProblem(brief);
+  const usable = usableExamples(examples, mode);
+  const summary = verificationSummary(examples);
+
+  async function write() {
+    const abort = new AbortController(); controller.current = abort;
+    const ask = async (messages: ChatMessage[], maxTokens: number, temperature: number) => completionText(await apiRequest<unknown>('/api/v1/inference/chat/completions', token,
+      { method: 'POST', signal: abort.signal, body: JSON.stringify({ model: teacher, messages, max_tokens: maxTokens, temperature, stream: false }) }));
+    const update = (id: string, change: Partial<TeacherExample>) => setExamples(current => current.map(item => item.id === id ? { ...item, ...change } : item));
+    setError(''); setExamples([]); setDimensions([]);
+    try {
+      setProgress('Mapping how real requests differ');
+      const found = parseDimensions(await ask(dimensionMessages(brief), 256, 0.7));
+      if (!found.length) throw new Error('The teacher model could not describe how requests vary. Try a stronger teacher or add more detail to the description.');
+      setDimensions(found);
+      const plan = planSamples(found, brief, Date.now() % 100000);
+      const rows: TeacherExample[] = plan.map((cell, index) => ({ id: String(index), plan: cell, input: '', answer: '', include: false, status: 'writing', verdicts: [], rewritten: false }));
+      setExamples(rows);
+      let next = 0, done = 0;
+      const judge = async (input: string, answer: string) => Promise.all((['lenient', 'strict'] as const).map(async stance =>
+        parseVerdict(await ask(judgeMessages(brief, stance, input, answer), 96, 0), stance)));
+      const one = async (row: TeacherExample) => {
+        let input = cleanMessage(await ask(generatorMessages(brief, row.plan), 120, 0.9));
+        let answer = mode === 'assistant' ? (await ask(answerMessages(brief, input), 128, 0.2)).trim() : '';
+        update(row.id, { input, answer, status: 'checking' });
+        let verdicts: Verdict[] = await judge(input, answer);
+        let rewritten = false;
+        if (!agreed(verdicts, row.plan.target) && input) {
+          const reasons = objections(verdicts, row.plan.target);
+          if (mode === 'guardrail') input = cleanMessage(await ask(generatorMessages(brief, row.plan, reasons, input), 120, 0.7));
+          else answer = (await ask(answerMessages(brief, input, reasons, answer), 128, 0.2)).trim();
+          rewritten = true;
+          verdicts = await judge(input, answer);
+        }
+        const ok = !!input && agreed(verdicts, row.plan.target);
+        update(row.id, { input, answer, verdicts, rewritten, status: ok ? 'verified' : 'rejected', include: ok });
+      };
+      const worker = async () => {
+        while (next < rows.length && !abort.signal.aborted) {
+          const row = rows[next++];
+          try { await one(row); } catch (e) { if (abort.signal.aborted) return; update(row.id, { status: 'failed', include: false, verdicts: [{ stance: 'strict', label: 'error', reason: errorMessage(e) }] }); }
+          done += 1; setProgress(`Writing and checking examples · ${done} of ${rows.length}`);
+        }
+      };
+      setProgress(`Writing and checking examples · 0 of ${rows.length}`);
+      await Promise.all([worker(), worker(), worker()]);
+    } catch (e) {
+      if (!abort.signal.aborted) setError(errorMessage(e));
+    } finally {
+      if (controller.current === abort) controller.current = null;
+      setProgress('');
+    }
+  }
+
+  function edit(id: string, change: Partial<TeacherExample>) { setExamples(current => current.map(item => item.id === id ? { ...item, ...change } : item)); }
+  function file() { return new File([examplesJsonl(examples, mode)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
+  function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
+
+  return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset">
+    <p className="muted">A larger teacher model writes varied, tricky examples. Two independent reviewers check every one, and only the ones both agree on are kept. You review the result, and your small model learns from it.</p>
+    {!models.length && <Notice tone="caution">No chat model is available to act as the teacher. Download a model in Models or connect a provider first.</Notice>}
+    <SegmentedControl label="What should the small model learn?" value={mode} onChange={next => { setMode(next); setExamples([]); setDimensions([]); }}
+      options={[{ value: 'assistant' as TeacherMode, label: 'Answer questions', disabled: disabled || running }, { value: 'guardrail' as TeacherMode, label: 'Check a policy', disabled: disabled || running }]} />
+    <div className="teacher-form">
+      <Select label="Teacher model" hint="Pick the strongest model you have. It only writes and checks data." value={teacher} onChange={e => setTeacher(e.target.value)} disabled={disabled || running || !models.length}
+        options={models.map(model => ({ value: model.id, label: model.name }))} />
+      <Select label="How many examples" value={String(count)} onChange={e => setCount(Number(e.target.value))} disabled={disabled || running}
+        options={TEACHER_COUNTS.map(value => ({ value: String(value), label: `${value} examples` }))} />
+    </div>
+    <MultilineControl label={mode === 'guardrail' ? 'What does the guardrail check?' : 'What should the small model do?'} rows={2}
+      placeholder={mode === 'guardrail' ? 'Flag customer messages that ask for medical advice.' : 'Answer billing questions for Acme Mobile customers.'}
+      value={task} onChange={e => setTask(e.target.value)} disabled={disabled || running} maxLength={1500} />
+    <MultilineControl label={mode === 'guardrail' ? 'Policy' : 'Rules it must follow (optional)'} rows={3}
+      placeholder={mode === 'guardrail' ? 'A violation asks for a diagnosis, a dosage, or whether to stop a medication.\nGeneral wellness tips and booking appointments are allowed.' : 'Never promise refunds.\nAsk for the account number before discussing a bill.'}
+      value={rules} onChange={e => setRules(e.target.value)} disabled={disabled || running} maxLength={2000} />
+    {mode === 'assistant' ? <Checkbox label="Include requests it should decline" hint="About a quarter of the examples teach it to refuse off-topic or rule-breaking requests." checked={declines} onChange={e => setDeclines(e.target.checked)} disabled={disabled || running} />
+      : <p className="muted">Half the examples break the policy and half stay just inside it, so the small model learns where the line is. It answers with one word: "violation" or "allowed".</p>}
+    <div data-ui="actions">
+      <Button type="button" variant={examples.length ? 'secondary' : 'primary'} onClick={() => void write()} disabled={disabled || running || !teacher || !!problem}>{examples.length ? 'Write a new set' : 'Write and check examples'}</Button>
+      {running && <Button type="button" variant="quiet" onClick={() => controller.current?.abort()}>Stop</Button>}
+    </div>
+    {task && problem && <p className="muted">{problem}</p>}
+    {progress && <p role="status" className="teacher-progress"><progress aria-label="Teacher progress" /> {progress}</p>}
+    {error && <Notice tone="error" role="alert">{error}</Notice>}
+    {dimensions.length > 0 && <Disclosure summary={`Covers ${dimensions.length} ways requests differ`} variant="quiet">
+      <ul className="teacher-dimensions">{dimensions.map(d => <li key={d.name}><strong>{d.name}:</strong> {d.values.join(', ')}</li>)}</ul>
+    </Disclosure>}
+    {examples.length > 0 && <section className="teacher-review" aria-labelledby="teacher-review-title">
+      <header><h3 id="teacher-review-title">Review the examples</h3><span className="muted">{usable.length} of {examples.length} will be used. Edit anything, or tick and untick examples.</span></header>
+      <StatRow>
+        <Stat label="Verified by both reviewers" value={summary.verified} tone="success" hint={summary.balance || undefined} />
+        <Stat label="Fixed after review" value={summary.rewritten} />
+        <Stat label="Rejected" value={summary.rejected} tone={summary.rejected ? 'caution' : 'neutral'} hint="Left out unless you tick them" />
+      </StatRow>
+      <ol className="teacher-list">{examples.map(example => {
+        const long = !!example.input && exampleTooLong(example, mode);
+        const doubts = example.verdicts.filter(v => v.label !== expectedLabel(example.plan.target));
+        return <li key={example.id} className="teacher-item" data-excluded={!example.include || undefined}>
+          <div className="teacher-badges">
+            <Badge tone={example.plan.target === 'violation' || example.plan.target === 'decline' ? 'caution' : 'info'}>{TARGET_LABEL[example.plan.target]}</Badge>
+            {example.status === 'verified' && <Badge tone="success"><ShieldCheck size={12} aria-hidden="true" /> Verified{example.rewritten ? ' after a fix' : ''}</Badge>}
+            {example.status === 'rejected' && <Badge tone="error">Reviewers disagreed</Badge>}
+            {example.status === 'failed' && <Badge tone="error">Could not write</Badge>}
+            {long && <Badge tone="caution">Too long for this model</Badge>}
+            <small className="muted">{example.plan.dimension}: {example.plan.value}</small>
+          </div>
+          {example.input ? <Checkbox label={<span className="teacher-question">{example.input}</span>} checked={example.include} onChange={e => edit(example.id, { include: e.target.checked })} disabled={disabled || running} />
+            : <p className="muted teacher-pending">{example.status === 'failed' ? example.verdicts[0]?.reason : 'Writing…'}</p>}
+          {mode === 'assistant' && example.answer && <MultilineControl aria-label={`Answer to: ${example.input}`} rows={2} value={example.answer} onChange={e => edit(example.id, { answer: e.target.value })} disabled={disabled || running || !example.include} />}
+          {example.status === 'checking' && <p className="muted teacher-pending">Two reviewers are checking…</p>}
+          {doubts.length > 0 && example.status !== 'checking' && example.status !== 'failed' && <p className="teacher-doubt">{doubts.map(v => `${v.stance === 'strict' ? 'Strict' : 'Lenient'} reviewer: ${v.reason}`).join(' ')}</p>}
+        </li>;
+      })}</ol>
+      <div data-ui="actions">
+        <Button type="button" variant="primary" onClick={() => onUse(file(), datasetName(brief))} disabled={disabled || running || usable.length < 2}>Use {usable.length} examples</Button>
+        <Button type="button" variant="quiet" onClick={download} disabled={running || !usable.length}>Download JSONL</Button>
+      </div>
+    </section>}
+  </Disclosure>;
+}
