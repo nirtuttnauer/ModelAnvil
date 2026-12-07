@@ -13,9 +13,9 @@ function outcome(evaluation: OverviewEvaluation): { status: string; label: strin
 export function LatestResults({ evaluations, loading, error, onNavigate }: { evaluations: OverviewEvaluation[]; loading: boolean; error: string | null; onNavigate: (page: string) => void }) {
   const completed = evaluations.filter(e => e.status === 'completed').slice(0, 3);
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
-  return <Section title="Latest results" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>Evaluation</Button>}>
+  return <Section title="Latest results" variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>Evaluation</Button>}>
     <ResourceState loading={loading} error={error} />
-    {!loading && !error && !completed.length && !running && <EmptyState title="No comparisons yet" description="Compare a trained model with its base model on held-out examples." />}
+    {!loading && !error && !completed.length && !running && <EmptyState layout="centered" title="No comparisons yet" description="Compare a trained model with its base model on held-out examples." />}
     {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">
       {completed.map(e => { const result = outcome(e); const metric = e.metrics[0]; return <li key={e.run_id}>
         <span><strong>Candidate version {e.candidate_model_version}</strong><StatusBadge status={result.status} label={result.label} /></span>

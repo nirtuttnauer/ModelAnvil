@@ -168,7 +168,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
 
   return <div className="datasets-page">
     <ContextTip id="datalab-versions">Every time you prepare a dataset, ModelAnvil saves a new version. Training records the exact version it used, so you can always reproduce a result.</ContextTip>
-    <Section title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
+    <Section variant="card" title="Upload and prepare a dataset" description="Verified bytes become an immutable dataset version you can train on.">
       {!token.trim() && <p className="muted">Connect a workspace before uploading.</p>}
       <form onSubmit={event => void submit(event)} aria-busy={uploadLoading} className="datasets-form">
         <fieldset disabled={uploadLoading} className="datasets-fieldset">
