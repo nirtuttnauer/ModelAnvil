@@ -229,3 +229,24 @@ def _git(root: Path, *args: str) -> str:
         env=os.environ.copy(),
     )
     return completed.stdout
+
+
+def load_tests(loader, tests, pattern):
+    """Run these pytest-style functions under unittest too, so `manage.py test` and CI collect them."""
+    import inspect
+    import tempfile
+    import unittest
+
+    def adapt(function):
+        def run():
+            if "tmp_path" not in inspect.signature(function).parameters:
+                return function()
+            with tempfile.TemporaryDirectory() as scratch:
+                return function(tmp_path=Path(scratch))
+        run.__name__ = function.__name__
+        return run
+
+    for name, function in sorted(globals().items()):
+        if name.startswith("test_") and inspect.isfunction(function):
+            tests.addTest(unittest.FunctionTestCase(adapt(function), description=f"{__name__}.{name}"))
+    return tests
