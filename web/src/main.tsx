@@ -509,7 +509,7 @@ export function App() {
           <Button type="button" ref={menuButton} variant="quiet" icon className="menu-button" aria-label={t('shell.menuToggle')} aria-expanded={navigationOpen} aria-controls="workspace-navigation" onClick={() => setNavigationOpen((value) => !value)}>
             <MenuIcon size={20} aria-hidden="true" />
           </Button>
-          <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')}>
+          <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')} inert={navigationOpen || undefined}>
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
           <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
