@@ -152,6 +152,13 @@ class GGUFSession:
             time.sleep(0.01)
         raise ValueError('GGUF generation did not stop within its cancellation limit.')
 
+    def next_token_logprobs(self, messages, top=10):
+        """Top next-token log-probabilities after the chat-templated prompt (benchmark fidelity checks)."""
+        prompt = self._json('/apply-template', {'messages': messages})['prompt']
+        body = {'prompt': prompt, 'n_predict': 1, 'n_probs': top, 'temperature': 0, 'cache_prompt': False}
+        probs = self._json('/completion', body)['completion_probabilities'][0]['top_logprobs']
+        return [[item['id'], item['logprob']] for item in probs]
+
     def generate(self, messages, *, max_tokens, temperature, seed, prompt_format, cancelled, started, measurement=None):
         from modelanvil.runners.inference import rendered_prompt
         chat = prompt_format == 'model' and self.has_chat_template
