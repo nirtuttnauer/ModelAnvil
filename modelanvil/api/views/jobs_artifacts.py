@@ -7,7 +7,7 @@ from typing import Any
 from django.utils import timezone
 from rest_framework import serializers, status, viewsets
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, ValidationError
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.renderers import JSONRenderer
@@ -32,7 +32,7 @@ from modelanvil.artifacts.transfers import (
 from modelanvil.core.models import IdempotencyKey, record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Role
+from modelanvil.identity.models import Role, role_at_least
 from modelanvil.jobs.models import Job, JobAttempt
 from modelanvil.jobs.access import accessible_jobs, cancellation_endpoint
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation
@@ -744,6 +744,52 @@ class DatasetRevisionViewSet(ScopedViewSet):
         if artifact and not check_resource_access(artifact, active_project, get_active_tenant()):
             raise NotFound()
         serializer.save()
+
+    @action(detail=False, methods=['post'], url_path='mix')
+    def mix(self, request):
+        """Preview, then publish, a weighted mixture of published dataset versions. Held-out rows stay held out."""
+        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.core.tenancy import get_active_project
+        from modelanvil.data import mixing
+        data = request.data if isinstance(request.data, dict) else {}
+        allowed = {'name', 'components', 'total_train', 'curriculum', 'max_repeat', 'seed', 'confirm'}
+        if set(data) - allowed:
+            raise ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
+        components = data.get('components')
+        if not isinstance(components, list) or not 2 <= len(components) <= mixing.MAX_COMPONENTS:
+            raise ValidationError({'components': f'Choose 2–{mixing.MAX_COMPONENTS} published dataset versions.'})
+        resolved, sources = [], []
+        for item in components:
+            if not isinstance(item, dict) or set(item) - {'dataset_revision', 'weight'}:
+                raise ValidationError({'components': 'Each component needs dataset_revision and weight.'})
+            revision = self.get_queryset().filter(pk=serializers.IntegerField().run_validation(item.get('dataset_revision'))).first()
+            if revision is None:
+                raise ValidationError({'components': 'Choose accessible dataset versions.'})
+            try:
+                prepared = prepared_manifest(revision)
+            except (ValueError, OSError) as exc:
+                raise ValidationError({'components': f'{revision.dataset.name} v{revision.revision_no}: {exc}'}) from exc
+            sources.append(revision)
+            resolved.append({'label': str(revision.revision_id), 'name': f'{revision.dataset.name} v{revision.revision_no}',
+                             'weight': item.get('weight'), 'prepared': prepared, 'manifest_sha256': revision.manifest_digest})
+        try:
+            prepared, report = mixing.build_mixture(resolved, total_train=data.get('total_train'), curriculum=data.get('curriculum', 'shuffle'),
+                max_repeat=data.get('max_repeat', 2), seed=str(data.get('seed', '0'))[:64])
+        except (ValueError, TypeError, KeyError) as exc:
+            raise ValidationError({'mixture': str(exc)}) from exc
+        preview = [{'source': row['metadata']['mixture']['source'], 'text': mixing.row_text(row)[:240]}
+                   for row in prepared['rows'][:6]]
+        if data.get('confirm') is not True:
+            return Response({'report': report, 'preview': preview, 'recipe_digest': prepared['recipe_digest']})
+        name = serializers.CharField(max_length=200, trim_whitespace=True).run_validation(data.get('name'))
+        if not role_at_least(getattr(request, 'modelanvil_role', None), Role.ENGINEER):
+            raise PermissionDenied('An engineer can publish dataset mixtures.')
+        try:
+            revision = mixing.publish_mixture(tenant_id=get_active_tenant(), project_id=get_active_project() or sources[0].project_id,
+                                              name=name, sources=sources, prepared=prepared)
+        except ValueError as exc:
+            raise ValidationError({'name': str(exc)}) from exc
+        return Response({'report': report, 'revision': DatasetRevisionSerializer(revision).data}, status=201)
 
     @action(detail=True, methods=("post",))
     def publish(self, request, revision_id=None):
