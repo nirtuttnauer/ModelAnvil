@@ -15,11 +15,12 @@ Knobs it searches:
 Method (successive halving, alternating to cancel drift on noisy machines):
   1. every candidate gets a short decode run (tg16, 1 rep)
   2. the best few get longer alternating rounds (tg64), median wins
-  3. a candidate with the flag on only wins if its logits match stock ggml
-     (same argmax on every step and a max abs difference within --max-logit-diff)
+  3. a candidate with the flag on only wins if its logits match stock ggml of the
+     same build: max abs difference within --max-logit-diff and the same top token
+     on at least --min-argmax-agree of 32 decode steps (logits_check next to llama-bench)
 
 Usage:
-  autotune.py MODEL.gguf [--bench PATH ...] [--logits-check PATH] [--budget SECONDS]
+  autotune.py MODEL.gguf [--bench PATH ...] [--budget SECONDS]
               [--cache FILE] [--force] [--json]
 Prints the chosen environment (and the cache entry with --json).
 """
@@ -145,7 +146,7 @@ def run_tg(c: Candidate, model: Path, n: int, reps: int, timeout: float = 600) -
         return 0.0
 
 
-def logits_match(check: str, model: Path, c: Candidate, max_diff: float) -> tuple[bool, str]:
+def logits_match(check: str, model: Path, c: Candidate, max_diff: float, min_agree: float) -> tuple[bool, str]:
     """Compare logits with the flag on vs off for the same build. Needs the logits_check tool."""
     try:
         import numpy as np  # noqa: PLC0415
@@ -168,7 +169,7 @@ def logits_match(check: str, model: Path, c: Candidate, max_diff: float) -> tupl
         a, b = a.reshape(steps, -1), b.reshape(steps, -1)
         diff = float(abs(a - b).max())
         agree = float((a.argmax(1) == b.argmax(1)).mean())
-        ok = agree == 1.0 and diff <= max_diff
+        ok = agree >= min_agree and diff <= max_diff
         return ok, f"max abs diff {diff:.4f}, argmax agreement {agree:.2f}"
 
 
@@ -255,10 +256,11 @@ def tune(args) -> dict:
         if r.candidate.kernels == 0:
             chosen, verdict = r, "stock ggml"
             break
-        if not args.logits_check:
-            log.append(f"skip {r.candidate.label()}: no --logits-check tool, experimental kernels need verification")
+        check = args.logits_check or str(Path(r.candidate.bench).parent / "logits_check")
+        if not Path(check).exists():
+            log.append(f"skip {r.candidate.label()}: no logits_check tool, experimental kernels need verification")
             continue
-        ok, why = logits_match(args.logits_check, model, r.candidate, args.max_logit_diff)
+        ok, why = logits_match(check, model, r.candidate, args.max_logit_diff, args.min_argmax_agree)
         log.append(f"verify {r.candidate.label()}: {'ok' if ok else 'REJECTED'} ({why})")
         if ok:
             chosen, verdict = r, f"anvil kernels, verified: {why}"
@@ -292,8 +294,10 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model")
     ap.add_argument("--bench", action="append", default=[], help="llama-bench binary (repeatable)")
-    ap.add_argument("--logits-check", help="logits_check binary built against the same llama.cpp")
+    ap.add_argument("--logits-check", help="logits_check binary (default: logits_check next to each llama-bench)")
     ap.add_argument("--max-logit-diff", type=float, default=0.5)
+    ap.add_argument("--min-argmax-agree", type=float, default=0.9,
+                    help="share of steps whose top token must match stock ggml (random-weight test models have near ties)")
     ap.add_argument("--budget", type=float, default=120, help="seconds for the longer rounds")
     ap.add_argument("--rounds", type=int, default=5)
     ap.add_argument("--finalists", type=int, default=3)
