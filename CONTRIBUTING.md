@@ -2,10 +2,17 @@
 
 Bug reports and pull requests are welcome. For a bug report, include reproduction steps, expected behavior, and your Python/Node versions. Remove credentials, private datasets, and identifying logs before sharing them.
 
-Follow the [local setup](README.md#local-development), then run:
+Follow the [local setup](README.md#local-development), then install the developer tools and the pre-commit hooks once:
 
 ```sh
-make check test migration-check smoke
+.venv/bin/pip install -r requirements.dev.txt
+.venv/bin/pre-commit install
+```
+
+Before opening a pull request, run:
+
+```sh
+make lint check test migration-check smoke
 cd web
 npm ci
 npm test
@@ -14,6 +21,8 @@ npm run build-storybook
 ```
 
 Keep changes focused. Add a regression test for substantive behavior changes and update API contracts when request or response fields change. Use Storybook's synthetic fixtures for UI examples.
+
+`make test` runs one test process per CPU core. Set `TEST_PARALLEL=1` for a serial run, which is easier to debug with `pdb`. To run one module, pass its label, for example `.venv/bin/python manage.py test modelanvil.api.test_local_serving`. The web app needs Node 24 (`nvm use` reads `.nvmrc`); `npm ci` refuses older Node.
 
 CI uses a file-backed SQLite test database so HTTP server threads have separate connections. To use the same setup locally, set `DATABASE_TEST_NAME` to an unused temporary file path before `make test`.
 
