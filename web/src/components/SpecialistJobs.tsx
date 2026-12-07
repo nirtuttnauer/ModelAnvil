@@ -3,6 +3,8 @@ import { Button } from './ui';
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
 import type { SpecialistJob, SpecialistResult } from '../api/specialists';
+import { t } from '../i18n';
+import { statusLabel } from '../api/status';
 
 export function SpecialistJobs({ token, selected, onSelect, onResult }: {
   token: string; selected: string; onSelect: (id: string) => void;
@@ -43,20 +45,20 @@ export function SpecialistJobs({ token, selected, onSelect, onResult }: {
     finally { setMutating(false); }
   }
 
-  return <section className="specialist-jobs"><h3>Durable specialist jobs</h3>
-    <p className="muted">Jobs continue after you leave this page. Completed requests restore their results; failed requests can retry within the admitted attempt quota.</p>
+  return <section className="specialist-jobs"><h3>{t('sjobs.title')}</h3>
+    <p className="muted">{t('sjobs.hint')}</p>
     {error && <p role="alert" className="error-text">{error}</p>}
-    <label>Recent requests<select value={selected} onChange={e => onSelect(e.target.value)}>
-      <option value="">Select a request</option>
-      {recent.map((r, index) => <option key={r.request_id} value={r.request_id}>{r.kind?.toUpperCase()} · request {index + 1} · {r.status}</option>)}
+    <label>{t('sjobs.recent')}<select value={selected} onChange={e => onSelect(e.target.value)}>
+      <option value="">{t('sjobs.select')}</option>
+      {recent.map((r, index) => <option key={r.request_id} value={r.request_id}>{t('sjobs.option', { kind: r.kind?.toUpperCase() ?? '', n: String(index + 1), status: statusLabel(r.status) })}</option>)}
     </select></label>
-    {job && <div><p role="status">{job.status} · attempt {job.attempt_count} of {job.max_attempts}{job.desired_action === 'cancel' ? ' · cancellation requested' : ''}</p>
-      <span>Request <Identifier value={job.request_id} label="Specialist request ID" /> Job <Identifier value={job.job_id} label="Job ID" /></span>
-      {job.page_count && <p>{job.completed_pages?.length || 0} of {job.page_count} pages saved for resume.</p>}
+    {job && <div><p role="status">{t('sjobs.attempt', { status: statusLabel(job.status), attempt: String(job.attempt_count), max: String(job.max_attempts) })}{job.desired_action === 'cancel' ? t('jobs.recentCancel') : ''}</p>
+      <span>{t('sjobs.request')} <Identifier value={job.request_id} label={t('sjobs.requestId')} /> {t('jobs.col.job')} <Identifier value={job.job_id} label={t('jobs.jobId')} /></span>
+      {job.page_count && <p>{t('sjobs.pages', { done: String(job.completed_pages?.length || 0), total: String(job.page_count) })}</p>}
       {job.error && <p role="alert">{job.error}</p>}
       <div className="specialist-actions">
-        <Button disabled={mutating || !['queued','running','interrupted'].includes(job.status) || job.desired_action === 'cancel'} onClick={() => void action('cancel')}>Cancel request</Button>
-        <Button disabled={mutating || !['failed','interrupted'].includes(job.status) || job.desired_action === 'cancel' || job.attempt_count >= job.max_attempts} onClick={() => void action('retry')}>Retry request</Button>
+        <Button disabled={mutating || !['queued','running','interrupted'].includes(job.status) || job.desired_action === 'cancel'} onClick={() => void action('cancel')}>{t('sjobs.cancel')}</Button>
+        <Button disabled={mutating || !['failed','interrupted'].includes(job.status) || job.desired_action === 'cancel' || job.attempt_count >= job.max_attempts} onClick={() => void action('retry')}>{t('sjobs.retry')}</Button>
       </div>
     </div>}
   </section>;
@@ -64,14 +66,14 @@ export function SpecialistJobs({ token, selected, onSelect, onResult }: {
 
 export function LayoutRegions({ result }: { result: SpecialistResult }) {
   return <>{result.pages?.filter(p => p.regions?.length).map(page => <section key={page.page} className="layout-regions">
-    <h4>Page {page.page} · detected reading order</h4>
-    <svg role="img" aria-label={`Page ${page.page} region map in normalized page pixels`} viewBox={`0 0 ${page.image_dimensions.join(' ')}`}>
+    <h4>{t('sjobs.page', { n: String(page.page) })}</h4>
+    <svg role="img" aria-label={t('sjobs.map', { n: String(page.page) })} viewBox={`0 0 ${page.image_dimensions.join(' ')}`}>
       {page.regions?.map(region => <g key={region.region_id}>
-        <title>{region.order}. {region.label} · {(region.confidence * 100).toFixed(1)}% · {region.text || 'Visual region'}</title>
+        <title>{region.order}. {region.label} · {(region.confidence * 100).toFixed(1)}% · {region.text || t('sjobs.visual')}</title>
         <rect x={region.box[0]} y={region.box[1]} width={region.box[2]-region.box[0]} height={region.box[3]-region.box[1]} />
         <text x={region.box[0]+5} y={region.box[1]+22}>{region.order}</text>
       </g>)}
     </svg>
-    <ol>{page.regions?.map(region => <li key={region.region_id}><strong>{region.order}. {region.label}</strong> · {(region.confidence*100).toFixed(1)}%<br />{region.text || 'Visual region; no OCR text'}<br /><small>Box [{region.box.join(', ')}] in normalized RGB page pixels</small></li>)}</ol>
+    <ol>{page.regions?.map(region => <li key={region.region_id}><strong>{region.order}. {region.label}</strong> · {(region.confidence*100).toFixed(1)}%<br /><span dir="auto">{region.text || t('sjobs.visualNoText')}</span><br /><small>{t('sjobs.box', { box: region.box.join(', ') })}</small></li>)}</ol>
   </section>)}</>;
 }
