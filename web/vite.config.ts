@@ -19,6 +19,10 @@ export default defineConfig({
         target: apiTarget,
         changeOrigin: false,
       },
+      // Agent sign-in (OAuth) and the MCP endpoint, so agents can use the dev server's address.
+      '/oauth': { target: apiTarget, changeOrigin: false },
+      '/.well-known/oauth-': { target: apiTarget, changeOrigin: false },
+      '/mcp': { target: apiTarget, changeOrigin: false },
     },
   },
 });

@@ -150,12 +150,13 @@ def validate_training_source(records, source, source_mapping=None):
     """Inspect every bounded source row using the same importer and envelope checks as publication."""
     from modelanvil.data.preparation import prepare_envelopes
     from modelanvil.data.detection import content_digest
+    from modelanvil.data.dataset_health import health_report
     mapping = training_mapping(source_mapping)
     columns = list(dict.fromkeys(key for record in records for key in record))
     required = set(mapping[key] for key in mapping if key != 'mode') if mapping else set()
     missing = {column: [] for column in columns}
     missing_rows, invalid_rows, formatting, duplicates, whitespace = set(), set(), [], [], []
-    seen, sample_ids = {}, set()
+    seen, sample_ids, unique_rows = {}, set(), []
     for number, record in enumerate(records, 1):
         empty = {column for column in columns if record.get(column) is None or isinstance(record.get(column), str) and not record[column].strip()}
         messages_column = mapping.get('messages_field') if mapping else 'messages'
@@ -192,6 +193,7 @@ def validate_training_source(records, source, source_mapping=None):
             duplicates.append({'row': number, 'duplicate_of': seen[digest]})
         else:
             seen[digest] = number
+            unique_rows.append((number, row))
     issues = []
     for column, rows in missing.items():
         if rows:
@@ -207,7 +209,9 @@ def validate_training_source(records, source, source_mapping=None):
     if whitespace:
         issues.append({'code': 'whitespace', 'severity': 'warning', 'count': len(whitespace), 'rows': whitespace[:5],
                        'message': 'Leading or trailing whitespace is present. Check formatting; text is preserved exactly as supplied.'})
-    return {'checked_rows': len(records), 'invalid_rows': len(invalid_rows), 'missing_value_rows': len(missing_rows),
+    health = health_report(unique_rows)
+    issues.extend(health.pop('issues'))
+    return {'health': health, 'checked_rows': len(records), 'invalid_rows': len(invalid_rows), 'missing_value_rows': len(missing_rows),
             'duplicate_rows': len(duplicates), 'formatting_error_rows': len(formatting), 'issues': issues,
             'mapping': mapping or {'mode': 'auto'}, 'can_prepare': not invalid_rows}
 

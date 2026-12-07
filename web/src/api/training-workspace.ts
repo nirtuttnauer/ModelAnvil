@@ -1,3 +1,4 @@
+import { distillationHyperparameters } from './distillation.ts';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from './guided-training.ts';
 
 export const trainingDefaults = {
@@ -7,6 +8,7 @@ export const trainingDefaults = {
   preset: 'recommended', guidedStage: 0, modelName: '', name: '', revisionJson: '', resumeJson: '',
   currentRunId: '', project: '', launchKey: '', launchInputs: '',
   columnMappingJson: '{"mode":"auto"}',
+  teacher: '', distillTemperature: '2', distillAlpha: '0.5',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -36,6 +38,8 @@ export function migrateGuidedTraining(legacy: typeof legacyGuidedDefaults): Trai
 }
 
 export function trainingLaunchPayload(config: TrainingConfiguration, steps: number, referenceRuntime: boolean): Record<string, unknown> {
+  const distillation = referenceRuntime ? null : distillationHyperparameters({ teacher: config.teacher, temperature: config.distillTemperature,
+    alpha: config.distillAlpha, recipe: config.recipe, mode: config.mode });
   return {
     execution_mode: config.mode, recipe_type: config.recipe,
     ...(config.tokenizer ? { tokenizer_version: Number(config.tokenizer) } : {}),
@@ -44,6 +48,7 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
     ...(config.mode === 'worker' && referenceRuntime ? { hyperparameters: {
       ...(config.learningRate ? { learning_rate: Number(config.learningRate) } : {}), validation_interval: Number(config.validationInterval),
     } } : {}),
+    ...(distillation ? { hyperparameters: distillation } : {}),
     ...(config.selectedDataset ? { dataset_revision: Number(config.selectedDataset) } : {}),
     ...(config.mode === 'worker' && config.selectedPool ? { pool: Number(config.selectedPool) } : {}),
     ...(config.mode === 'worker' && config.selectedPolicy ? { budget_policy_id: config.selectedPolicy } : {}),

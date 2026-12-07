@@ -9,13 +9,13 @@ import { answerToolCall, describeCall, loadApprovalRules, removeApprovalRule, ru
 import './tools-chat.css';
 
 type Target = { id: string; name: string; kind: string; available: boolean; allowed_tools: string[]; endpoint?: string; reason?: string };
-type Catalog = { models: { id: string; name: string }[]; installed_mcp_targets: Target[]; mcp_targets: string[]; code_execution: boolean; sandbox: { available: boolean; reason?: string } };
+type Catalog = { models: { id: string; name: string }[]; installed_mcp_targets: Target[]; mcp_targets: string[]; code_execution: boolean; sandbox: { available: boolean; reason?: string }; plugin_tools?: { plugin: string; plugin_name: string; name: string; description: string }[] };
 type Trace = { kind: string; id?: string; name?: string; content?: string; reason?: string; successful?: boolean; [key: string]: unknown };
 type Run = { request_id: string; job_id: string; status: string; error?: string; answer?: string; desired_action?: string; attempt_count?: number; trace?: Trace[]; usage?: unknown; trace_artifact?: unknown; approval?: 'ask' | 'auto'; awaiting_approval?: AwaitingApproval | null; can_approve?: boolean };
 
 export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey?: number }) {
   const [catalog, setCatalog] = useState<Catalog | null>(null), [model, setModel] = useState('');
-  const [targets, setTargets] = useState<string[]>([]), [code, setCode] = useState(false), [schemas, setSchemas] = useState<unknown>(null);
+  const [targets, setTargets] = useState<string[]>([]), [code, setCode] = useState(false), [pluginTools, setPluginTools] = useState<string[]>([]), [schemas, setSchemas] = useState<unknown>(null);
   const [pools, setPools] = useState<{ id: number; name: string }[]>([]), [pool, setPool] = useState('');
   const [policies, setPolicies] = useState<{ policy_id: string; name: string }[]>([]), [budget, setBudget] = useState('');
   const [prompt, setPrompt] = useState('Use add to calculate 17 plus 25, then explain the result.'), [maximum, setMaximum] = useState(128);
@@ -33,6 +33,7 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
       setCatalog(value); setModel(value.models[0]?.id || ''); setPools(workers.results);
       setPolicies(quotas.results.filter(p => p.enabled && p.unit === 'generated_tokens' && !p.currency));
       setTargets(current => current.filter(id => value.mcp_targets.includes(id))); setCode(current => current && value.code_execution);
+      setPluginTools(current => value.code_execution ? current.filter(id => (value.plugin_tools ?? []).some(t => `${t.plugin}/${t.name}` === id)) : []);
     }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); });
     loadApprovalRules(token, c.signal).then(value => { if (!c.signal.aborted) setRules(value); }).catch(() => undefined);
     return () => c.abort();
@@ -53,7 +54,7 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
     e.preventDefault(); if (pending.current) return; pending.current = true; setBusy(true); setError('');
     try {
       const result = await apiRequest<Run>('/api/v1/tools/jobs/', token, { method: 'POST', body: JSON.stringify({ model, prompt, targets,
-        code_execution: code, approval: ask ? 'ask' : 'auto', max_tokens: maximum, pool: Number(pool), budget_policy: budget, idempotency_key: crypto.randomUUID() }) });
+        code_execution: code, plugin_tools: pluginTools, approval: ask ? 'ask' : 'auto', max_tokens: maximum, pool: Number(pool), budget_policy: budget, idempotency_key: crypto.randomUUID() }) });
       setSelected(result.request_id); setRun(result);
     } catch (e) { setError(errorMessage(e)); } finally { pending.current = false; setBusy(false); }
   }
@@ -112,6 +113,10 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
             </div>)}
             <Checkbox label={`Isolated Python${catalog?.code_execution ? '' : ' · permission required'}`} hint={catalog && !catalog.sandbox.available ? catalog.sandbox.reason : undefined}
               checked={code} disabled={!catalog?.code_execution || !catalog.sandbox.available} onChange={e => setCode(e.target.checked)} />
+            {catalog?.plugin_tools?.map(t => { const id = `${t.plugin}/${t.name}`; return <Checkbox key={id}
+              label={`${t.name} · ${t.plugin_name} plugin${catalog.code_execution ? '' : ' · permission required'}`} hint={t.description}
+              checked={pluginTools.includes(id)} disabled={!catalog.code_execution || !catalog.sandbox.available}
+              onChange={e => setPluginTools(current => e.target.checked ? [...current, id] : current.filter(v => v !== id))} />; })}
           </div>
         </Section>
         <Checkbox label="Ask me before each tool call" hint="You approve, always approve or deny every call before it runs. Unanswered requests are denied after 10 minutes. Tools you always approve skip the question."
@@ -121,7 +126,7 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
         </Disclosure>}
         <MultilineControl label="Prompt" required maxLength={2048} rows={3} value={prompt} onChange={e => setPrompt(e.target.value)}
           hint="Quota reserves nine turns across possible attempts. Actual generated tokens replace the estimate when verified. A lost tool result is never automatically executed again. Customer quality and other model profiles need separate qualification." />
-        <div data-ui="actions"><Button variant="primary" disabled={busy || !model || !pool || !budget || (!targets.length && !code)}>{busy ? 'Working…' : 'Run tool chat'}</Button></div>
+        <div data-ui="actions"><Button variant="primary" disabled={busy || !model || !pool || !budget || (!targets.length && !code && !pluginTools.length)}>{busy ? 'Working…' : 'Run tool chat'}</Button></div>
       </fieldset>
     </form>
     {schemas != null && <Disclosure summary="Discovered MCP schemas" variant="quiet" open><DataInspector value={schemas} /></Disclosure>}
