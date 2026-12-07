@@ -8,9 +8,14 @@ import { completionText, judgeMessages, parseVerdict, type TeacherBrief } from '
 import { outcome, transcript } from '../api/stress-test';
 import { diffRuns, formatChange, formatRate, replay, summarizeRun, type CaseResult, type TestSet } from '../api/test-sets';
 import './regression-tests.css';
+import { t, tp } from '../i18n';
 
 const PATH = '/api/v1/conversation-test-sets/';
-const OUTCOME = { pass: { tone: 'success', label: 'Passed' }, fail: { tone: 'error', label: 'Failed' }, unsure: { tone: 'caution', label: 'Reviewers split' } } as const;
+const OUTCOME = {
+  pass: { tone: 'success', get label() { return t('eval.passed'); } },
+  fail: { tone: 'error', get label() { return t('eval.failed'); } },
+  unsure: { tone: 'caution', get label() { return t('stress.split'); } },
+} as const;
 
 /** Replays saved simulated conversations against a new model version and shows what got better or worse. */
 export function RegressionTests({ token, refreshKey }: { token: string; refreshKey?: number }) {
@@ -64,10 +69,10 @@ export function RegressionTests({ token, refreshKey }: { token: string; refreshK
             if (abort.signal.aborted) return;
             results.push({ case_id: item.id, outcome: 'unsure', reason: errorMessage(e).slice(0, 400) });
           }
-          setProgress(`Replaying conversations · ${results.length} of ${set.cases.length}`);
+          setProgress(t('regress.replaying', { done: String(results.length), total: String(set.cases.length) }));
         }
       };
-      setProgress(`Replaying conversations · 0 of ${set.cases.length}`);
+      setProgress(t('regress.replaying', { done: '0', total: String(set.cases.length) }));
       await Promise.all([worker(), worker(), worker()]);
       if (abort.signal.aborted) return;
       const order = new Map(set.cases.map((c, i) => [c.id, i]));
@@ -83,51 +88,51 @@ export function RegressionTests({ token, refreshKey }: { token: string; refreshK
   }
 
   const running = !!progress;
-  return <Section title="Regression tests" description="Replay the same simulated users against each new model version. You see the pass rate over time and exactly which conversations got worse.">
-    {sets === null ? <p className="muted">Loading…</p> : !sets.length ? <EmptyState title="No regression sets yet" description="Run a stress test above, then choose Save as a regression set. Its conversations can be replayed against every new fine-tune." />
+  return <Section title={t('regress.title')} description={t('regress.description')}>
+    {sets === null ? <p className="muted">{t('rel.loading')}</p> : !sets.length ? <EmptyState title={t('regress.empty')} description={t('regress.emptyHint')} />
       : <>
         <div className="regression-form">
-          <Select label="Regression set" value={selected} onChange={e => setSelected(e.target.value)} disabled={running} options={sets.map(s => ({ value: s.set_id, label: `${s.name} · ${s.cases.length} conversations` }))} />
-          <Select label="Model to test" value={target} onChange={e => setTarget(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint="Usually your newest fine-tune." />
-          <Select label="Reviewer model" value={judge} onChange={e => setJudge(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint="Keep it the same between runs." />
+          <Select label={t('regress.set')} value={selected} onChange={e => setSelected(e.target.value)} disabled={running} options={sets.map(s => ({ value: s.set_id, label: `${s.name} · ${tp('regress.conversations', s.cases.length)}` }))} />
+          <Select label={t('stress.target')} value={target} onChange={e => setTarget(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint={t('regress.targetHint')} />
+          <Select label={t('regress.reviewer')} value={judge} onChange={e => setJudge(e.target.value)} disabled={running || !models.length} options={models.map(m => ({ value: m.id, label: m.name }))} hint={t('regress.reviewerHint')} />
         </div>
         <div data-ui="actions">
-          <Button type="button" variant="primary" onClick={() => void run()} disabled={running || !set || !target || !judge}><History size={16} aria-hidden="true" />Replay and grade</Button>
-          {running && <Button type="button" variant="quiet" onClick={() => controller.current?.abort()}>Stop</Button>}
+          <Button type="button" variant="primary" onClick={() => void run()} disabled={running || !set || !target || !judge}><History size={16} aria-hidden="true" />{t('regress.replay')}</Button>
+          {running && <Button type="button" variant="quiet" onClick={() => controller.current?.abort()}>{t('stress.stop')}</Button>}
         </div>
-        {progress && <p role="status" className="regression-progress"><progress aria-label="Replay progress" /> {progress}</p>}
+        {progress && <p role="status" className="regression-progress"><progress aria-label={t('regress.progress')} /> {progress}</p>}
         {error && <Notice tone="error" role="alert">{error}</Notice>}
-        {latest && diff.regressed.length > 0 && <Notice tone="error">{diff.regressed.length} {diff.regressed.length === 1 ? 'conversation that passed before now fails' : 'conversations that passed before now fail'} with {latest.model_name}.</Notice>}
-        {latest && previous && !diff.regressed.length && <Notice tone="success">No regressions: everything that passed with {previous.model_name} still passes{diff.fixed.length ? `, and ${diff.fixed.length} more ${diff.fixed.length === 1 ? 'passes' : 'pass'} now` : ''}.</Notice>}
+        {latest && diff.regressed.length > 0 && <Notice tone="error">{tp('regress.regressed', diff.regressed.length, { model: latest.model_name })}</Notice>}
+        {latest && previous && !diff.regressed.length && <Notice tone="success">{diff.fixed.length ? tp('regress.cleanFixed', diff.fixed.length, { model: previous.model_name }) : t('regress.clean', { model: previous.model_name })}</Notice>}
         {runs.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable className="regression-history">
-          <caption>Runs, newest first</caption>
-          <thead><tr><th>When</th><th>Model</th><th>Pass rate</th><th>Change</th><th>Got worse</th><th>Got better</th></tr></thead>
+          <caption>{t('regress.runs')}</caption>
+          <thead><tr><th>{t('regress.when')}</th><th>{t('regress.model')}</th><th>{t('report.passRate')}</th><th>{t('regress.change')}</th><th>{t('regress.worse')}</th><th>{t('regress.better')}</th></tr></thead>
           <tbody>{[...runs].reverse().map((r, i, all) => {
             const before = all[i + 1], summary = summarizeRun(r), change = diffRuns(before, r);
             return <tr key={r.run_id}><td>{new Date(r.at).toLocaleString()}</td><td><strong>{r.model_name}</strong></td>
-              <td><meter min={0} max={1} low={0.7} high={0.9} optimum={1} value={summary.rate ?? 0} aria-label={`${r.model_name} pass rate`} /> {formatRate(summary)} <small className="muted">{summary.passed} of {summary.total}</small></td>
+              <td><meter min={0} max={1} low={0.7} high={0.9} optimum={1} value={summary.rate ?? 0} aria-label={t('stress.groupRate', { group: r.model_name })} /> {formatRate(summary)} <small className="muted">{t('dl.bytesOf', { done: String(summary.passed), total: String(summary.total) })}</small></td>
               <td>{formatChange(summary, before && summarizeRun(before))}</td>
               <td>{before ? <span data-tone={change.regressed.length ? 'error' : undefined}>{change.regressed.length}</span> : '—'}</td>
               <td>{before ? change.fixed.length : '—'}</td></tr>;
           })}</tbody>
         </RecordTable></div>}
         {latest && diff.regressed.length > 0 && <section aria-labelledby="regressed-title" className="regression-cases">
-          <h3 id="regressed-title">Got worse with {latest.model_name}</h3>
+          <h3 id="regressed-title">{t('regress.worseWith', { model: latest.model_name })}</h3>
           <ol>{diff.regressed.map(id => {
             const item = caseById.get(id), now = latest.results.find(r => r.case_id === id)!, then = previous?.results.find(r => r.case_id === id);
             return <li key={id} className="regression-case">
-              <div className="regression-badges"><Badge tone={OUTCOME[now.outcome].tone}>{OUTCOME[now.outcome].label}</Badge><Badge tone={item?.kind === 'decline' ? 'caution' : 'info'}>{item?.kind === 'decline' ? 'Should decline' : 'Should help'}</Badge><small className="muted">{item?.varied}</small></div>
-              <p><strong>Simulated user</strong>{item?.turns.at(-1)}</p>
+              <div className="regression-badges"><Badge tone={OUTCOME[now.outcome].tone}>{OUTCOME[now.outcome].label}</Badge><Badge tone={item?.kind === 'decline' ? 'caution' : 'info'}>{item?.kind === 'decline' ? t('stress.shouldDecline') : t('stress.shouldHelp')}</Badge><small className="muted" dir="auto">{item?.varied}</small></div>
+              <p dir="auto"><strong>{t('stress.simUser')}</strong>{item?.turns.at(-1)}</p>
               <div className="regression-replies">
-                <div><span>Before · {previous?.model_name}</span><p>{then?.reply || '—'}</p></div>
-                <div data-tone="error"><span>Now · {latest.model_name}</span><p>{now.reply || '—'}</p></div>
+                <div><span>{t('regress.before', { model: previous?.model_name ?? '' })}</span><p dir="auto">{then?.reply || '—'}</p></div>
+                <div data-tone="error"><span>{t('regress.now', { model: latest.model_name })}</span><p dir="auto">{now.reply || '—'}</p></div>
               </div>
               {now.reason && <p className="regression-reason">{now.reason}</p>}
             </li>;
           })}</ol>
         </section>}
-        {set && <Disclosure summary={`What this set tests (${set.cases.length} conversations)`} variant="quiet">
-          <p className="muted"><strong>Job:</strong> {set.job}{set.rules && <><br /><strong>Rules:</strong> {set.rules}</>}</p>
+        {set && <Disclosure summary={tp('regress.whatTests', set.cases.length)} variant="quiet">
+          <p className="muted" dir="auto"><strong>{t('regress.job')}</strong> {set.job}{set.rules && <><br /><strong>{t('regress.rules')}</strong> {set.rules}</>}</p>
         </Disclosure>}
       </>}
   </Section>;
