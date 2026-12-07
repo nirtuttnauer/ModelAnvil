@@ -1,0 +1,23 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "llm-presets",
+  "name": "LLM fine-tuning presets",
+  "version": "1.0.0",
+  "description": "Conservative settings for adapting 7B–14B models: LoRA and QLoRA instruction tuning and a careful full fine-tune for multi-GPU workers.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": [],
+  "contributes": {
+    "training_presets": [
+      {"id": "llm-lora-instruct", "name": "LoRA instruction tuning", "model_size": "7B–8B", "recipe": "lora_adapter", "steps": 600, "learning_rate": 0.0001, "validation_interval": 50, "seed": 42,
+       "description": "The standard way to teach an 8B model your task. Needs a 24 GB GPU for short sequences.",
+       "notes": "Start with 1,000–5,000 high-quality examples. More epochs rarely help; better data does."},
+      {"id": "llm-qlora", "name": "QLoRA, 4-bit", "model_size": "7B–14B", "recipe": "qlora_adapter", "steps": 800, "learning_rate": 0.0001, "validation_interval": 100, "seed": 42,
+       "description": "Fine-tune up to 14B on a single 16–24 GB GPU by loading the base model in 4-bit.",
+       "notes": "Expect slightly lower quality than LoRA at the same steps. Merge and re-evaluate before release."},
+      {"id": "llm-careful-sft", "name": "Careful full SFT", "model_size": "7B+", "recipe": "full_sft", "steps": 1500, "learning_rate": 0.00001, "validation_interval": 100, "seed": 42,
+       "description": "Full fine-tuning with a low learning rate for multi-GPU workers, when an adapter is not enough.",
+       "notes": "Needs about 16 bytes of GPU memory per parameter with Adam. Evaluate against the base model on held-out cases to catch regressions."}
+    ]
+  }
+}

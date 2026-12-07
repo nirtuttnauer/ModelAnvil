@@ -1,0 +1,19 @@
+{
+  "schema": "modelanvil.plugin.v1",
+  "id": "answer-style",
+  "name": "Answer style metrics",
+  "version": "1.0.0",
+  "description": "Check how a fine-tuned model answers, not only what: concise replies, one-liners, required terms and strict JSON keys.",
+  "author": "ModelAnvil examples",
+  "license": "Apache-2.0",
+  "permissions": [],
+  "contributes": {
+    "metrics": [
+      {"id": "concise", "name": "Concise (5–60 words)", "description": "Passes when the reply has between 5 and 60 words. Ignores the expected output.", "kind": "length_between", "options": {"min_words": 5, "max_words": 60}},
+      {"id": "one_liner", "name": "One-liner (1–20 words)", "description": "Passes when the reply has at most 20 words, for labels, titles and short answers.", "kind": "length_between", "options": {"min_words": 1, "max_words": 20}},
+      {"id": "must_mention", "name": "Mentions every term", "description": "Write the expected output as terms separated by |. Passes only when the reply contains all of them.", "kind": "keyword_coverage", "options": {"threshold": 1.0, "separator": "|"}},
+      {"id": "strict_answer", "name": "Strict match", "description": "Like exact match, but ignores case and extra spaces only. Punctuation and articles still count.", "kind": "normalized_match", "options": {"strip_punctuation": false, "remove_articles": false}},
+      {"id": "json_keys", "name": "Has required JSON keys", "description": "Passes when the reply is a JSON object with the keys answer and confidence.", "kind": "json_match", "options": {"keys": ["answer", "confidence"], "threshold": 1.0}}
+    ]
+  }
+}

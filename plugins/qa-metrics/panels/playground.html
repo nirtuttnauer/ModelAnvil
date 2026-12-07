@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Metric playground</title>
+<style>
+  :root { --bg:#ffffff; --fg:#1c1917; --muted:#6b6560; --line:#e7e2dc; --field:#faf8f6; --accent:#cc4a22; --pass:#0e9384; --fail:#b42318; color-scheme: light; }
+  :root[data-theme="dark"] { --bg:#1b1a19; --fg:#f2efec; --muted:#a8a29c; --line:#34312e; --field:#232120; --accent:#ff7a4a; --pass:#22a892; --fail:#f97066; color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:2px; background:transparent; color:var(--fg); font:13px/1.45 Inter, ui-sans-serif, system-ui, sans-serif; }
+  .grid { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+  label { display:grid; gap:4px; font-weight:600; font-size:12px; color:var(--muted); }
+  textarea { width:100%; min-height:64px; resize:vertical; padding:8px 10px; border:1px solid var(--line); border-radius:8px; background:var(--field); color:var(--fg); font:inherit; }
+  textarea:focus { outline:2px solid var(--accent); outline-offset:1px; }
+  table { width:100%; border-collapse:collapse; margin-top:12px; }
+  th { text-align:left; font-size:11px; letter-spacing:.06em; text-transform:uppercase; color:var(--muted); font-weight:600; padding:6px 8px; border-bottom:1px solid var(--line); }
+  td { padding:8px; border-bottom:1px solid var(--line); vertical-align:middle; }
+  td.num { font-family:"JetBrains Mono", ui-monospace, monospace; font-variant-numeric:tabular-nums; }
+  .bar { height:6px; border-radius:3px; background:var(--line); overflow:hidden; width:120px; }
+  .bar span { display:block; height:100%; background:var(--accent); }
+  .pill { display:inline-flex; align-items:center; gap:6px; padding:2px 8px; border-radius:999px; font-size:12px; font-weight:600; border:1px solid var(--line); }
+  .pill::before { content:""; width:6px; height:6px; border-radius:50%; background:currentColor; }
+  .pass { color:var(--pass); } .fail { color:var(--fail); }
+  p.hint { margin:10px 0 0; color:var(--muted); font-size:12px; }
+  @media (max-width: 520px) { .grid { grid-template-columns:1fr; } .bar { width:64px; } }
+</style>
+</head>
+<body>
+  <div class="grid">
+    <label>Expected output<textarea id="expected">The Eiffel Tower is in Paris, France.</textarea></label>
+    <label>Model reply<textarea id="reply">It's in Paris (France).</textarea></label>
+  </div>
+  <table aria-live="polite">
+    <thead><tr><th>Metric</th><th>Score</th><th></th><th>Result</th></tr></thead>
+    <tbody id="rows"></tbody>
+  </table>
+  <p class="hint">These are the same rules ModelAnvil uses when an evaluation suite picks a QA metric. For keyword coverage, write the expected output as comma-separated keywords.</p>
+<script>
+  const ARTICLES = /\b(a|an|the)\b/g;
+  const PUNCT = /[!"#$%&'()*+,\-./:;<=>?@[\\\]^_`{|}~]/g;
+  const norm = (t) => t.toLowerCase().replace(PUNCT, '').replace(ARTICLES, ' ').split(/\s+/).filter(Boolean).join(' ');
+  const metrics = [
+    { name: 'Lenient match', threshold: 1, score: (r, e) => norm(r) === norm(e) ? 1 : 0 },
+    { name: 'Token F1', threshold: 0.6, score: (r, e) => {
+        const g = norm(r).split(' ').filter(Boolean), t = norm(e).split(' ').filter(Boolean);
+        if (!g.length || !t.length) return g.length === t.length ? 1 : 0;
+        const counts = {}; t.forEach(w => counts[w] = (counts[w] || 0) + 1);
+        let common = 0; g.forEach(w => { if (counts[w] > 0) { common++; counts[w]--; } });
+        if (!common) return 0; const p = common / g.length, rc = common / t.length; return 2 * p * rc / (p + rc);
+      } },
+    { name: 'Keyword coverage', threshold: 0.75, score: (r, e) => {
+        const keys = e.split(',').map(k => k.trim()).filter(Boolean); if (!keys.length) return 0;
+        return keys.filter(k => r.toLowerCase().includes(k.toLowerCase())).length / keys.length;
+      } },
+    { name: 'JSON fields', threshold: 1, score: (r, e) => {
+        try { const g = JSON.parse(r.trim()), t = JSON.parse(e.trim());
+          if (!g || typeof g !== 'object' || Array.isArray(g) || !t || typeof t !== 'object') return 0;
+          const keys = Object.keys(t); if (!keys.length) return 0;
+          return keys.filter(k => k in g && JSON.stringify(g[k]) === JSON.stringify(t[k])).length / keys.length;
+        } catch { return 0; }
+      } },
+  ];
+  const rows = document.getElementById('rows');
+  function render() {
+    const e = document.getElementById('expected').value, r = document.getElementById('reply').value;
+    rows.replaceChildren(...metrics.map(m => {
+      const s = m.score(r, e), pass = s >= m.threshold, tr = document.createElement('tr');
+      tr.innerHTML = `<td></td><td class="num">${s.toFixed(2)}</td><td><div class="bar"><span style="width:${Math.round(s * 100)}%"></span></div></td><td><span class="pill ${pass ? 'pass' : 'fail'}">${pass ? 'Pass' : 'Fail'}</span></td>`;
+      tr.firstChild.textContent = m.name; return tr;
+    }));
+  }
+  document.querySelectorAll('textarea').forEach(t => t.addEventListener('input', render));
+  // Tell the host how tall the content is whenever layout changes.
+  new ResizeObserver(() => parent.postMessage({ type: 'modelanvil:resize', height: Math.ceil(document.body.getBoundingClientRect().height) + 8 }, '*')).observe(document.body);
+  addEventListener('message', (event) => {
+    if (event.source === parent && event.data && event.data.type === 'modelanvil:context') {
+      document.documentElement.dataset.theme = event.data.theme === 'dark' ? 'dark' : 'light';
+    }
+  });
+  render();
+</script>
+</body>
+</html>
