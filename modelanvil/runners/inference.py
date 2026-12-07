@@ -329,11 +329,14 @@ def rendered_prompt(tokenizer, messages, prompt_format='model'):
 
 
 @contextmanager
-def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False):
+def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, gguf_tuning=None):
     """One model per process and exclusive local device use; close always unloads.
 
     ``allow_cpu_fallback`` is for callers that report ``session['fallback']`` as CPU execution; even then the
     operator must opt in through MODELANVIL_VULKAN_INFERENCE.
+
+    ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
+    example parallel slots for batch evaluation; other formats ignore it.
     """
     from modelanvil.runners.training import runtime, general_runtime
     if version.state in ('archived', 'rejected'):
@@ -396,7 +399,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                         session['fallback'] = {'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
                                                'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu'}
                 else:
-                    model = GGUFSession(directory / weights[0])
+                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning)
                 session.update(format='gguf', model=model, device=actual)
                 yield session
             elif plan['format'] == 'mlx':

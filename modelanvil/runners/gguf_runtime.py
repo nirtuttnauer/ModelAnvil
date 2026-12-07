@@ -11,7 +11,7 @@ from urllib.parse import urlsplit
 MAX_WEIGHT_BYTES = 1024**3
 # Engine knobs the inference benchmark (scripts/inference_bench) may vary. Defaults are the shipped settings.
 DEFAULT_TUNING = {'threads': 1, 'threads_batch': 1, 'cache_prompt': False, 'flash_attn': 'auto',
-                  'n_batch': 2048, 'n_ubatch': 512}
+                  'n_batch': 2048, 'n_ubatch': 512, 'n_parallel': 1}
 _FLASH = {'auto': -1, 'off': 0, 'on': 1}
 
 
@@ -24,6 +24,8 @@ def resolve_tuning(tuning=None):
         # 'auto' leaves llama.cpp's own choice: physical (performance) cores, not hyperthreads.
         if value[name] != 'auto' and (type(value[name]) is not int or not 1 <= value[name] <= 256):
             raise ValueError("GGUF thread counts must be 1-256 or 'auto'.")
+    if type(value['n_parallel']) is not int or not 1 <= value['n_parallel'] <= 8:
+        raise ValueError('GGUF parallel slots must be 1-8.')
     for name in ('n_batch', 'n_ubatch'):
         if type(value[name]) is not int or not 1 <= value[name] <= 8192:
             raise ValueError('GGUF batch sizes must be 1-8192.')
@@ -68,8 +70,10 @@ class GGUFSession:
         self.has_chat_template, self.context_limit = metadata['has_chat_template'], metadata['context_limit']
         params = xllamacpp.CommonParams()
         params.model.path = str(path)
-        params.n_ctx = self.context_limit
-        params.n_parallel = 1
+        # Each slot gets the full context; slots decode together in one batch (continuous batching).
+        params.n_parallel = self.tuning['n_parallel']
+        params.n_ctx = self.context_limit * params.n_parallel
+        params.kv_unified = False
         params.n_predict = 256
         params.n_gpu_layers = 0
         params.no_op_offload = True
@@ -111,13 +115,13 @@ class GGUFSession:
         self.server = None
         gc.collect()
 
-    def _request(self, path, body=None, *, stream=False):
+    def _request(self, path, body=None, *, stream=False, timeout=(5, 30)):
         import requests
         method = 'GET' if body is None else 'POST'
         for attempt in (0, 1):
             try:
                 response = self.http.request(method, self.base_url + path, json=body, stream=stream,
-                                             timeout=(5, 30), allow_redirects=False)
+                                             timeout=timeout, allow_redirects=False)
                 break
             except requests.ConnectionError:
                 # The server may drop an idle keep-alive connection right after a stream ends; a read-only
@@ -158,6 +162,35 @@ class GGUFSession:
         body = {'prompt': prompt, 'n_predict': 1, 'n_probs': top, 'temperature': 0, 'cache_prompt': False}
         probs = self._json('/completion', body)['completion_probabilities'][0]['top_logprobs']
         return [[item['id'], item['logprob']] for item in probs]
+
+    def complete_many(self, conversations, *, max_tokens, temperature, seed, prompt_format, cancelled):
+        """Greedy-or-sampled replies for many independent conversations, decoded together across the engine's
+        parallel slots: one pass over the weights serves every active slot. Returns texts in input order, or
+        None once cancelled (requests already running finish within max_tokens)."""
+        from concurrent.futures import ThreadPoolExecutor
+        from modelanvil.runners.inference import rendered_prompt
+        if type(max_tokens) is not int or not 1 <= max_tokens <= 256:
+            raise ValueError('Generate 1-256 tokens.')
+        chat = prompt_format == 'model' and self.has_chat_template
+
+        def one(messages):
+            if cancelled():
+                return None
+            prompt = (self._json('/apply-template', {'messages': messages})['prompt'] if chat
+                      else rendered_prompt(None, messages, 'plain' if prompt_format == 'model' else prompt_format))
+            tokens = self._json('/tokenize', {'content': prompt, 'add_special': True, 'parse_special': True})['tokens']
+            if not tokens or len(tokens) + max_tokens > self.context_limit:
+                raise ValueError(f'GGUF prompt and output must fit within {self.context_limit} tokens; shorten the conversation.')
+            body = {'messages': messages} if chat else {'prompt': prompt}
+            body.update(max_tokens=max_tokens, temperature=temperature, seed=seed, stream=False, cache_prompt=False)
+            path = '/v1/chat/completions' if chat else '/v1/completions'
+            with self._request(path, body, timeout=(5, 300)) as response:
+                choice = response.json()['choices'][0]
+            return (choice['message']['content'] if chat else choice['text']) or ''
+
+        with ThreadPoolExecutor(max_workers=self.tuning['n_parallel']) as pool:
+            outputs = list(pool.map(one, conversations))
+        return None if any(output is None for output in outputs) else outputs
 
     def generate(self, messages, *, max_tokens, temperature, seed, prompt_format, cancelled, started, measurement=None):
         from modelanvil.runners.inference import rendered_prompt
