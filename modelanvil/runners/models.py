@@ -721,3 +721,20 @@ class LocalTrainingHost(models.Model):
     error = models.CharField(max_length=400, blank=True)
     build_digest = models.CharField(max_length=64, blank=True)
     last_heartbeat_at = models.DateTimeField(null=True)
+
+
+class ModelDeployment(TenantContextModel):
+    """A stable name apps call instead of a model ID; redeploying points it at a newer version."""
+    deployment_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.PROTECT, related_name='model_deployments')
+    name = models.CharField(max_length=48)
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.PROTECT, related_name='deployments')
+    system_prompt = models.TextField(blank=True)
+    temperature = models.FloatField(null=True, blank=True)
+    max_tokens = models.PositiveIntegerField(null=True, blank=True)
+    history = models.JSONField(default=list, blank=True)
+    created_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('project', 'name'), name='model_deployment_name_unique')]
+        ordering = ('name',)
