@@ -1,5 +1,7 @@
 #include "anvil_sieve.h"
+#if ANVIL_SIEVE_SIMD
 #include <immintrin.h>
+#endif
 #include <math.h>
 #include <string.h>
 #include <stdlib.h>
@@ -9,6 +11,8 @@
 // Inside a quad, per 32 outputs a 64-byte chunk: byte 4j+t = output j (low nibble)
 // and j+16 (high nibble) for input 4*quad+t, unsigned 0..15 as in Q4_K.
 typedef struct { uint16_t d, dmin; uint8_t scales[12]; uint8_t qs[128]; } q4k_blk;
+
+int anvil_sieve_supported(void) { return ANVIL_SIEVE_SIMD; }
 
 static inline size_t blk_bytes(int64_t N) { return (size_t)N * 2 + 8 * (size_t)N * 2; }
 static inline size_t sb_bytes(int64_t N) { return (size_t)N * 4 + 8 * blk_bytes(N); }
@@ -69,6 +73,7 @@ float anvil_sieve_threshold(const float * x, int64_t K, float density, float * s
     return kth_smallest(scratch, nq, k);
 }
 
+#if ANVIL_SIEVE_SIMD
 void anvil_sieve_q4k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
                           const float * x, float thresh, float * y, int32_t * scratch) {
     const uint8_t * base = W;
@@ -148,6 +153,7 @@ void anvil_sieve_q4k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int6
         }
     }
 }
+#endif
 
 // ---------------------------------------------------------------------------
 // Sieve-Q6K. Per super-block S: D[N] fp16, then 16 blocks of 16 inputs:
@@ -193,6 +199,7 @@ void anvil_sieve_q6k_pack(const void * src, void * dst, int64_t N, int64_t K) {
     }
 }
 
+#if ANVIL_SIEVE_SIMD
 void anvil_sieve_q6k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
                           const float * x, float thresh, float * y, int32_t * scratch) {
     const uint8_t * base = W;
@@ -266,10 +273,12 @@ void anvil_sieve_q6k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int6
         }
     }
 }
+#endif
 
 // ---------------------------------------------------------------------------
 // Batched dense kernels (prompt processing). Up to 4 tokens share every weight
 // load; 64-output tiles keep 4 tokens x 4 accumulators in registers.
+#if ANVIL_SIEVE_SIMD
 static void quant_sb(const float * xs, int nblk, int bsz, int8_t * q, int32_t * bsum, float * scale) {
     float amax = 0;
     for (int i = 0; i < 256; i++) amax = fmaxf(amax, fabsf(xs[i]));
@@ -403,3 +412,23 @@ void anvil_sieve_q6k_gemm(const void * W, int64_t N, int64_t K, int64_t t0, int6
         }
     }
 }
+#else
+// Built without AVX-512 (F/BW/VL/VNNI): Sieve is unavailable and
+// anvil_sieve_supported() returns 0, so callers never reach these.
+void anvil_sieve_q4k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * x, float thresh, float * y, int32_t * scratch) {
+    (void)W; (void)N; (void)K; (void)t0; (void)t1; (void)x; (void)thresh; (void)y; (void)scratch; abort();
+}
+void anvil_sieve_q6k_gemv(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * x, float thresh, float * y, int32_t * scratch) {
+    (void)W; (void)N; (void)K; (void)t0; (void)t1; (void)x; (void)thresh; (void)y; (void)scratch; abort();
+}
+void anvil_sieve_q4k_gemm(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * X, int64_t ldx, float * Y, int64_t ldy, int ncols, int32_t * scratch) {
+    (void)W; (void)N; (void)K; (void)t0; (void)t1; (void)X; (void)ldx; (void)Y; (void)ldy; (void)ncols; (void)scratch; abort();
+}
+void anvil_sieve_q6k_gemm(const void * W, int64_t N, int64_t K, int64_t t0, int64_t t1,
+                          const float * X, int64_t ldx, float * Y, int64_t ldy, int ncols, int32_t * scratch) {
+    (void)W; (void)N; (void)K; (void)t0; (void)t1; (void)X; (void)ldx; (void)Y; (void)ldy; (void)ncols; (void)scratch; abort();
+}
+#endif // ANVIL_SIEVE_SIMD
