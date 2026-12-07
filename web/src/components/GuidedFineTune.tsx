@@ -126,7 +126,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
       <p className="muted">JSONL, JSON or CSV · up to 1,000 examples, 16 MiB. Use chat <code>messages</code>, <code>prompt</code>/<code>response</code> pairs or a <code>text</code> column.</p>
       <div className="guided-form">
         <TextControl label="Dataset name" value={name} onChange={e => { setName(e.target.value); setResumeJson(''); setError(''); }} maxLength={200} required disabled={busy} />
-        <FileInput label="Training file" accept=".jsonl,.json,.csv" aria-describedby={inspection ? 'training-dataset-validation' : undefined} aria-invalid={validation && !validation.can_prepare ? true : undefined} onChange={e => changeFile(e.target.files?.[0] ?? null)} disabled={busy} hint="Varied examples teach more than repeated copies." />
+        <FileInput label="Training file" selectedName={file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={inspection ? 'training-dataset-validation' : undefined} aria-invalid={validation && !validation.can_prepare ? true : undefined} onChange={e => changeFile(e.target.files?.[0] ?? null)} disabled={busy} hint="Varied examples teach more than repeated copies." />
       </div>
       {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
       {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} />}
