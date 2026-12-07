@@ -57,9 +57,13 @@ runs:
     - name: Build the installers
       working-directory: desktop
       shell: bash
+      env:
+        # linuxdeploy's bundled strip can't read the newer ELF sections in the
+        # Python runtime's libraries, which fails the AppImage.
+        NO_STRIP: 'true'
       run: |
         npm ci
-        npx tauri build --bundles ${{ inputs.bundles }}
+        npx tauri build --verbose --bundles ${{ inputs.bundles }}
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
         name: modelanvil-desktop-${{ inputs.name }}
