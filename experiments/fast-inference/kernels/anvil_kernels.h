@@ -27,6 +27,9 @@ typedef struct {
 // s[c] = dot(row c of vx, vy) for nc columns (nc % 8 == 0), n % 256 == 0.
 // Same signature as ggml_gemv_q4_K_8x8_q8_K (nr must be 1).
 void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+// 256-bit variant (AVX-512VL VNNI, AVX-VNNI or AVX2, chosen at compile time): see anvil_q4k_avx256.c
+void anvil_gemv_q4_K_8x8_q8_K_avx256(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+const char * anvil_q4k_avx256_isa(void);
 void anvil_gemv_q4_K_8x8_q8_K_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 
 // ARM NEON dotprod. 8x8 = ggml's layout on CPUs with i8mm (Apple M2+, Graviton 3/4),
