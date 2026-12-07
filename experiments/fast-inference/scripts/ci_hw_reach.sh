@@ -10,7 +10,7 @@ export WORK=${WORK:-/tmp/k}
 export QUANTS=${QUANTS:-Q4_K_M}
 SUMMARY=${GITHUB_STEP_SUMMARY:-/dev/null}
 LABEL=${RUNNER_LABEL:-$(uname -sm)}
-md() { echo "$@" >> "$SUMMARY"; }
+md() { echo "$@" | tee -a "$SUMMARY"; }
 block() { md '```'; "$@" 2>&1 | tee -a "$SUMMARY"; md '```'; }
 
 md "## $LABEL"
