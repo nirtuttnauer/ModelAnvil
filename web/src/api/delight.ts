@@ -53,7 +53,7 @@ export type MilestoneRun = {
 };
 export type MilestoneEvaluation = { run_id: string; status: string; created_at?: string; improvement_decision?: { outcome: 'accept' | 'reject' } | null };
 
-export type MilestoneId = 'first-spark' | 'forged' | 'smarter' | 'tested' | 'accepted' | 'five-runs' | 'ten-runs' | 'streak-3';
+export type MilestoneId = 'first-spark' | 'forged' | 'smarter' | 'tested' | 'accepted' | 'giant-slayer' | 'five-runs' | 'ten-runs' | 'streak-3';
 export type Milestone = { id: MilestoneId; title: string; description: string; earned: boolean; progress?: { value: number; goal: number } };
 
 const DAY = 86_400_000;
@@ -77,7 +77,7 @@ export function streak(times: number[], now: number, days = 14, offsetMinutes?: 
 const time = (value?: string) => (value ? Date.parse(value) : Number.NaN);
 
 /** Every milestone with whether it is earned, worked out from the runs the workspace already has. */
-export function milestones(runs: MilestoneRun[], evaluations: MilestoneEvaluation[], now: number, offsetMinutes?: number): { list: Milestone[]; streak: { days: number[]; current: number }; improved: number } {
+export function milestones(runs: MilestoneRun[], evaluations: MilestoneEvaluation[], now: number, offsetMinutes?: number, smallWin: SmallWin | null = null): { list: Milestone[]; streak: { days: number[]; current: number }; improved: number } {
   const trained = runs.filter(run => run.status === 'completed' && (run.output_model_version != null || !!run.output_model_version_uuid));
   const improved = runs.filter(run => run.status === 'completed' && smarterReveal(run.quality_summary)?.improved).length;
   const compared = evaluations.filter(item => item.status === 'completed').length;
@@ -90,7 +90,8 @@ export function milestones(runs: MilestoneRun[], evaluations: MilestoneEvaluatio
     { id: 'forged', title: 'Forged', description: 'Trained your first model', earned: trained.length > 0 },
     { id: 'smarter', title: 'Smarter', description: 'Beat the base model on validation', earned: improved > 0 },
     { id: 'tested', title: 'Put to the test', description: 'Finished a comparison', earned: compared > 0 },
-    { id: 'accepted', title: 'Small but mighty', description: 'Accepted a candidate after comparing', earned: accepted },
+    { id: 'accepted', title: 'A keeper', description: 'Accepted a candidate after comparing', earned: accepted },
+    { id: 'giant-slayer', title: 'Giant slayer', description: smallWin ? `${smallWin.small} kept up with ${smallWin.big}` : 'A small model kept up with a big one', earned: !!smallWin },
     { id: 'five-runs', title: 'Getting warm', description: '5 training runs', earned: count >= 5, progress: { value: Math.min(count, 5), goal: 5 } },
     { id: 'ten-runs', title: 'Seasoned smith', description: '10 training runs', earned: count >= 10, progress: { value: Math.min(count, 10), goal: 10 } },
     { id: 'streak-3', title: 'In the rhythm', description: 'Trained 3 days in a row', earned: best >= 3, progress: { value: Math.min(best, 3), goal: 3 } },
@@ -123,4 +124,38 @@ export function shouldCelebrate(runId: string, saved: string | null): { play: bo
   try { const parsed = saved ? JSON.parse(saved) : []; if (Array.isArray(parsed)) seen = parsed.filter(item => typeof item === 'string'); } catch { seen = []; }
   if (seen.includes(runId)) return { play: false, store: JSON.stringify(seen) };
   return { play: true, store: JSON.stringify([...seen, runId].slice(-50)) };
+}
+
+/** A small model that held its own against a big one, from the small vs big comparison or the chat arena. */
+export type SmallWin = { small: string; big: string; source: 'showdown' | 'arena'; at: number };
+export const smallWinKey = (project: string | null | undefined) => `modelanvil_small_win_${project || 'workspace'}`;
+
+export function readSmallWin(saved: string | null): SmallWin | null {
+  try {
+    const value = saved ? JSON.parse(saved) : null;
+    if (value && typeof value.small === 'string' && typeof value.big === 'string' && (value.source === 'showdown' || value.source === 'arena') && Number.isFinite(value.at)) return value;
+  } catch { /* damaged value */ }
+  return null;
+}
+
+/** The small model "wins" the comparison when it is clearly faster and a judge kept at least 85% of its answers on at least 3 questions. */
+export function showdownWin(speedup: number | null, kept: number, graded: number): { speedup: number; keptPercent: number } | null {
+  if (speedup === null || speedup < 1.05 || graded < 3 || kept / graded < 0.85) return null;
+  return { speedup, keptPercent: Math.round((kept / graded) * 100) };
+}
+
+type ArenaHead = { model: string; name: string; battles: number; score: number };
+type ArenaEntry = { model: string; name: string; provisional: boolean; head_to_head: ArenaHead[] };
+
+/** A fine-tuned model that won most of at least 3 blind votes against a model that was not fine-tuned. Best record first. */
+export function arenaUpset(rows: ArenaEntry[], fineTuned: Set<string>, minimumBattles = 3): { small: string; big: string; score: number; battles: number } | null {
+  let best: { small: string; big: string; score: number; battles: number } | null = null;
+  for (const row of rows) {
+    if (!fineTuned.has(row.model)) continue;
+    for (const rival of row.head_to_head) {
+      if (fineTuned.has(rival.model) || rival.battles < minimumBattles || rival.score <= 0.5) continue;
+      if (!best || rival.score > best.score || (rival.score === best.score && rival.battles > best.battles)) best = { small: row.name, big: rival.name, score: rival.score, battles: rival.battles };
+    }
+  }
+  return best;
 }

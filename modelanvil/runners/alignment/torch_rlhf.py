@@ -95,11 +95,18 @@ def generate_rollouts(policy, prompt_ids, *, count, max_new_tokens, eos_token_id
     return result
 
 
-def score_rollouts(reference, head, rollouts, beta):
+def score_rollouts(reference, head, rollouts, beta, rewards=None):
+    """Reference log-probabilities and KL-shaped rewards. Rewards come from the learned head, or, for
+    checked-answer RL, from the verifier (one reward per rollout, passed in and never learned)."""
     import torch
     if not math.isfinite(beta) or not 0 <= beta <= 1:
         raise ValueError('RLOO KL coefficient must lie between zero and one.')
-    require_cpu(reference); require_cpu(head)
+    if (head is None) == (rewards is None):
+        raise ValueError('Score rollouts with either a learned reward head or verifier rewards.')
+    if rewards is not None and (len(rewards) != len(rollouts) or any(type(r) not in (int, float) or not math.isfinite(r) for r in rewards)):
+        raise ValueError('Verifier rewards must be finite, one per rollout.')
+    require_cpu(reference)
+    if head is not None: require_cpu(head)
     if any(p.requires_grad for p in reference.parameters()):
         raise ValueError('RLOO reference must be frozen.')
     scored, reference_logits = [], {}
@@ -107,7 +114,7 @@ def score_rollouts(reference, head, rollouts, beta):
         for index, row in enumerate(rollouts):
             ids, start = row['ids'], row['prompt_tokens']
             hidden = reference.model(input_ids=torch.tensor([ids], dtype=torch.long), use_cache=False).last_hidden_state
-            reward = float(head(hidden[0, start:].mean(dim=0)).squeeze())
+            reward = float(head(hidden[0, start:].mean(dim=0)).squeeze()) if head is not None else float(rewards[index])
             logits = reference.lm_head(hidden[0, start - 1:-1]).float()
             target = torch.tensor(ids[start:], dtype=torch.long)
             ref_logp = -float(torch.nn.functional.cross_entropy(logits, target, reduction='sum'))
@@ -126,13 +133,29 @@ def leave_one_out_advantages(rewards):
     return (rewards - (rewards.sum() - rewards) / (len(rewards) - 1)).detach()
 
 
-def policy_update(policy, adam, scored, reference_logits, max_gradient_norm):
+def group_normalized_advantages(rewards):
+    """Group-relative advantages: (r - mean) / std over samples of one prompt (DeepSeekMath, arXiv:2402.03300, 4.1).
+
+    Uses the population std with a 1e-4 floor, like the bounded categorical GRPO; a group where every
+    answer scored the same has zero advantage and teaches nothing.
+    """
+    import torch
+    if rewards.ndim != 1 or not 2 <= len(rewards) <= 4 or not torch.isfinite(rewards).all().item():
+        raise ValueError('Group-relative RL needs 2–4 finite rewards for the same prompt.')
+    centered = rewards - rewards.mean()
+    return (centered / torch.clamp(rewards.std(unbiased=False), min=1e-4)).detach()
+
+
+def policy_update(policy, adam, scored, reference_logits, max_gradient_norm, advantage='leave_one_out'):
     import torch
     require_cpu(policy)
     prompts = {tuple(row['ids'][:row['prompt_tokens']]) for row in scored}
     if len(prompts) != 1:
         raise ValueError('Leave-one-out baselines require independent samples of the same prompt.')
-    advantages = leave_one_out_advantages(torch.tensor([row['shaped_reward'] for row in scored]))
+    baseline = {'leave_one_out': leave_one_out_advantages, 'group_normalized': group_normalized_advantages}.get(advantage)
+    if baseline is None:
+        raise ValueError('Select leave_one_out or group_normalized advantages.')
+    advantages = baseline(torch.tensor([row['shaped_reward'] for row in scored]))
     logps = torch.stack([response_log_probability(policy, row['ids'], row['prompt_tokens'], 'cpu') for row in scored])
     old = torch.tensor([row['old_log_probability'] for row in scored])
     if not torch.allclose(logps.detach(), old, rtol=1e-5, atol=1e-4):

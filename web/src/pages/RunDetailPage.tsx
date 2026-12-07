@@ -1,5 +1,5 @@
 import { Identifier } from '../components/Identifier';
-import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge } from '../components/ui';
+import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
 import { RunLinks } from '../components/run-detail/RunLinks';
@@ -12,20 +12,21 @@ import { attemptsPath, detailPath, runHash, sourceHash, type RunKind } from '../
 import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { EventTimeline } from '../components/Charts';
+import { t, type MessageKey } from '../i18n';
 import './runs.css';
 
 const POLL_MS = 5000;
 const MAX_POLL_MS = 30000;
 const TERMINAL = ['completed', 'failed', 'cancelled', 'succeeded'];
-const KIND_LABEL: Record<RunKind, string> = { training: 'Training run', evaluation: 'Evaluation run', job: 'Job' };
-const BACK: Record<RunKind, { hash: string; label: string }> = { training: { hash: '#training', label: 'Back to training' }, evaluation: { hash: '#evaluation', label: 'Back to evaluation' }, job: { hash: '#workflows', label: 'Back to workflows' } };
+const KIND_LABEL: Record<RunKind, MessageKey> = { training: 'run.kind.training', evaluation: 'run.kind.evaluation', job: 'run.kind.job' };
+const BACK: Record<RunKind, { hash: string; label: MessageKey }> = { training: { hash: '#training', label: 'run.back.training' }, evaluation: { hash: '#evaluation', label: 'run.back.evaluation' }, job: { hash: '#workflows', label: 'run.back.workflows' } };
 
 function age(from: number | null, now: number) {
-  if (from === null) return 'never';
+  if (from === null) return t('run.age.never');
   const seconds = Math.max(0, Math.round((now - from) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
+  if (seconds < 60) return t('run.age.seconds', { value: seconds });
   const minutes = Math.round(seconds / 60);
-  return minutes < 60 ? `${minutes}m ago` : `${Math.round(minutes / 60)}h ago`;
+  return minutes < 60 ? t('run.age.minutes', { value: minutes }) : t('run.age.hours', { value: Math.round(minutes / 60) });
 }
 
 /** Relative time that ticks on its own, so the rest of the page does not re-render every second. */
@@ -224,11 +225,11 @@ export function RunDetailPage({
   const live = Boolean(detail) && !TERMINAL.includes(state ?? '');
   const stale = updatedAt !== null && staleNow - updatedAt > pollMs * 2;
   const links = detail?.links ?? {};
-  const displayName = detail?.name?.replace(/^(Training run|Evaluation) [a-f0-9]{8}$/i, KIND_LABEL[kind]);
+  const displayName = detail?.name?.replace(/^(Training run|Evaluation) [a-f0-9]{8}$/i, t(KIND_LABEL[kind]));
   const blockers = [...(cancel?.blocked_by ?? []), ...(resume?.blocked_by ?? [])].slice(0, 3);
   const desiredAction = detail?.desired.action
-    ? `${statusLabel(detail.desired.action)} · ${acknowledged ? 'Acknowledged' : requested ? 'Requested — not yet acknowledged by the worker' : detail.desired.acknowledged ? 'Acknowledged' : 'Pending'}`
-    : 'None';
+    ? `${statusLabel(detail.desired.action)} · ${acknowledged ? t('run.acknowledged') : requested ? t('run.requestedPending') : detail.desired.acknowledged ? t('run.acknowledged') : t('run.pending')}`
+    : t('common.none');
   const freshnessTone = connectionError ? 'error' : live && stale ? 'caution' : undefined;
 
   return (
@@ -238,37 +239,37 @@ export function RunDetailPage({
         <>
           <header className="runs-states">
             <div className="runs-head-main">
-              <h2>{displayName ?? 'Run detail'}</h2>
+              <h2>{displayName ?? t('run.detail')}</h2>
               <div data-ui="actions">
                 <StatusBadge status={detail.observed.state} />
-                <span className="muted">{KIND_LABEL[kind]}</span>
-                {requested && <StatusBadge status="cancellation_requested" label={acknowledged ? 'Cancellation acknowledged' : 'Cancellation requested'} />}
+                <span className="muted">{t(KIND_LABEL[kind])}</span>
+                {requested && <StatusBadge status="cancellation_requested" label={acknowledged ? t('run.cancelAcknowledged') : t('run.cancelRequested')} />}
               </div>
               {detail.observed.current_step !== null && (
                 <div className="runs-progress">
-                  <span>Progress</span>
+                  <span>{t('train.col.progress')}</span>
                   <strong>{detail.observed.current_step} / {detail.observed.total_steps}</strong>
-                  <progress value={detail.observed.current_step} max={detail.observed.total_steps || 1} aria-label="Run progress" />
+                  <progress value={detail.observed.current_step} max={detail.observed.total_steps || 1} aria-label={t('run.progress')} />
                 </div>
               )}
               <p className="runs-freshness" role="status" aria-live="polite" data-tone={freshnessTone}>
                 {connectionError
-                  ? `Live updates interrupted: ${connectionError} The last recorded values stay on screen.`
+                  ? t('run.interrupted', { error: connectionError })
                   : live
-                  ? <><RelativeTime from={updatedAt} prefix="Last successful update" /> · polling every {Math.round(pollMs / 1000)}s{stale ? ' · older than two poll intervals' : ''}</>
-                  : <>Final state · <RelativeTime from={updatedAt} prefix="last successful update" /></>}
+                  ? <><RelativeTime from={updatedAt} prefix={t('run.lastUpdate')} /> · {t('run.polling', { seconds: Math.round(pollMs / 1000) })}{stale ? ` · ${t('run.stale')}` : ''}</>
+                  : <>{t('run.finalState')} · <RelativeTime from={updatedAt} prefix={t('run.lastUpdate')} /></>}
               </p>
             </div>
             <div data-ui="actions">
               {(cancel?.available || requested) && (
                 <Button type="button" variant="primary" disabled={!cancel?.available || busy || requested} onClick={() => void requestCancellation()}>
-                  {acknowledged ? 'Cancellation acknowledged' : requested ? 'Cancellation requested' : 'Cancel run'}
+                  {acknowledged ? t('run.cancelAcknowledged') : requested ? t('run.cancelRequested') : t('train.cancelRun')}
                 </Button>
               )}
-              {resume?.available && <Button type="button" variant={cancel?.available ? 'secondary' : 'primary'} disabled={busy || stale || !!connectionError} onClick={() => void reviewRecovery()}>Review checkpoint recovery</Button>}
-              {resume?.recovery_run_id && <LinkButton href={runHash('training', resume.recovery_run_id)}>Open recovery run</LinkButton>}
-              <Button type="button" variant="quiet" onClick={() => void load()}>Refresh</Button>
-              <LinkButton variant="quiet" href={sourceHash(window.location.hash, BACK[kind].hash)}>{BACK[kind].label}</LinkButton>
+              {resume?.available && <Button type="button" variant={cancel?.available ? 'secondary' : 'primary'} disabled={busy || stale || !!connectionError} onClick={() => void reviewRecovery()}>{t('run.reviewRecovery')}</Button>}
+              {resume?.recovery_run_id && <LinkButton href={runHash('training', resume.recovery_run_id)}>{t('run.openRecovery')}</LinkButton>}
+              <Button type="button" variant="quiet" onClick={() => void load()}>{t('run.refresh')}</Button>
+              <LinkButton variant="quiet" href={sourceHash(window.location.hash, BACK[kind].hash)}>{t(BACK[kind].label)}</LinkButton>
             </div>
           </header>
 
@@ -276,50 +277,50 @@ export function RunDetailPage({
           {blockers.length > 0 && <ul className="runs-blockers">{blockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
 
           {recoveryReview && (
-            <div className="runs-review" aria-label="Recovery review">
-              <h3>Resume from step {recoveryReview.step}</h3>
-              <p>Reserve {recoveryReview.remaining_steps} remaining training steps. Prior committed usage stays on the parent execution.</p>
+            <div className="runs-review" aria-label={t('run.recoveryReview')}>
+              <h3>{t('run.resumeFrom', { step: recoveryReview.step })}</h3>
+              <p>{t('run.reserveRemaining', { steps: recoveryReview.remaining_steps })}</p>
               <p>{recoveryReview.replay_limits}</p>
               <DataInspector value={recoveryReview.pins} />
               {recoveryReview.blocked_by.map(reason => <p key={reason} role="alert">{reason}</p>)}
               <div data-ui="actions">
-                <Button type="button" variant="primary" disabled={busy || !recoveryReview.available} onClick={() => void resumeRecovery()}>Resume from verified checkpoint</Button>
-                <Button type="button" disabled={busy} onClick={() => setRecoveryReview(null)}>Close recovery review</Button>
+                <Button type="button" variant="primary" disabled={busy || !recoveryReview.available} onClick={() => void resumeRecovery()}>{t('run.resume')}</Button>
+                <Button type="button" disabled={busy} onClick={() => setRecoveryReview(null)}>{t('run.closeRecovery')}</Button>
               </div>
             </div>
           )}
 
           <Card as="div" padded className="runs-facts"><KeyValueList columns={2} items={[
-            { label: 'Observed state', value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · job ${statusLabel(detail.observed.job_state)}` : ''}` },
-            { label: 'Desired action', value: desiredAction },
-            { label: 'Progress', value: detail.observed.current_step === null ? 'Not tracked by this run type' : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
-            { label: 'Attempts', value: detail.observed.attempts ?? 'No durable job' },
-            { label: 'Worker', value: `${detail.ownership.worker ?? 'Not assigned'} · ${statusLabel(detail.ownership.state)}` },
-            { label: 'Lease', value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : 'No active lease' },
-            { label: 'Execution mode', value: detail.execution_mode },
-            { label: 'Evidence', value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : 'No runtime evidence level' },
-            { label: 'Updated', value: new Date(detail.observed.updated_at).toLocaleString() },
-            { label: 'Run ID', value: <Identifier value={runId} label="Run ID" display="code" /> },
+            { label: t('run.observed'), value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · ${t('run.jobState', { state: statusLabel(detail.observed.job_state) })}` : ''}` },
+            { label: t('run.desired'), value: desiredAction },
+            { label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
+            { label: t('run.attempts'), value: detail.observed.attempts ?? t('run.noJob') },
+            { label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
+            { label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
+            { label: t('run.executionMode'), value: detail.execution_mode },
+            { label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
+            { label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
+            { label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
           ]} /></Card>
           {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
 
           {Boolean(detail.links.job) && (
-            <Disclosure summary={`Attempts (${attempts.length} loaded)`} variant="card">
+            <Disclosure summary={t('run.attemptsLoaded', { count: attempts.length })} variant="card">
               <ResourceState error={attemptsError} onRetry={() => void loadAttempts(attemptsPath(kind, runId), false)} />
-              {attempts.length === 0 && !attemptsLoading && <p className="muted">No worker attempt has claimed this job.</p>}
+              {attempts.length === 0 && !attemptsLoading && <p className="muted">{t('run.noAttempts')}</p>}
               {attempts.length > 0 && (
                 <div className="table-scroll" tabIndex={0}>
                   <RecordTable>
-                    <thead><tr><th scope="col">Attempt</th><th scope="col">Status</th><th scope="col">Worker</th><th scope="col">Progress</th><th scope="col">Started</th><th scope="col">Recorded outcome</th></tr></thead>
+                    <thead><tr><th scope="col">{t('run.attempt')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('run.worker')}</th><th scope="col">{t('train.col.progress')}</th><th scope="col">{t('run.started')}</th><th scope="col">{t('run.outcome')}</th></tr></thead>
                     <tbody>
                       {attempts.map((attempt, index) => (
                         <tr key={attempt.attempt_id}>
-                          <td>Attempt {index + 1}<small>{attempt.lease_expires_at ? `lease until ${new Date(attempt.lease_expires_at).toLocaleTimeString()}` : 'no lease'}</small></td>
+                          <td>{t('run.attemptNumber', { number: index + 1 })}<small>{attempt.lease_expires_at ? t('run.leaseUntil', { time: new Date(attempt.lease_expires_at).toLocaleTimeString() }) : t('run.noLeaseShort')}</small></td>
                           <td><StatusBadge status={attempt.status} /></td>
-                          <td>{attempt.worker ?? 'Unassigned'}{attempt.worker_status && <small>{attempt.worker_status}</small>}</td>
+                          <td>{attempt.worker ?? t('run.unassigned')}{attempt.worker_status && <small>{attempt.worker_status}</small>}</td>
                           <td>{Math.round((attempt.progress ?? 0) * 100)}%</td>
-                          <td>{new Date(attempt.started_at).toLocaleString()}</td>
-                          <td>{attempt.error || (attempt.has_result ? 'Result envelope recorded' : 'No outcome recorded')}</td>
+                          <td><When value={attempt.started_at} /></td>
+                          <td>{attempt.error || (attempt.has_result ? t('run.resultRecorded') : t('run.noOutcome'))}</td>
                         </tr>
                       ))}
                     </tbody>
@@ -328,10 +329,10 @@ export function RunDetailPage({
               )}
               {attemptsNext && (
                 <div data-ui="actions"><Button type="button" disabled={attemptsLoading} onClick={() => void loadAttempts(nextPagePath(attemptsNext, attemptsPath(kind, runId)), true)}>
-                  {attemptsLoading ? 'Loading…' : 'Load more attempts'}
+                  {attemptsLoading ? t('run.loading') : t('run.loadMore')}
                 </Button></div>
               )}
-              <p className="runs-hint">Attempts are append-only: every recorded failure stays visible after any later action.</p>
+              <p className="runs-hint">{t('run.appendOnly')}</p>
             </Disclosure>
           )}
 
@@ -339,49 +340,49 @@ export function RunDetailPage({
 
           <RunMetrics kind={kind} detail={detail} busy={busy} fullMetrics={fullMetrics} historyError={historyError} onLoadHistory={() => void loadHistory()} />
 
-          <Disclosure summary="Evidence and usage" variant="card">
+          <Disclosure summary={t('run.evidenceUsage')} variant="card">
             <div className="runs-columns">
               <div>
-                <h3>Execution record</h3>
+                <h3>{t('run.executionRecord')}</h3>
                 <EventTimeline events={[
-                  { label: 'Created', detail: new Date(detail.observed.created_at).toLocaleString() },
-                  ...(detail.observed.started_at ? [{ label: 'Execution started', detail: new Date(detail.observed.started_at).toLocaleString() }] : []),
-                  { label: 'Current observed state', status: detail.observed.state, detail: new Date(detail.observed.updated_at).toLocaleString() },
-                  ...(detail.observed.completed_at ? [{ label: 'Execution ended', detail: new Date(detail.observed.completed_at).toLocaleString() }] : []),
+                  { label: t('run.created'), detail: new Date(detail.observed.created_at).toLocaleString() },
+                  ...(detail.observed.started_at ? [{ label: t('run.executionStarted'), detail: new Date(detail.observed.started_at).toLocaleString() }] : []),
+                  { label: t('run.currentState'), status: detail.observed.state, detail: new Date(detail.observed.updated_at).toLocaleString() },
+                  ...(detail.observed.completed_at ? [{ label: t('run.executionEnded'), detail: new Date(detail.observed.completed_at).toLocaleString() }] : []),
                 ]} />
-                <h3>Recorded evidence</h3>
+                <h3>{t('run.recordedEvidence')}</h3>
                 {detail.evidence ? <KeyValueList items={[
-                  { label: 'Level', value: detail.evidence.level },
-                  { label: 'Source', value: detail.evidence.source },
-                  { label: 'Projection generated', value: new Date(detail.generated_at).toLocaleString() },
-                ]} /> : <p className="muted">Durable jobs carry no runtime evidence level; the worker outcome is recorded on the attempts.</p>}
+                  { label: t('run.level'), value: detail.evidence.level },
+                  { label: t('run.source'), value: detail.evidence.source },
+                  { label: t('run.projection'), value: new Date(detail.generated_at).toLocaleString() },
+                ]} /> : <p className="muted">{t('run.noJobEvidence')}</p>}
               </div>
               <div>
-                <h3>Budget reservation</h3>
-                {detail.usage.reservations.length === 0 ? <p className="muted">No budget reservation is recorded for this run.</p> : <ul className="runs-list">
-                  {detail.usage.reservations.map((item) => <li key={item.reservation_id}>{item.policy_name}: {statusLabel(item.state)} · estimated {item.estimated_amount} {item.unit}{item.settled_amount ? ` · settled ${item.settled_amount}` : ''}</li>)}
+                <h3>{t('run.reservation')}</h3>
+                {detail.usage.reservations.length === 0 ? <p className="muted">{t('run.noReservation')}</p> : <ul className="runs-list">
+                  {detail.usage.reservations.map((item) => <li key={item.reservation_id}>{item.policy_name}: {statusLabel(item.state)} · {t('run.estimated', { amount: item.estimated_amount, unit: item.unit })}{item.settled_amount ? ` · ${t('run.settled', { amount: item.settled_amount })}` : ''}</li>)}
                 </ul>}
-                <h3>Usage events</h3>
-                {detail.usage.events.length === 0 ? <p className="muted">No usage events recorded.</p> : <>
+                <h3>{t('run.usageEvents')}</h3>
+                {detail.usage.events.length === 0 ? <p className="muted">{t('run.noUsage')}</p> : <>
                   <ul className="runs-list">{detail.usage.events.map((event) => <li key={event.usage_id}>{new Date(event.occurred_at).toLocaleString()} · {event.quantity} {event.unit}</li>)}</ul>
-                  {detail.usage.events_truncated && <p className="runs-hint">Only the most recent usage events are loaded.</p>}
+                  {detail.usage.events_truncated && <p className="runs-hint">{t('run.usageTruncated')}</p>}
                 </>}
-                {resume?.budget && <p className="runs-hint">Budget ({resume.budget.state}): {resume.budget.reason}</p>}
-                {resume?.checkpoint && <p className="runs-hint">Checkpoint: {resume.checkpoint.reason}{resume.checkpoint.step === null ? '' : ` (step ${resume.checkpoint.step})`}</p>}
+                {resume?.budget && <p className="runs-hint">{t('train.form.budget')} ({resume.budget.state}): {resume.budget.reason}</p>}
+                {resume?.checkpoint && <p className="runs-hint">{t('run.checkpoint')}: {resume.checkpoint.reason}{resume.checkpoint.step === null ? '' : ` (${t('train.details.step', { step: resume.checkpoint.step })})`}</p>}
                 {resume?.operator_path && <p className="runs-hint">{resume.operator_path}</p>}
                 {resume?.preserves_history && <p className="runs-hint">{resume.preserves_history}</p>}
               </div>
             </div>
-            <h3>Pinned inputs</h3>
+            <h3>{t('run.pinnedInputs')}</h3>
             <DataInspector value={detail.inputs} />
           </Disclosure>
 
           <RunLinks links={links} />
 
-          <Disclosure summary="Recovery note" variant="card">
+          <Disclosure summary={t('run.note')} variant="card">
             <DraftIndicator draft={noteDraft} />
-            <MultilineControl id="run-recovery-note" label="What you observed and what you tried" hint="A private draft kept in this browser tab. It is never sent to the API." value={note} onChange={(event) => setNote(event.target.value)} placeholder="e.g. Attempt 3 failed on worker cpu-1 after a lease expiry; checked the pool before re-queueing." />
-            <p className="runs-hint" aria-live="polite">{note ? `${note.length} characters kept in this browser session.` : 'No draft stored yet.'}</p>
+            <MultilineControl id="run-recovery-note" label={t('run.noteLabel')} hint={t('run.noteHint')} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('run.notePlaceholder')} />
+            <p className="runs-hint" aria-live="polite">{note ? t('run.noteKept', { count: note.length }) : t('run.noDraft')}</p>
           </Disclosure>
         </>
       )}

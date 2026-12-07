@@ -1,5 +1,6 @@
 /** Recommended training settings for the chosen model, dataset and machine (POST /training-runs/advice/). */
 import type { HardwareWorker } from './model-hardware.ts';
+import { t } from '../i18n/index.ts';
 
 export type AdviceGoal = 'fast' | 'balanced' | 'quality';
 export type AdviceTask = 'chat' | 'classification' | 'completion';
@@ -25,9 +26,14 @@ export interface TrainingAdvice {
 }
 export type AdviceHardware = { backend: string; memory_bytes: number; name: string };
 
-export const METHOD_LABELS: Record<AdviceMethod, string> = { full: 'Full fine-tune', lora: 'LoRA adapter', qlora: 'QLoRA (4-bit base + adapter)' };
+// Getters so each lookup reads the active language.
+export const METHOD_LABELS: Record<AdviceMethod, string> = {
+  get full() { return t('advice.method.full'); }, get lora() { return t('train.method.lora'); }, get qlora() { return t('advice.method.qlora'); },
+};
 export const BACKEND_LABELS: Record<string, string> = { cuda: 'NVIDIA GPU', rocm: 'AMD GPU', mps: 'Apple GPU', xpu: 'Intel GPU', cpu: 'CPU' };
-export const FIT_LABELS: Record<MemoryFit['status'], string> = { fits: 'Fits comfortably', tight: 'Tight fit', too_large: 'Too large' };
+export const FIT_LABELS: Record<MemoryFit['status'], string> = {
+  get fits() { return t('advice.fit.fits'); }, get tight() { return t('advice.fit.tight'); }, get too_large() { return t('advice.fit.tooLarge'); },
+};
 
 /** Pick the strongest connected worker as the target. Apple GPUs share system memory, so host memory counts for them. */
 export function adviceHardware(workers: HardwareWorker[]): AdviceHardware | null {
@@ -58,14 +64,14 @@ export function formatRate(value: number): string {
 }
 
 export function formatMinutes(range: [number, number] | null): string {
-  if (!range) return 'Add a dataset to estimate';
-  const one = (value: number) => value < 60 ? `${value} min` : `${Number((value / 60).toFixed(value < 600 ? 1 : 0))} h`;
-  return range[0] === range[1] ? `About ${one(range[0])}` : `${one(range[0])} to ${one(range[1])}`;
+  if (!range) return t('advice.time.addDataset');
+  const one = (value: number) => value < 60 ? t('advice.time.minutes', { value: `${value}` }) : t('advice.time.hours', { value: `${Number((value / 60).toFixed(value < 600 ? 1 : 0))}` });
+  return range[0] === range[1] ? t('advice.time.about', { time: one(range[0]) }) : t('advice.time.range', { from: one(range[0]), to: one(range[1]) });
 }
 
 /** Memory bars in a fixed order, as shares of the device's usable memory (or of the estimate when memory is unknown). */
 export function memoryBars(advice: TrainingAdvice): Array<{ key: string; label: string; bytes: number; share: number }> {
-  const labels = { weights: 'Model weights', gradients: 'Gradients', optimizer: 'Optimizer state', activations: 'Activations', overhead: 'Runtime' } as const;
+  const labels = { weights: t('advice.memory.weights'), gradients: t('advice.memory.gradients'), optimizer: t('advice.memory.optimizer'), activations: t('advice.memory.activations'), overhead: t('advice.memory.runtime') };
   const scale = Math.max(advice.memory.fit?.usable_bytes ?? 0, advice.memory.total_bytes, 1);
   return (Object.keys(labels) as Array<keyof typeof labels>).map(key => ({ key, label: labels[key], bytes: advice.memory.parts[key], share: advice.memory.parts[key] / scale }));
 }
@@ -73,8 +79,8 @@ export function memoryBars(advice: TrainingAdvice): Array<{ key: string; label: 
 /** What “Use these settings” changes in this workspace: the method, the step count and, where the runtime allows it, the learning rate. */
 export function adviceChanges(advice: TrainingAdvice, current: { recipe: string; steps: number; learningRate: string }, allowLearningRate: boolean) {
   const changes: Array<{ field: 'recipe' | 'steps' | 'learningRate'; label: string; value: string }> = [];
-  if (current.recipe !== advice.apply.recipe_type) changes.push({ field: 'recipe', label: 'Method', value: advice.apply.recipe_type });
-  if (advice.apply.total_steps && advice.apply.total_steps !== current.steps) changes.push({ field: 'steps', label: 'Steps', value: String(advice.apply.total_steps) });
-  if (allowLearningRate && Number(current.learningRate) !== advice.apply.learning_rate) changes.push({ field: 'learningRate', label: 'Learning rate', value: String(advice.apply.learning_rate) });
+  if (current.recipe !== advice.apply.recipe_type) changes.push({ field: 'recipe', label: t('train.details.method'), value: advice.apply.recipe_type });
+  if (advice.apply.total_steps && advice.apply.total_steps !== current.steps) changes.push({ field: 'steps', label: t('train.summary.steps'), value: String(advice.apply.total_steps) });
+  if (allowLearningRate && Number(current.learningRate) !== advice.apply.learning_rate) changes.push({ field: 'learningRate', label: t('train.form.learningRate'), value: String(advice.apply.learning_rate) });
   return changes;
 }

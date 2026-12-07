@@ -1,4 +1,16 @@
 import type { Messages } from './en.ts';
+import { column } from './areas/column.ts';
+import { workbench } from './areas/workbench.ts';
+import { observe } from './areas/observe.ts';
+import { plugins } from './areas/plugins.ts';
+import { ops } from './areas/ops.ts';
+import { setup } from './areas/setup.ts';
+import { releases } from './areas/releases.ts';
+import { evaluation } from './areas/evaluation.ts';
+import { models } from './areas/models.ts';
+import { data } from './areas/data.ts';
+import { runs } from './areas/runs.ts';
+import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
 export const he: Messages = {
@@ -22,6 +34,7 @@ export const he: Messages = {
   'nav.releases': 'שער שחרור', 'desc.releases': 'אשרו או דחו גרסת מודל מקומית ושמרו את תיעוד הראיות.',
   'nav.infrastructure': 'תשתית', 'desc.infrastructure': 'מאגרי עובדים, יכולות וזמינות.',
   'nav.budgets': 'תקציבים', 'desc.budgets': 'שימוש, הקצאות ומדיניות הוצאות.',
+  'nav.plugins': 'תוספים', 'desc.plugins': 'הוסיפו כלים, מתכונים, מדדים ולוחות מתוספים, כל אחד בסביבה מבודדת משלו.',
   'nav.audit': 'יומן ביקורת', 'desc.audit': 'ראו מי שינה מה בסביבת העבודה הזו.',
   'nav.resources': 'פרטי משאב', 'desc.resources': 'גרסה מדויקת אחת, הראיות שלה והפעולות הבאות.',
   'nav.runs': 'פרטי הרצה', 'desc.runs': 'הרצה אחת מקצה לקצה: מצב, ניסיונות, ראיות ושחזור.',
@@ -71,6 +84,7 @@ export const he: Messages = {
   'settings.workspace': 'סביבת עבודה',
   'settings.refresh': 'רענון סביבת העבודה',
   'settings.workspaceSettings': 'הגדרות סביבת עבודה',
+  'settings.connectAgents': 'חיבור סוכנים',
   'settings.connectApps': 'חיבור אפליקציות',
   'settings.shortcuts': 'קיצורי מקלדת',
   'settings.signOut': 'התנתקות',
@@ -85,13 +99,46 @@ export const he: Messages = {
   'density.compact': 'דחוסה', 'density.comfortable': 'מרווחת',
 
   'search.button': 'מעבר אל…',
-  'search.buttonTitle': 'מעבר לעמוד (⌘ או Ctrl K)',
-  'search.title': 'מעבר לעמוד',
-  'search.close': 'סגירת חיפוש העמודים',
-  'search.input': 'חיפוש עמוד',
-  'search.placeholder': 'הקלידו שם עמוד',
-  'search.noMatch': 'אין עמוד שמתאים ל-„{query}”.',
-  'search.hint': 'Enter פותח את התוצאה הראשונה. Tab עובר בין התוצאות. Escape סוגר את החלון.',
+  'search.buttonTitle': 'חיפוש דפים ופעולות (⌘ או Ctrl K)',
+  'palette.label': 'לוח פקודות',
+  'palette.input': 'חיפוש דפים ופעולות',
+  'palette.placeholder': 'חיפוש דפים ופעולות…',
+  'palette.results': 'תוצאות',
+  'palette.group.recent': 'אחרונים',
+  'palette.group.actions': 'פעולות',
+  'palette.group.pages': 'דפים',
+  'palette.kind.action': 'פעולה',
+  'palette.kind.page': 'דף',
+  'palette.enter': 'Enter',
+  'palette.noMatch': 'אין התאמה ל„{query}”. נסו שם של דף או פעולה.',
+  'palette.move': 'מעבר',
+  'palette.open': 'פתיחה',
+  'palette.close': 'סגירה',
+  'action.fineTune': 'התחלת כוונון',
+  'action.fineTune.desc': 'בחירת מודל, הוספת דוגמאות וסקירת התוכנית.',
+  'action.dataset': 'העלאת מערך נתונים',
+  'action.dataset.desc': 'הכנת דוגמאות JSONL, JSON או CSV לאימון.',
+  'action.model': 'הוספת מודל',
+  'action.model.desc': 'ייבוא מודל מאומן מראש או רישום קבצים מקומיים.',
+  'action.chat': 'שיחה עם מודל',
+  'action.chat.desc': 'ניסוי גרסת מודל לפני שמשחררים אותה.',
+  'action.evaluate': 'השוואת שני מודלים',
+  'action.evaluate.desc': 'דירוג מועמד מול קו בסיס על דוגמאות שהוחזקו בצד.',
+  'action.release': 'סקירת שחרור',
+  'action.release.desc': 'אישור או דחייה של גרסה יחד עם הראיות שלה.',
+  'action.themeDark': 'מעבר לערכת נושא כהה',
+  'action.themeLight': 'מעבר לערכת נושא בהירה',
+  'action.theme.desc': 'שינוי ערכת הצבעים בדפדפן הזה.',
+  'action.densityComfortable': 'שימוש בצפיפות מרווחת',
+  'action.densityCompact': 'שימוש בצפיפות דחוסה',
+  'action.density.desc': 'שינוי הריווח בטבלאות וברשימות.',
+  'journey.label': 'מסלול המודל',
+  'journey.model': 'מודל',
+  'journey.data': 'נתונים',
+  'journey.fineTune': 'כוונון',
+  'journey.evaluate': 'הערכה',
+  'journey.release': 'שחרור',
+  'journey.next': 'הבא: {step}',
   'monitor.label': 'ניטור מערכת',
   'jobs.label': 'משימות פעילות',
 
@@ -249,4 +296,25 @@ export const he: Messages = {
   'chat.sendMessage': 'שליחה',
   'chat.loading': 'טוען מודלים ושיחות שמורות…',
   'chat.replied.assistant': 'העוזר השיב', 'chat.replied.base': 'מודל הבסיס השיב', 'chat.replied.trained': 'המודל המאומן השיב', 'chat.replied.anonymous': 'תשובה הסתיימה',
+  // Playful empty-state titles, shown only while fun touches are on
+  'fun.empty.activeWork': 'הסדן שקט',
+  'fun.empty.comparisons': 'עדיין אין כלום על המאזניים',
+  'fun.empty.runs': 'עדיין אין ניצוצות',
+  'fun.empty.arena': 'הזירה ריקה',
+  'fun.empty.evaluations': 'עדיין לא הועמד דבר במבחן',
+  'fun.empty.chatModels': 'עדיין אין מודלים על שולחן העבודה',
+  'fun.empty.models': 'הסדנה שלך ריקה',
+  'fun.empty.logs': 'שקט ביומנים',
+  'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
+  ...column(training, 1),
+  ...column(workbench, 1),
+  ...column(observe, 1),
+  ...column(plugins, 1),
+  ...column(ops, 1),
+  ...column(setup, 1),
+  ...column(releases, 1),
+  ...column(evaluation, 1),
+  ...column(models, 1),
+  ...column(data, 1),
+  ...column(runs, 1),
 };

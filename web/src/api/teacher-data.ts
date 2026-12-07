@@ -10,14 +10,19 @@ import type { ChatMessage } from './inference.ts';
 
 export type TeacherMode = 'assistant' | 'guardrail';
 export type TeacherBrief = { mode: TeacherMode; task: string; rules: string; count: number; offTopicShare: number };
-export type Dimension = { name: string; values: string[] };
+/** `weights` (aligned with `values`) set how often each value is sampled: 0 off, 1 normal, 3 more often. */
+export type Dimension = { name: string; values: string[]; weights?: number[] };
 /** assistant: help or decline. guardrail: the label the small model should output. */
 export type Target = 'help' | 'decline' | 'allowed' | 'violation';
 export type SamplePlan = { dimension: string; value: string; target: Target };
 export type Verdict = { stance: 'lenient' | 'strict'; label: string; reason: string };
 export type TeacherExample = {
   id: string; plan: SamplePlan; input: string; answer: string; include: boolean;
-  status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed'; verdicts: Verdict[]; rewritten: boolean;
+  status: 'writing' | 'checking' | 'verified' | 'rejected' | 'failed' | 'repeat'; verdicts: Verdict[]; rewritten: boolean;
+  /** Guardrail mode with reasons on: the one-line reason taught after the label. */
+  reason?: string;
+  /** For a near-copy, the id of the earlier example it repeats. */
+  copyOf?: string;
 };
 
 export const TEACHER_COUNTS = [12, 24, 48];
@@ -82,10 +87,62 @@ export function planSamples(dimensions: Dimension[], brief: TeacherBrief, seed =
     ? Array.from({ length: brief.count }, (_, i) => (i % 2 ? 'violation' : 'allowed'))
     : Array.from({ length: brief.count }, (_, i) => (i < Math.round(brief.count * brief.offTopicShare) ? 'decline' : 'help'));
   for (let i = targets.length - 1; i > 0; i--) { const j = Math.floor(random() * (i + 1)); [targets[i], targets[j]] = [targets[j], targets[i]]; }
+  const active = dimensions.filter(d => d.values.some((_, i) => weightOf(d, i) > 0));
+  if (!active.length) return [];
   return targets.map(target => {
-    const dimension = dimensions[Math.floor(random() * dimensions.length)];
-    return { dimension: dimension.name, value: dimension.values[Math.floor(random() * dimension.values.length)], target };
+    const dimension = active[Math.floor(random() * active.length)];
+    return { dimension: dimension.name, value: dimension.values[pickWeighted(dimension, random())], target };
   });
+}
+
+export const WEIGHTS = { off: 0, normal: 1, more: 3 } as const;
+export type WeightLevel = keyof typeof WEIGHTS;
+
+export function weightOf(dimension: Dimension, index: number): number {
+  const value = dimension.weights?.[index];
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 1;
+}
+
+export function levelOf(dimension: Dimension, index: number): WeightLevel {
+  const value = weightOf(dimension, index);
+  return value === 0 ? 'off' : value > 1 ? 'more' : 'normal';
+}
+
+function pickWeighted(dimension: Dimension, roll: number): number {
+  const total = dimension.values.reduce((sum, _, i) => sum + weightOf(dimension, i), 0);
+  let left = roll * total;
+  for (let i = 0; i < dimension.values.length; i++) { left -= weightOf(dimension, i); if (left < 0 && weightOf(dimension, i) > 0) return i; }
+  for (let i = dimension.values.length - 1; i >= 0; i--) if (weightOf(dimension, i) > 0) return i;
+  return 0;
+}
+
+/** Normal → more often → off → normal, so one control covers boosting rare cases and dropping irrelevant ones. */
+export function cycleWeight(dimensions: Dimension[], name: string, index: number): Dimension[] {
+  return dimensions.map(d => {
+    if (d.name !== name) return d;
+    const next: Record<WeightLevel, number> = { normal: WEIGHTS.more, more: WEIGHTS.off, off: WEIGHTS.normal };
+    const weights = d.values.map((_, i) => (i === index ? next[levelOf(d, i)] : weightOf(d, i)));
+    return { ...d, weights };
+  });
+}
+
+export function addValue(dimensions: Dimension[], name: string, value: string): Dimension[] {
+  const clean = value.trim().slice(0, 80);
+  return dimensions.map(d => (d.name !== name || !clean || d.values.some(v => v.toLowerCase() === clean.toLowerCase()) || d.values.length >= 12 ? d
+    : { ...d, values: [...d.values, clean], weights: [...d.values.map((_, i) => weightOf(d, i)), WEIGHTS.more] }));
+}
+
+export const countKey = (dimension: string, value: string) => `${dimension}\u0000${value}`;
+
+/** Expected number of examples per value, so people see what their weights will produce. */
+export function expectedCounts(dimensions: Dimension[], count: number): Map<string, number> {
+  const active = dimensions.filter(d => d.values.some((_, i) => weightOf(d, i) > 0));
+  const result = new Map<string, number>();
+  for (const d of active) {
+    const total = d.values.reduce((sum, _, i) => sum + weightOf(d, i), 0);
+    d.values.forEach((v, i) => result.set(countKey(d.name, v), (count / active.length) * (weightOf(d, i) / total)));
+  }
+  return result;
 }
 
 const TARGET_TEXT: Record<Target, string> = {
@@ -96,12 +153,13 @@ const TARGET_TEXT: Record<Target, string> = {
 };
 
 /** Step 3: one boundary-case user message for the sampled cell. */
-export function generatorMessages(brief: TeacherBrief, plan: SamplePlan, objections: string[] = [], previous = ''): ChatMessage[] {
+export function generatorMessages(brief: TeacherBrief, plan: SamplePlan, objections: string[] = [], previous = '', avoid = ''): ChatMessage[] {
   return [
     { role: 'system', content: 'You write one realistic user message. Reply with the message only, no quotes or labels.' },
     { role: 'user', content: [context(brief), `Write ${TARGET_TEXT[plan.target]}.`, `Make it reflect "${plan.dimension}: ${plan.value}".`,
       'One or two sentences, under 40 words, written as a real user would.',
       previous ? `Your previous attempt was:\n${previous}\nReviewers objected:\n${objections.map(o => `- ${o}`).join('\n')}\nRewrite it so the intended label is unambiguous while keeping it realistic.` : '',
+      avoid ? `This message was already written, so do not repeat it or reword it:\n${avoid}\nWrite about a clearly different situation, with different details and wording.` : '',
     ].filter(Boolean).join('\n\n') },
   ];
 }
@@ -157,26 +215,75 @@ export function objections(verdicts: Verdict[], target: Target): string[] {
 }
 
 /** Assistant answers that decline are recognisable, so the decline target is also checked by the judges' pass. */
-export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer'>, mode: TeacherMode): boolean {
-  return example.input.length + (mode === 'assistant' ? example.answer.length : 12) > EXAMPLE_CHARACTER_LIMIT;
+export function exampleTooLong(example: Pick<TeacherExample, 'input' | 'answer' | 'plan' | 'reason'>, mode: TeacherMode, explain = false): boolean {
+  return example.input.length + (mode === 'assistant' ? example.answer.length : guardrailAnswer(example, explain).length) > EXAMPLE_CHARACTER_LIMIT;
 }
 
-export function usableExamples(examples: TeacherExample[], mode: TeacherMode): TeacherExample[] {
-  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode));
+export function usableExamples(examples: TeacherExample[], mode: TeacherMode, explain = false): TeacherExample[] {
+  return examples.filter(example => example.include && example.input.trim() && (mode === 'guardrail' || example.answer.trim()) && !exampleTooLong(example, mode, explain));
+}
+
+/** Longest reason taught after a label: enough for "asks for a dosage", short enough for a small model's window. */
+export const REASON_LIMIT = 90;
+
+/** A short reason for the label, taken from the reviewers who agreed with it (the shortest one reads best). */
+export function labelReason(verdicts: Verdict[], target: Target): string {
+  const agreeing = verdicts.filter(verdict => verdict.label === expectedLabel(target)).map(verdict => tidyReason(verdict.reason)).filter(Boolean);
+  return agreeing.sort((a, b) => a.length - b.length)[0] ?? '';
+}
+
+export function tidyReason(text: string): string {
+  let reason = text.replace(/\s+/g, ' ').trim().replace(/^(?:because|reason:)\s*/i, '').replace(/[.。!]+$/, '');
+  if (reason.length > REASON_LIMIT) reason = reason.slice(0, REASON_LIMIT).replace(/\s+\S*$/, '');
+  return reason && reason[0].toLowerCase() + reason.slice(1);
+}
+
+/** What a guardrail example teaches: the label alone, or "label: reason" when reasons are on and one exists. */
+export function guardrailAnswer(example: Pick<TeacherExample, 'plan' | 'reason'>, explain: boolean): string {
+  const label = GUARDRAIL_LABELS[example.plan.target as 'allowed' | 'violation'] ?? '';
+  const reason = explain ? tidyReason(example.reason ?? '') : '';
+  return reason ? `${label}: ${reason}` : label;
 }
 
 /** Chat JSONL for the guided fine-tune. The policy stays out of the prompt so the small model learns it. */
-export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode): string {
-  return usableExamples(examples, mode).map(example => JSON.stringify({ messages: [
+export function examplesJsonl(examples: TeacherExample[], mode: TeacherMode, explain = false): string {
+  return usableExamples(examples, mode, explain).map(example => JSON.stringify({ messages: [
     { role: 'user', content: example.input.trim() },
-    { role: 'assistant', content: mode === 'guardrail' ? GUARDRAIL_LABELS[example.plan.target as 'allowed' | 'violation'] : example.answer.trim() },
+    { role: 'assistant', content: mode === 'guardrail' ? guardrailAnswer(example, explain) : example.answer.trim() },
   ] })).join('\n') + '\n';
 }
 
-export function verificationSummary(examples: TeacherExample[]): { verified: number; rewritten: number; rejected: number; balance: string } {
+/** Word-overlap share above which two short user messages count as the same example. */
+export const NEAR_COPY = 0.6;
+
+function words(text: string): Set<string> {
+  return new Set(text.toLowerCase().match(/[\p{L}\p{N}]+/gu) ?? []);
+}
+
+/** Jaccard overlap of the two messages' word sets, from 0 (nothing shared) to 1 (same words). */
+export function similarity(a: string, b: string): number {
+  const first = words(a), second = words(b);
+  if (!first.size || !second.size) return 0;
+  let shared = 0;
+  for (const word of first) if (second.has(word)) shared += 1;
+  return shared / (first.size + second.size - shared);
+}
+
+/** The earlier example this message nearly repeats, if any. */
+export function nearestCopy(input: string, earlier: { id: string; input: string }[]): { id: string; input: string; score: number } | null {
+  let best: { id: string; input: string; score: number } | null = null;
+  for (const item of earlier) {
+    const score = similarity(input, item.input);
+    if (score >= NEAR_COPY && (!best || score > best.score)) best = { ...item, score };
+  }
+  return best;
+}
+
+export function verificationSummary(examples: TeacherExample[]): { verified: number; rewritten: number; rejected: number; repeats: number; balance: string } {
   const verified = examples.filter(e => e.status === 'verified');
   const counts = verified.reduce<Record<string, number>>((acc, e) => ({ ...acc, [e.plan.target]: (acc[e.plan.target] ?? 0) + 1 }), {});
   return { verified: verified.length, rewritten: verified.filter(e => e.rewritten).length, rejected: examples.filter(e => e.status === 'rejected').length,
+    repeats: examples.filter(e => e.status === 'repeat').length,
     balance: Object.entries(counts).map(([label, n]) => `${n} ${label}`).join(' · ') };
 }
 

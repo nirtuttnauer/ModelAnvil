@@ -105,3 +105,12 @@ class TrainingWorkbenchTests(TransactionTestCase):
             response = self.client.post('/api/v1/training-runs/preflight/',{**self.payload(),'hyperparameters':options},format='json')
             self.assertEqual(response.data['status'], 'blocked', response.data)
         self.assertEqual(TrainingRun.all_objects.count(), 1)
+
+    def test_drop_rows_returns_the_file_without_the_fixed_rows(self):
+        from django.core.files.uploadedfile import SimpleUploadedFile
+        raw = b'prompt,response\nIs 2 even?,yes\nIs 2 even?,no\nIs 3 even?,no\n'
+        result = self.client.post('/api/v1/fine-tuning/drop-rows/', {'file': SimpleUploadedFile('source.csv', raw), 'rows': '[2]'}, format='multipart')
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json(), {'content': 'prompt,response\nIs 2 even?,yes\nIs 3 even?,no\n', 'media_type': 'text/csv', 'removed': 1})
+        bad = self.client.post('/api/v1/fine-tuning/drop-rows/', {'file': SimpleUploadedFile('source.csv', raw), 'rows': '[9]'}, format='multipart')
+        self.assertEqual(bad.status_code, 400)

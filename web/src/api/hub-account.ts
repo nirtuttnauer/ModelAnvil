@@ -1,4 +1,5 @@
 /** A project's Hugging Face account, and reading any Hub link or owner/model ID a person pastes. */
+import { t } from '../i18n/index.ts';
 
 export interface HubConnection {
   connected: boolean;
@@ -49,21 +50,29 @@ export function parseHubReference(input: string): HubReference {
 
 /** The sentence under the hub search: who is connected and what that unlocks. */
 export function connectionSummary(connection: HubConnection | null): string {
-  if (!connection) return 'Checking your Hugging Face account…';
-  if (connection.needs_reconnect) return 'Your Hugging Face token can no longer be read. Connect again to use private and gated models.';
-  if (!connection.connected) return 'Public models only. Connect your Hugging Face account to add private and gated models.';
-  const who = connection.username ? `@${connection.username}` : 'your account';
-  if (connection.source === 'environment') return `Using the Hugging Face token set by your administrator (${who}).`;
+  if (!connection) return t('hubacct.checking');
+  if (connection.needs_reconnect) return t('hubacct.reconnect');
+  if (!connection.connected) return t('hubacct.public');
+  const who = connection.username ? `@${connection.username}` : t('hubacct.yourAccount');
+  if (connection.source === 'environment') return t('hubacct.environment', { who });
   const orgs = connection.organizations;
-  const scope = orgs.length === 0 ? 'your account' : orgs.length === 1 ? `your account and ${orgs[0]}` : `your account and ${orgs.length} organizations`;
-  return `Connected as ${who}. You can add private and gated models from ${scope}.`;
+  const scope = orgs.length === 0 ? t('hubacct.yourAccount') : orgs.length === 1 ? t('hubacct.accountAnd', { org: orgs[0] }) : t('hubacct.accountAndOrgs', { count: String(orgs.length) });
+  return t('hubacct.connected', { who, scope });
 }
 
 /** Token text checks the server repeats, so a typo is caught before any network call. */
 export function tokenProblem(token: string): string {
   const text = token.trim();
-  if (!text) return 'Paste an access token.';
-  if (!text.startsWith('hf_')) return 'Hugging Face tokens start with hf_.';
-  if (/\s/.test(text) || text.length < 8 || text.length > 200) return 'That token looks incomplete. Copy it again in full.';
+  if (!text) return t('hubacct.paste');
+  if (!text.startsWith('hf_')) return t('hubacct.prefix');
+  if (/\s/.test(text) || text.length < 8 || text.length > 200) return t('hubacct.incomplete');
   return '';
+}
+
+export const ACCOUNT_MODELS_PATH = '/api/v1/hub-connection/models/';
+
+/** Owner filter for "Your models": everyone first, then owners in the account's order with how many models each has. */
+export function ownerOptions(owners: string[], rows: { owner?: string }[]): { value: string; label: string }[] {
+  const count = (owner: string) => rows.filter(row => row.owner === owner).length;
+  return [{ value: '', label: `All (${rows.length})` }, ...owners.filter(owner => count(owner) > 0).map(owner => ({ value: owner, label: `${owner} (${count(owner)})` }))];
 }

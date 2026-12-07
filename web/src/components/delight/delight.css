@@ -8,6 +8,7 @@
     background: radial-gradient(360px 140px at 12% 0%, color-mix(in srgb, var(--primary) 22%, transparent), transparent 70%); opacity: 0; animation: forge-glow 2.4s var(--ease-out) 1; }
   .celebrate-card[data-fun-glow] { color: var(--text-secondary); }
   .celebrate-card[data-fun-glow] .finish-headline { color: var(--text); }
+  .small-win p { margin: var(--space-4) 0 0; }
   .celebrate-card .finish-headline { display: block; font-size: var(--type-20); letter-spacing: var(--tracking-display); line-height: 1.2; }
 
   .forge-embers { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; }

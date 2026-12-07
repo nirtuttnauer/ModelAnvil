@@ -1,0 +1,77 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  /* Consent page: reuses the welcome layout, adds the agent facts and permission list. */
+  .agent-consent-name { color: var(--primary); }
+  .agent-consent-facts { list-style: none; padding: 0; margin: var(--space-24) 0 0; display: grid; gap: var(--space-12); max-width: 480px; }
+  .agent-consent-facts li { display: flex; gap: var(--space-12); align-items: flex-start; color: var(--text-secondary); }
+  .agent-consent-facts li > svg { flex: 0 0 auto; margin-top: 3px; color: var(--primary); }
+  .agent-consent-facts code { overflow-wrap: anywhere; }
+  .agent-consent-form { display: grid; gap: var(--space-20); }
+  .agent-consent-scopes { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-4); }
+  .agent-consent-scopes legend { font-weight: 600; font-size: var(--type-13); margin-bottom: var(--space-8); padding: 0; }
+  .agent-consent-scopes > label { padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .agent-consent-scopes > label > span { display: grid; gap: 2px; }
+  .agent-consent-scope-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .agent-consent-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+  .agent-consent-done { display: grid; justify-items: start; gap: var(--space-8); }
+  .agent-consent-done > svg { color: var(--success); }
+  .agent-consent-done h2 { margin: var(--space-4) 0 0; }
+  .agent-consent-done p { margin: 0 0 var(--space-12); color: var(--text-secondary); }
+
+  /* Settings → Connect agents */
+  .agent-connections { display: grid; gap: var(--space-20); min-width: 0; }
+  .agent-connections > p { margin: 0; }
+  .agent-connections-heading { display: flex; align-items: center; gap: var(--space-8); }
+  .agent-connections-heading h3 { margin: 0; font-size: var(--type-16); }
+  .agent-connections-list { display: grid; gap: var(--space-12); }
+  .agent-connections-list > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
+  .agent-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary); border: 1px solid var(--primary-border); }
+  .agent-connections-empty { display: flex; gap: var(--space-12); align-items: flex-start; padding: var(--space-16); border: 1px dashed var(--border); border-radius: var(--radius-panel); }
+  .agent-connections-empty p { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
+  .agent-grant { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-12); align-items: start; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }
+  .agent-grant-body { display: grid; gap: var(--space-8); min-width: 0; }
+  .agent-grant-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .agent-grant-scopes { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-4); }
+  .agent-grant-scopes li { font-size: var(--type-12); padding: 2px var(--space-8); border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--text-secondary); background: var(--surface-subtle); }
+  .agent-grant-scopes li[data-write] { border-color: var(--primary-border); color: var(--primary); background: var(--primary-surface); }
+  .agent-grant-meta { margin: 0; font-size: var(--type-13); color: var(--text-muted); }
+  .agent-grant-details { display: grid; gap: var(--space-4); min-width: 0; }
+  .agent-grant-edit { display: grid; gap: var(--space-8); justify-items: start; padding-top: var(--space-8); }
+  .agent-activity { list-style: none; margin: var(--space-8) 0 0; padding: 0; display: grid; gap: var(--space-4); font-size: var(--type-13); }
+  .agent-activity li { display: grid; grid-template-columns: minmax(150px, auto) 1fr auto; gap: var(--space-12); align-items: baseline; }
+  .agent-activity li span { min-width: 0; overflow-wrap: anywhere; }
+  .agent-activity li[data-result="error"] span { color: var(--caution); }
+  .agent-activity time { color: var(--text-muted); }
+  .agent-tools { display: grid; gap: var(--space-16); padding-top: var(--space-8); }
+  .agent-tools h4 { margin: 0 0 var(--space-4); font-size: var(--type-13); }
+  .agent-tools ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); font-size: var(--type-13); }
+  .agent-tools li { display: grid; grid-template-columns: minmax(170px, auto) 1fr; gap: var(--space-8); color: var(--text-secondary); }
+  /* Connect agents: both directions in tabs */
+  .agent-connect-panel { display: grid; gap: var(--space-20); min-width: 0; }
+
+  /* MCP servers for chat */
+  .remote-add-button { margin-inline-start: auto; }
+  .remote-add { display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .remote-add-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-12); align-items: start; }
+  .remote-add-advanced { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
+  .remote-add-advanced p { margin: 0; font-size: var(--type-13); }
+  .remote-add-advanced code { overflow-wrap: anywhere; font-size: var(--type-12); }
+  .remote-add-actions { display: flex; justify-content: flex-end; gap: var(--space-8); }
+  .remote-server .agent-grant-meta svg { vertical-align: -2px; margin-inline-end: var(--space-4); }
+  .remote-error { margin: 0; font-size: var(--type-13); color: var(--caution); }
+  .remote-tools { border: 0; margin: 0; padding: var(--space-8) 0 0; display: grid; gap: var(--space-4); min-width: 0; }
+  .remote-tools legend { padding: 0; margin-bottom: var(--space-8); font-size: var(--type-13); }
+  .remote-tools > label { padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .remote-tools > label small { overflow-wrap: anywhere; }
+  .remote-tool-label { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .remote-tools-actions { display: flex; align-items: center; gap: var(--space-12); padding-top: var(--space-8); }
+  .remote-server-actions { display: grid; gap: var(--space-4); justify-items: end; }
+  .remote-limit { margin: 0; font-size: var(--type-13); }
+  @media (max-width: 640px) {
+    .remote-add-grid { grid-template-columns: 1fr; }
+    .remote-server-actions { grid-column: 1 / -1; display: flex; flex-wrap: wrap; justify-items: start; }
+    .agent-grant { grid-template-columns: auto 1fr; }
+    .agent-grant-disconnect { grid-column: 1 / -1; justify-self: start; }
+    .agent-tools li { grid-template-columns: 1fr; }
+  }
+}

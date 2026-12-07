@@ -111,3 +111,24 @@ class GuidedSourceInspect(APIView):
             return Response(inspect_training_source(file.read(MAX_INPUT_BYTES + 1), mapping))
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
+
+
+class GuidedSourceDropRows(APIView):
+    """Remove the rows a dataset health fix names and return the cleaned file to re-upload."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    def post(self, request):
+        import json
+        from modelanvil.data.publication import MAX_INPUT_BYTES
+        from modelanvil.data.training_import import drop_source_rows
+        file = request.data.get('file')
+        if file is None or not hasattr(file, 'read') or not 0 < file.size <= MAX_INPUT_BYTES:
+            raise serializers.ValidationError('Choose a nonempty JSONL, JSON or CSV file of at most 16 MiB.')
+        try:
+            rows = request.data.get('rows')
+            rows = json.loads(rows) if isinstance(rows, str) else rows
+            content, media_type = drop_source_rows(file.read(MAX_INPUT_BYTES + 1), rows)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return Response({'content': content, 'media_type': media_type, 'removed': len(set(rows))})

@@ -1,4 +1,5 @@
 // Small model vs big model: the same questions, timed and priced, so the case for a fine-tuned SLM is concrete.
+import { t } from '../i18n/index.ts';
 import type { ChatMessage } from './inference.ts';
 import { speedStats, type Timing } from './generation-stats.ts';
 
@@ -56,8 +57,13 @@ export function ratio(small: number | null, big: number | null, lowerIsBetter: b
 
 export function formatRatio(value: number | null): string {
   if (value === null) return '—';
-  if (value >= 0.95 && value < 1.05) return 'About the same';
-  return value >= 1 ? `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}× faster` : `${(1 / value).toFixed(1)}× slower`;
+  if (value >= 0.95 && value < 1.05) return t('showdown.same');
+  return value >= 1 ? t('showdown.faster', { times: formatMultiplier(value) }) : t('showdown.slower', { times: formatMultiplier(1 / value) });
+}
+
+/** 5.04 → "5.0×", 12.3 → "12×". */
+export function formatMultiplier(value: number): string {
+  return `${value >= 10 ? value.toFixed(0) : value.toFixed(1)}×`;
 }
 
 export function formatMoney(value: number | null): string {
@@ -85,4 +91,28 @@ export function parseGrade(text: string): { grade: Grade | null; reason: string 
 export function qualityKept(rows: ShowdownRow[]): { kept: number; graded: number } {
   const graded = rows.filter(r => r.grade);
   return { kept: graded.filter(r => r.grade === 'kept').length, graded: graded.length };
+}
+
+/** Questions where the judge found the small answer worse and the big model gave a usable answer. */
+export function missedRows(rows: ShowdownRow[]): ShowdownRow[] {
+  return rows.filter(r => r.grade === 'worse' && !!r.big?.text.trim() && !r.big.error);
+}
+
+/** A training example that teaches the small model the big model's answer. */
+export function exampleFromMiss(row: ShowdownRow, bigModelName: string): { messages: ChatMessage[]; model_name: string; edited: boolean; conversation_id: null } {
+  return { messages: [{ role: 'user', content: row.question }, { role: 'assistant', content: (row.big?.text ?? '').trim() }],
+    model_name: bigModelName.slice(0, 180), edited: false, conversation_id: null };
+}
+
+/** Distinct recent user questions from captured app traffic, one line each, newest first. */
+export function trafficQuestions(exchanges: { messages: ChatMessage[] }[], limit = MAX_QUESTIONS): string[] {
+  const seen = new Set<string>(), out: string[] = [];
+  for (const exchange of exchanges) {
+    const question = [...exchange.messages].reverse().find(m => m.role === 'user')?.content.replace(/\s+/g, ' ').trim() ?? '';
+    const key = question.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    if (!key || seen.has(key)) continue;
+    seen.add(key); out.push(question);
+    if (out.length >= limit) break;
+  }
+  return out;
 }

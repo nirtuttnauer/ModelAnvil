@@ -78,10 +78,39 @@ def main() -> None:
         threading.Thread(target=read, daemon=True).start()
         try:
             check(process, ready)
+            portability(args.python, args.app, data_dir)
         finally:
             if process.poll() is None:
                 process.kill()
                 process.wait()
+
+
+PORTABILITY_CHECK = '''
+import os, django
+django.setup()
+from modelanvil.device_admission import DeviceBusy, device_lease, host_key
+from modelanvil.runners.training.hardware import total_memory_bytes
+assert total_memory_bytes() and total_memory_bytes() > 2**30, total_memory_bytes()
+assert len(host_key()) == 64
+with device_lease('cuda:0'):
+    try:
+        with device_lease('cuda:0'):
+            raise SystemExit('A second lease on the same device was granted.')
+    except DeviceBusy:
+        pass
+with device_lease('cuda:0'):
+    pass  # Released by the first block.
+print('ok')
+'''
+
+
+def portability(python: Path, app: Path, data_dir: str) -> None:
+    """Device locks and memory detection, which training needs, work on this OS."""
+    env = {**os.environ, 'PYTHONPATH': str(app), 'PYTHONNOUSERSITE': '1', 'DJANGO_SETTINGS_MODULE': 'modelanvil.settings',
+           'MODELANVIL_HOME': data_dir, 'MODELANVIL_DEVICE_LOCK_ROOT': os.path.join(data_dir, 'device-locks')}
+    result = subprocess.run([str(python), '-s', '-c', PORTABILITY_CHECK], cwd=app, env=env, capture_output=True, text=True)
+    assert result.returncode == 0 and result.stdout.strip().endswith('ok'), result.stdout + result.stderr
+    print('Device locks and memory detection work on this OS.')
 
 
 def check(process: subprocess.Popen, ready: dict) -> None:

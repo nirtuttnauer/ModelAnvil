@@ -118,3 +118,33 @@ class HubAccountTests(TestCase):
         hub_accounts.connect(self.tenant.pk, self.project.pk, TOKEN, 'actor')
         self.assertIn('accept its terms', model_catalog._hub_failure(gated, self.tenant.pk, self.project.pk, fallback))
         self.assertIn('connected Hugging Face account can see', model_catalog._hub_failure(missing, self.tenant.pk, self.project.pk, fallback))
+
+    def test_account_models_need_a_connection(self):
+        response = self.client_for(Role.VIEWER).get('/api/v1/hub-connection/models/')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Connect a Hugging Face account', response.content.decode())
+
+    @patch('modelanvil.runners.hub_accounts.verify_token', return_value=IDENTITY)
+    def test_account_models_list_user_and_orgs_newest_first(self, _):
+        from types import SimpleNamespace
+        hub_accounts.connect(self.tenant.pk, self.project.pk, TOKEN, 'actor')
+        def model(repo, modified, private=False):
+            from datetime import datetime, timezone
+            return SimpleNamespace(id=repo, sha='a' * 40, pipeline_tag='text-generation', card_data=None, gated=False, private=private,
+                downloads=1, likes=0, config={}, tags=[], siblings=[], safetensors=None, gguf=None, library_name=None,
+                last_modified=datetime(2026, 12, modified, tzinfo=timezone.utc))
+        calls = []
+        class Client:
+            def list_models(self, **kwargs):
+                calls.append(kwargs)
+                if kwargs['author'] == 'nir':
+                    return [model('nir/old', 1), model('nir/support-slm', 6, private=True)]
+                raise RuntimeError('org listing failed')
+        with patch('modelanvil.runners.model_catalog.hub_client', return_value=Client()), patch('modelanvil.core.privacy.acquisition_scope'):
+            response = self.client_for(Role.VIEWER).get('/api/v1/hub-connection/models/')
+        self.assertEqual(response.status_code, 200, response.content)
+        body = response.json()
+        self.assertEqual([c['author'] for c in calls], ['nir', 'acme'])
+        self.assertEqual([r['repo_id'] for r in body['results']], ['nir/support-slm', 'nir/old'])
+        self.assertTrue(body['results'][0]['private'])
+        self.assertEqual((body['owners'], body['unavailable']), (['nir', 'acme'], ['acme']))

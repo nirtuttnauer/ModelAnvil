@@ -1,6 +1,8 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .ml-page { display: grid; gap: var(--space-24); min-width: 0; }
+  /* The page grid already spaces its children, so sections only add the difference to 40px. */
+  .ml-page > section + section { margin-top: var(--space-16); }
   .ml-page > p { margin: 0; }
   .ml-search { width: 240px; max-width: 100%; }
   .ml-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); min-width: 0; }
@@ -24,3 +26,14 @@
   .ml-card p { margin: 0; color: var(--text-secondary); font-size: var(--type-13); }
   @media (max-width: 760px) { .ml-charts { grid-template-columns: minmax(0, 1fr); } }
 }
+
+.checked-answers { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+.checked-answers h3, .checked-answers h4, .checked-answers p { margin: 0; }
+.checked-answers-head { display: flex; align-items: center; gap: var(--space-8); }
+.checked-answers-flag { padding: 2px var(--space-8); border-radius: 999px; border: 1px solid var(--caution-border); background: var(--caution-surface); color: var(--caution); font-size: var(--type-12); font-weight: 600; }
+.checked-answers-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: var(--space-12); }
+.checked-answers-samples ul { display: flex; flex-wrap: wrap; gap: var(--space-8); margin: var(--space-8) 0 0; padding: 0; list-style: none; }
+.checked-answers-samples li { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-10); border-radius: 999px; border: 1px solid var(--border); font-size: var(--type-13); }
+.checked-answers-samples li.is-passed { border-color: var(--success-border); background: var(--success-surface); color: var(--success); }
+.checked-answers-samples li.is-failed { color: var(--text-muted); }
+.checked-answers-samples li code { color: var(--text); }

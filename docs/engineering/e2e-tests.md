@@ -13,6 +13,8 @@ GPU training needs torch and an accelerator, which CI does not have. `stubManage
 
 Tool runs need the pinned Qwen3 CPU tool model and a worker, so `tool-approvals.spec.ts` stubs the tool-run API in the browser with a small state machine that pauses before each call, like the worker does. The backend side is covered by `modelanvil/runners/test_tool_approvals.py`.
 
+`accessibility.spec.ts` runs axe-core (WCAG 2.2 AA rules) on the main pages in both themes, on sign-in, and on Hebrew pages, and checks keyboard behaviour: focus stays in the chat composer while a reply streams, the reply is announced, `?` opens the shortcuts dialog, and the phone navigation keeps Tab inside the rail. axe-core is pinned in `web/package.json`. See [accessibility.md](accessibility.md).
+
 Tests that need an empty workspace sign up a new account. Chat uses the bootstrap workspace, because the fake providers are installed there.
 
 ## Run locally

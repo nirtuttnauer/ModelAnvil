@@ -186,3 +186,13 @@ class PreflightReportTests(TestCase):
             self.assertIn('device-current-memory',blocked['blocking_checks'])
             self.assertIsNone(blocked['preflight_token'])
         self.assert_no_allocation()
+
+
+class SamplePreviewTests(TestCase):
+    def test_conversation_preview_marks_the_tokens_the_model_learns(self):
+        from modelanvil.runners.training.preflight_report import _sample_preview
+        plain = _sample_preview({'sample_id': 'p', 'text': 'abc', 'token_ids': [1, 2, 3], 'labels': None})
+        self.assertNotIn('learned', plain)
+        chat = _sample_preview({'sample_id': 'c', 'text': 'User: hi\nAssistant: yo\n', 'token_ids': [1, 2, 3, 4], 'labels': [-100, -100, 3, 4]})
+        self.assertEqual(chat['learned'], [False, False, True, True])
+        self.assertEqual((chat['token_count'], chat['learned_token_count']), (4, 2))

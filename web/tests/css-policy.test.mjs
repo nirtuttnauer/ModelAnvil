@@ -50,3 +50,15 @@ test('the shell imports only the design system and its own stylesheet', () => {
   }
   assert.doesNotMatch(read('../src/design-system/primitives.css'), /LEGACY ALIASES/, 'the legacy alias block must stay deleted');
 });
+
+test('every stylesheet uses logical properties, so Hebrew and other right-to-left layouts mirror correctly', () => {
+  const root = new URL('../src/', import.meta.url);
+  const physical = /(?:^|[\s;{])(?:left|right)\s*:|(?:margin|padding|border)-(?:left|right)\b|text-align\s*:\s*(?:left|right)\b|float\s*:\s*(?:left|right)\b/;
+  // Decorative embers are placed at random horizontal positions; their direction carries no meaning.
+  const allowed = new Set(['components/delight/delight.css']);
+  const offenders = readdirSync(root, { recursive: true })
+    .filter(name => name.endsWith('.css') && !allowed.has(name.replaceAll('\\', '/')))
+    .flatMap(name => stripComments(readFileSync(new URL(name, root), 'utf8')).split('\n')
+      .filter(line => physical.test(line)).map(line => `${name}: ${line.trim().slice(0, 100)}`));
+  assert.deepEqual(offenders, []);
+});
