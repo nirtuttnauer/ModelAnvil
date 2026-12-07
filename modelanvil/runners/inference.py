@@ -612,7 +612,7 @@ def _warm_gguf(plan, key, session, tenant, project):
         files = ExitStack()
         try:
             directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
-            model = GGUFSession(directory / weights[0], tuning={'cache_prompt': True})
+            model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning())
         except BaseException:
             files.close()
             raise
@@ -636,9 +636,45 @@ def _warm_gguf(plan, key, session, tenant, project):
             _close_entry(entry)  # A failed or interrupted request never leaves a model behind.
 
 
+CANCEL_CHECK_SECONDS = 0.2
+EXPERIMENTAL_CHAT_STATE_CACHE_MIB = 256
+
+
+def warm_chat_tuning():
+    """Engine settings for a kept-warm chat model.
+
+    With MODELANVIL_EXPERIMENTAL_KERNELS=1 the engine also keeps saved chat states (KV) in RAM, so switching
+    between chats restores each chat's history instead of re-reading it: time to first token 0.66 -> 0.42 s
+    on the benchmark's switch_chats workload. The warm model is scoped to one tenant and project.
+    """
+    import os
+    tuning = {'cache_prompt': True}
+    if os.environ.get('MODELANVIL_EXPERIMENTAL_KERNELS') == '1':
+        tuning['cache_ram_mib'] = EXPERIMENTAL_CHAT_STATE_CACHE_MIB
+    return tuning
+
+
+def throttled_cancel(cancelled, interval=CANCEL_CHECK_SECONDS, clock=time.monotonic):
+    """Ask ``cancelled`` at most once per ``interval``; a True answer sticks.
+
+    Runtimes poll for cancellation once per streamed line (about two per token). Job callers pass a lease
+    heartbeat (a database transaction, or an HTTP round trip for remote workers), so an unthrottled check
+    ran hundreds of heartbeats a second during recipe and evaluation generation. Exceptions still propagate.
+    """
+    state = {'at': None, 'value': False}
+
+    def check():
+        now = clock()
+        if not state['value'] and (state['at'] is None or now - state['at'] >= interval):
+            state['at'], state['value'] = now, bool(cancelled())
+        return state['value']
+    return check
+
+
 def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, prompt_format='model', cancelled=lambda: False):
     """Yield actual decoded tokens and finish with measured usage. No answer fixtures."""
     validate_messages(messages)
+    cancelled = throttled_cancel(cancelled)
     if type(max_tokens) is not int or not 1 <= max_tokens <= 256:
         raise ValueError('Generate 1–256 tokens.')
     if type(temperature) not in (float, int) or not 0 <= temperature <= 2:

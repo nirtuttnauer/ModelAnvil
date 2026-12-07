@@ -1,3 +1,112 @@
+diff --git a/common/CMakeLists.txt b/common/CMakeLists.txt
+index c454f6bb3..712fb16fc 100644
+--- a/common/CMakeLists.txt
++++ b/common/CMakeLists.txt
+@@ -109,6 +109,8 @@ add_library(${TARGET}
+     reasoning-budget.h
+     sampling.cpp
+     sampling.h
++    anvil_topk.cpp
++    anvil_topk.h
+     speculative.cpp
+     speculative.h
+     subproc.cpp
+diff --git a/common/sampling.cpp b/common/sampling.cpp
+index 078bfd984..96552cb5a 100644
+--- a/common/sampling.cpp
++++ b/common/sampling.cpp
+@@ -1,4 +1,5 @@
+ #include "sampling.h"
++#include "anvil_topk.h"
+ 
+ #include "common.h"
+ #include "fit.h"
+@@ -125,6 +126,10 @@ struct common_sampler {
+     // for rejection sampling; independent of the draft, or the target distribution is not preserved
+     std::mt19937 rng;
+ 
++    // ModelAnvil experiment (MODELANVIL_EXPERIMENTAL_KERNELS=1): when every sampler before top-k is a no-op,
++    // copy only the top-k logits (fused selection) instead of all n_vocab candidates. 0 = off.
++    int anvil_top_k = 0;
++
+     void reset() {
+         prev.clear();
+ 
+@@ -156,6 +161,12 @@ struct common_sampler {
+         } else {
+             const auto * logits = llama_get_logits_ith(ctx, idx);
+             GGML_ASSERT(logits != nullptr);
++            if (anvil_top_k > 0) {
++                cur.resize(anvil_top_k);
++                const size_t n = anvil_topk_logits(logits, n_vocab, anvil_top_k, cur.data());
++                cur_p = { cur.data(), n, -1, true };
++                return;
++            }
+             cur.resize(n_vocab);
+             for (llama_token token_id = 0; token_id < n_vocab; token_id++) {
+                 cur[token_id] = llama_token_data{token_id, logits[token_id], 0.0f};
+@@ -188,6 +199,36 @@ std::string common_params_sampling::print() const {
+     return std::string(result);
+ }
+ 
++// ModelAnvil experiment: the fused top-k path is exact (same candidates, same order, same token) when nothing
++// before top-k in the chain changes the logits. Exact float ties at the k-th place may keep another equal token.
++static int anvil_fused_top_k(const common_params_sampling & params, const llama_sampler * grmr,
++                             const llama_sampler * rbudget, bool bias_empty) {
++    static const bool on = [] { const char * e = getenv("MODELANVIL_EXPERIMENTAL_KERNELS"); return e && atoi(e) == 1; }();
++    const char * force = getenv("MODELANVIL_FUSED_SAMPLING");   // "0" turns only this experiment off (for A/B)
++    if (!on || (force && atoi(force) == 0)) return 0;
++    if (params.mirostat != 0 || grmr || rbudget || !bias_empty || params.n_probs > 0) return 0;
++    if (params.top_k <= 0 || params.top_k > 256) return 0;
++    for (const auto t : params.samplers) {
++        switch (t) {
++            case COMMON_SAMPLER_TYPE_TOP_K:
++                return params.top_k;
++            case COMMON_SAMPLER_TYPE_PENALTIES:
++                if (params.penalty_last_n == 0 || (params.penalty_repeat == 1.0f && params.penalty_freq == 0.0f &&
++                                                   params.penalty_present == 0.0f)) continue;
++                return 0;
++            case COMMON_SAMPLER_TYPE_DRY:
++                if (params.dry_multiplier == 0.0f || params.dry_base < 1.0f || params.dry_penalty_last_n == 0) continue;
++                return 0;
++            case COMMON_SAMPLER_TYPE_TOP_N_SIGMA:
++                if (params.top_n_sigma <= 0.0f) continue;
++                return 0;
++            default:
++                return 0;
++        }
++    }
++    return 0;
++}
++
+ struct common_sampler * common_sampler_init(
+         const struct llama_model * model,
+         struct common_params_sampling & params) {
+@@ -335,6 +376,7 @@ struct common_sampler * common_sampler_init(
+     }
+ 
+     // logit bias: user biases + model suppress tokens (-INFINITY)
++    bool merged_bias_empty = true;
+     {
+         std::vector<llama_logit_bias> merged = params.logit_bias;
+ 
+@@ -344,6 +386,7 @@ struct common_sampler * common_sampler_init(
+             merged.push_back({ suppress[i], -INFINITY });
+         }
+ 
++        merged_bias_empty = merged.empty();
+         if (!merged.empty()) {
+             samplers.push_back(llama_sampler_init_logit_bias(llama_vocab_n_tokens(vocab), merged.size(), merged.data()));
+         }
+@@ -451,6 +494,8 @@ struct common_sampler * common_sampler_init(
+         /* .rng     = */ std::mt19937(llama_sampler_get_seed(chain) ^ 0x9e3779b9u),
+     };
+ 
++    result->anvil_top_k = anvil_fused_top_k(params, grmr, rbudget, merged_bias_empty);
++
+     return result;
+ }
+ 
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
 index 172789bd7..bec66ece8 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
@@ -174,7 +283,7 @@ index af1cebad1..d99451c27 100644
      const int nb = n / qk;
      const int ncols_interleaved = 8;
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c577c..ff2652dfd 100644
+index f515c577c..025c9662f 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
 @@ -4927,7 +4927,109 @@ template <typename BLOC_TYPE, int64_t INTER_SIZE, int64_t NB_COLS, ggml_type PAR
@@ -287,7 +396,91 @@ index f515c577c..ff2652dfd 100644
      // instance for Q1_0
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 4, 4, GGML_TYPE_Q8_0> q1_0_4x4_q8_0;
      static const ggml::cpu::repack::tensor_traits<block_q1_0, 8, 4, GGML_TYPE_Q8_0> q1_0_4x8_q8_0;
-@@ -5203,6 +5305,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+@@ -5170,12 +5272,68 @@ static enum ggml_status ggml_backend_cpu_repack_buffer_init_tensor(ggml_backend_
+     return GGML_STATUS_SUCCESS;
+ }
+ 
++// ---- ModelAnvil experiment (MODELANVIL_EXPERIMENTAL_KERNELS=1): parallel weight repack at load ----
++// Repacking interleaves groups of 8 or 16 rows, and the repacked bytes of rows [r0, r1) sit at the same offset
++// as the source rows. So a big 2-D tensor can be repacked as independent row bands, one per thread, giving
++// a byte-identical result. MODELANVIL_PARALLEL_REPACK=0 turns only this experiment off (for A/B).
++#include <thread>
++#include <vector>
++#include <cstdlib>
++#if defined(__linux__)
++#include <sys/mman.h>
++#endif
++static int anvil_repack_threads() {
++    static const int n = [] {
++        const char * e = getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        const char * f = getenv("MODELANVIL_PARALLEL_REPACK");
++        if (!e || atoi(e) != 1 || (f && atoi(f) == 0)) return 1;
++        const int hw = (int) std::thread::hardware_concurrency();
++        return std::max(1, std::min(hw, 16));
++    }();
++    return n;
++}
++
++static bool anvil_parallel_repack(ggml::cpu::repack::tensor_traits_base * traits, struct ggml_tensor * t,
++                                  const void * data, size_t size) {
++    const int nth = anvil_repack_threads();
++    const int64_t nrow = t->ne[1];
++    constexpr int64_t band = 64;   // multiple of every interleave height (4, 8, 16)
++    if (nth <= 1 || size < (512u << 10) || t->ne[2] != 1 || t->ne[3] != 1 || nrow % band != 0) {
++        return false;
++    }
++#ifdef ANVIL_HAVE_SIEVE
++    if (ggml::cpu::repack::anvil_sieve_wants(t)) {
++        return false;   // Sieve uses its own column-quad layout
++    }
++#endif
++    const size_t row_bytes = size / nrow;
++    const int64_t bands = nrow / band;
++    const int workers = (int) std::min<int64_t>(nth, bands);
++    std::vector<std::thread> pool;
++    std::vector<int> status(workers, 0);
++    for (int w = 0; w < workers; ++w) {
++        pool.emplace_back([&, w] {
++            const int64_t b0 = bands * w / workers, b1 = bands * (w + 1) / workers;
++            ggml_tensor part = *t;
++            part.ne[1] = (b1 - b0) * band;
++            part.data  = (char *) t->data + b0 * band * row_bytes;
++            status[w] = traits->repack(&part, (const char *) data + b0 * band * row_bytes, part.ne[1] * row_bytes);
++        });
++    }
++    for (auto & th : pool) th.join();
++    for (int w = 0; w < workers; ++w) GGML_ASSERT(status[w] == 0);
++    return true;
++}
++
+ static void ggml_backend_cpu_repack_buffer_set_tensor(ggml_backend_buffer_t buffer, struct ggml_tensor * tensor,
+                                                        const void * data, size_t offset, size_t size) {
+     GGML_ASSERT(offset == 0);
+     GGML_ASSERT(size == ggml_nbytes(tensor));
+ 
+     auto tensor_traits = (ggml::cpu::repack::tensor_traits_base *) tensor->extra;
++    if (anvil_parallel_repack(tensor_traits, tensor, data, size)) {
++        return;
++    }
+     auto OK            = tensor_traits->repack(tensor, data, size);
+ 
+     GGML_ASSERT(OK == 0);
+@@ -5196,6 +5354,14 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
+     }
+ 
+     buffer->buft              = buft;
++#if defined(__linux__)
++    if (anvil_repack_threads() > 1 && size >= (64u << 20)) {
++        // Repacked weights are written once at load: 2 MB pages cut ~170k page faults to ~330 for a 1B model.
++        const uintptr_t base = (uintptr_t) ggml_backend_buffer_get_base(buffer);
++        const uintptr_t beg = (base + (2u << 20) - 1) & ~(uintptr_t) ((2u << 20) - 1), end = (base + size) & ~(uintptr_t) ((2u << 20) - 1);
++        if (end > beg) madvise((void *) beg, end - beg, MADV_HUGEPAGE);
++    }
++#endif
+     buffer->iface.init_tensor = ggml_backend_cpu_repack_buffer_init_tensor;
+     buffer->iface.set_tensor  = ggml_backend_cpu_repack_buffer_set_tensor;
+     buffer->iface.get_tensor  = nullptr;
+@@ -5203,6 +5369,18 @@ static ggml_backend_buffer_t ggml_backend_cpu_repack_buffer_type_alloc_buffer(gg
      return buffer;
  }
  
@@ -306,7 +499,7 @@ index f515c577c..ff2652dfd 100644
  static size_t ggml_backend_cpu_repack_buffer_type_get_alignment(ggml_backend_buffer_type_t buft) {
      return TENSOR_ALIGNMENT;
  
-@@ -5266,7 +5380,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
+@@ -5266,7 +5444,7 @@ ggml_backend_buffer_type_t ggml_backend_cpu_repack_buffer_type(void) {
                             /* .alloc_buffer_n       = */ nullptr,
                             /* .get_alignment        = */ ggml_backend_cpu_repack_buffer_type_get_alignment,
                             /* .get_max_size         = */ nullptr,  // defaults to SIZE_MAX
