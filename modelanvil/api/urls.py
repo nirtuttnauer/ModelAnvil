@@ -26,6 +26,7 @@ from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
 from modelanvil.api.views import model_workspace
 from modelanvil.api.views import specialists, audio, tools, research
+from modelanvil.api.views import plugins as plugin_views
 from modelanvil.api.views import system_monitor as system_monitor_views
 from modelanvil.api.views import recipes as recipe_views
 from modelanvil.api.views import openapi as openapi_views
@@ -80,6 +81,7 @@ router.register("worker-inventory", infrastructure_views.WorkerViewSet, basename
 # Models & Evaluations
 router.register("models", models_evals.ModelViewSet, basename="model")
 router.register("tools", tools.ToolsViewSet, basename="tools")
+router.register("plugins", plugin_views.PluginViewSet, basename="plugin")
 router.register("audio", audio.AudioViewSet, basename="audio")
 router.register("specialists", specialists.SpecialistViewSet, basename="specialist")
 router.register("recipes", recipe_views.RecipeViewSet, basename="recipe")
