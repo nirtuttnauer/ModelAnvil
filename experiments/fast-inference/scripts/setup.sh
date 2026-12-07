@@ -15,6 +15,7 @@ if [ ! -d "$WORK/llama.cpp" ]; then
   cp "$HERE"/kernels/anvil_kernels.h "$HERE"/kernels/anvil_ref.c "$HERE"/kernels/anvil_q4k_avx512.c \
      "$HERE"/kernels/anvil_amx_q4k.c "$HERE"/kernels/anvil_amx_q6k.c \
      "$HERE"/kernels/anvil_sieve.h "$HERE"/kernels/anvil_sieve.c \
+     "$HERE"/kernels/anvil_tq2.h "$HERE"/kernels/anvil_tq2.c \
      "$WORK/llama.cpp/ggml/src/ggml-cpu/arch/x86/"
   cp "$HERE"/kernels/anvil_kernels.h "$HERE"/kernels/anvil_ref.c "$HERE"/kernels/anvil_q4k_neon.c \
      "$WORK/llama.cpp/ggml/src/ggml-cpu/arch/arm/"
@@ -22,7 +23,7 @@ fi
 NPROC=$(getconf _NPROCESSORS_ONLN)
 cd "$WORK/llama.cpp"
 cmake -B build -DGGML_NATIVE=ON -DLLAMA_CURL=OFF -DGGML_METAL=OFF -DGGML_BLAS=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null
-cmake --build build -j"$NPROC" --target llama-bench llama-quantize
+cmake --build build -j"$NPROC" --target llama-bench llama-quantize llama-perplexity llama-speculative
 # ARM (Apple Silicon, Graviton, Snapdragon): the native build is all we need.
 if [ "$(uname -m)" = "x86_64" ]; then
 cmake -B build-zen4 -DGGML_NATIVE=OFF -DGGML_AVX=ON -DGGML_AVX2=ON -DGGML_FMA=ON -DGGML_F16C=ON -DGGML_BMI2=ON \

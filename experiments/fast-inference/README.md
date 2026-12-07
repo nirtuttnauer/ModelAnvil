@@ -360,3 +360,209 @@ Round two, aimed at the models ModelAnvil actually trains (small models, 100M to
 - H (43 to 48): runtime/system thread.
 - I (49 to 54): the "Make local inference faster" thread (owns decoding strategies).
 - J (55 to 60): platforms thread.
+
+## Training-aware speed (ideas 37 to 42)
+
+ModelAnvil trains the models it serves, so it can train them to be fast. Every idea here
+needs a quality number, not just a speed number, and Hugging Face is blocked in the cloud
+sandbox. So this group trains its own small model end to end and measures quality in
+llama.cpp, while speed is measured on the usual random-weight models with real shapes.
+
+### Method
+
+- **Model**: 7.2M-parameter llama (`training/slm.py`): hidden 256, 6 layers, 4 heads, gated
+  FFN 768, tied embeddings, context 256, 8k byte-level BPE trained on WikiText-2
+  (`training/prep_data.py`; the dataset comes from the PyTorch examples repo on GitHub).
+  The model is written to match llama.cpp's llama graph exactly (RMSNorm, RoPE on adjacent
+  pairs, so no weight permutation), and `training/export_gguf.py` writes the GGUF directly.
+  Check: llama.cpp perplexity 244.9 vs PyTorch 244.5 on the same model.
+- **Base**: 1500 steps x 8k tokens on CPU (~33 min), validation perplexity 38.1.
+- **Every variant** fine-tunes the base for the same 500 steps (lr 1e-3), next to a
+  **SiLU control** that gets the same 500 steps with nothing changed. Ternary got 1000 steps.
+- **Quality** = llama.cpp perplexity on the first 300k characters of WikiText-2 test
+  (`training/ppl.sh`, ctx 256, ~290 chunks, +/- ~0.6). Linear weights in the named type
+  (`--pure`), the tied embedding stays Q8_0 for every variant.
+- **Speed** = llama-bench tg64 on the native build, alternating rounds, medians, 1B
+  (Llama-3.2-1B shapes) or 0.5B (896 hidden) random-weight models, as in the rest of this file.
+
+Caveat: a 7M model on WikiText-2 is far from a real 135M to 1.5B SLM. These numbers show
+direction and order of magnitude; each idea should be rechecked on a real model before it
+becomes a default.
+
+### Quality table (test perplexity, lower is better)
+
+| Variant | F32 | Quantized | Notes |
+|---|---|---|---|
+| SiLU control | 36.60 | Q8_0 36.60, Q4_K 36.83, Q4_0 36.97, TQ2_0 422 | plain rounding |
+| ReLU fine-tune (37) | 36.71 | Q4_K 36.94; + zero-skip in ffn_down 36.95 | 71% of FFN activations exactly 0 |
+| ReLU² fine-tune (37) | RELU2_F32 | RELU2_Q | RELU2_NOTE |
+| ReLU + L1 1.0 (38) | L1A_F32 | L1A_Q | L1A_NOTE |
+| ReLU + L1 4.0 (38) | L1B_F32 | L1B_Q | L1B_NOTE |
+| 2:4 sparse fine-tune (39) | 36.73 | Q8_0 36.74 | right after pruning: +25%, recovered by the fine-tune |
+| Q4_0 QAT (40) | 36.71 | **Q4_0 36.72** | Q4_0 loss +1.0% -> +0.3% vs control F32 |
+| Ternary QAT (41) | 37.49 | **TQ2_0 37.49** (anvil kernel 37.50) | +2.4% vs control F32, vs 422 for plain rounding |
+| SiLU control + Sieve 0.7 on ffn_down | | Q4_K 37.34 | lossy: +1.4% for the same skip |
+
+### Idea 37: ReLU fine-tune, so Sieve skips exact zeros (lossless)
+
+Replacing SiLU with ReLU in the FFN gate and fine-tuning costs +0.3% perplexity (36.71 vs
+36.60) and makes 71% of FFN hidden activations exactly zero. The patch teaches llama.cpp's
+llama graph to read `llama.hidden_activation` (`relu`, `relu2`), so these models run as is.
+This key changes the model's math, not speed, so it is not behind the flag: stock SwiGLU
+models are untouched.
+
+Sieve already skips input quads whose 4 values are all zero, and density 1.0 skips only
+those. New `MODELANVIL_SIEVE_ONLY=ffn_down` limits Sieve to the FFN down projection (the
+only matmul whose input is sparse), so everything else keeps the anvil kernels.
+Result: lossless (Q4_K 36.94 dense vs 36.95 with zero-skip, i.e. Sieve's 8-bit activation
+rounding). The same skip on the SiLU model at density 0.7 costs +1.4%.
+
+The catch is granularity. With 29% of neurons active, 72% of 4-neuron quads still have a
+non-zero, so Sieve reads 72% of ffn_down. Sorting FFN neurons by firing rate (lossless,
+`training/sparsity.py --permute`, checked 36.95) only brings that to 69%. Speed on the 1B
+model as a function of ffn_down quad density:
+
+| ffn_down density | 1 thread | 4 threads |
+|---|---|---|
+| stock | 9.7 t/s | 31.2 t/s |
+| anvil kernels (dense) | 15.6 | 50.1 |
+| 1.0 (Sieve path, nothing skipped) | 15.0 (0.96x anvil) | 45.7 (0.91x) |
+| 0.5 | 18.5 (1.18x) | 49.9 (1.00x) |
+| 0.3 | 20.1 (1.29x) | 56.0 (1.12x) |
+| 0.15 | **21.6 (1.38x)** | **59.4 (1.19x)** |
+
+So ReLU alone (density ~0.7) is a wash; it pays off only if training pushes quad density
+to 0.3 or below. That is idea 38.
+
+### Idea 38: activation-sparsity regularizer
+
+`slm.py --l1 C` adds `C * mean|h|` over the FFN hidden states to the loss.
+L1_TEXT
+
+### Idea 39: 2:4 structured sparsity with VPEXPANDB
+
+`kernels/bench_24.c`: every 4 inputs keep 2 weights; storage per 64 inputs is the 32 kept
+values plus a 64-bit position mask, and decode expands them back with one
+`vpexpandb` (AVX-512 VBMI2) before the usual VNNI dot product. Same kernel structure for
+all four formats (4 independent accumulators, fp32 scale per 32), streaming from RAM,
+8192x2048, 9 alternating rounds:
+
+| Format | bytes / 64 weights | 1 thread | 4 threads |
+|---|---|---|---|
+| dense int8 | 72 | 1.48 ms | 0.64 ms |
+| 2:4 int8 | 48 | 1.10 ms (**1.35x**) | 0.47 ms (**1.36x**) |
+| dense int4 | 40 | 0.86 ms | 0.40 ms |
+| 2:4 int4 | 32 | 1.03 ms (0.84x) | 0.41 ms (0.99x) |
+
+Quality: magnitude pruning to 2:4 costs +25% perplexity, a 500-step fine-tune with the mask
+fixed brings it back to 36.73 (+0.4% vs control). But 2:4 int8 is still slower than dense
+4-bit, and 2:4 int4 is bound by `vpexpandb` throughput (port 5), so it does not beat dense
+int4. Q4_0 with QAT (idea 40) is faster and loses less. **Not kept** (no llama.cpp type).
+
+### Idea 40: quantization-aware training for Q4_0
+
+`slm.py --qat q4_0` fake-quantizes every linear weight to exactly ggml's Q4_0 grid
+(`quantize_row_q4_0_ref`, fp16 scale, straight-through gradient), and `export_gguf.py`
+writes F32 values already on that grid, so `llama-quantize Q4_0` reproduces them.
+
+- Quality: Q4_0 36.97 -> **36.72** (control F32 36.60): quantization loss +1.0% -> +0.3%,
+  better than plain Q4_K (36.83).
+- Speed: why Q4_0 matters for ModelAnvil's model sizes. On 896-wide (0.5B) shapes, Q4_K_M
+  falls back to slower types for most tensors, and Q4_0 decodes much faster:
+
+| 0.5B (896 hidden), tg64 | 1 thread | 4 threads |
+|---|---|---|
+| Q4_K_M stock | 18.5 t/s | 58.0 t/s |
+| Q4_K_M anvil | 19.4 | 56.8 |
+| Q4_0 stock | **50.5 (2.72x)** | **165.9 (2.86x)** |
+| Q4_0 anvil | 52.1 | 150.8 |
+
+On the 1B (2048 hidden) shape Q4_0 is 1.6x faster than Q4_K_M stock and 1.2x faster than
+Q4_K_M with the anvil kernels (21.96 vs 18.31 t/s at 1 thread). **Recommended**: a "train
+for speed" option that runs the last stretch of fine-tuning with Q4_0 QAT and exports Q4_0.
+
+### Idea 41: ternary (1.58-bit) export + AVX-512 TQ2_0 kernel
+
+`slm.py --qat ternary`: BitNet b1.58 style weights `{-1, 0, 1} * mean|W|` per tensor
+(straight-through), exported on that grid, so llama.cpp's TQ2_0 (2.06 bits per weight)
+stores them exactly. Plain rounding of the control to TQ2_0 gives perplexity 422; 1000
+QAT steps give **37.49** (+2.4% vs control F32, +1.4% vs control Q4_0, same as the base).
+
+Speed: ggml's TQ2_0 dot product goes one row at a time and re-reads the 8-bit activations
+(4x the weight bytes) for every row, so stock TQ2_0 is no faster than Q4_0 at half the
+bytes. `kernels/anvil_tq2.c` interleaves 8 rows block-major (lossless, same size) and shares
+activations, pre-shuffled once per token into the weights' bit-plane order, across the 8
+rows. Activation prep is split across threads with one barrier. In llama.cpp behind the
+flag (TQ2_0 tensors with rows % 8 == 0 and K % 256 == 0). Perplexity 37.50 vs 37.49 stock.
+
+| 1B, tg | 1 thread | 4 threads |
+|---|---|---|
+| Q4_0 stock | 17.3 t/s | 54.3 to 60.5 t/s |
+| TQ2_0 stock | 17.9 to 19.4 | 56.5 to 61.2 |
+| TQ2_0 anvil | **23.4 to 23.6 (1.22x to 1.30x vs TQ2_0 stock)** | 56.9 (1.01x) |
+
+Microbenchmark (`kernels/bench_tq2.c`, 8192x2048 from RAM): 1.36x on 1 thread, 1.39x on 4.
+At 4 threads end to end every format lands at 54 to 61 t/s whatever its size (640 MB Q4_0,
+340 MB TQ2_0), so something other than weight reads sets the floor there; that's for the
+small-model profile (idea 31) and barriers (idea 35). Kept behind the flag.
+
+### Idea 42: distill a draft model for speculative decoding
+
+Draft: 2 layers, hidden 128 (1.4M parameters, mostly embeddings), same tokenizer.
+Trained 1000 steps from scratch on data alone (perplexity 55.2), or with logit distillation
+from the target (`--kd`, alpha 0.9; perplexity 47.7). Greedy acceptance with
+`llama-speculative` over 12 WikiText-2 test prompts x 96 tokens (`training/spec_accept.sh`),
+target = the 7M base:
+
+| Draft length | data-only draft: tokens per target check | distilled draft |
+|---|---|---|
+| 3 | 2.49 (accept 50%) | **2.72** (57%) |
+| 4 | 2.63 (41%) | **2.96** (49%) |
+| 8 | 3.03 (25%) | **3.65** (33%) |
+
+Distillation is worth +9% to +20% tokens per check for free at training time.
+
+But speculation only pays if checking k tokens costs about one decode step. On this CPU
+it doesn't: 1B Q4_K_M, 4 threads, a decode step is 15.7 ms with the anvil kernels, while a
+5-token batch costs 43 ms (2.7x; stock 49 ms vs 28 ms). Small batches go through the prompt
+path (AMX or ggml GEMM), which is tuned for big batches. Cost model with a 135M-shaped draft
+(smol135v32 Q8_0, 3.5 ms per token at 4 threads):
+
+| | draft 4, verify cost today (2.7x) | draft 4, verify at 1.3x a decode step |
+|---|---|---|
+| data-only draft | 0.72x | 1.20x |
+| distilled draft | 0.81x | **1.35x** |
+
+**Next step (for the kernels thread)**: a 2 to 8 column GEMV that reads each weight once
+for a handful of tokens (extend the anvil decode kernels to several activation columns).
+That is the enabler for drafts, prompt lookup and lookahead (ideas 23 to 25, 50).
+
+### Iteration log (ideas 37 to 42)
+
+| # | Experiment | Result | Kept? |
+|---|---|---|---|
+| G1 | Tiny trainable SLM + exact GGUF export | llama.cpp ppl matches PyTorch (244.9 vs 244.5) | tool |
+| G2 | ReLU fine-tune + `llama.hidden_activation` | +0.3% ppl, 71% exact zeros | yes (model key) |
+| G3 | Sieve zero-skip on ffn_down (`MODELANVIL_SIEVE_ONLY`) | lossless; quad density 0.72 -> no speedup yet | yes (flag) |
+| G4 | Sort FFN neurons by firing rate | lossless, quad density 0.72 -> 0.69 | small |
+| G5 | L1 activation regularizer | L1_LOG | L1_KEPT |
+| G6 | ReLU² instead of ReLU | RELU2_LOG | RELU2_KEPT |
+| G7 | 2:4 int8 / int4 with vpexpandb | 1.35x vs int8, 0.84x to 0.99x vs int4; +0.4% ppl | no |
+| G8 | Q4_0 QAT | Q4_0 loss +1.0% -> +0.3%; Q4_0 2.7x faster than Q4_K_M at 0.5B | yes (recommend) |
+| G9 | Ternary QAT + TQ2_0 | 422 -> 37.49 ppl (+2.4%) | yes (option) |
+| G10 | 8-row TQ2_0 AVX-512 kernel | 1.22x to 1.30x decode at 1 thread, 1.0x at 4 | yes (flag) |
+| G11 | Distilled draft | +9% to +20% tokens per check; net speedup blocked by verify cost | needs G12 |
+| G12 | Small-batch verify cost (measured) | 5 tokens = 2.7x one decode step | handed to kernels thread |
+
+Reproduce (after `scripts/setup.sh`):
+
+```bash
+cd experiments/fast-inference/training
+python -m venv /tmp/tv && /tmp/tv/bin/pip install torch numpy gguf tokenizers
+mkdir -p /tmp/data && for s in train valid test; do curl -so /tmp/data/wt2-$s.txt \
+  https://raw.githubusercontent.com/pytorch/examples/main/word_language_model/data/wikitext-2/$s.txt; done
+/tmp/tv/bin/python -I prep_data.py /tmp/data 8192 && head -c 300000 /tmp/data/wt2-test.txt > /tmp/data/test-300k.txt
+/tmp/tv/bin/python -I slm.py --out /tmp/runs/base.pt --steps 1500                 # ~33 min on 4 vCPU
+/tmp/tv/bin/python -I slm.py --init /tmp/runs/base.pt --out /tmp/runs/qat_q4.pt --steps 500 --lr 1e-3 --qat q4_0
+./ppl.sh /tmp/runs/qat_q4.pt Q4_0                                                   # export + quantize + perplexity
+```
