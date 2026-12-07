@@ -15,6 +15,7 @@ import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
+import { JourneyNav } from './components/JourneyNav';
 import { ActiveJobs } from './components/ActiveJobs';
 import { SystemMonitor } from './components/SystemMonitor';
 import { startActivation } from './api/activation';
@@ -136,6 +137,15 @@ const navigationGroups: { label: string; names: Page[] }[] = [
   { label: 'Develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', names: ['RAG', 'Context Lab'] },
   { label: 'Operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets'] },
+];
+
+/** The main small-model journey, in order. Each page shows it under its title with a link to the next step. */
+const journeySteps: { page: Page; label: string }[] = [
+  { page: 'Models', label: 'Model' },
+  { page: 'Datasets', label: 'Data' },
+  { page: 'Training', label: 'Fine-tune' },
+  { page: 'Evaluation', label: 'Evaluate' },
+  { page: 'Releases', label: 'Release' },
 ];
 
 const reviewNavigation: { label: string; names: Page[] }[] = [
@@ -644,7 +654,7 @@ export function App() {
             title={pageTitle(active)}
             description={descriptions[active]}
             actions={<div id="page-actions" data-ui="actions" />}
-          />}
+          ><JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visibleGroups.some((group) => group.names.includes(step.page))).map((step) => ({ ...step, href: `#${slugFor(step.page)}` }))} /></PageHeader>}
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
