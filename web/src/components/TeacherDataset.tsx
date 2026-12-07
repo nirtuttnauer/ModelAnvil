@@ -97,7 +97,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
   function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
 
   return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset">
-    <p className="muted">A larger teacher model writes varied, tricky examples. Two independent reviewers check every one, and only the ones both agree on are kept. You review the result, and your small model learns from it. This follows Plurai's <a href="https://arxiv.org/abs/2604.25203" target="_blank" rel="noreferrer">BARRED</a> method; in the paper, the checking step alone lifted accuracy from 58% to 85%.</p>
+    <p className="muted">A larger teacher model writes varied, tricky examples. Two independent reviewers check every one, and only the ones both agree on are kept. You review the result, and your small model learns from it.</p>
     {!models.length && <Notice tone="caution">No chat model is available to act as the teacher. Download a model in Models or connect a provider first.</Notice>}
     <SegmentedControl label="What should the small model learn?" value={mode} onChange={next => { setMode(next); setExamples([]); setDimensions([]); }}
       options={[{ value: 'assistant' as TeacherMode, label: 'Answer questions', disabled: disabled || running }, { value: 'guardrail' as TeacherMode, label: 'Check a policy', disabled: disabled || running }]} />

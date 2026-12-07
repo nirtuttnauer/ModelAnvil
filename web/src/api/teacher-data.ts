@@ -1,11 +1,10 @@
 /**
  * Distillation for small models: a bigger "teacher" model writes and checks training examples.
  *
- * The pipeline follows BARRED (Plurai, arXiv 2604.25203): split the task into dimensions of variation, sample a
- * dimension, an instance of it and a target label uniformly so coverage and labels stay balanced, generate a
- * boundary case, then keep it only if two independent judges (one lenient, one strict) agree with the target.
- * Failed cases get one rewrite using the judges' objections. In the paper, dropping this verification cut accuracy
- * on human-labelled tests from 0.85 to 0.58, so it is not optional here.
+ * Split the task into dimensions of variation, sample a dimension, an instance of it and a target label uniformly
+ * so coverage and labels stay balanced, generate a boundary case, then keep it only if two independent judges
+ * (one lenient, one strict) agree with the target. Failed cases get one rewrite using the judges' objections.
+ * Unverified synthetic data trains noticeably worse small models, so verification is not optional here.
  */
 import type { ChatMessage } from './inference.ts';
 
