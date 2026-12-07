@@ -238,26 +238,29 @@ void anvil_gemv_q4_K_8x4_q8_K_neon(int n, float * s, size_t bs, const void * vx,
                 const int8x16_t alo0 = vld1q_s8(a), alo1 = vld1q_s8(a + 16);
                 const int8x16_t ahi0 = vld1q_s8(a + 32), ahi1 = vld1q_s8(a + 48);
                 const uint8_t * q = x->qs + sb * 256;
-                int32x4_t l0 = vdupq_n_s32(0), l1 = vdupq_n_s32(0), h0 = vdupq_n_s32(0), h1 = vdupq_n_s32(0);
+                // 8 independent accumulator chains (even/odd chunk) so SDOT latency is hidden:
+                // with 4 chains of 8 dependent SDOTs this was 0.89x of ggml on Neoverse N2.
+                int32x4_t l0[2], l1[2], h0[2], h1[2];
+                for (int e = 0; e < 2; e++) l0[e] = l1[e] = h0[e] = h1[e] = vdupq_n_s32(0);
 #define STEP(j, AL, AH, LANE)                                                                              \
                 {                                                                                          \
                     const uint8x16_t w0 = vld1q_u8(q + 32 * (j)), w1 = vld1q_u8(q + 32 * (j) + 16);        \
                     const int8x16_t al = vreinterpretq_s8_s32(vdupq_laneq_s32(vreinterpretq_s32_s8(AL), LANE)); \
                     const int8x16_t ah = vreinterpretq_s8_s32(vdupq_laneq_s32(vreinterpretq_s32_s8(AH), LANE)); \
-                    l0 = vdotq_s32(l0, vreinterpretq_s8_u8(vandq_u8(w0, m4)), al);                          \
-                    l1 = vdotq_s32(l1, vreinterpretq_s8_u8(vandq_u8(w1, m4)), al);                          \
-                    h0 = vdotq_s32(h0, vreinterpretq_s8_u8(vshrq_n_u8(w0, 4)), ah);                         \
-                    h1 = vdotq_s32(h1, vreinterpretq_s8_u8(vshrq_n_u8(w1, 4)), ah);                         \
+                    l0[(j) & 1] = vdotq_s32(l0[(j) & 1], vreinterpretq_s8_u8(vandq_u8(w0, m4)), al);        \
+                    l1[(j) & 1] = vdotq_s32(l1[(j) & 1], vreinterpretq_s8_u8(vandq_u8(w1, m4)), al);        \
+                    h0[(j) & 1] = vdotq_s32(h0[(j) & 1], vreinterpretq_s8_u8(vshrq_n_u8(w0, 4)), ah);       \
+                    h1[(j) & 1] = vdotq_s32(h1[(j) & 1], vreinterpretq_s8_u8(vshrq_n_u8(w1, 4)), ah);       \
                 }
                 STEP(0, alo0, ahi0, 0) STEP(1, alo0, ahi0, 1) STEP(2, alo0, ahi0, 2) STEP(3, alo0, ahi0, 3)
                 STEP(4, alo1, ahi1, 0) STEP(5, alo1, ahi1, 1) STEP(6, alo1, ahi1, 2) STEP(7, alo1, ahi1, 3)
 #undef STEP
                 const int16x8_t slo = vreinterpretq_s16_u16(vmovl_u8(sclo));
                 const int16x8_t shi = vreinterpretq_s16_u16(vmovl_u8(schi));
-                is0 = vmlaq_s32(is0, l0, vmovl_s16(vget_low_s16(slo)));
-                is1 = vmlaq_s32(is1, l1, vmovl_high_s16(slo));
-                is0 = vmlaq_s32(is0, h0, vmovl_s16(vget_low_s16(shi)));
-                is1 = vmlaq_s32(is1, h1, vmovl_high_s16(shi));
+                is0 = vmlaq_s32(is0, vaddq_s32(l0[0], l0[1]), vmovl_s16(vget_low_s16(slo)));
+                is1 = vmlaq_s32(is1, vaddq_s32(l1[0], l1[1]), vmovl_high_s16(slo));
+                is0 = vmlaq_s32(is0, vaddq_s32(h0[0], h0[1]), vmovl_s16(vget_low_s16(shi)));
+                is1 = vmlaq_s32(is1, vaddq_s32(h1[0], h1[1]), vmovl_high_s16(shi));
             }
             const float32x4_t yd = vdupq_n_f32(y->d);
             const float16x8_t d16 = vreinterpretq_f16_u16(vld1q_u16(x->d));

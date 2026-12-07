@@ -18,7 +18,12 @@ Kernel microbenchmarks (single thread; `stream` = weights larger than cache, rea
 L=/tmp/k/llama.cpp; cd experiments/fast-inference/kernels
 gcc -O3 -march=native -I$L/ggml/include bench_q4k.c anvil_ref.c anvil_q4k_avx512.c repack_q4k.c \
   -L$L/build/bin -lggml-base -lggml-cpu -lggml -Wl,-rpath,$L/build/bin -lm -o /tmp/bench_q4k && /tmp/bench_q4k stream
+gcc -O3 -march=native bench_amx.c anvil_amx_q4k.c anvil_amx_q6k.c -lm -o /tmp/bench_amx && /tmp/bench_amx q4 stream   # AMX-layout decode
+BENCH=$L/build/bin/llama-bench ../scripts/ab.sh /tmp/k/models/llama1b-Q4_K_M.gguf 4 6   # native (AMX) build A/B
 ```
+
+ARM (Apple Silicon or ARM Linux): `scripts/ci_arm_bench.sh` builds, checks and benchmarks everything.
+Pick the fastest verified configuration for this machine: `scripts/autotune.py MODEL.gguf` (cached).
 
 Hugging Face is blocked in the cloud sandbox, so speed tests use random-weight
 GGUFs with real model shapes (`scripts/make_model.py`). Speed doesn't depend on
@@ -44,7 +49,7 @@ Model: llama-architecture 1.1B (Llama-3.2-1B shapes, 32k vocab), Q4_K_M, decode 
 ### Headline: default native build on this Xeon, everything merged
 
 Native build (`build/`, AMX available), 1.1B Q4_K_M, 5 alternating rounds, medians.
-"anvil" includes the AMX-layout decode kernels from the platforms thread (ideas 29/30).
+"anvil" includes the AMX-layout decode kernels (idea 29, see "Platforms" below).
 Sieve covers Q4_K and Q6_K weights; lm_head stays dense.
 
 | Config | decode 1 thread | decode 4 threads | prompt pp256, 4 threads |
@@ -116,9 +121,105 @@ From "Make local inference faster" (pip xllamacpp server, synthetic GGUFs, 4 vCP
 - Ideas 23 to 25 (prompt lookup, self-speculative layer skip, lookahead): blocked on real weights (random weights give meaningless acceptance rates).
 - Shipped there: PR 199 (benchmark), 200 (all-core threads, decode 37 -> 129 t/s), 201 (keep-alive + prompt cache, TTFT 6.6 -> 0.33 s), 208 (evals load each model once, 2.5x), 209 (GGUF metadata read 1.21 -> 0.025 s).
 
-From the platforms thread (ideas 27 to 30, branch claude/project-thread-5qoznj, merged here):
-- AMX-layout decode kernels for Q4_K and Q6_K on the native build: 33.8 -> 58.2 t/s at 4 threads (1.73x), 9.9 -> 17.4 at 1 thread, logits bit-identical, prompts stay on AMX (~460 t/s).
-- ARM NEON Q4_K kernels and an ARM benchmark workflow.
+Ideas 27 to 30 (formats, platforms, auto-tuning) have their own section below.
+
+## Platforms, formats and auto-tuning (ideas 27 to 30)
+
+Same model and method as above (1.1B Q4_K_M, tg64, alternating rounds, medians).
+
+### Idea 29: Intel hybrid, AMX for prompts and anvil kernels for decode
+
+On Intel CPUs with AMX, ggml stores Q4_K/Q6_K weights in AMX tiles. Prompts use AMX
+(fast), but single-token decode runs an AVX-512 VNNI kernel on the same tiles, and that
+kernel is the bottleneck. `anvil_amx_q4k.c` and `anvil_amx_q6k.c` replace only that
+decode kernel, so prompts keep AMX speed. Hooked into `amx/mmq.cpp` behind the same flag.
+
+What changed vs ggml's kernel: activation groups are broadcast once per super-block and
+shared by all column tiles (ggml re-permutes them for each tile: 64 VPERMD per tile, all
+on one port), Q4_K low/high-nibble partial sums are packed into int16 pairs and scaled
+with one VPDPWSSD instead of VPMULLD, and a software prefetch one super-block ahead.
+
+| Kernel, 1 thread from RAM (`bench_amx.c stream`) | ggml | anvil |
+|---|---|---|
+| Q4_K, 5 shapes | 7.3 to 8.6 GB/s | 12.0 to 16.7 GB/s (**1.6x to 2.0x**) |
+| Q6_K, 5 shapes | 5.5 to 7.4 GB/s | 10.3 to 12.4 GB/s (**1.7x to 1.9x**) |
+
+End to end on the native build: decode **33.8 -> 58.2 t/s at 4 threads (1.73x)** and
+9.9 -> 17.4 t/s at 1 thread (1.76x). Prompts pp256 stay on AMX (440 to 485 t/s either
+way, vs about 292 on the Zen 4 class build). Logits are **bit-identical** to stock ggml
+(max abs diff 0.0), because the integer sums and the float order are the same.
+
+### Idea 27: speed-aware quantization mix
+
+Decode speed per quantization, 4 threads, flag off and on, both builds (3 alternating rounds):
+
+| Quant | MB | native | native + anvil | zen4 | zen4 + anvil | best vs stock Q4_K_M |
+|---|---|---|---|---|---|---|
+| Q4_K_M (default) | 675 | 35.8 | 59.0 | 38.0 | 50.2 | 1.65x |
+| Q4_K_S | 643 | 37.8 | 60.4 | 36.9 | 53.1 | 1.69x |
+| **Q4_K + Q6_K output ("speed mix")** | 638 | 37.6 | **64.5** | 38.8 | 56.6 | **1.80x** |
+| Q4_K pure (lm_head Q4_K too) | 621 | 38.4 | 66.2 | 40.2 | 58.8 | 1.85x |
+| IQ4_XS | 614 | 33.0 | 34.4 | 20.9 | 20.8 | 0.96x |
+| Q4_0 | 638 | 58.3 | 65.4 | 32.2 | 33.1 | 1.82x |
+| Q3_K_M | 549 | 34.3 | 35.9 | 28.1 | 32.1 | 1.00x |
+| Q5_K_M | 787 | 24.2 | 27.3 | 22.7 | 22.4 | 0.76x |
+| Q8_0 | 1173 | 36.6 | 36.2 | 22.6 | 22.4 | 1.02x |
+
+Lesson: **smaller is not faster.** IQ4_XS and Q3_K_M are smaller than Q4_K_M but decode
+no faster, because their kernels are compute-bound. The fastest mix uses only types with
+fast kernels: Q4_K everywhere, Q6_K for the output layer:
+
+```bash
+llama-quantize --pure --output-tensor-type q6_K model-f16.gguf model-speed.gguf Q4_K_M
+```
+
+That's 9% faster than Q4_K_M with the kernels on and 5% smaller. It drops the Q6_K that
+Q4_K_M keeps for half of `ffn_down` and `attn_v`, so expect a quality cost close to
+Q4_K_S. **Quality is not measured yet** (needs a real model). Q4_0 is also fast on AMX
+machines, but it's the least accurate 4-bit format.
+
+### Idea 28: ARM NEON kernels (Apple Silicon, ARM servers)
+
+`anvil_q4k_neon.c` has NEON dotprod GEMVs for both layouts ggml uses on ARM: 8x8
+interleave on CPUs with i8mm (Apple M2 and later, Graviton 3/4, Neoverse N2) and 8x4 on
+dotprod-only CPUs (Apple M1). They accumulate in integers across the super-block and
+convert to float once (ggml converts each sub-block). Correct vs the scalar reference
+under qemu and on real hardware.
+
+Real-hardware runs go through GitHub's ARM runners (`.github/workflows/fast-inference-arm.yml`,
+script `scripts/ci_arm_bench.sh`, also runnable by hand on any ARM Mac or Linux box):
+`ubuntu-24.04-arm` is Neoverse N2 and `macos-15`/`macos-26` are Apple M1 class (3 cores, virtual).
+
+ARM_RESULTS_PLACEHOLDER
+
+### Idea 30: first-run auto-tuner
+
+`scripts/autotune.py MODEL.gguf` searches builds (native/zen4), kernels (stock/anvil),
+NEON variant and thread counts (1, performance cores, physical cores, all), and with
+`--sieve 0.5,0.3` also Sieve densities. Successive halving: a short tg16 run for every
+candidate, then alternating tg64 rounds for the top 3 plus the best stock config. An
+experimental config only wins if its logits match stock ggml on the same build
+(`logits_check` next to `llama-bench`: max abs diff <= 0.5 and the same top token on
+>= 90% of 32 decode steps). The choice is cached per CPU + model + binaries in
+`~/.cache/modelanvil/kernel-tune.json`, so later starts are instant.
+
+On this Xeon with the speed mix: 16 candidates in 69 s, picked native build + anvil
+kernels, 4 threads, 61.6 t/s (1.62x the best stock config). Sieve 0.3 measured faster
+(77 t/s) but was **rejected** by the logits gate (on random weights Sieve changes the top
+token at every step), which is the intended behaviour until quality is measured on a
+real model.
+
+### Platforms iteration log
+
+| # | Experiment | Result | Kept? |
+|---|---|---|---|
+| P1 | AMX-layout Q4_K decode kernel: shared broadcasts, int16 pair scaling | 1.23x to 1.39x from RAM | superseded by P2 |
+| P2 | + software prefetch 1/2/4 super-blocks ahead | dist 1: **1.6x to 2.0x**; dist 2 and 4 worse | yes, dist 1 |
+| P3 | AMX-layout Q6_K decode kernel, same tricks | **1.7x to 1.9x** from RAM; decode 1.73x end to end with P2 | yes |
+| P4 | Quant sweep, 9 mixes x 2 builds x flag | Q4_K + Q6_K output fastest; smaller formats slower | yes, recipe |
+| P5 | NEON 8x8 A (integer accumulation), 8x8 B (TBL scale expansion), 8x4, prefetch dist 2 | first N2 run: A 0.93x to 1.03x in cache, B and 8x4 slower; **from RAM 0.5x to 0.6x** (the streaming prefetch hint hurt) | no |
+| P6 | NEON, prefetch off | see ARM table | ARM_P6_PLACEHOLDER |
+| P7 | Auto-tuner with logits gate | 36 to 69 s per machine, picks verified configs only | yes |
 
 ## The 30-idea board
 
@@ -159,10 +260,10 @@ Status: done, wip, todo. Owner groups are listed under "Parallel plan".
 26. Batch concurrent chats through one weight pass
 
 **E. Formats, platforms, auto-tuning**
-27. Speed-aware quant mix (per-tensor bit allocation, IQ4_XS) as a user choice
+27. Speed-aware quant mix (per-tensor bit allocation, IQ4_XS) as a user choice (done: Q4_K + Q6_K output recipe, quality TBD)
 28. ARM NEON dotprod/i8mm ports for Apple Silicon and Snapdragon
-29. Intel hybrid: AMX for prompt processing, anvil kernels for decode
-30. First-run auto-tuner: picks kernels, threads and Sieve density per machine and caches the choice
+29. Intel hybrid: AMX for prompt processing, anvil kernels for decode (done: 1.73x decode, bit-identical)
+30. First-run auto-tuner: picks kernels, threads and Sieve density per machine and caches the choice (done: scripts/autotune.py)
 
 ### Parallel plan
 

@@ -223,7 +223,7 @@ def tune(args) -> dict:
     for bench, build in benches:
         for th in thread_options(cpu):
             cands.append(Candidate(bench, build, 0, th))
-            for v in (("b", "a") if is_arm else ("",)):
+            for v in (("a", "b") if is_arm else ("",)):
                 cands.append(Candidate(bench, build, 1, th, v))
                 for d in args.sieve:
                     cands.append(Candidate(bench, build, 1, th, v, d))
