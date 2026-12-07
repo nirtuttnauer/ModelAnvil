@@ -100,3 +100,16 @@ class LocalServingTests(TestCase):
         self.assertEqual(self.client.post(self.path+'deploy-local/',self.deploy_body,format='json').status_code,409)
         endpoint=ServingEndpoint.all_objects.get(endpoint_id=self.endpoint)
         self.assertEqual(str(endpoint.active_deployment.deployment_id),first.data['deployment_id'])
+
+    def test_viewer_cannot_run_the_live_health_check(self):
+        from modelanvil.identity.models import generate_api_key
+        self.assertEqual(self.client.post(self.path+'deploy-local/', self.deploy_body, format='json').status_code, 201)
+        raw, digest = generate_api_key()
+        ApiKey.objects.create(tenant_id=self.tenant.pk, name='viewer', role=Role.VIEWER, secret_hash=digest)
+        viewer = APIClient()
+        viewer.credentials(HTTP_AUTHORIZATION=f'Bearer {raw}')
+        with patch('modelanvil.releases.local_serving.serve_local') as serve:
+            self.assertEqual(viewer.get(self.path+'local-health/').status_code, 403)
+        serve.assert_not_called()
+        self.assertEqual(viewer.get(self.path).status_code, 200)
+        self.assertEqual(self.client.get(self.path+'local-health/').data['state'], 'ready')
