@@ -32,7 +32,7 @@ def verified_release(version, project):
 def bounded_inference(version, project, prompt, maximum):
     material = verified_release(version, project)
     from modelanvil.runners.inference import local_session, generate
-    with local_session(version.model_version, tenant=version.tenant_id, project=project, device='cpu') as session:
+    with local_session(version.model_version, tenant=version.tenant_id, project=project, device='cpu', keep_warm=True) as session:
         parts = list(generate(session, [{'role': 'user', 'content': prompt}], max_tokens=maximum,
             temperature=0, prompt_format='plain'))
     return {'text': ''.join(p.get('text', '') for p in parts), **parts[-1],
