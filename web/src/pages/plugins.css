@@ -1,6 +1,8 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .plugins-page { display: grid; gap: var(--space-24); min-width: 0; }
+  /* The page grid already spaces its children, so sections only add the difference to 40px. */
+  .plugins-page > section + section { margin-top: var(--space-16); }
   .plugin-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: var(--space-16); min-width: 0; }
   .plugin-card { display: grid; align-content: start; gap: var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out); }
   .plugin-card:hover { border-color: var(--primary-border); box-shadow: var(--shadow-sm); }

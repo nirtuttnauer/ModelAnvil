@@ -16,7 +16,7 @@
   .training-guide-current { background: var(--surface); box-shadow: var(--shadow-xs); }
   .training-guide-current .training-guide-icon { background: var(--primary-gradient); border-color: transparent; color: var(--on-primary); box-shadow: var(--primary-shadow); }
   .training-guide-done .training-guide-icon { background: var(--success-surface); border-color: transparent; color: var(--success); }
-  .training-config-fields { min-width: 0; display: grid; gap: var(--space-16); }
+  .training-config-fields { min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-16); }
   .training-fieldset { border: 0; padding: 0; margin: 0; min-width: 0; display: grid; gap: var(--space-16); }
   .training-advanced { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16) var(--space-20); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
   .training-advanced .resource-picker, .training-full { grid-column: 1 / -1; }
