@@ -7,6 +7,10 @@ const candidate = { available: true, reason: 'Valid demo checkpoint.', checkpoin
 const speechJobId = 'b0000000-0000-4000-8000-000000000001';
 const speechQueuedId = 'b0000000-0000-4000-8000-000000000002';
 const toolRunId = 'b1000000-0000-4000-8000-000000000001';
+const waitingToolRunId = 'b1000000-0000-4000-8000-000000000002';
+const waitingToolRun = { request_id: waitingToolRunId, job_id: '40000000-0000-4000-8000-000000000044', status: 'running', desired_action: 'run', attempt_count: 1, approval: 'ask', can_approve: true,
+  awaiting_approval: { id: 'call_0_0', name: 'add', arguments: { a: 17, b: 25 }, kind: 'mcp', target: 'bounded-math' },
+  trace: [{ kind: 'model', turn: 0 }, { kind: 'approval_requested', id: 'call_0_0', call: { name: 'add', arguments: { a: 17, b: 25 } } }] };
 const researchSessionId = 'b2000000-0000-4000-8000-000000000001';
 const fixtureEvidence = (what: string) => ({ level: 'fixture', source: `Storybook synthetic demo. ${what}` });
 const speechJob = { request_id: speechJobId, job_id: '40000000-0000-4000-8000-000000000041', status: 'succeeded', desired_action: 'run', text: 'Hello world.', seed: 42, max_seconds: 6,
@@ -61,7 +65,9 @@ export const workspaceResponses: Record<string, unknown> = {
       { id: 'bounded-math', name: 'Bounded math', kind: 'local', available: true, allowed_tools: ['add', 'multiply'], endpoint: 'stdio://bounded-math' },
       { id: 'remote-docs', name: 'Remote docs', kind: 'remote', available: false, allowed_tools: ['search'], endpoint: 'https://docs.example.test/mcp', reason: 'Offline mode blocks remote targets.' },
     ] },
-  '/api/v1/tools/jobs/': [toolRun],
+  '/api/v1/tools/jobs/': [toolRun, waitingToolRun],
+  [`/api/v1/tools/jobs/${waitingToolRunId}/`]: waitingToolRun,
+  '/api/v1/tools/approval-rules/': [{ id: 1, binding: 'python', tool_name: 'python', created_at: '2026-12-01T10:00:00Z' }],
   [`/api/v1/tools/jobs/${toolRunId}/`]: toolRun,
   '/api/v1/research-sessions/': { sessions: [{ session_id: researchSessionId, title: researchSession.title }], models: [{ id: '10000000-0000-4000-8000-000000000002', name: 'Local text model · Demo' }] },
   [`/api/v1/research-sessions/${researchSessionId}/`]: researchSession,
@@ -110,6 +116,10 @@ export const workspaceActions: Record<string, (body: Record<string, unknown>) =>
     const jobs = workspaceResponses['/api/v1/audio/jobs/'] as Array<Record<string, unknown>>;
     const job = { request_id: `b0000000-0000-4000-8000-${String(100 + jobs.length).padStart(12, '0')}`, job_id: `40000000-0000-4000-8000-${String(100 + jobs.length).padStart(12, '0')}`, status: 'queued', desired_action: 'run', text: body.text, seed: body.seed, max_seconds: body.max_seconds };
     jobs.unshift(job); workspaceResponses[`/api/v1/audio/jobs/${job.request_id}/`] = job; return job;
+  },
+  [`/api/v1/tools/jobs/${waitingToolRunId}/approval/`]: body => {
+    const run = workspaceResponses[`/api/v1/tools/jobs/${waitingToolRunId}/`] as Record<string, unknown>;
+    run.awaiting_approval = null; return { request_id: waitingToolRunId, call_id: body.call_id, decision: body.decision };
   },
   '/api/v1/tools/jobs/': body => {
     const runs = workspaceResponses['/api/v1/tools/jobs/'] as Array<Record<string, unknown>>;

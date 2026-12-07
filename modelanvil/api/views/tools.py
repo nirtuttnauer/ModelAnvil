@@ -5,7 +5,7 @@ from django.db import IntegrityError
 from django.http import FileResponse
 from rest_framework import serializers
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound,MethodNotAllowed
+from rest_framework.exceptions import NotFound,MethodNotAllowed,PermissionDenied
 from rest_framework.response import Response
 from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.api.views.specialists import StrictInput,project_scope
@@ -13,7 +13,7 @@ from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.core.privacy import project_policy
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.jobs.models import Job,WorkerPool
-from modelanvil.runners.models import ModelVersion,InferenceRequest
+from modelanvil.runners.models import ModelVersion,InferenceRequest,ToolApprovalRule
 from modelanvil.runners.inference import copy_verified
 from modelanvil.runners import tool_jobs as tools,tool_runtime as runtime,mcp_connections as mcp,tool_sandbox
 
@@ -24,6 +24,7 @@ class ToolInput(StrictInput):
     max_tokens=serializers.IntegerField(min_value=1,max_value=128,default=128)
     targets=serializers.ListField(child=serializers.UUIDField(),max_length=3,default=list)
     code_execution=serializers.BooleanField(default=False)
+    approval=serializers.ChoiceField(choices=tools.APPROVAL_MODES,default='auto')
     pool=serializers.IntegerField(min_value=1)
     budget_policy=serializers.UUIDField()
     idempotency_key=serializers.CharField(max_length=128)
@@ -69,7 +70,8 @@ class ToolsViewSet(TenantScopedViewSet):
         pool=WorkerPool.all_objects.filter(pk=value['pool'],tenant_id=get_active_tenant()).first()
         if version is None or pool is None:raise NotFound('Tool model or worker pool is unavailable.')
         try:record=tools.queue(tenant=get_active_tenant(),project=project,principal=request.user.pk,version=version,prompt=value['prompt'],
-            max_tokens=value['max_tokens'],targets=[str(i) for i in value['targets']],code=value['code_execution'],pool=pool,policy_id=value['budget_policy'],key=value['idempotency_key'])
+            max_tokens=value['max_tokens'],targets=[str(i) for i in value['targets']],code=value['code_execution'],pool=pool,policy_id=value['budget_policy'],key=value['idempotency_key'],
+            approval=value['approval'])
         except (ValueError,IntegrityError) as exc:raise serializers.ValidationError(str(exc) if isinstance(exc,ValueError) else 'Admission key is already in use.') from None
         return Response({'request_id':str(record.request_id),'job_id':record.configuration['job_id'],'status':record.status},status=202)
 
@@ -85,8 +87,33 @@ class ToolsViewSet(TenantScopedViewSet):
         record=self.record(request_id);job=Job.all_objects.get(tenant_id=record.tenant_id,job_id=record.configuration['job_id'])
         return Response({'request_id':str(record.request_id),'job_id':str(job.job_id),'status':job.status,'desired_action':job.desired_action,
             'attempt_count':job.attempt_count,'usage':record.usage,'trace':record.configuration.get('trace',[]),'trace_artifact':record.configuration.get('trace_artifact'),
+            'approval':record.configuration['frozen'].get('approval','auto'),'awaiting_approval':awaiting(record),
+            'can_approve':record.principal_id==str(request.user.pk),
             'answer':record.configuration.get('answer','') if record.status=='completed' else '',
             'error':'The bounded tool chat did not complete. Review the retained trace, permissions and worker profile.' if job.status=='failed' else ''})
+
+    @action(detail=False,methods=['post'],url_path=r'jobs/(?P<request_id>[^/.]+)/approval')
+    def approval(self,request,request_id=None):
+        record=self.record(request_id)
+        if set(request.data)!={'call_id','decision'} or not isinstance(request.data.get('call_id'),str):
+            raise serializers.ValidationError('Submit call_id and a decision of approve, always or deny.')
+        try:record=tools.decide(record,principal=request.user.pk,call_id=request.data['call_id'],decision=request.data['decision'])
+        except PermissionError as exc:raise PermissionDenied(str(exc)) from None
+        except ValueError as exc:raise serializers.ValidationError(str(exc)) from None
+        return Response({'request_id':str(record.request_id),'call_id':request.data['call_id'],'decision':request.data['decision']})
+
+    @action(detail=False,methods=['get'],url_path='approval-rules')
+    def approval_rules(self,request):
+        project=project_scope()
+        rows=ToolApprovalRule.all_objects.filter(tenant_id=get_active_tenant(),project=project,principal_id=str(request.user.pk))
+        return Response([{'id':row.pk,'binding':row.binding,'tool_name':row.tool_name,'created_at':row.created_at} for row in rows])
+
+    @action(detail=False,methods=['post'],url_path=r'approval-rules/(?P<rule_id>[0-9]+)/delete')
+    def delete_approval_rule(self,request,rule_id=None):
+        project=project_scope()
+        deleted,_=ToolApprovalRule.all_objects.filter(tenant_id=get_active_tenant(),project=project,principal_id=str(request.user.pk),pk=rule_id).delete()
+        if not deleted:raise NotFound()
+        return Response(status=204)
 
     @action(detail=False,methods=['get'],url_path=r'jobs/(?P<request_id>[^/.]+)/trace')
     def trace_file(self,request,request_id=None):
@@ -103,6 +130,14 @@ class ToolsViewSet(TenantScopedViewSet):
         try:job=tools.cancel(self.record(request_id))
         except ValueError as exc:raise serializers.ValidationError(str(exc)) from None
         return Response({'status':job.status,'desired_action':job.desired_action})
+
+
+def awaiting(record):
+    waiting=record.configuration.get('awaiting_approval')
+    if not waiting:return None
+    binding=waiting['binding']
+    return {'id':waiting['id'],'name':waiting['call']['name'],'arguments':waiting['call']['arguments'],
+        'kind':binding['kind'],'target':binding.get('server_id')}
 
 
 class NativeCompletionInput(StrictInput):
