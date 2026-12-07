@@ -82,6 +82,7 @@
   [data-ui="stat"] { flex: 1 1 150px; display: grid; gap: var(--space-4); min-width: 0; padding: var(--space-16) var(--space-20); border-left: 1px solid var(--border); margin-left: -1px; }
   [data-ui="stat-label"] { font-size: 11px; font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; color: var(--text-muted); }
   [data-ui="stat-value"] { font-size: var(--type-24); font-weight: 650; letter-spacing: var(--tracking-display); line-height: 1.15; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+  [data-ui="stat-value"][data-placeholder] { font-size: var(--type-14); font-weight: 500; letter-spacing: normal; line-height: 1.4; color: var(--text-muted); }
   [data-ui="stat"][data-tone="success"] [data-ui="stat-value"] { color: var(--success); }
   [data-ui="stat"][data-tone="caution"] [data-ui="stat-value"] { color: var(--caution); }
   [data-ui="stat"][data-tone="error"] [data-ui="stat-value"] { color: var(--error); }
