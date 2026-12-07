@@ -210,8 +210,9 @@ REST_FRAMEWORK = {
         "rest_framework.renderers.JSONRenderer",
     ],
     "DEFAULT_THROTTLE_RATES": {
-        "anon": "60/min",
-        "accounts": "10/min",
+        # Overridable so the end-to-end suite (scripts/e2e_server.py) can create many accounts quickly.
+        "anon": os.environ.get("MODELANVIL_ANON_THROTTLE", "60/min"),
+        "accounts": os.environ.get("MODELANVIL_ACCOUNTS_THROTTLE", "10/min"),
         "activation": "60/min",
         "user": "600/min",
         "worker": "1200/min",
