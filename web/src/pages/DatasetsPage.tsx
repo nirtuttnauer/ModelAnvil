@@ -6,6 +6,7 @@ import { useDraft, DraftIndicator } from '../components/Draft';
 import { DataInspector } from '../components/DataInspector';
 import { SegmentBar } from '../components/Charts';
 import { DatasetVersionInspector } from '../components/datasets/DatasetVersionInspector';
+import { DatasetMixer } from '../components/datasets/DatasetMixer';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } from '../api/datasets';
@@ -230,6 +231,8 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
         <span data-ui="actions"><LinkButton variant="primary" href={`#training?dataset_revision=${encodeURIComponent(visiblePrepared.revision.revision_id)}`}>Fine-tune with this dataset</LinkButton><LinkButton href={resourceHash('dataset-revision', visiblePrepared.revision.revision_id)}>Open version</LinkButton></span>
       </Notice>}
     </Section>
+
+    <DatasetMixer token={token} revisions={visiblePages?.revisions.results ?? []} onPublished={() => void refresh()} />
 
     <Section title="Datasets" aria-busy={listingLoading} actions={<Button type="button" variant="quiet" onClick={() => void refresh()} disabled={busy || !token.trim()}>{listingLoading ? 'Loading…' : 'Refresh'}</Button>}>
       <label className="datasets-search">Search datasets and versions<Field value={query} onChange={e => setQuery(e.target.value)} /></label>
