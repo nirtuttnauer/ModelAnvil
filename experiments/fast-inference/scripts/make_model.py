@@ -6,6 +6,7 @@ out, preset = sys.argv[1], sys.argv[2]
 P = {
  "llama1b": dict(embd=2048, layers=16, heads=32, kv=8, ff=8192, vocab=32000),
  "qwen05b": dict(embd=896, layers=24, heads=14, kv=2, ff=4864, vocab=32000),
+ "smol135m": dict(embd=576, layers=30, heads=9, kv=3, ff=1536, vocab=49152),
 }[preset]
 rng = np.random.default_rng(0)
 w = gguf.GGUFWriter(out, "llama")
