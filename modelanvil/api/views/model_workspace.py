@@ -99,6 +99,14 @@ class ModelImportViewSet(TenantScopedViewSet):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
 
+    @action(detail=False, methods=['get'])
+    def card(self, request):
+        project = selected_project()
+        try:
+            return Response(model_catalog.model_card(request.query_params.get('repo_id'), get_active_tenant(), project.pk))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from exc
+
     @action(detail=False, methods=['get'], url_path='staff-picks')
     def staff_picks(self, request):
         selected_project()
