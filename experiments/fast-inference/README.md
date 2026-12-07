@@ -61,7 +61,11 @@ per-token GEMV, but below AMX's ~470. Quality at density < 1 is still unmeasured
 ### Sieve end to end on the Zen 4 class build (first version: Q4_K tensors only)
 
 `MODELANVIL_EXPERIMENTAL_KERNELS=1 MODELANVIL_SIEVE_DENSITY=<d>`: each Q4_K matmul
-reads only the input quads in the top `d` fraction by magnitude. 6 alternating
+reads only the input quads in the top `d` fraction by magnitude. Sieve needs
+AVX-512 F/BW/VL/VNNI at build time; other x86 builds (plain AVX2, AVX-VNNI
+laptops) compile it as stubs and fall back to stock ggml. `MODELANVIL_SIEVE_EVAL=1`
+sparsifies every token of a batch too, so `llama-perplexity` can measure the
+quality cost of a density. 6 alternating
 rounds, medians, Zen 4 class build:
 
 | Config | 1 thread | 4 threads |
