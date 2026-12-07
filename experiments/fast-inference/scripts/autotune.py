@@ -97,6 +97,8 @@ def cpu_info() -> dict:
         info["physical"] = int(_sysctl("hw.physicalcpu") or info["logical"])
         perf = _sysctl("hw.perflevel0.physicalcpu")
         info["performance"] = int(perf) if perf else info["physical"]
+        second = _sysctl("hw.perflevel1.physicalcpu")
+        info["second_level"] = int(second) if second else 0
         info["features"] = sorted(
             f for f in ("FEAT_DotProd", "FEAT_I8MM", "FEAT_SME", "FEAT_SME2", "FEAT_BF16")
             if _sysctl(f"hw.optional.arm.{f}") == "1"
@@ -185,6 +187,10 @@ def logits_match(check: str, model: Path, c: Candidate, max_diff: float, min_agr
 
 def thread_options(cpu: dict) -> list[int]:
     opts = {1, cpu.get("performance", 1), cpu.get("physical", 1), cpu.get("logical", 1)}
+    # Apple M-series: using every core collapses decode (measured on an M5 Pro: 18 threads 3-7 t/s,
+    # 12 threads 256 t/s), so also try the larger core cluster on its own and all cores but two.
+    if cpu.get("second_level"):
+        opts |= {cpu["second_level"], max(1, cpu.get("physical", 1) - 2)}
     return sorted(t for t in opts if t >= 1)
 
 

@@ -116,6 +116,12 @@ void anvil_amx_gemv_q4_K_ref(int KB, const void * A, const void * B, float * C, 
 void anvil_amx_gemv_q4_K_avx512(int KB, const void * A, const void * B, float * C, int ntiles);
 void anvil_amx_gemv_q6_K_ref(int KB, const void * A, const void * B, float * C, int ntiles);
 void anvil_amx_gemv_q6_K_avx512(int KB, const void * A, const void * B, float * C, int ntiles);
+// Few-token (nt = 2..8) versions on the same layouts (anvil_amx_nt.c): A row r at (char *)A + r*lda,
+// C row r at C + r*ldc (ntiles*16 columns). Weights are decoded once and reused for every token.
+void anvil_amx_gemm_q4_K_nt_ref(int KB, const void * A, size_t lda, const void * B, float * C, size_t ldc, int nt, int ntiles);
+void anvil_amx_gemm_q4_K_nt_avx512(int KB, const void * A, size_t lda, const void * B, float * C, size_t ldc, int nt, int ntiles);
+void anvil_amx_gemm_q6_K_nt_ref(int KB, const void * A, size_t lda, const void * B, float * C, size_t ldc, int nt, int ntiles);
+void anvil_amx_gemm_q6_K_nt_avx512(int KB, const void * A, size_t lda, const void * B, float * C, size_t ldc, int nt, int ntiles);
 
 #ifdef __cplusplus
 }

@@ -1,5 +1,5 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789b..361b48b 100644
+index 172789bd7..40bf5281a 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
 @@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
@@ -11,13 +11,14 @@ index 172789b..361b48b 100644
              )
  
          # MSVC proper (not clang-cl) has no -mcpu/-march for ARM: features can only be
-@@ -283,6 +285,17 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -283,6 +285,18 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          list(APPEND GGML_CPU_SOURCES
              ggml-cpu/arch/x86/quants.c
              ggml-cpu/arch/x86/repack.cpp
 +            ggml-cpu/arch/x86/anvil_q4k_avx512.c
 +            ggml-cpu/arch/x86/anvil_ref.c
 +            ggml-cpu/arch/x86/anvil_amx_q4k.c
++            ggml-cpu/arch/x86/anvil_amx_nt.c
 +            ggml-cpu/arch/x86/anvil_amx_q6k.c
 +            ggml-cpu/arch/x86/anvil_q4k_avx256.c
 +            ggml-cpu/arch/x86/anvil_sieve.c
@@ -29,7 +30,7 @@ index 172789b..361b48b 100644
              )
  
          if (MSVC)
-@@ -615,7 +628,9 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -615,7 +629,9 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          endif()
  
          ggml_add_cpu_backend_features(${GGML_CPU_NAME} s390 ${ARCH_DEFINITIONS})
@@ -41,7 +42,7 @@ index 172789b..361b48b 100644
          list (APPEND GGML_CPU_SOURCES ggml-cpu/arch/wasm/quants.c)
      else()
 diff --git a/ggml/src/ggml-cpu/amx/amx.cpp b/ggml/src/ggml-cpu/amx/amx.cpp
-index 554a206..f1807f3 100644
+index 554a2066a..f1807f311 100644
 --- a/ggml/src/ggml-cpu/amx/amx.cpp
 +++ b/ggml/src/ggml-cpu/amx/amx.cpp
 @@ -143,12 +143,21 @@ static size_t ggml_backend_amx_buffer_type_get_alignment(ggml_backend_buffer_typ
@@ -67,7 +68,7 @@ index 554a206..f1807f3 100644
          auto * src1 = op->src[1];
  
 diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
-index 9f3a744..585b482 100644
+index 9f3a744b5..893bd13a0 100644
 --- a/ggml/src/ggml-cpu/amx/mmq.cpp
 +++ b/ggml/src/ggml-cpu/amx/mmq.cpp
 @@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
@@ -112,8 +113,50 @@ index 9f3a744..585b482 100644
  
          constexpr int COLS = BLOCK_N / 16;
          const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
+@@ -2468,6 +2489,41 @@ void ggml_backend_amx_mul_mat(const ggml_compute_params * params, struct ggml_te
+         return;
+     }
+ 
++    // ModelAnvil: 2 to 8 tokens (speculative decoding verify batches) on Q4_K / Q6_K use the anvil
++    // few-token kernels on the same AMX layout: weights decoded once per super-block and reused for
++    // every token, instead of 16-row AMX tiles that are mostly empty (MODELANVIL_EXPERIMENTAL_KERNELS=1;
++    // MODELANVIL_FEW_TOKEN=0 turns it off).
++    static const bool anvil_few = [] { const char * f = std::getenv("MODELANVIL_FEW_TOKEN"); return !(f && f[0] == '0'); }();
++    if (anvil_amx_kernels_enabled() && anvil_few && M >= 2 && M <= 8 && (TYPE == GGML_TYPE_Q4_K || TYPE == GGML_TYPE_Q6_K)) {
++        constexpr int kTilesN = 4;
++        constexpr int BLOCK_N = TILE_N * kTilesN;
++        const int NB = div_up(N, BLOCK_N);
++        parallel_for_ggml(params, n_batch * NB, [&](int begin, int end) {
++            GGML_DISPATCH_QTYPES(TYPE, [&] {
++                const int KB = K / blck_size;
++                const int TILE_SIZE = get_tile_size<type>();
++                const size_t row_size_A = KB * sizeof(vec_dot_type);
++                for (int i = begin; i < end; ++i) {
++                    const int batch_idx = i / NB;
++                    const int nb = i % NB;
++                    const int64_t src0_offset = ggml_batch_offset(src0, batch_idx, ne2);
++                    const int64_t dst_offset  = ggml_batch_offset(dst,  batch_idx, ne2);
++                    const char * wdata_batch = (const char *)wdata + batch_idx * M * row_size_A;
++                    const int nb_start = nb * BLOCK_N;
++                    const int ntiles = std::min(BLOCK_N, N - nb_start) / TILE_N;
++                    const char * B = (const char *)src0->data + src0_offset + PACKED_INDEX(nb * kTilesN, 0, KB, TILE_SIZE);
++                    float * C = (float *)dst->data + dst_offset + nb_start;
++                    if (TYPE == GGML_TYPE_Q4_K) {
++                        anvil_amx_gemm_q4_K_nt_avx512(KB, wdata_batch, row_size_A, B, C, ldc, M, ntiles);
++                    } else {
++                        anvil_amx_gemm_q6_K_nt_avx512(KB, wdata_batch, row_size_A, B, C, ldc, M, ntiles);
++                    }
++                }
++            });
++        });
++        return;
++    }
++
+     // handle 4 tiles at a tile
+     constexpr int BLOCK_M = TILE_M * 2;
+     constexpr int BLOCK_N = TILE_N * 2;
 diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
-index 31b4850..815abe7 100644
+index 31b48506f..815abe7ce 100644
 --- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
 @@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
@@ -159,7 +202,7 @@ index 31b4850..815abe7 100644
      const int     nb = n / qk;
  
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1ceba..e5b55d9 100644
+index af1cebad1..e5b55d9f7 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
 @@ -1445,7 +1445,20 @@ static void gemm_q4_b32_8x8_q8_0_lut_avx(int n, float * GGML_RESTRICT s, size_t
@@ -241,7 +284,7 @@ index af1ceba..e5b55d9 100644
      __m256i signextendlut = _mm256_castsi128_si256(_mm_loadu_si128((const __m128i*)kvalues_iq4nl));
      signextendlut = _mm256_permute2f128_si256(signextendlut, signextendlut, 0);
 diff --git a/ggml/src/ggml-cpu/ggml-cpu.c b/ggml/src/ggml-cpu/ggml-cpu.c
-index 56943f0..1e20448 100644
+index 56943f0cd..1e2044814 100644
 --- a/ggml/src/ggml-cpu/ggml-cpu.c
 +++ b/ggml/src/ggml-cpu/ggml-cpu.c
 @@ -5,6 +5,7 @@
@@ -394,7 +437,7 @@ index 56943f0..1e20448 100644
  
  #ifdef GGML_USE_OPENMP
 diff --git a/ggml/src/ggml-cpu/repack.cpp b/ggml/src/ggml-cpu/repack.cpp
-index f515c57..a72a632 100644
+index f515c577c..a72a632c2 100644
 --- a/ggml/src/ggml-cpu/repack.cpp
 +++ b/ggml/src/ggml-cpu/repack.cpp
 @@ -17,6 +17,24 @@
@@ -947,7 +990,7 @@ index f515c57..a72a632 100644
                             /* .is_host              = */ nullptr,
                             },
 diff --git a/src/llama-hparams.h b/src/llama-hparams.h
-index bc93fe5..65dad85 100644
+index bc93fe591..65dad852a 100644
 --- a/src/llama-hparams.h
 +++ b/src/llama-hparams.h
 @@ -566,9 +566,17 @@ struct llama_hparams {
@@ -969,7 +1012,7 @@ index bc93fe5..65dad85 100644
              case LLAMA_SWA_TYPE_NONE:
                  {
 diff --git a/src/llama-kv-cache-iswa.cpp b/src/llama-kv-cache-iswa.cpp
-index 8ce8e01..e00384a 100644
+index 8ce8e0165..e00384a3a 100644
 --- a/src/llama-kv-cache-iswa.cpp
 +++ b/src/llama-kv-cache-iswa.cpp
 @@ -70,7 +70,7 @@ llama_kv_cache_iswa::llama_kv_cache_iswa(
@@ -982,7 +1025,7 @@ index 8ce8e01..e00384a 100644
      // when using full-size SWA cache, we set the SWA cache size to be equal to the base cache size
      if (swa_full) {
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
-index 83c9f94..01dddf0 100644
+index 83c9f9444..01dddf064 100644
 --- a/src/llama-model.cpp
 +++ b/src/llama-model.cpp
 @@ -1335,6 +1335,7 @@ static const std::map<std::string, llm_ffn_op_type> LLM_FFN_OP_TYPES_FROM_STRING
@@ -994,7 +1037,7 @@ index 83c9f94..01dddf0 100644
  };
  
 diff --git a/src/models/llama.cpp b/src/models/llama.cpp
-index 8e1dbed..9550e72 100644
+index 8e1dbed90..9550e7215 100644
 --- a/src/models/llama.cpp
 +++ b/src/models/llama.cpp
 @@ -1,11 +1,29 @@
@@ -1140,7 +1183,7 @@ index 8e1dbed..9550e72 100644
  template struct llama_model_llama::graph<true>;
 +template struct llama_model_llama::graph<false, true>;
 diff --git a/src/models/models.h b/src/models/models.h
-index ebb1f21..fc8ce4e 100644
+index ebb1f2113..fc8ce4ef7 100644
 --- a/src/models/models.h
 +++ b/src/models/models.h
 @@ -174,7 +174,7 @@ struct llama_model_llama : public llama_model_base {

@@ -49,12 +49,16 @@ if [ "$(uname)" = Darwin ]; then
     cmake --build build-blas -j"$NP" --target llama-bench >/dev/null
     cmake -B build-metal -DGGML_NATIVE=ON -DGGML_METAL=ON -DGGML_BLAS=OFF -DLLAMA_CURL=OFF -DCMAKE_BUILD_TYPE=Release >/dev/null
     cmake --build build-metal -j"$NP" --target llama-bench >/dev/null )
+  # Benchmark threads: the larger core cluster (all cores collapses decode on M5 Pro: 18 -> 3-7 t/s).
+  P0=$(sysctl -n hw.perflevel0.physicalcpu 2>/dev/null || echo 0); P1=$(sysctl -n hw.perflevel1.physicalcpu 2>/dev/null || echo 0)
+  T=$(( P0 > P1 ? P0 : P1 ))
+  [ "$T" -gt 0 ] || T=$NP
   md "### Idea 56: Accelerate BLAS for prompts (CPU only, kernels on, pp t/s / tg t/s)"
   export MODELANVIL_EXPERIMENTAL_KERNELS=1
-  block bash -c "for r in 1 2 3; do for b in build build-blas; do echo \"\$b: \$($L/\$b/bin/llama-bench -m $M -t $NP -p 64,256,512 -n 32 -r 2 -o csv 2>/dev/null | tail -4 | awk -F, '{printf \"%s \", \$(NF-1)}')\"; done; done"
+  block bash -c "for r in 1 2 3; do for b in build build-blas; do echo \"\$b: \$($L/\$b/bin/llama-bench -m $M -t $T -p 64,256,512 -n 32 -r 2 -o csv 2>/dev/null | tail -4 | awk -F, '{printf \"%s \", \$(NF-1)}')\"; done; done"
   md "### Idea 58: Metal prompts + CPU decode (weights on CPU, -ngl 0; op offload sends big batches to the GPU)"
   block "$L/build-metal/bin/llama-bench" --list-devices
-  block bash -c "for r in 1 2 3; do for cfg in '-ngl 0 -nopo 1' '-ngl 0 -nopo 0' '-ngl 99'; do echo \"\$cfg: \$($L/build-metal/bin/llama-bench -m $M -t $NP \$cfg -p 256 -n 64 -r 2 -o csv 2>/dev/null | tail -2 | awk -F, '{printf \"%s \", \$(NF-1)}')\"; done; done"
+  block bash -c "for r in 1 2 3; do for cfg in '-ngl 0 -nopo 1' '-ngl 0 -nopo 0' '-ngl 99'; do echo \"\$cfg: \$($L/build-metal/bin/llama-bench -m $M -t $T \$cfg -p 256 -n 64 -r 2 -o csv 2>/dev/null | tail -2 | awk -F, '{printf \"%s \", \$(NF-1)}')\"; done; done"
   unset MODELANVIL_EXPERIMENTAL_KERNELS
 fi
 
