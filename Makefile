@@ -1,15 +1,20 @@
 PYTHON ?= .venv/bin/python
+# Test processes for `make test`. `auto` uses one per CPU core; set 1 for a serial run.
+TEST_PARALLEL ?= auto
 
 .PHONY: test-production
 test-production:
 	$(PYTHON) scripts/production_integration.py
 
-.PHONY: check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
+.PHONY: lint check test test-pg isolated-eval premerge test-broker-integration test-accounting-integration test-worker-integration test-dataset-integration test-web migrate migration-check smoke reconcile reconcile-compute prune-transfer-parts web-install web-build up down logs local
+lint:
+	$(PYTHON) -m ruff check .
+
 check:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py check
 
 test:
-	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --exclude-tag=pg
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --parallel $(TEST_PARALLEL) --exclude-tag=pg
 
 test-pg:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) -m django test -v 1 --tag=pg
