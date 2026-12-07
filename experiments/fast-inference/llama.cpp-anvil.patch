@@ -1,18 +1,121 @@
 diff --git a/ggml/src/ggml-cpu/CMakeLists.txt b/ggml/src/ggml-cpu/CMakeLists.txt
-index 172789b..262b198 100644
+index 172789bd7..ef1490db9 100644
 --- a/ggml/src/ggml-cpu/CMakeLists.txt
 +++ b/ggml/src/ggml-cpu/CMakeLists.txt
-@@ -283,6 +283,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+@@ -104,6 +104,8 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
+         list(APPEND GGML_CPU_SOURCES
+             ggml-cpu/arch/arm/quants.c
+             ggml-cpu/arch/arm/repack.cpp
++            ggml-cpu/arch/arm/anvil_q4k_neon.c
++            ggml-cpu/arch/arm/anvil_ref.c
+             )
+ 
+         # MSVC proper (not clang-cl) has no -mcpu/-march for ARM: features can only be
+@@ -283,6 +285,10 @@ function(ggml_add_cpu_backend_variant_impl tag_name)
          list(APPEND GGML_CPU_SOURCES
              ggml-cpu/arch/x86/quants.c
              ggml-cpu/arch/x86/repack.cpp
 +            ggml-cpu/arch/x86/anvil_q4k_avx512.c
 +            ggml-cpu/arch/x86/anvil_ref.c
++            ggml-cpu/arch/x86/anvil_amx_q4k.c
++            ggml-cpu/arch/x86/anvil_amx_q6k.c
              )
  
          if (MSVC)
+diff --git a/ggml/src/ggml-cpu/amx/mmq.cpp b/ggml/src/ggml-cpu/amx/mmq.cpp
+index 9f3a744b5..585b482fd 100644
+--- a/ggml/src/ggml-cpu/amx/mmq.cpp
++++ b/ggml/src/ggml-cpu/amx/mmq.cpp
+@@ -1340,6 +1340,18 @@ struct tinygemm_kernel_avx<float, ggml_fp16_t, float, BLOCK_M, BLOCK_N, BLOCK_K>
+ 
+ 
+ // re-organize in the format {NB, KB, TILE_SIZE}:
++
++// ModelAnvil experimental kernels: opt-in with MODELANVIL_EXPERIMENTAL_KERNELS=1.
++#include "../arch/x86/anvil_kernels.h"
++#include <cstdlib>
++static bool anvil_amx_kernels_enabled() {
++    static const bool on = [] {
++        const char * v = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        return v != nullptr && v[0] == '1';
++    }();
++    return on;
++}
++
+ #define PACKED_INDEX(n, k, KB, tile_size) (n * KB + k) * tile_size
+ 
+ template<typename TB, int BLOCK_K>
+@@ -1573,6 +1585,11 @@ struct tinygemm_kernel_vnni<block_q8_0, block_q8_0, float, BLOCK_M, BLOCK_N, BLO
+ template <int BLOCK_M, int BLOCK_N, int BLOCK_K>
+ struct tinygemm_kernel_vnni<block_q8_K, block_q4_K, float, BLOCK_M, BLOCK_N, BLOCK_K> {
+     static void apply(int KB, const void * RESTRICT _A, const void * RESTRICT _B, float * RESTRICT C, int ldc) {
++        // ModelAnvil hybrid: AMX stays for prompts, decode uses the anvil kernel (MODELANVIL_EXPERIMENTAL_KERNELS=1).
++        if (anvil_amx_kernels_enabled()) {
++            anvil_amx_gemv_q4_K_avx512(KB, _A, _B, C, BLOCK_N / 16);
++            return;
++        }
+ 
+         constexpr int COLS = BLOCK_N / 16;
+         const int TILE_SIZE = TILE_N * sizeof(block_q4_K) + TILE_N * 4;
+@@ -1779,6 +1796,10 @@ struct tinygemm_kernel_vnni<block_q8_K, block_q5_K, float, BLOCK_M, BLOCK_N, BLO
+ template <int BLOCK_M, int BLOCK_N, int BLOCK_K>
+ struct tinygemm_kernel_vnni<block_q8_K, block_q6_K, float, BLOCK_M, BLOCK_N, BLOCK_K> {
+     static void apply(int KB, const void * RESTRICT _A, const void * RESTRICT _B, float * RESTRICT C, int ldc) {
++        if (anvil_amx_kernels_enabled()) {
++            anvil_amx_gemv_q6_K_avx512(KB, _A, _B, C, BLOCK_N / 16);
++            return;
++        }
+ 
+         constexpr int COLS = BLOCK_N / 16;
+         const int TILE_SIZE = TILE_N * sizeof(block_q6_K);
+diff --git a/ggml/src/ggml-cpu/arch/arm/repack.cpp b/ggml/src/ggml-cpu/arch/arm/repack.cpp
+index 31b48506f..1d57feebd 100644
+--- a/ggml/src/ggml-cpu/arch/arm/repack.cpp
++++ b/ggml/src/ggml-cpu/arch/arm/repack.cpp
+@@ -789,7 +789,25 @@ void ggml_gemv_mxfp4_4x4_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const v
+     ggml_gemv_mxfp4_4x4_q8_0_generic(n, s, bs, vx, vy, nr, nc);
+ }
+ 
++
++// ModelAnvil experimental kernels: opt-in with MODELANVIL_EXPERIMENTAL_KERNELS=1.
++#include "anvil_kernels.h"
++#include <cstdlib>
++static bool anvil_kernels_enabled() {
++    static const bool on = [] {
++        const char * v = std::getenv("MODELANVIL_EXPERIMENTAL_KERNELS");
++        return v != nullptr && v[0] == '1';
++    }();
++    return on;
++}
++
+ void ggml_gemv_q4_K_8x4_q8_K(int n, float * GGML_RESTRICT s, size_t bs, const void * GGML_RESTRICT vx, const void * GGML_RESTRICT vy, int nr, int nc) {
++#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
++    if (anvil_kernels_enabled() && nr == 1) {
++        anvil_gemv_q4_K_8x4_q8_K_neon(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#endif
+     constexpr int qk = QK_K;
+     const int     nb = n / qk;
+ 
+@@ -929,6 +947,15 @@ void ggml_gemv_q4_K_8x8_q8_K(int                        n,
+                              const void * GGML_RESTRICT vy,
+                              int                        nr,
+                              int                        nc) {
++#if defined(__aarch64__) && defined(__ARM_NEON) && defined(__ARM_FEATURE_DOTPROD)
++    if (anvil_kernels_enabled() && nr == 1) {
++        // ANVIL_NEON_VARIANT=a picks variant A; default is B (see anvil_q4k_neon.c)
++        static const bool use_a = [] { const char * v = std::getenv("ANVIL_NEON_VARIANT"); return v && v[0] == 'a'; }();
++        if (use_a) anvil_gemv_q4_K_8x8_q8_K_neon(n, s, bs, vx, vy, nr, nc);
++        else       anvil_gemv_q4_K_8x8_q8_K_neon_b(n, s, bs, vx, vy, nr, nc);
++        return;
++    }
++#endif
+     constexpr int qk = QK_K;
+     const int     nb = n / qk;
+ 
 diff --git a/ggml/src/ggml-cpu/arch/x86/repack.cpp b/ggml/src/ggml-cpu/arch/x86/repack.cpp
-index af1ceba..d99451c 100644
+index af1cebad1..d99451c27 100644
 --- a/ggml/src/ggml-cpu/arch/x86/repack.cpp
 +++ b/ggml/src/ggml-cpu/arch/x86/repack.cpp
 @@ -1461,7 +1461,27 @@ void ggml_gemv_q4_0_8x8_q8_0(int n, float * GGML_RESTRICT s, size_t bs, const vo

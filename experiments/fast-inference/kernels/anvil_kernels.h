@@ -29,6 +29,13 @@ typedef struct {
 void anvil_gemv_q4_K_8x8_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 void anvil_gemv_q4_K_8x8_q8_K_avx512vnni(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 
+// ARM NEON dotprod. 8x8 = ggml's layout on CPUs with i8mm (Apple M2+, Graviton 3/4),
+// 8x4 = its layout on dotprod-only CPUs (Apple M1). Same signature as ggml's kernels.
+void anvil_gemv_q4_K_8x4_q8_K_ref(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q4_K_8x8_q8_K_neon(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q4_K_8x8_q8_K_neon_b(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+void anvil_gemv_q4_K_8x4_q8_K_neon(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+
 // ggml's block_q6_K: 6-bit quants, 16 sub-blocks of 16 with int8 scales.
 typedef struct {
     uint8_t    ql[ANVIL_QK_K / 2];
@@ -39,6 +46,13 @@ typedef struct {
 
 // *s = dot(vx row, vy). Same signature as ggml_vec_dot_q6_K_q8_K (nrc must be 1).
 void anvil_vec_dot_q6_K_q8_K_avx512(int n, float * s, size_t bs, const void * vx, size_t bx, const void * vy, size_t by, int nrc);
+
+// Decode GEMV on ggml's AMX-packed Q4_K layout (see anvil_amx_q4k.c): A = KB blocks of Q8_K,
+// B = ntiles x KB packed tiles, C = ntiles*16 outputs.
+void anvil_amx_gemv_q4_K_ref(int KB, const void * A, const void * B, float * C, int ntiles);
+void anvil_amx_gemv_q4_K_avx512(int KB, const void * A, const void * B, float * C, int ntiles);
+void anvil_amx_gemv_q6_K_ref(int KB, const void * A, const void * B, float * C, int ntiles);
+void anvil_amx_gemv_q6_K_avx512(int KB, const void * A, const void * B, float * C, int ntiles);
 
 #ifdef __cplusplus
 }
