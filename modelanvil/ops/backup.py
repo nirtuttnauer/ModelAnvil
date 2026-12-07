@@ -229,7 +229,8 @@ def generate_backup(
     if dest_dir:
         out_dir = _confine(dest_dir, label="dest_dir")
     else:
-        out_dir = _confine(tempfile.mkdtemp(prefix=f"backup_{backup_id}_"), label="dest_dir")
+        # realpath: on macOS the temp folder sits under /var, a symlink to /private/var.
+        out_dir = _confine(os.path.realpath(tempfile.mkdtemp(prefix=f"backup_{backup_id}_")), label="dest_dir")
     out_dir.mkdir(parents=True, exist_ok=True)
     if out_dir.is_symlink() or out_dir.resolve() != out_dir:
         raise ValueError("dest_dir must not traverse a symlink")
