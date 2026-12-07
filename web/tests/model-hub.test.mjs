@@ -62,3 +62,32 @@ test('compact labels', () => {
   assert.equal(relativeDate(new Date(now - 3 * 86400000).toISOString(), now), '3 days ago');
   assert.equal(relativeDate('nope', now), '');
 });
+
+import { downloadOptions, presetForOption, benchmarkScale, runBytesFromFile, quantizationDetail } from '../src/api/model-hub.ts';
+
+const card = { ...row, tags: [], languages: [], datasets: [], files: [], safetensors_bytes: null, import_limit_bytes: 8 * gib, benchmarks: [], readme: null, readme_truncated: false, training_supported: false,
+  gguf_variants: [{ quantization: 'Q4_K_M', filename: 'Qwen3-8B-Q4_K_M.gguf', byte_size: 5 * gib }, { quantization: 'Q8_0', filename: 'Qwen3-8B-Q8_0.gguf', byte_size: 8.1 * gib }] };
+
+test('download options put importable files first, recommend Q4_K_M and block files over the import limit', () => {
+  const options = downloadOptions(card, { bytes: 12 * gib, name: 'x', kind: 'host' });
+  assert.deepEqual(options.map(item => [item.label, item.recommended, !!item.blocked, item.fit]), [['Q4_K_M', true, false, 'fits'], ['Q8_0', false, true, 'tight']]);
+  assert.equal(options[0].required, runBytesFromFile(5 * gib));
+  assert.deepEqual(presetForOption(card, options[0], 'Qwen3 8B'), { repo: card.repo_id, revision: card.revision, name: 'Qwen3 8B Q4_K_M', format: 'gguf', filename: 'Qwen3-8B-Q4_K_M.gguf' });
+  assert.equal(presetForOption(card, options[0]).name, 'Qwen3-8B Q4_K_M');
+});
+
+test('plain weights over the limit hand the recommendation to an importable file', () => {
+  const big = { ...card, formats: ['safetensors'], gguf_variants: [], safetensors_bytes: 16 * gib };
+  const options = downloadOptions(big, null);
+  assert.equal(options.length, 1); assert.match(options[0].blocked, /8 GiB import limit/); assert.equal(options[0].recommended, false);
+  const small = downloadOptions({ ...big, safetensors_bytes: 1 * gib }, null);
+  assert.equal(small[0].recommended, true); assert.equal(small[0].fit, 'unknown');
+});
+
+test('benchmark scale and quality labels', () => {
+  assert.equal(benchmarkScale(0.712), 71.2);
+  assert.equal(benchmarkScale(71.2), 71.2);
+  assert.equal(benchmarkScale(940), null);
+  assert.match(quantizationDetail('Q4_K_M'), /recommended/);
+  assert.match(quantizationDetail('BF16'), /Full quality/);
+});

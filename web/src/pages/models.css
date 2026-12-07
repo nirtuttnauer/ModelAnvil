@@ -90,5 +90,50 @@
     .hub-filters-icon { display: none; }
     .hub-filters > * { min-width: 0; }
   }
+
+  /* Model card */
+  .hub-card-link { padding: 0; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; border-radius: var(--radius-control); }
+  .hub-card-link:hover { color: var(--primary-text); }
+  .hub-card-link:focus-visible { outline: none; box-shadow: var(--ring); }
+  .model-card { display: grid; gap: var(--space-24); min-width: 0; }
+  .model-card-lede { margin: 0; color: var(--text-secondary); font-size: var(--type-16); line-height: 1.5; }
+  .model-card-badges { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+  .model-card-section { display: grid; gap: var(--space-12); min-width: 0; }
+  .model-card-section-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: var(--space-4) var(--space-12); }
+  .model-card-section-head h3 { margin: 0; font-size: var(--type-16); }
+  .model-card-section-head .muted { font-size: var(--type-13); }
+  .model-card-options { display: grid; gap: var(--space-8); }
+  .model-card-option {
+    display: grid; grid-template-columns: auto minmax(0, 1fr) auto auto; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16);
+    border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); cursor: pointer;
+    transition: border-color var(--duration-fast) var(--ease-out), background-color var(--duration-fast) var(--ease-out);
+  }
+  .model-card-option:hover { border-color: var(--control-border); background: var(--surface-hover); }
+  .model-card-option[data-selected] { border-color: var(--primary-border); background: var(--primary-surface); box-shadow: var(--ring); }
+  .model-card-option[data-blocked] { cursor: not-allowed; opacity: 0.6; }
+  .model-card-option > input { accent-color: var(--primary); margin: 0; }
+  .model-card-option-main { display: grid; gap: 2px; min-width: 0; }
+  .model-card-option-name { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .model-card-option-name code { font-family: var(--font-mono); font-size: var(--type-14); font-weight: 600; }
+  .model-card-option-main small, .model-card-option-size small { color: var(--text-muted); font-size: var(--type-12); }
+  .model-card-option-size { display: grid; justify-items: end; font-variant-numeric: tabular-nums; font-size: var(--type-13); white-space: nowrap; }
+  .model-card-recommended { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--success); font-size: var(--type-12); font-weight: 600; }
+  .model-card-bench { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-10); }
+  .model-card-bench li { display: grid; grid-template-columns: minmax(140px, 220px) minmax(0, 1fr) 48px; align-items: center; gap: var(--space-12); }
+  .model-card-bench-name { display: grid; gap: 2px; min-width: 0; font-weight: 500; overflow-wrap: anywhere; }
+  .model-card-bench-name small { display: inline-flex; align-items: center; gap: var(--space-4); color: var(--text-muted); font-size: var(--type-12); font-weight: 400; }
+  .model-card-bench-bar { height: 8px; border-radius: var(--radius-pill); background: var(--color-chart-track); overflow: hidden; }
+  .model-card-bench-bar > span { display: block; height: 100%; border-radius: inherit; background: var(--primary-gradient); }
+  .model-card-bench strong { text-align: right; font-variant-numeric: tabular-nums; }
+  .model-card-readme { max-height: 420px; overflow: auto; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+  .model-card-readme:focus-visible { outline: none; box-shadow: var(--ring); }
+  .model-card-footer { justify-content: flex-end; width: 100%; }
+  @media (max-width: 640px) {
+    .model-card-option { grid-template-columns: auto minmax(0, 1fr); }
+    .model-card-option-size { grid-column: 2; justify-items: start; }
+    .model-card-option > :last-child { grid-column: 2; justify-self: start; }
+    .model-card-bench li { grid-template-columns: minmax(0, 1fr) 48px; }
+    .model-card-bench-bar { grid-column: 1 / -1; grid-row: 2; }
+  }
   @media (max-width: 1000px) { .models-split-open { grid-template-columns: minmax(0, 1fr); } }
 }

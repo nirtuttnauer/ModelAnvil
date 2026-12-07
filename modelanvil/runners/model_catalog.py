@@ -145,6 +145,91 @@ def _search_models(query, tenant, project, filters=None):
         raise ValueError('Model discovery is unavailable; check Hub access and connectivity.') from exc
 
 
+README_MAX_BYTES = 256 * 1024
+TRAINING_SOURCES = {hf_runtime.SOURCE['repo_id'], hf_runtime.GUIDED_SOURCE['repo_id'], hf_runtime.LARGE_GUIDED_SOURCE['repo_id']}
+
+
+def model_card(identifier, tenant, project):
+    from modelanvil.core.privacy import acquisition_scope
+    with acquisition_scope(tenant, project):
+        return _model_card(identifier, tenant, project)
+
+
+def _benchmarks(info):
+    rows = []
+    for item in (getattr(info, 'eval_results', None) or [])[:60]:
+        value = getattr(item, 'metric_value', None)
+        if isinstance(value, bool) or not isinstance(value, (int, float)):
+            continue
+        rows.append({'task': getattr(item, 'task_name', None) or getattr(item, 'task_type', None),
+                     'dataset': getattr(item, 'dataset_name', None) or getattr(item, 'dataset_type', None),
+                     'metric': getattr(item, 'metric_name', None) or getattr(item, 'metric_type', None),
+                     'value': value, 'verified': bool(getattr(item, 'verified', False))})
+    return rows
+
+
+def _readme(identifier, revision, tenant, project):
+    """The model card text at the pinned commit, capped and without YAML front matter. Missing is not an error."""
+    from modelanvil.core.privacy import guarded_session
+    from huggingface_hub import hf_hub_url
+    token = hub_token(tenant, project)
+    headers = {'Authorization': f'Bearer {token}'} if token else {}
+    url = hf_hub_url(identifier, 'README.md', revision=revision, endpoint='https://huggingface.co')
+    try:
+        with guarded_session() as session, session.get(url, headers=headers, stream=True, timeout=(10, 10)) as response:
+            if response.status_code != 200:
+                return None, False
+            body, truncated = b'', False
+            for block in response.iter_content(chunk_size=64 * 1024):
+                body += block
+                if len(body) > README_MAX_BYTES:
+                    body, truncated = body[:README_MAX_BYTES], True
+                    break
+    except PrivacyRefused:
+        raise
+    except Exception:
+        return None, False
+    text = body.decode('utf-8', errors='replace')
+    if text.startswith('---'):
+        end = text.find('\n---', 3)
+        if end != -1:
+            text = text[end + 4:].lstrip('\n')
+    return text, truncated
+
+
+def _model_card(identifier, tenant, project):
+    identifier = repo_id(identifier)
+    try:
+        info = hub_client(tenant, project).model_info(identifier, files_metadata=True, timeout=15)
+    except PrivacyRefused:
+        raise
+    except Exception as exc:
+        raise ValueError('Model details are unavailable; check the repository name, Hub access and connectivity.') from exc
+    row = hub_row(info)
+    files, variant_sizes, weights = [], {}, 0
+    for item in (info.siblings or [])[:400]:
+        name, size = item.rfilename, item.size if type(item.size) is int else None
+        allowed = filename_allowed(name)
+        quant = quantization_of(name) if name.endswith('.gguf') else None
+        kind = 'gguf' if name.endswith('.gguf') else 'weights' if name.endswith('.safetensors') else 'config' if allowed else 'other'
+        if kind == 'weights' and size:
+            weights += size
+        if quant and size:
+            variant_sizes.setdefault(name, size)
+        files.append({'filename': name, 'byte_size': size, 'kind': kind, 'quantization': quant, 'importable': allowed})
+    for variant in row['gguf_variants']:
+        variant['byte_size'] = variant_sizes.get(variant['filename'])
+    readme, truncated = _readme(identifier, info.sha, tenant, project)
+    card = info.card_data or {}
+    card = card if isinstance(card, dict) else getattr(card, 'to_dict', dict)()
+    listed = lambda key: [v for v in (card.get(key) if isinstance(card.get(key), list) else [card.get(key)]) if isinstance(v, str)][:12]
+    return {**row, 'tags': [t for t in (info.tags or []) if isinstance(t, str) and ':' not in t][:24],
+            'languages': listed('language'), 'datasets': listed('datasets'),
+            'files': files, 'safetensors_bytes': weights or None, 'import_limit_bytes': MAX_BYTES,
+            'benchmarks': _benchmarks(info), 'readme': readme, 'readme_truncated': truncated,
+            'training_supported': identifier in TRAINING_SOURCES}
+
+
 def filename_allowed(name):
     if isinstance(name, str) and name in SPECIALIST_NAMES:
         return True

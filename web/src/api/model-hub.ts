@@ -183,3 +183,72 @@ export function presetFor({ model, pick }: HubSelection): ModelPreset {
   }
   return { repo: model.repo_id, revision: model.revision, name, format: model.formats.includes('mlx') && !model.formats.includes('safetensors') ? 'mlx' : 'safetensors' };
 }
+
+export interface CardFile { filename: string; byte_size: number | null; kind: 'gguf' | 'weights' | 'config' | 'other'; quantization: string | null; importable: boolean }
+export interface Benchmark { task: string | null; dataset: string | null; metric: string | null; value: number; verified: boolean }
+export interface ModelCardData extends HubModel {
+  tags: string[]; languages: string[]; datasets: string[]; files: CardFile[]; safetensors_bytes: number | null; import_limit_bytes: number;
+  benchmarks: Benchmark[]; readme: string | null; readme_truncated: boolean; training_supported: boolean;
+  gguf_variants?: { quantization: string; filename: string; byte_size?: number | null }[];
+}
+
+export interface DownloadOption {
+  id: string; label: string; detail: string; format: 'gguf' | 'safetensors' | 'mlx'; filename?: string; quantization: string;
+  byteSize: number | null; required: number | null; fit: HubFit; recommended: boolean; blocked: string;
+}
+
+/** Runtime memory from a known file size: the bytes plus 10% and 0.5 GiB for context. */
+export function runBytesFromFile(byteSize: number | null | undefined): number | null {
+  return byteSize && byteSize > 0 ? Math.round(byteSize * 1.1 + 0.5 * GIB) : null;
+}
+
+const QUALITY: [RegExp, string][] = [[/^(F16|BF16|F32)$/, 'Full quality, largest'], [/^Q8/, 'Near full quality'], [/^Q6/, 'Very high quality'],
+  [/^Q5/, 'High quality'], [/^(Q4|IQ4)/, 'Balanced, recommended for most machines'], [/^(Q3|IQ3)/, 'Smaller, some quality loss'], [/^(Q2|IQ2|IQ1)/, 'Smallest, noticeable quality loss']];
+export function quantizationDetail(quantization: string): string {
+  return QUALITY.find(([pattern]) => pattern.test(quantization))?.[1] || 'Quantized weights';
+}
+
+/** Every file a person can download from this repo, largest importable first, with fit and import-limit checks. */
+export function downloadOptions(card: ModelCardData, capacity: Capacity | null): DownloadOption[] {
+  const limit = card.import_limit_bytes;
+  const tooLarge = (size: number | null) => size && size > limit ? `Larger than the ${formatGiB(limit)} import limit` : '';
+  const variants = card.gguf_variants || [];
+  const recommended = variants.length ? defaultQuantization(variants.map(item => item.quantization), 'gguf') : '';
+  const options: DownloadOption[] = variants.map((item): DownloadOption => {
+    const byteSize = item.byte_size ?? null;
+    const required = runBytesFromFile(byteSize) ?? estimateRunBytes(card.parameters, item.quantization);
+    return { id: item.filename, label: item.quantization, detail: quantizationDetail(item.quantization), format: 'gguf', filename: item.filename,
+      quantization: item.quantization, byteSize, required, fit: hubFit(required, capacity), recommended: item.quantization === recommended, blocked: tooLarge(byteSize) };
+  }).sort((a, b) => Number(!!a.blocked) - Number(!!b.blocked) || (b.byteSize ?? 0) - (a.byteSize ?? 0));
+  if (card.formats.includes('safetensors') && card.safetensors_bytes) {
+    const required = runBytesFromFile(card.safetensors_bytes);
+    const format: DownloadOption['format'] = card.formats.includes('mlx') ? 'mlx' : 'safetensors';
+    options.push({ id: format, label: format === 'mlx' ? 'MLX weights' : 'Safetensors', detail: format === 'mlx' ? 'Apple silicon weights' : 'Original weights. Needed for fine-tuning',
+      format, quantization: 'BF16', byteSize: card.safetensors_bytes, required, fit: hubFit(required, capacity), recommended: !variants.length, blocked: tooLarge(card.safetensors_bytes) });
+  }
+  if (options.some(item => item.recommended && item.blocked)) {
+    for (const item of options) item.recommended = false;
+    const usable = options.filter(item => !item.blocked);
+    const best = usable.find(item => item.fit === 'fits') || usable[usable.length - 1];
+    if (best) best.recommended = true;
+  }
+  return options;
+}
+
+export function formatGiB(bytes: number): string {
+  return `${Number((bytes / GIB).toFixed(bytes >= 10 * GIB ? 0 : 1))} GiB`;
+}
+
+export function presetForOption(card: ModelCardData, option: DownloadOption, name?: string): ModelPreset {
+  const base = name || card.repo_id.split('/')[1].replace(/-GGUF$/i, '');
+  return option.format === 'gguf'
+    ? { repo: card.repo_id, revision: card.revision, name: `${base} ${option.quantization}`, format: 'gguf', filename: option.filename }
+    : { repo: card.repo_id, revision: card.revision, name: base, format: option.format };
+}
+
+/** Benchmark values as percentages when they look like fractions or percentages; other metrics stay raw. */
+export function benchmarkScale(value: number): number | null {
+  if (value >= 0 && value <= 1) return value * 100;
+  if (value > 1 && value <= 100) return value;
+  return null;
+}
