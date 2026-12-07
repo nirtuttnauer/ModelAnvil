@@ -187,6 +187,18 @@ Iteration log for this section:
 | 3 | Sieve v1: column-quad layout, int32 accumulators in L1 | dense 0.81x, 50% density 1.25x, 30% 1.75x | superseded |
 | 4 | Sieve v2: tile-major layout, register accumulators | dense 0.93x, 50% 1.00x (skipped lines still fetched by prefetcher) | no |
 | 5 | Sieve v3: quad-major layout (whole 4 KB runs skipped) + register accumulators per 128-output tile | dense 0.97x to 1.01x, **70%: 1.28x to 1.35x, 50%: 1.64x to 1.76x, 30%: 2.30x to 2.51x** | yes (quality TBD) |
+| M1 | (10) Transparent huge pages: 2 MiB-aligned weight/KV buffers + `madvise(MADV_HUGEPAGE)` (477 MB of weights on huge pages) | 4 thr +2.5% with mmap'd file; **+7.6 to 8.6% with `-lm none`** (all weights in anonymous memory); 1 thr +7 to 9% | yes |
+| M2 | (11) Prefetch tuning in the Q4_K kernel: distance 2/4/8, T0 vs T1, prefetch across column groups | dist 2: 0.98x, 8: 0.95x, T1: 1.01x, cross-group: **0.88 to 0.91x**, off: 0.87x. Distance 4 / T0 is the optimum here | no change |
+| M3 | (13) Non-temporal prefetch (`PREFETCHNTA`) for weights | **0.77x** | no |
+| M4 | (12) Thread placement: strict pinning (`-C 0xF --cpu-strict 1`), `--prio 2`, `--poll 100`, 3 threads | 0.94x, 0.96x, 1.00x, 0.81x (homogeneous 4 vCPU VM, no SMT/E-cores to avoid) | no |
+| M5 | Baseline long context (d=3968): stock no flash-attn vs stock flash-attn | **flash-attn 0.74x**; stock 8-bit KV a further 0.77x | finding |
+| M6 | (15) Grouped-query flash-decoding kernel, F16 KV: all query heads of a KV head together, 16 keys per step, vector exp, threads own KV chunks | kernel 4.4 ns per key-head (warm); decode at d=3968: **38 to 41 t/s vs 33.6 stock no-FA (1.14x), 23.8 stock FA (1.6x)** | yes |
+| M7 | (14) Same kernel on a Q8_0 KV cache | first try 0.97x of F16 (latency bound: each head reads 2 lines out of every 1 KB KV row) | iterated |
+| M8 | + prefetch both cache lines of each head row, 16 rows ahead | cold attention 380 → 215 us (q8), 350 us (f16); in llama.cpp attention **0.23 ms/layer (q8) vs 0.31 (f16)**, decode d=3968 **43.4 t/s** | yes |
+| M9 | Position-block loop across heads (16 to 1024 positions) | within noise | no |
+| M10 | (16) Small models: 135M (hidden 576) and 0.5B (hidden 896) shapes | compute and sync bound, not cache bound (scale ~linearly with threads). Hidden sizes not divisible by 256 turn Q4_K_M into mostly Q5_0/Q8_0, which ggml doesn't repack | finding |
+| M11 | 135M shape: Q4_0 instead of Q4_K_M | **323 vs 168 t/s at 4 thr, 96 vs 47 at 1 thr (1.9 to 2.0x)**; quality cost needs a real model | finding (for idea 27) |
+| M12 | 135M Q4_0 at d=2048: stock no-FA vs anvil FA + q8 KV | **1.51x** (102 → 154 t/s) | yes |
 
 | 6 | Sieve-K: Sieve on ggml's own Q4_K data (lossless re-layout, keeps 6-bit scales/mins as bytes; 148 vs 144 bytes per 256 weights), tile-major loop | exact vs ggml at density 1, but dense only 0.45x | superseded |
 | 7 | Sieve-K, 64-output sub-tiles / L1 partial sums | dense 0.39x to 0.58x: not register pressure, not VPMULLD | no |
@@ -203,6 +215,57 @@ hardware prefetcher either fetches the skipped lines anyway or loses track.
 
 Sieve numbers are single-thread GEMV from RAM vs the anvil dense Q4_K kernel
 on the same matrix (2048x8192 and 8192x2048).
+
+## Memory and attention (ideas 10 to 16)
+
+Iteration log rows M1 to M12 above.
+
+Combined, flag on (`MODELANVIL_EXPERIMENTAL_KERNELS=1`, `-lm none -fa 1 -ctk q8_0 -ctv q8_0`)
+vs stock defaults, 1.1B Q4_K_M, 4 threads, alternating medians:
+
+| Context | Stock | Flag on, all of the above | Speedup |
+|---|---|---|---|
+| 0 | 40.6 t/s | 51.2 t/s | 1.26x (noisy run; Q4_K kernel alone measured 1.37x) |
+| 3968 tokens | 20.3 t/s | 42.2 t/s | **2.08x** |
+
+What's in `llama.cpp-anvil-memattn.patch` (applied after `llama.cpp-anvil.patch`):
+
+- **Huge pages** (`ggml.c`): buffers of 2 MiB or more are 2 MiB aligned and marked
+  `MADV_HUGEPAGE` (Linux). Works on the repacked weights and the KV cache. Loading
+  weights into RAM (`-lm none`, no mmap) puts every weight on huge pages. `ANVIL_THP=0` turns it off.
+- **Decode attention** (`ops.cpp` hook, kernel in `kernels/anvil_attn_decode.c`): one
+  query token, F16 or Q8_0 KV, head size 64 or 128 (any multiple of 16 up to 128),
+  up to 8 query heads per KV head, no ALiBi/softcap/sinks. Anything else falls back to
+  stock ggml. `ANVIL_ATTN=0` turns it off, `ANVIL_TRACE=1` prints per-call timing.
+
+Correctness: `kernels/fa_op_check.c` + `cmp_fa.py` run GGML_OP_FLASH_ATTN_EXT on random
+data and compare with a float64 reference. F16 KV: max abs error 2e-8 to 6e-8, same as
+stock. Q8_0 KV: 1.5e-4 to 1.6e-3, lower than stock 8-bit in every case (stock also
+rounds Q to 8 bits; this kernel keeps Q in f32). End to end (`attn_check.cpp`, 1500-token
+prompt, 32 decode steps) the mean logit change from 8-bit KV is the same as stock 8-bit
+KV (0.066 vs 0.068 on a 8.6-wide logit range). Random weights give flat logits, so
+argmax agreement there says little; a real-model check is still to do.
+
+Reproduce:
+
+```bash
+K=experiments/fast-inference/kernels; L=/tmp/k/llama.cpp
+gcc -O3 -march=native -o /tmp/test_attn $K/test_attn.c $K/anvil_attn_decode.c -lm && /tmp/test_attn 4 64 4096
+gcc -O2 -I$L/ggml/include $K/fa_op_check.c -L$L/build-zen4/bin -lggml -lggml-base -lggml-cpu -Wl,-rpath,$L/build-zen4/bin -lm -o /tmp/fa_op_check
+for a in 0 1; do MODELANVIL_EXPERIMENTAL_KERNELS=1 ANVIL_ATTN=$a /tmp/fa_op_check /tmp/fa$a.bin 4096 4000 32 8 64 4 q8; python3 $K/cmp_fa.py /tmp/fa$a.bin 4096 4000 32 8 64; done
+# any two llama-bench configurations, alternating rounds:
+experiments/fast-inference/scripts/abx.py 6 'MODELANVIL_EXPERIMENTAL_KERNELS=0' \
+  'MODELANVIL_EXPERIMENTAL_KERNELS=1 -lm none -fa 1 -ctk q8_0 -ctv q8_0' -- -m /tmp/k/models/llama1b-Q4_K_M.gguf -t 4 -p 0 -n 32 -d 3968
+```
+
+What it means for the app: with the flag on, the runtime should load weights into RAM
+(no mmap), turn flash attention on and use an 8-bit KV cache. For the small models
+ModelAnvil trains (hidden size 576 or 896), Q4_0 export doubles decode speed over
+Q4_K_M on x86, pending a quality check on a real model.
+
+Not tested here: core-aware thread counts on hybrid (P/E-core) CPUs and SMT hosts;
+this VM has 4 identical vCPUs. ModelAnvil's runtime already defaults to llama.cpp's
+`auto` threads (physical performance cores).
 
 ### Results reported by other threads
 
@@ -358,13 +421,13 @@ Status: done, wip, todo. Owner groups are listed under "Parallel plan".
 9. Fused QKV projection
 
 **B. Memory system and attention**
-10. Transparent huge pages for weight buffers (fewer TLB misses while streaming)
-11. Prefetch distance auto-tuned per CPU
-12. Core-aware thread split (P-cores vs E-cores, SMT siblings) and pinning
-13. Non-temporal loads so weights don't evict activations and KV from cache
-14. Quantized KV cache (q8/q4) with a matching attention kernel
-15. Flash-decoding attention on CPU (split KV across threads) for long contexts
-16. Keep small models fully cache-resident when they fit in L3
+10. Transparent huge pages for weight buffers (done: +8% with weights in RAM)
+11. Prefetch distance auto-tuned per CPU (done: distance 4 is best here, spread under 5%; not worth an auto-tuner on this CPU)
+12. Core-aware thread split (P-cores vs E-cores, SMT siblings) and pinning (pinning tested: no gain on 4 vCPU; hybrid untested)
+13. Non-temporal loads so weights don't evict activations and KV from cache (done: 0.77x, dropped)
+14. Quantized KV cache (q8/q4) with a matching attention kernel (done: q8)
+15. Flash-decoding attention on CPU (split KV across threads) for long contexts (done: 2.08x at 4k with 14)
+16. Keep small models fully cache-resident when they fit in L3 (done: compute bound, not cache bound; Q4_0 is 2x Q4_K_M for 135M shapes)
 
 **C. Sparsity: Sieve (skip weights for near-zero inputs)**
 17. Sieve for the FFN down projection (SwiGLU output is the sparsest input)
