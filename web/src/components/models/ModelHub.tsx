@@ -11,6 +11,8 @@ import {
 } from '../../api/model-hub';
 import { useHardwareInventory } from '../useHardwareInventory';
 import { ModelCard } from './ModelCard';
+import { HubAccount } from './HubAccount';
+import { parseHubReference } from '../../api/hub-account';
 
 /** Discover Hugging Face models: staff picks first, then search with filters and a hardware fit for every result. */
 export function ModelHub({ token, onDownload }: { token: string; onDownload(preset: ModelPreset): void }) {
@@ -67,8 +69,21 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
     } catch (e) { setError(`${pick.name}: ${errorMessage(e)}`); }
     finally { setResolving(''); }
   }
+  /** A pasted Hub link or owner/model opens that model's card instead of searching. */
+  function openReference(value: string) {
+    const reference = parseHubReference(value);
+    if (!reference) return false;
+    if (reference.kind !== 'model') {
+      setError(reference.kind === 'dataset' ? 'That is a dataset link. Add datasets from Data Lab.' : 'That is a Space, not a model. Paste a model link instead.');
+      return true;
+    }
+    request.current?.abort(); setBusy(false); setError('');
+    setDetails({ repo: reference.repoId });
+    return true;
+  }
   function reset() { setQuery(''); setFilters(EMPTY_FILTERS); setResults(null); setError(''); request.current?.abort(); setBusy(false); }
 
+  const link = parseHubReference(query)?.kind === 'model';
   const searching = results !== null || busy;
   const shown = results ? filterByFit(results, capacity, filters.fits) : [];
   const hidden = results ? results.length - shown.length : 0;
@@ -83,10 +98,12 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
         <h2 id="hub-title">Find a model that runs on your machine</h2>
         <p>Search every open model on Hugging Face, or start from the ones we recommend. Each result shows whether it fits your hardware before you download it.</p>
       </div>
-      <form className="hub-search" role="search" onSubmit={event => { event.preventDefault(); void run(); }}>
+      <form className="hub-search" role="search" onSubmit={event => { event.preventDefault(); if (!openReference(query)) void run(); }}>
         <Search size={18} aria-hidden="true" className="hub-search-icon" />
-        <Field aria-label="Search Hugging Face models" placeholder="Search models, e.g. qwen3, gemma, coder" value={query} maxLength={120} onChange={event => setQuery(event.target.value)} />
-        <Button variant="primary" disabled={busy || !token.trim()}>{busy ? 'Searching…' : 'Search'}</Button>
+        <Field aria-label="Search Hugging Face models, or paste a model link" placeholder="Search models, or paste a Hugging Face link" value={query} maxLength={300}
+          onChange={event => setQuery(event.target.value)}
+          onPaste={event => { const text = event.clipboardData.getData('text'); if (parseHubReference(text)?.kind === 'model') { setQuery(text.trim()); openReference(text); event.preventDefault(); } }} />
+        <Button variant="primary" disabled={busy || !token.trim()}>{busy ? 'Searching…' : link ? 'Open model' : 'Search'}</Button>
       </form>
       <div className="hub-filters" role="group" aria-label="Filters">
         <SlidersHorizontal size={16} aria-hidden="true" className="hub-filters-icon" />
@@ -101,6 +118,7 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
       <p className="hub-capacity" role="status"><Cpu size={14} aria-hidden="true" className="hub-capacity-icon" /><span>{capacity
         ? <>Comparing with <strong>{capacity.name}</strong>, {formatMemory(capacity.bytes)} {capacity.kind === 'accelerator' ? 'GPU memory' : 'memory'}</>
         : <>Connect a computer under <a href="#infrastructure">Infrastructure</a> to see which models fit.</>}</span></p>
+      <HubAccount token={token} />
     </div>
 
     {error && <p className="error-text" role="alert">{error}</p>}
@@ -164,6 +182,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
     </ul>
     <div className="hub-tags">
       {model.gated && <Badge tone="caution">Access required</Badge>}
+      {model.private && <Badge tone="info">Private</Badge>}
       {pick?.tags.filter(tag => tag !== 'Access required').map(tag => <Badge key={tag} tone={tag === 'Fine-tune ready' ? 'info' : 'neutral'}>{tag}</Badge>)}
       {!pick && model.formats.map(format => <Badge key={format} tone="info">{format === 'gguf' ? 'GGUF' : format === 'mlx' ? 'MLX' : 'Safetensors'}</Badge>)}
       {quants.map(item => <span key={item} className="hub-quant">{item}</span>)}
