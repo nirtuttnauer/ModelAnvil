@@ -210,10 +210,11 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
 
       <Step step="tune" open={open('tune')} done={done('tune')} icon={<Flame size={16} />} title="Make it yours (optional)"
         summary={!open('tune') ? <span className="muted">Fine-tune the model on your own examples so it answers your way.</span> : undefined}>
-        <p>Fine-tuning teaches the model from examples of the answers you want. A first run on {options?.model.name ?? 'the recommended model'} takes a few minutes on this computer.</p>
+        <p>Fine-tuning teaches the model from examples of the answers you want. A first run on {options?.model.name ?? 'the recommended model'} takes a few minutes on this computer. No data yet? The sample teaches the model a friendly tone with a sign-off you can spot in chat afterwards.</p>
         <div className="first-run-actions">
-          <Button type="button" variant="primary" onClick={() => { mark('fineTuneAt'); onNavigate('Training'); }}>Start a fine-tune <ArrowRight size={16} aria-hidden="true" /></Button>
-          <Button type="button" variant="secondary" onClick={() => onNavigate('Chat')}>Keep chatting in the Playground</Button>
+          <Button type="button" variant="primary" onClick={() => { try { sessionStorage.setItem('modelanvil_starter_dataset', 'voice'); } catch { /* storage blocked */ } mark('fineTuneAt'); onNavigate('Training'); }}>Try it with a sample dataset <ArrowRight size={16} aria-hidden="true" /></Button>
+          <Button type="button" variant="secondary" onClick={() => { mark('fineTuneAt'); onNavigate('Training'); }}>Use my own examples</Button>
+          <Button type="button" variant="quiet" onClick={() => onNavigate('Chat')}>Keep chatting in the Playground</Button>
         </div>
       </Step>
     </ol>
