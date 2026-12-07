@@ -134,6 +134,7 @@ export const es: Messages = {
   'welcome.cannotConnect': 'No se pudo conectar con ModelAnvil. Inténtalo de nuevo cuando la aplicación esté en marcha.',
   'welcome.signInFailed': 'No se pudo iniciar sesión. Revisa tu correo y tu contraseña.',
 
+  'getStarted.title': '¿Eres nuevo? Obtén tu primera respuesta en unos minutos.', 'getStarted.body': 'Comprobamos tu equipo, configuramos un modelo adecuado y abrimos un chat con él.',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',
   'overview.team': 'Acceso del equipo',
   'overview.loadingUsage': 'Cargando el uso registrado…',

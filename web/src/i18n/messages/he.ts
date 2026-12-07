@@ -134,6 +134,7 @@ export const he: Messages = {
   'welcome.cannotConnect': 'לא ניתן להתחבר ל-ModelAnvil. נסו שוב כשהאפליקציה פועלת.',
   'welcome.signInFailed': 'ההתחברות נכשלה. בדקו את האימייל והסיסמה.',
 
+  'getStarted.title': 'חדשים כאן? קבלו תשובה ראשונה תוך כמה דקות.', 'getStarted.body': 'אנחנו בודקים את המחשב, מגדירים מודל שמתאים לו ופותחים איתו צ׳אט.',
   'overview.reviewOnly': 'סביבת סקירה: התפקיד שלכם מאפשר לבדוק ראיות ולהגיש סקירות. פעולות הגדרה ואימון מוסתרות.',
   'overview.team': 'גישת צוות',
   'overview.loadingUsage': 'טוען את השימוש שנרשם…',
