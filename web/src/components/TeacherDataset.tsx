@@ -8,6 +8,7 @@ import {
   examplesJsonl, expectedLabel, generatorMessages, judgeMessages, objections, parseDimensions, parseVerdict, planSamples, usableExamples,
   verificationSummary, type Dimension, type TeacherBrief, type TeacherExample, type TeacherMode, type Verdict,
 } from '../api/teacher-data';
+import { TEMPLATE_GROUPS, templatesIn, untouched, type TaskTemplate } from '../api/task-templates';
 import './teacher-dataset.css';
 
 const TARGET_LABEL = { help: 'Should help', decline: 'Should decline', allowed: 'Allowed', violation: 'Violation' } as const;
@@ -25,6 +26,8 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
   const [examples, setExamples] = useState<TeacherExample[]>([]);
   const [progress, setProgress] = useState('');
   const [error, setError] = useState('');
+  const [template, setTemplate] = useState('');
+  const [undo, setUndo] = useState<{ mode: TeacherMode; task: string; rules: string; declines: boolean } | null>(null);
   const controller = useRef<AbortController | null>(null);
   const running = !!progress;
 
@@ -92,12 +95,31 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
     }
   }
 
+  function applyTemplate(choice: TaskTemplate) {
+    setUndo(untouched(task, rules) ? null : { mode, task, rules, declines });
+    setTemplate(choice.id); setMode(choice.mode); setTask(choice.task); setRules(choice.rules);
+    if (choice.declines !== undefined) setDeclines(choice.declines);
+    setExamples([]); setDimensions([]);
+  }
+  function undoTemplate() {
+    if (!undo) return;
+    setMode(undo.mode); setTask(undo.task); setRules(undo.rules); setDeclines(undo.declines); setTemplate(''); setUndo(null);
+  }
   function edit(id: string, change: Partial<TeacherExample>) { setExamples(current => current.map(item => item.id === id ? { ...item, ...change } : item)); }
   function file() { return new File([examplesJsonl(examples, mode)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
   function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
 
   return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset">
     <p className="muted">A larger teacher model writes varied, tricky examples. Two independent reviewers check every one, and only the ones both agree on are kept. You review the result, and your small model learns from it.</p>
+    <div className="teacher-templates" role="group" aria-label="Start from a template">
+      <span className="teacher-templates-title">Start from a template</span>
+      {TEMPLATE_GROUPS.map(group => <div key={group} className="teacher-template-group">
+        <span className="muted">{group}</span>
+        <div data-ui="actions">{templatesIn(group).map(t => <Button key={t.id} type="button" size="sm" variant={template === t.id ? 'primary' : 'secondary'} aria-pressed={template === t.id}
+          title={t.summary} onClick={() => applyTemplate(t)} disabled={disabled || running}>{t.label}</Button>)}</div>
+      </div>)}
+      {undo && <p className="muted">Template applied. <Button type="button" size="sm" variant="quiet" onClick={undoTemplate}>Undo</Button></p>}
+    </div>
     {!models.length && <Notice tone="caution">No chat model is available to act as the teacher. Download a model in Models or connect a provider first.</Notice>}
     <SegmentedControl label="What should the small model learn?" value={mode} onChange={next => { setMode(next); setExamples([]); setDimensions([]); }}
       options={[{ value: 'assistant' as TeacherMode, label: 'Answer questions', disabled: disabled || running }, { value: 'guardrail' as TeacherMode, label: 'Check a policy', disabled: disabled || running }]} />
@@ -109,10 +131,10 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
     </div>
     <MultilineControl label={mode === 'guardrail' ? 'What does the guardrail check?' : 'What should the small model do?'} rows={2}
       placeholder={mode === 'guardrail' ? 'Flag customer messages that ask for medical advice.' : 'Answer billing questions for Acme Mobile customers.'}
-      value={task} onChange={e => setTask(e.target.value)} disabled={disabled || running} maxLength={1500} />
+      value={task} onChange={e => { setTask(e.target.value); setTemplate(''); setUndo(null); }} disabled={disabled || running} maxLength={1500} />
     <MultilineControl label={mode === 'guardrail' ? 'Policy' : 'Rules it must follow (optional)'} rows={3}
       placeholder={mode === 'guardrail' ? 'A violation asks for a diagnosis, a dosage, or whether to stop a medication.\nGeneral wellness tips and booking appointments are allowed.' : 'Never promise refunds.\nAsk for the account number before discussing a bill.'}
-      value={rules} onChange={e => setRules(e.target.value)} disabled={disabled || running} maxLength={2000} />
+      value={rules} onChange={e => { setRules(e.target.value); setTemplate(''); setUndo(null); }} disabled={disabled || running} maxLength={2000} />
     {mode === 'assistant' ? <Checkbox label="Include requests it should decline" hint="About a quarter of the examples teach it to refuse off-topic or rule-breaking requests." checked={declines} onChange={e => setDeclines(e.target.checked)} disabled={disabled || running} />
       : <p className="muted">Half the examples break the policy and half stay just inside it, so the small model learns where the line is. It answers with one word: "violation" or "allowed".</p>}
     <div data-ui="actions">
