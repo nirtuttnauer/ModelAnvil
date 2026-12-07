@@ -1,6 +1,7 @@
 import type { SweepTag } from './training-sweeps';
 import type { ModelCapabilities } from './resources';
 import type { GuidedRevision } from './guided-training';
+import { t, type MessageKey } from '../i18n/index.ts';
 import type { ModelExportOption } from './model-export';
 import type { OptimizationProfile, TelemetryMetric } from './training-telemetry';
 
@@ -36,18 +37,18 @@ export interface InferResult {
   inference: { is_verified: boolean; prompt: string; completion: string; generated_tokens: string[] };
 }
 
-const METHODS: Record<string, string> = {
-  full_sft: 'Full fine-tuning', lora_adapter: 'LoRA adapter', qlora_adapter: 'QLoRA adapter (4-bit)',
-  continued_pretraining: 'Continued pretraining', scratch_pretraining: 'Train from scratch',
+const METHODS: Record<string, MessageKey> = {
+  full_sft: 'train.method.full', lora_adapter: 'train.method.lora', qlora_adapter: 'train.method.qlora',
+  continued_pretraining: 'train.method.continued', scratch_pretraining: 'train.method.scratch',
 };
 
 /** Human label for a recipe type; raw identifiers never reach the screen. */
 export function trainingMethodLabel(recipe: string | null | undefined): string {
-  if (!recipe) return 'Unknown method';
-  return METHODS[recipe] ?? recipe.replaceAll('_', ' ');
+  if (!recipe) return t('train.method.unknown');
+  return METHODS[recipe] ? t(METHODS[recipe]) : recipe.replaceAll('_', ' ');
 }
 
 /** Stable per-list ordinal: "Training run 2". */
 export function trainingRunLabel(runs: { run_id: string }[], id: string): string {
-  return `Training run ${runs.findIndex(run => run.run_id === id) + 1}`;
+  return t('train.runNumber', { number: `${runs.findIndex(run => run.run_id === id) + 1}` });
 }
