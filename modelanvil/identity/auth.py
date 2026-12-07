@@ -76,7 +76,8 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
                 if project_id and project_id != parsed_project_id:
                     raise exceptions.AuthenticationFailed("Key is restricted to a different project.")
                 from modelanvil.identity.models import Project
-                if not Project.objects.filter(tenant_id=tenant.tenant_id, id=parsed_project_id).exists():
+                # all_objects: the active tenant is not set to this key's tenant yet.
+                if not Project.all_objects.filter(tenant_id=tenant.tenant_id, id=parsed_project_id).exists():
                     raise exceptions.AuthenticationFailed("Project not found in active tenant.")
                 project_id = parsed_project_id
             except (ValueError, TypeError):

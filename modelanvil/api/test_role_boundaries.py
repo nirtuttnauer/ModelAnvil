@@ -164,3 +164,32 @@ class RoleBoundaryTests(TestCase):
             "/api/v1/api-keys/", {"name": "other", "project": str(self.project_2.id)}, format="json", **scoped,
         )
         self.assertEqual(response.status_code, 403, response.content)
+
+
+@override_settings(ALLOWED_HOSTS=["testserver"])
+class ProjectHeaderLookupTests(TestCase):
+    def test_project_header_resolves_against_the_keys_tenant_not_a_stale_one(self) -> None:
+        from rest_framework.test import APIRequestFactory
+
+        from modelanvil.core.tenancy import set_active_tenant
+        from modelanvil.identity.auth import ApiKeyAuthentication
+        from modelanvil.identity.models import ApiKey, generate_api_key
+
+        tenant = Tenant.objects.create(slug="mine", name="Mine")
+        stale = Tenant.objects.create(slug="stale", name="Stale")
+        team = Team.objects.create(slug="t", name="T", tenant_id=tenant.tenant_id)
+        project = Project.objects.create(team=team, slug="p", name="P", tenant_id=tenant.tenant_id)
+        secret, digest = generate_api_key()
+        ApiKey.objects.create(tenant=tenant, name="k", role="engineer", secret_hash=digest)
+        request = APIRequestFactory().get(
+            "/api/v1/projects/", HTTP_AUTHORIZATION=f"Bearer {secret}", HTTP_X_PROJECT_ID=str(project.id),
+        )
+        set_active_tenant(stale.tenant_id)
+        try:
+            from rest_framework.request import Request
+
+            drf_request = Request(request)
+            ApiKeyAuthentication().authenticate(drf_request)
+            self.assertEqual(drf_request.modelanvil_project_id, project.id)
+        finally:
+            set_active_tenant(None)
