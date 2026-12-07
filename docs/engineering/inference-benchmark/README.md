@@ -22,6 +22,9 @@ top token went missing (the config changed the model).
 | 2026-12-07T02:52 | warm-cache-threads-nofa | smol-q8 | 2.423 | 1.628 | 529 | 112.0 | 372.7 | 9% | inf | 4 CPU |
 | 2026-12-07T02:55 | baseline | smol-f16 | 4.040 | 1.960 | 202 | 38.4 | 485.3 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T02:56 | warm-cache-threads | smol-f16 | 2.201 | 1.527 | 625 | 82.7 | 508.7 | 55% | 0.000 | 4 CPU |
+| 2026-12-07T03:16 | warm-cache-threads-ubatch256 | smol-q8 | 2.036 | 1.478 | 757 | 123.8 | 347.4 | 9% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch1024 | smol-q8 | 1.987 | 1.505 | 871 | 131.6 | 350.1 | 9% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch2048 | smol-q8 | 2.079 | 1.590 | 860 | 114.4 | 399.8 | 9% | 0.000 | 4 CPU |
 
 ## decode: Short prompt, 256 generated tokens
 
@@ -37,6 +40,9 @@ top token went missing (the config changed the model).
 | 2026-12-07T02:52 | warm-cache-threads-nofa | smol-q8 | 0.138 | 0.000 | 2854 | 110.2 | 372.7 | 1% | inf | 4 CPU |
 | 2026-12-07T02:55 | baseline | smol-f16 | 3.819 | 1.877 | 203 | 33.7 | 485.3 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T02:56 | warm-cache-threads | smol-f16 | 0.131 | 0.000 | 3020 | 81.1 | 508.7 | 9% | 0.000 | 4 CPU |
+| 2026-12-07T03:16 | warm-cache-threads-ubatch256 | smol-q8 | 0.098 | 0.000 | 4027 | 132.4 | 347.4 | 1% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch1024 | smol-q8 | 0.106 | 0.000 | 3755 | 134.0 | 350.1 | 1% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch2048 | smol-q8 | 0.104 | 0.000 | 3792 | 115.8 | 399.8 | 1% | 0.000 | 4 CPU |
 
 ## long_prompt: About 1,500 prompt tokens, 16 generated
 
@@ -52,6 +58,9 @@ top token went missing (the config changed the model).
 | 2026-12-07T02:52 | warm-cache-threads-nofa | smol-q8 | 3.788 | 0.000 | 454 | 80.9 | 372.7 | 19% | 0.170 | 4 CPU |
 | 2026-12-07T02:55 | baseline | smol-f16 | 11.921 | 1.979 | 173 | 24.8 | 485.3 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T02:56 | warm-cache-threads | smol-f16 | 2.736 | 0.000 | 630 | 64.0 | 508.7 | 6% | 0.000 | 4 CPU |
+| 2026-12-07T03:16 | warm-cache-threads-ubatch256 | smol-q8 | 2.075 | 0.000 | 829 | 92.3 | 347.4 | 38% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch1024 | smol-q8 | 2.071 | 0.000 | 830 | 93.8 | 350.1 | 38% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch2048 | smol-q8 | 2.217 | 0.000 | 776 | 84.1 | 399.8 | 38% | 0.000 | 4 CPU |
 
 ## chat: Four-turn chat; history grows each turn
 
@@ -67,4 +76,7 @@ top token went missing (the config changed the model).
 | 2026-12-07T02:52 | warm-cache-threads-nofa | smol-q8 | 0.482 | 0.000 | 2229 | 104.2 | 372.7 | 0% | inf | 4 CPU |
 | 2026-12-07T02:55 | baseline | smol-f16 | 7.940 | 2.001 | 182 | 29.6 | 485.3 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T02:56 | warm-cache-threads | smol-f16 | 0.474 | 0.000 | 2265 | 75.9 | 508.7 | 7% | 0.000 | 4 CPU |
+| 2026-12-07T03:16 | warm-cache-threads-ubatch256 | smol-q8 | 0.313 | 0.000 | 3438 | 112.3 | 347.4 | 2% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch1024 | smol-q8 | 0.323 | 0.000 | 3325 | 114.5 | 350.1 | 2% | 0.000 | 4 CPU |
+| 2026-12-07T03:17 | warm-cache-threads-ubatch2048 | smol-q8 | 0.322 | 0.000 | 3336 | 105.8 | 399.8 | 2% | 0.000 | 4 CPU |
 
