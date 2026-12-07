@@ -1,0 +1,2 @@
+.desktop-runtime { display: grid; gap: var(--space-8); margin: var(--space-8) 0; }
+.desktop-runtime > p[role="status"] { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); }
