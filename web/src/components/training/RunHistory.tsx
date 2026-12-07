@@ -5,13 +5,15 @@ import { LineChart } from '../Charts';
 import { DataInspector } from '../DataInspector';
 import { trainingMethodLabel, type TrainingRun } from '../../api/training';
 import { evidenceTitle } from '../../api/evidence-label';
+import { useFunTitle } from '../delight/useFun';
 
 export function RunHistory({ runs, selectedId, comparisonIds, onComparisonChange, compared, compareBlocked, runLabel, runHref, onInspect, onMonitor }: {
   runs: TrainingRun[]; selectedId?: string; comparisonIds: string; onComparisonChange(value: string): void; compared: TrainingRun[]; compareBlocked: string[];
   runLabel(id: string): string; runHref(run: TrainingRun): string; onInspect(run: TrainingRun): void; onMonitor(run: TrainingRun): void;
 }) {
+  const funTitle = useFunTitle();
   const chosen = comparisonIds.split(',').filter(Boolean);
-  if (!runs.length) return <EmptyState title="No training runs yet" description="Runs you start appear here with their method, progress and checkpoints." layout="centered" />;
+  if (!runs.length) return <EmptyState title={funTitle('No training runs yet', 'fun.empty.runs')} description="Runs you start appear here with their method, progress and checkpoints." layout="centered" />;
   return <>
     <div className="table-scroll" tabIndex={0}>
       <RecordTable>

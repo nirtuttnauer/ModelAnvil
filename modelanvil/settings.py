@@ -257,6 +257,8 @@ MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
 # Experimental: fine-tuning a small model with a bigger teacher (docs/engineering/distillation.md). Off by default.
 MODELANVIL_EXPERIMENTAL_DISTILLATION = os.environ.get('MODELANVIL_EXPERIMENTAL_DISTILLATION', '0') == '1'
+# Experimental: group-relative RL with checked answers on the real pinned SmolLM2 (CPU worker). Off by default.
+MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHECKED_RL', '0') == '1'
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
     'https://huggingface.co,https://us.aws.cdn.hf.co,https://us.gcp.cdn.hf.co,https://cdn-lfs.huggingface.co,https://cdn-lfs-us-1.hf.co,https://cas-bridge.xethub.hf.co,https://cdn-lfs.hf.co,https://api.github.com,https://raw.githubusercontent.com,https://github.com,https://archive.ics.uci.edu').split(',') if v.strip()]
 # Optional research web search, off by default. JSON such as {"provider": "searxng", "endpoint": "https://search.example"}
@@ -265,6 +267,12 @@ MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_
 # issuer and MCP resource URLs match what agents see. Extra browser origins may call /mcp when listed here.
 MODELANVIL_PUBLIC_URL = os.environ.get('MODELANVIL_PUBLIC_URL', '').rstrip('/')
 MODELANVIL_MCP_ALLOWED_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_MCP_ALLOWED_ORIGINS', '').split(',') if v.strip()]
+# Remote MCP servers people connect from Settings. Credentials are sealed with a key derived from
+# MODELANVIL_SECRETS_KEY (falls back to SECRET_KEY). MODELANVIL_MCP_CONNECT_ORIGINS, when set, is the only
+# list of origins that may be connected; private addresses need MODELANVIL_MCP_ALLOW_PRIVATE.
+MODELANVIL_SECRETS_KEY = os.environ.get('MODELANVIL_SECRETS_KEY', '')
+MODELANVIL_MCP_CONNECT_ORIGINS = [v.strip().rstrip('/') for v in os.environ.get('MODELANVIL_MCP_CONNECT_ORIGINS', '').split(',') if v.strip()]
+MODELANVIL_MCP_ALLOW_PRIVATE = os.environ.get('MODELANVIL_MCP_ALLOW_PRIVATE', '').lower() in ('1', 'true', 'yes')
 MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')
 os.environ['HF_HUB_DISABLE_TELEMETRY'] = '1'
 os.environ['HF_HUB_DISABLE_XET'] = '1'

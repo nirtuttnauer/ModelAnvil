@@ -3,11 +3,12 @@ import { Button, Disclosure, StatusBadge } from './ui';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { CheckCircle2, CircleHelp, XCircle } from 'lucide-react';
 import { DataInspector, dataLabel, TextContent } from './DataInspector';
+import { CONVERSATION_NOTE, isConversation, learnedSummary, type EncodedSample } from '../api/learned-tokens';
 import './workbench-components.css';
 
 export interface PreflightReport {
   status: string; recipe_type: string; execution_mode: string; checked_at?: string;
-  samples: { sample_id: string | null; text_preview: string; token_count: number; token_ids: number[] }[];
+  samples: EncodedSample[];
   checks: { check: string; category: string; status: string; blocking: boolean; reason: string; corrective_action?: string | null; detail?: Record<string, unknown> }[];
   estimate: { known: boolean; source: string; assumptions: string[]; units: Record<string, string | null>; currency: string | null; uncertainty: string;
     parameter_count?: number; total_tokens?: number; estimated_flops?: number; estimated_duration_seconds?: number;
@@ -60,7 +61,12 @@ export function PreflightChecklist({ report, busy, form, onLaunch, onRefresh, ti
       <div><dt>Next-token pairs</dt><dd>{finite(report.estimate.total_tokens)}</dd></div><div><dt>Estimated cost</dt><dd>{report.estimate.estimated_cost.known && typeof report.estimate.estimated_cost.value === 'number' && Number.isFinite(report.estimate.estimated_cost.value) ? `${report.estimate.estimated_cost.value} ${report.estimate.currency || ''}` : `Unknown — ${report.estimate.estimated_cost.reason || 'No recorded rate'}`}</dd></div>
       {report.budget && <><div><dt>Requested</dt><dd>{report.budget.requested} {report.budget.unit}</dd></div><div><dt>Remaining / limit</dt><dd>{report.budget.remaining} / {report.budget.limit} {report.budget.unit}</dd></div><div><dt>Already committed</dt><dd>{report.budget.committed} {report.budget.unit}</dd></div></>}
     </dl><p className="wb-muted">{report.estimate.source} · uncertainty: {report.estimate.uncertainty}</p>{report.estimate.assumptions.length > 0 && <details><summary>Estimate assumptions</summary><ul>{report.estimate.assumptions.map((assumption, index) => <li key={index}>{assumption}</li>)}</ul></details>}</section></div>
-    {!!report.samples.length && <details><summary>Encoded training samples · {report.sample_count ?? 'Unknown'} total, showing {report.samples.length}</summary><ol className="preflight-samples">{report.samples.map((sample, index) => <li key={index}><strong>{sample.sample_id && !isOpaqueIdentifier(sample.sample_id) ? sample.sample_id : `Sample ${index + 1}`}</strong><Identifier value={sample.sample_id} label="Source sample ID" /><p className="wb-muted">{sample.token_count} tokens</p><TextContent text={sample.text_preview} /><details><summary>Exact token IDs</summary><div className="wb-token-ids">{sample.token_ids.map((token, i) => <code key={i}>{token}</code>)}</div></details></li>)}</ol></details>}
+    {!!report.samples.length && <details><summary>Encoded training samples · {report.sample_count ?? 'Unknown'} total, showing {report.samples.length}</summary>
+      {report.samples.some(isConversation) && <p className="preflight-conversation-note">{CONVERSATION_NOTE}</p>}
+      <ol className="preflight-samples">{report.samples.map((sample, index) => <li key={index}><strong>{sample.sample_id && !isOpaqueIdentifier(sample.sample_id) ? sample.sample_id : `Sample ${index + 1}`}</strong><Identifier value={sample.sample_id} label="Source sample ID" /><p className="wb-muted">{learnedSummary(sample)}</p><TextContent text={sample.text_preview} />
+        <details><summary>{isConversation(sample) ? 'Exact token IDs · learned tokens highlighted' : 'Exact token IDs'}</summary><div className="wb-token-ids">{sample.token_ids.map((token, i) => sample.learned?.[i]
+          ? <code key={i} className="wb-token-learned" title="Learned: an assistant reply token">{token}</code> : <code key={i}>{token}</code>)}</div>
+          {isConversation(sample) && <p className="wb-token-legend"><span className="wb-token-learned" aria-hidden="true" /> Learned (assistant reply) <span aria-hidden="true" /> Context (system and user)</p>}</details></li>)}</ol></details>}
     <details><summary>Pinned input revisions and digests</summary><DataInspector value={report.pins} /></details>
     </Disclosure>
     <p className="wb-muted">{report.capacity_note} {expired || expiryUnknown ? 'Run preflight again to refresh the launch approval.' : `Expires in ${Math.max(1, Math.ceil((deadline - now) / 60000))} min.`}</p>

@@ -34,7 +34,9 @@ Each run pins one explicit optimization profile, sent as `hyperparameters.optimi
 
 Preview checks the profile first, as the blocking `optimization-profile` check, before inputs resolve: an unsupported or incompatible profile never stages files or probes the device, and launch refuses it without a job or budget reservation. Refused: FP16 compute (no dynamic loss scaling is implemented), every FP8 variant (see below), packing with one sample per step, batch sizes above eight, Adafactor (failed its held-out gate), 8-bit or paged optimizers (CUDA bitsandbytes), non-MLX attention backends and unknown settings. The complete profile and its optimizer are part of the run's pins and every checkpoint, so recovery refuses a checkpoint written with a different profile, and optimizer-state restore refuses mismatched keys, shapes or precision.
 
-Assistant-label masking does not apply here: this runtime accepts plain text only and refuses conversation rows. Packing and padding never truncate or split a sample.
+Conversations train on the assistant replies only, the same way as the managed GPU profile. The shared tokenizer step (`tokenize_blocks`) gives each conversation labels, with `-100` on system and user tokens; `mlx_profile.supervision` turns those into per-pair loss weights, so a pair whose target is a prompt token carries zero weight. The loss is the mean over learned reply tokens only. Packing keeps the boundary pair unsupervised and applies each sample's own weights inside it. Labels that do not match the token IDs, or a conversation with no reply tokens, are refused at preview before any device work. Each step reports `context_positions` (prompt pairs read but not learned) beside `padding_positions`. The training preview marks the learned tokens of each sample. Completed chat runs are served with the role template like other chat fine-tunes. Packing and padding never truncate or split a sample.
+
+Tested in the cloud with MLX's Linux CPU build (weights, packing boundaries, masked loss on a tiny model); a full Apple GPU run on the pinned model still needs a Mac.
 
 ### Telemetry
 

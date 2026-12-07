@@ -13,9 +13,9 @@ import { ConnectApps } from './components/ConnectApps';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { announce } from './components/primitives';
 import { applyLocale, t, useLocale, type MessageKey } from './i18n';
-import { AgentConnections } from './components/AgentConnections';
+import { ConnectAgentsPanel, type ConnectTab } from './components/AgentConnections';
 import { AgentConsent } from './components/AgentConsent';
-import { PENDING_KEY, agentRequestFromHash } from './api/agent-access';
+import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles } from 'lucide-react';
@@ -205,7 +205,10 @@ export function App() {
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
   const [shortcutsOpen, setShortcutsOpen] = React.useState(false);
-  const [connectAgentsOpen, setConnectAgentsOpen] = React.useState(() => window.location.hash === '#settings/agents');
+  const [connectAgentsOpen, setConnectAgentsOpen] = React.useState(() => window.location.hash === '#settings/agents' || !!remoteServerReturn(window.location.hash));
+  // Coming back from an MCP server's sign-in page lands on #settings/mcp-servers?connected=… or ?error=….
+  const [serverReturn, setServerReturn] = React.useState(() => remoteServerReturn(window.location.hash));
+  const [connectTab, setConnectTab] = React.useState<ConnectTab>(() => remoteServerReturn(window.location.hash) ? 'servers' : 'agents');
   // An agent's sign-in lands on #authorize-agent?request=…; keep it through sign-in, which changes the hash.
   const [agentRequest, setAgentRequest] = React.useState<string | null>(() => {
     const fromHash = agentRequestFromHash(window.location.hash);
@@ -313,7 +316,9 @@ export function App() {
     const onHashChange = () => {
       const request = agentRequestFromHash(window.location.hash);
       if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }
-      if (window.location.hash === '#settings/agents') setConnectAgentsOpen(true);
+      if (window.location.hash === '#settings/agents') { setConnectTab('agents'); setConnectAgentsOpen(true); }
+      const returned = remoteServerReturn(window.location.hash);
+      if (returned) { setServerReturn(returned); setConnectTab('servers'); setConnectAgentsOpen(true); }
       setRunRoute(parseRunRoute(window.location.hash));
       setResourceRoute(parseResourceRoute(window.location.hash));
       setActive(currentPage());
@@ -509,7 +514,7 @@ export function App() {
           <Button type="button" ref={menuButton} variant="quiet" icon className="menu-button" aria-label={t('shell.menuToggle')} aria-expanded={navigationOpen} aria-controls="workspace-navigation" onClick={() => setNavigationOpen((value) => !value)}>
             <MenuIcon size={20} aria-hidden="true" />
           </Button>
-          <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')}>
+          <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')} inert={navigationOpen || undefined}>
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
           <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
@@ -610,11 +615,11 @@ export function App() {
         </Dialog>
 
         <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
-        <Dialog title={t('settings.connectAgents')} description="Let AI agents use ModelAnvil's tools, with the permissions you approve." size="lg" open={connectAgentsOpen} onClose={() => {
-          setConnectAgentsOpen(false);
-          if (window.location.hash === '#settings/agents') window.history.replaceState(null, '', '#overview');
+        <Dialog title={t('settings.connectAgents')} description="Let AI agents use ModelAnvil, and let chat use tools from other MCP servers." size="lg" open={connectAgentsOpen} onClose={() => {
+          setConnectAgentsOpen(false); setServerReturn(null);
+          if (window.location.hash === '#settings/agents' || remoteServerReturn(window.location.hash)) window.history.replaceState(null, '', '#overview');
         }}>
-          {connectAgentsOpen && <AgentConnections token={token} />}
+          {connectAgentsOpen && <ConnectAgentsPanel key={connectTab} token={token} initialTab={connectTab} returned={serverReturn} projectKey={projectLoading ? null : activeProjectId} />}
         </Dialog>
 
         <CreateProjectModal

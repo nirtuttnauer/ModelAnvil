@@ -17,6 +17,9 @@ from urllib.parse import urlsplit,quote
 import urllib.request
 
 PROTOCOL='2025-11-25'
+# Older revisions some remote servers still answer with; the tools profile used here is the same.
+ACCEPTED=(PROTOCOL,'2025-06-18','2025-03-26')
+HEADER_NAME=re.compile(r'[A-Za-z0-9-]{1,64}')
 MAX_BYTES=256*1024
 ROOT=Path(__file__).resolve().parents[1]
 spec=importlib.util.spec_from_file_location('bounded_function_schema',ROOT/'modelanvil/runners/tool_schema.py')
@@ -41,9 +44,30 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self,*args,**kwargs):return None
 
 
+def pinned_handler(address):
+    """Connect to the address the parent checked; TLS still verifies the URL's host name."""
+    import http.client,socket,ssl
+
+    class Pinned(http.client.HTTPSConnection):
+        def connect(self):
+            sock=socket.create_connection((address,self.port),self.timeout)
+            self.sock=ssl.create_default_context().wrap_socket(sock,server_hostname=self.host)
+
+    class PinnedPlain(http.client.HTTPConnection):
+        def connect(self):self.sock=socket.create_connection((address,self.port),self.timeout)
+
+    class Handler(urllib.request.HTTPSHandler):
+        def https_open(self,req):return self.do_open(Pinned,req)
+
+    class PlainHandler(urllib.request.HTTPHandler):
+        def http_open(self,req):return self.do_open(PinnedPlain,req)
+
+    return [Handler(),PlainHandler()]
+
+
 class Session:
     def __init__(self,server):
-        self.server=server;self.identifier=0;self.session=None;self.proc=None;self.temporary=None
+        self.server=server;self.identifier=0;self.session=None;self.proc=None;self.temporary=None;self.version=PROTOCOL
         if server['kind']=='builtin_math':
             self.temporary=tempfile.TemporaryDirectory(prefix='modelanvil-mcp-server-')
             self.proc=subprocess.Popen([sys.executable,'-I',str(ROOT/'scripts/bounded_math_mcp.py')],
@@ -55,8 +79,12 @@ class Session:
                     or endpoint.scheme!='https' and not (server.get('allow_http_loopback') is True and endpoint.scheme=='http' and endpoint.hostname in ('127.0.0.1','::1'))):
                 raise ValueError('Unsupported MCP endpoint.')
             secret=server.get('credential','')
-            if not isinstance(secret,str) or len(secret)>2048 or '\r' in secret or '\n' in secret:raise ValueError('Invalid MCP credential.')
-            self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+            if not isinstance(secret,str) or len(secret)>4096 or '\r' in secret or '\n' in secret:raise ValueError('Invalid MCP credential.')
+            header=server.get('auth_header') or 'Authorization'
+            if not isinstance(header,str) or not HEADER_NAME.fullmatch(header):raise ValueError('Invalid MCP credential header.')
+            address=server.get('resolve_to')
+            pinned=pinned_handler(address) if isinstance(address,str) and address else []
+            self.opener=urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect(),*pinned)
         else:raise ValueError('Unsupported installed MCP transport.')
 
     def close(self):
@@ -90,12 +118,16 @@ class Session:
                     if value.get('id')==identifier:return self.result(value,identifier)
                 raise ValueError('MCP response did not match its request.')
         headers={'Content-Type':'application/json','Accept':'application/json, text/event-stream',
-            'MCP-Protocol-Version':PROTOCOL,'Mcp-Method':method}
+            'MCP-Protocol-Version':self.version,'Mcp-Method':method}
         if method=='tools/call':headers['Mcp-Name']=params['name']
         if self.session:headers['Mcp-Session-Id']=self.session
-        if self.server.get('credential'):headers['Authorization']='Bearer '+self.server['credential']
+        if self.server.get('credential'):
+            header=self.server.get('auth_header') or 'Authorization'
+            # A connected server's header value is sent as stored; installed credentials are bearer tokens.
+            headers[header]=self.server['credential'] if self.server.get('raw_header') else 'Bearer '+self.server['credential']
         req=urllib.request.Request(self.server['endpoint'],data=raw,headers=headers,method='POST')
-        with self.opener.open(req,timeout=1) as response:
+        # Installed targets are expected on the local network; connected servers may be farther away.
+        with self.opener.open(req,timeout=6 if self.server.get('source')=='connected' else 1) as response:
             if notification:
                 if response.status not in (200,202,204):raise ValueError('MCP notification was not accepted.')
                 return None
@@ -131,10 +163,35 @@ class Session:
 
     def initialize(self):
         result=self.send('initialize',{'protocolVersion':PROTOCOL,'capabilities':{},'clientInfo':{'name':'ModelAnvil bounded tools','version':'1'}})
-        if result.get('protocolVersion')!=PROTOCOL or not isinstance(result.get('capabilities',{}).get('tools'),dict):
+        accepted=ACCEPTED if self.server.get('source')=='connected' else (PROTOCOL,)
+        if result.get('protocolVersion') not in accepted or not isinstance(result.get('capabilities',{}).get('tools'),dict):
             raise ValueError('The MCP server does not support the qualified tools/protocol profile.')
+        self.version=result['protocolVersion']
         self.send('notifications/initialized',{},notification=True)
-        return {'protocol_version':PROTOCOL,'server_info':result.get('serverInfo',{})}
+        info=result.get('serverInfo',{})
+        info={k:info[k] for k in ('name','title','version') if isinstance(info,dict) and isinstance(info.get(k),str) and len(info[k])<=200}
+        return {'protocol_version':self.version,'server_info':info}
+
+    def full_catalog(self):
+        """Every tool the server offers, for choosing an allowlist; nothing is called."""
+        found={};cursor=None
+        for _ in range(4):
+            result=self.send('tools/list',{'cursor':cursor} if cursor else {})
+            values=result.get('tools')
+            if not isinstance(values,list) or len(values)>128:raise ValueError('MCP tool catalog exceeds its bound.')
+            for value in values:
+                if not isinstance(value,dict) or not isinstance(value.get('name'),str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}',value['name']):continue
+                notes=value.get('annotations') if isinstance(value.get('annotations'),dict) else {}
+                title=value.get('title') if isinstance(value.get('title'),str) else notes.get('title')
+                description=value.get('description')
+                found[value['name']]={'name':value['name'],'title':title[:120] if isinstance(title,str) else '',
+                    'description':description[:600] if isinstance(description,str) else '','read_only':notes.get('readOnlyHint') is True,
+                    'destructive':notes.get('readOnlyHint') is not True and notes.get('destructiveHint') is not False}
+                if len(found)>=128:break
+            cursor=result.get('nextCursor')
+            if not cursor or len(found)>=128:break
+            if not isinstance(cursor,str) or len(cursor)>256:raise ValueError('MCP pagination cursor exceeds its bound.')
+        return sorted(found.values(),key=lambda tool:tool['name'])
 
     def catalog(self,allowed):
         found={};cursor=None
@@ -163,6 +220,14 @@ def main():
     raw=sys.stdin.buffer.read(65537)
     if not 0<len(raw)<=65536:raise ValueError('MCP broker input exceeds its bound.')
     request=function_schema.loads(raw);server=request['server'];allowed=server['allowed_tools']
+    if request['operation']=='catalog':
+        started=time.monotonic();session=Session(server)
+        try:
+            protocol=session.initialize();tools=session.full_catalog()
+            print(json.dumps({'schema_version':'modelanvil.mcp-tool-client.v1','status':'completed','protocol':protocol,
+                'result':{'catalog':tools},'wall_seconds':time.monotonic()-started,'production_qualified':False},allow_nan=False))
+        finally:session.close()
+        return
     if (not isinstance(allowed,list) or not 1<=len(allowed)<=8 or len(set(allowed))!=len(allowed)
             or any(not isinstance(n,str) or not re.fullmatch(r'[A-Za-z0-9_.-]{1,128}',n) for n in allowed)):
         raise ValueError('MCP broker needs an explicit bounded tool allowlist.')

@@ -16,6 +16,8 @@ site_urlpatterns = [
     path("oauth/token", views.token, name="oauth-token"),
     path("oauth/register", views.register, name="oauth-register"),
     path("oauth/revoke", views.revoke, name="oauth-revoke"),
+    path("oauth/mcp-callback", views.mcp_callback, name="oauth-mcp-callback"),
+    path("oauth/mcp-client.json", views.mcp_client_document, name="oauth-mcp-client"),
     path("mcp", mcp.endpoint, name="mcp"),
     path("mcp/", mcp.endpoint),
 ]
@@ -27,4 +29,7 @@ api_urlpatterns = [
     path("grants/", views.GrantList.as_view(), name="agent-access-grants"),
     path("grants/<uuid:grant_id>/", views.GrantDetail.as_view(), name="agent-access-grant"),
     path("grants/<uuid:grant_id>/activity/", views.GrantActivity.as_view(), name="agent-access-grant-activity"),
+    path("servers/", views.RemoteServerList.as_view(), name="agent-access-servers"),
+    path("servers/<uuid:server_id>/", views.RemoteServerDetail.as_view(), name="agent-access-server"),
+    path("servers/<uuid:server_id>/<str:action>/", views.RemoteServerAction.as_view(), name="agent-access-server-action"),
 ]
