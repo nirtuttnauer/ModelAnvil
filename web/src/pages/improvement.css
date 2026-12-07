@@ -1,5 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
+  .improvement-decision { display: grid; gap: var(--space-12); }
+  .improvement-decision > p { margin: 0; }
   .guided-evaluation,
   .improvement-report {
     display: grid;
