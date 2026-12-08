@@ -30,6 +30,7 @@ from modelanvil.jobs.access import accessible_jobs, cancellation_endpoint
 from modelanvil.jobs.models import Job, JobAttempt, Worker
 from modelanvil.runners.evidence import evaluation_evidence, training_evidence
 from modelanvil.runners.models import EvaluationRun, TrainingRun
+from modelanvil.runners.training.run_report import report as training_report
 
 KINDS = ("job", "training", "evaluation")
 MAX_METRICS = 200
@@ -412,6 +413,7 @@ def _training_payload(request, run) -> dict[str, Any]:
         },
         "metrics": {**_bounded(metrics, MAX_METRICS), "latest_loss": run.latest_loss},
         "checkpoints": _checkpoint_projection(run, pins),
+        "report": training_report(run, list(run.checkpoints.all())),
         "usage": _usage_projection(run.tenant_id, job.job_id if job else None),
         "links": _training_links(run, job),
         "evidence": training_evidence(run),
