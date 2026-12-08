@@ -86,6 +86,8 @@
   .training-inference-result { display: grid; gap: var(--space-12); }
   .training-run-cell { display: flex; align-items: center; gap: var(--space-4); }
   .training-run-cell + div { margin-top: var(--space-4); }
+  .training-time-cell { white-space: nowrap; }
+  .training-result-cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-block-end: var(--space-4); }
   .training-selected-row { background: var(--primary-surface); }
   @media (max-width: 1100px) { .training-config-layout { grid-template-columns: minmax(0, 1fr); } .training-run-preview { position: static; } .training-guide { display: none; } }
   @media (max-width: 768px) { .training-advanced { grid-template-columns: minmax(0, 1fr); padding: var(--space-16); } .training-progress { padding: var(--space-16); } }

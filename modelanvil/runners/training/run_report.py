@@ -166,9 +166,16 @@ def recipe(run) -> dict[str, Any]:
     }
 
 
-def report(run, checkpoints=None) -> dict[str, Any]:
+def _duration(run):
+    if not run.started_at:
+        return None
+    end = run.completed_at or run.updated_at
+    return (end - run.started_at).total_seconds() if end and end >= run.started_at else None
+
+
+def _diagnosis(run, checkpoints=None):
     rows = run.metrics_log or []
-    training = [(step, loss) for step, loss in _series(rows, 'loss')]
+    training = _series(rows, 'loss')
     validation = _series(rows, 'validation_loss')
     if not validation and checkpoints:
         validation = sorted(
@@ -177,18 +184,25 @@ def report(run, checkpoints=None) -> dict[str, Any]:
     baseline = next((row.get('validation_loss_before_training') for row in rows
                      if isinstance(row, dict) and _finite(row.get('validation_loss_before_training'))), None)
     early = (run.hardware_config or {}).get('early_stop')
-    diagnosis = diagnose(training, validation, status=run.status, early_stop=early, baseline_validation=baseline)
+    return diagnose(training, validation, status=run.status, early_stop=early, baseline_validation=baseline)
+
+
+def outcome(run) -> dict[str, Any]:
+    """The few values a run list needs; reads only the run row, so listing stays at a flat query count."""
+    diagnosis = _diagnosis(run)
+    return {key: diagnosis[key] for key in ('verdict', 'best_step', 'best_validation_loss', 'validation_improvement')} | {
+        'duration_seconds': _duration(run)}
+
+
+def report(run, checkpoints=None) -> dict[str, Any]:
+    rows = run.metrics_log or []
+    diagnosis = _diagnosis(run, checkpoints)
     speeds = [row['tokens_per_second'] for row in rows if isinstance(row, dict) and _finite(row.get('tokens_per_second'))]
-    duration = None
-    if run.started_at:
-        end = run.completed_at or run.updated_at
-        if end and end >= run.started_at:
-            duration = (end - run.started_at).total_seconds()
     output = run.output_model_version
     return {
         **diagnosis,
         'recipe': recipe(run),
-        'duration_seconds': duration,
+        'duration_seconds': _duration(run),
         'tokens_per_second': _mean(speeds),
         'output_model': {'id': str(output.model_version_id), 'name': output.model.name, 'version': output.revision_no} if output else None,
     }
