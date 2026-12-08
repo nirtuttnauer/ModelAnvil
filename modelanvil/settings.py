@@ -38,6 +38,10 @@ MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFER
 MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS = int(os.environ.get('MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS') or 300)
 # Separate from acquisition tokens: exact tenant/project/repository publication grants.
 MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT_TARGETS") or "{}")
+# In-app publishing with a project's connected Hugging Face account creates private repositories unless
+# the installation owner allows public ones. Extra HTTPS storage origins for LFS uploads may be installed here.
+MODELANVIL_HUB_PUBLISH_PUBLIC = os.environ.get('MODELANVIL_HUB_PUBLISH_PUBLIC', '').lower() in ('1', 'true', 'yes')
+MODELANVIL_HUB_PUBLISH_ORIGINS = [o for o in os.environ.get('MODELANVIL_HUB_PUBLISH_ORIGINS', '').split(',') if o.startswith('https://')]
 
 # Operator secrets are keyed by tenant UUID:project UUID; ambient Hub credentials are ignored.
 MODELANVIL_HUB_TOKENS = json.loads(os.environ.get('MODELANVIL_HUB_TOKENS', '{}'))

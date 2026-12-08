@@ -59,3 +59,14 @@ test('Data Lab dataset references accept dataset links and bare IDs only', async
   assert.equal(importName(dataset, dataset.files[1]), 'support-chats (test)');
   assert.match(filePath(dataset, 'data/test.jsonl'), /filename=data%2Ftest\.jsonl/);
 });
+
+test('publish target checks owner and name before sending', async () => {
+  const { repoProblem, blockerLink } = await import('../src/api/hub-publish.ts');
+  assert.equal(repoProblem('nir/support-slm', ['nir', 'acme']), '');
+  assert.equal(repoProblem('acme/support-slm', ['nir', 'acme']), '');
+  assert.match(repoProblem('other/x', ['nir', 'acme']), /one of nir, acme/);
+  assert.match(repoProblem('nir', ['nir']), /owner\/name/);
+  assert.match(repoProblem('nir/a b', ['nir']), /letters/);
+  assert.equal(blockerLink('Allow https://huggingface.co under Workspace settings › Privacy to publish.'), null);
+  assert.equal(blockerLink('The connected token can only read. Reconnect…').href, '#models?tab=discover');
+});

@@ -1,3 +1,4 @@
+import { ProjectSwitcher } from './components/ProjectSwitcher';
 import { applyFunAttribute } from './components/delight/useFun';
 import { Button, Dialog, Field, Notice, PageHeader, WorkspaceHeader } from './components/ui';
 import { PrivacySettings } from './components/PrivacySettings';
@@ -18,7 +19,7 @@ import { AgentConsent } from './components/AgentConsent';
 import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, ChevronRight, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -213,6 +214,12 @@ export function App() {
   const [draftToken, setDraftToken] = React.useState(token);
   const [datasetRefreshKey, setDatasetRefreshKey] = React.useState(0);
   const [refreshKey, setRefreshKey] = React.useState(0);
+  const [, setGuideVersion] = React.useState(0);
+  React.useEffect(() => {
+    const onGuide = () => setGuideVersion(value => value + 1);
+    window.addEventListener('modelanvil:first-run', onGuide);
+    return () => window.removeEventListener('modelanvil:first-run', onGuide);
+  }, []);
   const [apiStatus, setApiStatus] = React.useState('Checking API');
 
   // Organization connection state
@@ -517,6 +524,8 @@ export function App() {
   const visibleGroups = (reviewOnly ? reviewNavigation : showGuide
     ? navigationGroups.map((group, index) => index === 0 ? { ...group, names: ['Get Started' as Page, ...group.names] } : group) : navigationGroups)
     .map(group => ({ ...group, label: t(group.key) }));
+  // A finished guide leaves the rail but stays one search away.
+  const paletteNames = [...visibleGroups.flatMap((group) => group.names), ...(!reviewOnly && !showGuide ? ['Get Started' as Page] : [])];
   const navigationPages = pages.filter((page) => !page.slug).map((page) => ({ name: page.name, icon: page.icon, label: navigationLabel(page.name) }));
 
   return (
@@ -548,32 +557,12 @@ export function App() {
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
           <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
-            <span className="scope-org" title={tenantName}>{tenantName}</span>
-            <ChevronRight size={14} aria-hidden="true" />
-            <label className="organization-select">
-              <select
-                aria-label={t('shell.project')}
-                value={activeProjectId || ''}
-                disabled={organizationLoading || connectionBusy || projectLoading}
-                onChange={(e) => selectProject(e.target.value)}
-              >
-                {!activeProject && (
-                  <option value="" disabled>
-                    {projectLoading ? t('shell.loadingProject') : t('shell.selectProject')}
-                  </option>
-                )}
-                {projects.map((p) => (
-                  <option key={p.id} value={p.id}>
-                    {p.name}
-                  </option>
-                ))}
-                <option value="create-project">{t('shell.newProject')}</option>
-              </select>
-            </label>
+            <ProjectSwitcher organization={tenantName} projects={projects} activeId={activeProjectId || null} loading={projectLoading}
+              disabled={organizationLoading || connectionBusy || projectLoading} onSelect={selectProject} onCreate={() => selectProject('create-project')} />
           </div>
           <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
-            <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(visibleGroups.flatMap((group) => group.names), load)}
-              pages={visibleGroups.flatMap((group) => group.names.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon })))} />
+            <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(paletteNames, load)}
+              pages={paletteNames.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon }))} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu

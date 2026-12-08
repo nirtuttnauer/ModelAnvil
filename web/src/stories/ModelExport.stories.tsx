@@ -22,7 +22,18 @@ const meta = {
     // Demo exports are small placeholder files; use a normal browser download in the preview.
     Object.defineProperty(window, 'showSaveFilePicker', { configurable: true, value: undefined });
     let downloads = 0;
+    const hub = context.parameters.hubPublish as undefined | 'ready' | 'blocked';
+    const hubStatus = hub === 'blocked'
+      ? { can_publish: false, reasons: ['The connected token can only read. Reconnect with a token that can write to repositories.'], owners: ['nir-t'], suggested_repo: 'nir-t/support-slm-v2', publications: [], public_allowed: false }
+      : { can_publish: true, reasons: [], owners: ['nir-t', 'acme-labs'], suggested_repo: 'acme-labs/support-slm-v2', public_allowed: false,
+          publications: [{ repo_id: 'acme-labs/support-slm-v1', revision: '9c41e07d'.padEnd(40, '0'), private: true, created: true }] };
     context.msw.use(
+      http.get('/api/v1/training-runs/:id/hub-publish/', () => hub ? HttpResponse.json(hubStatus) : HttpResponse.json({ detail: 'Not found.' }, { status: 404 })),
+      http.post('/api/v1/training-runs/:id/hub-publish/', async ({ request }) => {
+        const body = JSON.parse(await request.text() || '{}') as { repo_id: string };
+        return HttpResponse.json({ repo_id: body.repo_id, revision: '4be1f2a9'.padEnd(40, '0'), private: true, created: true, url: `https://huggingface.co/${body.repo_id}`,
+          files: ['README.md', 'LICENSE.txt', 'config.json', 'model.safetensors', 'adapter_model.safetensors', 'adapter_config.json', 'tokenizer.json', 'tokenizer_config.json', 'modelanvil-provenance.json'].map(name => ({ name, byte_size: 1 })) }, { status: 201 });
+      }),
       http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: mlResponses['/api/v1/dataset-revisions/'], next: null })),
       http.get('/api/v1/training-runs/', () => HttpResponse.json({ results: [{ ...original, recipe_type: 'lora_adapter',
         status: state === 'active' ? 'running' : 'completed', export_options: state === 'active' ? [] : options,
@@ -106,3 +117,27 @@ export const HistoryExport: Story = { play: async ({ canvasElement }) => {
 export const Preview: Story = { play: async ({ canvasElement }) => {
   await expect((await card(canvasElement)).getByRole('button', { name: 'Download export' })).toBeVisible(); canvasElement.dataset.demoVerified = 'passed';
 } };
+
+export const PublishToHuggingFace: Story = {
+  parameters: { hubPublish: 'ready' },
+  play: async ({ canvasElement }) => {
+    const exportCard = await card(canvasElement);
+    const field = await exportCard.findByLabelText('Repository');
+    await expect(field).toHaveValue('acme-labs/support-slm-v2');
+    await expect(exportCard.getByRole('checkbox', { name: /Private repository/ })).toBeDisabled();
+    await userEvent.clear(field); await userEvent.type(field, 'someone/else');
+    await expect(exportCard.findByText(/Publish to one of nir-t, acme-labs/)).resolves.toBeVisible();
+    await userEvent.clear(field); await userEvent.type(field, 'acme-labs/support-slm-v2');
+    await userEvent.click(exportCard.getByRole('button', { name: 'Publish' }));
+    await expect(exportCard.findByText(/Created/)).resolves.toBeVisible();
+  },
+};
+
+export const PublishNeedsWriteToken: Story = {
+  parameters: { hubPublish: 'blocked' },
+  play: async ({ canvasElement }) => {
+    const exportCard = await card(canvasElement);
+    await expect(exportCard.findByText(/can only read/)).resolves.toBeVisible();
+    await expect(exportCard.getByRole('link', { name: 'Connect Hugging Face' })).toHaveAttribute('href', '#models?tab=discover');
+  },
+};

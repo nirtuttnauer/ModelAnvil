@@ -11,4 +11,18 @@
 .model-export-progress p { margin: 0 0 var(--space-12); }
 .model-export-progress progress { display: block; width: 100%; height: 10px; accent-color: var(--primary); margin-bottom: var(--space-10); }
 .model-export-progress span { color: var(--text-secondary); font-size: var(--type-13); }
+.hub-publish { display: grid; gap: var(--space-12); margin-top: var(--space-20); padding-top: var(--space-20); border-top: 1px solid var(--border); }
+.hub-publish-head { display: flex; align-items: start; gap: var(--space-12); }
+.hub-publish-head svg { flex-shrink: 0; color: var(--primary); margin-top: 3px; }
+.hub-publish-head h3 { margin: 0 0 var(--space-4); font-size: var(--type-16); }
+.hub-publish-head p { margin: 0; color: var(--text-secondary); }
+.hub-publish-form { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-12); }
+.hub-publish-form > :first-child { flex: 1 1 280px; }
+.hub-publish-form button { min-height: 44px; }
+.hub-publish-private { display: inline-flex; align-items: center; gap: var(--space-4); }
+.hub-publish-note, .hub-publish-blocked { margin: 0; font-size: var(--type-13); }
+.hub-publish-blocked { color: var(--text-secondary); }
+.hub-publish-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin: 0; }
+.hub-publish-done svg { color: var(--success); }
+.hub-publish-history { margin: 0; padding-inline-start: var(--space-20); color: var(--text-secondary); font-size: var(--type-13); }
 @media (max-width: 540px) { .model-export { padding: var(--space-16); } .model-export-controls label { flex-basis: 100%; min-width: 0; } }
