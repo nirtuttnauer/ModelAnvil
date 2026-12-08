@@ -1172,3 +1172,41 @@ so real models should flip far less often; check on a real model before turning 
   remote worker), and it ran once per streamed line: 521 heartbeats per 256-token reply, now 11 to 14. With a
   simulated 10 ms heartbeat, decode goes 48.5 -> 95.8 t/s; with 1 ms, 108 -> 115 t/s. Cancellation is seen within
   0.2 s; errors raised by the callback (recipe row deadline) still propagate.
+
+## Quality on a trained model
+
+Speed numbers above use random weights. To check quality without downloading a
+model, we trained the 7M llama from `training/` (WikiText-2, val ppl 38.1) and ran
+`training/quality_matrix.sh`: llama-perplexity on the WikiText-2 test set (ctx 256)
+for each format, with `MODELANVIL_EXPERIMENTAL_KERNELS` off and on, on the zen4
+build (repack path) and the native build (AMX path).
+
+| Format | zen4 off | zen4 on | native off | native on |
+|---|---|---|---|---|
+| Q8_0 | 37.494 | 37.489 | 37.491 | 37.491 |
+| Q4_K_M | 37.674 | 37.674 | 37.678 | 37.678 |
+| Q4_K (pure) | 37.926 | 37.926 | 37.929 | 37.929 |
+| IQ4_NL (pure) | 37.958 | 37.958 | 37.958 | 37.958 |
+| Q4_0 (pure) | 38.379 | 38.379 | 38.379 | 38.379 |
+
+- The anvil kernels do not change quality: on/off differ by at most 0.01%.
+- Few-token kernels (ubatch 4, the speculative-verify shape): off 37.683, on 37.680.
+- IQ4_NL costs the same as pure Q4_K (+1.2% vs Q4_K_M) and is 1.4-1.85x faster on
+  576-wide models (group F). Q4_0 costs +1.9%.
+- This model ties embeddings, so the two-pass lm_head (`MODELANVIL_FAST_LMHEAD`) and
+  Q6_K output rows are not exercised here.
+
+Sieve (`MODELANVIL_SIEVE_EVAL=1`, Q4_K_M):
+
+| Density | All layers | ffn_down only |
+|---|---|---|
+| 1.0 | 37.68 | 37.68 |
+| 0.7 | 47.36 (+26%) | 37.97 (+0.8%) |
+| 0.5 | 87.2 | 38.97 (+3.4%) |
+| 0.3 | 315 | 41.95 (+11%) |
+
+Sieve on every matmul is too lossy on a SiLU model. On `ffn_down` only
+(`MODELANVIL_SIEVE_ONLY=ffn_down`) density 0.5-0.7 is cheap, and training-aware
+sparsity (ReLU + L1, group G: 91% zeros, lossless zero-skip) is the way to reach low
+density. The real SmolLM2-135M check (group I, PR 248) agrees: kernels on changes
+top-1 on about 4% of positions with unchanged perplexity.
