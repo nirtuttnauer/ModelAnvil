@@ -107,7 +107,7 @@ def main():
     model = Model.objects.create(tenant_id=tenant.pk, project=project, name='Authored tiny character policy')
     version = ModelVersion.objects.create(tenant_id=tenant.pk, project=project, model=model, revision_no=1,
         tokenizer=tokenizer, architecture_ref=RUNTIME_ID, artifact_manifest_id=str(base_artifact.artifact_id),
-        license_evidence={'license': 'MIT', 'source': 'Repository-authored numerical fixture; LICENSE'},
+        license_evidence={'license': 'Apache-2.0', 'source': 'Repository-authored numerical fixture; LICENSE'},
         metadata={'weights_sha256': manifest['weights_sha256']})
     policy = BudgetPolicy.objects.create(tenant_id=tenant.pk, name='Bounded GRPO steps', period='lifetime', unit='training_steps', limit_amount=100)
     rows = lambda chars, split: [{'prompt': char, 'chosen': 'a', 'rejected': 'b', 'source_group_id': f'{split}-{char}'} for char in chars]
