@@ -115,5 +115,16 @@
       "n_batch": 2048,
       "n_ubatch": 2048
     }
+  },
+  "warm-cache-threads-ramcache": {
+    "description": "warm-cache-threads plus a 256 MiB RAM cache of saved prompt states (chat switching)",
+    "engine": "xllamacpp",
+    "serving": "warm",
+    "tuning": {
+      "cache_prompt": true,
+      "threads": "auto",
+      "threads_batch": "auto",
+      "cache_ram_mib": 256
+    }
   }
 }
