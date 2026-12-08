@@ -24,5 +24,5 @@
 .hub-publish-blocked { color: var(--text-secondary); }
 .hub-publish-done { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin: 0; }
 .hub-publish-done svg { color: var(--success); }
-.hub-publish-history { margin: 0; padding-left: var(--space-20); color: var(--text-secondary); font-size: var(--type-13); }
+.hub-publish-history { margin: 0; padding-inline-start: var(--space-20); color: var(--text-secondary); font-size: var(--type-13); }
 @media (max-width: 540px) { .model-export { padding: var(--space-16); } .model-export-controls label { flex-basis: 100%; min-width: 0; } }
