@@ -15,8 +15,8 @@ const tasks = (): Array<{ value: AdviceTask; label: string }> => [{ value: 'chat
 /** Recommended settings for this model on this machine, with the reason behind every number. */
 export function TrainingAdvice({ token, base, dataset, hardware, current, allowLearningRate, disabled, onApply }: {
   token: string; base: string; dataset: string; hardware: AdviceHardware | null;
-  current: { recipe: string; steps: number; learningRate: string }; allowLearningRate: boolean; disabled?: boolean;
-  onApply(changes: { recipe?: string; steps?: string; learningRate?: string }): void;
+  current: { recipe: string; steps: number; learningRate: string; training?: string }; allowLearningRate: boolean; disabled?: boolean;
+  onApply(changes: { recipe?: string; steps?: string; learningRate?: string; training?: string }): void;
 }) {
   const [goal, setGoal] = useState<AdviceGoal>('balanced');
   const [task, setTask] = useState<AdviceTask>('chat');
@@ -25,7 +25,7 @@ export function TrainingAdvice({ token, base, dataset, hardware, current, allowL
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
   const generation = useRef(0);
-  const hardwareKey = hardware ? `${hardware.backend}:${hardware.memory_bytes}` : '';
+  const hardwareKey = hardware ? `${hardware.backend}:${hardware.memory_bytes}:${hardware.devices ?? 1}` : '';
 
   useEffect(() => {
     if (!token.trim() || !base) { setAdvice(null); return; }
@@ -73,7 +73,7 @@ export function TrainingAdvice({ token, base, dataset, hardware, current, allowL
         <div><dt>{t('train.details.method')}</dt><dd>{METHOD_LABELS[plan.method]}</dd><p>{advice.reasons.method}</p></div>
         <div><dt>{t('train.form.learningRate')}</dt><dd className="mono">{formatRate(plan.learning_rate)}</dd><p>{advice.reasons.learning_rate}</p></div>
         <div><dt>{t('advice.epochs')}</dt><dd>{plan.epochs}</dd><p>{advice.reasons.epochs}</p></div>
-        <div><dt>{t('advice.batch')}</dt><dd>{plan.micro_batch_size} × {plan.gradient_accumulation_steps} = {plan.effective_batch_size}</dd><p>{advice.reasons.batch}</p></div>
+        <div><dt>{t('advice.batch')}</dt><dd>{plan.micro_batch_size} × {(plan.devices ?? 1) > 1 ? `${plan.devices} × ` : ''}{plan.gradient_accumulation_steps} = {plan.effective_batch_size}</dd><p>{advice.reasons.batch}</p></div>
         <div><dt>{t('advice.sequence')}</dt><dd>{t('advice.tokens', { count: plan.sequence_length })}{plan.packing ? ` · ${t('advice.packed')}` : ''}</dd><p>{advice.reasons.sequence_length}</p></div>
         <div><dt>{t('advice.time')}</dt><dd>{formatMinutes(advice.minutes)}</dd><p>{advice.dataset.examples ? t('advice.datasetSize', { count: advice.dataset.examples, tokens: advice.dataset.mean_tokens }) : t('advice.addDataset')}</p></div>
       </dl>
@@ -98,10 +98,10 @@ export function TrainingAdvice({ token, base, dataset, hardware, current, allowL
           <dt>{t('advice.trainable')}</dt><dd>{t('advice.trainableValue', { trainable: formatParameters(advice.memory.trainable_parameters), total: formatParameters(advice.model.parameters) })}</dd>
           <dt>{t('advice.sweepRates')}</dt><dd className="mono">{advice.sweep.learning_rate.map(formatRate).join(', ')}</dd>
         </dl>
-        <p className="muted">{advice.hardware.basis === 'api_host' ? `${t('advice.hostMemory')} ` : ''}{t('advice.estimates')}</p>
+        <p className="muted">{advice.model.shape_source === 'config' ? `${t('scale.adviceShape')}. ` : ''}{advice.hardware.basis === 'api_host' ? `${t('advice.hostMemory')} ` : ''}{t('advice.estimates')}</p>
       </Disclosure>
       <footer className="training-advice-actions">
-        <p className="muted">{changes.length ? t('advice.applies', { changes: changes.map(change => `${change.label}: ${change.field === 'recipe' ? trainingMethodLabel(change.value) : change.field === 'learningRate' ? formatRate(Number(change.value)) : change.value}`).join(', ') }) : t('advice.alreadyRecommended')}{allowLearningRate ? '' : ` ${t('advice.pinned')}`}</p>
+        <p className="muted">{changes.length ? t('advice.applies', { changes: changes.map(change => change.field === 'training' ? t('scale.title') : `${change.label}: ${change.field === 'recipe' ? trainingMethodLabel(change.value) : change.field === 'learningRate' ? formatRate(Number(change.value)) : change.value}`).join(', ') }) : t('advice.alreadyRecommended')}{allowLearningRate || current.training !== undefined && current.training !== '' ? '' : ` ${t('advice.pinned')}`}</p>
         <Button type="button" variant="primary" disabled={disabled || !changes.length} onClick={() => onApply(Object.fromEntries(changes.map(change => [change.field, change.value])))}>{t('advice.use')}</Button>
       </footer>
     </>}

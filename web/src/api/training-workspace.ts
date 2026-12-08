@@ -1,3 +1,4 @@
+import { parseScaleSettings } from './scale-training.ts';
 import { earlyStopBlocker, earlyStoppingHyperparameters } from './early-stopping.ts';
 import { distillationHyperparameters } from './distillation.ts';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from './guided-training.ts';
@@ -11,6 +12,7 @@ export const trainingDefaults = {
   columnMappingJson: '{"mode":"auto"}',
   earlyStop: '', earlyPatience: '2',
   teacher: '', distillTemperature: '2', distillAlpha: '0.5',
+  scaleSettings: '',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -42,6 +44,8 @@ export function migrateGuidedTraining(legacy: typeof legacyGuidedDefaults): Trai
 export function trainingLaunchPayload(config: TrainingConfiguration, steps: number, referenceRuntime: boolean, validationExamples = 0): Record<string, unknown> {
   const stopping = config.mode === 'worker' ? earlyStoppingHyperparameters(config.earlyStop === 'on', config.earlyPatience,
     earlyStopBlocker({ synthetic: false, referenceRuntime, preset: config.preset, validation: validationExamples, steps })) : null;
+  // Imported models on the any-model runtime carry every setting in hyperparameters.training.
+  const scale = config.mode === 'worker' && config.scaleSettings ? parseScaleSettings(config.scaleSettings) : null;
   const distillation = referenceRuntime ? null : distillationHyperparameters({ teacher: config.teacher, temperature: config.distillTemperature,
     alpha: config.distillAlpha, recipe: config.recipe, mode: config.mode });
   return {
@@ -52,7 +56,7 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
     ...(config.mode === 'worker' && referenceRuntime ? { hyperparameters: {
       ...(config.learningRate ? { learning_rate: Number(config.learningRate) } : {}), validation_interval: Number(config.validationInterval),
     } } : {}),
-    ...(stopping || distillation ? { hyperparameters: { ...(distillation || {}), ...(stopping || {}) } } : {}),
+    ...(stopping || distillation || scale ? { hyperparameters: { ...(scale ? {} : distillation || {}), ...(stopping || {}), ...(scale ? { training: scale } : {}) } } : {}),
     ...(config.selectedDataset ? { dataset_revision: Number(config.selectedDataset) } : {}),
     ...(config.mode === 'worker' && config.selectedPool ? { pool: Number(config.selectedPool) } : {}),
     ...(config.mode === 'worker' && config.selectedPolicy ? { budget_policy_id: config.selectedPolicy } : {}),

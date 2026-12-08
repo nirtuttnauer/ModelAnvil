@@ -14,6 +14,8 @@ import { RunHistory } from '../components/training/RunHistory';
 import { SweepPlanner } from '../components/training/SweepPlanner';
 import { SweepResults } from '../components/training/SweepResults';
 import { TrainingAdvice } from '../components/training/TrainingAdvice';
+import { ScaleTrainingSettings } from '../components/training/ScaleTrainingSettings';
+import { SCALE_MAX_STEPS, isScaleModel, parseScaleSettings } from '../api/scale-training';
 import { adviceHardware } from '../api/training-advice';
 import { ModelExport } from '../components/ModelExport';
 import { useHardwareInventory } from '../components/useHardwareInventory';
@@ -113,14 +115,17 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const [teacher] = draft.field('teacher'), [distillTemperature] = draft.field('distillTemperature'), [distillAlpha] = draft.field('distillAlpha');
   const selectedModel = models.find(model => String(model.id) === base);
   // A teacher only applies to a model that can learn from one; switching models drops it from the request.
+  const [scaleSettings, setScaleSettings] = draft.field('scaleSettings');
+  const scaleModel = isScaleModel(selectedModel);
   const configuration = { ...trainingDefaults, mode, recipe, base, tokenizer, runner, selectedDataset, selectedPool, selectedPolicy,
     seed, steps: manualSteps, learningRate, validationInterval, preset, project, earlyStop, earlyPatience,
-    teacher: distillationRole(selectedModel) === 'student' ? teacher : '', distillTemperature, distillAlpha };
+    teacher: distillationRole(selectedModel) === 'student' ? teacher : '', distillTemperature, distillAlpha,
+    scaleSettings: scaleModel ? scaleSettings || '{}' : '' };
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
   const modelLabel = modelName || selectedModel?.model_name || '';
   const datasetLabel = registeredRevision?.dataset_name || (revision?.dataset_name ?? '');
-  const canReview = !!tokenizer && (recipe === 'scratch_pretraining' || !!base) && Number.isInteger(steps) && steps > 0 && steps <= 3000 &&
+  const canReview = !!tokenizer && (recipe === 'scratch_pretraining' || !!base) && Number.isInteger(steps) && steps > 0 && steps <= (scaleModel ? SCALE_MAX_STEPS : 3000) &&
     (mode === 'simulation' || !!selectedDataset && !!selectedPool && !!selectedPolicy && !!runner);
   const focusRun = latestTrainingRun(runs, currentRunId);
   function prepareModel(inputs: GuidedInputs, name: string) {
@@ -145,7 +150,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   useEffect(() => {
     preflightGeneration.current += 1;
     setPreflight(null); setPreflightBusy(false); setPilotReport(null); setPilotBusy(false);
-  }, [mode, recipe, tokenizer, base, selectedDataset, selectedPool, selectedPolicy, runner, steps, seed, learningRate, validationInterval, pilotSteps, token, refreshKey]);
+  }, [mode, recipe, tokenizer, base, selectedDataset, selectedPool, selectedPolicy, runner, steps, seed, learningRate, validationInterval, pilotSteps, scaleSettings, token, refreshKey]);
 
   const loadDependencies = useCallback(async (signal?: AbortSignal) => {
     setLoading(true);
@@ -349,13 +354,17 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
             </fieldset>
           </form>
           {base && recipe !== 'scratch_pretraining' && <TrainingAdvice token={token} base={base} dataset={selectedDataset} hardware={adviceHardware(hardware.workers)}
-            current={{ recipe, steps, learningRate }} allowLearningRate={mode === 'simulation' || referenceRuntime} disabled={locked || preflightBusy}
+            current={{ recipe, steps, learningRate, training: scaleModel ? scaleSettings || '{}' : '' }} allowLearningRate={mode === 'simulation' || referenceRuntime} disabled={locked || preflightBusy}
             onApply={changes => {
               if (changes.recipe) setRecipe(changes.recipe);
               if (changes.steps) { setPreset('custom'); setSteps(changes.steps); }
               if (changes.learningRate) setLearningRate(changes.learningRate);
-              setNotice(t('train.adviceApplied'));
+              if (changes.training) setScaleSettings(changes.training);
+              setNotice(changes.training ? t('scale.appliedAll') : t('train.adviceApplied'));
             }} />}
+          {base && scaleModel && mode === 'worker' && <ScaleTrainingSettings token={token} base={base} recipe={recipe} steps={steps} hardware={adviceHardware(hardware.workers)}
+            value={parseScaleSettings(scaleSettings)} disabled={locked || preflightBusy} onChange={next => setScaleSettings(JSON.stringify(next))}
+            onRecipe={next => setRecipe(next)} />}
           {advanced && mode === 'worker' && <Disclosure summary={t('train.pilot.summary')}>
             <Select label={t('train.pilot.steps')} hint={t('train.pilot.stepsHint')} value={pilotSteps} onChange={e => setPilotSteps(e.target.value)} disabled={locked} options={['1', '2', '3', '5', '10'].map(value => ({ value, label: value }))} />
             <div data-ui="actions"><Button type="button" disabled={locked || !canReview} onClick={() => void previewPilot()}>{t('train.pilot.preflight')}</Button></div>

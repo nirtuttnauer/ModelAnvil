@@ -21,7 +21,7 @@ from modelanvil.runners.models import Model, ModelImport, ModelVersion, Tokenize
 from modelanvil.runners.training import hf_runtime
 from modelanvil.runners.training.runtime import digest
 
-MAX_BYTES = 8 * 1024**3
+MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 MAX_FILES = 64
 AUX_NAMES = {'config.json', 'generation_config.json', 'tokenizer.json', 'tokenizer_config.json',
              'special_tokens_map.json', 'tokenizer.model', 'vocab.json', 'merges.txt',
