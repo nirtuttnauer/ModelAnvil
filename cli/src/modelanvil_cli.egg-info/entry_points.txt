@@ -1,3 +1,0 @@
-[console_scripts]
-anvil = modelanvil_cli.main:entry
-modelanvil-cli = modelanvil_cli.main:entry
