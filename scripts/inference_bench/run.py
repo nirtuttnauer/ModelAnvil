@@ -159,16 +159,21 @@ def summarize(raw):
 
 
 def host():
+    isa = None
     try:
         import xllamacpp
         engine = getattr(xllamacpp, '__version__', None)
+        from modelanvil.runners.gguf_engine_build import engine_features
+        # the widest instruction sets the engine was built with: the PyPI wheel is AVX2-only on x86
+        features = engine_features(xllamacpp.get_system_info())
+        isa = '+'.join(name for name in ('AVX2', 'AVX512', 'AMX_INT8', 'NEON', 'SME') if name in features) or None
     except ImportError:
         engine = None
     cpu = platform.processor() or platform.machine()
     if Path('/proc/cpuinfo').exists():
         cpu = next((line.split(':', 1)[1].strip() for line in Path('/proc/cpuinfo').read_text().splitlines()
                     if line.startswith('model name')), cpu)
-    return {'platform': platform.platform(), 'cpu': cpu, 'cpus': os.cpu_count(), 'xllamacpp': engine}
+    return {'platform': platform.platform(), 'cpu': cpu, 'cpus': os.cpu_count(), 'xllamacpp': engine, 'engine_isa': isa}
 
 
 def ensure_model(directory, name):
@@ -226,7 +231,8 @@ def render_table(rows):
             fmt = lambda v, d=2: '-' if v is None else f'{v:.{d}f}'
             lines.append(f"| {row['date'][:16]} | {row['experiment']} | {row['model']} | {fmt(m['wall_ttft_s'], 3)} | "
                          f"{fmt(m['load_s'], 3)} | {fmt(m['prefill_tps'], 0)} | {fmt(m['decode_tps'], 1)} | "
-                         f"{row['peak_rss_mb']} | {same} | {drift} | {row['host']['cpus']} CPU |")
+                         f"{row['peak_rss_mb']} | {same} | {drift} | {row['host']['cpus']} CPU"
+                         f"{', ' + row['host']['engine_isa'] + ' engine' if row['host'].get('engine_isa') else ''} |")
         lines.append('')
     return '\n'.join(lines)
 

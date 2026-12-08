@@ -13,6 +13,16 @@ setup:
 	$(MAKE) check
 	cd web && npm ci
 
+# Rebuild the GGUF engine (xllamacpp) from source for this machine's CPU. The PyPI wheel is
+# portable (AVX2 only on x86), which leaves AVX-512/AMX unused: about 2x slower decode on such
+# CPUs. Needs cmake and a C++ compiler; takes ~10 minutes. TLS is off: the engine only serves loopback.
+.PHONY: engine-native
+engine-native:
+	version=$$(grep -E '^xllamacpp==' requirements.inference.txt | cut -d= -f3); \
+	CMAKE_ARGS="$${CMAKE_ARGS:-} -DLLAMA_BUILD_BORINGSSL=OFF -DLLAMA_OPENSSL=OFF" \
+	$(PYTHON) -m pip install --force-reinstall --no-deps --no-binary xllamacpp "xllamacpp==$$version"
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py engine_check
+
 .PHONY: test-production
 test-production:
 	$(PYTHON) scripts/production_integration.py
