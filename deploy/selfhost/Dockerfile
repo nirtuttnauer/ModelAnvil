@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir --constraint requirements.selfhost.lock.txt -r requirements.production.txt
-COPY manage.py LICENSE ./
+COPY manage.py LICENSE NOTICE ./
 COPY modelanvil ./modelanvil
 COPY contracts ./contracts
 COPY catalog ./catalog
