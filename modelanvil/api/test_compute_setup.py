@@ -55,6 +55,29 @@ class ComputeSetupTests(TestCase):
         self.assertEqual(self.register().status_code, 409)
         self.assertEqual(Worker.all_objects.count(), 1)
 
+    def test_any_model_profile_is_off_until_the_flag_and_reports_this_machines_device(self):
+        from modelanvil.runners.training import scale_runtime
+        profiles = {p['id']: p for p in self.client.get('/api/v1/workers/setup/').data['profiles']}
+        self.assertFalse(profiles['any-model']['available'])
+        self.assertIn('MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', profiles['any-model']['limitations'][0])
+        self.assertEqual(self.register(profile='any-model').status_code, 400)
+        cpu = {'host_key': 'h', 'device': {'id': 'cpu', 'backend': 'cpu', 'torch_device': 'cpu', 'name': 'CPU'}, 'devices': ['cpu'],
+               'count': 1, 'capacity_bytes': 32 * 1024**3, 'capacity_source': 'test'}
+        with override_settings(MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=True), \
+                patch.object(scale_runtime, 'require_packages'), patch.object(scale_runtime, 'observed_device', return_value=cpu), \
+                patch.dict(os.environ, {'MODELANVIL_TRAINING_DEVICE': 'cpu'}):
+            profiles = {p['id']: p for p in self.client.get('/api/v1/workers/setup/').data['profiles']}
+            self.assertTrue(profiles['any-model']['available'], profiles['any-model'])
+            self.assertIn('1 x CPU (32 GiB each)', profiles['any-model']['limitations'][0])
+            data = self.register(profile='any-model').data
+            worker = Worker.all_objects.get(pk=data['worker_id'])
+            with patch('modelanvil.jobs.setup.os.sysconf', side_effect=lambda name: {'SC_PAGE_SIZE': 4096, 'SC_PHYS_PAGES': 8 * 1024**2}[name]):
+                observe_local_worker(worker, 'any-model', data['worker_token'])
+            self.assertEqual(worker.capabilities['gpu_backend'], 'cpu')
+            self.assertEqual(worker.capabilities['gpu_count'], 1)
+            self.assertEqual(worker.capabilities['gpu_memory_bytes'], 32 * 1024**3)
+            self.assertTrue(scale_runtime.capable_worker(worker))
+
     def test_heartbeat_reconnect_staleness_and_revocation(self):
         data = self.register().data
         worker = Worker.all_objects.get(pk=data['worker_id'])

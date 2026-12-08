@@ -69,6 +69,14 @@ def model_capabilities(version):
             config = json.loads(raw.getvalue())
             if not isinstance(config, dict):
                 raise ValueError('Model configuration must be an object.')
+        from modelanvil.runners.training import scale_runtime
+        if module is scale_runtime and plan['format'] == 'safetensors':
+            try:
+                scale_runtime.model_config(version)
+                result['train'] = {'eligible': True, 'recipes': list(scale_runtime.RECIPES), 'experimental': True,
+                                   'reason': 'Experimental any-model runtime; preflight plans memory per device and checks the worker.'}
+            except ValueError as exc:
+                result['train']['reason'] = str(exc)
         if plan['format']=='tools':
             from modelanvil.runners import tool_runtime
             tool_runtime.require_packages()

@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+from django.conf import settings
 from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.identity.models import check_resource_access
@@ -21,7 +22,7 @@ _allocation = threading.Lock()
 # The one GGUF model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
 _parked = None
 DEFAULT_KEEP_ALIVE_SECONDS = 300
-MAX_BYTES = 8 * 1024**3
+MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
                  for name in ('inference.py', 'gguf_runtime.py', 'vulkan_runtime.py', 'training/hf_runtime.py', 'capabilities.py',
                               '../api/views/model_workspace.py', '../../scripts/mlx_candidate_infer.py', 'vlm_inference.py', 'training/vlm_math.py', 'training/vlm_data.py')}
@@ -171,7 +172,7 @@ def staged_snapshot(files, tenant, project):
         raise ValueError('Snapshot contains unsupported filenames.')
     artifacts = [verified_artifact(ref, tenant, project) for ref in files.values()]
     if sum(a.byte_size for a in artifacts) > MAX_BYTES:
-        raise ValueError('Snapshot exceeds the 8 GiB import limit.')
+        raise ValueError(f'Snapshot exceeds the {MAX_BYTES // 1024**3} GiB import limit.')
     if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts) if not n.endswith(('.safetensors', '.gguf'))):
         raise ValueError('Auxiliary model files must fit within 8 MiB.')
     with tempfile.TemporaryDirectory(prefix='modelanvil-inference-') as temp:
