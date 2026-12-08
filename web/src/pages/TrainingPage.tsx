@@ -26,14 +26,17 @@ import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
+import { ApiRequestError, apiRequest, errorMessage, getActiveProjectId } from '../api/client';
+import { retireFirstRun } from '../api/first-run';
 import { ResourceState } from '../components/ResourceState';
 import { runHash } from '../api/runs';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
 import { trainingMethodLabel, trainingRunLabel, type BudgetPolicy, type DatasetRevision, type ModelVersion, type Runner, type Tokenizer, type TrainingRun, type WorkerPool } from '../api/training';
 import './training-workspace.css';
 import { useFunTitle } from '../components/delight/useFun';
-import { t } from '../i18n';
+import { t, type MessageKey } from '../i18n';
+import { retrainSuggestion } from '../api/retrain';
+import { RotateCcw } from 'lucide-react';
 
 export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -159,6 +162,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       ]);
       if (!signal?.aborted) {
         setRuns(r); setRunsRefreshedAt(Date.now()); setProgressError(null);
+        if (r.some(run => run.status === 'completed')) retireFirstRun(getActiveProjectId());
         setSelected(current => current ? r.find(run => run.run_id === current.run_id) || null : null);
         setTokenizers(toks); setModels(m);
         setDatasetRevisions(dRes.filter(d => d.state === 'published'));
@@ -288,6 +292,23 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     else { setSelectedDataset(String(value.id)); setGuidedStage(base ? 2 : 0); }
     setModelName(''); setPreset('recommended'); setAdvanced(false); setPreflight(null);
   });
+  // "Train again" from a run report: same model and examples, plus the change its verdict suggests.
+  const [retrainNote, setRetrainNote] = useState('');
+  useEffect(() => {
+    const query = new URLSearchParams(routeHash.split('?')[1]);
+    const id = query.get('retrain');
+    if (!id || loading) return;
+    const source = runs.find(run => run.run_id === id);
+    if (source) {
+      const { fix, changes } = retrainSuggestion(source);
+      for (const key of Object.keys(changes) as Array<keyof typeof changes>) draft.field(key)[1](changes[key] as never);
+      setRevisionJson(''); setModelName(''); setAdvanced(false); setPreflight(null); setGuidedStage(changes.base && changes.selectedDataset ? 2 : changes.base ? 1 : 0);
+      setRetrainNote(t(`retrain.${fix}` as MessageKey, { run: trainingRunLabel(runs, id), steps: changes.steps ?? '', rate: changes.learningRate ?? '' }));
+    } else setRetrainNote(t('retrain.missing'));
+    query.delete('retrain');
+    window.history.replaceState(null, '', `#training?${query}`);
+    setRouteHash(window.location.hash);
+  }, [routeHash, loading, runs]);
   const tabs: Array<{ value: TrainingTab; label: string }> = [{ value: 'configure', label: t('train.tab.configure') }, { value: 'current-run', label: t('train.tab.currentRun') }, { value: 'history', label: t('train.tab.history') }, { value: 'sweeps', label: t('train.tab.sweeps') }];
   const locked = busy || setupBusy || pilotBusy;
   const historicalRuns = [...runs].sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at));
@@ -306,6 +327,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     {handoffError && <p role="alert">{handoffError}</p>}
     <ResourceState loading={loading} error={error} onRetry={() => setRetry(v => v + 1)} />
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
+    {retrainNote && tab === 'configure' && <Notice tone="info" role="status" className="training-retrain-note"><RotateCcw size={16} aria-hidden="true" /><span>{retrainNote}</span><Button type="button" variant="quiet" size="sm" onClick={() => setRetrainNote('')}>{t('common.close')}</Button></Notice>}
 
     <div id="training-panel-configure" role="tabpanel" aria-labelledby="training-tab-configure" hidden={tab !== 'configure'}>
       <div className="training-config-toolbar" data-ui="toolbar">

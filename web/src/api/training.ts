@@ -28,6 +28,7 @@ export interface TrainingRun {
   latest_loss: number | null; dataset_revision: number | null; dataset_manifest_digest?: string; pool: number | null; job: string | null;
   checkpoints: Checkpoint[]; tokenizer_version: number; base_model_version: number | null; metrics_log?: TrainingMetric[];
   output_model_version?: number | null; output_model_version_uuid?: string | null; export_options?: ModelExportOption[];
+  hyperparameters?: Record<string, unknown>;
   outcome?: import('../components/run-detail/training-report-data').RunOutcome | null;
   quality_summary?: { selected_step: number; baseline_loss: number | null; validation_loss: number | null; validation_examples: number } | null;
   created_at: string; started_at?: string | null; completed_at?: string | null;

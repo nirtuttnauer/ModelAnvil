@@ -23,7 +23,8 @@ import { ChatResponseContent, CopyResponseButton } from '../components/MarkdownR
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Paperclip, Check, X } from 'lucide-react';
-import { apiRequest, errorMessage } from '../api/client';
+import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
+import { retireFirstRun } from '../api/first-run';
 import { ChatMessage, LocalModel, streamCompletion, TokenUsage, versionModels } from '../api/inference';
 import { t, useLocale } from '../i18n';
 import './chat-page.css';
@@ -223,6 +224,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       const primary = completed.find(answer => answer.model === model)!;
       const next = [...history, { role: 'assistant' as const, content: primary.text || '[Empty completion]' }];
       setMessages(next);
+      if (primary.text?.trim()) retireFirstRun(getActiveProjectId());
       const saved = await apiRequest<Conversation>(conversation ? `/api/v1/chat-conversations/${conversation.conversation_id}/` : '/api/v1/chat-conversations/', token,
         { method: conversation ? 'PATCH' : 'POST', signal: c.signal, body: JSON.stringify({ title: questionText(history.find(m => m.role === 'user')?.content || '').slice(0, 180) || 'Conversation',
           messages: next, configuration, ...(conversation ? { revision_no: conversation.revision_no } : {}) }) });

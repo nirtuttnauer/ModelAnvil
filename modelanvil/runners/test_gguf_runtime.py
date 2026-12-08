@@ -22,7 +22,7 @@ class GGUFGuards(TestCase):
         self.assertEqual(resolve_tuning({'threads': 4})['threads'], 4)
         self.assertEqual(DEFAULT_TUNING['threads'], 'auto')
         for bad in ({'n_parallel': 9}, {'threads': 0}, {'threads': '4'}, {'n_batch': 10**6}, {'cache_prompt': 1},
-                    {'flash_attn': 'maybe'}, {'surprise': True}):
+                    {'flash_attn': 'maybe'}, {'surprise': True}, {'cache_ram_mib': -1}, {'cache_ram_mib': 10**5}):
             with self.assertRaises(ValueError):
                 resolve_tuning(bad)
 
@@ -117,6 +117,8 @@ class GGUFGuards(TestCase):
         self.assertEqual(result[-1]['finish_reason'], 'cancelled')
         session._wait_idle.assert_called_once()
         response.__exit__.assert_called_once()
+        # Whole HTTP chunks (one SSE event per token), never a byte-at-a-time read of the stream.
+        response.iter_lines.assert_called_once_with(chunk_size=None)
 
     def test_generator_disconnect_closes_stream_and_waits_for_native_work(self):
         session = self.session()

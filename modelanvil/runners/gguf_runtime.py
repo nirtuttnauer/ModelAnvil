@@ -14,7 +14,7 @@ MAX_WEIGHT_BYTES = 1024**3
 # 'auto' threads let llama.cpp use every physical (performance) core: about 3x the decode speed of one thread
 # on the benchmark (docs/engineering/inference-benchmark). The CPU device lease keeps it to one job at a time.
 DEFAULT_TUNING = {'threads': 'auto', 'threads_batch': 'auto', 'cache_prompt': False, 'flash_attn': 'auto',
-                  'n_batch': 2048, 'n_ubatch': 512, 'n_parallel': 1}
+                  'n_batch': 2048, 'n_ubatch': 512, 'n_parallel': 1, 'cache_ram_mib': 0}
 _FLASH = {'auto': -1, 'off': 0, 'on': 1}
 
 
@@ -32,6 +32,8 @@ def resolve_tuning(tuning=None):
     for name in ('n_batch', 'n_ubatch'):
         if type(value[name]) is not int or not 1 <= value[name] <= 8192:
             raise ValueError('GGUF batch sizes must be 1-8192.')
+    if type(value['cache_ram_mib']) is not int or not 0 <= value['cache_ram_mib'] <= 4096:
+        raise ValueError('GGUF prompt cache RAM must be 0-4096 MiB.')
     if type(value['cache_prompt']) is not bool or value['flash_attn'] not in _FLASH:
         raise ValueError('Invalid GGUF cache or flash-attention option.')
     return value
@@ -157,7 +159,9 @@ class GGUFSession:
         params.warmup = False
         params.cache_prompt = self.tuning['cache_prompt']
         params.cache_idle_slots = False
-        params.cache_ram_mib = 0
+        # Saved prompt states (KV) in RAM, so switching between chats on a warm model restores each chat's
+        # history instead of re-reading it. The session is scoped to one tenant and project (keep-alive key).
+        params.cache_ram_mib = self.tuning['cache_ram_mib']
         params.path_prompt_cache = ''
         params.slot_save_path = ''
         params.hostnames = ['127.0.0.1']
@@ -291,7 +295,10 @@ class GGUFSession:
             path = '/v1/chat/completions' if chat else '/v1/completions'
             try:
                 with self._request(path, body, stream=True) as response:
-                    for line in response.iter_lines(chunk_size=1):
+                    # chunk_size=None reads each HTTP chunk as it arrives (one SSE event per token). The old
+                    # chunk_size=1 read the stream a byte at a time: ~400 us of Python per token, on a core
+                    # the decode threads need (13-20% slower decode on a 4-core CPU).
+                    for line in response.iter_lines(chunk_size=None):
                         if cancelled():
                             finish = 'cancelled'
                             break

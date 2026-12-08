@@ -39,18 +39,15 @@
   [data-ui="topbar"] { position: sticky; top: 0; z-index: 30; display: flex; align-items: center; gap: var(--space-12); min-height: var(--header-height); padding: 0 var(--space-32); background: var(--glass); backdrop-filter: saturate(1.6) blur(14px); -webkit-backdrop-filter: saturate(1.6) blur(14px); border-bottom: 1px solid var(--border); }
   .menu-button, .brand-compact { display: none; }
   .scope { display: flex; flex: 1; align-items: center; gap: var(--space-4); min-width: 0; }
-  .scope-org { max-width: 240px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; color: var(--text); }
-  .scope > svg { flex-shrink: 0; color: var(--text-muted); }
-  .organization-select { display: inline-flex; align-items: center; min-width: 0; }
-  .organization-select select { min-height: 34px; max-width: 280px; padding: var(--space-4) var(--space-28, 28px) var(--space-4) var(--space-8); border-color: transparent; background-color: transparent; box-shadow: none; color: var(--text); font-weight: 500; text-overflow: ellipsis; }
-  .organization-select select:hover:not(:disabled) { background-color: var(--surface-subtle); border-color: transparent; }
-  .organization-select select:disabled { cursor: wait; }
-  .organization-select select:focus-visible { border-color: var(--primary); box-shadow: var(--ring); }
+
+
   .header-actions { display: flex; flex-shrink: 0; align-items: center; gap: var(--space-6); }
   .header-actions > [data-ui="button"][data-icon], .header-actions summary[data-ui="button"] { border-color: transparent; background: transparent; box-shadow: none; color: var(--text-secondary); }
   .header-actions > [data-ui="button"][data-icon]:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
-  .workspace-search { min-width: 220px; min-height: 34px; justify-content: flex-start; gap: var(--space-8); padding: 0 var(--space-8) 0 var(--space-12); border-color: var(--border); background: var(--surface-subtle); box-shadow: none; color: var(--text-muted); font-weight: 400; }
-  .workspace-search kbd { margin-inline-start: auto; }
+  /* A compact magnifying glass; the label stays for screen readers and the shortcut lives in the tooltip. */
+  .workspace-search { position: relative; min-width: 0; width: 34px; min-height: 34px; padding: 0; justify-content: center; border-color: var(--border); background: var(--surface-subtle); box-shadow: none; color: var(--text-secondary); }
+  .workspace-search kbd { display: none; }
+  .workspace-search span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .keyboard-shortcuts section + section { margin-top: var(--space-16); }
   .keyboard-shortcuts h3 { margin-bottom: var(--space-8); color: var(--text-muted); font-size: var(--type-12); letter-spacing: var(--tracking-caps); text-transform: uppercase; }
   .keyboard-shortcuts dl { display: grid; gap: var(--space-6); margin: 0; }
@@ -140,15 +137,10 @@
     .brand-compact { display: inline-flex; align-items: center; flex-shrink: 0; }
     .brand-compact img { display: block; width: 28px; height: 28px; }
     [data-ui="topbar"] { padding: 0 var(--space-16); gap: var(--space-8); }
-    .scope-org { display: none; }
-    .scope > svg { display: none; }
-    .workspace-search { min-width: 0; width: var(--control-height); padding: 0; justify-content: center; }
-    .workspace-search kbd { display: none; }
-    .workspace-search span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+    .workspace-search { width: var(--control-height); }
     .page-content { padding: var(--space-16) var(--space-16) var(--space-24); }
   }
   @media (max-width: 768px) {
-    .organization-select select { max-width: 180px; }
     .nav-groups, .navigation-rail nav { grid-template-columns: minmax(0, 1fr); }
   }
 }

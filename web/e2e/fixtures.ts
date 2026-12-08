@@ -34,7 +34,12 @@ export async function signUp(page: Page, account: { name: string; email: string;
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   // Project-scoped requests need the active project, which loads after the organization.
-  await expect(page.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('My first fine-tune');
+  await expect(projectSwitcher(page)).toContainText('My first fine-tune');
+}
+
+/** The top-bar project switcher button; its text names the active project. */
+export function projectSwitcher(page: Page) {
+  return page.getByRole('button', { name: /Project:/ });
 }
 
 export async function openSettingsMenu(page: Page) {
