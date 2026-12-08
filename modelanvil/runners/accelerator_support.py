@@ -17,8 +17,10 @@ def inspect_gguf(row,selector,quantization,offload):
     from modelanvil.runners import vulkan_runtime
     row.update(precision=None,inference_only=True,training_supported=False,cpu_fallback=False,
         qualification_scope='Installation compatibility only; the qualified GGUF files and device are listed in docs/engineering/accelerator-support.md.')
-    if selector not in ('cpu','vulkan:0'):
-        row['reason']='GGUF inference runs on explicit cpu or the separately qualified, inference-only vulkan:0 backend.';return row
+    from modelanvil.runners.inference import GGUF_DEVICE_ERROR,gguf_gpu_devices
+    engine_gpus=gguf_gpu_devices() if selector not in ('cpu','vulkan:0') else {}
+    if selector not in ('cpu','vulkan:0') and selector not in engine_gpus:
+        row['reason']=GGUF_DEVICE_ERROR;return row
     if quantization not in GGUF_QUANTIZATIONS:
         row['reason']='Select the GGUF quantization explicitly: f16, q8_0 or q4_k_m.';return row
     if type(offload) is not bool or offload:
@@ -27,7 +29,10 @@ def inspect_gguf(row,selector,quantization,offload):
         if selector=='cpu':
             if not find_spec('xllamacpp') or not find_spec('gguf'):
                 raise ValueError('Install requirements.inference.txt for CPU GGUF inference.')
-            row.update(backend='llama.cpp-cpu',observed_device={'device':{'id':'cpu','backend':'cpu'},'cpu_threads':1,'gpu_layers':0})
+            row.update(backend='llama.cpp-cpu',observed_device={'device':{'id':'cpu','backend':'cpu'},'cpu_threads':'auto','gpu_layers':0})
+        elif selector in engine_gpus:
+            row.update(backend=f'llama.cpp-{engine_gpus[selector]}',observed_device={'device':{'id':selector,'backend':engine_gpus[selector]},'gpu_layers':'all'},
+                experimental=engine_gpus[selector]!='metal')
         else:
             observed=vulkan_runtime.inspect()
             row.update(backend=vulkan_runtime.BACKEND,observed_device=observed,qualification_scope=vulkan_runtime.QUALIFICATION,
