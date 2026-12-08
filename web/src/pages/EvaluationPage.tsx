@@ -171,8 +171,6 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       {selected?.decision_report && <ImprovementReport report={selected.decision_report} runId={selected.run_id} candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)} />}
       {selected && gateReport && <Disclosure summary={t('eval.gate')} variant="quiet"><DecisionGateReport report={gateReport} /></Disclosure>}
       {selected && selectedSuite?.protected_role === 'development' && <DevelopmentHandoff key={`handoff-${selected.run_id}`} cases={cases} busy={busy} onSubmit={(corrections, datasetName) => void handoff(corrections, datasetName)} />}
-      {selected && <ImprovementDecision key={selected.run_id} token={token} run={selected.run_id} acceptBlockedReason={gateReport && gateReport.eligible && gateReport.recommended_outcome !== 'accept' ? gateReport.gate.reason : ''} decision={selected.improvement_decision} eligible={selected.status === 'completed' && !!selected.job && !!selected.baseline_model_version && selected.baseline_model_version !== selected.candidate_model_version && selected.execution_evidence?.level === 'integrated_execution'} onRecorded={decision => setRuns(current => current.map(item => item.run_id === selected.run_id ? { ...item, improvement_decision: decision } : item))} />}
-      {selected?.decision_report?.export_available && selected.decision_report.training_run_id && <ReviewedModelExport key={selected.run_id} token={token} trainingRun={selected.decision_report.training_run_id} candidate={selected.candidate_model_version} decision={selected.improvement_decision} evaluationRun={selected.run_id} />}
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
@@ -203,7 +201,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         <h4>{t('eval.caseResults')}</h4>
         <Checkbox label={t('eval.failuresOnly')} checked={failuresOnly} onChange={e => setFailuresOnly(e.target.checked)} />
         <ResourceState loading={casesLoading} />
-        <div className="ml-cases">{cases.filter(c => !failuresOnly || !c.passed).map(c => <EvaluationCase key={c.result_id} result={c} />)}</div>
+        <div className="ml-cases evaluation-case-list">{cases.filter(c => !failuresOnly || !c.passed).map(c => <EvaluationCase key={c.result_id} result={c} />)}</div>
         {!casesLoading && !cases.length && <p className="muted">{t('eval.noCases')}</p>}
         {next && <div data-ui="actions"><Button type="button" disabled={busy} onClick={() => void loadMore()}>{t('eval.loadMore')}</Button></div>}
         <Disclosure summary={t('eval.evidence')} variant="quiet"><KeyValueList columns={2} items={[
@@ -222,6 +220,9 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           <ChartPanel title={t('eval.coverage')} description={t('eval.coverageHint')}><BarChart data={sliceCases} unit={t('eval.loadedCases')} emptyMessage={t('eval.coverageEmpty')} /></ChartPanel>
         </div></Disclosure>
       </div>}
+      {/* The decision comes after the evidence it is based on. */}
+      {selected && <ImprovementDecision key={selected.run_id} token={token} run={selected.run_id} acceptBlockedReason={gateReport && gateReport.eligible && gateReport.recommended_outcome !== 'accept' ? gateReport.gate.reason : ''} decision={selected.improvement_decision} eligible={selected.status === 'completed' && !!selected.job && !!selected.baseline_model_version && selected.baseline_model_version !== selected.candidate_model_version && selected.execution_evidence?.level === 'integrated_execution'} onRecorded={decision => setRuns(current => current.map(item => item.run_id === selected.run_id ? { ...item, improvement_decision: decision } : item))} />}
+      {selected?.decision_report?.export_available && selected.decision_report.training_run_id && <ReviewedModelExport key={selected.run_id} token={token} trainingRun={selected.decision_report.training_run_id} candidate={selected.candidate_model_version} decision={selected.improvement_decision} evaluationRun={selected.run_id} />}
     </Section>
     <StressTest token={token} onSavedSet={() => setTestSetsKey(v => v + 1)} />
     <RegressionTests token={token} refreshKey={testSetsKey} />

@@ -14,8 +14,8 @@
   .ml-run-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
   .ml-run-head h3 { margin: 0; font-size: var(--type-16); }
   .ml-run { display: grid; align-content: start; gap: var(--space-16); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); min-width: 0; }
-  .ml-run h4 { margin: var(--space-8) 0 0; font-size: var(--type-14); }
-  .ml-cases { display: grid; gap: var(--space-12); }
+  .ml-run h4 { margin: var(--space-16) 0 calc(-1 * var(--space-8)); font-size: var(--type-16); }
+
   .ml-page td small { display: block; color: var(--text-muted); }
   .ml-footnote { margin: 0; font-size: var(--type-12); color: var(--text-muted); }
   .ml-list { display: grid; gap: var(--space-12); min-width: 0; }

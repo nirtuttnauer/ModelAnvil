@@ -1,6 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .datasets-page { display: grid; gap: var(--space-32); min-width: 0; }
+  .datasets-versions { margin-block-start: var(--space-20); }
   /* The page grid already spaces its children, so sections only add the difference to 40px. */
   .datasets-page > section + section { margin-top: var(--space-8); }
   .datasets-form { display: grid; gap: var(--space-16); }

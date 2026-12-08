@@ -385,7 +385,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
 
   return <div className={`chat-page${baseComparison ? ' chat-page-comparison' : ''}`} data-options-open={showOptions}>
     <div className="chat-toolbar">
-      <SegmentedControl label={t('chat.view')} value={workspace === 'conversation' ? view : workspace} onChange={next => { if (next === 'tools' || next === 'research') setWorkspace(next); else { setWorkspace('conversation'); changeView(next === 'compare'); } }}
+      <SegmentedControl className="chat-view-switch" label={t('chat.view')} value={workspace === 'conversation' ? view : workspace} onChange={next => { if (next === 'tools' || next === 'research') setWorkspace(next); else { setWorkspace('conversation'); changeView(next === 'compare'); } }}
         options={[{ value: 'chat', label: t('chat.viewChat'), disabled: locked }, { value: 'compare', label: t('chat.viewCompare'), disabled: locked }, { value: 'tools', label: t('chat.viewTools'), disabled: locked }, { value: 'research', label: t('chat.viewResearch'), disabled: locked }]} />
       <Select className="chat-model-select" aria-label={baseComparison ? t('chat.trainedModel') : t('chat.model')} value={model} required disabled={busy} onChange={event => chooseModel(event.target.value)}>
         <option value="">{baseComparison ? t('chat.selectTrained') : t('chat.selectModel')}</option>
@@ -512,6 +512,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       <AttachmentTray attachments={attachments} fitted={fittedAttachments} disabled={locked || attaching} onRemove={index => setAttachments(prior => prior.filter((_, i) => i !== index))} />
       {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
       {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />{t('chat.dropToAttach')}</div>}
+      <div className="chat-composer-frame">
       <label className="chat-composer-box"><span className="chat-visually-hidden">{t('chat.message')}</span>
         <MultilineField ref={composer} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : t('chat.placeholder')} value={prompt} onChange={event => setPrompt(event.target.value)}
           onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
@@ -524,9 +525,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         </div>
         <div data-ui="actions">
           {busy ? <Button type="button" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>
-            : <Button type="button" variant="quiet" title={t('chat.regenerate')} disabled={voteBusy || !messages.length || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />{t('chat.regenerate')}</Button>}
+            : messages.length > 0 && <Button type="button" variant="quiet" title={t('chat.regenerate')} disabled={voteBusy || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />{t('chat.regenerate')}</Button>}
           <Button variant="primary" aria-label={t('chat.sendMessage')} disabled={locked || attaching || !model || !prompt.trim() || baseComparison && !pairReady}>{t('chat.send')}<ArrowUp size={17} aria-hidden="true" /></Button>
         </div>
+      </div>
       </div>
     </form>
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
