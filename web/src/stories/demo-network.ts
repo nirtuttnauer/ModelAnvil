@@ -3,6 +3,7 @@ import { dataActions, dataResponses } from './data-fixtures';
 import { mlActions, mlResponses } from './ml-fixtures';
 import { operationsActions, operationsResponses } from './operations-fixtures';
 import { workspaceActions, workspaceResponses } from './workspace-fixtures';
+import { platformResponses } from './platform-fixtures';
 import { observabilityInference, observabilityLogs, observabilityTimeline } from './observability-fixtures';
 
 export const demoRequests: Array<{ path: string; method: string; status: number; body?: Record<string, unknown> }> = [];
@@ -81,6 +82,7 @@ export function demoHandlers(state: DemoState = 'populated') {
       ] });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/settings/') return respond({ enabled: false, model_ids: [], counts: { new: 0, kept: 0, dismissed: 0 }, limit: 2000 });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/') return respond({ results: [], count: 0 });
+    if (request.method === 'GET' && platformResponses[path] !== undefined) return respond(platformResponses[path]);
     let value = request.method === 'GET' ? responses[path] : undefined;
     if (value === undefined) {
       console.error(`Unmocked demo request: ${request.method} ${path}`);
