@@ -53,6 +53,10 @@ WORKLOADS = {
     'decode': ('Short prompt, 256 generated tokens', [(words(3, 5), 256)], False),
     'long_prompt': ('About 1,500 prompt tokens, 16 generated', [(words(4, 260), 16)], False),
     'chat': ('Four-turn chat; history grows each turn', [(words(10 + i, 25), 96) for i in range(4)], False),
+    # Two chats with the same system prompt, alternating turns (A1 B1 A2 B2 ...), as when a person switches
+    # between conversations or two people share a project's warm model. The third item picks the chat.
+    'switch_chats': ('Two chats sharing a system prompt, alternating turns',
+                     [(words(30 + i, 25), 64, i % 2) for i in range(6)], False),
 }
 
 
@@ -97,9 +101,10 @@ def worker(model_path, experiment, repeats):
     for _ in range(repeats):
         session, record = None, {}
         for name, (_, turns, fresh) in WORKLOADS.items():
-            messages = [{'role': 'system', 'content': SYSTEM}]
+            chats = {}
             rows = []
-            for user, max_tokens in turns:
+            for user, max_tokens, *chat in turns:
+                messages = chats.setdefault(chat[0] if chat else 0, [{'role': 'system', 'content': SYSTEM}])
                 load = 0.0
                 if session is None or fresh or experiment['serving'] in ('reload', 'staged'):
                     if session is not None:
@@ -209,9 +214,11 @@ def render_table(rows):
                   '| Date | Experiment | Model | Wall TTFT s | Load s | Prefill tok/s | Decode tok/s | Peak RSS MB | Match | Logprob drift | Host |',
                   '|---|---|---|---|---|---|---|---|---|---|---|']
         for row in rows:
+            if workload not in row['metrics']:
+                continue  # recorded before this workload existed
             m = row['metrics'][workload]
             ref = next((r for r in rows if r['experiment'] == BASELINE and r['model'] == row['model']
-                        and r['host']['cpu'] == row['host']['cpu']), None)
+                        and r['host']['cpu'] == row['host']['cpu'] and workload in r['metrics']), None)
             score = None if ref is None or 'outputs' not in m else agreement(m['outputs'], ref['metrics'][workload]['outputs'])
             same = '-' if score is None else f'{score:.0f}%'
             drift = ('-' if ref is None or 'next_token_logprobs' not in m or 'next_token_logprobs' not in ref['metrics'][workload]
