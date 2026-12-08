@@ -139,6 +139,8 @@ class GGUFSession:
             import xllamacpp
         except ImportError:
             raise ValueError('Install requirements.inference.txt for CPU GGUF inference.') from None
+        from modelanvil.runners import gguf_engine_build
+        gguf_engine_build.warn_once()
         metadata = read_metadata(path)
         self.has_chat_template, self.context_limit = metadata['has_chat_template'], metadata['context_limit']
         params = xllamacpp.CommonParams()
