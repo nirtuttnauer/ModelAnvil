@@ -1,6 +1,8 @@
 # Agent access (MCP)
 
-ModelAnvil is a [Model Context Protocol](https://modelcontextprotocol.io) server, so AI agents can drive it: browse and download models, build datasets, train, monitor and cancel runs, evaluate, compare models, export and deploy. Agents sign in with OAuth and only get the permissions a person approves.
+ModelAnvil is a [Model Context Protocol](https://modelcontextprotocol.io) server, so AI agents can drive it: browse and download models, build and mix datasets, train, monitor and cancel runs, read the training verdict, evaluate, compare and chat with models, deploy, and publish to the model hub. Agents sign in with OAuth and only get the permissions a person approves.
+
+The same actions are available from a terminal with the `anvil` command. For step-by-step setup in Claude Code and Claude desktop, see [Use ModelAnvil from Claude](claude.md).
 
 ## Connect an agent
 
@@ -18,18 +20,29 @@ Agents without OAuth support can send an API key instead (`Authorization: Bearer
 | --- | --- | --- |
 | `modelanvil:read` | See projects, models, datasets, runs, evaluations and deployments | viewer |
 | `models:write` | Search the hub, download and import models | engineer |
-| `datasets:write` | Upload examples and publish dataset revisions | engineer |
-| `training:write` | Start fine-tunes and training runs, cancel them | engineer |
+| `datasets:write` | Upload examples, mix datasets and publish dataset revisions | engineer |
+| `training:write` | Get training advice, start fine-tunes and training runs, cancel them | engineer |
 | `evals:write` | Run evaluations and comparisons, chat with models | engineer |
-| `deploy:write` | Export models, create release candidates, deploy and roll back endpoints | manager |
+| `deploy:write` | Export models, create release candidates, deploy and roll back, publish to the model hub (publishing also needs admin) | manager |
 
 A connection's role is the lowest role that covers its scopes, capped by the approver's role, and it follows the approver's membership: if they are demoted or removed, the agent loses access too. Every tool call runs through the same REST API, tenancy, project restriction and role checks as the web app. Calls that change something are written to the audit log against the connection.
 
 ## Tools
 
-`list_projects`, `list_models`, `list_chat_models`, `search_model_hub`, `inspect_hub_model`, `list_model_downloads`, `download_model`, `cancel_model_download`, `list_datasets`, `get_dataset_revision`, `upload_dataset`, `get_fine_tune_options`, `list_training_runs`, `get_training_run`, `start_fine_tune`, `start_training_run`, `cancel_training_run`, `list_evaluations`, `get_evaluation`, `evaluate_training_run`, `preview_run_comparison`, `compare_run_to_base`, `chat_with_model`, `compare_models`, `try_training_run`, `list_releases`, `list_endpoints`, `export_training_run`, `create_release_candidate`, `deploy_release`, `rollback_endpoint`.
+| Step | Tools |
+| --- | --- |
+| Workspace | `list_projects` |
+| Models | `list_models`, `list_chat_models`, `search_model_hub`, `inspect_hub_model`, `list_model_downloads`, `download_model`, `cancel_model_download` |
+| Data | `list_datasets`, `get_dataset_revision`, `upload_dataset`, `mix_datasets` |
+| Training | `get_fine_tune_options`, `get_training_advice`, `start_fine_tune`, `start_training_run`, `list_training_runs`, `get_training_run`, `get_training_report`, `cancel_training_run` |
+| Evaluation | `evaluate_training_run`, `list_evaluations`, `get_evaluation`, `preview_run_comparison`, `compare_run_to_base`, `compare_models`, `try_training_run`, `chat_with_model` |
+| Ship | `deploy_model`, `list_deployments`, `rollback_deployment`, `export_training_run`, `create_release_candidate`, `list_releases`, `list_endpoints`, `deploy_release`, `rollback_endpoint`, `check_hub_publish`, `publish_to_hub` |
 
-A typical loop: `upload_dataset` → `start_fine_tune` → poll `get_training_run` → `evaluate_training_run` → `get_evaluation` → `compare_run_to_base` → `export_training_run` → `create_release_candidate` → `deploy_release`.
+A typical loop: `upload_dataset` → `start_fine_tune` → `get_training_run` with `wait_seconds` → `get_training_report` (verdict and suggested next step) → `evaluate_training_run` → `get_evaluation` → `compare_run_to_base` → `chat_with_model` → `deploy_model` → `publish_to_hub`.
+
+`get_training_run` and `get_evaluation` take `wait_seconds` (up to 55) and answer as soon as the run finishes, so an agent doesn't have to poll. `get_training_report` explains the verdict (`healthy`, `still_improving`, `overfitting`, `stopped_early`, `barely_learned`, `diverged`) and suggests one change for the next run, the same rules the app's **Train again** uses.
+
+The CLI ships a copy of this tool list (`cli/src/modelanvil_cli/tools.json`) so its help works offline. After changing a tool, run `python manage.py export_mcp_tools`; a test fails while the copy is out of date.
 
 ## Protocol details
 
