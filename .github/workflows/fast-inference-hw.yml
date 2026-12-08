@@ -1,0 +1,67 @@
+name: Fast inference hardware reach
+
+# Ideas 55, 56, 58 and 60 from experiments/fast-inference (board 2, group J) on real
+# x86, ARM and Apple Silicon runners. Results go to the job summary.
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "experiments/fast-inference/scripts/ci_hw_reach.sh"
+      - "experiments/fast-inference/scripts/thread_policy.py"
+      - "experiments/fast-inference/kernels/anvil_q4k_avx256.c"
+      - "experiments/fast-inference/llama.cpp-anvil.patch"
+      - ".github/workflows/fast-inference-hw.yml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: fast-inference-hw-${{ github.ref }}
+  cancel-in-progress: true
+
+# One job per runner with a literal runs-on label (repo policy: no expression runners).
+# Two x64 jobs because GitHub's x64 hosts vary (Intel and AMD generations).
+jobs:
+  x64-a:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hardware reach experiments
+        run: experiments/fast-inference/scripts/ci_hw_reach.sh
+
+  x64-b:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: ubuntu-22.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hardware reach experiments
+        run: experiments/fast-inference/scripts/ci_hw_reach.sh
+
+  arm:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: ubuntu-24.04-arm
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hardware reach experiments
+        run: experiments/fast-inference/scripts/ci_hw_reach.sh
+
+  macos:
+    runs-on: macos-15
+    timeout-minutes: 90
+    env:
+      WORK: ${{ github.workspace }}/../k
+      RUNNER_LABEL: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Hardware reach experiments
+        run: experiments/fast-inference/scripts/ci_hw_reach.sh
