@@ -77,7 +77,7 @@ export const EvaluationComparison: Story = {
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    await expect(canvas.findByRole('region', { name: 'Metric comparison table' })).resolves.toBeVisible();
+    await expect(canvas.findByRole('region', { name: 'All measurements' })).resolves.toBeVisible();
     const start = canvas.getByRole('button', { name: 'New evaluation' }); await waitFor(() => expect(start).toBeEnabled()); await userEvent.click(start);
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation suite version'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Candidate model', { exact: true }), '1');

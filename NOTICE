@@ -1,0 +1,10 @@
+ModelAnvil
+Copyright 2026 Nir Tuttnauer
+
+This product is licensed under the Apache License, Version 2.0 (see LICENSE).
+
+Model weights, datasets, tokenizers, fonts and third-party packages that
+ModelAnvil downloads, bundles or references keep their own licenses. Bundled
+third-party notices live next to the files they cover, for example
+modelanvil/rag/assets/NOTICE.md, modelanvil/runners/training/assets/ and
+catalog/qualified-datasets/notices/.

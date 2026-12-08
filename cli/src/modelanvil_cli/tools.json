@@ -1,0 +1,1549 @@
+{
+ "tools": [
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Cancel a model download"
+   },
+   "description": "Cancel a model download that has not finished.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "import_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "import_id"
+    ],
+    "type": "object"
+   },
+   "name": "cancel_model_download",
+   "scope": "models:write",
+   "title": "Cancel a model download"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Cancel a training run"
+   },
+   "description": "Cancel a queued or running training run.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "cancel_training_run",
+   "scope": "training:write",
+   "title": "Cancel a training run"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Chat with a model"
+   },
+   "description": "Send chat messages to a model in the project and get its reply. Use list_chat_models for ids.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "max_tokens": {
+      "default": 128,
+      "maximum": 256,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "messages": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "content": {
+         "maxLength": 32000,
+         "type": "string"
+        },
+        "role": {
+         "enum": [
+          "system",
+          "user",
+          "assistant"
+         ],
+         "type": "string"
+        }
+       },
+       "required": [
+        "role",
+        "content"
+       ],
+       "type": "object"
+      },
+      "maxItems": 50,
+      "minItems": 1,
+      "type": "array"
+     },
+     "model": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "temperature": {
+      "default": 0,
+      "maximum": 2,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "model",
+     "messages"
+    ],
+    "type": "object"
+   },
+   "name": "chat_with_model",
+   "scope": "evals:write",
+   "title": "Chat with a model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check publishing to the model hub"
+   },
+   "description": "Check whether a finished training run can be published to the model hub, and what is missing (hub sign-in, output files).",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "check_hub_publish",
+   "scope": "modelanvil:read",
+   "title": "Check publishing to the model hub"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Compare models side by side"
+   },
+   "description": "Ask two to four models the same question and return their answers side by side.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "max_tokens": {
+      "default": 128,
+      "maximum": 256,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "models": {
+      "items": {
+       "format": "uuid",
+       "type": "string"
+      },
+      "maxItems": 4,
+      "minItems": 2,
+      "type": "array",
+      "uniqueItems": true
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "prompt": {
+      "maxLength": 8000,
+      "minLength": 1,
+      "type": "string"
+     },
+     "system": {
+      "maxLength": 8000,
+      "type": "string"
+     }
+    },
+    "required": [
+     "models",
+     "prompt"
+    ],
+    "type": "object"
+   },
+   "name": "compare_models",
+   "scope": "evals:write",
+   "title": "Compare models side by side"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Compare a fine-tune with its base model"
+   },
+   "description": "Queue a before/after comparison: the same questions go to the base model and the fine-tuned model, and answers are scored side by side.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "max_tokens": {
+      "default": 32,
+      "maximum": 32,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "questions": {
+      "items": {
+       "maxLength": 1000,
+       "type": "string"
+      },
+      "maxItems": 20,
+      "type": "array"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "compare_run_to_base",
+   "scope": "evals:write",
+   "title": "Compare a fine-tune with its base model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Create a release candidate"
+   },
+   "description": "Create a release candidate from a model version and a finished evaluation. Gates check accuracy against min_accuracy.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "evaluation_run": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "min_accuracy": {
+      "default": 0.8,
+      "maximum": 1,
+      "minimum": 0,
+      "type": "number"
+     },
+     "model_version": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name",
+     "model_version",
+     "evaluation_run"
+    ],
+    "type": "object"
+   },
+   "name": "create_release_candidate",
+   "scope": "deploy:write",
+   "title": "Create a release candidate"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Deploy a model under a name"
+   },
+   "description": "Serve a chat-ready model under a stable name, in one step. Apps then call POST /api/v1/inference/chat/completions with \"model\": \"<name>\". Deploying an existing name points it at the new model; rollback_deployment undoes that.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "max_tokens": {
+      "maximum": 4096,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "model_version": {
+      "description": "The model to serve, usually a training run's output model id.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "name": {
+      "description": "Lowercase name, for example 'support-bot'.",
+      "pattern": "^[a-z0-9-]{1,48}$",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "system_prompt": {
+      "maxLength": 8000,
+      "type": "string"
+     },
+     "temperature": {
+      "maximum": 2,
+      "minimum": 0,
+      "type": "number"
+     }
+    },
+    "required": [
+     "name",
+     "model_version"
+    ],
+    "type": "object"
+   },
+   "name": "deploy_model",
+   "scope": "deploy:write",
+   "title": "Deploy a model under a name"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Deploy a release"
+   },
+   "description": "Deploy a release candidate to a serving endpoint on this computer. Needs the manager role.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "release_version_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint_id",
+     "release_version_id"
+    ],
+    "type": "object"
+   },
+   "name": "deploy_release",
+   "scope": "deploy:write",
+   "title": "Deploy a release"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Download a model"
+   },
+   "description": "Download a hub model into the project as a verified snapshot. Call inspect_hub_model first to get the exact revision and license. accepted_license must repeat the model's license to confirm the person accepts it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "accepted_license": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "filename": {
+      "maxLength": 180,
+      "type": "string"
+     },
+     "format": {
+      "default": "safetensors",
+      "enum": [
+       "safetensors",
+       "gguf",
+       "mlx"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "description": "Name for the model in ModelAnvil.",
+      "maxLength": 180,
+      "minLength": 1,
+      "type": "string"
+     },
+     "pool": {
+      "description": "Worker pool to download with. Defaults to the first connected pool that can import models.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "repo_id": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "revision": {
+      "pattern": "^[a-f0-9]{40}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo_id",
+     "revision",
+     "name",
+     "accepted_license"
+    ],
+    "type": "object"
+   },
+   "name": "download_model",
+   "scope": "models:write",
+   "title": "Download a model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Evaluate a trained model"
+   },
+   "description": "Score a completed training run's model against its base model on a protected suite, then queue the evaluation. Follow it with get_evaluation.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "suite_version": {
+      "description": "Optional protected evaluation suite version.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "evaluate_training_run",
+   "scope": "evals:write",
+   "title": "Evaluate a trained model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Export a trained model"
+   },
+   "description": "Export a completed training run as a verified model bundle and report the verification result.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "export_training_run",
+   "scope": "deploy:write",
+   "title": "Export a trained model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Inspect a dataset revision"
+   },
+   "description": "Show a published dataset revision: row count, splits and a few sample rows. Use its numeric id to train.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "revision_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "revision_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_dataset_revision",
+   "scope": "modelanvil:read",
+   "title": "Inspect a dataset revision"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check an evaluation"
+   },
+   "description": "Show an evaluation run's status, metrics against the baseline, and per-case results. Pass wait_seconds to wait for it to finish.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "cases": {
+      "default": 10,
+      "description": "Case results to include.",
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 0,
+      "description": "Wait up to this many seconds for the run to finish before answering. Saves repeated polling.",
+      "maximum": 55,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_evaluation",
+   "scope": "modelanvil:read",
+   "title": "Check an evaluation"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check fine-tuning options"
+   },
+   "description": "Show the recommended base model for this computer, compute availability, and example and token limits for fine-tuning.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {},
+    "required": [],
+    "type": "object"
+   },
+   "name": "get_fine_tune_options",
+   "scope": "modelanvil:read",
+   "title": "Check fine-tuning options"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Get training advice"
+   },
+   "description": "Recommend training settings (method, steps, learning rate, sequence length, memory fit) for a model, dataset and this computer. Changes nothing. Call it before start_training_run when choosing settings by hand.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "base_model_version": {
+      "description": "Numeric id of the base model version.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "dataset_revision": {
+      "description": "Numeric id of a published dataset revision.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "goal": {
+      "default": "balanced",
+      "enum": [
+       "fast",
+       "balanced",
+       "quality"
+      ],
+      "type": "string"
+     },
+     "parameters": {
+      "description": "Parameter count, when the model has not reported it.",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "task": {
+      "default": "chat",
+      "enum": [
+       "chat",
+       "classification",
+       "completion"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "get_training_advice",
+   "scope": "training:write",
+   "title": "Get training advice"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Read a training report"
+   },
+   "description": "Read a finished run's report: the verdict (healthy, still_improving, overfitting, stopped_early, barely_learned, diverged), what it means, the loss numbers behind it, what was trained, the output model and the suggested next step.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_training_report",
+   "scope": "modelanvil:read",
+   "title": "Read a training report"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check a training run"
+   },
+   "description": "Show one training run end to end: status, progress, loss, attempts, evidence and recovery options. Pass wait_seconds to wait for it to finish instead of polling; when it is done, read get_training_report.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 0,
+      "description": "Wait up to this many seconds for the run to finish before answering. Saves repeated polling.",
+      "maximum": 55,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_training_run",
+   "scope": "modelanvil:read",
+   "title": "Check a training run"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Inspect a hub model"
+   },
+   "description": "Check a hub repository before downloading: exact revision, files, size, license, memory needs and whether it can be fine-tuned here.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "filename": {
+      "description": "GGUF file to pick, for gguf only.",
+      "maxLength": 180,
+      "type": "string"
+     },
+     "format": {
+      "default": "safetensors",
+      "enum": [
+       "safetensors",
+       "gguf",
+       "mlx"
+      ],
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "repo_id": {
+      "maxLength": 200,
+      "type": "string"
+     },
+     "revision": {
+      "pattern": "^[a-f0-9]{40}$",
+      "type": "string"
+     }
+    },
+    "required": [
+     "repo_id"
+    ],
+    "type": "object"
+   },
+   "name": "inspect_hub_model",
+   "scope": "modelanvil:read",
+   "title": "Inspect a hub model"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List chat-ready models"
+   },
+   "description": "List models that can answer chat messages right now, with device and token limits. Use an id with chat_with_model or compare_models.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_chat_models",
+   "scope": "modelanvil:read",
+   "title": "List chat-ready models"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List datasets"
+   },
+   "description": "List datasets in the project, with their current revision.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_datasets",
+   "scope": "modelanvil:read",
+   "title": "List datasets"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List deployments"
+   },
+   "description": "List named deployments: the stable model names apps call on the chat completions API, and the model each one serves.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_deployments",
+   "scope": "modelanvil:read",
+   "title": "List deployments"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List serving endpoints"
+   },
+   "description": "List serving endpoints and what each one is serving.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_endpoints",
+   "scope": "modelanvil:read",
+   "title": "List serving endpoints"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List evaluations"
+   },
+   "description": "List evaluation runs with status and headline metrics.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_evaluations",
+   "scope": "modelanvil:read",
+   "title": "List evaluations"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List model downloads"
+   },
+   "description": "List model downloads and imports with their status.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_model_downloads",
+   "scope": "modelanvil:read",
+   "title": "List model downloads"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List models"
+   },
+   "description": "List model versions in the project: base models, imports and fine-tuned outputs, with their ids.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_models",
+   "scope": "modelanvil:read",
+   "title": "List models"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List projects"
+   },
+   "description": "List the projects this connection can work in. Pass a project's id as project_id to other tools.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_projects",
+   "scope": "modelanvil:read",
+   "title": "List projects"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List releases"
+   },
+   "description": "List release candidates and their gate results.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_releases",
+   "scope": "modelanvil:read",
+   "title": "List releases"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List training runs"
+   },
+   "description": "List training runs with status, step and latest loss.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "status": {
+      "enum": [
+       "pending",
+       "running",
+       "completed",
+       "failed",
+       "cancelled"
+      ],
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_training_runs",
+   "scope": "modelanvil:read",
+   "title": "List training runs"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Mix datasets"
+   },
+   "description": "Blend 2 or more published dataset revisions by weight into a new training revision. Held-out rows stay held out. Without confirm it only previews the mixture; with confirm true and a name it publishes it.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "components": {
+      "items": {
+       "additionalProperties": false,
+       "properties": {
+        "dataset_revision": {
+         "minimum": 1,
+         "type": "integer"
+        },
+        "weight": {
+         "exclusiveMinimum": 0,
+         "type": "number"
+        }
+       },
+       "required": [
+        "dataset_revision",
+        "weight"
+       ],
+       "type": "object"
+      },
+      "maxItems": 8,
+      "minItems": 2,
+      "type": "array"
+     },
+     "confirm": {
+      "default": false,
+      "type": "boolean"
+     },
+     "curriculum": {
+      "default": "shuffle",
+      "enum": [
+       "shuffle",
+       "short_to_long",
+       "staged"
+      ],
+      "type": "string"
+     },
+     "max_repeat": {
+      "default": 2,
+      "maximum": 10,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "total_train": {
+      "description": "Training rows in the mixture. Defaults to what the weights allow.",
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "components"
+    ],
+    "type": "object"
+   },
+   "name": "mix_datasets",
+   "scope": "datasets:write",
+   "title": "Mix datasets"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Preview a before/after comparison"
+   },
+   "description": "Show what a before/after comparison of a training run would ask, and whether it can run.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "preview_run_comparison",
+   "scope": "modelanvil:read",
+   "title": "Preview a before/after comparison"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": true,
+    "readOnlyHint": false,
+    "title": "Publish to the model hub"
+   },
+   "description": "Upload a finished run's model files and a model card to a model hub repository the person owns. Creates a private repository unless public publishing is allowed. Needs the admin role and a connected hub account. Confirm the repo_id with the person first.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "private": {
+      "default": true,
+      "type": "boolean"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "repo_id": {
+      "maxLength": 200,
+      "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$",
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id",
+     "repo_id"
+    ],
+    "type": "object"
+   },
+   "name": "publish_to_hub",
+   "scope": "deploy:write",
+   "title": "Publish to the model hub"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Roll back a deployment"
+   },
+   "description": "Point a named deployment back at the model it served before the last deploy.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "name": {
+      "pattern": "^[a-z0-9-]{1,48}$",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "name"
+    ],
+    "type": "object"
+   },
+   "name": "rollback_deployment",
+   "scope": "deploy:write",
+   "title": "Roll back a deployment"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Roll back an endpoint"
+   },
+   "description": "Roll a serving endpoint back to its previous deployment.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "endpoint_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "endpoint_id"
+    ],
+    "type": "object"
+   },
+   "name": "rollback_endpoint",
+   "scope": "deploy:write",
+   "title": "Roll back an endpoint"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": true,
+    "readOnlyHint": true,
+    "title": "Search the model hub"
+   },
+   "description": "Search the public model hub for small models to download. Returns repository ids, licenses and sizes.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "query": {
+      "description": "Search words, for example 'SmolLM2 instruct'.",
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     }
+    },
+    "required": [
+     "query"
+    ],
+    "type": "object"
+   },
+   "name": "search_model_hub",
+   "scope": "modelanvil:read",
+   "title": "Search the model hub"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Start a fine-tune"
+   },
+   "description": "Fine-tune the recommended small model on a published dataset revision. ModelAnvil prepares the model, tokenizer, compute and budget, runs the preflight check and queues the run. Returns the run; follow it with get_training_run.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "dataset_revision": {
+      "description": "Numeric id of a published dataset revision (revision.id).",
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "seed": {
+      "default": 0,
+      "maximum": 2147483647,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "steps": {
+      "description": "Optimizer steps. Defaults to 3 passes over the training split.",
+      "maximum": 3000,
+      "minimum": 1,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "dataset_revision"
+    ],
+    "type": "object"
+   },
+   "name": "start_fine_tune",
+   "scope": "training:write",
+   "title": "Start a fine-tune"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Start a custom training run"
+   },
+   "description": "Start a training run from an explicit configuration (recipe, base model, tokenizer, dataset revision, worker pool, budget). Use start_fine_tune for the guided path. A preflight check runs first and its token is attached automatically.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "configuration": {
+      "description": "Training run fields as the training API accepts them, for example recipe_type, base_model_version, tokenizer_version, dataset_revision, total_steps, execution_mode, pool, budget_policy_id, runner_manifest, hyperparameters.",
+      "type": "object"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "configuration"
+    ],
+    "type": "object"
+   },
+   "name": "start_training_run",
+   "scope": "training:write",
+   "title": "Start a custom training run"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Try a trained checkpoint"
+   },
+   "description": "Run a short completion on a training run's latest checkpoint to sanity-check it before evaluation.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "max_tokens": {
+      "default": 16,
+      "maximum": 32,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "prompt": {
+      "maxLength": 4096,
+      "type": "string"
+     },
+     "run_id": {
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id",
+     "prompt"
+    ],
+    "type": "object"
+   },
+   "name": "try_training_run",
+   "scope": "evals:write",
+   "title": "Try a trained checkpoint"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Upload a dataset"
+   },
+   "description": "Create a dataset from text you provide and publish a revision with train, validation and test splits. For fine-tuning use purpose 'training' with JSONL lines like {\"messages\":[{\"role\":\"user\",\"content\":\"\u2026\"},{\"role\":\"assistant\",\"content\":\"\u2026\"}]} or {\"prompt\":\"\u2026\",\"response\":\"\u2026\"}, or CSV with prompt and response columns. Up to 4 MiB.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "content": {
+      "description": "The file content: JSONL, JSON or CSV text.",
+      "minLength": 1,
+      "type": "string"
+     },
+     "format": {
+      "default": "jsonl",
+      "enum": [
+       "jsonl",
+       "json",
+       "csv"
+      ],
+      "type": "string"
+     },
+     "name": {
+      "maxLength": 200,
+      "minLength": 1,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "purpose": {
+      "default": "training",
+      "description": "training validates chat or prompt/response examples for fine-tuning.",
+      "enum": [
+       "training",
+       "general"
+      ],
+      "type": "string"
+     },
+     "test_percent": {
+      "default": 10,
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+     },
+     "validation_percent": {
+      "default": 10,
+      "maximum": 50,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "name",
+     "content"
+    ],
+    "type": "object"
+   },
+   "name": "upload_dataset",
+   "scope": "datasets:write",
+   "title": "Upload a dataset"
+  }
+ ]
+}

@@ -58,3 +58,8 @@ storybook-static/
 # Desktop app (Tauri) build output
 desktop/src-tauri/target/
 desktop/src-tauri/gen/
+web/.screenshots/page-gallery/
+
+# CLI package build output
+cli/build/
+cli/src/*.egg-info/

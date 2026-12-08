@@ -764,6 +764,45 @@ Notes for the ideas that need real weights:
 | 7 | Static early exit | 2.15x at half the layers | yes (flagged, draft use) |
 | 8 | Runtime Sieve density setter | free switching, dense-on-Sieve tokens 0.65x of anvil | yes (hook only) |
 
+
+### Group I on real weights (SmolLM2-135M/360M Instruct, Q8_0)
+
+Real checkpoints, copied in from the project owner's machine (Hugging Face is blocked in the sandbox).
+Text: the repo's own Markdown docs (~116k words, 6 chunks of 2,048 tokens; perplexity scores
+the second half of each chunk, so every scored token sits past a 512 or 1,024 window).
+Base: the zen4 build with the flag off. Script: `scripts/klrun.sh`. "Same top-1" = how often the
+most likely next token matches the base.
+
+| Config | 135M PPL (base 47.1) | 135M KLD | 135M same top-1 | 360M PPL (base 34.8) | 360M KLD | 360M same top-1 |
+|---|---|---|---|---|---|---|
+| flag on, nothing else (anvil kernels) | 47.2 | 0.0035 | 96.2% | 34.8 | 0.0024 | 96.2% |
+| window 1,024 + 4 sinks | 65.2 | 0.34 | 75.4% | 205.9 | 1.82 | 58.3% |
+| window 512 + 4 sinks | 96.3 | 0.74 | 56.8% | 1,106 | 3.48 | 24.3% |
+| window 512, no sinks | 92.2 | 0.68 | | 714 | 3.06 | 27.4% |
+| window 256 + 4 sinks | 117.0 | 0.94 | | | | |
+| vocab head 8,192 | inf | inf | 82.8% | | | |
+| vocab head 16,384 | inf | inf | 89.0% | | | |
+| vocab head 32,768 | inf | inf | 93.8% | | | 93.8% |
+| exit after 25 of 30 layers | 235,794 | 8.4 | | | | |
+| exit after 15 of 30 layers | 1.8e10 | 19.4 | | | | |
+
+What this means:
+
+- **53 (sliding window) fails on models not trained for it.** The 2.3 to 2.8x long-context speedup
+  costs 2x perplexity on 135M, and the 360M model collapses. Sinks don't help. Here sinks keep
+  their absolute positions rather than being re-numbered into the cache, and they only change
+  which cells are visible. One fix in this round: the KV row-skipping and mask-reuse shortcuts now
+  keep sink cells, though results didn't move. The real route is training: fine-tune with a sliding window
+  (group G, training-aware speed) so the model expects it. Then the measured speedup applies.
+- **51 (vocabulary head)** changes the top token on 6 to 17% of positions, even at 32k of 49k
+  tokens. It is only usable with a miss check (for example, fall back to the full head when the head's
+  best renormalised probability is low), or for a model fine-tuned on a domain vocabulary.
+- **49 (static early exit)** without a trained exit head is noise, as expected. It only makes
+  sense with an exit head trained in ModelAnvil, or as a draft that the full model verifies.
+- **Side finding for the kernels:** the flag alone (anvil kernels, no approximations) moves the top
+  token on ~4% of positions, with KLD 0.002 to 0.0035 and unchanged perplexity. That is the size of
+  Q8_0-vs-F16 rounding noise, but it means "flag on" isn't bit-exact for Q8_0 models.
+
 ## Training-aware speed (ideas 37 to 42)
 
 ModelAnvil trains the models it serves, so it can train them to be fast. Every idea here
@@ -1133,3 +1172,41 @@ so real models should flip far less often; check on a real model before turning 
   remote worker), and it ran once per streamed line: 521 heartbeats per 256-token reply, now 11 to 14. With a
   simulated 10 ms heartbeat, decode goes 48.5 -> 95.8 t/s; with 1 ms, 108 -> 115 t/s. Cancellation is seen within
   0.2 s; errors raised by the callback (recipe row deadline) still propagate.
+
+## Quality on a trained model
+
+Speed numbers above use random weights. To check quality without downloading a
+model, we trained the 7M llama from `training/` (WikiText-2, val ppl 38.1) and ran
+`training/quality_matrix.sh`: llama-perplexity on the WikiText-2 test set (ctx 256)
+for each format, with `MODELANVIL_EXPERIMENTAL_KERNELS` off and on, on the zen4
+build (repack path) and the native build (AMX path).
+
+| Format | zen4 off | zen4 on | native off | native on |
+|---|---|---|---|---|
+| Q8_0 | 37.494 | 37.489 | 37.491 | 37.491 |
+| Q4_K_M | 37.674 | 37.674 | 37.678 | 37.678 |
+| Q4_K (pure) | 37.926 | 37.926 | 37.929 | 37.929 |
+| IQ4_NL (pure) | 37.958 | 37.958 | 37.958 | 37.958 |
+| Q4_0 (pure) | 38.379 | 38.379 | 38.379 | 38.379 |
+
+- The anvil kernels do not change quality: on/off differ by at most 0.01%.
+- Few-token kernels (ubatch 4, the speculative-verify shape): off 37.683, on 37.680.
+- IQ4_NL costs the same as pure Q4_K (+1.2% vs Q4_K_M) and is 1.4-1.85x faster on
+  576-wide models (group F). Q4_0 costs +1.9%.
+- This model ties embeddings, so the two-pass lm_head (`MODELANVIL_FAST_LMHEAD`) and
+  Q6_K output rows are not exercised here.
+
+Sieve (`MODELANVIL_SIEVE_EVAL=1`, Q4_K_M):
+
+| Density | All layers | ffn_down only |
+|---|---|---|
+| 1.0 | 37.68 | 37.68 |
+| 0.7 | 47.36 (+26%) | 37.97 (+0.8%) |
+| 0.5 | 87.2 | 38.97 (+3.4%) |
+| 0.3 | 315 | 41.95 (+11%) |
+
+Sieve on every matmul is too lossy on a SiLU model. On `ffn_down` only
+(`MODELANVIL_SIEVE_ONLY=ffn_down`) density 0.5-0.7 is cheap, and training-aware
+sparsity (ReLU + L1, group G: 91% zeros, lossless zero-skip) is the way to reach low
+density. The real SmolLM2-135M check (group I, PR 248) agrees: kernels on changes
+top-1 on about 4% of positions with unchanged perplexity.

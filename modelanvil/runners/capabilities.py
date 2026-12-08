@@ -69,6 +69,14 @@ def model_capabilities(version):
             config = json.loads(raw.getvalue())
             if not isinstance(config, dict):
                 raise ValueError('Model configuration must be an object.')
+        from modelanvil.runners.training import scale_runtime
+        if module is scale_runtime and plan['format'] == 'safetensors':
+            try:
+                scale_runtime.model_config(version)
+                result['train'] = {'eligible': True, 'recipes': list(scale_runtime.RECIPES), 'experimental': True,
+                                   'reason': 'Experimental any-model runtime; preflight plans memory per device and checks the worker.'}
+            except ValueError as exc:
+                result['train']['reason'] = str(exc)
         if plan['format']=='tools':
             from modelanvil.runners import tool_runtime
             tool_runtime.require_packages()
@@ -94,9 +102,12 @@ def model_capabilities(version):
         elif format == 'gguf':
             from modelanvil.runners.gguf_runtime import MAX_WEIGHT_BYTES
             if not 0 < weight_bytes <= MAX_WEIGHT_BYTES:
-                raise ValueError('CPU GGUF weights must fit within the verified 1 GiB limit.')
+                raise ValueError('GGUF weights must fit within the verified 1 GiB limit.')
             from modelanvil.runners import vulkan_runtime
-            devices = (['cpu'] if find_spec('xllamacpp') else []) + (['vulkan:0'] if vulkan_runtime.installed() else [])
+            from modelanvil.runners.inference import gguf_gpu_devices
+            # GPU selectors first: the web chooses the first GGUF GPU it is offered as the chat default.
+            devices = (list(gguf_gpu_devices()) + (['cpu'] if find_spec('xllamacpp') else [])
+                       + (['vulkan:0'] if vulkan_runtime.installed() else []))
             if not devices:
                 raise ValueError('Install the optional llama.cpp runtime for CPU GGUF inference.')
         elif format == 'mlx':

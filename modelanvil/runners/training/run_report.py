@@ -205,4 +205,35 @@ def report(run, checkpoints=None) -> dict[str, Any]:
         'duration_seconds': _duration(run),
         'tokens_per_second': _mean(speeds),
         'output_model': {'id': str(output.model_version_id), 'name': output.model.name, 'version': output.revision_no} if output else None,
+        'evaluation': latest_evaluation(output),
+    }
+
+
+def _version_name(version) -> str | None:
+    return f"{version.model.name} · r{version.revision_no}" if version else None
+
+
+def latest_evaluation(output) -> dict[str, Any] | None:
+    """The newest comparison of the trained model, so the report can say whether training helped, not only how loss moved."""
+    if output is None:
+        return None
+    from modelanvil.runners.eval_executor import case_coverage, frozen_comparison
+    from modelanvil.runners.models import EvaluationRun
+    evaluation = (EvaluationRun.objects.filter(candidate_model_version=output)
+                  .select_related('suite_version__suite', 'baseline_model_version__model', 'candidate_model_version__model')
+                  .prefetch_related('metrics').order_by('-created_at').first())
+    if evaluation is None:
+        return None
+    protocol = evaluation.protocol_ref or {}
+    return {
+        'run_id': str(evaluation.run_id),
+        'status': evaluation.status,
+        'candidate_name': _version_name(evaluation.candidate_model_version),
+        'baseline_name': _version_name(evaluation.baseline_model_version),
+        'suite_name': evaluation.suite_version.suite.name if evaluation.suite_version_id else None,
+        'metrics': [{'key': m.key, 'slice_name': m.slice_name, 'value': m.value, 'sample_count': m.sample_count,
+                     'uncertainty_interval': m.uncertainty_interval} for m in evaluation.metrics.all()],
+        'baseline_metrics': protocol.get('baseline_metrics') or [],
+        'comparison': frozen_comparison(evaluation),
+        'case_coverage': case_coverage(evaluation),
     }

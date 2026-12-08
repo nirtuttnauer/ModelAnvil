@@ -1,0 +1,179 @@
+"""CLI checks that need no server: commands from the catalog, flag parsing, output and the stdio bridge."""
+import io
+import json
+import os
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest import mock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
+
+from modelanvil_cli import bridge, catalog, config, main as cli  # noqa: E402
+from modelanvil_cli.client import CliError, Credentials, McpClient, ToolFailed  # noqa: E402
+
+
+class Isolated(unittest.TestCase):
+    def setUp(self):
+        self.home = tempfile.TemporaryDirectory()
+        self.addCleanup(self.home.cleanup)
+        patcher = mock.patch.dict(os.environ, {"MODELANVIL_CLI_CONFIG": os.path.join(self.home.name, "cli.json")})
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        for name in ("MODELANVIL_URL", "MODELANVIL_API_KEY", "MODELANVIL_TOKEN", "MODELANVIL_PROJECT"):
+            os.environ.pop(name, None)
+
+    def run_cli(self, *argv, stdin=""):
+        out, err = io.StringIO(), io.StringIO()
+        with mock.patch.object(sys, "stdout", out), mock.patch.object(sys, "stderr", err), \
+                mock.patch.object(sys, "stdin", io.StringIO(stdin)):
+            code = cli.main(list(argv))
+        return code, out.getvalue(), err.getvalue()
+
+
+class CatalogTests(Isolated):
+    def test_every_bundled_tool_is_a_command_with_help(self):
+        tools = catalog.load()
+        self.assertGreaterEqual(len(tools), 39)
+        parser = cli.build_parser(tools)
+        names = set(parser._subparsers._group_actions[0].choices)  # noqa: SLF001 - argparse has no public listing
+        for tool in tools:
+            self.assertIn(cli.command_name(tool["name"]), names)
+        for journey in ("upload-dataset", "start-fine-tune", "get-training-report", "evaluate-training-run",
+                        "compare-run-to-base", "chat-with-model", "deploy-model", "publish-to-hub"):
+            self.assertIn(journey, names)
+
+    def test_cached_server_list_wins_over_the_bundled_one(self):
+        catalog.save_cache([{"name": "brand_new_tool", "inputSchema": {"type": "object", "properties": {}}}], "http://x")
+        self.assertEqual([t["name"] for t in catalog.load()], ["brand_new_tool"])
+
+    def test_takes_project_reads_the_schema(self):
+        tools = catalog.by_name()
+        self.assertFalse(catalog.takes_project(tools["list_projects"]))
+        self.assertTrue(catalog.takes_project(tools["list_datasets"]))
+
+
+class ArgumentTests(Isolated):
+    def parse(self, *argv):
+        args = cli.build_parser().parse_args(list(argv))
+        return cli.tool_arguments(args, catalog.by_name()[args.tool])
+
+    def test_flags_follow_the_schema_types(self):
+        self.assertEqual(self.parse("start-fine-tune", "--dataset-revision", "12", "--steps", "40"),
+                         {"dataset_revision": 12, "steps": 40})
+        self.assertEqual(self.parse("compare-models", "--models", "a", "--models", "b", "--prompt", "Hi"),
+                         {"models": ["a", "b"], "prompt": "Hi"})
+        self.assertEqual(self.parse("mix-datasets", "--components", '[{"dataset_revision": 1, "weight": 2}]', "--confirm"),
+                         {"components": [{"dataset_revision": 1, "weight": 2}], "confirm": True})
+        self.assertEqual(self.parse("publish-to-hub", "--run-id", "r", "--repo-id", "me/x", "--no-private"),
+                         {"run_id": "r", "repo_id": "me/x", "private": False})
+
+    def test_files_are_read_and_the_format_follows_the_extension(self):
+        path = Path(self.home.name) / "rows.csv"
+        path.write_text("prompt,response\nHi,Hello\n", encoding="utf-8")
+        args = self.parse("upload-dataset", "--name", "x", "--content", f"@{path}")
+        self.assertEqual(args, {"name": "x", "content": "prompt,response\nHi,Hello\n", "format": "csv"})
+        self.assertEqual(self.parse("upload-dataset", "--name", "x", "--content", "\\@literal")["content"], "@literal")
+
+    def test_missing_file_is_a_usage_error(self):
+        with self.assertRaises(CliError) as caught:
+            self.parse("upload-dataset", "--name", "x", "--content", "@/no/such/file.jsonl")
+        self.assertEqual(caught.exception.code, 2)
+
+    def test_key_value_pairs_parse_json_when_they_can(self):
+        self.assertEqual(cli.pair_arguments(["steps=4", "name=hello", "flags=[1,2]"]), {"steps": 4, "name": "hello", "flags": [1, 2]})
+
+
+class OutputTests(Isolated):
+    def test_human_output_is_readable(self):
+        text = cli.render({"run": {"status": "completed", "steps": 4}, "ok": True, "items": [{"a": 1}, 2], "none": None})
+        self.assertIn("run:\n  status: completed", text)
+        self.assertIn("ok: yes", text)
+        self.assertIn("- a: 1", text)
+        self.assertIn("none: -", text)
+
+    def test_not_signed_in_is_exit_3_with_json_error(self):
+        code, out, _ = self.run_cli("--json", "list-datasets")
+        self.assertEqual(code, 3)
+        self.assertIn("anvil login", json.loads(out)["error"])
+
+    def test_unreachable_server_is_exit_4(self):
+        code, out, _ = self.run_cli("--json", "--url", "http://127.0.0.1:9", "--api-key", "k", "list-datasets")
+        self.assertEqual(code, 4)
+        self.assertIn("Cannot reach ModelAnvil", json.loads(out)["error"])
+
+    def test_use_and_status_config_never_print_secrets(self):
+        config.update(url="http://127.0.0.1:9", auth={"type": "api_key", "key": "mkv_secret_value"})
+        self.run_cli("use", "proj-1")
+        self.assertEqual(config.project(), "proj-1")
+        self.assertNotIn("mkv_secret_value", json.dumps(config.describe()))
+        if os.name == "posix":
+            self.assertEqual(os.stat(config.config_path()).st_mode & 0o777, 0o600)
+
+    def test_setup_prints_claude_commands(self):
+        code, out, _ = self.run_cli("--json", "--url", "http://localhost:8000", "setup", "claude-code")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out)["command"], "claude mcp add --transport http --scope user modelanvil http://localhost:8000/mcp")
+        code, out, _ = self.run_cli("--json", "setup", "claude-code", "--stdio")
+        self.assertIn("-- ", json.loads(out)["command"])
+        self.assertTrue(json.loads(out)["command"].endswith(" mcp"))
+        desktop = Path(self.home.name) / "claude_desktop_config.json"
+        desktop.write_text(json.dumps({"mcpServers": {"other": {"command": "x"}}}), encoding="utf-8")
+        with mock.patch.object(cli, "desktop_config_path", return_value=desktop):
+            code, out, _ = self.run_cli("--json", "setup", "claude-desktop", "--write")
+        self.assertEqual(code, 0)
+        written = json.loads(desktop.read_text(encoding="utf-8"))
+        self.assertEqual(set(written["mcpServers"]), {"other", "modelanvil"})
+        self.assertEqual(written["mcpServers"]["modelanvil"]["args"][-1], "mcp")
+
+    def test_skill_installs_into_a_project(self):
+        code, out, _ = self.run_cli("--json", "setup", "skill", "--dir", self.home.name)
+        self.assertEqual(code, 0)
+        skill = Path(json.loads(out)["installed"]).read_text(encoding="utf-8")
+        self.assertTrue(skill.startswith("---\nname: modelanvil"))
+
+
+class FakeClient(McpClient):
+    def __init__(self, replies):
+        super().__init__("http://fake", Credentials("http://fake", "key"), project="p1")
+        self.replies, self.sent = list(replies), []
+
+    def post(self, message):
+        self.sent.append(message)
+        return self.replies.pop(0)
+
+
+class ClientAndBridgeTests(Isolated):
+    def test_tool_errors_raise_with_details(self):
+        client = FakeClient([(200, {}, {"jsonrpc": "2.0", "id": 1, "result": {
+            "isError": True, "content": [{"type": "text", "text": "Starting failed\n{\"why\": \"no compute\"}"}]}})])
+        with self.assertRaises(ToolFailed) as caught:
+            client.call("start_fine_tune", {"dataset_revision": 1})
+        self.assertEqual((caught.exception.message, caught.exception.data), ("Starting failed", {"why": "no compute"}))
+        self.assertEqual(client.sent[0]["params"]["arguments"]["project_id"], "p1")
+
+    def test_project_is_not_added_to_tools_without_it(self):
+        client = FakeClient([(200, {}, {"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": {"items": []}}})])
+        client.call("list_projects", {}, takes_project=False)
+        self.assertNotIn("project_id", client.sent[0]["params"]["arguments"])
+
+    def test_bridge_forwards_requests_and_skips_notification_replies(self):
+        client = FakeClient([(200, {}, {"jsonrpc": "2.0", "id": 1, "result": {"protocolVersion": "2025-11-25"}}),
+                             (202, {}, None),
+                             (200, {}, {"jsonrpc": "2.0", "id": 2, "result": {"content": []}})])
+        stdin = io.StringIO("\n".join([
+            json.dumps({"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}),
+            json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}),
+            json.dumps({"jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": {"name": "list_datasets", "arguments": {}}}),
+            "not json"]) + "\n")
+        out = io.StringIO()
+        bridge.serve(client, stdin, out)
+        replies = [json.loads(line) for line in out.getvalue().splitlines()]
+        self.assertEqual([r.get("id") for r in replies], [1, 2, None])
+        self.assertEqual(replies[2]["error"]["code"], -32700)
+        self.assertEqual(client.sent[2]["params"]["arguments"]["project_id"], "p1")
+
+
+if __name__ == "__main__":
+    unittest.main()

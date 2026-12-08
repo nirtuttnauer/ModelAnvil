@@ -12,6 +12,7 @@ import threading
 import time
 import uuid
 
+from django.conf import settings
 from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.identity.models import check_resource_access
@@ -21,7 +22,7 @@ _allocation = threading.Lock()
 # The one GGUF model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
 _parked = None
 DEFAULT_KEEP_ALIVE_SECONDS = 300
-MAX_BYTES = 8 * 1024**3
+MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
                  for name in ('inference.py', 'gguf_runtime.py', 'vulkan_runtime.py', 'training/hf_runtime.py', 'capabilities.py',
                               '../api/views/model_workspace.py', '../../scripts/mlx_candidate_infer.py', 'vlm_inference.py', 'training/vlm_math.py', 'training/vlm_data.py')}
@@ -171,7 +172,7 @@ def staged_snapshot(files, tenant, project):
         raise ValueError('Snapshot contains unsupported filenames.')
     artifacts = [verified_artifact(ref, tenant, project) for ref in files.values()]
     if sum(a.byte_size for a in artifacts) > MAX_BYTES:
-        raise ValueError('Snapshot exceeds the 8 GiB import limit.')
+        raise ValueError(f'Snapshot exceeds the {MAX_BYTES // 1024**3} GiB import limit.')
     if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts) if not n.endswith(('.safetensors', '.gguf'))):
         raise ValueError('Auxiliary model files must fit within 8 MiB.')
     with tempfile.TemporaryDirectory(prefix='modelanvil-inference-') as temp:
@@ -404,6 +405,19 @@ def warm_status():
             'loaded_at': entry['loaded_at'], 'last_used_at': entry['last_used_at']}
 
 
+GGUF_DEVICE_ERROR = ('GGUF inference runs on explicit cpu, the Apple GPU (mps:0) when the engine has Metal, '
+                     'or the separately qualified, inference-only vulkan:0 backend.')
+
+
+def gguf_gpu_devices():
+    """GPU selectors the in-process GGUF engine can use here (gguf_runtime.gpu_backends)."""
+    from importlib.util import find_spec
+    if not find_spec('xllamacpp'):
+        return {}
+    from modelanvil.runners.gguf_runtime import gpu_backends
+    return gpu_backends()
+
+
 @contextmanager
 def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False,
                   gguf_tuning=None):
@@ -457,18 +471,21 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         raise ValueError('Local inference is busy; retry after the current request finishes.')
     model, session, admission = None, {}, ExitStack()
     try:
-        warm = keep_warm and plan['format'] == 'gguf' and device == 'cpu' and keep_alive_seconds() > 0
+        engine_gpus = gguf_gpu_devices() if plan['format'] == 'gguf' else {}
+        # In-process sessions (CPU, Apple GPU) can stay loaded; the Vulkan server process holds its lease while it runs.
+        warm = (keep_warm and plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
+                and keep_alive_seconds() > 0)
         key = _warm_key(plan, tenant, project, device) if warm else None
         _evict(key)
         lease = admission.enter_context(ExitStack())
         descriptor = lease.enter_context(device_lease(device, pass_descriptor=True))
         if warm:
-            yield from _warm_gguf(plan, key, session, tenant, project)
+            yield from _warm_gguf(plan, key, session, tenant, project, device)
             return
         with staged_snapshot(plan['files'], tenant, project) as directory:
             if plan['format'] == 'gguf':
-                if device not in ('cpu', 'vulkan:0'):
-                    raise ValueError('GGUF inference runs on explicit cpu or the separately qualified, inference-only vulkan:0 backend.')
+                if device not in ('cpu', 'vulkan:0') and device not in engine_gpus:
+                    raise ValueError(GGUF_DEVICE_ERROR)
                 from modelanvil.runners.gguf_runtime import GGUFSession
                 weights = [n for n in plan['files'] if n.endswith('.gguf')]
                 if len(weights) != 1:
@@ -490,7 +507,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                         session['fallback'] = {'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
                                                'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu'}
                 else:
-                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning)
+                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning, device=device)
                 session.update(format='gguf', model=model, device=actual)
                 yield session
             elif plan['format'] == 'mlx':
@@ -594,8 +611,8 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                 _allocation.release()
 
 
-def _warm_gguf(plan, key, session, tenant, project):
-    """Serve from the parked CPU GGUF model, loading it first if needed; park it again on success."""
+def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
+    """Serve from the parked GGUF model (CPU or Apple GPU), loading it first if needed; park it again on success."""
     global _parked
     from modelanvil.runners.gguf_runtime import GGUFSession
     for ref in plan['files'].values():
@@ -612,7 +629,7 @@ def _warm_gguf(plan, key, session, tenant, project):
         files = ExitStack()
         try:
             directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
-            model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning())
+            model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning(), device=device)
         except BaseException:
             files.close()
             raise
@@ -622,7 +639,7 @@ def _warm_gguf(plan, key, session, tenant, project):
     entry['uses'] += 1
     completed = False
     try:
-        session.update(format='gguf', model=entry['model'], device='cpu',
+        session.update(format='gguf', model=entry['model'], device=device,
                        warm={'reused': reused, 'requests_served': entry['uses'],
                              'load_seconds': 0.0 if reused else round(time.monotonic() - started, 3)})
         yield session

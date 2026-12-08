@@ -153,6 +153,35 @@ class RunDetailProjectionTests(TestCase):
         self.assertEqual(recipe["examples"], {"train": 100, "validation": 12, "test": 0})
         self.assertEqual((recipe["learning_rate"], recipe["adapter_rank"]), (0.0002, 16))
 
+    def test_training_report_carries_the_latest_comparison_of_its_model(self):
+        from modelanvil.runners.models import EvaluationMetric
+        output = ModelVersion.objects.create(
+            tenant_id=self.one.tenant_id, model=self.model, revision_no=2,
+            tokenizer=self.tokenizer, architecture_ref="cpu-character-sft",
+        )
+        run = TrainingRun.objects.create(
+            tenant_id=self.one.tenant_id, recipe_type=TrainingRun.RecipeType.LORA_ADAPTER,
+            base_model_version=self.base_model_version, tokenizer_version=self.tokenizer,
+            status=TrainingRun.Status.COMPLETED, total_steps=10, current_step=10, output_model_version=output,
+        )
+        body = self.client.get(f"/api/v1/run-details/training/{run.run_id}/", **self.auth_one).json()
+        self.assertIsNone(body["report"]["evaluation"])
+
+        EvaluationRun.objects.create(tenant_id=self.one.tenant_id, suite_version=self.suite_version, candidate_model_version=output)
+        newest = EvaluationRun.objects.create(
+            tenant_id=self.one.tenant_id, suite_version=self.suite_version, candidate_model_version=output,
+            baseline_model_version=self.base_model_version, status=EvaluationRun.Status.COMPLETED,
+            protocol_ref={"baseline_metrics": [{"key": "pass_rate", "slice_name": "all", "value": 0.5, "sample_count": 3, "uncertainty_interval": {}}]},
+        )
+        EvaluationMetric.objects.create(tenant_id=self.one.tenant_id, run=newest, key="pass_rate", slice_name="all", value=0.75, sample_count=3)
+        evaluation = self.client.get(f"/api/v1/run-details/training/{run.run_id}/", **self.auth_one).json()["report"]["evaluation"]
+        self.assertEqual(evaluation["run_id"], str(newest.run_id))
+        self.assertEqual(evaluation["status"], "completed")
+        self.assertEqual((evaluation["candidate_name"], evaluation["baseline_name"], evaluation["suite_name"]), ("base · r2", "base · r1", "smoke"))
+        self.assertEqual(evaluation["metrics"][0]["value"], 0.75)
+        self.assertEqual(evaluation["baseline_metrics"][0]["value"], 0.5)
+        self.assertEqual(evaluation["case_coverage"]["completed"], 0)
+
     def test_unknown_ownership_and_lost_lease_are_explicit(self):
         job = self.make_job(desired=Job.DesiredAction.RUN)
         unknown = self.client.get(f"/api/v1/run-details/job/{job.job_id}/", **self.auth_one).json()
