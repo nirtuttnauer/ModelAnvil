@@ -105,6 +105,18 @@ export const workspaceResponses: Record<string, unknown> = {
       verdict: 'overfitting', best_step: 30, best_validation_loss: 1.921, final_validation_loss: 2.061, baseline_validation_loss: 4.611, validation_improvement: 0.583,
       training_loss_start: 4.852, training_loss_end: 1.372, training_improvement: 0.652, tail_improvement: 0.087, overfit_rise: 0.073,
       duration_seconds: 404, tokens_per_second: 1840, output_model: { id: '10000000-0000-4000-8000-000000000002', name: 'Anvil Assistant', version: 3 },
+      evaluation: { run_id: '50000000-0000-4000-8000-000000000001', status: 'completed', candidate_name: 'Anvil Assistant · r3', baseline_name: 'SmolLM2-135M Instruct · r1', suite_name: 'Support replies · held out',
+        metrics: [
+          { key: 'pass_rate', slice_name: 'Order status', value: 0.85, sample_count: 40, uncertainty_interval: { lower: 0.74, upper: 0.96 } },
+          { key: 'pass_rate', slice_name: 'Refunds', value: 0.79, sample_count: 24, uncertainty_interval: { lower: 0.63, upper: 0.95 } },
+          { key: 'pass_rate', slice_name: 'Tone', value: 0.9, sample_count: 20, uncertainty_interval: { lower: 0.77, upper: 1 } },
+        ],
+        baseline_metrics: [
+          { key: 'pass_rate', slice_name: 'Order status', value: 0.55, sample_count: 40, uncertainty_interval: { lower: 0.4, upper: 0.7 } },
+          { key: 'pass_rate', slice_name: 'Refunds', value: 0.42, sample_count: 24, uncertainty_interval: { lower: 0.22, upper: 0.62 } },
+          { key: 'pass_rate', slice_name: 'Tone', value: 0.85, sample_count: 20, uncertainty_interval: { lower: 0.69, upper: 1 } },
+        ],
+        comparison: { compatible: true, reason: '' }, case_coverage: { completed: 84, missing: 0, failed: 12, total: 84 } },
       recipe: { method: 'lora_adapter', base_model: { id: '10000000-0000-4000-8000-000000000001', name: 'SmolLM2-135M Instruct', version: 1 }, source_repo: 'HuggingFaceTB/SmolLM2-135M-Instruct',
         dataset: { id: '20000000-0000-4000-8000-000000000002', name: 'Support replies', revision: 2, rows: 640 }, examples: { train: 512, validation: 64, test: 64 },
         steps: 50, epochs: null, learning_rate: 0.0002, adapter_rank: 16, trainable_parameters: 4884480, early_stopping: false, distillation: false, seed: 42 },

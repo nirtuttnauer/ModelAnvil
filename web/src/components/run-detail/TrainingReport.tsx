@@ -1,4 +1,4 @@
-import { Cpu, Database, Layers, Package, SlidersHorizontal, ChevronRight, AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, type LucideIcon } from 'lucide-react';
+import { Cpu, Database, Layers, Package, SlidersHorizontal, ChevronRight, AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, ArrowRight, type LucideIcon } from 'lucide-react';
 import { Card, LinkButton, Section, Stat, StatRow } from '../ui';
 import { LineChart } from '../Charts';
 import { formatDuration } from '../../api/first-run';
@@ -8,6 +8,8 @@ import type { MessageKey } from '../../i18n';
 import { getLocale, t } from '../../i18n';
 import type { RunDetail, TrainingReport as Report, TrainingVerdict } from '../../api/run-detail';
 import { VERDICT_TONE, loss, lossSeries, percent, rate } from './training-report-data';
+import { EvaluationVerdict } from '../evaluation/EvaluationVerdict';
+import { summarizeEvaluation } from '../evaluation/evaluation-summary';
 import './training-report.css';
 
 const FIXABLE: TrainingVerdict[] = ['still_improving', 'overfitting', 'barely_learned', 'diverged'];
@@ -66,6 +68,8 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
         hint={report.tokens_per_second === null ? undefined : t('report.speed', { speed: Math.round(report.tokens_per_second).toLocaleString(getLocale()) })} />
     </StatRow>
 
+    {output && <TrainingHelped report={report} detailId={detail.id} />}
+
     <div className="training-report-grid">
       <Card as="div" padded className="training-report-curve">
         <h3>{t('report.curve')}</h3>
@@ -95,4 +99,24 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
       </div>
     </div>
   </Section>;
+}
+
+/** Loss says the model learned its examples; this says whether it now answers better than where it started. */
+function TrainingHelped({ report, detailId }: { report: Report; detailId: string }) {
+  const evaluation = report.evaluation;
+  const measure = `#evaluation?training_run=${encodeURIComponent(detailId)}`;
+  if (!evaluation) return <Card as="div" padded className="training-helped-empty">
+    <div><h3>{t('evs.title')}</h3><p className="muted">{t('evs.notMeasured.body')}</p></div>
+    <LinkButton variant="secondary" href={measure}><ClipboardCheck size={16} aria-hidden="true" />{t('evs.measure')}</LinkButton>
+  </Card>;
+  const summary = summarizeEvaluation({ status: evaluation.status, metrics: evaluation.metrics, baseline: evaluation.baseline_metrics,
+    compatible: evaluation.comparison.compatible, coverage: evaluation.case_coverage });
+  const output = report.output_model;
+  return <div className="training-helped">
+    <h3 className="training-helped-title">{t('evs.title')}</h3>
+    <EvaluationVerdict compact headingLevel={4} summary={summary}
+      candidateName={evaluation.candidate_name || (output ? `${output.name} · r${output.version}` : t('eval.candidate'))}
+      baselineName={evaluation.baseline_name || t('eval.baseline')}
+      actions={<LinkButton size="sm" variant="quiet" href={`#evaluation?run=${encodeURIComponent(evaluation.run_id)}`}>{t('evs.openComparison')}<ArrowRight size={14} aria-hidden="true" /></LinkButton>} />
+  </div>;
 }

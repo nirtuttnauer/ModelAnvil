@@ -7,6 +7,8 @@ import { evaluationSelection } from '../api/improvement';
 import { Button, Checkbox, Dialog, Disclosure, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { MetricComparison } from '../components/MetricComparison';
+import { EvaluationVerdict } from '../components/evaluation/EvaluationVerdict';
+import { summarizeEvaluation } from '../components/evaluation/evaluation-summary';
 import { ResourcePicker } from '../components/ResourcePicker';
 import { resourceHash } from '../api/resource-routes';
 import { RecordListEditor } from '../components/FormEditors';
@@ -178,6 +180,9 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         action={<LinkButton variant="secondary" size="sm" href="#training">{t('eval.goTrain')}</LinkButton>} />}
       {selected && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>{t('eval.openRun')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>{t('eval.closeDetails')}</Button></div>
+        <EvaluationVerdict candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)}
+          summary={summarizeEvaluation({ status: selected.status, metrics: selected.metrics, baseline: selected.baseline_metrics, compatible: selected.comparison?.compatible ?? true,
+            coverage: typeof recordedCases === 'number' ? { completed: recordedCases, total: typeof totalCases === 'number' ? totalCases : null } : null })} />
         <KeyValueList columns={2} items={[
           { label: t('eval.candidate'), value: modelName(selected.candidate_model_version) },
           { label: t('eval.baseline'), value: modelName(selected.baseline_model_version) },
@@ -196,8 +201,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
           <div data-ui="actions"><Button variant="primary" disabled={busy || !pool || !budget || !token.trim() || !Number.isInteger(Number(maxTokens)) || Number(maxTokens) < 1 || Number(maxTokens) > 32}>{busy ? t('eval.queueing') : t('eval.queue')}</Button><span className="muted">{t('eval.queueHint')}</span></div>
         </form>}
         {selected.comparison && !selected.comparison.compatible && <p className="muted">{selected.comparison.reason}</p>}
-        <h4>{t('eval.metricsBySlice')}</h4>
-        <MetricComparison metrics={selected.metrics} baseline={selected.comparison?.compatible ? selected.baseline_metrics : []} candidateName={modelName(selected.candidate_model_version)} baselineName={modelName(selected.baseline_model_version)} />
+        <Disclosure summary={t('evs.allMeasurements')} variant="quiet"><MetricComparison metrics={selected.metrics} baseline={selected.comparison?.compatible ? selected.baseline_metrics : []} candidateName={modelName(selected.candidate_model_version)} baselineName={modelName(selected.baseline_model_version)} /></Disclosure>
         <h4>{t('eval.caseResults')}</h4>
         <Checkbox label={t('eval.failuresOnly')} checked={failuresOnly} onChange={e => setFailuresOnly(e.target.checked)} />
         <ResourceState loading={casesLoading} />
