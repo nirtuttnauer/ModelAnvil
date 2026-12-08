@@ -1,4 +1,4 @@
-import { expect, openPage, openSettingsMenu, signUp, test, uniqueEmail } from './fixtures';
+import { expect, openPage, openSettingsMenu, projectSwitcher, signUp, test, uniqueEmail } from './fixtures';
 
 test.describe('settings', () => {
   test.beforeEach(async ({ page }) => {
@@ -35,11 +35,15 @@ test.describe('settings', () => {
   });
 
   test('create a second project and switch to it', async ({ page }) => {
-    const project = page.getByRole('combobox', { name: 'Project' });
-    await project.selectOption({ label: '+ New project…' });
+    const project = projectSwitcher(page);
+    await project.click();
+    await page.getByRole('option', { name: 'New project' }).click();
     const dialog = page.getByRole('dialog').filter({ hasText: /project/i }).last();
     await dialog.getByRole('textbox').first().fill('Second experiment');
     await dialog.getByRole('button', { name: /create/i }).click();
-    await expect(project.locator('option:checked')).toHaveText('Second experiment');
+    await expect(project).toContainText('Second experiment');
+    await project.click();
+    await page.getByRole('option', { name: 'My first fine-tune' }).click();
+    await expect(project).toContainText('My first fine-tune');
   });
 });

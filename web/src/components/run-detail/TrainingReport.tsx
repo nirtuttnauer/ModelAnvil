@@ -1,18 +1,28 @@
-import { AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, type LucideIcon } from 'lucide-react';
-import { Card, KeyValueList, LinkButton, Section, Stat, StatRow } from '../ui';
+import { Cpu, Database, Layers, Package, SlidersHorizontal, ChevronRight, AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, type LucideIcon } from 'lucide-react';
+import { Card, LinkButton, Section, Stat, StatRow } from '../ui';
 import { LineChart } from '../Charts';
 import { formatDuration } from '../../api/first-run';
 import { resourceHash } from '../../api/resource-routes';
+import { retrainHash } from '../../api/retrain';
 import type { MessageKey } from '../../i18n';
 import { getLocale, t } from '../../i18n';
 import type { RunDetail, TrainingReport as Report, TrainingVerdict } from '../../api/run-detail';
 import { VERDICT_TONE, loss, lossSeries, percent, rate } from './training-report-data';
 import './training-report.css';
 
+const FIXABLE: TrainingVerdict[] = ['still_improving', 'overfitting', 'barely_learned', 'diverged'];
+
 const ICON: Record<TrainingVerdict, LucideIcon> = {
   healthy: CheckCircle2, stopped_early: Scissors, still_improving: TrendingDown, overfitting: TrendingUp, barely_learned: AlertTriangle,
   diverged: AlertTriangle, failed: XCircle, in_progress: Hourglass, not_enough_data: Hourglass,
 };
+
+function RecipeRow({ icon: Icon, label, value, detail, href }: { icon: LucideIcon; label: string; value: string; detail?: string; href?: string }) {
+  const body = <><span className="training-recipe-icon" aria-hidden="true"><Icon size={16} /></span>
+    <span className="training-recipe-text"><span className="training-recipe-label">{label}</span><span className="training-recipe-value">{value}</span>{detail && <span className="training-recipe-detail">{detail}</span>}</span>
+    {href && <ChevronRight className="training-recipe-go" size={16} aria-hidden="true" />}</>;
+  return <li>{href ? <a className="training-recipe-row" href={href}>{body}</a> : <div className="training-recipe-row">{body}</div>}</li>;
+}
 
 /** The top of a training run's page: the verdict, the numbers behind it, the recipe and what to do next. */
 export function TrainingReport({ detail, report }: { detail: RunDetail; report: Report }) {
@@ -24,6 +34,8 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
   const finished = !['in_progress', 'failed'].includes(report.verdict);
   const output = report.output_model;
   const method = t(`report.method.${recipe.method}` as MessageKey) || recipe.method;
+  const fixable = FIXABLE.includes(report.verdict) && !!recipe.dataset;
+  const retrain = recipe.dataset ? <LinkButton variant={fixable || !output ? 'primary' : 'quiet'} href={retrainHash(detail.id)}><RotateCcw size={16} aria-hidden="true" />{t(fixable ? 'report.trainAgainFix' : 'report.trainAgain')}</LinkButton> : null;
   const showMarker = report.best_step !== null && series.validation.length > 1 && finished;
 
   return <Section title={t('report.title')} className="training-report" aria-live="polite">
@@ -61,24 +73,25 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
       <div className="training-report-side">
         <Card as="div" padded>
           <h3>{t('report.recipe')}</h3>
-          <KeyValueList labels="narrow" items={[
-            { label: t('report.baseModel'), value: recipe.base_model ? <a href={resourceHash('model-version', recipe.base_model.id)}>{t('report.version', { name: recipe.base_model.name, version: recipe.base_model.version })}</a> : (recipe.source_repo ?? t('common.notReported')) },
-            { label: t('report.data'), value: recipe.dataset ? <>
-              <a href={resourceHash('dataset-revision', recipe.dataset.id)}>{t('report.dataValue', { name: recipe.dataset.name, revision: recipe.dataset.revision })}</a>
-              {recipe.examples.train !== null && <small className="training-report-sub">{t('report.split', { train: recipe.examples.train, validation: recipe.examples.validation ?? 0 })}</small>}
-            </> : t('common.notReported') },
-            { label: t('report.method'), value: recipe.adapter_rank ? `${method} · ${t('report.rank', { rank: recipe.adapter_rank })}` : method },
-            { label: t('report.settings'), value: recipe.learning_rate === null ? t('report.stepsOnly', { steps: recipe.steps }) : t('report.settingsValue', { steps: recipe.steps, rate: rate(recipe.learning_rate) }) },
-            ...(recipe.early_stopping || recipe.distillation ? [{ label: t('report.extras'), value: [recipe.early_stopping && t('report.earlyStopping'), recipe.distillation && t('report.distillation')].filter(Boolean).join(' · ') }] : []),
-            ...(output ? [{ label: t('report.output'), value: <a href={resourceHash('model-version', output.id)}>{t('report.version', { name: output.name, version: output.version })}</a> }] : []),
-          ]} />
+          <ul className="training-recipe">
+            <RecipeRow icon={Cpu} label={t('report.baseModel')} href={recipe.base_model ? resourceHash('model-version', recipe.base_model.id) : undefined}
+              value={recipe.base_model ? recipe.base_model.name : (recipe.source_repo ?? t('common.notReported'))} detail={recipe.base_model ? `v${recipe.base_model.version}` : undefined} />
+            <RecipeRow icon={Database} label={t('report.data')} href={recipe.dataset ? resourceHash('dataset-revision', recipe.dataset.id) : undefined}
+              value={recipe.dataset ? recipe.dataset.name : t('common.notReported')}
+              detail={recipe.dataset ? [t('report.revisionNumber', { revision: recipe.dataset.revision }), recipe.examples.train !== null ? t('report.split', { train: recipe.examples.train, validation: recipe.examples.validation ?? 0 }) : null].filter(Boolean).join(' · ') : undefined} />
+            <RecipeRow icon={Layers} label={t('report.method')} value={method} detail={recipe.adapter_rank ? t('report.rank', { rank: recipe.adapter_rank }) : undefined} />
+            <RecipeRow icon={SlidersHorizontal} label={t('report.settings')} value={t('report.stepsOnly', { steps: recipe.steps })}
+              detail={[recipe.learning_rate === null ? null : t('report.rateOnly', { rate: rate(recipe.learning_rate) }), recipe.early_stopping ? t('report.earlyStopping') : null, recipe.distillation ? t('report.distillation') : null].filter(Boolean).join(' · ') || undefined} />
+            {output && <RecipeRow icon={Package} label={t('report.output')} href={resourceHash('model-version', output.id)} value={output.name} detail={`v${output.version}`} />}
+          </ul>
         </Card>
         <Card as="aside" padded aria-label={t('report.next')} className="training-report-next">
           <h3>{t('report.next')}</h3>
-          {output && <LinkButton variant="primary" href={`#chat?model_version=${encodeURIComponent(output.id)}&compare_base=1`}><MessageSquare size={16} aria-hidden="true" />{t('report.tryIt')}</LinkButton>}
+          {fixable && retrain}
+          {output && <LinkButton variant={fixable ? 'secondary' : 'primary'} href={`#chat?model_version=${encodeURIComponent(output.id)}&compare_base=1`}><MessageSquare size={16} aria-hidden="true" />{t('report.tryIt')}</LinkButton>}
           {output && <LinkButton href={`#evaluation?training_run=${encodeURIComponent(detail.id)}`}><ClipboardCheck size={16} aria-hidden="true" />{t('report.evaluate')}</LinkButton>}
           {output && <LinkButton href={`#training?tab=current-run&run=${encodeURIComponent(detail.id)}`}><Rocket size={16} aria-hidden="true" />{t('report.deploy')}</LinkButton>}
-          {recipe.dataset && <LinkButton variant={output ? 'quiet' : 'primary'} href={`#training?dataset_revision=${encodeURIComponent(recipe.dataset.id)}`}><RotateCcw size={16} aria-hidden="true" />{t('report.trainAgain')}</LinkButton>}
+          {!fixable && retrain}
         </Card>
       </div>
     </div>
