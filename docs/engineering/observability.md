@@ -21,7 +21,9 @@ Events go to the in-memory log buffer (latest 2,000 per process) and to stdout a
 Privacy follows `core/logging.py`: the raw text of ordinary log records never enters the buffer, fields are
 scalars only, secret-looking keys and values (API keys, bearer tokens) are dropped, and routes are logged as
 URL patterns without identifiers. Viewers see their own tenant's entries (and, inside a project, that
-project's); process-wide entries without a tenant are shown to admins and owners only.
+project's); process-wide entries without a tenant can come from any workspace, so they are shown to admins and
+owners only when the installation has a single workspace, and otherwise only to platform staff
+(keys created by an `is_staff` user).
 
 ## Prometheus
 
