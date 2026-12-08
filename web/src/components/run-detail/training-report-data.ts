@@ -1,4 +1,32 @@
 import { getLocale, t } from '../../i18n/index.ts';
+import type { TrainingVerdict } from '../../api/run-detail.ts';
+
+export type VerdictTone = 'neutral' | 'info' | 'success' | 'caution' | 'error' | 'running';
+export const VERDICT_TONE: Record<TrainingVerdict, VerdictTone> = {
+  healthy: 'success', stopped_early: 'success', still_improving: 'info', overfitting: 'caution', barely_learned: 'caution',
+  diverged: 'error', failed: 'error', in_progress: 'running', not_enough_data: 'neutral',
+};
+
+export interface RunOutcome { verdict: TrainingVerdict; best_step: number | null; best_validation_loss: number | null; validation_improvement: number | null; duration_seconds: number | null }
+
+/**
+ * Runs that have the lowest validation loss among finished runs on the same dataset revision.
+ * Losses on different examples are not comparable, so a run is only "best" next to runs that share its data.
+ */
+export function bestRunsByData(runs: { run_id: string; status: string; dataset_revision: number | null; outcome?: RunOutcome | null }[]): Set<string> {
+  const groups = new Map<number, { id: string; loss: number }[]>();
+  for (const run of runs) {
+    const value = run.outcome?.best_validation_loss;
+    if (run.status !== 'completed' || run.dataset_revision === null || typeof value !== 'number' || !Number.isFinite(value)) continue;
+    groups.set(run.dataset_revision, [...(groups.get(run.dataset_revision) ?? []), { id: run.run_id, loss: value }]);
+  }
+  const best = new Set<string>();
+  for (const items of groups.values()) {
+    if (items.length < 2) continue;
+    best.add(items.reduce((a, b) => (b.loss < a.loss ? b : a)).id);
+  }
+  return best;
+}
 
 export function percent(value: number | null | undefined): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '';

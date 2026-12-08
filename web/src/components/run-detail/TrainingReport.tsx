@@ -1,29 +1,23 @@
 import { AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, type LucideIcon } from 'lucide-react';
-import { Card, KeyValueList, LinkButton, Section, Stat, StatRow, type Tone } from '../ui';
+import { Card, KeyValueList, LinkButton, Section, Stat, StatRow } from '../ui';
 import { LineChart } from '../Charts';
 import { formatDuration } from '../../api/first-run';
 import { resourceHash } from '../../api/resource-routes';
 import type { MessageKey } from '../../i18n';
 import { getLocale, t } from '../../i18n';
 import type { RunDetail, TrainingReport as Report, TrainingVerdict } from '../../api/run-detail';
-import { loss, lossSeries, percent, rate } from './training-report-data';
+import { VERDICT_TONE, loss, lossSeries, percent, rate } from './training-report-data';
 import './training-report.css';
 
-const VERDICT: Record<TrainingVerdict, { tone: Tone; icon: LucideIcon }> = {
-  healthy: { tone: 'success', icon: CheckCircle2 },
-  stopped_early: { tone: 'success', icon: Scissors },
-  still_improving: { tone: 'info', icon: TrendingDown },
-  overfitting: { tone: 'caution', icon: TrendingUp },
-  barely_learned: { tone: 'caution', icon: AlertTriangle },
-  diverged: { tone: 'error', icon: AlertTriangle },
-  failed: { tone: 'error', icon: XCircle },
-  in_progress: { tone: 'running', icon: Hourglass },
-  not_enough_data: { tone: 'neutral', icon: Hourglass },
+const ICON: Record<TrainingVerdict, LucideIcon> = {
+  healthy: CheckCircle2, stopped_early: Scissors, still_improving: TrendingDown, overfitting: TrendingUp, barely_learned: AlertTriangle,
+  diverged: AlertTriangle, failed: XCircle, in_progress: Hourglass, not_enough_data: Hourglass,
 };
 
 /** The top of a training run's page: the verdict, the numbers behind it, the recipe and what to do next. */
 export function TrainingReport({ detail, report }: { detail: RunDetail; report: Report }) {
-  const { tone, icon: Icon } = VERDICT[report.verdict] ?? VERDICT.not_enough_data;
+  const tone = VERDICT_TONE[report.verdict] ?? 'neutral';
+  const Icon = ICON[report.verdict] ?? Hourglass;
   const recipe = report.recipe;
   const values = { step: report.best_step ?? '—', rise: percent(report.overfit_rise) };
   const series = lossSeries(detail.metrics.rows);

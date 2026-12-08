@@ -110,6 +110,7 @@ class TrainingRunSerializer(serializers.ModelSerializer):
     progress_step = serializers.SerializerMethodField()
     export_options = serializers.SerializerMethodField()
     quality_summary = serializers.SerializerMethodField()
+    outcome = serializers.SerializerMethodField()
     execution_mode = serializers.ChoiceField(choices=['worker', 'simulation'], default='worker', write_only=True)
     runner_manifest = serializers.PrimaryKeyRelatedField(queryset=RunnerManifest.objects.all(), required=False, write_only=True)
     runtime = serializers.JSONField(source='hardware_config', read_only=True)
@@ -132,6 +133,10 @@ class TrainingRunSerializer(serializers.ModelSerializer):
     def get_economics(self, obj):
         from modelanvil.runners.training.economics import run_economics
         return run_economics(obj)
+
+    def get_outcome(self, obj):
+        from modelanvil.runners.training.run_report import outcome
+        return outcome(obj)
 
     def get_quality_summary(self, obj):
         if not obj.output_model_version_id:
@@ -204,7 +209,7 @@ class TrainingRunSerializer(serializers.ModelSerializer):
             "dataset_revision", "dataset_manifest_digest", "pool", "job",
             "budget_policy_id", "estimated_amount",
             "initialization_seed", "hyperparameters", "purpose", "total_steps", "current_step", "status",
-            "latest_loss", "metrics_log", "output_model_version", "output_model_version_uuid", "progress_step", "export_options", "quality_summary", "economics", "checkpoints",
+            "latest_loss", "metrics_log", "output_model_version", "output_model_version_uuid", "progress_step", "export_options", "quality_summary", "outcome", "economics", "checkpoints",
             "created_at", "updated_at", "started_at", "completed_at"
         )
         read_only_fields = (
