@@ -6,11 +6,11 @@ import type { RunDetail } from '../../api/run-detail';
 import { t } from '../../i18n';
 
 /** Recorded metrics for one run: the loss chart (training) or measurement bars (evaluation), then the bounded table. */
-export function RunMetrics({ kind, detail, busy, fullMetrics, historyError, onLoadHistory }: {
-  kind: RunKind; detail: RunDetail; busy: boolean; fullMetrics: Record<string, unknown>[] | null; historyError: string; onLoadHistory(): void;
+export function RunMetrics({ kind, detail, busy, fullMetrics, historyError, onLoadHistory, open = kind === 'training' }: {
+  open?: boolean; kind: RunKind; detail: RunDetail; busy: boolean; fullMetrics: Record<string, unknown>[] | null; historyError: string; onLoadHistory(): void;
 }) {
   const rows = detail.metrics.rows;
-  return <Disclosure summary={t('run.metrics', { count: detail.metrics.total })} variant="card" open={kind === 'training' && detail.metrics.total > 0}>
+  return <Disclosure summary={t('run.metrics', { count: detail.metrics.total })} variant="card" open={open && detail.metrics.total > 0}>
     {kind === 'training' && rows.length > 0 && <ChartPanel title={t('run.recordedLoss')} description={t('run.recordedLossHint', { level: detail.evidence?.level ?? t('common.notReported') })}>
       <LineChart series={[
         { name: t('train.gpu.trainingLoss'), points: rows.flatMap(row => typeof row.step === 'number' && typeof row.loss === 'number' ? [{ x: row.step, y: row.loss }] : []) },

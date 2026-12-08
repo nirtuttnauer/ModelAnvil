@@ -69,6 +69,8 @@ export interface RunDetail {
   inputs: Record<string, unknown>;
   metrics: Bounded<Record<string, unknown>> & { latest_loss: number | null };
   checkpoints: (Bounded<Checkpoint> & { resume_candidate: ResumeCandidate }) | null;
+  /** Training runs only: plain-language report computed from recorded values. */
+  report?: TrainingReport;
   usage: {
     reservations: Array<{
       reservation_id: string;
@@ -104,6 +106,40 @@ export interface RunDetail {
     };
   };
   generated_at: string;
+}
+
+export type TrainingVerdict = 'in_progress' | 'not_enough_data' | 'failed' | 'diverged' | 'stopped_early' | 'overfitting' | 'barely_learned' | 'still_improving' | 'healthy';
+
+export interface TrainingReport {
+  verdict: TrainingVerdict;
+  best_step: number | null;
+  best_validation_loss: number | null;
+  final_validation_loss: number | null;
+  baseline_validation_loss: number | null;
+  validation_improvement: number | null;
+  training_loss_start: number | null;
+  training_loss_end: number | null;
+  training_improvement: number | null;
+  tail_improvement: number | null;
+  overfit_rise: number | null;
+  duration_seconds: number | null;
+  tokens_per_second: number | null;
+  output_model: { id: string; name: string; version: number } | null;
+  recipe: {
+    method: string;
+    base_model: { id: string; name: string; version: number } | null;
+    source_repo: string | null;
+    dataset: { id: string; name: string; revision: number; rows: number | null } | null;
+    examples: { train: number | null; validation: number | null; test: number | null };
+    steps: number;
+    epochs: number | null;
+    learning_rate: number | null;
+    adapter_rank: number | null;
+    trainable_parameters: number | null;
+    early_stopping: boolean;
+    distillation: boolean;
+    seed: number;
+  };
 }
 
 export function linkId(value: string | string[] | null | undefined) {

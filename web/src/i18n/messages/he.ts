@@ -10,6 +10,7 @@ import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
+import { report } from './areas/report.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
@@ -37,7 +38,7 @@ export const he: Messages = {
   'nav.plugins': 'תוספים', 'desc.plugins': 'הוסיפו כלים, מתכונים, מדדים ולוחות מתוספים, כל אחד בסביבה מבודדת משלו.',
   'nav.audit': 'יומן ביקורת', 'desc.audit': 'ראו מי שינה מה בסביבת העבודה הזו.',
   'nav.resources': 'פרטי משאב', 'desc.resources': 'גרסה מדויקת אחת, הראיות שלה והפעולות הבאות.',
-  'nav.runs': 'פרטי הרצה', 'desc.runs': 'הרצה אחת מקצה לקצה: מצב, ניסיונות, ראיות ושחזור.',
+  'nav.runs': 'פרטי הרצה', 'desc.runs': 'הרצה אחת מקצה לקצה: מה אומן, איך זה הלך ומה לנסות הלאה.',
   'navgroup.workspace': 'סביבת עבודה', 'navgroup.data': 'נתונים', 'navgroup.develop': 'פיתוח', 'navgroup.context': 'הקשר', 'navgroup.operations': 'תפעול',
   'nav.more': 'עוד',
   'nav.workspaceNavigation': 'ניווט בסביבת העבודה',
@@ -317,4 +318,5 @@ export const he: Messages = {
   ...column(models, 1),
   ...column(data, 1),
   ...column(runs, 1),
+  ...column(report, 1),
 };

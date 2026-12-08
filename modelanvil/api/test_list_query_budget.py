@@ -103,6 +103,8 @@ class ListQueryBudgetTests(TestCase):
         self.assertEqual(training["progress_step"], 10)
         self.assertEqual(training["quality_summary"]["selected_step"], 10)
         self.assertEqual(training["quality_summary"]["validation_loss"], 0.1)
+        self.assertIn(training["outcome"]["verdict"], ("in_progress", "not_enough_data", "healthy", "still_improving",
+                                                        "overfitting", "stopped_early", "barely_learned", "diverged", "failed"))
         _, body = self.count("jobs")
         self.assertTrue(body["results"][0]["cancel_endpoint"].startswith("/api/v1/evaluation-runs/"))
 

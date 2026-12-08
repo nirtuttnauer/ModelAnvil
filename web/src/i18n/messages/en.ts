@@ -9,6 +9,7 @@ import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
+import { report } from './areas/report.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
@@ -37,7 +38,7 @@ export const en = {
   'nav.plugins': 'Plugins', 'desc.plugins': 'Add tools, recipes, metrics and panels from plugins, each in its own sandbox.',
   'nav.audit': 'Audit log', 'desc.audit': 'See who changed what in this workspace.',
   'nav.resources': 'Resource details', 'desc.resources': 'One exact version, its evidence and next actions.',
-  'nav.runs': 'Run details', 'desc.runs': 'One run end to end: state, attempts, evidence and recovery.',
+  'nav.runs': 'Run details', 'desc.runs': 'One run end to end: what was trained, how it went and what to try next.',
   'navgroup.workspace': 'Workspace', 'navgroup.data': 'Data', 'navgroup.develop': 'Develop', 'navgroup.context': 'Context', 'navgroup.operations': 'Operations',
   'nav.more': 'More',
   'nav.workspaceNavigation': 'Workspace navigation',
@@ -326,6 +327,7 @@ export const en = {
   ...column(models, 0),
   ...column(data, 0),
   ...column(runs, 0),
+  ...column(report, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;

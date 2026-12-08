@@ -368,7 +368,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     </div>
 
     <div id="training-panel-history" role="tabpanel" aria-labelledby="training-tab-history" hidden={tab !== 'history'}>
-      <RunHistory runs={historicalRuns} selectedId={selected?.run_id} comparisonIds={comparisonIds} onComparisonChange={setComparisonIds} compared={compared} compareBlocked={compareBlocked}
+      <RunHistory runs={historicalRuns} models={models} datasets={datasetRevisions} selectedId={selected?.run_id} comparisonIds={comparisonIds} onComparisonChange={setComparisonIds} compared={compared} compareBlocked={compareBlocked}
         runLabel={runLabel} runHref={runHref} onInspect={run => { setSelected(run); navigateTab('history', run.run_id); }} onMonitor={run => { setCurrentRunId(run.run_id); navigateTab('current-run', run.run_id); }} />
       {selected && tab === 'history' && <RunDetailsPanel run={selected} label={runLabel(selected.run_id)} tokenizers={tokenizers} models={models} token={token} variant="history" busy={busy} onCancel={cancelRun} onClose={() => { setSelected(null); navigateTab('history'); }}>
         {selected.status === 'completed' && <ModelExport key={`export-${selected.run_id}`} runId={selected.run_id} options={selected.export_options || []} token={token} checkpointStep={selected.quality_summary?.selected_step ?? selected.total_steps} synthetic={selected.runtime?.execution_mode === 'simulation'} />}
