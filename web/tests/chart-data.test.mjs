@@ -31,3 +31,14 @@ test('optimizer ticks preserve visible distinctions across small measured loss c
   assert.equal(new Set(labels).size, 5);
   assert.notEqual(formatValue(low, resolution), formatValue(high, resolution));
 });
+
+test('axis ticks are round numbers and whole steps stay whole', async () => {
+  const { niceTicks } = await import('../src/components/chart-data.ts');
+  assert.deepEqual(niceTicks(0, 50, 5, true).ticks, [0, 10, 20, 30, 40, 50]);
+  assert.deepEqual(niceTicks(1, 3, 5, true).ticks, [1, 2, 3]);
+  assert.deepEqual(niceTicks(1.372, 4.852).ticks, [1, 2, 3, 4, 5]);
+  const tiny = niceTicks(.69308267, .69314718);
+  assert.ok(tiny.ticks.length >= 3 && tiny.ticks.length <= 7);
+  assert.ok(tiny.ticks[0] <= .69308267 && tiny.ticks.at(-1) >= .69314718);
+  for (const v of niceTicks(0, 47, 5, true).ticks) assert.ok(Number.isInteger(v));
+});

@@ -41,9 +41,16 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
   return <Section title={t('report.title')} className="training-report" aria-live="polite">
     <Card as="div" padded className="training-verdict" data-verdict-tone={tone}>
       <span className="training-verdict-icon" aria-hidden="true"><Icon size={22} /></span>
-      <div>
+      <div className="training-verdict-body">
         <h3>{t(`report.verdict.${report.verdict}` as MessageKey, values)}</h3>
         <p>{t(`report.verdict.${report.verdict}.body` as MessageKey, values)}</p>
+        {(retrain || output) && <nav className="training-report-next" aria-label={t('report.next')}>
+          {fixable && retrain}
+          {output && <LinkButton variant={fixable ? 'secondary' : 'primary'} href={`#chat?model_version=${encodeURIComponent(output.id)}&compare_base=1`}><MessageSquare size={16} aria-hidden="true" />{t('report.tryIt')}</LinkButton>}
+          {output && <LinkButton href={`#evaluation?training_run=${encodeURIComponent(detail.id)}`}><ClipboardCheck size={16} aria-hidden="true" />{t('report.evaluate')}</LinkButton>}
+          {output && <LinkButton href={`#training?tab=current-run&run=${encodeURIComponent(detail.id)}`}><Rocket size={16} aria-hidden="true" />{t('report.deploy')}</LinkButton>}
+          {!fixable && retrain}
+        </nav>}
       </div>
     </Card>
 
@@ -84,14 +91,6 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
               detail={[recipe.learning_rate === null ? null : t('report.rateOnly', { rate: rate(recipe.learning_rate) }), recipe.early_stopping ? t('report.earlyStopping') : null, recipe.distillation ? t('report.distillation') : null].filter(Boolean).join(' · ') || undefined} />
             {output && <RecipeRow icon={Package} label={t('report.output')} href={resourceHash('model-version', output.id)} value={output.name} detail={`v${output.version}`} />}
           </ul>
-        </Card>
-        <Card as="aside" padded aria-label={t('report.next')} className="training-report-next">
-          <h3>{t('report.next')}</h3>
-          {fixable && retrain}
-          {output && <LinkButton variant={fixable ? 'secondary' : 'primary'} href={`#chat?model_version=${encodeURIComponent(output.id)}&compare_base=1`}><MessageSquare size={16} aria-hidden="true" />{t('report.tryIt')}</LinkButton>}
-          {output && <LinkButton href={`#evaluation?training_run=${encodeURIComponent(detail.id)}`}><ClipboardCheck size={16} aria-hidden="true" />{t('report.evaluate')}</LinkButton>}
-          {output && <LinkButton href={`#training?tab=current-run&run=${encodeURIComponent(detail.id)}`}><Rocket size={16} aria-hidden="true" />{t('report.deploy')}</LinkButton>}
-          {!fixable && retrain}
         </Card>
       </div>
     </div>

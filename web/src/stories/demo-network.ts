@@ -72,6 +72,15 @@ export function demoHandlers(state: DemoState = 'populated') {
     if (request.method === 'GET' && path === '/api/v1/observability/inference/') return respond(observabilityInference(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/observability/timeline/') return respond(observabilityTimeline(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/context-experiments/') return respond({ results: [], next: null, count: 0 });
+    if (request.method === 'GET' && path === '/api/v1/chat-comparisons/leaderboard/') return respond(state === 'empty' ? { models: [], votes: 0, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 } } : {
+      votes: 38, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 },
+      models: [
+        { rank: 1, model: 'anvil-assistant-r8', name: 'Anvil Assistant · r8', rating: 1068, battles: 24, wins: 15, losses: 6, ties: 2, neither: 1, win_rate: 0.66, provisional: false, head_to_head: [{ model: 'anvil-assistant-r7', name: 'Anvil Assistant · r7', battles: 14, score: 0.68 }] },
+        { rank: 2, model: 'anvil-assistant-r7', name: 'Anvil Assistant · r7', rating: 994, battles: 26, wins: 9, losses: 13, ties: 3, neither: 1, win_rate: 0.4, provisional: false, head_to_head: [] },
+        { rank: 3, model: 'smollm2-135m', name: 'SmolLM2-135M Instruct', rating: 938, battles: 6, wins: 1, losses: 4, ties: 1, neither: 0, win_rate: 0.25, provisional: true, head_to_head: [] },
+      ] });
+    if (request.method === 'GET' && path === '/api/v1/captured-exchanges/settings/') return respond({ enabled: false, model_ids: [], counts: { new: 0, kept: 0, dismissed: 0 }, limit: 2000 });
+    if (request.method === 'GET' && path === '/api/v1/captured-exchanges/') return respond({ results: [], count: 0 });
     let value = request.method === 'GET' ? responses[path] : undefined;
     if (value === undefined) {
       console.error(`Unmocked demo request: ${request.method} ${path}`);
