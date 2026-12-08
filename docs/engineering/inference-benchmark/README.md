@@ -28,6 +28,8 @@ top token went missing (the config changed the model).
 | 2026-12-07T13:56 | baseline | smol-q8 | 2.096 | 0.509 | 259 | 38.9 | 310.8 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T13:57 | warm-cache-threads | smol-q8 | 0.845 | 0.306 | 779 | 89.8 | 327.3 | 9% | 0.000 | 4 CPU |
 | 2026-12-07T13:58 | warm-cache-threads-ramcache | smol-q8 | 0.807 | 0.315 | 807 | 89.6 | 456.8 | 9% | 0.000 | 4 CPU |
+| 2026-12-08T19:12 | warm-cache-threads | smol-q8 | 0.479 | 0.230 | 1831 | 111.1 | 487.0 | 9% | inf | 4 CPU, AVX2+AVX512+AMX_INT8 engine |
+| 2026-12-08T19:19 | warm-cache-threads | smol-q8 | 0.878 | 0.316 | 715 | 81.7 | 310.2 | 9% | 0.000 | 4 CPU, AVX2 engine |
 
 ## decode: Short prompt, 256 generated tokens
 
@@ -49,6 +51,8 @@ top token went missing (the config changed the model).
 | 2026-12-07T13:56 | baseline | smol-q8 | 2.054 | 0.485 | 256 | 37.5 | 310.8 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T13:57 | warm-cache-threads | smol-q8 | 0.104 | 0.000 | 3786 | 91.8 | 327.3 | 1% | 0.000 | 4 CPU |
 | 2026-12-07T13:58 | warm-cache-threads-ramcache | smol-q8 | 0.124 | 0.000 | 3174 | 84.3 | 456.8 | 1% | 0.000 | 4 CPU |
+| 2026-12-08T19:12 | warm-cache-threads | smol-q8 | 0.152 | 0.000 | 2596 | 112.4 | 487.0 | 1% | 0.136 | 4 CPU, AVX2+AVX512+AMX_INT8 engine |
+| 2026-12-08T19:19 | warm-cache-threads | smol-q8 | 0.103 | 0.000 | 3824 | 79.2 | 310.2 | 1% | 0.000 | 4 CPU, AVX2 engine |
 
 ## long_prompt: About 1,500 prompt tokens, 16 generated
 
@@ -70,6 +74,8 @@ top token went missing (the config changed the model).
 | 2026-12-07T13:56 | baseline | smol-q8 | 9.221 | 0.480 | 197 | 25.3 | 310.8 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T13:57 | warm-cache-threads | smol-q8 | 2.139 | 0.000 | 804 | 77.2 | 327.3 | 38% | 0.000 | 4 CPU |
 | 2026-12-07T13:58 | warm-cache-threads-ramcache | smol-q8 | 2.314 | 0.000 | 743 | 71.8 | 456.8 | 38% | 0.000 | 4 CPU |
+| 2026-12-08T19:12 | warm-cache-threads | smol-q8 | 1.205 | 0.000 | 1427 | 68.3 | 487.0 | 38% | 0.082 | 4 CPU, AVX2+AVX512+AMX_INT8 engine |
+| 2026-12-08T19:19 | warm-cache-threads | smol-q8 | 2.239 | 0.000 | 768 | 79.6 | 310.2 | 38% | 0.000 | 4 CPU, AVX2 engine |
 
 ## chat: Four-turn chat; history grows each turn
 
@@ -91,6 +97,8 @@ top token went missing (the config changed the model).
 | 2026-12-07T13:56 | baseline | smol-q8 | 5.439 | 0.503 | 218 | 32.4 | 310.8 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T13:57 | warm-cache-threads | smol-q8 | 0.358 | 0.000 | 3002 | 92.8 | 327.3 | 2% | 0.000 | 4 CPU |
 | 2026-12-07T13:58 | warm-cache-threads-ramcache | smol-q8 | 0.358 | 0.000 | 3000 | 82.2 | 456.8 | 2% | 0.000 | 4 CPU |
+| 2026-12-08T19:12 | warm-cache-threads | smol-q8 | 0.202 | 0.000 | 5312 | 87.2 | 487.0 | 1% | inf | 4 CPU, AVX2+AVX512+AMX_INT8 engine |
+| 2026-12-08T19:19 | warm-cache-threads | smol-q8 | 0.355 | 0.000 | 3028 | 86.2 | 310.2 | 2% | 0.000 | 4 CPU, AVX2 engine |
 
 ## switch_chats: Two chats sharing a system prompt, alternating turns
 
@@ -99,4 +107,6 @@ top token went missing (the config changed the model).
 | 2026-12-07T13:56 | baseline | smol-q8 | 3.975 | 0.502 | 233 | 35.1 | 310.8 | 100% | 0.000 | 4 CPU |
 | 2026-12-07T13:57 | warm-cache-threads | smol-q8 | 0.728 | 0.000 | 1107 | 88.8 | 327.3 | 3% | 0.000 | 4 CPU |
 | 2026-12-07T13:58 | warm-cache-threads-ramcache | smol-q8 | 0.429 | 0.000 | 1878 | 85.2 | 456.8 | 3% | 0.000 | 4 CPU |
+| 2026-12-08T19:12 | warm-cache-threads | smol-q8 | 0.355 | 0.000 | 2271 | 92.0 | 487.0 | 3% | inf | 4 CPU, AVX2+AVX512+AMX_INT8 engine |
+| 2026-12-08T19:19 | warm-cache-threads | smol-q8 | 0.721 | 0.000 | 1118 | 79.8 | 310.2 | 3% | 0.000 | 4 CPU, AVX2 engine |
 
