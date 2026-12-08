@@ -458,12 +458,24 @@ def all_reduce_sum(value, world, device):
 
 # ----------------------------------------------------------------------------- loop
 
+_MPS_PEAK = [0]
+
+
+def sample_memory(device):
+    """MPS has no peak counter: sample the driver's allocation at the high points of a step (after forward, after backward)."""
+    import torch
+    if device.type == 'mps':
+        _MPS_PEAK[0] = max(_MPS_PEAK[0], torch.mps.driver_allocated_memory())
+
+
 def memory_stats(device):
     import torch
     if device.type == 'cuda':
         return {'peak_allocated_bytes': torch.cuda.max_memory_allocated(device), 'peak_reserved_bytes': torch.cuda.max_memory_reserved(device)}
     if device.type == 'mps':
-        return {'peak_allocated_bytes': torch.mps.driver_allocated_memory(), 'peak_reserved_bytes': None}
+        sample_memory(device)
+        peak, _MPS_PEAK[0] = _MPS_PEAK[0], 0
+        return {'peak_allocated_bytes': peak, 'peak_reserved_bytes': None, 'peak_source': 'sampled after forward and backward'}
     return {'peak_allocated_bytes': None, 'peak_reserved_bytes': None}
 
 
@@ -564,9 +576,11 @@ def train(spec):
             with context:
                 with autocast():
                     loss = model(**batch)
+                sample_memory(device)
                 # Exact token-weighted average over the whole effective batch on every device.
                 scaled = loss * (world / step_tokens)
                 scaler.scale(scaled).backward()
+                sample_memory(device)
             loss_sum += loss.item()
         scaler.unscale_(optimizer)
         grad_norm = torch.nn.utils.clip_grad_norm_([p for p in model.parameters() if p.requires_grad], settings['max_grad_norm'])
