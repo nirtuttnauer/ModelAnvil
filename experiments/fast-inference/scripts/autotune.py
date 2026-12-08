@@ -9,7 +9,7 @@ Knobs it searches:
   * build:   each llama-bench it finds (e.g. native = AMX path on Intel Xeon,
              zen4 = AVX-512 repack path), or the ones given with --bench
   * kernels: MODELANVIL_EXPERIMENTAL_KERNELS=0 (stock ggml) or 1 (anvil kernels)
-  * variant: ANVIL_NEON_VARIANT=a|b on ARM
+  * variant: ANVIL_NEON_VARIANT=a|b on ARM; ANVIL_X86_WIDTH=256 (ymm kernel) on AVX-512 x86
   * threads: 1, performance cores, physical cores, all logical CPUs
   * sieve:   MODELANVIL_SIEVE_DENSITY, only with --sieve 0.5,0.3 (it's lossy)
 
@@ -53,6 +53,7 @@ class Candidate:
     threads: int
     variant: str = ""
     sieve: str = ""  # MODELANVIL_SIEVE_DENSITY, lossy: only searched with --sieve
+    width: str = ""  # ANVIL_X86_WIDTH: "256" picks the ymm Q4_K kernel on AVX-512 builds
 
     def env(self) -> dict[str, str]:
         e = {"MODELANVIL_EXPERIMENTAL_KERNELS": str(self.kernels)}
@@ -60,12 +61,15 @@ class Candidate:
             e["ANVIL_NEON_VARIANT"] = self.variant
         if self.sieve:
             e["MODELANVIL_SIEVE_DENSITY"] = self.sieve
+        if self.width:
+            e["ANVIL_X86_WIDTH"] = self.width
         return e
 
     def label(self) -> str:
         v = f" variant={self.variant}" if self.variant else ""
         sv = f" sieve={self.sieve}" if self.sieve else ""
-        return f"{self.build} kernels={'anvil' if self.kernels else 'stock'} threads={self.threads}{v}{sv}"
+        w = f" width={self.width}" if self.width else ""
+        return f"{self.build} kernels={'anvil' if self.kernels else 'stock'} threads={self.threads}{v}{w}{sv}"
 
 
 @dataclass
@@ -93,6 +97,8 @@ def cpu_info() -> dict:
         info["physical"] = int(_sysctl("hw.physicalcpu") or info["logical"])
         perf = _sysctl("hw.perflevel0.physicalcpu")
         info["performance"] = int(perf) if perf else info["physical"]
+        second = _sysctl("hw.perflevel1.physicalcpu")
+        info["second_level"] = int(second) if second else 0
         info["features"] = sorted(
             f for f in ("FEAT_DotProd", "FEAT_I8MM", "FEAT_SME", "FEAT_SME2", "FEAT_BF16")
             if _sysctl(f"hw.optional.arm.{f}") == "1"
@@ -181,6 +187,10 @@ def logits_match(check: str, model: Path, c: Candidate, max_diff: float, min_agr
 
 def thread_options(cpu: dict) -> list[int]:
     opts = {1, cpu.get("performance", 1), cpu.get("physical", 1), cpu.get("logical", 1)}
+    # Apple M-series: using every core collapses decode (measured on an M5 Pro: 18 threads 3-7 t/s,
+    # 12 threads 256 t/s), so also try the larger core cluster on its own and all cores but two.
+    if cpu.get("second_level"):
+        opts |= {cpu["second_level"], max(1, cpu.get("physical", 1) - 2)}
     return sorted(t for t in opts if t >= 1)
 
 
@@ -219,12 +229,16 @@ def tune(args) -> dict:
 
     t0 = time.time()
     is_arm = cpu["arch"] in ("arm64", "aarch64")
+    has_avx512 = not is_arm and "avx512f" in cpu.get("features", [])
     cands = []
     for bench, build in benches:
         for th in thread_options(cpu):
             cands.append(Candidate(bench, build, 0, th))
             for v in (("a", "b") if is_arm else ("",)):
                 cands.append(Candidate(bench, build, 1, th, v))
+                if has_avx512:
+                    # Zen 4 runs zmm as two ymm halves: let the machine pick the width.
+                    cands.append(Candidate(bench, build, 1, th, v, width="256"))
                 for d in args.sieve:
                     cands.append(Candidate(bench, build, 1, th, v, d))
 

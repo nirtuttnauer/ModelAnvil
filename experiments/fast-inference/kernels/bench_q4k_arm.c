@@ -1,4 +1,5 @@
-// ARM microbenchmark + correctness: anvil NEON Q4_K GEMV vs scalar reference,
+// Q4_K GEMV microbenchmark + correctness (ARM NEON kernels, or on x86 the 512-bit and
+// 256-bit kernels): anvil vs scalar reference,
 // and vs ggml's own NEON kernels when built with -DHAVE_GGML (links llama.cpp's ggml).
 // Usage: bench_q4k_arm [stream]     (stream = weights larger than cache, read from RAM)
 #include "anvil_kernels.h"
@@ -12,6 +13,9 @@
 #include "ggml-cpu.h"
 void ggml_gemv_q4_K_8x8_q8_K(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
 void ggml_gemv_q4_K_8x4_q8_K(int n, float * s, size_t bs, const void * vx, const void * vy, int nr, int nc);
+#if !defined(__aarch64__)
+#define ggml_gemv_q4_K_8x4_q8_K NULL
+#endif
 #endif
 void anvil_repack_q4_K_8xN(const void * src, void * dst, int nrows, int n, int bl);
 typedef void (*gemv_fn)(int, float *, size_t, const void *, const void *, int, int);
@@ -59,27 +63,27 @@ int main(int argc, char ** argv) {
     int nshapes = sizeof(shapes) / sizeof(shapes[0]);
     int streaming = argc > 1 && strcmp(argv[1], "stream") == 0;
     int quick = argc > 1 && strcmp(argv[1], "quick") == 0; // correctness only (emulators)
+#ifdef HAVE_GGML
+#define GG(f) f
+#else
+#define GG(f) NULL
+#endif
     struct { const char * name; int bl; gemv_fn ref, anvil, ggml; } K[] = {
-        { "8x8 A", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_neon,
-#ifdef HAVE_GGML
-          ggml_gemv_q4_K_8x8_q8_K },
+#if defined(__aarch64__)
+        { "8x8 A", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_neon, GG(ggml_gemv_q4_K_8x8_q8_K) },
+        { "8x8 B", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_neon_b, GG(ggml_gemv_q4_K_8x8_q8_K) },
+        { "8x4", 4, anvil_gemv_q4_K_8x4_q8_K_ref, anvil_gemv_q4_K_8x4_q8_K_neon, GG(ggml_gemv_q4_K_8x4_q8_K) },
 #else
-          NULL },
+#if defined(__AVX512VNNI__) && defined(__AVX512VBMI__)
+        { "zmm", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_avx512vnni, GG(ggml_gemv_q4_K_8x8_q8_K) },
 #endif
-        { "8x8 B", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_neon_b,
-#ifdef HAVE_GGML
-          ggml_gemv_q4_K_8x8_q8_K },
-#else
-          NULL },
-#endif
-        { "8x4", 4, anvil_gemv_q4_K_8x4_q8_K_ref, anvil_gemv_q4_K_8x4_q8_K_neon,
-#ifdef HAVE_GGML
-          ggml_gemv_q4_K_8x4_q8_K },
-#else
-          NULL },
+        { "ymm", 8, anvil_gemv_q4_K_8x8_q8_K_ref, anvil_gemv_q4_K_8x8_q8_K_avx256, GG(ggml_gemv_q4_K_8x8_q8_K) },
 #endif
     };
     int fails = 0;
+#if !defined(__aarch64__)
+    printf("ymm kernel ISA: %s\n", anvil_q4k_avx256_isa());
+#endif
     printf("%-6s %-12s %9s %9s %9s %9s %8s %10s %10s\n", "kernel", "shape(k x n)", "ggml us", "anvil us", "ggml GB/s", "anvil GB/s", "speedup", "anvil err", "ggml err");
     for (int si = 0; si < nshapes; si++) {
         int n = shapes[si][0], nc = shapes[si][1];
