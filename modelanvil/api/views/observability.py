@@ -44,6 +44,22 @@ def _iso(value):
     return value.isoformat() if value else None
 
 
+def _sees_process_logs(request) -> bool:
+    """Process-wide entries (no tenant) can come from any workspace's traffic.
+
+    A workspace admin sees them only when this installation has a single
+    workspace (self-hosted or desktop). With several workspaces, for example
+    when self-service sign-up is on, only platform staff see them.
+    """
+    if not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN):
+        return False
+    from modelanvil.identity.models import Tenant
+    user = getattr(request.auth, "created_by", None)
+    if user is not None and (user.is_staff or user.is_superuser):
+        return True
+    return not Tenant.objects.exclude(pk=get_active_tenant()).exists()
+
+
 class LogsView(APIView):
     """Recent structured log entries for the caller's workspace."""
 
@@ -60,8 +76,7 @@ class LogsView(APIView):
         unknown = [s for s in sources if s not in telemetry.SOURCES]
         if unknown:
             raise ValidationError({"source": f"Unknown source: {', '.join(unknown)}."})
-        # Process-wide entries (no tenant) can mention other workspaces' traffic.
-        include_system = role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN)
+        include_system = _sees_process_logs(request)
         entries, latest = telemetry.visible_entries(
             tenant=get_active_tenant(), project=get_active_project(), include_system=include_system,
             after=after, levels=_csv(request.query_params.get("level")), sources=sources,
