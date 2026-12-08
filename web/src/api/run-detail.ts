@@ -125,6 +125,14 @@ export interface TrainingReport {
   duration_seconds: number | null;
   tokens_per_second: number | null;
   output_model: { id: string; name: string; version: number } | null;
+  /** The newest comparison of the trained model with its starting model, when one was run. */
+  evaluation?: {
+    run_id: string; status: string; candidate_name: string | null; baseline_name: string | null; suite_name: string | null;
+    metrics: { key: string; slice_name: string; value: number | null; sample_count: number; uncertainty_interval?: unknown }[];
+    baseline_metrics: { key: string; slice_name: string; value: number | null; sample_count: number; uncertainty_interval?: unknown }[];
+    comparison: { compatible: boolean; reason: string };
+    case_coverage: { completed: number; missing: number | null; failed: number; total: number | null };
+  } | null;
   recipe: {
     method: string;
     base_model: { id: string; name: string; version: number } | null;

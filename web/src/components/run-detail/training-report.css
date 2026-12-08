@@ -39,3 +39,9 @@ a.training-recipe-row:hover .training-recipe-go { color: var(--primary); }
   .training-report-next > * { justify-content: flex-start; }
   .training-verdict-icon { width: 36px; height: 36px; border-radius: var(--radius-10); }
 }
+.training-helped { display: grid; gap: var(--space-8); }
+.training-helped-title { margin: 0; font-size: var(--type-16); }
+.training-helped .eval-verdict-block { margin: 0; }
+.training-helped-empty { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-16); }
+.training-helped-empty h3 { margin: 0; font-size: var(--type-16); }
+.training-helped-empty p { max-inline-size: 64ch; margin: var(--space-4) 0 0; }
