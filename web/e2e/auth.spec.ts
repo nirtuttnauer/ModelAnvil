@@ -1,11 +1,11 @@
-import { expect, openSettingsMenu, signUp, test, uniqueEmail } from './fixtures';
+import { expect, openSettingsMenu, projectSwitcher, signUp, test, uniqueEmail } from './fixtures';
 
 test.describe('accounts', () => {
   test('sign up, sign out and sign back in', async ({ page }) => {
     const account = { name: 'Ada Lovelace', email: uniqueEmail(), password: 'analytical-engine-1843' };
     await signUp(page, account);
     await expect(page.getByText('Ada Lovelace workspace').first()).toBeVisible();
-    await expect(page.getByRole('combobox', { name: 'Project' }).locator('option:checked')).toHaveText('My first fine-tune');
+    await expect(projectSwitcher(page)).toContainText('My first fine-tune');
     // A new account starts on the Get started guide.
     await expect(page.getByRole('heading', { level: 1, name: 'From zero to your first reply in a few minutes.' })).toBeVisible();
 

@@ -120,3 +120,15 @@ export function firstRunFinished(project: string | null, storage: Pick<Storage, 
     return Boolean(record.replyAt || record.dismissed);
   } catch { return false; }
 }
+
+/** Retires the guide once the project shows its first reply or a finished training run elsewhere. Returns true when it changed. */
+export function retireFirstRun(project: string | null, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): boolean {
+  try {
+    const key = firstRunKey(project);
+    const record = readFirstRun(storage.getItem(key), Date.now());
+    if (record.replyAt || record.dismissed) return false;
+    storage.setItem(key, JSON.stringify({ ...record, dismissed: true }));
+    if (typeof window !== 'undefined') window.dispatchEvent(new Event('modelanvil:first-run'));
+    return true;
+  } catch { return false; }
+}
