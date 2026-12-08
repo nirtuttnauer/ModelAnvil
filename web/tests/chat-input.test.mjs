@@ -32,5 +32,8 @@ test('external providers default to their own device and native formatting', () 
  assert.deepEqual(modelDefaults({ format: 'mlx', devices: ['mlx:0'], chat_template: '{{x}}' }), { device: 'mlx:0', promptFormat: 'model' });
  assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['cpu', 'vulkan:0'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
  assert.deepEqual(modelDefaults({ format: 'vision', devices: ['mps:0'] }), { device: 'mps:0', promptFormat: 'plain' });
+ assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['mps:0', 'cpu', 'vulkan:0'], chat_template: '{{x}}' }), { device: 'mps:0', promptFormat: 'model' });
+ assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['cuda:0', 'cpu'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
+ assert.deepEqual(modelDefaults({ format: 'safetensors', devices: ['mps:0', 'cpu'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
  assert.deepEqual(modelDefaults(undefined), { device: 'cpu', promptFormat: 'plain' });
 });
