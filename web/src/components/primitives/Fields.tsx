@@ -84,6 +84,11 @@ export function SegmentedControl<T extends string>({ label, value, onChange, opt
   </div>;
 }
 
+/** Stacks card disclosures into one panel with dividers, instead of a column of separate cards. */
+export function DisclosureGroup({ className, ...props }: ComponentPropsWithRef<'div'>) {
+  return <div data-ui="disclosure-group" className={className} {...props} />;
+}
+
 export function Disclosure({ summary, variant = 'plain', children, className, ...props }: ComponentPropsWithRef<'details'> & { summary: ReactNode; variant?: 'plain' | 'card' | 'quiet' }) {
   return <details data-ui="disclosure" data-variant={variant} className={className} {...props}>
     <summary>{summary}<ChevronDown size={16} aria-hidden="true" /></summary>

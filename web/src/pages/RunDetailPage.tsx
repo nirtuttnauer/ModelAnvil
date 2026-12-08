@@ -1,5 +1,5 @@
 import { Identifier } from '../components/Identifier';
-import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
+import { Button, Card, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
 import { TrainingReport } from '../components/run-detail/TrainingReport';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
@@ -15,6 +15,7 @@ import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { EventTimeline } from '../components/Charts';
 import { t, type MessageKey } from '../i18n';
+import { ArrowLeft, RefreshCw } from 'lucide-react';
 import './runs.css';
 
 const POLL_MS = 5000;
@@ -264,7 +265,7 @@ export function RunDetailPage({
                 <span className="muted">{t(KIND_LABEL[kind])}</span>
                 {requested && <StatusBadge status="cancellation_requested" label={acknowledged ? t('run.cancelAcknowledged') : t('run.cancelRequested')} />}
               </div>
-              {detail.observed.current_step !== null && (
+              {detail.observed.current_step !== null && (live || detail.observed.current_step < (detail.observed.total_steps ?? 0)) && (
                 <div className="runs-progress">
                   <span>{t('train.col.progress')}</span>
                   <strong>{detail.observed.current_step} / {detail.observed.total_steps}</strong>
@@ -276,6 +277,8 @@ export function RunDetailPage({
                   ? t('run.interrupted', { error: connectionError })
                   : live
                   ? <><RelativeTime from={updatedAt} prefix={t('run.lastUpdate')} /> · {t('run.polling', { seconds: Math.round(pollMs / 1000) })}{stale ? ` · ${t('run.stale')}` : ''}</>
+                  : detail.observed.completed_at
+                  ? <>{t(detail.observed.state === 'completed' || detail.observed.state === 'succeeded' ? 'run.finished' : 'run.ended')} <When value={detail.observed.completed_at} /></>
                   : <>{t('run.finalState')} · <RelativeTime from={updatedAt} prefix={t('run.lastUpdate')} /></>}
               </p>
             </div>
@@ -287,8 +290,8 @@ export function RunDetailPage({
               )}
               {resume?.available && <Button type="button" variant={cancel?.available ? 'secondary' : 'primary'} disabled={busy || stale || !!connectionError} onClick={() => void reviewRecovery()}>{t('run.reviewRecovery')}</Button>}
               {resume?.recovery_run_id && <LinkButton href={runHash('training', resume.recovery_run_id)}>{t('run.openRecovery')}</LinkButton>}
-              <Button type="button" variant="quiet" onClick={() => void load()}>{t('run.refresh')}</Button>
-              <LinkButton variant="quiet" href={sourceHash(window.location.hash, BACK[kind].hash)}>{t(BACK[kind].label)}</LinkButton>
+              {live && <Button type="button" variant="quiet" onClick={() => void load()}><RefreshCw size={16} aria-hidden="true" />{t('run.refresh')}</Button>}
+              <LinkButton variant="secondary" href={sourceHash(window.location.hash, BACK[kind].hash)}><ArrowLeft size={16} aria-hidden="true" className="runs-back-icon" />{t(BACK[kind].label)}</LinkButton>
             </div>
           </header>
 
@@ -311,12 +314,14 @@ export function RunDetailPage({
 
           {kind === 'training' && detail.report && <TrainingReport detail={detail} report={detail.report} />}
 
-          {kind === 'training' && detail.report
-            ? <Disclosure summary={t('report.operations')} variant="card">{facts}</Disclosure>
-            : facts}
+          {!(kind === 'training' && detail.report) && facts}
+
+          <Section title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
+          <DisclosureGroup>
+          {kind === 'training' && detail.report && <Disclosure summary={t('report.operations')} variant="card">{facts}</Disclosure>}
 
           {Boolean(detail.links.job) && (
-            <Disclosure summary={t('run.attemptsLoaded', { count: attempts.length })} variant="card">
+            <Disclosure summary={t(attemptsNext ? 'run.attemptsLoaded' : 'run.attemptsCount', { count: attempts.length })} variant="card">
               <ResourceState error={attemptsError} onRetry={() => void loadAttempts(attemptsPath(kind, runId), false)} />
               {attempts.length === 0 && !attemptsLoading && <p className="muted">{t('run.noAttempts')}</p>}
               {attempts.length > 0 && (
@@ -395,6 +400,8 @@ export function RunDetailPage({
             <MultilineControl id="run-recovery-note" label={t('run.noteLabel')} hint={t('run.noteHint')} value={note} onChange={(event) => setNote(event.target.value)} placeholder={t('run.notePlaceholder')} />
             <p className="runs-hint" aria-live="polite">{note ? t('run.noteKept', { count: note.length }) : t('run.noDraft')}</p>
           </Disclosure>
+          </DisclosureGroup>
+          </Section>
         </>
       )}
     </div>

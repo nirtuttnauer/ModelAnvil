@@ -1,7 +1,7 @@
 import { Button, RecordTable, StatusBadge } from './ui';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { BarChart3, ChevronDown } from 'lucide-react';
-import { chartRange, formatValue, interval, validPoints, type BarDatum, type Point } from './chart-data';
+import { chartRange, formatValue, interval, niceTicks, validPoints, type BarDatum, type Point } from './chart-data';
 import './charts.css';
 import { t } from '../i18n';
 
@@ -47,20 +47,27 @@ export function LineChart({ series, xLabel = 'Step', yLabel = 'Value', formatX =
   const points = visible.flatMap(s => s.points);
   const activeSelection = selection && visible.some(s => s.name === selection.name && s.points.some(p => p.x === selection.x && p.y === selection.y)) ? selection : null;
   if (!available.some(s => s.points.length)) return <div className="chart" ref={ref}><ChartEmpty message={emptyMessage} /></div>;
-  const [xMin, xMax] = chartRange(points.map(p => p.x));
-  const [yMin, yMax] = chartRange(points.map(p => p.y));
+  const [xLow, xHigh] = chartRange(points.map(p => p.x));
+  const [yLow, yHigh] = chartRange(points.map(p => p.y));
+  // Steps and epochs get round whole-number ticks; continuous axes such as timestamps keep the data's own span.
+  const stepAxis = points.every(p => Number.isInteger(p.x)) && Math.abs(xHigh) < 1e7;
+  const xAxis = stepAxis ? niceTicks(xLow, xHigh, 6, true) : { ticks: Array.from({ length: 5 }, (_, i) => xLow + (xHigh - xLow) * i / 4), step: (xHigh - xLow) / 4 };
+  const yAxis = niceTicks(yLow, yHigh, 5);
+  const [xMin, xMax] = [xAxis.ticks[0], xAxis.ticks[xAxis.ticks.length - 1]];
+  const [yMin, yMax] = [yAxis.ticks[0], yAxis.ticks[yAxis.ticks.length - 1]];
   const sx = (n: number) => 80 + (n - xMin) / (xMax - xMin) * (width - 120);
   const sy = (n: number) => 250 - (n - yMin) / (yMax - yMin) * 216;
   return <div className="chart" ref={ref}><div className="chart-legend">{available.map((s, i) => <Button key={s.name} type="button" aria-pressed={!hidden.includes(s.name)} className={hidden.includes(s.name) ? 'series-hidden' : ''} onClick={() => { setHidden(h => h.includes(s.name) ? h.filter(n => n !== s.name) : [...h, s.name]); setSelection(null); }}><span style={{ background: colors[i % colors.length] }} />{s.name}</Button>)}</div>
     <svg viewBox={`0 0 ${width} 300`} role="group" aria-labelledby={id}><title id={id}>{yLabel} by {xLabel}. Focus a point to inspect its value. Use the legend to toggle series.</title>
-      {Array.from({ length: 5 }, (_, i) => { const f = i / 4; return <g key={i}><line className="chart-grid" x1={80} x2={width - 40} y1={250 - f * 216} y2={250 - f * 216} /><text className="chart-tick" x={70} y={254 - f * 216} textAnchor="end">{formatValue(yMin + f * (yMax - yMin), (yMax - yMin) / 4)}</text><line className="chart-grid" x1={80 + f * (width - 120)} x2={80 + f * (width - 120)} y1={34} y2={250} /><text className="chart-tick" x={80 + f * (width - 120)} y={273} textAnchor="middle">{formatX(xMin + f * (xMax - xMin))}</text></g>; })}
+      {yAxis.ticks.map(v => <g key={`y${v}`}><line className="chart-grid" x1={80} x2={width - 40} y1={sy(v)} y2={sy(v)} /><text className="chart-tick" x={70} y={sy(v) + 4} textAnchor="end">{formatValue(v, yAxis.step)}</text></g>)}
+      {xAxis.ticks.map(v => <g key={`x${v}`}><line className="chart-grid" x1={sx(v)} x2={sx(v)} y1={34} y2={250} /><text className="chart-tick" x={sx(v)} y={273} textAnchor="middle">{formatX(v)}</text></g>)}
       <text className="chart-axis" x={(width + 40) / 2} y={295} textAnchor="middle">{xLabel}</text><text className="chart-axis" x={15} y={142} textAnchor="middle" transform="rotate(-90 15 142)">{yLabel}</text>
       {visible.map(s => { const index = available.findIndex(a => a.name === s.name); const color = colors[index % colors.length]; const line = s.points.map(p => `${sx(p.x)},${sy(p.y)}`).join(' '); const fillId = `${id}-fill-${index}`; return <g key={s.name}>
         {s.points.length > 1 && <><defs><linearGradient id={fillId} x1="0" x2="0" y1="0" y2="1"><stop offset="0%" style={{ stopColor: color, stopOpacity: visible.length > 1 ? 0.1 : 0.18 }} /><stop offset="100%" style={{ stopColor: color, stopOpacity: 0 }} /></linearGradient></defs><polygon className="chart-area" fill={`url(#${fillId})`} points={`${sx(s.points[0].x)},250 ${line} ${sx(s.points[s.points.length - 1].x)},250`} /></>}
-        <polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={line} />{s.points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length === 1 ? 5 : 4} fill={color} stroke="var(--surface)" strokeWidth="2" tabIndex={0} role="button" aria-label={`${s.name}: ${xLabel} ${formatX(p.x)}, ${yLabel} ${formatValue(p.y, (yMax - yMin) / 4)}`} onMouseEnter={() => setSelection({ name: s.name, ...p })} onFocus={() => setSelection({ name: s.name, ...p })} onClick={() => setSelection({ name: s.name, ...p })} onKeyDown={e => { if (e.key === 'Escape') setSelection(null); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelection({ name: s.name, ...p }); } }}><title>{s.name}: {xLabel} {formatX(p.x)} · {yLabel} {formatValue(p.y, (yMax - yMin) / 4)}</title></circle>)}</g>; })}
+        <polyline fill="none" stroke={color} strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" points={line} />{s.points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r={s.points.length === 1 ? 5 : 4} fill={color} stroke="var(--surface)" strokeWidth="2" tabIndex={0} role="button" aria-label={`${s.name}: ${xLabel} ${formatX(p.x)}, ${yLabel} ${formatValue(p.y, (yHigh - yLow) / 4)}`} onMouseEnter={() => setSelection({ name: s.name, ...p })} onFocus={() => setSelection({ name: s.name, ...p })} onClick={() => setSelection({ name: s.name, ...p })} onKeyDown={e => { if (e.key === 'Escape') setSelection(null); if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setSelection({ name: s.name, ...p }); } }}><title>{s.name}: {xLabel} {formatX(p.x)} · {yLabel} {formatValue(p.y, (yHigh - yLow) / 4)}</title></circle>)}</g>; })}
       {marker && marker.x >= xMin && marker.x <= xMax && <g className="chart-marker"><line x1={sx(marker.x)} x2={sx(marker.x)} y1={30} y2={250} /><text x={sx(marker.x) + (sx(marker.x) > width - 160 ? -6 : 6)} y={26} textAnchor={sx(marker.x) > width - 160 ? 'end' : 'start'}>{marker.label}</text></g>}
       {activeSelection && <line className="chart-crosshair" x1={sx(activeSelection.x)} x2={sx(activeSelection.x)} y1={34} y2={250} />}
-    </svg><p className="chart-selection" aria-live="polite">{activeSelection ? `${activeSelection.name} · ${xLabel} ${formatX(activeSelection.x)} · ${yLabel} ${formatValue(activeSelection.y, (yMax - yMin) / 4)}` : ''}</p>
+    </svg><p className="chart-selection" aria-live="polite">{activeSelection ? `${activeSelection.name} · ${xLabel} ${formatX(activeSelection.x)} · ${yLabel} ${formatValue(activeSelection.y, (yHigh - yLow) / 4)}` : ''}</p>
     <DataTable><thead><tr><th>Series</th><th>{xLabel}</th><th>{yLabel}</th></tr></thead><tbody>{available.flatMap(s => s.points.map((p, i) => <tr key={`${s.name}-${i}`}><td>{s.name}</td><td>{formatX(p.x)}</td><td>{String(p.y)}</td></tr>))}</tbody></DataTable>
   </div>;
 }
