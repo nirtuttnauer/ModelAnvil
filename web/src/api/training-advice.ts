@@ -7,7 +7,8 @@ export type AdviceTask = 'chat' | 'classification' | 'completion';
 export type AdviceMethod = 'full' | 'lora' | 'qlora';
 export type MemoryFit = { usable_bytes: number; device_bytes: number; headroom_bytes: number; status: 'fits' | 'tight' | 'too_large' };
 export interface TrainingAdvice {
-  model: { parameters: number; layers: number; hidden_size: number; name: string | null };
+  model: { parameters: number; layers: number; hidden_size: number; name: string | null; shape_source?: 'config' | 'estimated';
+    vocabulary?: number; kv_heads?: number; context?: number; model_type?: string };
   hardware: { backend: string; memory_bytes: number | null; name: string; basis: 'reported' | 'api_host' };
   dataset: { examples: number; mean_tokens: number; p95_tokens: number; max_tokens: number };
   goal: AdviceGoal; task: AdviceTask;
@@ -16,15 +17,18 @@ export interface TrainingAdvice {
     learning_rate: number; scheduler: string; warmup_steps: number; weight_decay: number; epochs: number;
     sequence_length: number; packing: boolean; micro_batch_size: number; gradient_accumulation_steps: number;
     effective_batch_size: number; gradient_checkpointing: boolean; optimizer: string; max_grad_norm: number; steps: number;
+    devices?: number; strategy?: 'single' | 'ddp' | 'fsdp'; chunked_loss?: boolean;
   };
   memory: { total_bytes: number; trainable_parameters: number; parts: Record<'weights' | 'gradients' | 'optimizer' | 'activations' | 'overhead', number>; fit: MemoryFit | null };
   minutes: [number, number] | null;
   reasons: Record<string, string>;
   warnings: string[];
   sweep: { learning_rate: number[] };
-  apply: { recipe_type: 'full_sft' | 'lora_adapter' | 'qlora_adapter'; total_steps: number | null; learning_rate: number };
+  apply: { recipe_type: 'full_sft' | 'lora_adapter' | 'qlora_adapter'; total_steps: number | null; learning_rate: number;
+    hyperparameters?: { training: import('./scale-training.ts').ScaleSettings } };
+  runtime?: 'scale' | 'pinned';
 }
-export type AdviceHardware = { backend: string; memory_bytes: number; name: string };
+export type AdviceHardware = { backend: string; memory_bytes: number; name: string; devices?: number };
 
 // Getters so each lookup reads the active language.
 export const METHOD_LABELS: Record<AdviceMethod, string> = {
@@ -42,7 +46,8 @@ export function adviceHardware(workers: HardwareWorker[]): AdviceHardware | null
     const raw = (caps.gpu_backend || caps.accelerator || '').toLowerCase();
     const backend = ['cuda', 'rocm', 'mps', 'xpu'].find(name => raw.includes(name)) || (raw.includes('metal') || raw.includes('mlx') ? 'mps' : 'cpu');
     const memory = backend === 'mps' || backend === 'cpu' ? caps.memory_bytes : caps.gpu_memory_bytes;
-    return typeof memory === 'number' && memory > 0 ? { backend, memory_bytes: memory, name: worker.name } : null;
+    const devices = typeof caps.gpu_count === 'number' && caps.gpu_count > 1 ? caps.gpu_count : undefined;
+    return typeof memory === 'number' && memory > 0 ? { backend, memory_bytes: memory, name: worker.name, ...(devices ? { devices } : {}) } : null;
   }).filter((value): value is AdviceHardware => !!value);
   const rank = (value: AdviceHardware) => (value.backend === 'cpu' ? 0 : 1) * 1e15 + value.memory_bytes;
   return options.sort((a, b) => rank(b) - rank(a))[0] ?? null;
@@ -77,10 +82,13 @@ export function memoryBars(advice: TrainingAdvice): Array<{ key: string; label: 
 }
 
 /** What “Use these settings” changes in this workspace: the method, the step count and, where the runtime allows it, the learning rate. */
-export function adviceChanges(advice: TrainingAdvice, current: { recipe: string; steps: number; learningRate: string }, allowLearningRate: boolean) {
-  const changes: Array<{ field: 'recipe' | 'steps' | 'learningRate'; label: string; value: string }> = [];
+export function adviceChanges(advice: TrainingAdvice, current: { recipe: string; steps: number; learningRate: string; training?: string }, allowLearningRate: boolean) {
+  const changes: Array<{ field: 'recipe' | 'steps' | 'learningRate' | 'training'; label: string; value: string }> = [];
   if (current.recipe !== advice.apply.recipe_type) changes.push({ field: 'recipe', label: t('train.details.method'), value: advice.apply.recipe_type });
   if (advice.apply.total_steps && advice.apply.total_steps !== current.steps) changes.push({ field: 'steps', label: t('train.summary.steps'), value: String(advice.apply.total_steps) });
   if (allowLearningRate && Number(current.learningRate) !== advice.apply.learning_rate) changes.push({ field: 'learningRate', label: t('train.form.learningRate'), value: String(advice.apply.learning_rate) });
+  // The any-model runtime takes the whole plan: batches, sequence length, packing, precision and adapter shape.
+  const training = advice.apply.hyperparameters?.training;
+  if (training && current.training !== undefined && JSON.stringify(training) !== current.training) changes.push({ field: 'training', label: t('scale.title'), value: JSON.stringify(training) });
   return changes;
 }

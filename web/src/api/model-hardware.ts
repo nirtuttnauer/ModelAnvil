@@ -7,7 +7,7 @@ export interface TrainingMemory {
 export interface ModelMemory { weights_bytes: number | null; training: TrainingMemory | null }
 export interface HardwareWorker extends ComputeWorker {
   name: string; pool: number; pool_name: string; last_heartbeat_at?: string | null;
-  capabilities: ComputeWorker['capabilities'] & { model_import?: boolean; gpu_backend?: string; gpu_memory_bytes?: number; accelerator?: string };
+  capabilities: ComputeWorker['capabilities'] & { model_import?: boolean; gpu_backend?: string; gpu_memory_bytes?: number; gpu_count?: number; accelerator?: string };
 }
 export interface HardwareTarget {
   id: string; name: string; hostBytes: number | null; acceleratorBytes: number | null;

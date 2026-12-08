@@ -16,6 +16,7 @@ PROFILES = {
     "cpu-evaluation": ("CPU candidate evaluation", "modelanvil.runners.eval_worker"),
     "dataset-bank": ("Dataset Bank acquisition", "modelanvil.data.bank.acquisition"),
     "cpu-recipes": ("CPU data recipes", "modelanvil.data.recipe_jobs"),
+    "any-model": ("Any imported model on this machine's GPUs (experimental)", "modelanvil.runners.training.scale_runtime"),
 }
 HEARTBEAT_SECONDS = 60
 EXECUTOR = "modelanvil.runners.training.executor.training_worker_executor"
@@ -54,6 +55,19 @@ def profile_details(profile):
                 'limitations': ['Downloads approved pinned Hub snapshots into local artifact storage.',
                     'Install requirements.inference.txt in the service environment first.' if not available else
                     'Gated access uses administrator-provisioned project Hub credentials.']}
+    if profile == 'any-model':
+        runtime = profile_runtime(profile)
+        try:
+            runtime.require_enabled()
+            runtime.require_packages()
+            observed = runtime.observed_device(*scale_device())
+        except Exception as exc:  # noqa: BLE001 - any setup problem is shown to the operator as a reason
+            return {'id': profile, 'name': PROFILES[profile][0], 'memory_bytes': runtime.LIMITS['memory_bytes'],
+                    'available': False, 'limitations': [str(exc)]}
+        name = observed['device'].get('name') or observed['device']['id']
+        return {'id': profile, 'name': PROFILES[profile][0], 'memory_bytes': runtime.LIMITS['memory_bytes'], 'available': True,
+                'limitations': [f"Trains on {observed['count']} x {name} ({observed['capacity_bytes'] // 1024**3} GiB each).",
+                                *runtime.runner_manifest()['limitations']]}
     runtime = profile_runtime(profile)
     if profile == 'cpu-pretrained':
         try:
@@ -64,6 +78,17 @@ def profile_details(profile):
                     'available': False, 'limitations': [str(exc)]}
     return {'id': profile, 'name': PROFILES[profile][0], 'memory_bytes': runtime.LIMITS['memory_bytes'],
             'available': True, 'limitations': runtime.runner_manifest()['limitations']}
+
+
+def scale_device():
+    """The device this machine trains on: MODELANVIL_TRAINING_DEVICE (cuda:0, rocm:0, mps:0 or cpu) and how many of them."""
+    selector = os.environ.get('MODELANVIL_TRAINING_DEVICE', '').strip()
+    count = int(os.environ.get('MODELANVIL_TRAINING_DEVICE_COUNT', '1') or 1)
+    if not selector:
+        from modelanvil.accelerators import inventory
+        backends = inventory().get('backends', {})
+        selector = next((f'{name}:0' for name in ('cuda', 'rocm', 'mps') if backends.get(name, {}).get('status') == 'available'), 'cpu')
+    return selector, count
 
 
 def profile_executor(profile):
@@ -164,6 +189,12 @@ def observe_local_worker(worker, profile, secret):
         runtime = profile_runtime(profile)
         runtime.observed_device('cpu')
         capabilities.update(training_runtime=runtime.CONTRACT_DIGEST, gpu_backend='cpu', gpu_device='cpu', gpu_packages=runtime.PACKAGES)
+    elif profile == 'any-model':
+        runtime = profile_runtime(profile)
+        observed = runtime.observed_device(*scale_device())
+        capabilities.update(training_runtime=runtime.CONTRACT_DIGEST, gpu_backend=observed['device']['backend'],
+                            gpu_device=observed['device']['id'], gpu_count=observed['count'], gpu_packages=runtime.PACKAGES,
+                            gpu_memory_bytes=observed['capacity_bytes'], accelerator=observed['device']['backend'])
     else:
         capabilities['training_runtime'] = profile_runtime(profile).CONTRACT_DIGEST
     values = {"capabilities": capabilities, "last_heartbeat_at": timezone.now()}

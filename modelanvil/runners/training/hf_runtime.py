@@ -309,7 +309,7 @@ def _recipe_model(directory, recipe_type='full_sft', seed=42, *, training=False,
     return model
 
 
-def _training_samples(dataset, tokenizer, tenant, project, *, split='train', sequence_tokens=None):
+def _training_samples(dataset, tokenizer, tenant, project, *, split='train', sequence_tokens=None, max_rows=None):
     if split not in {'train', 'validation'}:
         raise ValueError('The training runtime never consumes the protected test split.')
     from contracts import validate_envelope
@@ -322,7 +322,7 @@ def _training_samples(dataset, tokenizer, tenant, project, *, split='train', seq
     if not isinstance(prepared, dict):
         raise ValueError('Prepared dataset manifest must be an object.')
     rows, splits = prepared.get('rows'), prepared.get('split_manifest')
-    if not isinstance(rows, list) or not 1 <= len(rows) <= LIMITS['rows'] or not isinstance(splits, dict):
+    if not isinstance(rows, list) or not 1 <= len(rows) <= (max_rows or LIMITS['rows']) or not isinstance(splits, dict):
         raise ValueError('Prepare bounded text rows with protected split identifiers.')
     if not splits.get('train') or any(not isinstance(ids, list) or any(not isinstance(i, str) for i in ids) for ids in splits.values()):
         raise ValueError('Prepared splits require a nonempty train list and valid sample identifiers.')
