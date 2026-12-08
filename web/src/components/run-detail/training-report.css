@@ -1,7 +1,7 @@
 /* Training run report: verdict banner, stats, loss curve beside the recipe and next steps. */
 .training-report { display: grid; gap: var(--space-16); min-width: 0; margin-block-start: var(--space-8); }
 .training-verdict { --verdict: var(--text-secondary); --verdict-surface: var(--surface-subtle); --verdict-border: var(--border);
-  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-16); align-items: center;
+  display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-16); align-items: start;
   border-color: var(--verdict-border); background: linear-gradient(90deg, var(--verdict-surface), var(--surface) 70%); }
 .training-verdict[data-verdict-tone="success"] { --verdict: var(--success); --verdict-surface: var(--success-surface); --verdict-border: var(--success-border); }
 .training-verdict:is([data-verdict-tone="info"], [data-verdict-tone="running"]) { --verdict: var(--info); --verdict-surface: var(--info-surface); --verdict-border: var(--info-border); }
@@ -28,12 +28,14 @@ a.training-recipe-row:focus-visible { outline: 2px solid var(--focus); outline-o
 .training-recipe-go { color: var(--text-muted); }
 a.training-recipe-row:hover .training-recipe-go { color: var(--primary); }
 .training-report-sub { display: block; color: var(--text-muted); font-size: var(--type-12); }
-.training-report-next { display: grid; gap: var(--space-8); }
-.training-report-next [data-ui="link-button"] { justify-content: flex-start; }
+.training-verdict-body { min-width: 0; padding-block-start: var(--space-10); }
+.training-report-next { display: flex; flex-wrap: wrap; gap: var(--space-8); margin-block-start: var(--space-16); }
 @media (max-width: 960px) {
   .training-report-grid { grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 600px) {
-  .training-verdict { gap: var(--space-12); align-items: start; }
+  .training-verdict { gap: var(--space-12); }
+  .training-report-next { display: grid; margin-inline-start: calc(-36px - var(--space-12)); }
+  .training-report-next > * { justify-content: flex-start; }
   .training-verdict-icon { width: 36px; height: 36px; border-radius: var(--radius-10); }
 }
