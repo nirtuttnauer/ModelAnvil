@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable
@@ -131,6 +132,22 @@ def uid(value: str, name: str) -> str:
         return str(uuid.UUID(str(value)))
     except (TypeError, ValueError, AttributeError):
         raise ToolError(f"{name} must be a UUID.") from None
+
+
+TERMINAL = ("completed", "failed", "cancelled")
+WAIT = {"wait_seconds": {"type": "integer", "minimum": 0, "maximum": 55, "default": 0,
+                         "description": "Wait up to this many seconds for the run to finish before answering. Saves repeated polling."}}
+POLL_SECONDS = 2.0
+
+
+def waited(read: Callable[[], dict], status_of: Callable[[dict], Any], seconds: int) -> dict:
+    """Re-read until the status is final or the wait runs out; reports whether it is still going."""
+    deadline = time.monotonic() + max(0, int(seconds or 0))
+    data = read()
+    while status_of(data) not in TERMINAL and time.monotonic() + POLL_SECONDS <= deadline:
+        time.sleep(POLL_SECONDS)
+        data = read()
+    return data
 
 
 LIMIT = {"limit": {"type": "integer", "minimum": 1, "maximum": 100, "default": 20, "description": "Maximum items to return."}}
@@ -291,8 +308,31 @@ def upload_dataset(ctx, args):
         preparation["source_format"] = fmt
     revision = ctx.ok("POST", f"/datasets/{dataset['dataset_id']}/prepare/", "Preparing the dataset", body=preparation,
                       headers={"Idempotency-Key": "mcp-prepare:" + hashlib.sha256(json.dumps(preparation, sort_keys=True).encode()).hexdigest()})
-    return {"dataset_id": dataset["dataset_id"], "revision": compact(revision),
-            "next": "Train on it with start_fine_tune(dataset_revision=revision.id)."}
+    metadata = revision.get("metadata") or {}
+    summary = {key: revision.get(key) for key in ("id", "revision_id", "dataset_name", "revision_no", "row_count", "state",
+                                                   "manifest_digest", "published_at")}
+    summary.update({key: metadata[key] for key in ("split_counts", "dropped_count", "warnings", "quality") if key in metadata})
+    return {"dataset_id": dataset["dataset_id"], "revision": summary,
+            "next": "Train on it with start_fine_tune(dataset_revision=revision.id). get_dataset_revision shows sample rows."}
+
+
+@tool("mix_datasets", "Mix datasets", DATASETS,
+      "Blend 2 or more published dataset revisions by weight into a new training revision. Held-out rows stay held out. "
+      "Without confirm it only previews the mixture; with confirm true and a name it publishes it.",
+      {"components": {"type": "array", "minItems": 2, "maxItems": 8, "items": {"type": "object", "properties": {
+          "dataset_revision": {"type": "integer", "minimum": 1}, "weight": {"type": "number", "exclusiveMinimum": 0}},
+          "required": ["dataset_revision", "weight"], "additionalProperties": False}},
+       "name": {"type": "string", "minLength": 1, "maxLength": 200},
+       "total_train": {"type": "integer", "minimum": 1, "description": "Training rows in the mixture. Defaults to what the weights allow."},
+       "curriculum": {"type": "string", "enum": ["shuffle", "short_to_long", "staged"], "default": "shuffle"},
+       "max_repeat": {"type": "integer", "minimum": 1, "maximum": 10, "default": 2},
+       "confirm": {"type": "boolean", "default": False}},
+      required=("components",))
+def mix_datasets(ctx, args):
+    if args.get("confirm") and not args.get("name"):
+        raise ToolError("Give the mixture a name to publish it.")
+    body = {key: args[key] for key in ("components", "name", "total_train", "curriculum", "max_repeat", "confirm") if key in args}
+    return compact(ctx.ok("POST", "/dataset-revisions/mix/", "Mixing datasets", body=body))
 
 
 # ---------------------------------------------------------------------------
@@ -317,15 +357,105 @@ def list_training_runs(ctx, args):
     return {"items": items[:limit], "returned": min(limit, len(items)), "more_available": result["more_available"] or len(items) > limit}
 
 
-@tool("get_training_run", "Check a training run", READ,
-      "Show one training run end to end: status, progress, loss, attempts, evidence and recovery options. Poll this to monitor training.",
-      {"run_id": UUID}, required=("run_id",), read_only=True, idempotent=True)
-def get_training_run(ctx, args):
-    run_id = uid(args["run_id"], "run_id")
+def _training_detail(ctx, run_id: str) -> dict:
     detail = ctx.call("GET", f"/run-details/training/{run_id}/")
     if detail.ok:
-        return compact(detail.data)
-    return compact(ctx.ok("GET", f"/training-runs/{run_id}/", "Reading the run"))
+        return detail.data
+    return ctx.ok("GET", f"/training-runs/{run_id}/", "Reading the run")
+
+
+def _run_status(data: dict) -> Any:
+    if not isinstance(data, dict):
+        return None
+    return data.get("status") or (data.get("observed") or {}).get("state")
+
+
+@tool("get_training_run", "Check a training run", READ,
+      "Show one training run end to end: status, progress, loss, attempts, evidence and recovery options. "
+      "Pass wait_seconds to wait for it to finish instead of polling; when it is done, read get_training_report.",
+      {"run_id": UUID, **WAIT}, required=("run_id",), read_only=True, idempotent=True)
+def get_training_run(ctx, args):
+    run_id = uid(args["run_id"], "run_id")
+    detail = waited(lambda: _training_detail(ctx, run_id), _run_status, args.get("wait_seconds", 0))
+    observed = detail.get("observed") or {}
+    summary = {"status": _run_status(detail), "current_step": observed.get("current_step", detail.get("current_step")),
+               "total_steps": observed.get("total_steps", detail.get("total_steps")),
+               "latest_loss": observed.get("latest_loss", detail.get("latest_loss"))}
+    return {**summary, **compact(detail)}
+
+
+VERDICT_MEANING = {
+    "healthy": "It learned and levelled off. More of the same steps are unlikely to help; evaluate it.",
+    "still_improving": "Loss was still falling at the end. Training longer will probably help.",
+    "overfitting": "Validation loss rose after its best point: it started memorising the training examples.",
+    "stopped_early": "Early stopping ended it at the best checkpoint, which is the one kept.",
+    "barely_learned": "Loss hardly moved. The method, data or step count needs to change.",
+    "diverged": "Loss blew up. Lower the learning rate and train again.",
+    "failed": "The run failed. Read its attempts and recovery options in get_training_run.",
+    "in_progress": "The run has not finished yet.",
+    "not_enough_data": "Too few loss points were recorded to judge the run.",
+}
+MAX_STEPS = 3000
+
+
+def suggest_next(run: dict, verdict: str | None) -> dict:
+    """One change for the next run, chosen from the verdict (the same rules the app's Train again uses)."""
+    steps = int(run.get("total_steps") or 0)
+    doubled = min(MAX_STEPS, max(2, steps * 2))
+    hyper = run.get("hyperparameters") if isinstance(run.get("hyperparameters"), dict) else {}
+    rate = hyper.get("learning_rate") if isinstance(hyper.get("learning_rate"), (int, float)) else None
+    if verdict == "still_improving" and steps < MAX_STEPS:
+        return {"fix": "more_steps", "changes": {"total_steps": doubled},
+                "how": f"Train again with total_steps={doubled} (start_fine_tune steps={doubled} for a guided run)."}
+    if verdict == "overfitting":
+        return {"fix": "early_stopping", "changes": {"hyperparameters": {**hyper, "early_stopping": {"patience": 2}}},
+                "how": "Train again with early stopping on so the best checkpoint is kept, or add more varied examples."}
+    if verdict == "barely_learned":
+        if run.get("recipe_type") == "full_sft" and run.get("base_model_version"):
+            return {"fix": "lora", "changes": {"recipe_type": "lora_adapter"}, "how": "Train again as a LoRA adapter."}
+        return {"fix": "more_steps", "changes": {"total_steps": doubled}, "how": f"Train again with total_steps={doubled}."}
+    if verdict == "diverged" and rate:
+        return {"fix": "lower_learning_rate", "changes": {"hyperparameters": {**hyper, "learning_rate": rate / 2}},
+                "how": f"Train again with learning_rate={rate / 2}."}
+    if verdict in ("healthy", "stopped_early"):
+        return {"fix": "none", "changes": {}, "how": "Evaluate it with evaluate_training_run, then compare_run_to_base."}
+    return {"fix": "none", "changes": {}, "how": "No change suggested."}
+
+
+@tool("get_training_report", "Read a training report", READ,
+      "Read a finished run's report: the verdict (healthy, still_improving, overfitting, stopped_early, barely_learned, diverged), "
+      "what it means, the loss numbers behind it, what was trained, the output model and the suggested next step.",
+      {"run_id": UUID}, required=("run_id",), read_only=True, idempotent=True)
+def get_training_report(ctx, args):
+    run_id = uid(args["run_id"], "run_id")
+    run = ctx.ok("GET", f"/training-runs/{run_id}/", "Reading the run")
+    detail = ctx.call("GET", f"/run-details/training/{run_id}/")
+    report = (detail.data or {}).get("report") if detail.ok and isinstance(detail.data, dict) else None
+    if not isinstance(report, dict):
+        report = dict(run.get("outcome") or {})
+    verdict = report.get("verdict")
+    keep = ("verdict", "best_step", "best_validation_loss", "final_validation_loss", "baseline_validation_loss",
+            "validation_improvement", "training_loss_start", "training_loss_end", "training_improvement",
+            "duration_seconds", "tokens_per_second", "recipe", "output_model", "evaluation")
+    return {"run_id": run_id, "status": run.get("status"), "verdict": verdict, "meaning": VERDICT_MEANING.get(verdict, ""),
+            "report": compact({key: report[key] for key in keep if key in report}),
+            "suggested_next": suggest_next(run, verdict),
+            "base_configuration": {key: run.get(key) for key in ("recipe_type", "base_model_version", "tokenizer_version",
+                                                                  "dataset_revision", "total_steps", "hyperparameters")}}
+
+
+@tool("get_training_advice", "Get training advice", TRAINING,
+      "Recommend training settings (method, steps, learning rate, sequence length, memory fit) for a model, dataset and this computer. "
+      "Changes nothing. Call it before start_training_run when choosing settings by hand.",
+      {"dataset_revision": {"type": "integer", "minimum": 1, "description": "Numeric id of a published dataset revision."},
+       "base_model_version": {"type": "integer", "minimum": 1, "description": "Numeric id of the base model version."},
+       "parameters": {"type": "integer", "minimum": 1, "description": "Parameter count, when the model has not reported it."},
+       "goal": {"type": "string", "enum": ["fast", "balanced", "quality"], "default": "balanced"},
+       "task": {"type": "string", "enum": ["chat", "classification", "completion"], "default": "chat"}},
+      read_only=True, idempotent=True)
+def get_training_advice(ctx, args):
+    body = {key: args[key] for key in ("dataset_revision", "base_model_version", "parameters", "goal", "task") if key in args}
+    return compact(ctx.ok("POST", "/training-runs/advice/", "Getting training advice", body=body))
 
 
 @tool("start_fine_tune", "Start a fine-tune", TRAINING,
@@ -395,12 +525,14 @@ def list_evaluations(ctx, args):
 
 
 @tool("get_evaluation", "Check an evaluation", READ,
-      "Show an evaluation run's status, metrics against the baseline, and per-case results.",
-      {"run_id": UUID, "cases": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10, "description": "Case results to include."}},
+      "Show an evaluation run's status, metrics against the baseline, and per-case results. Pass wait_seconds to wait for it to finish.",
+      {"run_id": UUID, "cases": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10, "description": "Case results to include."},
+       **WAIT},
       required=("run_id",), read_only=True, idempotent=True)
 def get_evaluation(ctx, args):
     run_id = uid(args["run_id"], "run_id")
-    run = ctx.ok("GET", f"/evaluation-runs/{run_id}/", "Reading the evaluation")
+    run = waited(lambda: ctx.ok("GET", f"/evaluation-runs/{run_id}/", "Reading the evaluation"),
+                 lambda data: data.get("status"), args.get("wait_seconds", 0))
     cases = ctx.call("GET", f"/evaluation-runs/{run_id}/cases/") if args.get("cases", 10) else None
     return {"evaluation": compact(run), "cases": [compact(c) for c in rows(cases.data)[:args.get("cases", 10)]] if cases and cases.ok else []}
 
@@ -533,12 +665,64 @@ def rollback_endpoint(ctx, args):
     return compact(ctx.ok("POST", f"/serving-endpoints/{uid(args['endpoint_id'], 'endpoint_id')}/rollback/", "Rolling back"))
 
 
+@tool("list_deployments", "List deployments", READ,
+      "List named deployments: the stable model names apps call on the chat completions API, and the model each one serves.",
+      {}, read_only=True, idempotent=True)
+def list_deployments(ctx, args):
+    return {"deployments": [compact(item) for item in rows(ctx.ok("GET", "/deployments/", "Listing deployments"))]}
+
+
+@tool("deploy_model", "Deploy a model under a name", DEPLOY,
+      "Serve a chat-ready model under a stable name, in one step. Apps then call POST /api/v1/inference/chat/completions with "
+      "\"model\": \"<name>\". Deploying an existing name points it at the new model; rollback_deployment undoes that.",
+      {"name": {"type": "string", "pattern": "^[a-z0-9-]{1,48}$", "description": "Lowercase name, for example 'support-bot'."},
+       "model_version": {**UUID, "description": "The model to serve, usually a training run's output model id."},
+       "system_prompt": {"type": "string", "maxLength": 8000},
+       "temperature": {"type": "number", "minimum": 0, "maximum": 2},
+       "max_tokens": {"type": "integer", "minimum": 1, "maximum": 4096}},
+      required=("name", "model_version"), idempotent=True)
+def deploy_model(ctx, args):
+    body = {key: args[key] for key in ("name", "system_prompt", "temperature", "max_tokens") if key in args}
+    body["model_version"] = uid(args["model_version"], "model_version")
+    deployed = ctx.ok("POST", "/deployments/", "Deploying", body=body)
+    return {"deployment": compact(deployed),
+            "use_it": {"method": "POST", "path": "/api/v1/inference/chat/completions",
+                       "body": {"model": args["name"], "messages": [{"role": "user", "content": "Hello"}]}}}
+
+
+@tool("rollback_deployment", "Roll back a deployment", DEPLOY,
+      "Point a named deployment back at the model it served before the last deploy.",
+      {"name": {"type": "string", "pattern": "^[a-z0-9-]{1,48}$"}}, required=("name",), destructive=True)
+def rollback_deployment(ctx, args):
+    return compact(ctx.ok("POST", f"/deployments/{args['name']}/rollback/", "Rolling back"))
+
+
+@tool("check_hub_publish", "Check publishing to the model hub", READ,
+      "Check whether a finished training run can be published to the model hub, and what is missing (hub sign-in, output files).",
+      {"run_id": UUID}, required=("run_id",), read_only=True, idempotent=True)
+def check_hub_publish(ctx, args):
+    return compact(ctx.ok("GET", f"/training-runs/{uid(args['run_id'], 'run_id')}/hub-publish/", "Checking publishing"))
+
+
+@tool("publish_to_hub", "Publish to the model hub", DEPLOY,
+      "Upload a finished run's model files and a model card to a model hub repository the person owns. Creates a private repository "
+      "unless public publishing is allowed. Needs the admin role and a connected hub account. Confirm the repo_id with the person first.",
+      {"run_id": UUID, "repo_id": {"type": "string", "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]*/[A-Za-z0-9][A-Za-z0-9._-]*$", "maxLength": 200},
+       "private": {"type": "boolean", "default": True}},
+      required=("run_id", "repo_id"), open_world=True)
+def publish_to_hub(ctx, args):
+    return compact(ctx.ok("POST", f"/training-runs/{uid(args['run_id'], 'run_id')}/hub-publish/", "Publishing",
+                          body={"repo_id": args["repo_id"], "private": args.get("private", True)}))
+
+
 TOOLS.sort(key=lambda item: item.name)
 BY_NAME = {item.name: item for item in TOOLS}
 
 INSTRUCTIONS = (
     "ModelAnvil trains and evaluates small language models. A typical loop: list_projects, then upload_dataset "
-    "(purpose training) or list_datasets, start_fine_tune with the revision's numeric id, poll get_training_run until it "
-    "completes, evaluate_training_run and get_evaluation, compare_run_to_base or compare_models, then export_training_run, "
-    "create_release_candidate and deploy_release. Write tools change the workspace; tell the person what you are about to do."
+    "(purpose training) or list_datasets, start_fine_tune with the revision's numeric id, get_training_run with wait_seconds "
+    "until it completes, get_training_report for the verdict and suggested next step (train again if it says so), "
+    "evaluate_training_run and get_evaluation, compare_run_to_base or compare_models, chat_with_model to try it, then "
+    "deploy_model to serve it under a name (or export_training_run, create_release_candidate and deploy_release for a gated "
+    "release) and publish_to_hub to share it. Write tools change the workspace; tell the person what you are about to do."
 )

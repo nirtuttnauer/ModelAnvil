@@ -49,7 +49,10 @@ def eligibility(run):
         owners = [credential.username, *credential.organizations] if credential.username else []
         if credential.token_role not in WRITE_ROLES:
             reasons.append('The connected token can only read. Reconnect with a token that can write to repositories.')
-    name = re.sub(r'[^A-Za-z0-9._-]+', '-', (run.name or 'modelanvil-model').strip()).strip('-._')[:80] or 'modelanvil-model'
+    # Training runs have no name of their own; suggest one from the dataset they learned from.
+    dataset = getattr(getattr(run, 'dataset_revision', None), 'dataset', None)
+    label = getattr(run, 'name', None) or (f'{dataset.name}-slm' if dataset is not None else '') or 'modelanvil-model'
+    name = re.sub(r'[^A-Za-z0-9._-]+', '-', label.strip()).strip('-._')[:80] or 'modelanvil-model'
     return {'can_publish': not reasons, 'reasons': reasons, 'owners': owners,
             'suggested_repo': f'{owners[0]}/{name}' if owners else None,
             'publications': (run.hardware_config or {}).get('hub_publications', [])[-5:]}

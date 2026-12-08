@@ -31,7 +31,7 @@ SCOPES: tuple[Scope, ...] = (
     Scope("evals:write", "Evaluate and chat",
           "Run evaluations and comparisons, and chat with models.", Role.ENGINEER),
     Scope("deploy:write", "Export and deploy",
-          "Export trained models, create release candidates and deploy endpoints.", Role.MANAGER),
+          "Export trained models, create release candidates, deploy models and publish them to the model hub.", Role.MANAGER),
 )
 
 BY_NAME = {scope.name: scope for scope in SCOPES}
