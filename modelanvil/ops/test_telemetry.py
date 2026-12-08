@@ -12,7 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.core.logging import JsonFormatter
-from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
+from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key
 from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerPool
 from modelanvil.ops import inference_telemetry, telemetry
 from modelanvil.runners.models import InferenceRequest, Model, ModelVersion, TokenizerVersion, TrainingRun
@@ -163,12 +163,28 @@ class ObservabilityApiTests(BufferIsolationMixin, TestCase):
         self.assertEqual(telemetry.metrics.counter_value(
             "modelanvil_http_requests_total", {"method": "GET", "route": "/api/v1/jobs/", "status": "2xx"}), 1)
 
-    def test_system_entries_need_an_admin(self):
+    def system_messages(self, headers):
+        response = self.client.get("/api/v1/observability/logs/?source=system", **headers)
+        self.assertEqual(response.status_code, 200, response.content)
+        return response.data["includes_system"], [e["message"] for e in response.data["results"]]
+
+    def test_system_entries_need_platform_staff_when_there_are_several_workspaces(self):
         telemetry.emit("system", "Process started")
-        self.assertEqual(self.client.get("/api/v1/observability/logs/?source=system", **self.viewer).data["results"], [])
-        admin = self.client.get("/api/v1/observability/logs/?source=system", **self.owner)
-        self.assertTrue(admin.data["includes_system"])
-        self.assertEqual([e["message"] for e in admin.data["results"]], ["Process started"])
+        self.assertEqual(self.system_messages(self.viewer), (False, []))
+        # A workspace owner must not see process-wide entries caused by other workspaces.
+        self.assertEqual(self.system_messages(self.owner), (False, []))
+        self.assertEqual(self.system_messages(self.stranger), (False, []))
+        staff = User.objects.create_user(email="ops@example.com", password="unused-password-1", is_staff=True)
+        Membership.objects.create(tenant=self.two, user=staff, role=Role.ADMIN)
+        secret, digest = generate_api_key()
+        ApiKey.objects.create(tenant=self.two, name="ops", role=Role.ADMIN, secret_hash=digest, created_by=staff)
+        self.assertEqual(self.system_messages({"HTTP_AUTHORIZATION": f"Bearer {secret}"}), (True, ["Process started"]))
+
+    def test_single_workspace_admin_sees_system_entries(self):
+        self.two.delete()
+        telemetry.emit("system", "Process started")
+        self.assertEqual(self.system_messages(self.viewer), (False, []))
+        self.assertEqual(self.system_messages(self.owner), (True, ["Process started"]))
 
     def test_logs_reject_bad_parameters(self):
         self.assertEqual(self.client.get("/api/v1/observability/logs/?after=x", **self.viewer).status_code, 400)
