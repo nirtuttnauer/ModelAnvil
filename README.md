@@ -149,6 +149,10 @@ curl --fail http://127.0.0.1:8000/api/v1/health/
 - **Port 8000 or 5173 is busy**: pass another port to `runserver`. Vite picks the next free port and prints it. The Vite proxy sends `/api` to `http://127.0.0.1:8000` unless you set `VITE_API_URL` to the API's address.
 - **Start over with an empty database**: stop the API, delete `modelanvil.db` and `storage/artifacts/`, then run `make migrate` and `bootstrap_dev` again.
 
+### Faster local GGUF inference
+
+The GGUF engine from PyPI (`xllamacpp` in `requirements.inference.txt`) is a portable build. On x86 it uses AVX2 only, so on a CPU with AVX-512 or AMX it leaves about half the decode speed unused. `make engine-native` rebuilds it from source for the machine it runs on. It needs cmake and a C++ compiler, and takes about 10 minutes. `manage.py engine_check` tells you whether a rebuild would help, and the API logs the same advice the first time it loads a GGUF model. On a 4-core Xeon, SmolLM2-135M-Instruct Q8_0 streamed chat replies about 1.6x faster after the rebuild (about 106 to 175 tokens per second), and SmolLM2-360M about 2.1x faster (34 to 72). Prompt processing is also about 2x faster. The rebuilt engine rounds differently, so greedy replies can differ in wording. Quality is unchanged within noise: perplexity on the repo docs went from 47.16 to 47.29 and from 34.75 to 34.80 (KL divergence 0.003, the size of normal quantization noise).
+
 ### Bounded CPU SmolLM2 checkout
 
 `scripts/golden_path.sh <sha>` clones that 40-character commit into a temporary directory, runs only the install commands below, and trains 3 CPU LoRA steps on the pinned SmolLM2-135M base (`--steps` may be 1–10). The Apple MPS path is separate. This is a small execution check of a few optimizer updates, not a quality measurement. A failed or tampered model download exits non-zero and does not skip the training. The public snapshot is fetched only when `MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1`, with no Hub token.
