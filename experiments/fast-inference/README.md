@@ -764,6 +764,45 @@ Notes for the ideas that need real weights:
 | 7 | Static early exit | 2.15x at half the layers | yes (flagged, draft use) |
 | 8 | Runtime Sieve density setter | free switching, dense-on-Sieve tokens 0.65x of anvil | yes (hook only) |
 
+
+### Group I on real weights (SmolLM2-135M/360M Instruct, Q8_0)
+
+Real checkpoints, copied in from the project owner's machine (Hugging Face is blocked in the sandbox).
+Text: the repo's own Markdown docs (~116k words, 6 chunks of 2,048 tokens; perplexity scores
+the second half of each chunk, so every scored token sits past a 512 or 1,024 window).
+Base: the zen4 build with the flag off. Script: `scripts/klrun.sh`. "Same top-1" = how often the
+most likely next token matches the base.
+
+| Config | 135M PPL (base 47.1) | 135M KLD | 135M same top-1 | 360M PPL (base 34.8) | 360M KLD | 360M same top-1 |
+|---|---|---|---|---|---|---|
+| flag on, nothing else (anvil kernels) | 47.2 | 0.0035 | 96.2% | 34.8 | 0.0024 | 96.2% |
+| window 1,024 + 4 sinks | 65.2 | 0.34 | 75.4% | 205.9 | 1.82 | 58.3% |
+| window 512 + 4 sinks | 96.3 | 0.74 | 56.8% | 1,106 | 3.48 | 24.3% |
+| window 512, no sinks | 92.2 | 0.68 | | 714 | 3.06 | 27.4% |
+| window 256 + 4 sinks | 117.0 | 0.94 | | | | |
+| vocab head 8,192 | inf | inf | 82.8% | | | |
+| vocab head 16,384 | inf | inf | 89.0% | | | |
+| vocab head 32,768 | inf | inf | 93.8% | | | 93.8% |
+| exit after 25 of 30 layers | 235,794 | 8.4 | | | | |
+| exit after 15 of 30 layers | 1.8e10 | 19.4 | | | | |
+
+What this means:
+
+- **53 (sliding window) fails on models not trained for it.** The 2.3 to 2.8x long-context speedup
+  costs 2x perplexity on 135M, and the 360M model collapses. Sinks don't help. Here sinks keep
+  their absolute positions rather than being re-numbered into the cache, and they only change
+  which cells are visible. One fix in this round: the KV row-skipping and mask-reuse shortcuts now
+  keep sink cells, though results didn't move. The real route is training: fine-tune with a sliding window
+  (group G, training-aware speed) so the model expects it. Then the measured speedup applies.
+- **51 (vocabulary head)** changes the top token on 6 to 17% of positions, even at 32k of 49k
+  tokens. It is only usable with a miss check (for example, fall back to the full head when the head's
+  best renormalised probability is low), or for a model fine-tuned on a domain vocabulary.
+- **49 (static early exit)** without a trained exit head is noise, as expected. It only makes
+  sense with an exit head trained in ModelAnvil, or as a draft that the full model verifies.
+- **Side finding for the kernels:** the flag alone (anvil kernels, no approximations) moves the top
+  token on ~4% of positions, with KLD 0.002 to 0.0035 and unchanged perplexity. That is the size of
+  Q8_0-vs-F16 rounding noise, but it means "flag on" isn't bit-exact for Q8_0 models.
+
 ## Training-aware speed (ideas 37 to 42)
 
 ModelAnvil trains the models it serves, so it can train them to be fast. Every idea here
