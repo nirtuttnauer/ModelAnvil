@@ -31,7 +31,7 @@ class KeepAliveTests(ChatFixture, TransactionTestCase):
             self.assertTrue(device_available('cpu'))  # An idle model never blocks training on the device.
             second = self.observation(self.chat())
         self.assertEqual(len(FixtureSession.created), 1)
-        self.assertEqual(FixtureSession.created[0].kwargs, {'tuning': {'cache_prompt': True}})
+        self.assertEqual(FixtureSession.created[0].kwargs, {'tuning': {'cache_prompt': True}, 'device': 'cpu'})
         self.assertFalse(first['warm_start']['reused'])
         self.assertEqual((second['warm_start']['reused'], second['warm_start']['requests_served']), (True, 2))
         self.assertEqual(inference.warm_status()['requests_served'], 2)
@@ -90,3 +90,24 @@ class KeepAliveTests(ChatFixture, TransactionTestCase):
             inference._evict('another-key')
         self.assertTrue(FixtureSession.created[0].closed)
         self.assertFalse(inference.warm_status()['loaded'])
+
+    def test_apple_gpu_chat_holds_the_apple_lease_and_stays_loaded(self):
+        with patch('modelanvil.runners.inference.gguf_gpu_devices', return_value={'mps:0': 'metal'}), \
+                patch('modelanvil.runners.gguf_runtime.GGUFSession', FixtureSession):
+            first = self.observation(self.chat(device='mps:0'))
+            self.assertTrue(device_available('mps:0'))  # Released between turns, like the CPU lease.
+            second = self.observation(self.chat(device='mps:0'))
+        session = FixtureSession.created[0]
+        self.assertEqual(len(FixtureSession.created), 1)
+        self.assertEqual(session.kwargs['device'], 'mps:0')
+        self.assertFalse(session.seen['gpu_free'])  # Generation ran under the Apple GPU lease.
+        self.assertEqual(first['actual_device'], 'mps:0')
+        self.assertTrue(second['warm_start']['reused'])
+
+    def test_gpu_without_an_engine_backend_is_refused(self):
+        with patch('modelanvil.runners.inference.gguf_gpu_devices', return_value={}), \
+                patch('modelanvil.runners.gguf_runtime.GGUFSession', FixtureSession):
+            response = self.chat(device='mps:0')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('mps:0', str(response.content))
+        self.assertEqual(FixtureSession.created, [])

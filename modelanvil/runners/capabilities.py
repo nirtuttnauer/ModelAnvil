@@ -94,9 +94,12 @@ def model_capabilities(version):
         elif format == 'gguf':
             from modelanvil.runners.gguf_runtime import MAX_WEIGHT_BYTES
             if not 0 < weight_bytes <= MAX_WEIGHT_BYTES:
-                raise ValueError('CPU GGUF weights must fit within the verified 1 GiB limit.')
+                raise ValueError('GGUF weights must fit within the verified 1 GiB limit.')
             from modelanvil.runners import vulkan_runtime
-            devices = (['cpu'] if find_spec('xllamacpp') else []) + (['vulkan:0'] if vulkan_runtime.installed() else [])
+            from modelanvil.runners.inference import gguf_gpu_devices
+            # GPU selectors first: the web chooses the first GGUF GPU it is offered as the chat default.
+            devices = (list(gguf_gpu_devices()) + (['cpu'] if find_spec('xllamacpp') else [])
+                       + (['vulkan:0'] if vulkan_runtime.installed() else []))
             if not devices:
                 raise ValueError('Install the optional llama.cpp runtime for CPU GGUF inference.')
         elif format == 'mlx':
