@@ -1,5 +1,6 @@
 import { Identifier } from '../components/Identifier';
 import { Button, Card, Disclosure, KeyValueList, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
+import { TrainingReport } from '../components/run-detail/TrainingReport';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
 import { RunLinks } from '../components/run-detail/RunLinks';
@@ -232,6 +233,22 @@ export function RunDetailPage({
     : t('common.none');
   const freshnessTone = connectionError ? 'error' : live && stale ? 'caution' : undefined;
 
+  const facts = detail && <>
+    <Card as="div" padded className="runs-facts"><KeyValueList columns={2} items={[
+      { label: t('run.observed'), value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · ${t('run.jobState', { state: statusLabel(detail.observed.job_state) })}` : ''}` },
+      { label: t('run.desired'), value: desiredAction },
+      { label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
+      { label: t('run.attempts'), value: detail.observed.attempts ?? t('run.noJob') },
+      { label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
+      { label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
+      { label: t('run.executionMode'), value: detail.execution_mode },
+      { label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
+      { label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
+      { label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
+    ]} /></Card>
+    {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
+  </>;
+
   return (
     <div className="runs-page">
       <ResourceState loading={loading && !detail} error={error} onRetry={() => void load()} />
@@ -274,7 +291,7 @@ export function RunDetailPage({
           </header>
 
           {actionError && <Notice tone="error" role="alert">{actionError}</Notice>}
-          {blockers.length > 0 && <ul className="runs-blockers">{blockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
+          {blockers.length > 0 && detail.observed.state !== 'completed' && <ul className="runs-blockers">{blockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
 
           {recoveryReview && (
             <div className="runs-review" aria-label={t('run.recoveryReview')}>
@@ -290,19 +307,11 @@ export function RunDetailPage({
             </div>
           )}
 
-          <Card as="div" padded className="runs-facts"><KeyValueList columns={2} items={[
-            { label: t('run.observed'), value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · ${t('run.jobState', { state: statusLabel(detail.observed.job_state) })}` : ''}` },
-            { label: t('run.desired'), value: desiredAction },
-            { label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
-            { label: t('run.attempts'), value: detail.observed.attempts ?? t('run.noJob') },
-            { label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
-            { label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
-            { label: t('run.executionMode'), value: detail.execution_mode },
-            { label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
-            { label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
-            { label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
-          ]} /></Card>
-          {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
+          {kind === 'training' && detail.report && <TrainingReport detail={detail} report={detail.report} />}
+
+          {kind === 'training' && detail.report
+            ? <Disclosure summary={t('report.operations')} variant="card">{facts}</Disclosure>
+            : facts}
 
           {Boolean(detail.links.job) && (
             <Disclosure summary={t('run.attemptsLoaded', { count: attempts.length })} variant="card">
@@ -338,7 +347,7 @@ export function RunDetailPage({
 
           {detail.checkpoints && <RunCheckpoints checkpoints={detail.checkpoints} />}
 
-          <RunMetrics kind={kind} detail={detail} busy={busy} fullMetrics={fullMetrics} historyError={historyError} onLoadHistory={() => void loadHistory()} />
+          <RunMetrics kind={kind} detail={detail} open={kind === 'training' && !detail.report} busy={busy} fullMetrics={fullMetrics} historyError={historyError} onLoadHistory={() => void loadHistory()} />
 
           <Disclosure summary={t('run.evidenceUsage')} variant="card">
             <div className="runs-columns">

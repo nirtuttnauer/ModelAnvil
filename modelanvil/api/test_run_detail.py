@@ -118,6 +118,41 @@ class RunDetailProjectionTests(TestCase):
         self.assertEqual(body["usage"]["reservations"][0]["state"], BudgetReservation.State.RESERVED)
         self.assertIn("generated_at", body)
 
+    def test_training_report_names_the_recipe_and_judges_the_curve(self):
+        from datetime import timedelta
+        from modelanvil.artifacts.models import Dataset, DatasetRevision
+        dataset = Dataset.objects.create(tenant_id=self.one.tenant_id, name="support replies")
+        revision = DatasetRevision.objects.create(tenant_id=self.one.tenant_id, dataset=dataset, revision_no=3,
+                                                  manifest_digest="d" * 64, row_count=120)
+        started = timezone.now() - timedelta(minutes=5)
+        run = TrainingRun.objects.create(
+            tenant_id=self.one.tenant_id, recipe_type=TrainingRun.RecipeType.LORA_ADAPTER,
+            base_model_version=self.base_model_version, tokenizer_version=self.tokenizer, dataset_revision=revision,
+            status=TrainingRun.Status.COMPLETED, total_steps=60, current_step=60, started_at=started,
+            completed_at=started + timedelta(minutes=4),
+            hardware_config={"pins": {"splits": {"train": ["a"] * 100, "validation": ["b"] * 12, "test": []},
+                                      "optimizer": {"learning_rate": 0.0002}, "adapter": {"r": 16}}},
+            metrics_log=[
+                {"step": 20, "loss": 2.0, "validation_loss": 1.8, "validation_loss_before_training": 2.5, "tokens_per_second": 100.0},
+                {"step": 40, "loss": 1.2, "validation_loss": 1.5, "tokens_per_second": 120.0},
+                {"step": 60, "loss": 0.6, "validation_loss": 1.7, "tokens_per_second": 110.0},
+            ],
+        )
+        body = self.client.get(f"/api/v1/run-details/training/{run.run_id}/", **self.auth_one).json()
+        report = body["report"]
+        self.assertEqual(report["verdict"], "overfitting")
+        self.assertEqual(report["best_step"], 40)
+        self.assertEqual(report["baseline_validation_loss"], 2.5)
+        self.assertAlmostEqual(report["validation_improvement"], 0.4)
+        self.assertEqual(report["duration_seconds"], 240.0)
+        self.assertAlmostEqual(report["tokens_per_second"], 110.0)
+        recipe = report["recipe"]
+        self.assertEqual(recipe["method"], "lora_adapter")
+        self.assertEqual(recipe["base_model"]["name"], "base")
+        self.assertEqual(recipe["dataset"], {"id": str(revision.revision_id), "name": "support replies", "revision": 3, "rows": 120})
+        self.assertEqual(recipe["examples"], {"train": 100, "validation": 12, "test": 0})
+        self.assertEqual((recipe["learning_rate"], recipe["adapter_rank"]), (0.0002, 16))
+
     def test_unknown_ownership_and_lost_lease_are_explicit(self):
         job = self.make_job(desired=Job.DesiredAction.RUN)
         unknown = self.client.get(f"/api/v1/run-details/job/{job.job_id}/", **self.auth_one).json()
