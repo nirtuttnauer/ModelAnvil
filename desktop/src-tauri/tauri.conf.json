@@ -32,7 +32,7 @@
     "category": "DeveloperTool",
     "shortDescription": "Fine-tune, evaluate and chat with local models",
     "longDescription": "ModelAnvil is a local workspace for preparing datasets, fine-tuning and evaluating small open-weight models, and chatting with them. Everything runs on your computer.",
-    "copyright": "MIT License",
+    "copyright": "Copyright 2026 Nir Tuttnauer. Licensed under the Apache License 2.0.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

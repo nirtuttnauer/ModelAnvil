@@ -32,4 +32,4 @@ CI uses a file-backed SQLite test database so HTTP server threads have separate 
 
 Preserve tenant/project isolation, permission checks, artifact integrity, cancellation and usage accounting. Distinguish measured execution from demo fixtures and hardware/production qualification. Do not commit local databases, model weights, dataset contents, credentials or generated verification output.
 
-Contributions are licensed under the repository's [MIT license](LICENSE). Dataset and model licenses remain separate from the software license.
+Contributions are licensed under the repository's [Apache License 2.0](LICENSE), as described in section 5 of the license. Dataset and model licenses remain separate from the software license.

@@ -2,6 +2,7 @@
   "name": "modelanvil-desktop",
   "private": true,
   "version": "0.1.0",
+  "license": "Apache-2.0",
   "description": "ModelAnvil desktop app: a Tauri shell that runs the Django backend as a child process.",
   "scripts": {
     "tauri": "tauri",
