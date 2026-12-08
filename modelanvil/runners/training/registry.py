@@ -11,12 +11,13 @@ from __future__ import annotations
 from typing import Any
 
 from modelanvil.runners.training import general_runtime, hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime
+from modelanvil.runners.training import scale_runtime
 from modelanvil.runners.training import runtime as character_runtime
 from modelanvil.runners.training.distillation import split_hyperparameters
 
 CHARACTER_RUNTIME_ID = character_runtime.RUNTIME_ID
 
-_MODULES = (character_runtime, general_runtime, hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime)
+_MODULES = (character_runtime, general_runtime, hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime, scale_runtime)
 _BY_ID = {module.RUNTIME_ID: module for module in _MODULES}
 
 
@@ -29,6 +30,9 @@ def runtime_module(runtime_id):
 
 
 def runtime_for_architecture(architecture_ref):
+    # Imported Hugging Face snapshots train on the experimental any-model runtime when it is turned on.
+    if architecture_ref == scale_runtime.ARCHITECTURE and scale_runtime.enabled():
+        return scale_runtime
     return _BY_ID.get(architecture_ref)
 
 
@@ -57,6 +61,8 @@ def resolve_inputs(**kwargs):
             kwargs['distillation'] = distillation
         if rest.get('early_stopping'):
             kwargs['early_stopping'] = rest['early_stopping']
+    if module is scale_runtime:
+        return module.resolve_inputs(**kwargs)
     if module in (cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime) and kwargs.pop('hyperparameters', None):
         raise ValueError('This pinned pretrained profile does not expose custom optimizer or validation settings.')
     if module not in (hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime):
@@ -96,6 +102,8 @@ def _bundle_is_general(bundle: dict[str, Any]) -> bool:
 
 
 def verify_bundle(bundle):
+    if (bundle or {}).get('config.json', {}).get('runtime') == scale_runtime.RUNTIME_ID:
+        return scale_runtime.verify_external_loadable(bundle)
     if (bundle or {}).get('config.json', {}).get('runtime') == audio_runtime.RUNTIME_ID:
         return audio_runtime.verify_external_loadable(bundle)
     if (bundle or {}).get('config.json', {}).get('runtime') in (vlm_runtime.RUNTIME_ID, cpu_vlm_runtime.RUNTIME_ID):
@@ -111,6 +119,8 @@ def verify_bundle(bundle):
 
 
 def generate_completion(bundle, prompt, max_new_tokens=8):
+    if (bundle or {}).get('config.json', {}).get('runtime') == scale_runtime.RUNTIME_ID:
+        return scale_runtime.generate_candidate_completion(bundle, prompt=prompt, max_new_tokens=max_new_tokens)
     if (bundle or {}).get('config.json', {}).get('runtime') == audio_runtime.RUNTIME_ID:
         raise ValueError('Speech candidates require the typed audio generation API.')
     if (bundle or {}).get('config.json', {}).get('runtime') in (vlm_runtime.RUNTIME_ID, cpu_vlm_runtime.RUNTIME_ID):

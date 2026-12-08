@@ -156,7 +156,7 @@ export const ResourceInventoryLoading: Story = { render: () => <LoadingPickerDem
 } };
 export const MetricsWithBaseline: Story = { render: () => <MetricComparison metrics={metrics} baseline={baseline} />, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement); await expect(canvas.getByRole('row', { name: /Loss all/ })).toHaveTextContent('-0.1');
-  await expect(canvas.getByRole('row', { name: /Accuracy empty/ })).toHaveTextContent('0'); await expect(canvas.getByRole('row', { name: /baseline_only/ })).toHaveTextContent('Unavailable'); verified(canvasElement);
+  await expect(canvas.getByRole('row', { name: /Accuracy empty/ })).toHaveTextContent('0'); await expect(canvas.getByRole('row', { name: /baseline_only/ })).toHaveTextContent('Only for Baseline'); verified(canvasElement);
 } };
 export const MetricsWithoutBaseline: Story = { render: () => <MetricComparison metrics={metrics} /> };
 export const ReleaseGates: Story = { render: () => <ReleaseGateChecklist criteria={gates} state="blocked" evidenceHref="#eval-1" />, play: async ({ canvasElement }) => {

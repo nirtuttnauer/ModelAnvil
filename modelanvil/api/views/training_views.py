@@ -185,11 +185,11 @@ class TrainingRunSerializer(serializers.ModelSerializer):
         return attrs
 
     def validate_gpu_options(self, attrs):
-        from modelanvil.runners.training import hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime
+        from modelanvil.runners.training import hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime, scale_runtime
         from modelanvil.runners.training.registry import runtime_for_architecture
         base = attrs.get('base_model_version', getattr(self.instance, 'base_model_version', None))
         module = runtime_for_architecture(base.architecture_ref) if base else None
-        if module in (hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime):
+        if module in (hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime, audio_runtime, scale_runtime):
             unknown = set(self.initial_data) - set(self.fields) - {'precision', 'adapter', 'quantization'}
             if unknown:
                 raise serializers.ValidationError({'gpu_options': 'Unsupported training options: ' + ', '.join(sorted(unknown))})
@@ -220,11 +220,17 @@ class TrainingRunSerializer(serializers.ModelSerializer):
 
 
 class TrainingPreflightSerializer(TrainingRunSerializer):
-    total_steps = serializers.IntegerField(min_value=1, max_value=3000, required=False)
+    # Each runtime enforces its own step limit; the any-model runtime allows long runs.
+    total_steps = serializers.IntegerField(min_value=1, max_value=200_000, required=False)
 
     def validate(self, attrs):
         # Report compatibility failures together after scoped relation/type validation.
         self.validate_gpu_options(attrs)
+        from modelanvil.runners.training import scale_runtime
+        from modelanvil.runners.training.registry import runtime_for_architecture
+        base = attrs.get('base_model_version')
+        if attrs.get('total_steps', 0) > 3000 and (base is None or runtime_for_architecture(base.architecture_ref) is not scale_runtime):
+            raise serializers.ValidationError({'total_steps': 'Ensure this value is less than or equal to 3000.'})
         return attrs
 
 
@@ -430,7 +436,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
         if not isinstance(request.data, dict) or set(request.data) - allowed:
             raise serializers.ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
         data = request.data
-        parameters, context_limit, model_label = data.get('parameters'), 4096, None
+        parameters, context_limit, model_label, config, scale = data.get('parameters'), 4096, None, None, False
         if data.get('base_model_version') not in (None, ''):
             version = get_accessible_queryset(ModelVersion).filter(pk=serializers.IntegerField().run_validation(data['base_model_version'])).select_related('model').first()
             if version is None:
@@ -438,7 +444,18 @@ class TrainingRunViewSet(TenantScopedViewSet):
             parameters = parameters or version.parameters_count or (version.metadata or {}).get('parameters')
             context_limit = int((version.metadata or {}).get('max_position_embeddings') or context_limit)
             model_label = version.model.name
-        if not parameters:
+            from modelanvil.runners.training import scale_runtime
+            from modelanvil.runners.training.registry import runtime_for_architecture
+            scale = runtime_for_architecture(version.architecture_ref) is scale_runtime
+            configuration = (version.metadata or {}).get('configuration')
+            if isinstance(configuration, dict) and configuration.get('num_hidden_layers') or isinstance((configuration or {}).get('text_config'), dict):
+                try:
+                    from modelanvil.runners.training.scale import planner
+                    planner.shape_from_config(configuration)
+                    config = configuration
+                except ValueError:
+                    config = None
+        if not parameters and config is None:
             raise serializers.ValidationError({'parameters': 'This model has not reported its size. Enter the parameter count.'})
         profile = {'examples': 0, 'mean_tokens': 0, 'p95_tokens': 0}
         train_examples = 0
@@ -456,17 +473,19 @@ class TrainingRunViewSet(TenantScopedViewSet):
             profile = advisor.dataset_profile(texts)
             train_examples = profile['examples']
         hardware = data.get('hardware') or {}
-        if not isinstance(hardware, dict) or set(hardware) - {'backend', 'memory_bytes', 'name'}:
-            raise serializers.ValidationError({'hardware': 'Send backend, memory_bytes and an optional name.'})
+        if not isinstance(hardware, dict) or set(hardware) - {'backend', 'memory_bytes', 'name', 'devices'}:
+            raise serializers.ValidationError({'hardware': 'Send backend, memory_bytes, an optional device count and an optional name.'})
+        devices = hardware.get('devices') or 1
         basis = 'reported'
         if not hardware.get('memory_bytes'):
             from modelanvil.runners.training.hardware import total_memory_bytes
             hardware = {'backend': hardware.get('backend') or 'cpu', 'memory_bytes': total_memory_bytes(), 'name': 'This computer'}
             basis = 'api_host'
         try:
-            result = advisor.recommend(parameters=int(parameters), backend=hardware.get('backend') or 'cpu', memory_bytes=hardware.get('memory_bytes'),
-                                       examples=train_examples, mean_tokens=profile['mean_tokens'], p95_tokens=profile['p95_tokens'],
-                                       goal=data.get('goal') or 'balanced', task=data.get('task') or 'chat', context_limit=context_limit)
+            result = advisor.recommend(parameters=int(parameters) if parameters else None, backend=hardware.get('backend') or 'cpu',
+                                       memory_bytes=hardware.get('memory_bytes'), examples=train_examples, mean_tokens=profile['mean_tokens'],
+                                       p95_tokens=profile['p95_tokens'], goal=data.get('goal') or 'balanced', task=data.get('task') or 'chat',
+                                       context_limit=context_limit, config=config, devices=devices)
         except (TypeError, ValueError) as exc:
             raise serializers.ValidationError(str(exc)) from None
         plan = result['plan']
@@ -477,7 +496,49 @@ class TrainingRunViewSet(TenantScopedViewSet):
         result['dataset'].update(max_tokens=profile.get('max_tokens', 0))
         result['apply'] = {'recipe_type': {'full': 'full_sft', 'lora': 'lora_adapter', 'qlora': 'qlora_adapter'}[plan['method']],
                            'total_steps': runtime_steps, 'learning_rate': plan['learning_rate']}
+        if scale:
+            # The any-model runtime takes every setting: batches, accumulation, sequence length, packing, precision, adapters.
+            result['apply'].update(total_steps=min(200_000, plan['steps']) if plan['steps'] else None,
+                                   hyperparameters={'training': advisor.training_settings(result)})
+        result['runtime'] = 'scale' if scale else 'pinned'
         return Response(result)
+
+    @action(detail=False, methods=['post'], url_path='memory-plan')
+    def memory_plan(self, request):
+        """Peak memory per device for exact training settings on an imported model, with the changes that would make it fit."""
+        from modelanvil.runners.training import scale_runtime
+        from modelanvil.runners.training.scale import planner
+        allowed = {'base_model_version', 'recipe_type', 'training', 'hardware', 'total_steps'}
+        if not isinstance(request.data, dict) or set(request.data) - allowed:
+            raise serializers.ValidationError(f'Submit only {", ".join(sorted(allowed))}.')
+        version = get_accessible_queryset(ModelVersion).filter(pk=serializers.IntegerField().run_validation(request.data.get('base_model_version'))).first()
+        if version is None:
+            raise serializers.ValidationError({'base_model_version': 'Choose an accessible model version.'})
+        hardware = request.data.get('hardware') or {}
+        if not isinstance(hardware, dict) or set(hardware) - {'backend', 'memory_bytes', 'name', 'devices'}:
+            raise serializers.ValidationError({'hardware': 'Send backend, memory_bytes, an optional device count and an optional name.'})
+        backend = hardware.get('backend') or 'cpu'
+        memory = hardware.get('memory_bytes')
+        if not memory:
+            from modelanvil.runners.training.hardware import total_memory_bytes
+            memory = total_memory_bytes()
+        try:
+            scale_runtime.require_enabled()
+            config = scale_runtime.model_config(version)
+            steps = request.data.get('total_steps') or 100
+            settings = scale_runtime.validate_settings(request.data.get('training') or {}, recipe_type=request.data.get('recipe_type') or 'lora_adapter',
+                                                       steps=steps if type(steps) is int else 100, config=config, backend=backend)
+            result = planner.check(config, scale_runtime.plan_settings(settings), backend=backend, memory_bytes=int(memory))
+            shape = planner.shape_from_config(config)
+            speed = planner.tokens_per_second(shape, scale_runtime.plan_settings(settings), backend, settings['devices'])
+        except (TypeError, ValueError) as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        return Response({**result, 'settings': settings, 'tokens_per_step': settings['micro_batch_size'] * settings['sequence_length']
+                         * settings['gradient_accumulation_steps'] * settings['devices'], 'tokens_per_second': round(speed),
+                         'effective_batch_size': settings['micro_batch_size'] * settings['gradient_accumulation_steps'] * settings['devices'],
+                         'model': {'parameters': planner.parameter_counts(shape)['total'], 'layers': shape.layers, 'hidden_size': shape.hidden,
+                                   'vocabulary': shape.vocab, 'context': shape.max_positions, 'model_type': shape.model_type},
+                         'hardware': {'backend': backend, 'memory_bytes': int(memory), 'name': hardware.get('name') or ''}})
 
     @action(detail=False, methods=['post'], url_path='preflight')
     def preflight(self, request):

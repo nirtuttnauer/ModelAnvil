@@ -1,0 +1,799 @@
+# ModelAnvil user stories
+
+ModelAnvil helps a person or a small team train a small language model (SLM) on their own examples, on their own computer, and prove that it got better before they ship it. This file lists what the product does today as user stories, grouped by area, each with acceptance criteria that can be checked in the running app.
+
+**Scope.** Every story describes behaviour on `main` (last reviewed at `3406b90`, 8 December 2026). Stories marked **Experimental** sit behind an environment flag that is off by default. Stories marked **Limit** call out a deliberate boundary. When a feature lands, changes or is removed, update its story in the same pull request.
+
+**Where.** Each story names the page where it lives, as the app's hash route (for example `#training`). A screenshot gallery or an end-to-end test can link to a story by its ID, such as `FT-04`.
+
+## Roles
+
+| Role | Who they are |
+| --- | --- |
+| Newcomer | Someone opening ModelAnvil for the first time, often without ML experience |
+| Model builder | The main user: picks a base model, prepares examples, fine-tunes and iterates |
+| Data curator | Prepares, cleans, mixes and labels datasets |
+| Reviewer | Inspects evidence, labels samples and records accept or reject decisions, without setup rights |
+| Release owner | Decides which model ships and produces the release bundle |
+| App developer | Calls a trained model from their own application |
+| Workspace admin | Owns the installation or organization: people, privacy, plugins, budgets, compute |
+| Operator | Keeps workers, queues and logs healthy |
+| Plugin author | Extends ModelAnvil with tools, recipes, metrics, presets and panels |
+| Agent user | Lets an AI agent drive ModelAnvil, or gives chat models outside tools |
+
+## Contents
+
+1. [First run](#1-first-run)
+2. [Workspace and navigation](#2-workspace-and-navigation)
+3. [Data Lab](#3-data-lab)
+4. [Fine-tune](#4-fine-tune)
+5. [Run report](#5-run-report)
+6. [Evaluate](#6-evaluate)
+7. [Release gate](#7-release-gate)
+8. [Models and hub](#8-models-and-hub)
+9. [Playground](#9-playground)
+10. [Deploy and connect apps](#10-deploy-and-connect-apps)
+11. [Labeling and alignment](#11-labeling-and-alignment)
+12. [Retrieval and context](#12-retrieval-and-context)
+13. [Plugins](#13-plugins)
+14. [MCP and agent access](#14-mcp-and-agent-access)
+15. [Observability](#15-observability)
+16. [Operations: workers, budgets and audit](#16-operations-workers-budgets-and-audit)
+17. [Desktop app](#17-desktop-app)
+18. [Settings and privacy](#18-settings-and-privacy)
+19. [Accessibility and languages](#19-accessibility-and-languages)
+
+---
+
+## 1. First run
+
+### FR-01 Create a workspace
+**As a** newcomer, **I want** to create an account in one form **so that** I can start a fine-tune without any setup steps.
+- Where: sign-in screen (shown before any page).
+- The form asks for name, email and a password of at least 10 characters.
+- A new account comes with a project ready for the first fine-tune.
+- Returning users can sign in; failed sign-in says to check email and password.
+- When the installation disables sign-up, the form says to ask the installation owner for an account.
+- An existing workspace can be connected with an organization API key instead.
+
+### FR-02 Check my computer
+**As a** newcomer, **I want** ModelAnvil to check my hardware for me **so that** I know what I can run before I download anything.
+- Where: `#get-started`.
+- The first step reports the accelerator (or "CPU only") and memory, and how long detection took.
+- If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up.
+- If the service is offline but a model already exists, the guide says so and lets me keep chatting.
+
+### FR-03 Get a model that fits
+**As a** newcomer, **I want** a recommended model for my computer **so that** I don't have to judge model sizes myself.
+- Where: `#get-started`.
+- One model is marked "Recommended for this computer", with parameter count, licence and the device and memory it fits.
+- "Set up this model" downloads and registers it; "Choose a different model" lists the others.
+- If the model is registered but not yet loaded, the guide says it will appear as soon as it is ready.
+
+### FR-04 See my first reply
+**As a** newcomer, **I want** to chat with the model right inside the guide **so that** I see a working model within minutes.
+- Where: `#get-started`.
+- Suggested prompts are offered; the reply streams in place.
+- Each reply shows time to first word, tokens and tokens per second.
+- After the first reply the guide shows the total time from sign-up to first reply.
+
+### FR-05 Make it mine (optional)
+**As a** newcomer, **I want** an easy first fine-tune **so that** I see how training changes the model.
+- Where: `#get-started`, "Make it yours".
+- I can try a sample dataset (teaches a friendly tone with a sign-off) or use my own examples.
+- Both paths open the guided fine-tune with the recommended model already chosen.
+
+### FR-06 Retire the guide when I am done
+**As a** returning user, **I want** the getting-started guide to step aside once I have succeeded **so that** it doesn't clutter my workspace.
+- The guide hides itself after a chat reply or a completed training run.
+- It stays reachable from the command palette, and "Show this guide on the overview again" brings it back.
+- "Skip for now" closes it without completing it.
+
+---
+
+## 2. Workspace and navigation
+
+### WS-01 Know my next step
+**As a** model builder, **I want** the Overview to tell me what to do next **so that** I never wonder where I left off.
+- Where: `#overview`.
+- A next-step card picks one of: start your first run, training in progress, continue after an interrupted run, find out whether your model improved, a comparison ready for a decision, an accepted candidate ready to inspect, or learn from a rejected comparison.
+- A journey strip shows Model, Data, Fine-tune, Evaluate and Release, with the next step named.
+- If the latest run cannot be verified, the Overview says so and asks me to retry before continuing.
+
+### WS-02 See active work and latest results
+**As a** model builder, **I want** to see what is running and what finished **so that** I can follow work without opening every page.
+- Where: `#overview`.
+- Active work lists queued and running training, evaluations and jobs with progress, and lets me open or cancel them.
+- Latest results lists recent comparisons with candidate version, sample count and accepted or review state.
+- Empty states explain what will appear and how to start it.
+
+### WS-03 Check setup prerequisites
+**As a** model builder, **I want** a checklist of what training needs **so that** I can fix a missing piece before I launch.
+- Where: `#overview`, Setup.
+- The checklist covers connection, project, dataset, model, compute and budget, with "N of M ready".
+- Each missing item names the next action; when all pass it offers "Start training".
+
+### WS-04 Switch projects
+**As a** model builder, **I want** to switch or create projects from the top bar **so that** separate efforts stay separate.
+- A project switcher in the top bar lists projects in the organization with a search box and "New project".
+- Switching reloads every page in the chosen project's scope.
+
+### WS-05 Jump anywhere from the keyboard
+**As a** model builder, **I want** a command palette **so that** I can reach any page or common action quickly.
+- ⌘K or Ctrl+K opens "Go to…", with Recent, Actions and Pages groups.
+- Actions include: start a fine-tune, upload a dataset, add a model, chat with a model, compare two models, review a release, switch theme and density.
+- No match shows a hint to try a page or action name.
+
+### WS-06 Reviewer workspace
+**As a** reviewer, **I want** a workspace that shows only what my role allows **so that** I can review without seeing setup and training controls.
+- Reviewers see a "Review workspace" notice; setup and training actions are hidden.
+- The reviewer navigation shows Overview, Annotation, Evaluate and Release gate.
+
+### WS-07 Celebrate milestones quietly
+**As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
+- A finished run that beat its starting point gets a one-time "smarter" reveal on the run.
+- The Overview shows a forge record of milestones, including a "giant slayer" milestone when a fine-tuned small model keeps up with a big one.
+- Empty states use playful titles ("The anvil is quiet").
+- Settings > Appearance can turn fun touches off (on by default) and sounds on (off by default). Reduced motion stops all animation.
+
+---
+
+## 3. Data Lab
+
+### DL-01 Upload examples in a familiar format
+**As a** model builder, **I want** to upload the examples I already have **so that** I can train without converting files by hand.
+- Where: `#datasets`, "Upload and prepare a dataset".
+- Accepted: chat, prompt/response or text records in JSONL, JSON or CSV; sample-envelope JSONL with provenance; DOCX body text; text PDFs up to 100 pages and 8 MiB.
+- Uploads are limited to 16 MiB and 10,000 examples; "Use an example file" loads a sample.
+- An optional group field keeps related rows in the same split.
+
+### DL-02 Preview before I publish
+**As a** data curator, **I want** to see parsed examples before a dataset is saved **so that** mistakes are caught early.
+- "Preview examples" shows the parsed rows; publishing is blocked until I preview.
+- A raw preview shows the source as it was read.
+- When columns are not standard, I can map them to training fields.
+
+### DL-03 Clean and split automatically
+**As a** data curator, **I want** duplicates removed and held-out splits made for me **so that** evaluation stays honest.
+- I choose validation and test percentages (whole numbers, total under 100) and a split seed.
+- Options detect privacy issues and low-quality text, and remove exact and near duplicates.
+- Source groups stay together in one split; if a held-out split would be empty, I am told to add groups or lower the percentages.
+
+### DL-04 Reproducible dataset versions
+**As a** model builder, **I want** every preparation to produce an immutable version **so that** I can always reproduce a result.
+- Each preparation publishes a new version with schema, counts per split, manifest digest, recipe digest and source references.
+- Training records the exact version it used.
+- The Datasets and Dataset versions tables are searchable, paged, and open a version inspector.
+- A published version offers "Fine-tune with this dataset".
+
+### DL-05 See dataset health and fix it in one click
+**As a** model builder, **I want** ModelAnvil to flag examples that will hurt training **so that** I fix them before I spend compute.
+- Where: guided fine-tune "Review prepared examples", and the training dataset preview.
+- The health report counts missing values, duplicates, formatting errors, conflicting replies to the same prompt, near-copies, echo replies, label balance and length.
+- Examples too long for the model are flagged.
+- Each fixable issue has a one-click fix that drops the affected rows and republishes.
+
+### DL-06 Mix datasets
+**As a** data curator, **I want** to blend datasets by weight **so that** the model learns my task without forgetting how to converse.
+- Where: `#datasets`, "Mix datasets". Needs at least two published datasets.
+- I set a weight per dataset, an optional total row count, whether small datasets may repeat (never, or up to N times), and order (shuffled, short to long, or in source order).
+- The preview shows wanted, used and repeated rows per dataset, and notes shortfalls, duplicates removed across datasets, and training rows removed because they also appear in a held-out split.
+- Each dataset keeps its own held-out rows. Publishing creates a new dataset version with "Fine-tune with this mixture".
+
+### DL-07 Import a dataset from Hugging Face
+**As a** model builder, **I want** to bring in a public, private or gated Hugging Face dataset **so that** I can start from existing data.
+- I paste a dataset link or `owner/name`; ModelAnvil pins the current commit.
+- I pick a JSONL, JSON, CSV or Parquet file within the import limits; it fills the normal upload form to preview and prepare.
+- Private and gated datasets need a connected Hugging Face account (see MH-06).
+
+### DL-08 Let a bigger model write my examples
+**As a** model builder with little data, **I want** a stronger teacher model to write training examples **so that** I can fine-tune a small model without hand-writing hundreds of rows.
+- Where: guided fine-tune, "Let a bigger model write your examples".
+- I describe what the small model should learn, start from a template (answer questions, check a policy) and choose a teacher model and example count.
+- The teacher plans the variety first; I can weight values I care about, including rare cases.
+- I can include requests the model should decline (about a quarter of examples).
+- For guardrails, I can teach a one-line reason with each label.
+- Two reviewers check every example; near-copies of earlier examples are skipped. I see verified, fixed-after-review and skipped counts, then review the examples before using them.
+
+### DL-09 Learn from my app's real traffic
+**As an** app developer, **I want** to record replies my app gets from a hosted model **so that** real requests become training examples.
+- Where: `#datasets`, "Learn from your app's traffic".
+- I copy a base URL, point my app at it, and choose which models to record.
+- New replies appear in a review queue; I keep them as training examples or dismiss them.
+- Requests sent with `X-ModelAnvil-Capture: off` are never recorded.
+
+### DL-10 Use the Dataset Bank
+**As a** data curator, **I want** a catalog of curated open datasets **so that** I can add vetted data for training and evaluation.
+- Where: `#dataset-bank`.
+- I can search and filter sources, see licence and readiness, and confirm an acquisition that freezes source revision, subset, destination and budget.
+- A worker downloads, verifies and publishes the samples; progress and history are shown. Sources without a qualified connector say so.
+
+### DL-11 Build data with recipes
+**As a** data curator, **I want** to compose source, transform and generation steps **so that** I can turn raw documents into training data repeatably.
+- Where: `#recipes`.
+- Steps include passage splitting at paragraph, sentence or word boundaries, and question/answer pairs turned into chat conversations.
+- I preview a sample, then publish through a worker job; preview and full runs keep checkpoints.
+- Recipes from installed plugins load under "From plugins". Protected evaluation groups are excluded.
+
+---
+
+## 4. Fine-tune
+
+### FT-01 Guided fine-tune in three steps
+**As a** newcomer, **I want** a guided path from model to trained model **so that** I can fine-tune without knowing ML settings.
+- Where: `#training`, Configure. Steps: Choose model, Add examples, Review plan.
+- A small pretrained model that fits this computer is recommended; tokenizer, settings and compute are set up for me.
+- I can use examples saved from the Playground or the Evaluate page as a ready-made file.
+- Chat examples train on assistant replies only. Examples over the model's token limit are refused with a repair message.
+- **Limit:** guided training uses pinned SmolLM2-135M (and a 1.7B LoRA path), up to 1,000 examples and 16 MiB per file.
+
+### FT-02 Recommended setup for my model and machine
+**As a** model builder, **I want** ModelAnvil to pick method, learning rate, batch size and sequence length **so that** I start from settings that fit.
+- I choose a goal (fast, balanced, best quality) and task (chat, classify, complete text).
+- The card shows method, passes, batch, sequence length, estimated time and a memory breakdown with a fit verdict (fits, tight, too large).
+- "All settings and why" explains adapter, precision, schedule, optimizer and trainable weights.
+- "Use these settings" applies them; preflight still checks the real run.
+
+### FT-03 Pick a training plan
+**As a** model builder, **I want** to choose how long to train **so that** I balance speed and quality.
+- Plans: recommended (N passes over my examples), a 3-step quick check, or a custom step count.
+- The plan shows how many validation and test examples are held out.
+
+### FT-04 Stop early at the best point
+**As a** model builder, **I want** training to stop when it stops improving **so that** I don't waste compute or overfit.
+- "Stop early when it stops improving" checks validation loss on a schedule and keeps the best checkpoint; skipped steps are not charged.
+- I choose patience (after 1, 2 or N checks without improvement).
+- The option explains when it is unavailable: synthetic runs, runtimes with their own validation interval, 3-step checks, no validation examples, or too few steps.
+- After stopping, the run says at which step it stopped, the share of steps saved and the kept step.
+
+### FT-05 Preflight before launch
+**As a** model builder, **I want** every launch checked first **so that** a run never fails for a reason that could be known up front.
+- Preflight checks compatibility, worker slots, host memory, projected storage, GPU devices and budget.
+- It shows the estimate and budget (requested, remaining, already committed) and its assumptions.
+- It shows encoded training samples as exact token IDs, with learned (assistant reply) tokens highlighted.
+- Blocking checks are named with a next step; a launch approval expires and can be refreshed.
+
+### FT-06 Follow live progress
+**As a** model builder, **I want** live progress while training runs **so that** I know it's working and when it will finish.
+- Where: `#training`, Current run.
+- Progress refreshes every 3 seconds: percent complete, steps saved in checkpoints, elapsed time, estimated time remaining, latest training and validation loss, and estimated cost when done.
+- A loss and checkpoint chart updates as checkpoints are saved.
+- On GPU runs, measured steps show tokens per second, memory and utilization.
+- I can cancel; the run shows when cancellation is requested and when the worker acknowledges it.
+
+### FT-07 Know the time and cost
+**As a** model builder, **I want** to see what a run costs **so that** I can compare runs and budget.
+- The run shows wall-clock time, engine time, throughput and cost (or cost so far).
+- An admin can set a price per hour for a worker pool; it also prices that pool's earlier runs.
+
+### FT-08 Choose a training method
+**As a** model builder, **I want** to choose full fine-tuning or an adapter **so that** I can trade quality for memory.
+- Methods, where the model and runtime support them: full fine-tuning, LoRA adapter, QLoRA 4-bit (including Apple GPU), continued pretraining, and training from scratch.
+- Unsupported methods for a model are explained in the form.
+- Chat fine-tuning runs on Apple GPUs through the MLX runtime.
+
+### FT-09 Try several settings at once
+**As a** model builder, **I want** a sweep over learning rates, steps and seeds **so that** I find the setting that learns best.
+- Where: `#training`, Advanced settings, then the Sweeps tab.
+- Each combination becomes its own run, up to a fixed maximum; nothing starts until every run passes its check.
+- The Sweeps tab shows each sweep's runs with best validation loss and the best run marked.
+
+### FT-10 Start from a preset
+**As a** model builder, **I want** ready-made training presets **so that** I can start from proven settings for SLMs or LLMs.
+- Presets come from installed plugins and fill in the form; nothing starts until I launch.
+- If a preset's method isn't available for the chosen execution mode, the method is left as it was and I'm told why.
+
+### FT-11 Learn from a bigger model (Experimental)
+**As a** model builder, **I want** a larger model to guide my small model's training **so that** it learns more from the same examples.
+- Flag: `MODELANVIL_EXPERIMENTAL_DISTILLATION`.
+- The 1.7B Instruct model teaches the 135M model; I set temperature (sharp to soft) and the blend between teacher and my examples.
+- The form explains that each step runs the teacher (about five times slower) and needs a GPU worker with 16 GiB.
+- The saved model is still the small one.
+
+### FT-12 Compare runs
+**As a** model builder, **I want** to overlay loss curves of two runs **so that** I can see which setting learned better.
+- Where: `#training`, History.
+- I tick two runs; overlays require the same method, runtime, tokenizer, dataset and validation protocol.
+
+### FT-13 Run history at a glance
+**As a** model builder, **I want** a history of every run with its outcome **so that** I can find my best model quickly.
+- History shows what each run trained on, a verdict badge, time, and "Best on this data" for the lowest validation loss among finished runs on the same dataset revision.
+
+### FT-14 Recover an interrupted run
+**As a** model builder, **I want** to resume from the last verified checkpoint **so that** an interruption doesn't waste finished work.
+- Where: `#runs` (run detail).
+- Recovery review shows the step to resume from and reserves only the remaining steps.
+- Attempts are append-only, so every failure stays visible.
+
+### FT-15 Build a continued-pretraining corpus
+**As a** model builder, **I want** to assemble a text corpus for continued pretraining **so that** the model learns my domain's language.
+- The training form links to a corpus builder with name, selection seed and training rows; the corpus has a manifest digest.
+
+---
+
+## 5. Run report
+
+### RR-01 Get a plain-language verdict
+**As a** model builder, **I want** each finished run to tell me how it went **so that** I don't have to read loss curves.
+- Where: `#runs` run detail, "How this run went".
+- Verdicts: learned and levelled off, still improving when it stopped, started memorising after step N, stopped early at its best point, barely learned, training became unstable, plus still training, not enough measurements and run failed.
+- Each verdict explains what happened and what to try.
+
+### RR-02 See the key numbers
+**As a** model builder, **I want** the headline numbers of a run **so that** I can compare it with others.
+- The report shows best validation loss and how much lower it is than before training, training loss change, best checkpoint step, training time and tokens per second.
+- A chart overlays training and validation loss and marks the best step, with a hint on reading memorisation.
+
+### RR-03 Know exactly what was trained
+**As a** release owner, **I want** the recipe of every run **so that** results are reproducible.
+- The report lists base model, examples (dataset and revision, train and held-out counts), method (with LoRA rank), settings, extras (early stopping, distillation), seed and the trained model version.
+- Run records hold operations, attempts, checkpoints with digests, raw metrics and pinned inputs for audits.
+
+### RR-04 Train again with the suggested fix
+**As a** model builder, **I want** a one-click retrain that applies the verdict's advice **so that** my next run is better without guesswork.
+- "Train again with the suggested fix" opens Configure with the same model and examples and a notice of what changed:
+  - still improving: steps doubled (capped);
+  - memorising: early stopping on;
+  - barely learned: switch to LoRA, or more steps;
+  - unstable: learning rate halved;
+  - healthy: same settings, with advice to add more varied examples.
+
+### RR-05 Go to the next step
+**As a** model builder, **I want** next steps from the report **so that** I keep moving.
+- Next steps: chat with it next to the base model, measure it on test cases, deploy or export, train again.
+
+---
+
+## 6. Evaluate
+
+### EV-01 Compare a fine-tuned model with its starting model
+**As a** model builder, **I want** to score my model and its base on the same held-out cases **so that** I know if training helped.
+- Where: `#evaluation`, or "Compare and decide" from a run.
+- The comparison uses the exact selected checkpoint, its base model, the same chat template and decoding.
+- Cases come from the dataset's held-out test split or a protected suite; if there are none, I confirm 1–8 questions with expected answers.
+- Managed local compute runs it; no manual worker setup is needed.
+
+### EV-02 See before and after
+**As a** model builder, **I want** a clear before-and-after report **so that** I can see where the model got better or worse.
+- The report shows the scorer and case count, the main score for both models, and counts of better, worse and same cases.
+- Scorers: exact match, contains the answer, number within tolerance, classification labels, JSON fields, word overlap (F1) and pattern.
+- Classification adds per-label precision and recall and a confusion matrix.
+- Case results can be filtered to failures; metrics are shown by slice.
+
+### EV-03 Record an accept or reject decision
+**As a** reviewer, **I want** to record a decision with its evidence **so that** promotion is a deliberate, auditable choice.
+- After a complete comparison I can record accept or reject; recording does not deploy the model.
+- The decision appears on the Overview and feeds the Release gate.
+
+### EV-04 Pin a protected evaluation suite
+**As a** data curator, **I want** to pin held-out cases as a versioned suite **so that** every model is judged on the same test.
+- I write 1–64 cases with prompt, expected response, source group and slice, and choose a scoring method (including plugin metrics).
+- A suite is protected (held out from training) or development (corrections can go to training data).
+- New versions never rewrite earlier ones; plugin metrics are stored as frozen copies.
+
+### EV-05 Stress-test with simulated users
+**As a** model builder, **I want** a teacher model to play many users against my small model **so that** I find failures before real users do.
+- Where: `#evaluation`, "Stress-test with simulated users".
+- I set the model to test, a teacher, number of conversations and turns, the model's job and rules.
+- About a third of simulated users push for things the model should refuse.
+- A strict and a lenient reviewer judge every conversation; splits are flagged for a human look.
+- Results break down by kind of request and by what varied; for each failure I can write a better reply and save it as a training example.
+
+### EV-06 Catch regressions
+**As a** model builder, **I want** to replay saved conversations against each new version **so that** a fix never breaks something that worked.
+- Where: `#evaluation`, "Regression tests".
+- I save a stress test as a regression set, then replay it with a chosen reviewer model.
+- Runs are listed newest first with pass rate over time; it names conversations that got worse or better.
+
+### EV-07 Small model versus big model
+**As a** model builder, **I want** to see how my small model compares with the big model I use today **so that** I can justify switching.
+- Where: `#evaluation`, "Small model vs big model".
+- I enter questions (or use saved chats or my app's captured questions) and the big model's prices.
+- Results show time to first token, tokens per second, quality kept (big model judges each small answer) and estimated monthly cost.
+- "Teach the small model what it missed" saves the big model's answers as training examples.
+
+### EV-08 Chat leaderboard from blind votes
+**As a** model builder, **I want** my blind Playground votes turned into ratings **so that** I see which model people prefer.
+- Where: `#evaluation`, "Chat leaderboard".
+- Each vote moves an Elo rating; ties count half. The table shows rank, rating, win rate, record and votes, with provisional marks for few votes.
+- An upset callout appears when a fine-tuned small model beats a stock model.
+
+---
+
+## 7. Release gate
+
+### RG-01 Freeze a candidate review
+**As a** release owner, **I want** to freeze a trained candidate with its evaluation and criteria **so that** the release decision rests on fixed evidence.
+- Where: `#releases`, "New candidate release".
+- I choose the candidate model, its exact evaluation, a minimum held-out accuracy, a release name and licence evidence.
+- The review shows a checklist of each criterion before download.
+
+### RG-02 Download a release bundle
+**As a** release owner, **I want** a bundle with weights and evidence **so that** I can ship or archive the model.
+- The bundle includes reviewed weights, tokenizer, configuration, hashes, notices and a standalone CPU loader, and records local loading verification.
+- A candidate without committed weights downloads metadata only, and says so.
+
+### RG-03 Software bill of materials
+**As a** release owner, **I want** an SPDX document for a release **so that** I can meet supply-chain requirements.
+- I can view, download as JSON or save as an artifact an SPDX 2.3 SBOM; it says whether model bytes were verified against the bundle.
+
+### RG-04 Serving endpoints with rollback
+**As a** release owner, **I want** to deploy a reviewed candidate to a local endpoint and roll back **so that** I can test serving safely.
+- I create an endpoint, deploy a candidate, check live health, test inference and roll back; deployment history is kept.
+- **Limit:** endpoints are local CPU records; they do not certify production readiness.
+
+---
+
+## 8. Models and hub
+
+### MH-01 Find a model that runs on my machine
+**As a** model builder, **I want** to search open models with a hardware fit badge **so that** I only download what will run.
+- Where: `#models`, Discover.
+- Staff picks show first; search covers Hugging Face, or I paste a model link.
+- Filters: task, size, format and quantization, licence, sort; "Fits my hardware" hides models that don't fit.
+- Each result shows fit (fits, tight, too big, unknown), size, context and downloads.
+
+### MH-02 Read a model card before downloading
+**As a** model builder, **I want** model details in the app **so that** I can choose with confidence.
+- The details view shows a version picker with quality notes per quantization, memory to run, benchmarks from structured results, languages, training data and the README.
+- Gated models explain how to accept the author's terms; models that the guided recipe can fine-tune say so.
+
+### MH-03 Download reliably
+**As a** model builder, **I want** downloads that resume and verify **so that** big files don't fail halfway.
+- Where: `#models`, Downloads.
+- Files download in parallel, pause and resume from the last byte, and are checked against their pinned hash.
+- Disk space and partial downloads are shown; partial files can be cleared.
+- Finished downloads offer Chat and Fine-tune.
+
+### MH-04 Manage my models
+**As a** model builder, **I want** a library of my models and versions **so that** I can train, evaluate or chat with any of them.
+- Where: `#models`, My models.
+- Each model shows versions, architecture, parameters, licence and compatibility, with Train, Evaluate and Chat actions.
+- The empty state offers to set up the recommended model.
+
+### MH-05 Import local or Hub files
+**As a** model builder, **I want** to import GGUF or Safetensors files **so that** I can use models I already have.
+- I import local files (up to 64 files, 8 GiB each) or a Hub repository at a pinned commit, after accepting the licence.
+- Advanced: register metadata by hand or initialize an untrained CPU base for experiments.
+
+### MH-06 Connect my Hugging Face account
+**As a** model builder, **I want** to connect my Hugging Face token **so that** I can use private and gated models and my organizations' models.
+- I paste a Read token; it is checked once and stored encrypted per project, never shown again.
+- A "Your models" list shows my and my organizations' models, private ones included.
+- An admin-set environment token takes precedence and is labelled.
+
+### MH-07 Publish to Hugging Face
+**As a** model builder, **I want** to publish a trained model **so that** others can load it with Transformers.
+- From a finished run, an admin uploads model files, tokenizer, licence and a generated model card.
+- Repositories are created private unless the installation allows public; earlier publications are listed.
+
+### MH-08 Export a trained model
+**As a** model builder, **I want** to download my trained weights **so that** I can use them anywhere.
+- The run offers "Export your trained model".
+- **Limit:** GGUF conversion and merging adapter weights are not available here.
+
+---
+
+## 9. Playground
+
+### PG-01 Chat with a model
+**As a** model builder, **I want** to chat with any model version **so that** I can feel how it behaves.
+- Where: `#chat`.
+- I pick a model; replies stream, can be stopped and regenerated. Enter sends, Shift+Enter adds a line.
+- Replies render Markdown, with sandboxed previews for HTML and SVG.
+- Each reply shows generation speed and time to first token.
+
+### PG-02 Compare base and trained side by side
+**As a** model builder, **I want** to ask two models the same question **so that** I see what fine-tuning changed.
+- "Compare with" sends one prompt to both; a blind mode hides names so I can vote for the better answer.
+- Votes feed the chat leaderboard (EV-08).
+
+### PG-03 Edit and branch
+**As a** model builder, **I want** to edit a message and resend **so that** I can explore alternatives without losing earlier ones.
+- "Edit and resend" keeps the earlier version; arrows switch between versions.
+
+### PG-04 Attach a document
+**As a** model builder, **I want** to ask about a file **so that** I can test the model on my own content.
+- I attach or drop a PDF, DOCX or text file up to 1 MiB.
+
+### PG-05 Save conversations and presets
+**As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
+- Conversations are saved, renamed, exported and deleted.
+- Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
+
+### PG-06 Save a reply as a training example
+**As a** model builder, **I want** to fix a reply and save it **so that** the next fine-tune learns the answer I want.
+- "Save as training example" lets me edit the ideal reply first.
+- Fine-tune offers every saved example as a ready-made file.
+
+### PG-07 Chat with tools
+**As a** model builder, **I want** a local model to call tools I choose **so that** I can test agent-style behaviour safely.
+- The tools chat runs selected tools (offline Python sandbox, connected MCP servers, plugin tools) and continues from real results.
+- I approve, always approve or deny every call; unanswered requests are denied after 10 minutes.
+- **Limit:** three model turns, two tool calls and 1,536 context tokens per run.
+
+### PG-08 Research with documents and web pages
+**As a** model builder, **I want** to ask a local model about documents and reviewed web pages **so that** I see grounded answers with their evidence.
+- The research session attaches documents or code, searches the web with an approved provider, fetches explicit HTTPS pages from approved origins, and shows the exact evidence and memory used.
+
+---
+
+## 10. Deploy and connect apps
+
+### DP-01 Deploy under a stable name
+**As an** app developer, **I want** to give a model a name my app calls **so that** I can swap models without changing my app.
+- Where: run detail, "Use it from your apps".
+- I set a deployment name, optional system prompt and reply length; deploying a newer model under the same name changes what answers.
+- "Roll back to the previous model" returns to the earlier model; the last 20 changes are kept.
+- Responses carry `X-ModelAnvil-Deployment` so logs show which model answered.
+
+### DP-02 OpenAI-compatible API
+**As an** app developer, **I want** an OpenAI-compatible endpoint **so that** any OpenAI client works.
+- Where: Settings > Connect apps.
+- I copy the base URL, create a project API key (shown once, chat only, revocable) and copy code samples.
+- Deployment names are listed first by the models endpoint.
+
+### DP-03 Learn from deployed traffic
+**As an** app developer, **I want** my app's traffic to feed the next fine-tune **so that** the model keeps improving.
+- See DL-09.
+
+---
+
+## 11. Labeling and alignment
+
+### LA-01 Run a labeling campaign
+**As a** data curator, **I want** a campaign with a label schema and guidelines **so that** a team can label consistently.
+- Where: `#annotation`.
+- I create a schema and guidelines, import samples (JSON or JSONL up to 1 MB and 500 samples) and open cycles of batches.
+- Protected source groups and already reviewed samples are excluded.
+
+### LA-02 Review and adjudicate
+**As a** reviewer, **I want** to accept, correct, reject or escalate each item **so that** only approved labels reach training.
+- Reviews save per item; disagreements go to a manager.
+- Offline edits stay in the tab and can't be saved until I reconnect.
+- Closing a cycle freezes an immutable cumulative snapshot of approved items.
+
+### LA-03 Retrain a labeling model between cycles (opt-in)
+**As a** campaign owner, **I want** each closed batch to train and check a model **so that** drafts get better with every cycle.
+- Closing a reviewed batch can queue bounded CPU training; "Check cycle and advance" evaluates and records promotion or rejection before the next batch.
+
+### LA-04 Align with preferences
+**As a** model builder, **I want** to train from preferred and rejected responses **so that** the model prefers the answers people like.
+- Where: `#alignment`.
+- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, or group-relative RL with checked answers.
+- History shows configuration, state and stop reasons.
+
+### LA-05 RL with checked answers (Experimental)
+**As a** model builder, **I want** reinforcement learning that rewards verifiably correct answers **so that** the model gets better at tasks with a right answer.
+- Flag: `MODELANVIL_EXPERIMENTAL_CHECKED_RL`.
+- Rewards come from comparing answers with reviewed correct answers.
+
+### LA-06 Invite a reviewer
+**As a** workspace admin, **I want** to invite a reviewer **so that** someone else can label and decide without setup rights.
+- Where: Overview, Team access.
+- I enter a reviewer email and share a one-time code that expires in 72 hours; recent invitations are listed.
+
+---
+
+## 12. Retrieval and context
+
+### RC-01 Build a searchable knowledge base
+**As a** model builder, **I want** to import documents and build an index **so that** a model can answer from my sources.
+- Where: `#rag`.
+- I import documents, build an index with source-linked chunks, and run lexical, semantic or hybrid queries to see ranked chunks.
+- A local embedding index can be built from a pinned embedding model.
+- A knowledge folder can sync and re-index automatically when files change.
+
+### RC-02 Compare answers with and without evidence
+**As a** model builder, **I want** the same question answered with no evidence, retrieved sources or chosen evidence **so that** I see what retrieval adds.
+- I choose retrieval mode, overflow policy and output reserve; answers show their citations.
+
+### RC-03 Design and test context recipes
+**As a** model builder, **I want** to compose instructions, examples and evidence as typed blocks **so that** I control exactly what the model sees.
+- Where: `#context-lab`.
+- The compiler shows the exact compiled input, estimated tokens, and which blocks were kept or omitted.
+- Paired experiments compare two recipes on the same frozen cases with the same model and decoding seed.
+
+### RC-04 Document text and decisions
+**As a** model builder, **I want** to read scanned documents and ask structured questions **so that** I can turn documents into data.
+- Where: `#specialists`.
+- OCR reads PNG, JPEG or scanned PDFs (up to 5 pages); structured decisions answer choice, score or yes/no questions as suggestions for review.
+- **Limit:** OCR needs Apple Metal.
+
+### RC-05 Speech generation
+**As a** model builder, **I want** to generate short English speech **so that** I can try a speech model locally.
+- Where: `#audio`. Up to 96 characters and 6 seconds with a pinned model; I can play the verified output and see its provenance.
+
+---
+
+## 13. Plugins
+
+### PL-01 Install bundled plugins
+**As a** workspace admin, **I want** ready-made plugins **so that** I can add data hygiene, metrics, tools, presets and planners without writing code.
+- Where: `#plugins`.
+- Bundled plugins can be installed one by one or all at once, updated, turned off and uninstalled. Only admins can change plugins.
+
+### PL-02 Review what a plugin can do
+**As a** workspace admin, **I want** to see a plugin's contributions and permissions before using it **so that** nothing surprises me.
+- Review lists tools, recipe templates, evaluation metrics, training presets and panels, and where each appears.
+- Permissions name sandboxed tool code and sandboxed panels; data-only plugins say "Nothing runs".
+- Each plugin shows a content digest; runs pin it and stop if the plugin changes.
+
+### PL-03 Use plugin contributions
+**As a** model builder, **I want** plugin features where I work **so that** they feel built in.
+- Tools appear next to MCP tools in the tools chat (need code execution turned on in Workspace settings).
+- Recipes appear under Recipes; metrics in evaluation suites (stored frozen); presets under Fine-tune advanced settings; panels on Overview, Evaluate, Recipes or Fine-tune.
+
+### PL-04 Build my own plugin
+**As a** plugin author, **I want** a starter and a check tool **so that** I can make a plugin quickly.
+- I download a starter .zip with one of each contribution type, edit the manifest with editor completion from its schema, check and pack it from a checkout, and upload it.
+- ModelAnvil validates it again on upload and shows what it can do.
+
+---
+
+## 14. MCP and agent access
+
+### AG-01 Let an agent drive ModelAnvil
+**As an** agent user, **I want** my AI agent to use ModelAnvil's tools **so that** it can find models and data, train, evaluate and deploy for me.
+- Where: Settings > Connect agents.
+- I copy the MCP server address and setup snippet into my agent.
+- The first tool call opens a sign-in page in ModelAnvil (OAuth with PKCE).
+
+### AG-02 Approve what an agent can do
+**As an** agent user, **I want** to choose an agent's permissions **so that** it never does more than I allow.
+- The consent page lists permissions (read; write models, datasets, training, evaluations; deploy) and warns when an app is self-registered.
+- An agent never gets more than my own role.
+- Connected agents are listed with their recent changes and can be disconnected.
+
+### AG-03 Give chat models outside tools
+**As a** workspace admin, **I want** to connect remote MCP servers **so that** the tools chat can use them.
+- Where: Settings > Connect agents, "MCP servers for chat".
+- I add a server address (optionally with client ID and secret, or an API key); servers that need sign-in go through OAuth.
+- I choose which tools chat can use; write tools always ask for approval.
+
+---
+
+## 15. Observability
+
+### OB-01 Live logs
+**As an** operator, **I want** a live log stream **so that** I can see what's happening as it happens.
+- Where: `#observability`, Live logs.
+- Logs cover requests, inference, training, evaluation, jobs and system events, with level, source and text filters, pause, clear and download.
+- Prompts and message text are never logged.
+
+### OB-02 Inference metrics
+**As an** operator, **I want** latency and throughput for chat requests **so that** I can spot slow or failing models.
+- Inference metrics show requests, error rate, p50 and p95 latency, tokens per second and tokens over the last hour, day or week, with charts and a per-model table.
+
+### OB-03 Job timeline
+**As an** operator, **I want** a timeline of every job and run **so that** I can see queue waits and long runs.
+- The timeline shows each job from queued to finished, with queue wait as a dashed lead-in and progress for running work.
+
+### OB-04 Prometheus metrics
+**As an** operator, **I want** to scrape metrics **so that** ModelAnvil fits my existing monitoring.
+- With `MODELANVIL_PROMETHEUS_TOKEN` set, `/metrics` serves HTTP, inference, run and training-step metrics behind a bearer token; otherwise it answers 404.
+
+### OB-05 System monitor
+**As a** model builder, **I want** a compact system monitor in the shell **so that** I can see machine load while training.
+- The top bar has a system monitor and an active jobs drawer.
+
+---
+
+## 16. Operations: workers, budgets and audit
+
+### OP-01 Register a local worker
+**As a** workspace admin, **I want** to register compute on this computer **so that** jobs can run.
+- Where: `#infrastructure`.
+- I name a worker and pool, pick an installed runtime, and get a one-time credential and the command to run; the page waits for the first heartbeat.
+
+### OP-02 Manage workers and pools
+**As an** operator, **I want** to drain, enable and revoke workers **so that** maintenance doesn't break running jobs.
+- Workers show pool, slots, last heartbeat, capabilities and observed capacity.
+- Drain stops new claims while active jobs finish; pools can be drained or enabled; credentials can be revoked.
+- Queued jobs show how long they waited and why.
+
+### OP-03 Rent external compute
+**As a** workspace admin, **I want** to rent GPU capacity or run a custom task plugin **so that** I can train beyond my own machine.
+- Configured providers and task plugins appear on Infrastructure; charges and release are explained before allocation.
+
+### OP-04 Queue and follow jobs
+**As an** operator, **I want** a list of durable jobs **so that** I can create, follow and cancel work.
+- Where: `#workflows`.
+- Jobs show status, attempts and updates; I can create a job on a pool with a budget policy, and cancel jobs.
+
+### OP-05 Set budgets
+**As a** workspace admin, **I want** quantity budgets **so that** training and evaluation can't run away.
+- Where: `#budgets`.
+- Policies limit training steps, Dataset Bank records or evaluation cases per lifetime, month or day.
+- Usage and recorded cost are shown by unit with currencies kept separate; the reservations ledger exports with filters.
+- Low allowances (20% or less) are flagged.
+
+### OP-06 Audit every action
+**As a** workspace admin, **I want** an audit log **so that** I know who did what.
+- Where: `#audit`.
+- Events show time, action, resource, actor and outcome, with filters and a scoped export; each event opens its resource and input snapshot.
+
+---
+
+## 17. Desktop app
+
+### DT-01 Install like any app
+**As a** newcomer, **I want** a native installer **so that** I can run ModelAnvil without installing Python or Node.
+- Installers exist for macOS (Apple Silicon), Windows and Linux (deb, rpm), built by CI.
+- The installer carries its own Python runtime.
+
+### DT-02 Live in the tray
+**As a** model builder, **I want** ModelAnvil in the tray with start at login **so that** it's always ready.
+- A tray icon and start at login are available; the workspace is private to one user.
+- A splash screen shows while the backend starts; a startup error screen explains failures.
+
+### DT-03 Train on my GPU from the desktop app
+**As a** model builder, **I want** the desktop app to set up the training runtime **so that** I can train on my GPU without a terminal.
+- The app installs the training runtime on demand and supervises the training service, including on Windows GPUs.
+
+### DT-04 Update automatically
+**As a** model builder, **I want** updates to arrive by themselves **so that** I always have the latest version.
+- When the release is signed for updates, the app shows "update ready" and installs it.
+- **Limit:** code signing and update signing need the owner's certificates before public releases.
+
+---
+
+## 18. Settings and privacy
+
+### ST-01 Appearance
+**As a** model builder, **I want** to choose theme and density **so that** the app suits my eyes and screen.
+- Settings > Appearance offers light and dark themes, comfortable and compact density, fun touches and sounds.
+
+### ST-02 Privacy and offline mode
+**As a** workspace admin, **I want** to control what leaves the computer **so that** private data stays private.
+- Where: Settings > Workspace settings.
+- "Run this project offline" blocks remote targets; allowed destinations may read models and datasets but never receive examples.
+- I set interaction measurement retention; expired measurements can be purged.
+- "Download safe diagnostics" exports build identity, policy and job counts only.
+
+### ST-03 Local measurements
+**As a** workspace admin, **I want** local workflow measurements **so that** I can see time to first decision without sending telemetry anywhere.
+- Where: Settings > Workspace settings.
+- Measurements show completed decisions, accepted candidates and first-visit-to-first-decision time; no prompts, content or credentials are recorded.
+
+### ST-04 Connections and sign-out
+**As a** model builder, **I want** to manage organization connections **so that** I can work across workspaces.
+- Settings lets me connect an organization by API key, refresh the workspace, disconnect this browser, see build information and sign out.
+
+---
+
+## 19. Accessibility and languages
+
+### AX-01 Work entirely from the keyboard
+**As a** keyboard user, **I want** every feature to work without a mouse **so that** I can use ModelAnvil fully.
+- "Skip to content" is the first control; `?` opens the keyboard shortcuts dialog.
+- Tabs move with arrow keys (right-to-left aware), Home and End; Escape closes dialogs, menus and panels.
+- Focus returns to the control that opened a drawer or dialog.
+
+### AX-02 Screen reader support
+**As a** screen reader user, **I want** clear announcements **so that** I know what changed.
+- Page changes and streamed chat replies are announced; the chat transcript is a log region.
+- The composer is marked busy while a reply streams.
+- Every page passes automated WCAG 2.2 AA checks in light and dark themes, checked in CI.
+
+### AX-03 Readable contrast
+**As a** user with low vision, **I want** sufficient contrast **so that** text and controls are easy to see.
+- Colour tokens are checked by a contrast test in CI, including button gradients and control borders.
+
+### AX-04 Use ModelAnvil in my language
+**As a** non-English speaker, **I want** the interface in my language **so that** I can work comfortably.
+- English, Hebrew, Spanish and German cover every screen; the language choice is remembered.
+- Hebrew uses a full right-to-left layout.
+- **Limit:** text from the server and from models stays in its original language.
+
+### AX-05 Phone-friendly layout
+**As a** model builder on a phone, **I want** a usable small-screen layout **so that** I can check runs on the go.
+- The navigation collapses into a menu; content behind the open menu is inert.
+
+---
+
+## Keeping this file current
+
+- Add or update a story in the same pull request that adds, changes or removes a feature.
+- Keep story IDs stable; retire an ID rather than reuse it.
+- Write stories in the user's words, describe behaviour that can be checked in the app, and mark experimental features and limits.

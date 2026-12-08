@@ -7,10 +7,25 @@ from unittest.mock import Mock
 
 from django.test import tag
 
-from modelanvil.runners.gguf_runtime import DEFAULT_TUNING, GGUFSession, resolve_tuning
+from modelanvil.runners.gguf_runtime import DEFAULT_TUNING, GGUFSession, gpu_backends, resolve_tuning
 
 
 class GGUFGuards(TestCase):
+    def test_gpu_backends_map_metal_by_default_and_cuda_only_when_flagged(self):
+        devices = [{'name': 'MTL0', 'type': 1}, {'name': 'BLAS', 'type': 3}, {'name': 'CPU', 'type': 0},
+                   {'name': 'CUDA0', 'type': 1}, {'name': 'CUDA1', 'type': 1}, {'name': 'Vulkan0', 'type': 1}]
+        self.assertEqual(gpu_backends(devices, environ={}), {'mps:0': 'metal'})
+        self.assertEqual(gpu_backends(devices, environ={'MODELANVIL_EXPERIMENTAL_GGUF_GPU': '1'}),
+                         {'mps:0': 'metal', 'cuda:0': 'cuda', 'cuda:1': 'cuda'})
+        self.assertEqual(gpu_backends([{'name': 'CPU', 'type': 0}], environ={}), {})
+
+    def test_unavailable_gpu_is_refused_before_loading(self):
+        with tempfile.NamedTemporaryFile() as weights:
+            weights.write(b'x')
+            weights.flush()
+            with self.assertRaisesRegex(ValueError, 'no usable GPU for cuda:0'):
+                GGUFSession(weights.name, device='cuda:0')
+
     def test_oversize_weights_are_refused_before_optional_runtime_loading(self):
         with tempfile.NamedTemporaryFile() as weights:
             weights.truncate(1024**3 + 1)

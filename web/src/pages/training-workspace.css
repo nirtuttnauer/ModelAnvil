@@ -136,6 +136,18 @@
   .training-advice-actions { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
   .training-advice-actions p { margin: 0; flex: 1 1 260px; font-size: var(--type-13); }
   @media (max-width: 768px) { .training-advice { padding: var(--space-16); } .training-advice-details { grid-template-columns: minmax(0, 1fr); } }
+  .scale-settings { display: grid; gap: var(--space-16); padding: var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }
+  .scale-settings h2 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .scale-settings-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12) var(--space-16); align-items: start; }
+  .scale-settings-toggles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: var(--space-12) var(--space-16); }
+  .scale-settings-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: var(--space-12); margin: 0; }
+  .scale-settings-facts > div { display: grid; gap: var(--space-4); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .scale-settings-facts dt { font-size: var(--type-12); color: var(--text-muted); text-transform: uppercase; letter-spacing: var(--tracking-caps); }
+  .scale-settings-facts dd { margin: 0; font-weight: 600; color: var(--text); font-variant-numeric: tabular-nums; }
+  .scale-settings-advice { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+  .scale-settings-advice > span { flex: 1 1 260px; }
+  .scale-settings-note { margin: 0; font-size: var(--type-12); }
+  @media (max-width: 768px) { .scale-settings { padding: var(--space-16); } }
   .distillation-panel { display: grid; gap: var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
   .distillation-head { display: flex; gap: var(--space-12); align-items: start; }
   .distillation-head h3 { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); margin: 0 0 var(--space-4); font-size: var(--type-16); }

@@ -1,4 +1,4 @@
-"""Bounded CPU llama.cpp inference without Python object or disk caches."""
+"""Bounded in-process llama.cpp inference (CPU, Apple GPU) without Python object or disk caches."""
 from __future__ import annotations
 
 import gc
@@ -127,12 +127,51 @@ def read_metadata(path):
             'has_chat_template': has_chat_template}
 
 
+# ggml backend device types (ggml_backend_dev_type) that are GPUs.
+_GPU_TYPES = {1, 2}
+EXPERIMENTAL_GPU_FLAG = 'MODELANVIL_EXPERIMENTAL_GGUF_GPU'
+
+
+def gpu_backends(device_info=None, environ=None):
+    """App device selector -> llama.cpp backend name for each GPU the in-process engine can use.
+
+    Apple GPUs (Metal) are qualified and on by default: offloading every layer is about 9x faster on prompts
+    than the CPU on an M5 Pro (docs/engineering/inference-benchmark). CUDA builds (`make engine-native` with
+    XLLAMACPP_BUILD_CUDA=1) stay behind MODELANVIL_EXPERIMENTAL_GGUF_GPU=1 until benchmarked on real hardware.
+    Vulkan keeps its own pinned, qualified server (vulkan_runtime), so the engine's Vulkan devices are skipped.
+    """
+    environ = os.environ if environ is None else environ
+    if device_info is None:
+        try:
+            import xllamacpp
+            device_info = xllamacpp.get_device_info()
+        except (ImportError, AttributeError, RuntimeError):
+            return {}
+    experimental = environ.get(EXPERIMENTAL_GPU_FLAG) == '1'
+    found = {}
+    for device in device_info or []:
+        name = str(device.get('name', ''))
+        if device.get('type') not in _GPU_TYPES:
+            continue
+        if name.startswith('MTL') and 'mps:0' not in found:
+            found['mps:0'] = 'metal'
+        elif experimental and name.startswith('CUDA') and name[4:].isdigit():
+            found[f'cuda:{int(name[4:])}'] = 'cuda'
+    return found
+
+
 class GGUFSession:
-    def __init__(self, path, *, tuning=None):
+    def __init__(self, path, *, tuning=None, device='cpu'):
         path = Path(path)
         self.tuning = resolve_tuning(tuning)
+        self.device = device
+        backend = None
+        if device != 'cpu':
+            backend = gpu_backends().get(device)
+            if backend is None:
+                raise ValueError(f'GGUF runtime has no usable GPU for {device}.')
         if not 0 < path.stat().st_size <= MAX_WEIGHT_BYTES:
-            raise ValueError('CPU GGUF weights must fit within the verified 1 GiB limit.')
+            raise ValueError('GGUF weights must fit within the verified 1 GiB limit.')
         try:
             import gguf  # noqa: F401
             import requests
@@ -150,9 +189,19 @@ class GGUFSession:
         params.n_ctx = self.context_limit * params.n_parallel
         params.kv_unified = False
         params.n_predict = 256
-        params.n_gpu_layers = 0
-        params.no_op_offload = True
-        params.no_kv_offload = True
+        if backend is None:
+            params.n_gpu_layers = 0
+            params.no_op_offload = True
+            params.no_kv_offload = True
+            self.evidence = {'backend': 'llama.cpp-cpu', 'gpu_execution': False, 'gpu_layers': 0}
+        else:
+            # Every layer, the KV cache and the batch ops run on the GPU; partial offload measured no faster
+            # than the CPU on Apple silicon (experiments/fast-inference, idea 58).
+            params.n_gpu_layers = 999
+            params.no_op_offload = False
+            params.no_kv_offload = False
+            self.evidence = {'backend': f'llama.cpp-{backend}', 'gpu_execution': True, 'gpu_layers': 'all',
+                             'kv_offload': True, 'experimental': backend != 'metal'}
         params.cpuparams.n_threads = -1 if self.tuning['threads'] == 'auto' else self.tuning['threads']
         params.cpuparams_batch.n_threads = -1 if self.tuning['threads_batch'] == 'auto' else self.tuning['threads_batch']
         params.n_batch, params.n_ubatch = self.tuning['n_batch'], self.tuning['n_ubatch']
