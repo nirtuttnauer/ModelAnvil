@@ -153,6 +153,21 @@ curl --fail http://127.0.0.1:8000/api/v1/health/
 
 The GGUF engine from PyPI (`xllamacpp` in `requirements.inference.txt`) is a portable build. On x86 it uses AVX2 only, so on a CPU with AVX-512 or AMX it leaves about half the decode speed unused. `make engine-native` rebuilds it from source for the machine it runs on. It needs cmake and a C++ compiler, and takes about 10 minutes. `manage.py engine_check` tells you whether a rebuild would help, and the API logs the same advice the first time it loads a GGUF model. On a 4-core Xeon, SmolLM2-135M-Instruct Q8_0 streamed chat replies about 1.6x faster after the rebuild (about 106 to 175 tokens per second), and SmolLM2-360M about 2.1x faster (34 to 72). Prompt processing is also about 2x faster. The rebuilt engine rounds differently, so greedy replies can differ in wording. Quality is unchanged within noise: perplexity on the repo docs went from 47.16 to 47.29 and from 34.75 to 34.80 (KL divergence 0.003, the size of normal quantization noise).
 
+### GGUF chat on the GPU
+
+On a Mac, the GGUF engine from PyPI already includes Metal. Chat now runs GGUF models on the Apple GPU (`mps:0`) by default, with every layer and the KV cache on the GPU, and you can still pick `cpu` in the device menu. It shares the Apple GPU lease with MPS and MLX work, and it stays loaded between turns like a CPU model. On an Apple M5 Pro with SmolLM2 Instruct Q8_0:
+
+| Model | Device | Prompt (t/s) | Time to first token, 1,375-token prompt | Streamed decode (t/s) |
+|---|---|---|---|---|
+| 135M | CPU (6 threads, the default) | 3,218 | 545 ms | 543 |
+| 135M | Apple GPU | 22,426 | 56 ms | 274 |
+| 360M | CPU (6 threads, the default) | 1,043 | 1,143 ms | 280 |
+| 360M | Apple GPU | 9,813 | 108 ms | 186 |
+
+The GPU reads prompts 7-10x faster, so replies start 7-10x sooner. For models this small it generates more slowly than the CPU, because each step is too small to keep the GPU busy, but still far faster than anyone reads. A 1B Q4_K_M model is also faster to generate on the GPU (about 300 vs 256 t/s). On the CPU, the default 6 threads (the performance cores) give the fastest decode; 12 threads read prompts about 1.5x faster but generate more slowly, and 16 or more are slower at everything.
+
+On NVIDIA GPUs, build the engine with CUDA (`XLLAMACPP_BUILD_CUDA=1 make engine-native`) and set `MODELANVIL_EXPERIMENTAL_GGUF_GPU=1` to offer `cuda:N` for GGUF chat. This path is experimental until it has been benchmarked on real hardware. `manage.py engine_check` lists the GPUs the engine can use. The Apple GPU through Vulkan (`vulkan:0`) keeps its separate qualified server.
+
 ### Bounded CPU SmolLM2 checkout
 
 `scripts/golden_path.sh <sha>` clones that 40-character commit into a temporary directory, runs only the install commands below, and trains 3 CPU LoRA steps on the pinned SmolLM2-135M base (`--steps` may be 1–10). The Apple MPS path is separate. This is a small execution check of a few optimizer updates, not a quality measurement. A failed or tampered model download exits non-zero and does not skip the training. The public snapshot is fetched only when `MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1`, with no Hub token.
