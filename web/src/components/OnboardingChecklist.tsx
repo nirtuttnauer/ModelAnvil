@@ -32,7 +32,7 @@ export function OnboardingChecklist({ token, refreshKey, activeProject, onNaviga
     {error && <Notice tone="error" role="alert"><span>{error}</span><Button type="button" onClick={reload}>{t('common.retry')}</Button></Notice>}
     {allReady
       ? <Notice tone="success"><span><strong>{t('setup.readyToTrain')}</strong></span><Button type="button" variant="primary" onClick={() => onNavigate('Training')}>{t('setup.startTraining')} <ArrowRight size={14} aria-hidden="true" /></Button></Notice>
-      : !loading && next && <Notice tone="info"><span className="setup-next"><strong>{t('setup.nextAction', { title: next.title })}</strong><small>{next.detail}</small></span><Button type="button" variant="primary" onClick={() => act(next)}>{next.action.label} <ArrowRight size={14} aria-hidden="true" /></Button></Notice>}
+      : !loading && next && <Notice tone="info"><span className="setup-next"><strong>{t('setup.nextAction', { title: next.title })}</strong><small>{next.detail}</small></span><Button type="button" variant="secondary" onClick={() => act(next)}>{next.action.label} <ArrowRight size={14} aria-hidden="true" /></Button></Notice>}
     {!collapsed && <ul id="onboarding-checklist-body" className="setup-rows" aria-label={t('setup.prerequisites')}>
       {items.map(item => <li key={item.id} data-ready={item.ready || undefined} data-next={item === next || undefined}>
         <span className="setup-icon">{item.ready ? <CircleCheck size={18} aria-hidden="true" className="setup-ready" /> : <Circle size={18} aria-hidden="true" className="setup-missing" />}</span>

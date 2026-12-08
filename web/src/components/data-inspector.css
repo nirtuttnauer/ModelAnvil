@@ -32,9 +32,19 @@
 .readable-text > p { margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; line-height: 1.8; }
 .evaluation-case { container-type: inline-size; margin: var(--space-12) 0; border: 1px solid var(--border); border-radius: var(--radius-8); overflow: hidden; background: var(--surface); }
 .evaluation-case > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-10); padding: 14px var(--space-18); min-height: 48px; cursor: pointer; font-size: var(--type-13); }
-.evaluation-case > summary::before { content: '›'; color: var(--text-muted); font-size: var(--type-20); }
-.evaluation-case[open] > summary::before { transform: rotate(90deg); }
+.evaluation-case > summary { list-style: none; transition: background-color var(--duration-fast) var(--ease-out); }
+.evaluation-case > summary::-webkit-details-marker { display: none; }
+.evaluation-case > summary:hover { background: var(--surface-subtle); }
+.evaluation-case-chevron { flex: none; color: var(--text-muted); transition: transform var(--duration-fast) var(--ease-out); }
+.evaluation-case[open] .evaluation-case-chevron { transform: rotate(90deg); }
+.evaluation-case-chevron:dir(rtl) { transform: scaleX(-1); }
+.evaluation-case[open] .evaluation-case-chevron:dir(rtl) { transform: rotate(90deg); }
 .evaluation-case > summary strong { overflow-wrap: anywhere; }
+/* A list of cases reads as one panel: shared frame, dividers between cases. */
+.evaluation-case-list { display: grid; border: 1px solid var(--border); border-radius: var(--radius-panel); overflow: hidden; background: var(--surface); }
+.evaluation-case-list:empty { display: none; }
+.evaluation-case-list > .evaluation-case { margin: 0; border: 0; border-radius: 0; }
+.evaluation-case-list > .evaluation-case + .evaluation-case { border-block-start: 1px solid var(--border); }
 .evaluation-case-slice { color: var(--text-muted); }
 .evaluation-case-score { color: var(--text-secondary); margin-inline-start: auto; font-variant-numeric: tabular-nums; }
 .evaluation-case-body { padding: var(--space-18); border-top: 1px solid var(--border); display: grid; gap: 14px; }

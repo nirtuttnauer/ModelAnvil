@@ -171,8 +171,48 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
   };
   const emptyMessage = listingLoading ? t('run.loading') : listError ? t('data.couldNotLoad') : t('data.nothingLoaded');
 
+  const library = <>
+    <Section title={t('data.datasets')} description={t('data.datasetsDescription')} aria-busy={listingLoading} actions={<>
+      <div className="datasets-toolbar"><label className="datasets-search"><span className="datasets-visually-hidden">{t('data.search')}</span><Field type="search" placeholder={t('data.search')} value={query} onChange={e => setQuery(e.target.value)} /></label>
+      <Button type="button" onClick={() => void refresh()} disabled={busy || !token.trim()}><RefreshCw size={15} aria-hidden="true" />{listingLoading ? t('run.loading') : t('run.refresh')}</Button></div>
+    </>}>
+      {listError && <Notice tone="error" role="alert">{listError}</Notice>}
+      <div className="table-scroll" role="region" aria-label={t('data.datasetsTable')} tabIndex={0}>
+        <RecordTable>
+          <caption>{visiblePages && (needle || datasets.length) ? t('data.datasetsCount', { shown: datasets.length, total: visiblePages.datasets.results.length }) : t('data.datasets')}</caption>
+          <thead><tr><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th></tr></thead>
+          <tbody>{datasets.map(item => <tr key={item.dataset_id}>
+            <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
+            <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
+          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? (visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')) : emptyMessage}</td></tr>}</tbody>
+        </RecordTable>
+      </div>
+      {visiblePages?.datasets.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('datasets')}>{t('data.moreDatasets')}</Button></div>}
+      <Section title={t('data.versions')} level={3} description={t('data.versionsDescription')} className="datasets-versions">
+        <div className={`datasets-split${visibleRevision ? ' datasets-split-open' : ''}`}>
+          <div className="table-scroll" role="region" aria-label={t('data.versionsTable')} tabIndex={0}>
+            <RecordTable>
+              <caption>{visiblePages && (needle || revisions.length) ? t('data.versionsCount', { shown: revisions.length, total: visiblePages.revisions.results.length }) : t('data.versions')}</caption>
+              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col">{t('data.inspect')}</th></tr></thead>
+              <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
+                <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
+                <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
+                <td><Button type="button" size="sm" onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })}>{t('data.inspect')}</Button></td>
+              </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')) : emptyMessage}</td></tr>}</tbody>
+            </RecordTable>
+          </div>
+          {visibleRevision && <DatasetVersionInspector key={visibleRevision.revision_id} revision={visibleRevision} onClose={() => setSelectedRevision(null)} />}
+        </div>
+        {visiblePages?.revisions.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('revisions')}>{t('data.moreVersions')}</Button></div>}
+      </Section>
+    </Section>
+  </>;
+  // Returning users come here for their datasets, so the library leads once there is one; new users start with import and upload.
+  const libraryFirst = (visiblePages?.datasets.results.length ?? 0) > 0;
+
   return <div className="datasets-page">
     <ContextTip id="datalab-versions">{t('data.tip')}</ContextTip>
+    {libraryFirst && library}
     <HubDatasetImport token={token} disabled={uploadLoading} onUse={(hubFile, hubName) => { setUploadProgress(''); setStage(''); setSourceFormat('training'); setFile(hubFile); setName(hubName); }} />
     <Section variant="card" title={t('data.upload.title')} description={t('data.upload.description')}>
       {!token.trim() && <p className="muted">{t('data.connectFirst')}</p>}
@@ -240,40 +280,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
     <DatasetMixer token={token} revisions={visiblePages?.revisions.results ?? []} onPublished={() => void refresh()} />
     <TrafficCapture token={token} />
 
-    <Section title={t('data.datasets')} description={t('data.datasetsDescription')} aria-busy={listingLoading} actions={<>
-      <div className="datasets-toolbar"><label className="datasets-search"><span className="datasets-visually-hidden">{t('data.search')}</span><Field type="search" placeholder={t('data.search')} value={query} onChange={e => setQuery(e.target.value)} /></label>
-      <Button type="button" onClick={() => void refresh()} disabled={busy || !token.trim()}><RefreshCw size={15} aria-hidden="true" />{listingLoading ? t('run.loading') : t('run.refresh')}</Button></div>
-    </>}>
-      {listError && <Notice tone="error" role="alert">{listError}</Notice>}
-      <div className="table-scroll" role="region" aria-label={t('data.datasetsTable')} tabIndex={0}>
-        <RecordTable>
-          <caption>{visiblePages && (needle || datasets.length) ? t('data.datasetsCount', { shown: datasets.length, total: visiblePages.datasets.results.length }) : t('data.datasets')}</caption>
-          <thead><tr><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th></tr></thead>
-          <tbody>{datasets.map(item => <tr key={item.dataset_id}>
-            <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
-            <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
-          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? (visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')) : emptyMessage}</td></tr>}</tbody>
-        </RecordTable>
-      </div>
-      {visiblePages?.datasets.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('datasets')}>{t('data.moreDatasets')}</Button></div>}
-      <Section title={t('data.versions')} level={3} description={t('data.versionsDescription')}>
-        <div className={`datasets-split${visibleRevision ? ' datasets-split-open' : ''}`}>
-          <div className="table-scroll" role="region" aria-label={t('data.versionsTable')} tabIndex={0}>
-            <RecordTable>
-              <caption>{visiblePages && (needle || revisions.length) ? t('data.versionsCount', { shown: revisions.length, total: visiblePages.revisions.results.length }) : t('data.versions')}</caption>
-              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col">{t('data.inspect')}</th></tr></thead>
-              <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
-                <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
-                <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
-                <td><Button type="button" size="sm" onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })}>{t('data.inspect')}</Button></td>
-              </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')) : emptyMessage}</td></tr>}</tbody>
-            </RecordTable>
-          </div>
-          {visibleRevision && <DatasetVersionInspector key={visibleRevision.revision_id} revision={visibleRevision} onClose={() => setSelectedRevision(null)} />}
-        </div>
-        {visiblePages?.revisions.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('revisions')}>{t('data.moreVersions')}</Button></div>}
-      </Section>
-    </Section>
+    {!libraryFirst && library}
   </div>;
 }
 
