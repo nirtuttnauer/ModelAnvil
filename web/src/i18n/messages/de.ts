@@ -10,6 +10,7 @@ import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
+import { report } from './areas/report.ts';
 import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
@@ -37,7 +38,7 @@ export const de: Messages = {
   'nav.plugins': 'Plugins', 'desc.plugins': 'Füge Tools, Rezepte, Metriken und Panels aus Plugins hinzu, jedes in seiner eigenen Sandbox.',
   'nav.audit': 'Audit-Log', 'desc.audit': 'Sehen, wer in diesem Workspace was geändert hat.',
   'nav.resources': 'Ressourcendetails', 'desc.resources': 'Eine exakte Version, ihre Belege und die nächsten Schritte.',
-  'nav.runs': 'Laufdetails', 'desc.runs': 'Ein Lauf von Anfang bis Ende: Status, Versuche, Belege und Wiederherstellung.',
+  'nav.runs': 'Laufdetails', 'desc.runs': 'Ein Lauf von Anfang bis Ende: was trainiert wurde, wie es lief und was als Nächstes zu tun ist.',
   'navgroup.workspace': 'Workspace', 'navgroup.data': 'Daten', 'navgroup.develop': 'Entwickeln', 'navgroup.context': 'Kontext', 'navgroup.operations': 'Betrieb',
   'nav.more': 'Mehr',
   'nav.workspaceNavigation': 'Workspace-Navigation',
@@ -317,4 +318,5 @@ export const de: Messages = {
   ...column(models, 3),
   ...column(data, 3),
   ...column(runs, 3),
+  ...column(report, 3),
 };

@@ -10,6 +10,7 @@ import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
+import { report } from './areas/report.ts';
 import { training } from './areas/training.ts';
 
 /** Español (neutral). */
@@ -37,7 +38,7 @@ export const es: Messages = {
   'nav.plugins': 'Plugins', 'desc.plugins': 'Añade herramientas, recetas, métricas y paneles desde plugins, cada uno en su propio entorno aislado.',
   'nav.audit': 'Registro de auditoría', 'desc.audit': 'Consulta quién cambió qué en este espacio de trabajo.',
   'nav.resources': 'Detalles del recurso', 'desc.resources': 'Una versión exacta, su evidencia y las siguientes acciones.',
-  'nav.runs': 'Detalles de la ejecución', 'desc.runs': 'Una ejecución de principio a fin: estado, intentos, evidencia y recuperación.',
+  'nav.runs': 'Detalles de la ejecución', 'desc.runs': 'Una ejecución de principio a fin: qué se entrenó, cómo fue y qué probar después.',
   'navgroup.workspace': 'Espacio de trabajo', 'navgroup.data': 'Datos', 'navgroup.develop': 'Desarrollo', 'navgroup.context': 'Contexto', 'navgroup.operations': 'Operaciones',
   'nav.more': 'Más',
   'nav.workspaceNavigation': 'Navegación del espacio de trabajo',
@@ -317,4 +318,5 @@ export const es: Messages = {
   ...column(models, 2),
   ...column(data, 2),
   ...column(runs, 2),
+  ...column(report, 2),
 };

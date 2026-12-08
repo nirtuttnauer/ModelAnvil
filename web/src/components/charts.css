@@ -19,6 +19,8 @@
   .chart-row-value { fill: var(--text); font: var(--type-12) var(--font-mono); }
   .chart-interval { stroke: var(--text-secondary); stroke-width: 1.4; }
   .chart-crosshair { stroke: var(--text-muted); stroke-dasharray: 5 4; pointer-events: none; }
+  .chart-marker line { stroke: var(--chart-2); stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
+  .chart-marker text { fill: var(--chart-2); font-size: 11px; font-weight: 600; pointer-events: none; }
   .chart circle[role="button"] { cursor: crosshair; }
   .chart circle:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-bottom: var(--space-8); }

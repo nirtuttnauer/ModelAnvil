@@ -1,0 +1,25 @@
+/* Training run report: verdict banner, stats, loss curve beside the recipe and next steps. */
+.training-report { display: grid; gap: var(--space-16); min-width: 0; }
+.training-verdict { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-16); align-items: start; border-inline-start: 4px solid var(--border); }
+.training-verdict h3 { margin: 0; font-size: var(--type-17); }
+.training-verdict p { margin: var(--space-4) 0 0; color: var(--text-secondary); max-width: 72ch; }
+.training-verdict-icon { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: var(--surface-subtle); color: var(--text-secondary); }
+.training-verdict[data-verdict-tone="success"] { border-inline-start-color: var(--success); }
+.training-verdict[data-verdict-tone="success"] .training-verdict-icon { background: var(--success-surface); color: var(--success); }
+.training-verdict:is([data-verdict-tone="info"], [data-verdict-tone="running"]) { border-inline-start-color: var(--info); }
+.training-verdict:is([data-verdict-tone="info"], [data-verdict-tone="running"]) .training-verdict-icon { background: var(--info-surface); color: var(--info); }
+.training-verdict[data-verdict-tone="caution"] { border-inline-start-color: var(--caution); }
+.training-verdict[data-verdict-tone="caution"] .training-verdict-icon { background: var(--caution-surface); color: var(--caution); }
+.training-verdict[data-verdict-tone="error"] { border-inline-start-color: var(--error); }
+.training-verdict[data-verdict-tone="error"] .training-verdict-icon { background: var(--error-surface); color: var(--error); }
+.training-report-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--space-16); align-items: start; }
+.training-report-curve { min-width: 0; }
+.training-report-curve h3, .training-report-side h3 { margin: 0 0 var(--space-8); font-size: var(--type-16); }
+.training-report-curve > p { margin: 0 0 var(--space-12); font-size: var(--type-13); }
+.training-report-side { display: grid; gap: var(--space-16); min-width: 0; }
+.training-report-sub { display: block; color: var(--text-muted); font-size: var(--type-12); }
+.training-report-next { display: grid; gap: var(--space-8); }
+.training-report-next [data-ui="link-button"] { justify-content: flex-start; }
+@media (max-width: 960px) {
+  .training-report-grid { grid-template-columns: minmax(0, 1fr); }
+}
