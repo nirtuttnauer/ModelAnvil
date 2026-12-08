@@ -1220,6 +1220,30 @@ index 8ce8e0165..e00384a3a 100644
  
      // when using full-size SWA cache, we set the SWA cache size to be equal to the base cache size
      if (swa_full) {
+diff --git a/src/llama-kv-cache.cpp b/src/llama-kv-cache.cpp
+index 80742ed2f..c1cd27f95 100644
+--- a/src/llama-kv-cache.cpp
++++ b/src/llama-kv-cache.cpp
+@@ -1374,7 +1374,9 @@ static std::vector<llama_kv_rows_slice> get_kv_rows_slices(const llama_ubatch &
+ 
+     // the cells below these positions are masked by the SWA for all tokens of the slice
+     // only for SWA types that mask more cells as the token position grows
+-    if (n_swa == 0 || (swa_type != LLAMA_SWA_TYPE_STANDARD && swa_type != LLAMA_SWA_TYPE_CHUNKED)) {
++    // attention sinks (ModelAnvil experiment) keep the first positions visible, so no rows can be skipped
++    if (n_swa == 0 || (swa_type != LLAMA_SWA_TYPE_STANDARD && swa_type != LLAMA_SWA_TYPE_CHUNKED) ||
++        (swa_type == LLAMA_SWA_TYPE_STANDARD && llama_hparams::swa_sinks > 0)) {
+         return res;
+     }
+ 
+@@ -1833,7 +1835,7 @@ static void set_input_attn_mask_impl(const args_set_input_attn_mask & args, T *
+                 if (!alibi) {
+                     if (!prev) {
+                         // record all cells for which: p0 >= seq_pos_min[seq_id] - n_swa - 32
+-                        if (p0 + (int32_t) (n_swa + 32) >= seq_pos_min[seq_id]) {
++                        if (p0 + (int32_t) (n_swa + 32) >= seq_pos_min[seq_id] || p0 < (int32_t) llama_hparams::swa_sinks) {
+                             idxs.push_back(c);
+                         }
+                     }
 diff --git a/src/llama-model.cpp b/src/llama-model.cpp
 index 83c9f9444..01dddf064 100644
 --- a/src/llama-model.cpp
