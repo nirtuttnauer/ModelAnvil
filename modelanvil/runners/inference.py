@@ -73,14 +73,45 @@ def probed_devices(version, format, devices, tenant, project):
         configuration___runtime__signature=runtime_signature(format, device)).exists()]
 
 
+# Architectures mlx-lm serves that ModelAnvil chat accepts from MLX snapshots (hub "mlx" imports, trained candidates).
+MLX_ARCHITECTURES = {'llama', 'mistral', 'qwen2', 'qwen3', 'gemma', 'gemma2', 'gemma3_text', 'phi3', 'smollm3'}
+MLX_MAX_WEIGHT_BYTES = 4 * 1024**3
+
+
+def _mlx_quantization(value):
+    """mlx-lm's own affine quantization (mlx_lm.convert -q): 4 or 8 bits, group 32/64/128."""
+    if value is None:
+        return True
+    return (isinstance(value, dict) and set(value) <= {'bits', 'group_size', 'mode'} and value.get('bits') in (4, 8)
+            and value.get('group_size') in (32, 64, 128) and value.get('mode', 'affine') == 'affine')
+
+
 def validate_mlx_profile(config, weight_bytes, *, native_adapter=False):
-    from scripts.mlx_candidate_infer import QUANTIZATION
-    expected = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
-                'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
-    if (any(config.get(key) != value for key, value in expected.items()) or not 0 < weight_bytes <= 1024**3
-            or config.get('quantization') not in ((None, QUANTIZATION) if native_adapter else (None,))
-            or config.get('quantization_config')):
-        raise ValueError('The current MLX inference profile accepts the bounded dense SmolLM2-135M base or its verified native adapter checkpoint; other models/quantizations require qualification.')
+    """Bounded MLX snapshot check before mlx-lm loads anything.
+
+    Native QLoRA candidates keep the pinned SmolLM2-135M profile the MLX trainer produces. Other MLX snapshots
+    may be any supported decoder architecture within the dimension and size bounds, dense or mlx-lm's 4/8-bit
+    affine quantization. Process memory headroom is checked separately at load.
+    """
+    if native_adapter:
+        from scripts.mlx_candidate_infer import QUANTIZATION
+        expected = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
+                    'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
+        if (any(config.get(key) != value for key, value in expected.items()) or not 0 < weight_bytes <= 1024**3
+                or config.get('quantization') not in (None, QUANTIZATION) or config.get('quantization_config')):
+            raise ValueError('Native MLX adapter inference accepts the verified SmolLM2-135M QLoRA candidate profile only.')
+        return
+    dimensions = [(config.get('num_hidden_layers'), 128), (config.get('hidden_size'), 16384),
+                  (config.get('vocab_size'), 262144), (config.get('num_attention_heads'), 256)]
+    quantization = config.get('quantization')
+    # mlx_lm.convert writes the same settings under both keys; anything else is another runtime's format.
+    if config.get('quantization_config') not in (None, quantization):
+        raise ValueError('This MLX snapshot uses a quantization format mlx-lm does not produce.')
+    if (config.get('model_type') not in MLX_ARCHITECTURES
+            or any(type(n) is not int or not 1 <= n <= maximum for n, maximum in dimensions)
+            or not 0 < weight_bytes <= MLX_MAX_WEIGHT_BYTES or not _mlx_quantization(quantization)):
+        raise ValueError('MLX chat accepts Llama, Mistral, Qwen, Gemma, Phi-3 and SmolLM3 snapshots up to 4 GiB of '
+                         'weights, dense or 4/8-bit mlx-lm quantization.')
 
 
 def runtime_observation(session):
@@ -417,6 +448,42 @@ def gguf_gpu_devices():
     return gpu_backends()
 
 
+class MLXModel:
+    """A verified MLX snapshot loaded by mlx-lm on the Apple GPU; close() frees its Metal buffers."""
+
+    def __init__(self, plan, directory, tenant, project, device):
+        if device != 'mlx:0':
+            raise ValueError('Select mlx:0 explicitly for MLX snapshots.')
+        try:
+            import mlx.core as mx
+            from mlx_lm import load
+        except ImportError:
+            raise ValueError('Install the optional MLX runtime in a process with Metal access.') from None
+        if not mx.metal.is_available() or mx.default_device() != mx.gpu:
+            raise ValueError('MLX Metal must be available and selected; CPU fallback is disabled.')
+        config = json.loads((directory / 'config.json').read_text())
+        weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
+        validate_mlx_profile(config, weight_bytes, native_adapter=bool(plan.get('trained') and plan.get('recipe') == 'qlora_adapter'))
+        allowance = mx.device_info().get('max_recommended_working_set_size')
+        if type(allowance) is not int or allowance - mx.get_active_memory() < 2 * weight_bytes + 256 * 1024**2:
+            raise ValueError('MLX recommended process memory headroom is unknown or insufficient.')
+        mx.reset_peak_memory()
+        if 'adapters.safetensors' in plan['files']:
+            if not plan.get('trained') or plan.get('recipe') != 'qlora_adapter':
+                raise ValueError('Native adapter inference requires a completed verified QLoRA candidate.')
+            from scripts.mlx_candidate_infer import load_candidate
+            self.model, self.tokenizer, self.config, _ = load_candidate(directory)
+        else:
+            self.model, self.tokenizer = load(str(directory), tokenizer_config={'local_files_only': True, 'trust_remote_code': False})
+            self.config = config
+
+    def close(self):
+        import mlx.core as mx
+        self.model = None
+        gc.collect()
+        mx.clear_cache()
+
+
 @contextmanager
 def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False,
                   gguf_tuning=None):
@@ -472,14 +539,15 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     try:
         engine_gpus = gguf_gpu_devices() if plan['format'] == 'gguf' else {}
         # In-process sessions (CPU, Apple GPU) can stay loaded; the Vulkan server process holds its lease while it runs.
-        warm = (keep_warm and plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
-                and keep_alive_seconds() > 0)
+        warm = (keep_warm and keep_alive_seconds() > 0
+                and (plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
+                     or plan['format'] == 'mlx' and device == 'mlx:0'))
         key = _warm_key(plan, tenant, project, device) if warm else None
         _evict(key)
         lease = admission.enter_context(ExitStack())
         descriptor = lease.enter_context(device_lease(device, pass_descriptor=True))
         if warm:
-            yield from _warm_gguf(plan, key, session, tenant, project, device)
+            yield from _warm_model(plan, key, session, tenant, project, device)
             return
         with staged_snapshot(plan['files'], tenant, project) as directory:
             if plan['format'] == 'gguf':
@@ -510,30 +578,8 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                 session.update(format='gguf', model=model, device=actual)
                 yield session
             elif plan['format'] == 'mlx':
-                if device != 'mlx:0':
-                    raise ValueError('Select mlx:0 explicitly for MLX snapshots.')
-                try:
-                    import mlx.core as mx
-                    from mlx_lm import load
-                except ImportError:
-                    raise ValueError('Install the optional MLX runtime in a process with Metal access.') from None
-                if not mx.metal.is_available() or mx.default_device() != mx.gpu:
-                    raise ValueError('MLX Metal must be available and selected; CPU fallback is disabled.')
-                config = json.loads((directory / 'config.json').read_text())
-                weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
-                validate_mlx_profile(config, weight_bytes, native_adapter=bool(plan.get('trained') and plan.get('recipe') == 'qlora_adapter'))
-                allowance = mx.device_info().get('max_recommended_working_set_size')
-                if type(allowance) is not int or allowance - mx.get_active_memory() < 2 * weight_bytes + 256 * 1024**2:
-                    raise ValueError('MLX recommended process memory headroom is unknown or insufficient.')
-                mx.reset_peak_memory()
-                if 'adapters.safetensors' in plan['files']:
-                    if not plan.get('trained') or plan.get('recipe') != 'qlora_adapter':
-                        raise ValueError('Native adapter inference requires a completed verified QLoRA candidate.')
-                    from scripts.mlx_candidate_infer import load_candidate
-                    model, tokenizer, config, _ = load_candidate(directory)
-                else:
-                    model, tokenizer = load(str(directory), tokenizer_config={'local_files_only': True, 'trust_remote_code': False})
-                session.update(format='mlx', model=model, tokenizer=tokenizer, device=device, config=config)
+                model = MLXModel(plan, directory, tenant, project, device)
+                session.update(format='mlx', model=model, tokenizer=model.tokenizer, device=device, config=model.config)
                 yield session
             else:
                 import torch
@@ -597,9 +643,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                     model.close()
                 del model
             gc.collect()
-            if plan['format'] == 'mlx' and 'mx' in locals():
-                mx.clear_cache()
-            elif plan['format'] == 'safetensors' and 'torch' in locals() and device != 'cpu':
+            if plan['format'] == 'safetensors' and 'torch' in locals() and device != 'cpu':
                 api = getattr(torch, 'cuda' if device.startswith('rocm:') else device.split(':')[0], None)
                 if api is not None and hasattr(api, 'empty_cache'):
                     api.empty_cache()
@@ -610,10 +654,10 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                 _allocation.release()
 
 
-def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
-    """Serve from the parked GGUF model (CPU or Apple GPU), loading it first if needed; park it again on success."""
+def _warm_model(plan, key, session, tenant, project, device='cpu'):
+    """Serve from the parked model (GGUF on CPU or Apple GPU, or MLX), loading it first if needed; park it again
+    on success."""
     global _parked
-    from modelanvil.runners.gguf_runtime import GGUFSession
     for ref in plan['files'].values():
         verified_artifact(ref, tenant, project)  # Current access, commit state and tombstones, every request.
     entry, started = _parked, time.monotonic()
@@ -622,13 +666,17 @@ def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
         entry['timer'].cancel()
         entry['timer'] = None
     else:
-        weights = [n for n in plan['files'] if n.endswith('.gguf')]
-        if len(weights) != 1:
-            raise ValueError('Import exactly one GGUF file.')
         files = ExitStack()
         try:
             directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
-            model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning(), device=device)
+            if plan['format'] == 'mlx':
+                model = MLXModel(plan, directory, tenant, project, device)
+            else:
+                from modelanvil.runners.gguf_runtime import GGUFSession
+                weights = [n for n in plan['files'] if n.endswith('.gguf')]
+                if len(weights) != 1:
+                    raise ValueError('Import exactly one GGUF file.')
+                model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning(), device=device)
         except BaseException:
             files.close()
             raise
@@ -638,7 +686,9 @@ def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
     entry['uses'] += 1
     completed = False
     try:
-        session.update(format='gguf', model=entry['model'], device=device,
+        model = entry['model']
+        fields = ({'tokenizer': model.tokenizer, 'config': model.config} if plan['format'] == 'mlx' else {})
+        session.update(format=plan['format'], model=model, device=device, **fields,
                        warm={'reused': reused, 'requests_served': entry['uses'],
                              'load_seconds': 0.0 if reused else round(time.monotonic() - started, 3)})
         yield session
@@ -685,6 +735,61 @@ def throttled_cancel(cancelled, interval=CANCEL_CHECK_SECONDS, clock=time.monoto
             state['at'], state['value'] = now, bool(cancelled())
         return state['value']
     return check
+
+
+def _mlx_generate(session, messages, *, max_tokens, temperature, seed, prompt_format, cancelled, started, observe):
+    count, finish = 0, 'length'
+    import mlx.core as mx
+    from mlx_lm.models.cache import make_prompt_cache
+    from mlx_lm.sample_utils import make_sampler
+    tokenizer = session['tokenizer']
+    network = getattr(session['model'], 'model', session['model'])  # MLXModel wraps the mlx-lm module.
+    ids = tokenizer.encode(rendered_prompt(tokenizer, messages, prompt_format),
+        add_special_tokens=prompt_format == 'plain' or (prompt_format == 'model' and not bool(tokenizer.chat_template)))
+    if not ids or len(ids) + max_tokens > min(2048, session['config'].get('max_position_embeddings', 2048)):
+        raise ValueError('MLX prompt and output must fit within 2,048 tokens and the model context.')
+    observe(len(ids), 0)
+    mx.random.seed(seed)
+    sampler, cache = make_sampler(temp=temperature), make_prompt_cache(network)
+    detokenizer = tokenizer.detokenizer
+    detokenizer.reset()  # A kept-alive model reuses its tokenizer across requests.
+
+    def step(tokens):
+        logits = network(tokens[None], cache=cache)[:, -1, :].astype(mx.float32)
+        return sampler(logits - mx.logsumexp(logits, keepdims=True)), mx.all(mx.isfinite(logits))
+
+    # Pipelined decode: the GPU computes step n+1 while Python reads step n, so the GPU never waits on a
+    # host round trip. At most one step past the last emitted token is computed and dropped (end of
+    # sequence, max_tokens or cancellation); it is never emitted or counted.
+    pending = step(mx.array(ids, dtype=mx.int32))
+    mx.async_eval(*pending)
+    for index in range(max_tokens):
+        if cancelled():
+            finish = 'cancelled'; break
+        if mx.default_device() != mx.gpu:
+            raise ValueError('MLX GPU selection changed; CPU fallback is disabled.')
+        sampled, finite = pending
+        if index + 1 < max_tokens:
+            pending = step(sampled)
+            mx.async_eval(*pending)
+        if not finite.item():
+            raise ValueError('MLX inference produced non-finite logits.')
+        token = int(sampled.item())
+        count += 1
+        observe(len(ids), count)
+        if token in tokenizer.eos_token_ids:
+            finish = 'stop'; break
+        detokenizer.add_token(token)
+        segment = detokenizer.last_segment
+        if segment:
+            yield {'text': segment}
+    if finish != 'cancelled':
+        detokenizer.finalize()
+        segment = detokenizer.last_segment
+        if segment:
+            yield {'text': segment}
+    yield {'finish_reason': finish, 'elapsed_seconds': time.monotonic() - started,
+           'usage': {'prompt_tokens': len(ids), 'completion_tokens': count, 'total_tokens': len(ids) + count}}
 
 
 def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, prompt_format='model', cancelled=lambda: False):
@@ -741,44 +846,12 @@ def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, pro
             raise
         return
     if session['format'] == 'mlx':
-        import mlx.core as mx
-        from mlx_lm.models.cache import make_prompt_cache
-        from mlx_lm.sample_utils import make_sampler
-        tokenizer = session['tokenizer']
-        ids = tokenizer.encode(rendered_prompt(tokenizer, messages, prompt_format),
-            add_special_tokens=prompt_format == 'plain' or (prompt_format == 'model' and not bool(tokenizer.chat_template)))
-        if not ids or len(ids) + max_tokens > min(2048, session['config'].get('max_position_embeddings', 2048)):
-            raise ValueError('MLX prompt and output must fit within 2,048 tokens and the model context.')
-        observe(len(ids), 0)
-        mx.random.seed(seed)
-        sampler, cache = make_sampler(temp=temperature), make_prompt_cache(session['model'])
-        current, detokenizer = mx.array(ids, dtype=mx.int32), tokenizer.detokenizer
-        # Synchronous steps avoid mlx-lm's speculative one-token lookahead on cancellation.
-        for _ in range(max_tokens):
-            if cancelled():
-                finish = 'cancelled'; break
-            if mx.default_device() != mx.gpu:
-                raise ValueError('MLX GPU selection changed; CPU fallback is disabled.')
-            logits = session['model'](current[None], cache=cache)[:, -1, :].astype(mx.float32)
-            if not mx.all(mx.isfinite(logits)).item():
-                raise ValueError('MLX inference produced non-finite logits.')
-            token = int(sampler(logits - mx.logsumexp(logits, keepdims=True)).item())
-            count += 1
-            observe(len(ids), count)
-            if token in tokenizer.eos_token_ids:
-                finish = 'stop'; break
-            detokenizer.add_token(token)
-            segment = detokenizer.last_segment
-            current = mx.array([token], dtype=mx.int32)
-            if segment:
-                yield {'text': segment}
-        if finish != 'cancelled':
-            detokenizer.finalize()
-            segment = detokenizer.last_segment
-            if segment:
-                yield {'text': segment}
-        yield {'finish_reason': finish, 'elapsed_seconds': time.monotonic() - started,
-               'usage': {'prompt_tokens': len(ids), 'completion_tokens': count, 'total_tokens': len(ids) + count}}
+        try:
+            yield from _mlx_generate(session, messages, max_tokens=max_tokens, temperature=temperature, seed=seed,
+                                     prompt_format=prompt_format, cancelled=cancelled, started=started, observe=observe)
+        except Exception:
+            session['failed'] = True  # A kept-alive model that just failed is unloaded, not parked.
+            raise
         return
     import torch
     tokenizer, model = session['tokenizer'], session['model']

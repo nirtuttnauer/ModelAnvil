@@ -95,10 +95,17 @@ class ModelWorkspaceTests(TransactionTestCase):
         config = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
                   'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
         validate_mlx_profile(config, 270000000)
-        for changes, size in (({'hidden_size': 4096}, 270000000), ({}, 2 * 1024**3),
-                              ({'quantization': {'bits': 4}}, 270000000)):
+        validate_mlx_profile(config, 270000000, native_adapter=True)
+        q8 = {'bits': 8, 'group_size': 64}
+        validate_mlx_profile({**config, 'model_type': 'qwen2', 'hidden_size': 896, 'quantization': q8,
+                              'quantization_config': q8}, 400000000)
+        for changes, size in (({'hidden_size': 10**6}, 270000000), ({}, 5 * 1024**3), ({'model_type': 'bert'}, 1000),
+                              ({'quantization': {'bits': 3, 'group_size': 64}}, 270000000),
+                              ({'quantization_config': {'quant_method': 'gptq'}}, 270000000)):
             with self.assertRaises(ValueError):
                 validate_mlx_profile({**config, **changes}, size)
+        with self.assertRaises(ValueError):  # Native adapters keep the pinned trainer profile.
+            validate_mlx_profile({**config, 'hidden_size': 896}, 270000000, native_adapter=True)
         self.assertEqual(generation_configuration({'max_tokens': 4, 'temperature': 0, 'seed': 42,
             'prompt_format': 'plain', 'device': 'mlx:0', '_runtime': {'private': 'observations'}}),
             {'max_tokens': 4, 'temperature': 0, 'seed': 42, 'prompt_format': 'plain'})
