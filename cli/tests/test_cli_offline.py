@@ -32,6 +32,39 @@ class Isolated(unittest.TestCase):
         return code, out.getvalue(), err.getvalue()
 
 
+class VersionTests(Isolated):
+    def test_version_needs_no_network(self):
+        with mock.patch.object(cli, "http", side_effect=AssertionError("no network")):
+            code, out, _ = self.run_cli("--json", "version")
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(out), {"cli": cli.__version__})
+
+    def test_check_reports_a_newer_release(self):
+        reply = (200, {}, {"tag_name": "v99.0.0", "html_url": "https://example.invalid/r"})
+        with mock.patch.object(cli, "http", return_value=reply):
+            code, out, _ = self.run_cli("--json", "version", "--check")
+        result = json.loads(out)
+        self.assertEqual((code, result["latest"], result["update_available"]), (0, "99.0.0", True))
+        reply = (200, {}, {"tag_name": "v" + cli.__version__})
+        with mock.patch.object(cli, "http", return_value=reply):
+            _, out, _ = self.run_cli("--json", "version", "--check")
+        self.assertFalse(json.loads(out)["update_available"])
+
+    def test_check_is_off_offline_and_survives_no_network(self):
+        with mock.patch.dict(os.environ, {"MODELANVIL_OFFLINE": "1"}), \
+                mock.patch.object(cli, "http", side_effect=AssertionError("no network")):
+            _, out, _ = self.run_cli("--json", "version", "--check")
+        self.assertEqual(json.loads(out)["update_check"], "off")
+        with mock.patch.object(cli, "http", side_effect=CliError("down", code=4)):
+            code, out, _ = self.run_cli("--json", "version", "--check")
+        self.assertEqual((code, json.loads(out)["update_check"]), (0, "unreachable"))
+
+    def test_prereleases_sort_before_their_release(self):
+        self.assertLess(cli.version_key("1.2.0-rc.1"), cli.version_key("1.2.0"))
+        self.assertLess(cli.version_key("1.2.0"), cli.version_key("1.10.0"))
+        self.assertIsNone(cli.version_key("main"))
+
+
 class CatalogTests(Isolated):
     def test_every_bundled_tool_is_a_command_with_help(self):
         tools = catalog.load()

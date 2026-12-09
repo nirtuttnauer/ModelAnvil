@@ -14,14 +14,14 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 from deploy.selfhost.modelanvil import Instance,FILES,sha,write_json
 
-VERSION_FILE=ROOT/'deploy/selfhost/VERSION'
+VERSION_FILE=ROOT/'VERSION'
 
 
 def release_version(argument):
     """An explicit --version wins; otherwise the committed one-line package version file names the release."""
     if argument is None:
         lines=VERSION_FILE.read_text().splitlines()
-        if len(lines)!=1:raise ValueError('deploy/selfhost/VERSION must contain exactly one line.')
+        if len(lines)!=1:raise ValueError('VERSION must contain exactly one line.')
         argument=lines[0]
     if not re.fullmatch(r'[a-z0-9][a-z0-9.-]{0,79}',argument):raise ValueError('Use a lowercase release version of at most80characters.')
     return argument
@@ -29,7 +29,7 @@ def release_version(argument):
 
 def main(argv=None):
     parser=argparse.ArgumentParser(description=__doc__);parser.add_argument('--output',type=Path,required=True)
-    parser.add_argument('--version',help='Overrides deploy/selfhost/VERSION for this build.')
+    parser.add_argument('--version',help='Overrides the repository VERSION file for this build.')
     args=parser.parse_args(argv);output=args.output.resolve()
     if output.exists():raise ValueError('Use a new output directory; existing releases are immutable.')
     if subprocess.check_output(['git','status','--porcelain'],cwd=ROOT,text=True).strip():raise ValueError('Commit the release sources before building; source identity must describe the actual checkout.')

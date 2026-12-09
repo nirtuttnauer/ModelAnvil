@@ -93,8 +93,9 @@ class HealthBuildPayloadTests(TestCase):
     def _assert_build_payload(self, payload: dict) -> None:
         self.assertEqual(
             set(payload),
-            {"revision", "source_digest", "protocol", "dataset_formats", "production_qualified"},
+            {"version", "revision", "source_digest", "protocol", "dataset_formats", "production_qualified"},
         )
+        self.assertRegex(payload["version"], r"^\d+\.\d+\.\d+")
         self.assertIsInstance(payload["revision"], str)
         self.assertTrue(payload["revision"])
         self.assertIsInstance(payload["source_digest"], str)

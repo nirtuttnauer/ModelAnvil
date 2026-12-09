@@ -258,6 +258,9 @@ TIME_ZONE = "UTC"
 
 # Private workloads never use external judges, generation, analytics or support upload.
 MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
+# Ask the release feed whether a newer ModelAnvil is out (About panel, check_updates).
+MODELANVIL_UPDATE_CHECK = os.environ.get('MODELANVIL_UPDATE_CHECK', '1') != '0'
+MODELANVIL_UPDATE_FEED = os.environ.get('MODELANVIL_UPDATE_FEED', '')
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
 # Experimental: fine-tuning a small model with a bigger teacher (docs/engineering/distillation.md). Off by default.
 MODELANVIL_EXPERIMENTAL_DISTILLATION = os.environ.get('MODELANVIL_EXPERIMENTAL_DISTILLATION', '0') == '1'

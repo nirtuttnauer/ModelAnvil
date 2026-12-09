@@ -320,7 +320,7 @@ class ReleaseVersionTests(SimpleTestCase):
         existing=self.root/'existing';existing.mkdir()
         error,commands,engines=self.build('--output',str(existing))
         self.assertIn('new output directory',error);self.assertEqual((commands,engines),([],[]))
-        error,commands,engines=self.build('--output',str(self.root/'dirty'),porcelain=' M deploy/selfhost/VERSION\n')
+        error,commands,engines=self.build('--output',str(self.root/'dirty'),porcelain=' M VERSION\n')
         self.assertIn('Commit the release sources',error);self.assertEqual((commands,engines),([],[]));self.assertFalse((self.root/'dirty').exists())
         error,commands,engines=self.build('--output',str(self.root/'amd64'),architecture='x86_64')
         self.assertIn('Linux arm64 only',error);self.assertEqual(commands,[]);self.assertEqual(len(engines),1);self.assertFalse((self.root/'amd64').exists())

@@ -5461,6 +5461,41 @@
         }
       }
     },
+    "/updates/": {
+      "get": {
+        "tags": [
+          "System"
+        ],
+        "summary": "Show the running ModelAnvil version and whether a newer release is published",
+        "parameters": [
+          {
+            "name": "refresh",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ]
+            },
+            "description": "Ask the release feed again instead of using the cached answer."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UpdateStatus"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/build/": {
       "get": {
         "tags": [
@@ -14056,9 +14091,66 @@
           }
         }
       },
+      "UpdateStatus": {
+        "type": "object",
+        "required": [
+          "current",
+          "latest",
+          "update_available",
+          "checked",
+          "releases_url"
+        ],
+        "properties": {
+          "current": {
+            "type": "string"
+          },
+          "latest": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "update_available": {
+            "type": "boolean"
+          },
+          "checked": {
+            "type": "boolean",
+            "description": "False when the check is turned off or the release feed could not be reached."
+          },
+          "reason": {
+            "type": "string",
+            "description": "Why the check did not run: offline, disabled, insecure_feed or unreachable."
+          },
+          "release_url": {
+            "type": "string"
+          },
+          "releases_url": {
+            "type": "string"
+          },
+          "published_at": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "notes": {
+            "type": "string"
+          },
+          "checked_at": {
+            "type": "integer"
+          },
+          "error": {
+            "type": "string"
+          }
+        }
+      },
       "BuildIdentity": {
         "type": "object",
         "properties": {
+          "version": {
+            "type": "string",
+            "description": "Semantic version of this ModelAnvil release."
+          },
           "revision": {
             "type": "string"
           },
