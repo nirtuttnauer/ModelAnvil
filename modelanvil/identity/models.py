@@ -507,6 +507,57 @@ def check_resource_access(
     ).exists()
 
 
+def grant_denied(grant_role: str, required: str):
+    """The 403 for changing another project's resource beyond its grant."""
+    from rest_framework.exceptions import PermissionDenied
+
+    error = PermissionDenied(
+        f"This belongs to another project, which shared it with yours as "
+        f"{grant_role or 'no access'}. Changing it needs {required} access there."
+    )
+    error.public_detail = True
+    return error
+
+
+def grant_role_for(
+    resource: Any,
+    project_id: Optional[uuid.UUID] = None,
+    tenant_id: Optional[uuid.UUID] = None,
+) -> Optional[str]:
+    """Return the role a cross-project grant gives the active project on ``resource``.
+
+    ``None`` means no grant is involved: the resource is in the caller's own
+    project, is tenant-wide, or the caller has no active project. Otherwise
+    the strongest matching grant's role is returned, or ``""`` when no grant
+    matches. A viewer grant lets the other project read and use the resource;
+    changing or deleting it needs a grant of at least the action's role.
+    """
+    if resource is None:
+        return None
+    if tenant_id is None:
+        tenant_id = get_active_tenant()
+    if project_id is None:
+        project_id = get_active_project()
+    if project_id is None:
+        return None
+    res_project_id = getattr(resource, "project_id", None)
+    if res_project_id is None or str(res_project_id) == str(project_id):
+        return None
+    model_name = resource._meta.model_name
+    uuid_field = _model_uuid_field_name(resource.__class__)
+    uuid_val = getattr(resource, uuid_field, getattr(resource, "pk", None))
+    roles = ProjectGrant.objects.filter(
+        tenant_id=tenant_id,
+        project_id=res_project_id,
+        granted_to_project_id=project_id,
+    ).filter(
+        models.Q(resource_type="all")
+        | models.Q(resource_type=model_name, resource_id__isnull=True)
+        | models.Q(resource_type=model_name, resource_id=uuid_val)
+    ).values_list("role", flat=True)
+    return max(roles, key=lambda role: ROLE_RANK.get(role, 0), default="")
+
+
 def get_accessible_queryset(
     model_cls: Any,
     project_id: Optional[uuid.UUID] = None,
