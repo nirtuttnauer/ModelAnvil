@@ -21,10 +21,28 @@ from rest_framework.views import APIView
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import (
-    AccountAction, ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key, hash_api_key,
+    AccountAction, ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key, hash_api_key, role_at_least,
 )
 
 COOKIE = 'modelanvil_session'
+
+#: Roles an invitation can grant, lowest first. Owner access is never handed out by invitation.
+INVITABLE_ROLES = (Role.VIEWER, Role.REVIEWER, Role.ENGINEER, Role.MANAGER, Role.ADMIN)
+ROLE_SUMMARIES = {
+    Role.VIEWER: 'Can look at every project, dataset, run and model, but cannot change anything.',
+    Role.REVIEWER: 'Can look at everything, label data and record accept or reject decisions.',
+    Role.ENGINEER: 'Can import data and models, train, evaluate and deploy.',
+    Role.MANAGER: 'Engineer access plus budgets, releases and project setup.',
+    Role.ADMIN: 'Manager access plus teammates, workers, compute and settings.',
+}
+
+
+def can_invite(role):
+    return role_at_least(role, Role.ADMIN)
+
+
+def member_limit():
+    return max(0, int(getattr(settings, 'MODELANVIL_WORKSPACE_MEMBER_LIMIT', 50) or 0))
 
 
 class AccountInput(serializers.Serializer):
@@ -58,7 +76,7 @@ class AccountStatus(APIView):
         authenticated = bool(membership)
         from modelanvil.core.pilot_gate import commercial_status
         response = Response({'signup_enabled': settings.MODELANVIL_SELF_SERVICE_ACCOUNTS, 'authenticated': authenticated,
-            'role': membership.role if membership else None, 'can_invite': bool(membership and membership.role == Role.OWNER),
+            'role': membership.role if membership else None, 'can_invite': bool(membership and can_invite(membership.role)),
             'email': key.created_by.email if membership else None, **commercial_status()})
         response['Cache-Control'] = 'no-store'
         return response
@@ -206,40 +224,72 @@ class AccountPasswordResetConfirm(APIView):
 class AccountInvite(APIView):
     http_method_names = ["get", "post", "head", "options"]
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
-    required_role = Role.OWNER
+    required_role = Role.ADMIN
     throttle_classes = [ScopedRateThrottle]
     throttle_scope = 'accounts'
 
     def get(self, request):
         tenant = get_active_tenant()
-        invitations = AccountAction.objects.filter(tenant_id=tenant, purpose=AccountAction.Purpose.INVITATION).order_by('-created_at')[:20]
-        members = Membership.objects.filter(tenant_id=tenant).select_related('user').order_by('-role_rank')
         now = timezone.now()
-        response = Response({'invitations': [{'id': str(a.pk), 'email': a.email, 'role': a.role,
-            'expires_at': a.expires_at, 'status': 'revoked' if a.revoked_at else 'accepted' if a.used_at else 'expired' if a.expires_at <= now else 'pending'} for a in invitations],
-            'members': [{'id': str(m.pk), 'email': m.user.email, 'role': m.role} for m in members]})
+        invitations = AccountAction.objects.filter(tenant_id=tenant, purpose=AccountAction.Purpose.INVITATION).order_by('-created_at')[:50]
+        members = Membership.objects.filter(tenant_id=tenant).select_related('user').order_by('-role_rank', 'created_at')
+        caller = getattr(request, 'modelanvil_role', None)
+        limit = member_limit()
+        pending = self.pending(tenant).count()
+        response = Response({
+            'invitations': [{'id': str(a.pk), 'email': a.email, 'role': a.role, 'expires_at': a.expires_at,
+                'status': 'revoked' if a.revoked_at else 'accepted' if a.used_at else 'expired' if a.expires_at <= now else 'pending'}
+                for a in invitations],
+            'members': [{'id': str(m.pk), 'email': m.user.email, 'name': m.user.name, 'role': m.role,
+                'joined_at': m.created_at, 'can_manage': m.role != Role.OWNER and role_at_least(caller, m.role)} for m in members],
+            'roles': [{'id': role, 'summary': ROLE_SUMMARIES[role]} for role in INVITABLE_ROLES if role_at_least(caller, role)],
+            'member_limit': limit or None, 'seats_used': len(members) + pending,
+        })
         response['Cache-Control'] = 'no-store'
         return response
+
+    @staticmethod
+    def pending(tenant_id):
+        return AccountAction.objects.filter(purpose=AccountAction.Purpose.INVITATION, tenant_id=tenant_id, used_at__isnull=True,
+                                            revoked_at__isnull=True, expires_at__gt=timezone.now())
 
     @transaction.atomic
     def post(self, request):
         email = serializers.EmailField().run_validation(request.data.get('email', '')).lower()
+        role = request.data.get('role') or Role.REVIEWER
+        if role not in INVITABLE_ROLES:
+            raise serializers.ValidationError({'role': 'Choose viewer, reviewer, engineer, manager or admin.'})
+        if not role_at_least(getattr(request, 'modelanvil_role', None), role):
+            raise serializers.ValidationError({'role': 'You can only invite someone to a role up to your own.'})
         tenant_id = get_active_tenant()
+        # The tenant row lock serializes invitations, so two at once cannot pass the seat check together.
         tenant = Tenant.objects.select_for_update().get(pk=tenant_id)
         project_id = get_active_project()
         project = Project.objects.filter(pk=project_id, tenant_id=tenant_id).first() if project_id else Project.objects.filter(tenant_id=tenant_id).order_by('created_at').first()
         if project is None:
             raise serializers.ValidationError('Create a project before inviting a teammate.')
+        if Membership.objects.filter(tenant_id=tenant_id, user__email=email).exists():
+            raise serializers.ValidationError('That person is already a member of this workspace.')
         if User.objects.filter(email=email).exists():
             raise serializers.ValidationError('That email already has a workspace account.')
-        if Membership.objects.filter(tenant_id=tenant_id).exclude(role=Role.OWNER).exists() or AccountAction.objects.filter(
-                purpose=AccountAction.Purpose.INVITATION, tenant_id=tenant_id, used_at__isnull=True,
-                revoked_at__isnull=True, expires_at__gt=timezone.now()).exists():
-            raise serializers.ValidationError('This workspace already has a teammate or pending invitation. Revoke an unused invitation before creating another.')
-        code = issue_action(AccountAction.Purpose.INVITATION, email, tenant=tenant, project=project, role=Role.REVIEWER, hours=72)
-        response = Response({'email': email, 'invite_code': code, 'role': Role.REVIEWER,
-            'delivery': 'Share this one-time code privately. The reviewer can inspect workspace evidence and submit reviews, without launching jobs or managing access.',
-            'expires_in_hours': 72}, status=201)
+        limit = member_limit()
+        pending = self.pending(tenant_id).exclude(email=email).count()
+        if limit and Membership.objects.filter(tenant_id=tenant_id).count() + pending >= limit:
+            raise serializers.ValidationError(f'This workspace has reached its limit of {limit} members and pending invitations. '
+                                              'Revoke an unused invitation or remove a member first.')
+        code = issue_action(AccountAction.Purpose.INVITATION, email, tenant=tenant, project=project, role=role, hours=72)
+        delivery = 'Share this one-time code privately. It expires in 72 hours.'
+        if getattr(settings, 'MODELANVIL_SEND_INVITE_EMAIL', False) and settings.EMAIL_HOST:
+            try:
+                send_mail('You are invited to a ModelAnvil workspace',
+                          f'You were invited to {tenant.name} as {Role(role).label.lower()}. '
+                          f'Open ModelAnvil, choose "Join with an invitation" and enter this email with the code {code}. It expires in 72 hours.',
+                          getattr(settings, 'DEFAULT_FROM_EMAIL', 'root@localhost'), [email], fail_silently=False)
+                delivery = 'The invitation code was emailed. You can also share the code below privately.'
+            except Exception:
+                delivery = 'The invitation email could not be sent. Share this one-time code privately instead.'
+        response = Response({'email': email, 'invite_code': code, 'role': role, 'role_summary': ROLE_SUMMARIES[role],
+            'delivery': delivery, 'expires_in_hours': 72}, status=201)
         response['Cache-Control'] = 'no-store'
         return response
 
@@ -282,7 +332,7 @@ class AccountInviteAccept(APIView):
         password = serializers.CharField(trim_whitespace=False, min_length=1, max_length=256).run_validation(request.data.get('password', ''))
         secret = serializers.CharField(trim_whitespace=False, min_length=8, max_length=128).run_validation(request.data.get('code', ''))
         action = open_action(AccountAction.Purpose.INVITATION, email, secret)
-        if not action.tenant_id or not action.tenant.is_active() or action.role not in (Role.REVIEWER, Role.ENGINEER):
+        if not action.tenant_id or not action.tenant.is_active() or action.role not in INVITABLE_ROLES:
             raise serializers.ValidationError('That invitation is no longer available.')
         try:
             with transaction.atomic():
@@ -291,7 +341,7 @@ class AccountInviteAccept(APIView):
                 user = User(email=email, name=name or 'Teammate')
                 apply_password(user, password)
                 user.save()
-                membership = Membership.objects.create(tenant=action.tenant, user=user, role=Role.REVIEWER)
+                membership = Membership.objects.create(tenant=action.tenant, user=user, role=action.role)
         except IntegrityError:
             raise serializers.ValidationError('That email already has an account.') from None
         return browser_session(request, user, membership)

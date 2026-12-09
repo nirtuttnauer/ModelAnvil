@@ -191,6 +191,12 @@ export const en = {
   'welcome.connectWorkspace': 'Connect workspace',
   'welcome.cannotConnect': 'Could not connect to ModelAnvil. Try again when the app is running.',
   'welcome.signInFailed': 'Could not sign in. Check your email and password.',
+  'welcome.joinTitle': 'Join your team',
+  'welcome.joinLede': 'Enter your email and the one-time invitation code a teammate shared with you, then choose a password.',
+  'welcome.inviteCode': 'Invitation code',
+  'welcome.joinAccount': 'Join workspace',
+  'welcome.haveInvite': 'Have an invitation code? Join your team',
+  'welcome.backToSignIn': 'Back to sign in',
 
   // Overview
   'getStarted.title': 'New here? Get your first reply in a few minutes.', 'getStarted.body': 'We check your computer, set up a model that fits it, and open a chat with it.',

@@ -186,6 +186,12 @@ export const he: Messages = {
   'welcome.connectWorkspace': 'חיבור סביבת העבודה',
   'welcome.cannotConnect': 'לא ניתן להתחבר ל-ModelAnvil. נסו שוב כשהאפליקציה פועלת.',
   'welcome.signInFailed': 'ההתחברות נכשלה. בדקו את האימייל והסיסמה.',
+  'welcome.joinTitle': 'הצטרפות לצוות',
+  'welcome.joinLede': 'הזינו את האימייל ואת קוד ההזמנה החד־פעמי שקיבלתם מחבר צוות, ובחרו סיסמה.',
+  'welcome.inviteCode': 'קוד הזמנה',
+  'welcome.joinAccount': 'הצטרפות לסביבת העבודה',
+  'welcome.haveInvite': 'יש לכם קוד הזמנה? הצטרפו לצוות',
+  'welcome.backToSignIn': 'חזרה להתחברות',
 
   'getStarted.title': 'חדשים כאן? קבלו תשובה ראשונה תוך כמה דקות.', 'getStarted.body': 'אנחנו בודקים את המחשב, מגדירים מודל שמתאים לו ופותחים איתו צ׳אט.',
   'overview.reviewOnly': 'סביבת סקירה: התפקיד שלכם מאפשר לבדוק ראיות ולהגיש סקירות. פעולות הגדרה ואימון מוסתרות.',

@@ -186,6 +186,12 @@ export const de: Messages = {
   'welcome.connectWorkspace': 'Workspace verbinden',
   'welcome.cannotConnect': 'Keine Verbindung zu ModelAnvil. Versuche es erneut, wenn die App läuft.',
   'welcome.signInFailed': 'Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.',
+  'welcome.joinTitle': 'Deinem Team beitreten',
+  'welcome.joinLede': 'Gib deine E-Mail und den einmaligen Einladungscode ein, den dir jemand aus deinem Team geschickt hat, und wähle ein Passwort.',
+  'welcome.inviteCode': 'Einladungscode',
+  'welcome.joinAccount': 'Workspace beitreten',
+  'welcome.haveInvite': 'Hast du einen Einladungscode? Tritt deinem Team bei',
+  'welcome.backToSignIn': 'Zurück zur Anmeldung',
 
   'getStarted.title': 'Neu hier? Deine erste Antwort in wenigen Minuten.', 'getStarted.body': 'Wir prüfen deinen Computer, richten ein passendes Modell ein und öffnen einen Chat damit.',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',

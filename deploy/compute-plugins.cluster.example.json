@@ -1,0 +1,126 @@
+{
+  "team-kubernetes": {
+    "contract_version": "1.0",
+    "kind": "compute",
+    "tenant_ids": [
+      "00000000-0000-4000-8000-000000000001"
+    ],
+    "image": "registry.example.com/modelanvil-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "worker_endpoint": "https://modelanvil.example.com/api/v1/workers/",
+    "worker_executor": "modelanvil.runners.training.executor.training_worker_executor",
+    "worker_mode": "database",
+    "worker_profile": "any-model",
+    "worker_capabilities": {
+      "setup_profile": "any-model"
+    },
+    "name": "Team Kubernetes cluster",
+    "factory": "modelanvil.compute.kubernetes:KubernetesProvider",
+    "credential_env": "MODELANVIL_KUBERNETES_TOKEN",
+    "configuration_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpu_count"
+      ],
+      "properties": {
+        "gpu_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "cpu": {
+          "type": "string",
+          "pattern": "^[0-9]{1,3}(\\.[0-9]{1,3}|m)?$"
+        },
+        "memory_gib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2048
+        },
+        "node_selector": {
+          "type": "object",
+          "maxProperties": 8,
+          "propertyNames": {
+            "pattern": "^[A-Za-z0-9./_-]{1,253}$"
+          },
+          "additionalProperties": {
+            "type": "string",
+            "pattern": "^[A-Za-z0-9._-]{0,63}$"
+          }
+        }
+      }
+    },
+    "options": {
+      "api_server": "https://kubernetes.example.com:6443",
+      "namespace": "modelanvil-training",
+      "ca_file": "/etc/modelanvil/kubernetes-ca.crt",
+      "gpu_resource": "nvidia.com/gpu",
+      "env_secret": "modelanvil-worker-env",
+      "service_account": "modelanvil-worker",
+      "run_as_user": 1000
+    }
+  },
+  "team-slurm": {
+    "contract_version": "1.0",
+    "kind": "compute",
+    "tenant_ids": [
+      "00000000-0000-4000-8000-000000000001"
+    ],
+    "image": "registry.example.com/modelanvil-worker@sha256:0000000000000000000000000000000000000000000000000000000000000000",
+    "worker_endpoint": "https://modelanvil.example.com/api/v1/workers/",
+    "worker_executor": "modelanvil.runners.training.executor.training_worker_executor",
+    "worker_mode": "database",
+    "worker_profile": "any-model",
+    "worker_capabilities": {
+      "setup_profile": "any-model"
+    },
+    "name": "Team Slurm cluster",
+    "factory": "modelanvil.compute.slurm:SlurmProvider",
+    "credential_env": "MODELANVIL_SLURM_SSH_KEY",
+    "configuration_schema": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "gpu_count"
+      ],
+      "properties": {
+        "gpu_count": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 8
+        },
+        "gpu_type": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,40}$"
+        },
+        "partition": {
+          "type": "string",
+          "pattern": "^[A-Za-z0-9_.-]{1,64}$"
+        },
+        "cpus": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "memory_gib": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4096
+        }
+      }
+    },
+    "options": {
+      "transport": "ssh",
+      "host": "login.cluster.example.com",
+      "user": "modelanvil",
+      "port": 22,
+      "known_hosts_file": "/etc/modelanvil/slurm_known_hosts",
+      "log_dir": "/scratch/modelanvil/logs",
+      "work_dir": "/scratch/modelanvil",
+      "partition": "gpu",
+      "account": "ml-team",
+      "env_file": "/scratch/modelanvil/worker.env",
+      "container_runtime": "apptainer"
+    }
+  }
+}

@@ -186,6 +186,12 @@ export const es: Messages = {
   'welcome.connectWorkspace': 'Conectar espacio de trabajo',
   'welcome.cannotConnect': 'No se pudo conectar con ModelAnvil. Inténtalo de nuevo cuando la aplicación esté en marcha.',
   'welcome.signInFailed': 'No se pudo iniciar sesión. Revisa tu correo y tu contraseña.',
+  'welcome.joinTitle': 'Únete a tu equipo',
+  'welcome.joinLede': 'Escribe tu correo y el código de invitación de un solo uso que te compartió tu equipo, y elige una contraseña.',
+  'welcome.inviteCode': 'Código de invitación',
+  'welcome.joinAccount': 'Unirse al espacio de trabajo',
+  'welcome.haveInvite': '¿Tienes un código de invitación? Únete a tu equipo',
+  'welcome.backToSignIn': 'Volver a iniciar sesión',
 
   'getStarted.title': '¿Eres nuevo? Obtén tu primera respuesta en unos minutos.', 'getStarted.body': 'Comprobamos tu equipo, configuramos un modelo adecuado y abrimos un chat con él.',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',

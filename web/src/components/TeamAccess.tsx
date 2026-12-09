@@ -1,12 +1,18 @@
 import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
 import { statusLabel } from '../api/status';
-import { Button, Card, Notice, RecordTable, Section, StatusBadge, TextControl } from './ui';
+import { Button, Card, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from './ui';
 
-type Access = { invitations: { id: string; email: string; role: string; expires_at: string; status: string }[]; members: { id: string; email: string; role: string }[] };
+type RoleOption = { id: string; summary: string };
+type Member = { id: string; email: string; name?: string; role: string; can_manage?: boolean };
+type Invitation = { id: string; email: string; role: string; expires_at: string; status: string };
+type Access = { invitations: Invitation[]; members: Member[]; roles?: RoleOption[]; member_limit?: number | null; seats_used?: number };
+type Created = { invite_code?: string; email?: string; role?: string; delivery?: string };
+
 export function TeamAccess({ token, refreshKey }: { token: string; refreshKey: number }) {
   const [access, setAccess] = useState<Access | null>(null);
-  const [email, setEmail] = useState(''); const [code, setCode] = useState('');
+  const [email, setEmail] = useState(''); const [role, setRole] = useState('reviewer');
+  const [created, setCreated] = useState<Created | null>(null);
   const [error, setError] = useState(''); const [busy, setBusy] = useState(false); const [retry, setRetry] = useState(0);
   useEffect(() => { const c = new AbortController();
     apiRequest<{ can_invite?: boolean }>('/api/v1/accounts/status/', token, { signal: c.signal }).then(async status => {
@@ -16,32 +22,49 @@ export function TeamAccess({ token, refreshKey }: { token: string; refreshKey: n
     }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); }); return () => c.abort();
   }, [token, refreshKey, retry]);
   async function change(path: string, method: string, body?: object) {
-    setBusy(true); setError(''); setCode('');
-    try { const result = await apiRequest<{ invite_code?: string }>(path, token, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
-      if (result?.invite_code) { setCode(result.invite_code); setEmail(''); } setRetry(v => v + 1);
+    setBusy(true); setError('');
+    try { const result = await apiRequest<Created>(path, token, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+      if (result?.invite_code) { setCreated(result); setEmail(''); } setRetry(v => v + 1);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   if (!access) return error ? <Notice tone="error" role="alert"><span>{error}</span><Button type="button" onClick={() => setRetry(v => v + 1)}>Retry team access</Button></Notice> : null;
-  const occupied = access.members.some(m => m.role !== 'owner') || access.invitations.some(i => i.status === 'pending');
-  return <Section title="Team access" description="Invite one reviewer to this workspace. They can inspect its projects, submit labels and record accept or reject decisions. Reviewers cannot launch jobs, deploy models or manage access.">
-    {!occupied && <form data-ui="form" onSubmit={e => { e.preventDefault(); void change('/api/v1/accounts/invitations/', 'POST', { email: email.trim() }); }}>
-      <div data-ui="field-grid"><TextControl label="Reviewer email" type="email" autoComplete="off" required value={email} disabled={busy} onChange={e => setEmail(e.target.value)} /></div>
-      <div data-ui="actions"><Button variant="primary" disabled={busy || !email.trim()}>Create invitation</Button></div>
-    </form>}
+  const roles = access.roles?.length ? access.roles : [{ id: 'reviewer', summary: 'Can look at everything, label data and record accept or reject decisions.' }];
+  const chosen = roles.find(r => r.id === role) ?? roles[0];
+  const pending = access.invitations.filter(i => i.status === 'pending');
+  const full = !!access.member_limit && (access.seats_used ?? 0) >= access.member_limit;
+  const seats = access.member_limit ? `${access.seats_used ?? access.members.length} of ${access.member_limit} seats used, counting pending invitations.` : '';
+  return <Section title="Team access" description="Invite your team and choose what each person can do. Everyone sees the same projects, data and models; roles decide who can change them.">
+    <form data-ui="form" onSubmit={e => { e.preventDefault(); void change('/api/v1/accounts/invitations/', 'POST', { email: email.trim(), role: chosen.id }); }}>
+      <div data-ui="field-grid">
+        <TextControl label="Teammate email" type="email" autoComplete="off" required value={email} disabled={busy || full} onChange={e => setEmail(e.target.value)} />
+        <Select label="Role" value={chosen.id} disabled={busy || full} onChange={e => setRole(e.target.value)} hint={chosen.summary}
+          options={roles.map(r => ({ value: r.id, label: statusLabel(r.id) }))} />
+      </div>
+      <div data-ui="actions"><Button variant="primary" disabled={busy || full || !email.trim()}>Create invitation</Button>{seats && <small>{seats}</small>}</div>
+    </form>
+    {full && <Notice tone="caution">This workspace is at its member limit. Revoke an unused invitation or remove a member to invite someone new.</Notice>}
     {error && <Notice tone="error" role="alert">{error}</Notice>}
-    {code && <Card tone="accent" padded role="status"><div data-ui="form">
-      <p>Share this one-time code privately. It expires in 72 hours and is shown only now.</p>
-      <div data-ui="field-grid"><TextControl label="Invitation code" readOnly value={code} autoComplete="off" /></div>
-      <div data-ui="actions"><Button type="button" onClick={() => setCode('')}>Hide invitation code</Button></div>
+    {created && <Card tone="accent" padded role="status"><div data-ui="form">
+      <p>Invitation for {created.email} as {statusLabel(created.role ?? 'reviewer').toLowerCase()} is ready. {created.delivery ?? 'Share this one-time code privately. It expires in 72 hours.'} The code is shown only now.</p>
+      <div data-ui="field-grid"><TextControl label="Invitation code" readOnly value={created.invite_code} autoComplete="off" /></div>
+      <div data-ui="actions"><Button type="button" onClick={() => setCreated(null)}>Hide invitation code</Button></div>
     </div></Card>}
-    <div className="table-scroll" tabIndex={0}><RecordTable><caption>Members</caption>
+    <div className="table-scroll" tabIndex={0}><RecordTable><caption>Members ({access.members.length})</caption>
       <thead><tr><th>Member</th><th>Role</th><th>Actions</th></tr></thead>
-      <tbody>{access.members.map(m => <tr key={m.id}><td>{m.email}</td><td>{statusLabel(m.role)}</td><td>{m.role !== 'owner' && <Button type="button" size="sm" disabled={busy} aria-label={`Remove access for ${m.email}`} onClick={() => void change(`/api/v1/memberships/${m.id}/`, 'DELETE')}>Remove access</Button>}</td></tr>)}</tbody>
+      <tbody>{access.members.map(m => {
+        const manageable = m.can_manage ?? m.role !== 'owner';
+        return <tr key={m.id}><td>{m.name && m.name !== m.email ? <>{m.name}<br /><small>{m.email}</small></> : m.email}</td>
+          <td>{manageable && roles.some(r => r.id === m.role)
+            ? <Select aria-label={`Role for ${m.email}`} value={m.role} disabled={busy} onChange={e => void change(`/api/v1/memberships/${m.id}/`, 'PATCH', { role: e.target.value })}
+                options={roles.map(r => ({ value: r.id, label: statusLabel(r.id) }))} />
+            : statusLabel(m.role)}</td>
+          <td>{manageable && <Button type="button" size="sm" disabled={busy} aria-label={`Remove access for ${m.email}`} onClick={() => void change(`/api/v1/memberships/${m.id}/`, 'DELETE')}>Remove access</Button>}</td></tr>;
+      })}</tbody>
     </RecordTable></div>
-    {!!access.invitations.length && <Section level={3} title="Recent invitations">
+    {!!access.invitations.length && <Section level={3} title={pending.length ? `Invitations (${pending.length} pending)` : 'Invitations'}>
       <div className="table-scroll" tabIndex={0}><RecordTable>
-        <thead><tr><th>Email</th><th>Status</th><th>Expires</th><th>Actions</th></tr></thead>
-        <tbody>{access.invitations.map(i => <tr key={i.id}><td>{i.email}</td><td><StatusBadge status={i.status} /></td><td>{new Date(i.expires_at).toLocaleString()}</td><td>{i.status === 'pending' && <Button type="button" size="sm" disabled={busy} aria-label={`Revoke invitation for ${i.email}`} onClick={() => void change(`/api/v1/accounts/invitations/${i.id}/`, 'DELETE')}>Revoke invitation</Button>}</td></tr>)}</tbody>
+        <thead><tr><th>Email</th><th>Role</th><th>Status</th><th>Expires</th><th>Actions</th></tr></thead>
+        <tbody>{access.invitations.map(i => <tr key={i.id}><td>{i.email}</td><td>{statusLabel(i.role)}</td><td><StatusBadge status={i.status} /></td><td>{new Date(i.expires_at).toLocaleString()}</td><td>{i.status === 'pending' && <Button type="button" size="sm" disabled={busy} aria-label={`Revoke invitation for ${i.email}`} onClick={() => void change(`/api/v1/accounts/invitations/${i.id}/`, 'DELETE')}>Revoke invitation</Button>}</td></tr>)}</tbody>
       </RecordTable></div>
     </Section>}
   </Section>;
