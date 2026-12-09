@@ -1,12 +1,26 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
+import { readFileSync } from 'node:fs';
 import { mlResponses, mlActions, resetMlFixtures } from '../src/stories/ml-fixtures.ts';
+import { recorded } from '../src/stories/recorded-data.ts';
 
-test('ML stories provide finite recorded measurements and explicit fixture evidence', () => {
+const RECORDED = new Set(['integrated_execution', 'configuration_only']);
+
+test('recorded story data still matches the verification reports it was extracted from', () => {
+  const entries = Object.entries(recorded.reports.provenance);
+  assert.ok(entries.length >= 10);
+  for (const [path, sha256] of entries) {
+    const actual = createHash('sha256').update(readFileSync(new URL(`../../${path}`, import.meta.url))).digest('hex');
+    assert.equal(actual, sha256, `${path} changed; run python scripts/capture_story_fixtures.py`);
+  }
+});
+
+test('ML stories show recorded measurements with their source', () => {
   resetMlFixtures();
   for (const run of mlResponses['/api/v1/training-runs/']) {
-    assert.match(run.execution_evidence.source, /fictional demo/);
-    assert.equal(run.execution_evidence.level, 'fixture');
+    assert.ok(run.execution_evidence.source.length > 20);
+    assert.ok(RECORDED.has(run.execution_evidence.level), run.execution_evidence.level);
     assert.ok(run.current_step >= 0 && run.current_step <= run.total_steps);
     assert.ok(run.latest_loss === null || Number.isFinite(run.latest_loss));
     for (const metric of run.metrics_log) {
@@ -15,7 +29,7 @@ test('ML stories provide finite recorded measurements and explicit fixture evide
     }
   }
   for (const run of mlResponses['/api/v1/alignment-runs/']) {
-    assert.equal(run.execution_evidence.level, 'fixture');
+    assert.ok(RECORDED.has(run.execution_evidence.level), run.execution_evidence.level);
     for (const value of Object.values(run.latest_metrics)) assert.ok(Number.isFinite(value));
   }
 });
@@ -23,7 +37,7 @@ test('ML stories provide finite recorded measurements and explicit fixture evide
 test('evaluation intervals contain finite metrics, and loaded cases belong to their suite slices', () => {
   resetMlFixtures();
   for (const run of mlResponses['/api/v1/evaluation-runs/']) {
-    assert.equal(run.execution_evidence.level, 'fixture');
+    assert.ok(RECORDED.has(run.execution_evidence.level), run.execution_evidence.level);
     for (const metric of run.metrics) {
       assert.ok(Number.isFinite(metric.value));
       assert.ok(Number.isInteger(metric.sample_count) && metric.sample_count > 0);
@@ -99,7 +113,7 @@ test('reset restores model registration dependencies and preflight after nested 
 });
 
 
-test('CPU registration and evaluation demo actions stay fictional and reset dynamic routes', () => {
+test('CPU registration and evaluation actions say nothing ran and reset dynamic routes', () => {
   resetMlFixtures();
   const baseline = structuredClone(mlResponses);
   const actionPaths = Object.keys(mlActions);
@@ -112,7 +126,7 @@ test('CPU registration and evaluation demo actions stay fictional and reset dyna
   const completed = mlActions[`/api/v1/evaluation-runs/${run.run_id}/execute/`]({ max_tokens: 4 });
   assert.equal(completed.status, 'completed');
   assert.equal(completed.execution_evidence.level, 'fixture');
-  assert.match(completed.execution_evidence.source, /No model was executed/);
+  assert.match(completed.execution_evidence.source, /nothing runs in this preview/);
   assert.deepEqual(mlResponses[`/api/v1/evaluation-runs/${run.run_id}/cases/`].map(c => c.case_id), ['x']);
   assert.equal(completed.metrics[0].sample_count, 1);
   resetMlFixtures();
@@ -120,7 +134,7 @@ test('CPU registration and evaluation demo actions stay fictional and reset dyna
   assert.deepEqual(Object.keys(mlActions), actionPaths);
 });
 
-test('alignment demo registration, execution, cancellation and reset stay isolated and explicitly fictional', () => {
+test('alignment actions replay recorded steps, cancel, and reset in isolation', () => {
   resetMlFixtures();
   const baseline = structuredClone(mlResponses);
   const actionPaths = Object.keys(mlActions);
@@ -131,10 +145,11 @@ test('alignment demo registration, execution, cancellation and reset stay isolat
   assert.equal(run.execution_capabilities.can_execute, true);
   const completed = mlActions[`/api/v1/alignment-runs/${run.run_id}/execute/`]({});
   assert.equal(completed.status, 'completed');
-  assert.equal(completed.current_step, 4);
+  const recordedSteps = recorded.reports.dpo.metrics.length;
+  assert.equal(completed.current_step, recordedSteps);
   assert.equal(completed.execution_evidence.level, 'fixture');
   assert.equal(completed.execution_pins.demo_only, true);
-  assert.equal(completed.metrics_history.length, 4);
+  assert.deepEqual(completed.metrics_history.map(row => row.loss), recorded.reports.dpo.metrics.map(row => row.loss));
   assert.ok(mlResponses['/api/v1/model-versions/'].some(v => v.id === completed.output_model_version));
   assert.deepEqual(mlActions[`/api/v1/alignment-runs/${run.run_id}/execute/`]({}), completed);
   const active = mlResponses['/api/v1/alignment-runs/'].find(r => r.status === 'running');

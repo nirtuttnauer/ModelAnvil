@@ -26,7 +26,7 @@ export const FirstTrainingSetup: Story = { parameters: { demoRoute: '#training' 
 export const DatasetUpload: Story = { parameters: { demoRoute: '#datasets' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   await expect(canvas.findByRole('heading', { name: 'Upload and prepare a dataset', level: 2 })).resolves.toBeVisible();
-  await expect(canvas.findByText('Assistant Research · Demo', { selector: 'option' })).resolves.toBeInTheDocument();
+  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
   const name = canvas.getByLabelText('Dataset name');
   await expect(name).toBeVisible();
   await waitFor(() => expect(name).toBeEnabled());
@@ -55,7 +55,7 @@ export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play:
   await expect(canvas.getByText('Model runtime compatibility', { selector: 'summary' })).not.toBeVisible();
   await userEvent.click(canvas.getByText('Advanced', { selector: 'summary' }));
   await userEvent.click(canvas.getByText('Model runtime compatibility', { selector: 'summary' }));
-  await expect(canvas.findByText('Anvil Assistant · r8')).resolves.toBeVisible();
+  await expect(canvas.findByText('Library policy assistant')).resolves.toBeVisible();
   passed(canvasElement);
 } };
 
@@ -64,7 +64,7 @@ export const WorkflowDetails: Story = { parameters: { demoRoute: '#workflows' },
   const trigger = (await canvas.findAllByRole('button', { name: /^Inline details for / }))[0];
   await expect(canvas.getByText('Observed execution states', { selector: 'h3' })).not.toBeVisible();
   await userEvent.click(trigger);
-  const panel = await canvas.findByRole('complementary', { name: 'Anvil Assistant · SFT demo' });
+  const panel = await canvas.findByRole('complementary', { name: 'SmolLM2-135M adapter · MLX' });
   await waitFor(() => expect(panel).toHaveFocus());
   await userEvent.keyboard('{Escape}');
   expect(panel).not.toBeInTheDocument();

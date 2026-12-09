@@ -38,7 +38,7 @@ export const ExecuteEvaluation: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation worker pool'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation case budget'), '50000000-0000-4000-8000-000000000005');
     await userEvent.click(canvas.getByRole('button', { name: 'Queue CPU evaluation' }));
-    await expect(canvas.findByText('Demo evaluation completed with fictional Storybook results.')).resolves.toBeVisible();
+    await expect(canvas.findByText('Preview evaluation completed by replaying recorded results.')).resolves.toBeVisible();
     await expect(canvas.findByText('SUPPORT-001', { exact: true })).resolves.toBeVisible();
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
@@ -53,10 +53,9 @@ export const GuidedClassificationComparison: Story = {
     const prepare = await canvas.findByRole('button', { name: 'Prepare comparison' });
     await waitFor(() => expect(prepare).toBeEnabled());
     await userEvent.click(prepare);
-    await expect(canvas.findByText('Trained support model · Demo')).resolves.toBeVisible();
-    await expect(canvas.findByText('Synthetic preview only. No model is executed or qualified.')).resolves.toBeVisible();
+    await expect(canvas.findByText(/^smollm2-gpu-sft-/)).resolves.toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: 'Run comparison' }));
-    await expect(canvas.findByText('2 improved · 0 regressed · 1 unchanged cases.')).resolves.toBeVisible();
+    await expect(canvas.findByText('5 improved · 0 regressed · 4 unchanged cases.')).resolves.toBeVisible();
     await expect(canvas.getByRole('button', { name: 'Record accept decision' })).toBeDisabled();
     await expect(demoRequests.filter(request => request.path.endsWith('/execute/'))[0]?.body).toMatchObject({ profile: 'guided-native', max_tokens: 32 });
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
@@ -112,9 +111,9 @@ export const ExecuteAlignment: Story = {
     await waitFor(() => expect(within(selector).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(selector, '30000000-0000-4000-8000-000000000010');
     await userEvent.click(canvas.getByRole('button', { name: 'Execute CPU alignment' }));
-    await expect(canvas.findByText('Demo alignment completed with fictional Storybook results.')).resolves.toBeVisible();
+    await expect(canvas.findByText('Preview alignment completed by replaying recorded steps.')).resolves.toBeVisible();
     await expect(canvas.findByRole('heading', { name: 'Recorded optimizer history' })).resolves.toBeVisible();
-    await expect(canvas.getByText(/Candidate: Anvil Assistant/)).toBeVisible();
+    await expect(canvas.getByText(/Candidate: Library policy assistant/)).toBeVisible();
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
   },
@@ -129,7 +128,7 @@ export const CancelAlignment: Story = {
     await waitFor(() => expect(within(selector).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(selector, '30000000-0000-4000-8000-000000000008');
     await userEvent.click(canvas.getByRole('button', { name: 'Cancel alignment' }));
-    await expect(canvas.findByText('Demo alignment cancelled with fictional Storybook results.')).resolves.toBeVisible();
+    await expect(canvas.findByText('Preview alignment cancelled. Nothing was trained.')).resolves.toBeVisible();
     await expect(canvas.getByRole('progressbar', { name: 'Alignment committed steps' })).toHaveAttribute('value', '30');
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';

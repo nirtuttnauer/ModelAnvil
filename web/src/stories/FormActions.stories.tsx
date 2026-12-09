@@ -9,7 +9,7 @@ type Story = StoryObj<typeof meta>;
 const submitted = (path: string) => [...demoRequests].reverse().find(request => request.path === path && request.method === 'POST')?.body;
 async function readyWorkspace(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Assistant Research · Demo', { selector: 'option' })).resolves.toBeInTheDocument();
+  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
 async function readySelect(select: HTMLElement, index = 1) {
