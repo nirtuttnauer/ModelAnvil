@@ -170,7 +170,7 @@ def command_bump(args) -> int:
     VERSION_FILE.write_text(version + '\n', encoding='utf-8')
     for _, _, write in TARGETS:
         write(version)
-    print(f'{current} -> {version}. Commit, merge, then tag the merge commit v{version}.')
+    print(f'{current} -> {version}. Commit and merge; CI then tags v{version}, builds and publishes the release.')
     return 0
 
 

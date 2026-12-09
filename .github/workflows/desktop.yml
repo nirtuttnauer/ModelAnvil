@@ -1,10 +1,15 @@
 name: Desktop
 
 # Builds the desktop installers on each platform. Pull requests that touch the
-# desktop app or the backend launcher get installers as workflow artifacts. A
-# release tag ("v*", see CONTRIBUTING.md) creates a draft GitHub release with
-# the CHANGELOG.md notes, attaches the installers and the update manifest.
-# Publishing the draft is what lets installed apps update.
+# desktop app or the backend launcher get installers as workflow artifacts.
+#
+# Releases are automatic: when a change to VERSION reaches main (see
+# CONTRIBUTING.md), the plan job tags that commit vX.Y.Z, creates a draft
+# GitHub release with the CHANGELOG.md notes, every platform builds and
+# attaches its signed installers, latest.json is attached for the desktop
+# updater, and the release is published. Running the workflow by hand on main
+# does the same for the current VERSION (it finishes a release whose draft is
+# still open). Pushing a vX.Y.Z tag yourself still works too.
 on:
   pull_request:
     paths:
@@ -18,6 +23,8 @@ on:
       - '.github/actions/desktop-build/**'
       - 'modelanvil/test_desktop_release.py'
   push:
+    branches: [main]
+    paths: ['VERSION']
     tags: ['v*', 'desktop-v*']
   workflow_dispatch:
 
@@ -26,40 +33,76 @@ permissions:
 
 concurrency:
   group: desktop-${{ github.ref }}
-  cancel-in-progress: true
+  # Never cancel a release half way; test builds on pull requests may cancel.
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  release:
-    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+  # Decides whether this run is a release, and if so tags it and opens the draft.
+  plan:
     runs-on: ubuntu-latest
     permissions:
       contents: write
+    outputs:
+      tag: ${{ steps.plan.outputs.tag }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - name: Check the tag matches VERSION and CHANGELOG.md
-        run: python3 scripts/version.py tag-check "$GITHUB_REF_NAME"
-      - name: Create a draft release with the changelog notes
+        with:
+          fetch-depth: 0
+      - name: Tag the release and open its draft
+        id: plan
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          EVENT: ${{ github.event_name }}
         run: |
-          version=$(python3 scripts/version.py show)
-          python3 scripts/version.py notes "$version" > "$RUNNER_TEMP/notes.md"
-          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --title "ModelAnvil $version" --notes-file "$RUNNER_TEMP/notes.md"
+          set -euo pipefail
+          tag=""
+          if [[ "$GITHUB_REF" == refs/tags/* ]]; then
+            python3 scripts/version.py tag-check "$GITHUB_REF_NAME"
+            tag="$GITHUB_REF_NAME"
+          elif [[ "$GITHUB_REF" == refs/heads/main && ( "$EVENT" == push || "$EVENT" == workflow_dispatch ) ]]; then
+            version=$(python3 scripts/version.py show)
+            tag="v$version"
+            python3 scripts/version.py tag-check "$tag"
+            if git rev-parse -q --verify "refs/tags/$tag" >/dev/null; then
+              if [ "$(gh release view "$tag" -R "$GITHUB_REPOSITORY" --json isDraft -q .isDraft 2>/dev/null || echo missing)" = "false" ]; then
+                echo "$tag is already published; nothing to release."
+                tag=""
+              else
+                echo "$tag exists without a published release; finishing that release."
+              fi
+            else
+              git config user.name "github-actions[bot]"
+              git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+              git tag -a "$tag" -m "ModelAnvil $version" "$GITHUB_SHA"
+              git push origin "refs/tags/$tag"
+              echo "Tagged $GITHUB_SHA as $tag."
+            fi
+          fi
+          if [ -n "$tag" ]; then
+            git fetch -q origin "refs/tags/$tag:refs/tags/$tag" 2>/dev/null || true
+            git checkout -q "$tag"
+            version=$(python3 scripts/version.py show)
+            python3 scripts/version.py notes "$version" > "$RUNNER_TEMP/notes.md"
+            gh release view "$tag" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || \
+              gh release create "$tag" -R "$GITHUB_REPOSITORY" --draft --verify-tag --title "ModelAnvil $version" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
 
   build-macos:
-    needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    needs: plan
     runs-on: macos-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: ./.github/actions/desktop-build
         with:
           name: macos-arm64
           bundles: app,dmg
           token: ${{ github.token }}
+          release_tag: ${{ needs.plan.outputs.tag }}
           updater_targets: darwin-aarch64-app
           updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
           updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
@@ -75,8 +118,7 @@ jobs:
           apple_team_id: ${{ secrets.APPLE_TEAM_ID }}
 
   build-windows:
-    needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    needs: plan
     runs-on: windows-latest
     permissions:
       contents: write
@@ -87,11 +129,14 @@ jobs:
       - name: Keep committed line endings
         run: git config --global core.autocrlf false
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: ./.github/actions/desktop-build
         with:
           name: windows-x64
           bundles: nsis,msi
           token: ${{ github.token }}
+          release_tag: ${{ needs.plan.outputs.tag }}
           updater_targets: windows-x86_64-nsis windows-x86_64-msi
           updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
           updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
@@ -108,8 +153,7 @@ jobs:
           azure_signing_profile: ${{ vars.AZURE_SIGNING_PROFILE }}
 
   build-linux:
-    needs: release
-    if: ${{ !cancelled() && (needs.release.result == 'success' || needs.release.result == 'skipped') }}
+    needs: plan
     runs-on: ubuntu-22.04
     # No AppImage yet: linuxdeploy tries to re-resolve every library inside the
     # bundled Python runtime and fails on psycopg's vendored ones.
@@ -117,31 +161,36 @@ jobs:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - uses: ./.github/actions/desktop-build
         with:
           name: linux-x64
           bundles: deb,rpm
           token: ${{ github.token }}
+          release_tag: ${{ needs.plan.outputs.tag }}
           updater_targets: linux-x86_64-deb linux-x86_64-rpm
           updater_pubkey: ${{ vars.MODELANVIL_UPDATER_PUBKEY }}
           updater_endpoint: ${{ vars.MODELANVIL_UPDATER_ENDPOINT }}
           signing_key: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
           signing_key_password: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
 
-  # Publishes latest.json, which installed apps read to find updates, once all
+  # Attaches latest.json, which installed apps read to find updates, once all
   # three platforms have attached their signed installers to the release.
   update-manifest:
-    needs: [build-macos, build-windows, build-linux]
-    if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')) && vars.MODELANVIL_UPDATER_PUBKEY != ''
+    needs: [plan, build-macos, build-windows, build-linux]
+    if: needs.plan.outputs.tag != '' && vars.MODELANVIL_UPDATER_PUBKEY != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.tag }}
       - name: Write and attach latest.json
         env:
           GH_TOKEN: ${{ github.token }}
-          TAG: ${{ github.ref_name }}
+          TAG: ${{ needs.plan.outputs.tag }}
         run: |
           mkdir -p "$RUNNER_TEMP/assets"
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/assets" \
@@ -150,3 +199,22 @@ jobs:
             --tag "$TAG" --notes "$(python3 scripts/version.py notes | head -c 3000)" \
             --require darwin-aarch64-app --require windows-x86_64-nsis --require linux-x86_64-deb
           gh release upload "$TAG" "$RUNNER_TEMP/latest.json" -R "$GITHUB_REPOSITORY" --clobber
+
+  # Publishes the release once every installer (and latest.json, when updates
+  # are signed) is attached. Installed apps and the About panel see it then.
+  publish:
+    needs: [plan, build-macos, build-windows, build-linux, update-manifest]
+    if: ${{ !cancelled() && needs.plan.outputs.tag != '' && needs.build-macos.result == 'success' && needs.build-windows.result == 'success' && needs.build-linux.result == 'success' && (needs.update-manifest.result == 'success' || needs.update-manifest.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.plan.outputs.tag }}
+        run: |
+          prerelease=false
+          [[ "$TAG" == *-* ]] && prerelease=true
+          gh release edit "$TAG" -R "$GITHUB_REPOSITORY" --draft=false --prerelease="$prerelease" --latest="$([ "$prerelease" = true ] && echo false || echo true)"
+          echo "Published $(gh release view "$TAG" -R "$GITHUB_REPOSITORY" --json url -q .url)" >> "$GITHUB_STEP_SUMMARY"

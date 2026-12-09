@@ -56,15 +56,16 @@ To cut a release:
 1. Make sure `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) describes everything since the last release.
 2. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
 3. Open a pull request with that change and merge it.
-4. Tag the merge commit and push the tag: `git tag -a v0.3.0 -m "ModelAnvil 0.3.0" && git push origin v0.3.0`.
 
-The tag starts the Desktop workflow. It checks the tag matches `VERSION` and has a changelog section, creates a **draft** GitHub release with those notes, builds and signs the installers for each platform, attaches them, and attaches the `latest.json` update manifest. Check the draft, then publish it. Publishing is the step that ships:
+Everything after the merge happens in GitHub Actions (the Desktop workflow), with nothing to run by hand. It tags the merge commit `vX.Y.Z`, checks the changelog section, opens a draft release with those notes, builds and signs the installers for each platform, attaches them and the `latest.json` update manifest, and then publishes the release. If a build fails, the release stays a draft; fix the cause and run the Desktop workflow by hand on `main` to finish it. Pushing a `vX.Y.Z` tag yourself also starts a release.
 
-- Installed desktop apps find the new version within six hours (or from **Check for updates…** in the tray) and offer to restart into it. See [desktop/README.md](desktop/README.md#updates) for the signing key this needs.
+Once the release is published:
+
+- Installed desktop apps find the new version within six hours (or from **Check for updates…** in the tray) and offer to restart into it. Updates are signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret; see [desktop/README.md](desktop/README.md#updates).
 - The web app's **About** panel, `GET /api/v1/updates/`, `python manage.py check_updates` and `anvil version --check` report that a newer version is out. The server asks GitHub's latest-release API at most every six hours, only when asked. `MODELANVIL_OFFLINE=1` or `MODELANVIL_UPDATE_CHECK=0` turns the check off, and `MODELANVIL_UPDATE_FEED` points it at another https feed.
 - Self-host operators build the tagged version with `scripts/build_selfhost_release.py` and run the controller's `upgrade` ([docs/self-host-install.md](docs/self-host-install.md)).
 
-A pre-release version (`1.0.0-rc.1`) can be published as a GitHub pre-release; installed apps ignore pre-releases.
+A pre-release version (`1.0.0-rc.1`) is published as a GitHub pre-release; installed apps ignore pre-releases.
 
 ## License
 

@@ -25,6 +25,13 @@ class ReleaseConfigTests(SimpleTestCase):
         )
         self.assertEqual(release.version_from_tag("v1.4.0"), "1.4.0")
         self.assertIsNone(release.version_from_tag("vnext"))
+        # CI building a release from main passes the tag it just made.
+        self.assertEqual(
+            release.build_config(
+                {"MODELANVIL_RELEASE_TAG": "v1.5.0", "GITHUB_REF_NAME": "main", "GITHUB_REF_TYPE": "branch"}
+            ).get("version"),
+            "1.5.0",
+        )
         self.assertIsNone(release.version_from_tag("main"))
         overlay = release.build_config(
             {"GITHUB_REF_NAME": "desktop-v1.4.0", "GITHUB_REF_TYPE": "tag"}
