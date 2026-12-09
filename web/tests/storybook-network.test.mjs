@@ -179,9 +179,9 @@ test('error stories return explicit 503 for API reads and writes without mutatin
   for (const path of ['/api/v1/health/', '/api/v1/projects/']) assert.equal((await request(path)).status, 200);
 });
 
-test('completed reference downloads return synthetic JSON without escaping the demo network', async () => {
+test('completed reference downloads return the recorded JSON bundle without escaping the demo network', async () => {
   const result = await request('/api/v1/training-runs/30000000-0000-4000-8000-000000000001/download/?export_format=json');
-  assert.equal(result.status, 200); assert.equal(result.body.demo_only, true);
+  assert.equal(result.status, 200); assert.match(result.body['weights_manifest.json'].weights_sha256, /^[0-9a-f]{64}$/);
   assert.equal((await request('/api/v1/training-runs/30000000-0000-4000-8000-000000000001/download/?export_format=gguf')).status, 400);
 });
 
