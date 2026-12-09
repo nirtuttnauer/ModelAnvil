@@ -120,10 +120,9 @@ export const ActiveJobsPanel: Story = {
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
-    await expect(jobs.findByText('Anvil Assistant · active SFT demo')).resolves.toBeVisible();
-    await expect(jobs.getByText('Export candidate metadata')).toBeVisible();
-    await expect(jobs.queryByText('Anvil Assistant · evaluation demo')).not.toBeInTheDocument();
-    await expect(jobs.getByRole('progressbar', { name: 'Anvil Assistant · active SFT demo progress' })).toHaveAttribute('value', '31');
+    await expect(jobs.findByText('SmolLM2-135M adapter · MLX')).resolves.toBeVisible();
+    await expect(jobs.queryByText('Library helper · cancelled launch')).not.toBeInTheDocument();
+    await expect(jobs.getByRole('progressbar', { name: 'SmolLM2-135M adapter · MLX progress' })).toHaveAttribute('value', '31');
     if (window.innerWidth < 1200) {
       await userEvent.click(jobs.getByRole('button', { name: 'Close active jobs' }));
       await expect(trigger).toHaveFocus();

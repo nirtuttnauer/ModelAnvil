@@ -5,6 +5,7 @@ import { operationsActions, operationsResponses } from './operations-fixtures';
 import { workspaceActions, workspaceResponses } from './workspace-fixtures';
 import { platformResponses } from './platform-fixtures';
 import { observabilityInference, observabilityLogs, observabilityTimeline } from './observability-fixtures';
+import { recorded } from './recorded-data';
 
 export const demoRequests: Array<{ path: string; method: string; status: number; body?: Record<string, unknown> }> = [];
 export const resetDemoRequests = () => { demoRequests.length = 0; };
@@ -74,12 +75,12 @@ export function demoHandlers(state: DemoState = 'populated') {
     if (request.method === 'GET' && path === '/api/v1/observability/timeline/') return respond(observabilityTimeline(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/context-experiments/') return respond({ results: [], next: null, count: 0 });
     if (request.method === 'GET' && path === '/api/v1/chat-comparisons/leaderboard/') return respond(state === 'empty' ? { models: [], votes: 0, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 } } : {
-      votes: 38, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 },
-      models: [
-        { rank: 1, model: 'anvil-assistant-r8', name: 'Anvil Assistant · r8', rating: 1068, battles: 24, wins: 15, losses: 6, ties: 2, neither: 1, win_rate: 0.66, provisional: false, head_to_head: [{ model: 'anvil-assistant-r7', name: 'Anvil Assistant · r7', battles: 14, score: 0.68 }] },
-        { rank: 2, model: 'anvil-assistant-r7', name: 'Anvil Assistant · r7', rating: 994, battles: 26, wins: 9, losses: 13, ties: 3, neither: 1, win_rate: 0.4, provisional: false, head_to_head: [] },
-        { rank: 3, model: 'smollm2-135m', name: 'SmolLM2-135M Instruct', rating: 938, battles: 6, wins: 1, losses: 4, ties: 1, neither: 0, win_rate: 0.25, provisional: true, head_to_head: [] },
-      ] });
+      // The one recorded blind vote: SmolLM2-135M on CPU against the same weights on mps:0, judged a tie.
+      votes: 1, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 },
+      models: (recorded.reports.arena as { responses: { device: string }[] }).responses.map((side, index, sides) => ({
+        rank: index + 1, model: `smollm2-135m-${side.device.replace(':', '')}`, name: `SmolLM2-135M · ${side.device}`, rating: 1000, battles: 1, wins: 0, losses: 0, ties: 1, neither: 0, win_rate: 0.5, provisional: true,
+        head_to_head: sides.filter(other => other !== side).map(other => ({ model: `smollm2-135m-${other.device.replace(':', '')}`, name: `SmolLM2-135M · ${other.device}`, battles: 1, score: 0.5 })),
+      })) });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/settings/') return respond({ enabled: false, model_ids: [], counts: { new: 0, kept: 0, dismissed: 0 }, limit: 2000 });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/') return respond({ results: [], count: 0 });
     if (request.method === 'GET' && platformResponses[path] !== undefined) return respond(platformResponses[path]);
