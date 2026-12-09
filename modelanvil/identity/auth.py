@@ -19,7 +19,7 @@ from rest_framework.request import Request
 from django.utils import timezone
 
 from modelanvil.core.tenancy import set_active_project, set_active_tenant
-from modelanvil.identity.models import ApiKey, Role, Tenant, hash_api_key, role_at_least
+from modelanvil.identity.models import ApiKey, Role, Tenant, grant_denied, grant_role_for, hash_api_key, role_at_least
 
 
 # Polling clients authenticate every few seconds. Recording use at most once per
@@ -185,4 +185,24 @@ class TenantRBAC(permissions.BasePermission):
         if required is None:
             return True
         role = getattr(request, "modelanvil_role", None)
+        # Remembered so a change to another project's granted resource made
+        # later in this request is checked against the grant's role too.
+        raw = getattr(request, "_request", request)
+        try:
+            raw.modelanvil_required_role = required
+        except AttributeError:
+            pass
         return role_at_least(role, required)
+
+    def has_object_permission(self, request: Request, view: object, obj: object) -> bool:
+        if request.method in permissions.SAFE_METHODS:
+            return True
+        required = getattr(view, "required_role", None)
+        if required is None or not hasattr(obj, "_meta"):
+            return True
+        grant_role = grant_role_for(obj)
+        if grant_role is None:
+            return True
+        if not role_at_least(grant_role, required):
+            raise grant_denied(grant_role, required)
+        return True

@@ -47,6 +47,9 @@ def api_exception_handler(exc: Exception, context: dict | None = None) -> JsonRe
         api_error = ApiError(ErrorCode.UNAUTHENTICATED, "Authentication credentials were not provided.", 401)
     elif isinstance(exc, drf_exceptions.AuthenticationFailed):
         api_error = ApiError(ErrorCode.UNAUTHENTICATED, "Authentication failed.", 401)
+    elif isinstance(exc, drf_exceptions.PermissionDenied) and getattr(exc, "public_detail", False):
+        # Explanations written for the caller (for example a project grant's role).
+        api_error = ApiError(ErrorCode.FORBIDDEN, str(exc.detail), 403)
     elif isinstance(exc, drf_exceptions.PermissionDenied):
         api_error = ApiError(ErrorCode.FORBIDDEN, "You do not have permission to perform this action.", 403)
     elif isinstance(exc, drf_exceptions.NotFound):

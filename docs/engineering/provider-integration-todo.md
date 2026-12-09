@@ -4,7 +4,7 @@
 
 ## Deferred until a recorded pilot
 
-28 October 2026. No second device or provider is in progress. Runpod's control plane is implemented and is not live-qualified; it is the only expansion candidate after a human pilot asks. The ids below are refused by `provider_claim` even if an operator configuration uses them: Runpod Serverless, Vast, Lambda, Paperspace, CoreWeave, Nebius, Crusoe, Scaleway, AWS, GCE, Azure, Modal, Together, Fireworks, Hugging Face Inference Endpoints, Baseten, Replicate, customer Kubernetes, and customer Slurm. A custom plugin id that is not in that set can still be installed by an operator. That installation is not a support claim.
+28 October 2026. No second device or provider is in progress. Runpod's control plane is implemented and is not live-qualified; it is the only expansion candidate after a human pilot asks. The ids below are refused by `provider_claim` even if an operator configuration uses them: Runpod Serverless, Vast, Lambda, Paperspace, CoreWeave, Nebius, Crusoe, Scaleway, AWS, GCE, Azure, Modal, Together, Fireworks, Hugging Face Inference Endpoints, Baseten, and Replicate. Kubernetes and Slurm have experimental built-in connectors; see [cluster connectors](cluster-connectors.md). A custom plugin id that is not in that set can still be installed by an operator. That installation is not a support claim.
 
 ## This pull request
 
@@ -48,8 +48,8 @@
 - [ ] Amazon S3: managed multipart transfer, checksums, versions, scoped credentials and retention.
 - [ ] Cloudflare R2: qualify supported S3 operations and checksum differences.
 - [ ] Hugging Face Hub: immutable model/tokenizer/dataset revisions, private/gated credentials and publication.
-- [ ] Customer Kubernetes: namespace identity, Job lifecycle, GPU scheduling and artifact staging.
-- [ ] Customer Slurm: job submission/status/cancellation, topology and checkpoint recovery.
+- [x] Customer Kubernetes (experimental): namespace identity, Job lifecycle, GPU limits, logs and cancel. Real-cluster qualification and artifact staging remain.
+- [x] Customer Slurm (experimental): sbatch submission, status, logs and cancellation over slurmrestd or SSH. Topology and real-cluster qualification remain.
 - [ ] Custom serving and inference plugins: declared request schemas, streaming, embeddings and usage.
 - [ ] Custom storage and dataset plugins: canonical inputs/outputs, integrity and residency.
 

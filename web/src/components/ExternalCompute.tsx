@@ -5,7 +5,7 @@ import { Button, Disclosure, MultilineControl, Notice, RecordTable, Section, Sel
 import { EmptyState, Feedback } from './Feedback';
 import { t } from '../i18n';
 
-interface Plugin { id: string; kind: 'compute' | 'task'; name: string; digest: string; can_manage: boolean; can_submit: boolean; configuration_schema: { properties?: Record<string, unknown> } }
+interface Plugin { id: string; kind: 'compute' | 'task'; name: string; connector?: string | null; digest: string; can_manage: boolean; can_submit: boolean; configuration_schema: { properties?: Record<string, unknown> } }
 interface Allocation { allocation_id: string; request_id: string; plugin_id: string; pool: number; worker_id: number; state: string; provider_status: string; worker_connected: boolean; expires_at: string; error_code: string }
 interface Pool { id: number; name: string; status: string }
 interface Policy { policy_id: string; name: string; enabled: boolean; unit: string }
@@ -21,6 +21,7 @@ export function ExternalCompute({ token, refreshKey, onChange }: { token: string
   const [estimate, setEstimate] = useState(1);
   const [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [catalogLoading, setCatalogLoading] = useState(false);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [retry, setRetry] = useState(0);
+  const [logs, setLogs] = useState<{ id: string; text: string; reason?: string } | null>(null);
   const submission = useRef<{ body: string; key: string } | null>(null);
   const plugin = plugins.find(row => row.id === selected);
   const runpodFields = plugin?.kind === 'compute' && !!plugin.configuration_schema.properties?.gpu_id;
@@ -56,6 +57,14 @@ export function ExternalCompute({ token, refreshKey, onChange }: { token: string
       .finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     return () => controller.abort();
   }, [selected, token]);
+
+  async function showLogs(row: Allocation) {
+    setBusy(true); setError('');
+    try {
+      const result = await apiRequest<{ available: boolean; text: string; reason?: string }>(`/api/v1/compute-allocations/${row.allocation_id}/logs/?lines=200`, token, {}, 'organization');
+      setLogs({ id: `${row.plugin_id} #${row.worker_id}`, text: result.text, reason: result.reason });
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+  }
 
   async function submit(event: React.FormEvent) {
     event.preventDefault(); if (!plugin) return; setBusy(true); setError(''); setNotice('');
@@ -98,7 +107,7 @@ export function ExternalCompute({ token, refreshKey, onChange }: { token: string
     {!loading && !plugins.length && !error && <EmptyState title={t('xc.emptyTitle')} description={t('xc.emptyDesc')} />}
     {!!plugins.length && <form data-ui="form" onSubmit={submit}>
       <div data-ui="field-grid">
-        <Select label={t('xc.provider')} value={selected} required disabled={busy} onChange={e => { setSelected(e.target.value); setConfiguration('{}'); setError(''); }}><option value="">{t('xc.chooseProvider')}</option>{plugins.map(row => <option key={row.id} value={row.id}>{row.name} ({row.kind})</option>)}</Select>
+        <Select label={t('xc.provider')} value={selected} required disabled={busy} onChange={e => { const next = plugins.find(row => row.id === e.target.value); setSelected(e.target.value); setConfiguration(next?.connector === 'kubernetes' || next?.connector === 'slurm' || next?.connector === 'local' ? '{"gpu_count": 1}' : '{}'); setError(''); }}><option value="">{t('xc.chooseProvider')}</option>{plugins.map(row => <option key={row.id} value={row.id}>{row.name} ({row.kind})</option>)}</Select>
         <Select label={t('xc.pool')} value={pool} required disabled={busy} onChange={e => setPool(e.target.value)}><option value="">{t('xc.choosePool')}</option>{pools.map(row => <option key={row.id} value={row.id}>{row.name}</option>)}</Select>
         <Select label={t('xc.budget')} value={policy} required disabled={busy} onChange={e => setPolicy(e.target.value)}><option value="">{t('xc.chooseBudget')}</option>{policies.filter(row => plugin?.kind !== 'compute' || row.unit === 'allocation_seconds').map(row => <option key={row.policy_id} value={row.policy_id}>{row.name} ({row.unit})</option>)}</Select>
         {plugin && (runpodFields ? <>
@@ -129,8 +138,11 @@ export function ExternalCompute({ token, refreshKey, onChange }: { token: string
         <td>{row.provider_status || t('xc.unknown')}</td>
         <td>{row.worker_connected ? t('xc.heartbeat') : t('xc.noHeartbeat')}</td>
         <td>{new Date(row.expires_at).toLocaleString()}</td>
-        <td>{canManage && !['released', 'failed'].includes(row.state) && <div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void update(row, 'refresh')}>{t('xc.refreshStatus')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void update(row, 'release')}>{t('xc.release')}</Button></div>}</td>
+        <td>{canManage && !['released', 'failed'].includes(row.state) && <div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void update(row, 'refresh')}>{t('xc.refreshStatus')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void showLogs(row)}>{t('xc.logs')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void update(row, 'release')}>{t('xc.release')}</Button></div>}</td>
       </tr>)}</tbody>
     </RecordTable></div>}
+    {logs && <Section level={3} title={t('xc.logsTitle', { id: logs.id })} actions={<Button type="button" size="sm" onClick={() => setLogs(null)}>{t('xc.hideLogs')}</Button>}>
+      {logs.text ? <pre className="table-scroll" tabIndex={0}>{logs.text}</pre> : <p className="muted">{logs.reason || t('xc.logsEmpty')}</p>}
+    </Section>}
   </Section>;
 }

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Disclosure } from '../components/ui';
 import { TeamAccess } from '../components/TeamAccess';
-import { useReviewOnly } from '../components/Access';
+import { useCanReview, useReviewOnly } from '../components/Access';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
 import { OnboardingChecklist } from '../components/OnboardingChecklist';
 import { NextStepCard } from '../components/overview/NextStepCard';
@@ -48,9 +48,10 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
 
   const nextAction = nextExperimentAction(training, evaluations);
   const reviewOnly = useReviewOnly();
+  const canReview = useCanReview();
   const [teamOpen, setTeamOpen] = useState(false);
   return <div className="overview-page">
-    {reviewOnly ? <p className="muted">{t('overview.reviewOnly')}</p> : <>
+    {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     <GetStartedCard onNavigate={onNavigate} />
     <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />
     <OnboardingChecklist
