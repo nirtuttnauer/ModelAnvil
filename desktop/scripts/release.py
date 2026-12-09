@@ -187,10 +187,15 @@ def command_sign_windows(args: argparse.Namespace) -> int:
 
 def build_config(env: dict[str, str]) -> dict:
     overlay: dict = {}
+    # CI passes the release tag explicitly when it builds a release from main;
+    # a pushed tag is the other way to build one.
     version = version_from_tag(
-        env.get("GITHUB_REF_NAME")
-        if env.get("GITHUB_REF_TYPE", "tag") == "tag"
-        else None
+        env.get("MODELANVIL_RELEASE_TAG")
+        or (
+            env.get("GITHUB_REF_NAME")
+            if env.get("GITHUB_REF_TYPE", "tag") == "tag"
+            else None
+        )
     )
     if version:
         overlay["version"] = version

@@ -98,6 +98,10 @@ inputs:
   updater_targets:
     description: Space-separated updater targets this platform must produce, such as darwin-aarch64-app.
     required: true
+  release_tag:
+    description: Release tag (vX.Y.Z) to build for and attach the installers to. Empty for test builds.
+    required: false
+    default: ''
 runs:
   using: composite
   steps:
@@ -149,6 +153,7 @@ runs:
         SIGNING_KEY_PASSWORD: ${{ inputs.signing_key_password }}
         UPDATER_PUBKEY: ${{ inputs.updater_pubkey }}
         UPDATER_ENDPOINT: ${{ inputs.updater_endpoint }}
+        RELEASE_TAG: ${{ inputs.release_tag }}
       run: |
         if [ -n "$SIGNING_KEY" ] || [ -n "$UPDATER_PUBKEY" ]; then
           {
@@ -158,7 +163,7 @@ runs:
             echo "MODELANVIL_UPDATER_ENDPOINT=$UPDATER_ENDPOINT"
           } >> "$GITHUB_ENV"
           echo "Signing updates with the repository's key."
-        elif [[ "$GITHUB_REF" != refs/tags/* ]]; then
+        elif [[ -z "$RELEASE_TAG" && "$GITHUB_REF" != refs/tags/* ]]; then
           # No key yet: sign this test build with a throwaway key, so the
           # signed-update steps are exercised before the real key is added.
           # Nobody holds the throwaway private key, so these builds can never
@@ -243,6 +248,7 @@ runs:
         AZURE_SIGNING_ACCOUNT: ${{ inputs.azure_signing_account }}
         AZURE_SIGNING_PROFILE: ${{ inputs.azure_signing_profile }}
         WINDOWS_TIMESTAMP_URL: ${{ inputs.windows_timestamp_url }}
+        MODELANVIL_RELEASE_TAG: ${{ inputs.release_tag }}
       run: python desktop/scripts/release.py config --out desktop/build/release.conf.json
     - name: Prepare notarization
       # Tauri notarizes when these are set, and treats a set-but-empty value as
@@ -345,9 +351,9 @@ runs:
         if-no-files-found: error
         retention-days: 14
     - name: Attach the installers to the draft release
-      if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
+      if: inputs.release_tag != ''
       shell: bash
       env:
         GH_TOKEN: ${{ inputs.token }}
-        TAG: ${{ github.ref_name }}
+        TAG: ${{ inputs.release_tag }}
       run: gh release upload "$TAG" desktop/dist/* -R "$GITHUB_REPOSITORY" --clobber
