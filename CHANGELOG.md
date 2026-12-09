@@ -77,6 +77,7 @@ The first release that installed apps can update to on their own. It turns Model
 #### Workspace
 
 - Desktop app for macOS, Windows and Linux (Tauri, bundled backend, tray, installers built in CI), with signed automatic updates, smaller installers and code signing ready for certificates (#168, #227, #229, #230).
+- Invite your whole team with roles, enforced on shared projects, and train on Kubernetes and Slurm clusters through compute connectors (#260).
 - Live system monitor for CPU, memory, GPU memory and disk (#142).
 - In-app logs, inference metrics and a job timeline (#166).
 - Command palette, journey navigation and scannable tables (#186).

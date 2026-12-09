@@ -27,15 +27,82 @@ class TeamAccessTests(TestCase):
     def post(self, client, path, body, **headers):
         return client.post(path, body, format='json', HTTP_X_CSRFTOKEN=client.cookies['csrftoken'].value, **headers)
 
-    def invite(self, email='reviewer@example.invalid'):
-        result = self.post(self.owner, '/api/v1/accounts/invitations/', {'email': email}, **self.headers)
+    def invite(self, email='reviewer@example.invalid', role=None, client=None):
+        body = {'email': email, **({'role': role} if role else {})}
+        result = self.post(client or self.owner, '/api/v1/accounts/invitations/', body, **self.headers)
         self.assertEqual(result.status_code, 201, result.data)
-        self.assertEqual(result.data['role'], Role.REVIEWER)
+        self.assertEqual(result.data['role'], role or Role.REVIEWER)
         self.assertEqual(result['Cache-Control'], 'no-store')
         return result.data['invite_code']
 
     def guest(self):
         client = APIClient(enforce_csrf_checks=True); client.get('/api/v1/accounts/status/'); return client
+
+    def join(self, email, role):
+        guest = self.guest()
+        self.assertEqual(self.accept(guest, self.invite(email, role), email).status_code, 200)
+        return guest
+
+    def test_workspace_invites_many_teammates_with_chosen_roles(self):
+        joined = {role: self.join(f'{role}@example.invalid', role) for role in ('viewer', 'reviewer', 'engineer', 'manager', 'admin')}
+        for role, client in joined.items():
+            with self.subTest(role=role):
+                self.assertEqual(client.get('/api/v1/accounts/access/').data['role'], role)
+        pending = [self.invite(f'pending-{n}@example.invalid', 'engineer') for n in range(3)]
+        listing = self.owner.get('/api/v1/accounts/invitations/').data
+        self.assertEqual(len(listing['members']), 6)
+        self.assertEqual(sum(i['status'] == 'pending' for i in listing['invitations']), len(pending))
+        self.assertEqual(listing['seats_used'], 9)
+        self.assertEqual([r['id'] for r in listing['roles']], ['viewer', 'reviewer', 'engineer', 'manager', 'admin'])
+        owner_row = next(m for m in listing['members'] if m['role'] == 'owner')
+        self.assertFalse(owner_row['can_manage'])
+        # An engineer launches work; a viewer cannot change anything.
+        self.assertEqual(self.post(joined['engineer'], '/api/v1/training-runs/', {}, **self.headers).status_code, 400)
+        self.assertEqual(self.post(joined['viewer'], '/api/v1/training-runs/', {}, **self.headers).status_code, 403)
+        self.assertEqual(joined['viewer'].get('/api/v1/projects/', **self.headers).status_code, 200)
+
+    def test_owner_access_is_never_invited_and_roles_stop_at_your_own(self):
+        response = self.post(self.owner, '/api/v1/accounts/invitations/', {'email': 'boss@example.invalid', 'role': 'owner'}, **self.headers)
+        self.assertEqual(response.status_code, 400)
+        admin = self.join('admin@example.invalid', 'admin')
+        self.assertTrue(admin.get('/api/v1/accounts/status/').data['can_invite'])
+        self.invite('second-admin@example.invalid', 'admin', client=admin)
+        roles = [r['id'] for r in admin.get('/api/v1/accounts/invitations/').data['roles']]
+        self.assertEqual(roles, ['viewer', 'reviewer', 'engineer', 'manager', 'admin'])
+        manager = self.join('manager@example.invalid', 'manager')
+        self.assertFalse(manager.get('/api/v1/accounts/status/').data['can_invite'])
+        self.assertEqual(self.post(manager, '/api/v1/accounts/invitations/', {'email': 'x@example.invalid'}, **self.headers).status_code, 403)
+        owner = Membership.objects.get(user__email='owner@example.invalid')
+        self.assertEqual(admin.delete(f'/api/v1/memberships/{owner.pk}/', HTTP_X_CSRFTOKEN=admin.cookies['csrftoken'].value).status_code, 403)
+        member = Membership.objects.get(user__email='manager@example.invalid')
+        self.assertEqual(admin.delete(f'/api/v1/memberships/{member.pk}/', HTTP_X_CSRFTOKEN=admin.cookies['csrftoken'].value).status_code, 204)
+
+    def test_member_role_can_be_changed_by_an_admin(self):
+        self.join('teammate@example.invalid', 'viewer')
+        member = Membership.objects.get(user__email='teammate@example.invalid')
+        response = self.owner.patch(f'/api/v1/memberships/{member.pk}/', {'role': 'engineer'}, format='json',
+                                    HTTP_X_CSRFTOKEN=self.owner.cookies['csrftoken'].value)
+        self.assertEqual(response.status_code, 200, response.data)
+        member.refresh_from_db(); self.assertEqual(member.role, Role.ENGINEER)
+
+    @override_settings(MODELANVIL_WORKSPACE_MEMBER_LIMIT=3)
+    def test_member_limit_counts_members_and_pending_invitations(self):
+        self.join('first@example.invalid', 'engineer')
+        self.invite('second@example.invalid')
+        full = self.post(self.owner, '/api/v1/accounts/invitations/', {'email': 'third@example.invalid'}, **self.headers)
+        self.assertEqual(full.status_code, 400)
+        self.assertIn('limit of 3', full.content.decode())
+        # Re-inviting the same pending email replaces its code instead of using another seat.
+        self.invite('second@example.invalid', 'viewer')
+        action = AccountAction.objects.filter(email='second@example.invalid', revoked_at__isnull=True).get()
+        self.owner.delete(f'/api/v1/accounts/invitations/{action.pk}/', HTTP_X_CSRFTOKEN=self.owner.cookies['csrftoken'].value)
+        self.invite('third@example.invalid')
+
+    def test_existing_member_and_existing_account_are_refused(self):
+        self.join('teammate@example.invalid', 'reviewer')
+        again = self.post(self.owner, '/api/v1/accounts/invitations/', {'email': 'teammate@example.invalid'}, **self.headers)
+        self.assertEqual(again.status_code, 400)
+        self.assertIn('already a member', again.content.decode())
 
     def accept(self, client, code, email='reviewer@example.invalid'):
         return self.post(client, '/api/v1/accounts/invitations/accept/', {
@@ -148,7 +215,8 @@ class ConcurrentInvitationTests(TransactionTestCase):
         self.secret, hashed = generate_api_key()
         ApiKey.objects.create(tenant=self.tenant, name='Owner service key', role=Role.OWNER, secret_hash=hashed)
 
-    def test_simultaneous_issue_allows_only_one_pending_invitation(self):
+    @override_settings(MODELANVIL_WORKSPACE_MEMBER_LIMIT=1)
+    def test_simultaneous_issue_cannot_pass_the_member_limit_together(self):
         barrier = Barrier(2)
         def issue(number):
             close_old_connections()

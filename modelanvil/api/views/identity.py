@@ -397,7 +397,11 @@ class MembershipViewSet(_TenantRBACViewSet):
         return Response(MembershipSerializer(instance).data)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
-        remove_membership(self.get_object())
+        membership = self.get_object()
+        if not role_at_least(getattr(request, "modelanvil_role", None), membership.role):
+            return Response({"error": {"code": "forbidden", "message": "Cannot remove someone above your own role."}},
+                            status=status.HTTP_403_FORBIDDEN)
+        remove_membership(membership)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 

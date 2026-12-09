@@ -136,6 +136,17 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Empty states use playful titles ("The anvil is quiet").
 - Settings > Appearance can turn fun touches off (on by default) and sounds on (off by default). Reduced motion stops all animation.
 
+### WS-08 Join my team with an invitation
+**As a** teammate, **I want** to join a workspace with the code I was given **so that** I can start working without the admin creating my account.
+- Where: the sign-in screen, "Have an invitation code? Join your team".
+- I enter my name, email, the code and a new password, and land in the workspace with the role I was invited to.
+
+### WS-09 Roles are enforced everywhere
+**As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
+- Viewers are refused on every API write. Reviewers can only add labels and accept or reject decisions. A test walks every API route to keep this true.
+- Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
+- When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
+
 ---
 
 ## 3. Data Lab
@@ -568,10 +579,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Flag: `MODELANVIL_EXPERIMENTAL_CHECKED_RL`.
 - Rewards come from comparing answers with reviewed correct answers.
 
-### LA-06 Invite a reviewer
-**As a** workspace admin, **I want** to invite a reviewer **so that** someone else can label and decide without setup rights.
-- Where: Overview, Team access.
-- I enter a reviewer email and share a one-time code that expires in 72 hours; recent invitations are listed.
+### LA-06 Invite teammates with a role
+**As a** workspace admin, **I want** to invite as many teammates as I need, each with a role, **so that** the whole team works in one workspace and only the right people can change things.
+- Where: Overview, Team access. Owners and admins can invite.
+- I enter an email, pick a role (viewer, reviewer, engineer, manager or admin) and read what that role can do. I can never grant a role above my own, and nobody is invited as owner.
+- I share a one-time code that expires in 72 hours. If the server has email set up (`MODELANVIL_SEND_INVITE_EMAIL=1`), the code is also emailed.
+- Many invitations can be pending at once. Inviting the same email again replaces its code. Members and pending invitations are listed with their roles.
+- I can change a member's role or remove them. I cannot change or remove someone above my own role, and the last owner always stays.
+- **Limit:** a workspace holds at most 50 members plus pending invitations by default (`MODELANVIL_WORKSPACE_MEMBER_LIMIT`, 0 for no limit). An email that already has an account elsewhere cannot be invited yet.
 
 ---
 
@@ -695,6 +710,15 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### OP-03 Rent external compute
 **As a** workspace admin, **I want** to rent GPU capacity or run a custom task plugin **so that** I can train beyond my own machine.
 - Configured providers and task plugins appear on Infrastructure; charges and release are explained before allocation.
+
+### OP-07 Train on my Kubernetes or Slurm cluster (Experimental)
+**As a** workspace admin, **I want** to send training to my own GPU cluster **so that** big runs use the hardware my team already has.
+- Flag: `MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS`. The operator installs a Kubernetes or Slurm connector in the server's plugin settings.
+- Where: Infrastructure, External compute. I pick the connector, a worker pool, the number of GPUs and how long the worker may run.
+- Kubernetes: each allocation is a Job running one ModelAnvil worker with the requested GPUs. Slurm: each allocation is an sbatch job, reached through slurmrestd or SSH with a checked host key.
+- I can refresh the status, read the worker's latest output with credentials removed, and cancel it, which deletes the Job or runs scancel.
+- Training workers reach the database and storage through settings the operator keeps on the cluster (a Kubernetes Secret or a Slurm env file).
+- **Limit:** tested against simulated cluster APIs only. Each allocation runs one worker; a multi-node run is not split across nodes.
 
 ### OP-04 Queue and follow jobs
 **As an** operator, **I want** a list of durable jobs **so that** I can create, follow and cancel work.
