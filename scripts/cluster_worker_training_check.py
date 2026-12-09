@@ -155,7 +155,9 @@ for _ in range(3600):
         break
     time.sleep(1)
 finished = time.time()
-worker_logs = client.get(f"/api/v1/compute-allocations/{allocation.allocation_id}/logs/?lines=40")
+org_client = APIClient()  # Compute management is organization-scoped: no project header.
+org_client.credentials(HTTP_AUTHORIZATION=f"Bearer {secret}")
+worker_logs = org_client.get(f"/api/v1/compute-allocations/{allocation.allocation_id}/logs/?lines=40")
 released = reconcile(allocation, release=True)
 for _ in range(30):
     if released.state == "released":
