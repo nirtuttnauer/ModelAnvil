@@ -77,9 +77,9 @@ runtime. Rebuild `web/` to see web changes in the app.
 CI builds them for every pull request that touches the desktop app
 (`.github/workflows/desktop.yml`) and uploads them as workflow artifacts:
 a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
-and `.rpm` for Linux. Pushing a release tag (`v<version>`, see
+and `.rpm` for Linux. A release (see
 [Versions and releases](../CONTRIBUTING.md#versions-and-releases)) attaches
-them to a draft GitHub release.
+them to the GitHub release and publishes it.
 
 To keep downloads small, `prepare_backend.py` leaves out files the backend
 never loads (test suites, headers, Arrow Flight and S3, AWS API models other
@@ -126,14 +126,13 @@ signing key:
    `latest.json` from the newest published GitHub release, which needs the
    repository's releases to be public.
 
-Then cut a release as described in
-[Versions and releases](../CONTRIBUTING.md#versions-and-releases): bump
-`VERSION`, merge, and push a `v<version>` tag such as `v0.2.0` (the older
-`desktop-v<version>` form still works). CI checks the tag matches `VERSION`
-and has a `CHANGELOG.md` section, creates a draft release with those notes,
-each platform attaches its signed installers, and a last job attaches
-`latest.json`. Installed apps see the update once you publish the draft
-release.
+The repository has this key (added 2026-12-09). Releases are cut as described
+in [Versions and releases](../CONTRIBUTING.md#versions-and-releases): merge a
+`VERSION` bump to `main`, and CI tags it `v<version>`, creates the release
+with the `CHANGELOG.md` notes, each platform attaches its signed installers, a
+last job attaches `latest.json`, and the release is published. Installed apps
+see the update from then on. If the private key secret is ever lost, a new key
+pair means installed apps can't verify updates and need one manual reinstall.
 
 Builds without the key (local builds, and releases before the key is added)
 don't check for updates; their **Check for updates…** opens the releases

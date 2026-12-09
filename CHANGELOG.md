@@ -6,6 +6,13 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-09
+
+### Changed
+
+- Releases are fully automatic: merging a `VERSION` bump to `main` tags it, builds and signs the installers for every platform in CI, attaches the update manifest and publishes the release.
+- Desktop updates are now signed with the repository's update key, so installed apps from this release on update themselves.
+
 ## [0.2.0] - 2026-12-09
 
 The first release that installed apps can update to on their own. It turns ModelAnvil into a workspace for training small language models end to end: get data, fine-tune, evaluate, chat and deploy, on a laptop or a GPU.
@@ -147,6 +154,7 @@ The first installable self-host release.
 - Paid providers stay off by default; insecure development defaults are refused (#72, #75).
 - Hardened API contracts: schema version windows, worker artifact grants, tool sandbox and executor payloads, pagination cursors, artifact tombstones, idempotent replay, request ids, tenancy resets, secret redaction in logs and the CLI, and job visibility (#91 to #112).
 
-[Unreleased]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.2.1...HEAD
+[0.2.1]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/nirtuttnauer/ModelAnvil/releases/tag/v0.1.0
