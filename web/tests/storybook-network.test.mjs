@@ -12,10 +12,11 @@ import * as operations from '../src/stories/operations-fixtures.ts';
 import * as workspace from '../src/stories/workspace-fixtures.ts';
 import * as observability from '../src/stories/observability-fixtures.ts';
 import * as platform from '../src/stories/platform-fixtures.ts';
+import * as recordedData from '../src/stories/recorded-data.ts';
 
 // Bundle only the actual TS handler module; its external imports use the real MSW and shared fixture modules.
 const bundle = await build({ input: fileURLToPath(new URL('../src/stories/demo-network.ts', import.meta.url)), external: () => true, output: { format: 'cjs' }, write: false });
-const imports = { msw, './data-fixtures': data, './ml-fixtures': ml, './operations-fixtures': operations, './workspace-fixtures': workspace, './observability-fixtures': observability, './platform-fixtures': platform };
+const imports = { msw, './data-fixtures': data, './ml-fixtures': ml, './operations-fixtures': operations, './workspace-fixtures': workspace, './observability-fixtures': observability, './platform-fixtures': platform, './recorded-data': recordedData };
 const module = { exports: {} };
 const loggedErrors = [];
 vm.runInNewContext(bundle.output.find(chunk => chunk.type === 'chunk').code, {
@@ -71,10 +72,11 @@ test('the actual demo handler returns paginated synthetic data across the entire
   }
   const detail = await request(`/api/v1/run-details/job/${jobId}/`);
   assert.equal(detail.body.evidence.production_qualified, false);
-  assert.match(detail.body.evidence.source, /Synthetic Storybook fixture/);
+  assert.match(detail.body.evidence.source, /nothing runs in this preview/);
   assert.equal(detail.body.observed.state, 'running');
   const costs = await request('/api/v1/usage-events/summary/');
-  assert.deepEqual([...new Set(costs.body.usage_by_unit.map(row => row.currency))], ['USD', 'EUR']);
+  // The recorded install metered training steps and tokens, which carry no currency.
+  assert.ok(costs.body.usage_by_unit.length > 0 && costs.body.usage_by_unit.every(row => row.currency === ''));
   assert.equal(demoRequests.length, 8);
   assert.ok(demoRequests.every(row => row.status === 200));
 });
@@ -126,11 +128,12 @@ test('demo create/cancel writes update only fixture records and reset restores a
   assert.equal(updatedDetail.actions.cancel.requested, true);
   assert.equal(updatedDetail.actions.cancel.acknowledged, false);
   assert.equal(updatedDetail.actions.cancel.available, false);
+  const recordedCapabilities = structuredClone((await request('/api/v1/worker-inventory/')).body.results[0].capabilities);
   operations.operationsResponses['/api/v1/worker-inventory/'][0].capabilities.memory_gb = 999;
   operations.resetOperationsFixtures();
   assert.deepEqual((await request('/api/v1/jobs/')).body, initial);
   assert.equal((await request(`/api/v1/run-details/job/${jobId}/`)).body.desired.action, 'run');
-  assert.equal((await request('/api/v1/worker-inventory/')).body.results[0].capabilities.memory_gb, 32);
+  assert.deepEqual((await request('/api/v1/worker-inventory/')).body.results[0].capabilities, recordedCapabilities);
   assert.equal((await request(`/api/v1/jobs/${created.body.job_id}/cancel/`, post({}))).status, 501);
 });
 
@@ -152,7 +155,8 @@ test('every durable job link has a faithful detail and attempts projection', asy
   }
   const primary = jobs.find(row => row.job_id.endsWith('000001'));
   assert.equal(primary.status, 'succeeded');
-  assert.equal(primary.updated_at, '2026-10-11T09:24:00Z');
+  assert.match(primary.name, /Library helper/);
+  assert.ok(Date.parse(primary.updated_at) <= Date.now());
 });
 
 test('empty stories clear resource collections while preserving workspace connection scope', async () => {
@@ -179,9 +183,9 @@ test('error stories return explicit 503 for API reads and writes without mutatin
   for (const path of ['/api/v1/health/', '/api/v1/projects/']) assert.equal((await request(path)).status, 200);
 });
 
-test('completed reference downloads return synthetic JSON without escaping the demo network', async () => {
+test('completed reference downloads return the recorded JSON bundle without escaping the demo network', async () => {
   const result = await request('/api/v1/training-runs/30000000-0000-4000-8000-000000000001/download/?export_format=json');
-  assert.equal(result.status, 200); assert.equal(result.body.demo_only, true);
+  assert.equal(result.status, 200); assert.match(result.body['weights_manifest.json'].weights_sha256, /^[0-9a-f]{64}$/);
   assert.equal((await request('/api/v1/training-runs/30000000-0000-4000-8000-000000000001/download/?export_format=gguf')).status, 400);
 });
 
