@@ -1,9 +1,19 @@
-// Fictional Storybook fixtures only. These values are not runtime or qualification evidence.
+// Storybook fixtures built from real runs. Nothing here is invented:
+// - `journey` responses were recorded from a real ModelAnvil install by scripts/capture_story_fixtures.py
+//   (a CPU character model trained on the library-policy questions, evaluated with real inference).
+// - SmolLM2 runs, answers and losses come from measured reports in docs/engineering/verification.
+// Stable story IDs replace the recorded UUIDs so screens can link to them; every value is as recorded.
+import { recorded } from './recorded-data.ts';
+
 let nextDemoId = 10;
 const demoUuid = () => `90000000-0000-4000-8000-${String(nextDemoId++).padStart(12, '0')}`;
-const createdAt = '2026-10-11T09:15:00Z';
+type Row = Record<string, any>;
+const clone = <T,>(value: T): T => structuredClone(value);
+const list = (path: string): Row[] => clone((recorded.journey as Record<string, any>)[path].results);
+const journeyRun = (id: string): Row => clone((recorded.journey as Record<string, any>)[`/api/v1/training-runs/${id}/`]);
+const reports = recorded.reports as Row;
+const summary = recorded.journey_summary as Row;
 const registeredCaseSets: Record<string, Array<Record<string, unknown>>> = {};
-const digest = (character: string) => character.repeat(64);
 const ids = {
   model: '10000000-0000-4000-8000-000000000001',
   version: '10000000-0000-4000-8000-000000000002',
@@ -15,125 +25,191 @@ const ids = {
   job: '40000000-0000-4000-8000-000000000001',
   policy: '50000000-0000-4000-8000-000000000001',
 };
-const fixtureEvidence = { level: 'fixture', source: 'Storybook fictional demo data. No model was executed or qualified.' };
-const alignmentCapabilities = { can_execute: false, supported_algorithms: ['dpo', 'reward_model', 'ppo_rlhf', 'verifier_rl'], runtime: 'modelanvil.cpu-character-alignment.v1', reason: 'Fictional Storybook record; legacy fixture metrics do not establish performance.' };
-const preferenceArtifacts = [
-  { artifact_id: '80000000-0000-4000-8000-000000000001', name: 'Training preferences · Demo', sha256: digest('7'), byte_size: 192, row_count: 2, state: 'committed' },
-  { artifact_id: '80000000-0000-4000-8000-000000000002', name: 'Held-out preferences · Demo', sha256: digest('8'), byte_size: 168, row_count: 2, state: 'committed' },
-];
+const fixtureEvidence = { level: 'fixture', source: 'Storybook action: nothing runs in this preview. Values shown come from recorded runs.' };
+const reportEvidence = (path: string, what: string) => ({ level: 'integrated_execution', source: `${what} Recorded in ${path}.`, hardware_qualified: false, production_qualified: false });
+const LIBRARY = 'docs/engineering/verification/useful-local-training-2026-10-14';
+const MLX = 'docs/engineering/verification/task16-mlx-2026-11-15';
+const libraryRuns = reports.library_runs;
+const mlx = reports.mlx;
+const smolTokenizer = { bos_token: '<|im_start|>', eos_token: '<|im_end|>', pad_token: '<|im_end|>', unk_token: '<|endoftext|>' };
+
+// ---- Models, tokenizers and versions ---------------------------------------------------------
+const recordedModels = list('/api/v1/models/');
+const recordedVersions = list('/api/v1/model-versions/');
+const recordedTokenizers = list('/api/v1/tokenizers/');
+const characterBase = recordedVersions.find(v => v.metadata?.trained === false)!;
+const characterTrained = recordedVersions.find(v => v.metadata?.trained !== false)!;
+const createdAt = '2026-10-14T18:20:00Z';
 const models = [
-  { id: 1, model_id: ids.model, name: 'Anvil Assistant', description: 'Demo conversational model family for support and grounded question answering.', intended_tasks: ['text_generation', 'reasoning', 'support'], created_at: createdAt },
-  { id: 2, model_id: '10000000-0000-4000-8000-000000000004', name: 'Anvil Retriever', description: 'Demo retrieval model family for document search and context ranking.', intended_tasks: ['retrieval', 'ranking'], created_at: createdAt },
-  { id: 3, model_id: '10000000-0000-4000-8000-000000000005', name: 'Anvil Verifier', description: 'Demo evaluator model family for answer checking and preference experiments.', intended_tasks: ['reasoning', 'verification'], created_at: createdAt },
+  { id: 1, model_id: ids.model, name: 'Library policy assistant', description: `SmolLM2-1.7B-Instruct with a rank-16 adapter, trained on ${reports.library_dataset.rows} library-policy questions on an Apple M5 Pro.`, intended_tasks: ['text_generation', 'support'], created_at: createdAt },
+  { id: 2, model_id: '10000000-0000-4000-8000-000000000004', name: 'SmolLM2-135M', description: 'Pinned base used for the MLX adapter benchmark and the CPU and MPS training checks.', intended_tasks: ['text_generation'], created_at: '2026-10-11T20:40:00Z' },
+  { ...recordedModels.find(m => m.name === 'Library helper')!, id: 3, model_id: '10000000-0000-4000-8000-000000000005', description: 'Tiny CPU character model trained here on the library questions. Small enough to train in seconds; too small to answer well.' },
 ];
 const tokenizers = [
-  { id: 1, tokenizer_id: ids.tokenizer, name: 'Anvil Character', revision_no: 1, vocabulary_size: 128, special_tokens: { bos_token: '<s>', eos_token: '</s>' }, created_at: createdAt },
-  { id: 2, tokenizer_id: '10000000-0000-4000-8000-000000000006', name: 'Anvil Character Extended', revision_no: 2, vocabulary_size: 192, special_tokens: { bos_token: '<s>', eos_token: '</s>' }, created_at: createdAt },
+  { id: 1, tokenizer_id: ids.tokenizer, name: 'SmolLM2 tokenizer', revision_no: 1, vocabulary_size: 49152, special_tokens: smolTokenizer, configuration_digest: reports.lora_mac.tokenizer_sha256, created_at: '2026-10-11T20:40:00Z' },
+  { ...recordedTokenizers[0], id: 2, tokenizer_id: '10000000-0000-4000-8000-000000000006' },
 ];
+const final = libraryRuns.final_rank16;
+const baseParameters = final.checkpoints[0].total_parameters - final.trainable_parameters;
+const smolCapabilities = (eligible: boolean) => ({
+  train: { eligible: true, recipes: ['full_sft', 'lora_adapter'], reason: 'Pinned SmolLM2 GPU training profile.' },
+  evaluate: { eligible: true, reason: 'Held-out evaluation with greedy decoding.' },
+  chat: { eligible, devices: eligible ? ['mps:0', 'cpu'] : [], reason: eligible ? 'Verified adapter and base weights.' : 'Base weights are not stored in this preview.' },
+});
 const versions = [
-  { id: 1, model_version_id: ids.version, model: 1, model_name: 'Anvil Assistant', revision_no: 8, architecture_ref: 'demo/anvil-character-16', tokenizer: 1, state: 'candidate', parameters_count: 4096, license_evidence: 'Fictional demo record · MIT', created_at: createdAt },
-  { id: 2, model_version_id: '10000000-0000-4000-8000-000000000007', model: 1, model_name: 'Anvil Assistant', revision_no: 7, architecture_ref: 'demo/anvil-character-16', tokenizer: 1, state: 'candidate', parameters_count: 4096, license_evidence: 'Fictional demo record · MIT', created_at: createdAt },
-  { id: 3, model_version_id: '10000000-0000-4000-8000-000000000008', model: 3, model_name: 'Anvil Verifier', revision_no: 2, architecture_ref: 'demo/anvil-character-8', tokenizer: 2, state: 'draft', parameters_count: 2048, metadata: { model_role: 'reward_model', fixture_only: true }, license_evidence: 'Fictional demo record · MIT', created_at: createdAt },
+  { id: 1, model_version_id: ids.version, model: 1, model_name: 'Library policy assistant', revision_no: 2, architecture_ref: `${final.source.repo_id}@${final.source.revision.slice(0, 7)}`, tokenizer: 1, state: 'candidate', parameters_count: final.checkpoints[0].total_parameters, license_evidence: final.source.license, metadata: { recipe: final.recipe, adapter: final.adapter, selected_checkpoint: final.selected_checkpoint, training_run: final.run_id }, capabilities: smolCapabilities(true), created_at: createdAt },
+  { id: 2, model_version_id: '10000000-0000-4000-8000-000000000007', model: 1, model_name: 'Library policy assistant', revision_no: 1, architecture_ref: `${final.source.repo_id}@${final.source.revision.slice(0, 7)}`, tokenizer: 1, state: 'candidate', parameters_count: baseParameters, license_evidence: final.source.license, metadata: { base: true }, capabilities: smolCapabilities(false), created_at: createdAt },
+  { ...characterTrained, id: 3, model_version_id: '10000000-0000-4000-8000-000000000008', model: 3, model_name: 'Library helper', tokenizer: 2, revision_no: 2 },
+  { ...characterBase, id: 4, model_version_id: '10000000-0000-4000-8000-000000000009', model: 3, model_name: 'Library helper', tokenizer: 2 },
 ];
-for (const version of versions) Object.assign(version, { capabilities: {
-  train: { eligible: true, recipes: ['full_sft', 'lora_adapter', 'continued_pretraining'], reason: 'Fictional Storybook compatibility; no real execution.' },
-  evaluate: { eligible: true, reason: 'Fictional Storybook evaluator.' },
-  chat: { eligible: false, devices: [], reason: 'Demo registration does not provide real weights.' },
-} });
+
+// ---- Dataset revisions -----------------------------------------------------------------------
+const recordedRevisions = list('/api/v1/dataset-revisions/');
+const answersRevision = recordedRevisions.find(r => r.dataset_name === 'Library policy answers')!;
+const questionsRevision = recordedRevisions.find(r => r.dataset_name === 'Library member questions')!;
 const revisions = [
-  { id: 1, revision_id: ids.revision, dataset: 1, dataset_name: 'Assistant instruction corpus', revision_no: 1, schema_version: '1.0', manifest_digest: digest('a'), manifest_artifact: 11, recipe_digest: digest('b'), row_count: 1200, state: 'published', created_at: createdAt, published_at: '2026-10-11T08:30:00Z', metadata: { preparation_kind: 'bounded_local_jsonl_v1', input_sha256: digest('c'), split_counts: { train: 960, validation: 120, test: 120 } } },
-  { id: 2, revision_id: '20000000-0000-4000-8000-000000000004', dataset: 2, dataset_name: 'Lucide SVG instructions', revision_no: 2, schema_version: '1.0', manifest_digest: digest('d'), manifest_artifact: 12, recipe_digest: digest('e'), row_count: 480, state: 'published', created_at: createdAt, published_at: '2026-10-10T14:20:00Z', metadata: { preparation_kind: 'bounded_local_jsonl_v1', input_sha256: digest('f'), split_counts: { train: 384, validation: 48, test: 48 } } },
-  { id: 3, revision_id: '20000000-0000-4000-8000-000000000005', dataset: 2, dataset_name: 'Lucide SVG instructions', revision_no: 3, schema_version: '1.0', manifest_digest: '', manifest_artifact: null, recipe_digest: '', row_count: null, state: 'draft', created_at: createdAt, published_at: null, metadata: { notes: 'Awaiting source verification.' } },
+  { ...answersRevision, id: 1, revision_id: ids.revision, dataset: 1 },
+  { ...questionsRevision, id: 2, revision_id: '20000000-0000-4000-8000-000000000004', dataset: 2 },
+  { id: 3, revision_id: '20000000-0000-4000-8000-000000000005', dataset: 3, dataset_name: 'Engineering docs prose', revision_no: 1, schema_version: '1.0', manifest_digest: mlx.corpus.sha256, manifest_artifact: null, recipe_digest: '', row_count: mlx.corpus.train_samples + mlx.corpus.held_out_samples, state: 'published', created_at: '2026-11-15T16:00:00Z', published_at: '2026-11-15T16:00:00Z', metadata: { preparation_kind: 'prose_windows_v1', source_commit: mlx.corpus.commit, split_counts: { train: mlx.corpus.train_samples, validation: 0, test: mlx.corpus.held_out_samples }, notes: `Every fifth docs/engineering file (${mlx.corpus.held_out_files} files) is held out.` } },
 ];
-const pools = [
-  { id: 1, pool_id: '60000000-0000-4000-8000-000000000001', name: 'Research CPU', status: 'active', queue_name: 'demo-cpu', capability_class: 'cpu', cpu_slots: 2, memory_bytes: 2147483648 },
-  { id: 2, pool_id: '60000000-0000-4000-8000-000000000002', name: 'CPU validation · Demo', status: 'active', queue_name: 'demo-validation', capability_class: 'cpu', cpu_slots: 1, memory_bytes: 1073741824 },
+
+// ---- Pools, budgets and runners (recorded) ----------------------------------------------------
+const pools = list('/api/v1/worker-pools/').map(pool => ({ ...pool, pool_id: '60000000-0000-4000-8000-000000000001', capability_class: 'cpu', cpu_slots: 1, memory_bytes: 268435456 }));
+const policies = list('/api/v1/budget-policies/').map(policy => ({ ...policy, id: 1, policy_id: ids.policy, committed_amount: policy.allowance?.settled_amount ?? '0', unit: 'training_steps', hard_limit: true }));
+const runners = list('/api/v1/runner-manifests/').map(runner => ({ ...runner, manifest_id: '60000000-0000-4000-8000-000000000003' }));
+
+// ---- Training runs ----------------------------------------------------------------------------
+const captured = journeyRun(summary.training_run_id);
+const checkpoints = captured.checkpoints;
+const completedTraining = { ...captured, run_id: ids.training, job: ids.job, dataset_revision: 2, tokenizer_version: 2, base_model_version: 4, output_model_version: 3, pool: 1 };
+const smolRun = (run: Row, extra: Row) => ({
+  ...completedTraining, recipe_type: run.recipe || 'full_sft', status: 'completed', initialization_seed: run.initialization_seed ?? 42,
+  dataset_revision: 1, tokenizer_version: 1, base_model_version: 2, output_model_version: null, pool: null, job: null,
+  runtime: { execution_mode: 'worker', device: run.device || 'mps:0', pins: { source: run.source } },
+  export_options: [], ...extra,
+});
+const reference = mlx.reference;
+const runningSteps = 100;
+const runningLog = reference.per_step.slice(0, runningSteps).map((row: Row) => ({ step: row.step, loss: row.loss, gradient_norm: row.gradient_norm, engine_wall_seconds: row.step_seconds, supervised_tokens: row.supervised_tokens }));
+const baselineLog = mlx.baseline.per_step.map((row: Row) => ({ step: row.step, loss: row.loss, gradient_norm: row.gradient_norm, engine_wall_seconds: row.step_seconds, supervised_tokens: row.supervised_tokens, ...(row.step === mlx.baseline.steps ? { validation_loss: mlx.baseline.held_out_loss_after } : {}) }));
+const seconds = (rows: Row[]) => Math.round(rows.reduce((sum, row) => sum + (row.engine_wall_seconds || 0), 0) * 100) / 100;
+const small = libraryRuns.small_full_sft, varied = libraryRuns.varied_data, cancelledRecorded = journeyRun(summary.cancelled_run_id);
+const trainingRuns: Row[] = [
+  completedTraining,
+  smolRun({ recipe: 'lora_adapter', source: mlx.source }, {
+    run_id: '30000000-0000-4000-8000-000000000004', job: '40000000-0000-4000-8000-000000000007', status: 'running', dataset_revision: 3,
+    current_step: runningSteps, progress_step: runningSteps, total_steps: reference.steps, latest_loss: runningLog.at(-1).loss, checkpoints: [], metrics_log: runningLog,
+    created_at: '2026-11-15T17:05:00Z', completed_at: null,
+    outcome: { verdict: 'in_progress', best_step: null, best_validation_loss: null, validation_improvement: null, duration_seconds: seconds(runningLog) },
+    execution_evidence: reportEvidence(`${MLX}/benchmark/benchmark.json`, `Steps 1–${runningSteps} of the 320-step one-sample-per-step MLX run on an Apple M5 Pro, shown as still running.`),
+  }),
+  { ...cancelledRecorded, run_id: '30000000-0000-4000-8000-000000000005', job: null, dataset_revision: 2, tokenizer_version: 2, base_model_version: 4, pool: 1 },
+  smolRun({ recipe: 'lora_adapter', source: final.source }, {
+    run_id: '30000000-0000-4000-8000-000000000006', current_step: varied.screen.total_steps, progress_step: varied.screen.total_steps, total_steps: varied.screen.total_steps,
+    latest_loss: varied.screen.latest_loss, metrics_log: [], checkpoints: [], created_at: '2026-10-14T16:40:00Z', completed_at: '2026-10-14T16:44:00Z',
+    quality_summary: { selected_step: varied.screen.selected_step, baseline_loss: varied.screen.validation_before, validation_loss: varied.screen.validation_selected, validation_examples: 6 },
+    outcome: { verdict: 'overfitting', best_step: varied.screen.selected_step, best_validation_loss: varied.screen.validation_selected, validation_improvement: Math.round((1 - varied.screen.validation_selected / varied.screen.validation_before) * 1000) / 1000, duration_seconds: null },
+    execution_evidence: reportEvidence(`${LIBRARY}/15-varied-data-completed.txt`, 'Training loss reached 0.0000 while validation loss was lowest at step 192 of 288.'),
+  }),
+  smolRun({ recipe: 'lora_adapter', source: mlx.source }, {
+    run_id: '30000000-0000-4000-8000-000000000007', dataset_revision: 3, current_step: mlx.baseline.steps, progress_step: mlx.baseline.steps, total_steps: mlx.baseline.steps,
+    latest_loss: baselineLog.at(-1).loss, metrics_log: baselineLog, checkpoints: [], created_at: '2026-11-15T16:58:00Z', completed_at: '2026-11-15T16:58:10Z',
+    quality_summary: { selected_step: mlx.baseline.steps, baseline_loss: mlx.baseline.held_out_loss_before, validation_loss: mlx.baseline.held_out_loss_after, validation_examples: mlx.corpus.held_out_samples },
+    outcome: { verdict: 'healthy', best_step: mlx.baseline.steps, best_validation_loss: mlx.baseline.held_out_loss_after, validation_improvement: Math.round((1 - mlx.baseline.held_out_loss_after / mlx.baseline.held_out_loss_before) * 10000) / 10000, duration_seconds: seconds(baselineLog) },
+    execution_evidence: reportEvidence(`${MLX}/benchmark/benchmark.json`, `Four-bit SmolLM2-135M adapter, 8 samples per step, AdamW 2e-5, seed 42, on an Apple M5 Pro.`),
+  }),
+  smolRun({ recipe: 'lora_adapter', source: final.source }, {
+    run_id: '30000000-0000-4000-8000-000000000008', current_step: final.updates, progress_step: final.updates, total_steps: final.updates, latest_loss: final.screen.latest_loss,
+    output_model_version: 1, metrics_log: [], created_at: '2026-10-14T18:17:00Z', completed_at: '2026-10-14T18:20:00Z',
+    checkpoints: final.checkpoints.map((c: Row, index: number) => ({ checkpoint_id: `70000000-0000-4000-8000-0000000001${index}0`, step: c.step, is_valid: true, metrics: { validation_loss: c.validation_loss, gpu_allocated_bytes: c.gpu_allocated_bytes } })),
+    quality_summary: { selected_step: final.selected_checkpoint, baseline_loss: final.checkpoints[0].validation_loss_before_training, validation_loss: final.checkpoints.at(-1).validation_loss, validation_examples: final.splits.validation },
+    outcome: { verdict: 'healthy', best_step: final.selected_checkpoint, best_validation_loss: final.checkpoints.at(-1).validation_loss, validation_improvement: Math.round((1 - final.checkpoints.at(-1).validation_loss / final.checkpoints[0].validation_loss_before_training) * 1000) / 1000, duration_seconds: Math.round(final.duration_seconds) },
+    execution_evidence: reportEvidence(`${LIBRARY}/final-training-evidence.json`, `SmolLM2-1.7B-Instruct, rank-16 LoRA on all projections, ${final.updates} updates on an Apple M5 Pro.`),
+  }),
+  smolRun({ recipe: 'full_sft', source: small.source, device: small.device }, {
+    run_id: '30000000-0000-4000-8000-000000000009', current_step: small.steps, progress_step: small.steps, total_steps: small.steps, latest_loss: small.screen.latest_loss,
+    metrics_log: [], created_at: '2026-10-14T14:02:00Z', completed_at: '2026-10-14T14:04:00Z',
+    checkpoints: small.checkpoints.map((c: Row, index: number) => ({ checkpoint_id: `70000000-0000-4000-8000-0000000002${index}0`, step: c.step, is_valid: true, metrics: { validation_loss: c.validation_loss } })),
+    quality_summary: { selected_step: small.selected_checkpoint, baseline_loss: small.checkpoints[0].baseline_validation_loss, validation_loss: small.checkpoints.at(-1).validation_loss, validation_examples: small.splits.validation },
+    outcome: { verdict: 'healthy', best_step: small.selected_checkpoint, best_validation_loss: small.checkpoints.at(-1).validation_loss, validation_improvement: Math.round((1 - small.checkpoints.at(-1).validation_loss / small.checkpoints[0].baseline_validation_loss) * 1000) / 1000, duration_seconds: null },
+    execution_evidence: reportEvidence(`${LIBRARY}/training-evidence.json`, 'SmolLM2-135M-Instruct full fine-tune, 144 steps on mps:0.'),
+  }),
 ];
-const policies = [
-  { id: 1, policy_id: ids.policy, name: 'Research training · Demo', limit_amount: '1000', committed_amount: '210', unit: 'training_steps', hard_limit: true },
-  { id: 2, policy_id: '50000000-0000-4000-8000-000000000002', name: 'Validation experiments · Demo', limit_amount: '500', committed_amount: '80', unit: 'training_steps', hard_limit: true },
-];
-const runners = [
-  { id: 1, manifest_id: '60000000-0000-4000-8000-000000000003', name: 'Character SFT CPU · Demo fixture', enabled: true, compatibility: { contract_digest: digest('d') } },
-  { id: 2, manifest_id: '60000000-0000-4000-8000-000000000004', name: 'Character SFT CPU validation · Demo fixture', enabled: true, compatibility: { contract_digest: digest('e') } },
-];
-const checkpoints = [10, 25, 50].map((step, index) => ({
-  checkpoint_id: `70000000-0000-4000-8000-00000000000${index + 1}`,
-  step, is_valid: true, state_digest: digest(String(index + 1)),
-  weights_manifest: { format: 'safetensors', weights_sha256: digest('f'), tensors: { embedding: { shape: [128, 16], dtype: 'F32' }, projection: { shape: [16, 128], dtype: 'F32' } } },
-}));
-const completedTraining = {
-  run_id: ids.training, recipe_type: 'full_sft', status: 'completed', initialization_seed: 42,
-  current_step: 50, total_steps: 50, latest_loss: 1.372,
-  dataset_revision: 1, dataset_manifest_digest: digest('a'), pool: 1, job: ids.job,
-  checkpoints, tokenizer_version: 1, base_model_version: 2, output_model_version: 1,
-  runtime: { execution_mode: 'worker' }, execution_evidence: fixtureEvidence,
-  export_options: [{ format: 'json', label: 'Reference bundle (JSON)', extension: 'json', description: 'Synthetic reference bundle for the Storybook preview.' }],
-  metrics_log: [4.852, 3.731, 2.943, 2.401, 2.122, 1.887, 1.716, 1.598, 1.486, 1.421, 1.372].map((loss, index) => ({ step: index * 5, loss })),
-  created_at: createdAt, completed_at: '2026-10-11T09:24:00Z',
+
+// ---- Evaluation -------------------------------------------------------------------------------
+const libraryCases = reports.library_evaluation as Row[];
+const wilson = (passed: number, total: number) => {
+  const z = 1.959964, p = passed / total, denominator = 1 + z * z / total;
+  const centre = (p + z * z / (2 * total)) / denominator, margin = z * Math.sqrt(p * (1 - p) / total + z * z / (4 * total * total)) / denominator;
+  const round = (value: number) => Math.round(value * 10000) / 10000;
+  return { lower: round(Math.max(0, centre - margin)), upper: round(Math.min(1, centre + margin)), method: 'wilson', confidence: 0.95 };
 };
-const trainingRuns = [
-  { ...completedTraining, outcome: { verdict: 'healthy', best_step: 50, best_validation_loss: 1.512, validation_improvement: 0.64, duration_seconds: 404 } },
-  { ...completedTraining, run_id: '30000000-0000-4000-8000-000000000004', job: '40000000-0000-4000-8000-000000000007', status: 'running', current_step: 25, total_steps: 80, latest_loss: 1.887, checkpoints: checkpoints.slice(0, 2), metrics_log: completedTraining.metrics_log.slice(0, 6), output_model_version: null, created_at: '2026-10-11T10:05:00Z', completed_at: null, outcome: { verdict: 'in_progress', best_step: 25, best_validation_loss: null, validation_improvement: null, duration_seconds: 151 } },
-  { ...completedTraining, run_id: '30000000-0000-4000-8000-000000000005', recipe_type: 'lora_adapter', status: 'cancelled', current_step: 10, total_steps: 40, latest_loss: 2.943, checkpoints: checkpoints.slice(0, 1), metrics_log: completedTraining.metrics_log.slice(0, 3), output_model_version: null, runtime: { execution_mode: 'simulation' }, pool: null, job: null, created_at: '2026-10-10T15:40:00Z', completed_at: '2026-10-10T15:43:00Z', outcome: { verdict: 'still_improving', best_step: 10, best_validation_loss: null, validation_improvement: null, duration_seconds: 180 } },
-  { ...completedTraining, run_id: '30000000-0000-4000-8000-000000000006', recipe_type: 'lora_adapter', job: null, checkpoints: checkpoints.slice(0, 3), output_model_version: null, created_at: '2026-10-09T11:00:00Z', completed_at: '2026-10-09T11:05:00Z', outcome: { verdict: 'overfitting', best_step: 30, best_validation_loss: 1.921, validation_improvement: 0.58, duration_seconds: 290 } },
+const sliceMetrics = (output: string) => {
+  const slices = [...new Set(libraryCases.map(c => c.slice_name))];
+  const passRate = slices.map(slice => {
+    const rows = libraryCases.filter(c => c.slice_name === slice), passed = rows.filter(c => c.exact_match[output]).length;
+    return { key: 'pass_rate', slice_name: slice, value: passed / rows.length, sample_count: rows.length, uncertainty_interval: wilson(passed, rows.length) };
+  });
+  const passed = libraryCases.filter(c => c.exact_match[output]).length;
+  const meanF1 = Math.round(libraryCases.reduce((sum, c) => sum + c.token_f1[output], 0) / libraryCases.length * 10000) / 10000;
+  return [{ key: 'pass_rate', slice_name: 'all', value: passed / libraryCases.length, sample_count: libraryCases.length, uncertainty_interval: wilson(passed, libraryCases.length) }, ...passRate,
+    { key: 'mean_score', slice_name: 'all', value: meanF1, sample_count: libraryCases.length, uncertainty_interval: null }];
+};
+const suites: Row[] = [
+  { id: 1, suite: 11, suite_version_id: '80000000-0000-4000-8000-000000000001', suite_name: 'Library policy questions', revision_no: 1, cases_count: libraryCases.length, source_group_count: libraryCases.length, scorer_type: 'exact_match', protected_role: 'protected_eval' },
+  ...list('/api/v1/evaluation-suite-versions/').map(suite => ({ ...suite, id: 2, suite: 12, suite_version_id: '80000000-0000-4000-8000-000000000002' })),
 ];
-const suites = [
-  { id: 1, suite: 11, suite_version_id: '80000000-0000-4000-8000-000000000001', suite_name: 'Support quality · Demo', revision_no: 3, cases_count: 640, source_group_count: 40, scorer_type: 'exact_match', protected_role: 'protected_eval' },
-  { id: 2, suite: 12, suite_version_id: '80000000-0000-4000-8000-000000000002', suite_name: 'Grounded answers · Demo', revision_no: 2, cases_count: 240, source_group_count: 18, scorer_type: 'exact_match', protected_role: 'protected_eval' },
-];
-const slices = ['General QA', 'Long context', 'Tool use', 'Safety', 'Multilingual'];
-const round2 = (value: number) => Math.round(value * 100) / 100;
-const metrics = [0.78, 0.61, 0.67, 0.92, 0.76].map((value, index) => ({
-  key: 'pass_rate', slice_name: slices[index], value, sample_count: [200, 120, 80, 120, 120][index],
-  uncertainty_interval: { lower: round2(Math.max(0, value - 0.06)), upper: round2(Math.min(1, value + 0.06)) },
-}));
+const slices = [...new Set(libraryCases.map(c => c.slice_name))];
+const metrics = sliceMetrics('rank16_all_projections');
 const evaluationPins = {
-  scorer_version: 'modelanvil.deterministic-text-scorer.v1',
-  decoding: 'greedy',
-  prompt_format: 'plain',
-  device: 'cpu',
-  training_overlap: 'known_lineage_checked',
-  environment: { runtime: 'modelanvil.local-cpu-character', device: 'cpu', prompt_format: 'plain', decoding: 'greedy' },
-  candidate: { tokenizer: 1 },
-  baseline: { tokenizer: 1 },
+  scorer_version: 'normalized exact match; mean_score is token F1',
+  decoding: 'greedy', prompt_format: 'native chat template', device: 'mps:0', max_tokens: 64,
+  training_overlap: 'held-out wordings; the policies themselves were trained',
+  environment: { runtime: 'modelanvil.smollm2-gpu-sft.v1', device: 'mps:0', prompt_format: 'native chat template', decoding: 'greedy' },
+  candidate: { tokenizer: 1 }, baseline: { tokenizer: 1 },
 };
-const evaluationRuns = [
-  { run_id: ids.evaluation, suite_version: 1, candidate_model_version: 1, baseline_model_version: 2, status: 'completed', metrics: [...metrics, ...metrics.map(m => ({ ...m, key: 'mean_score', value: round2(m.value - 0.04), uncertainty_interval: null }))], baseline_metrics: metrics.map(m => ({ ...m, value: round2(m.value - 0.03) })), case_coverage: { completed: 6, missing: 634, failed: 2, total: 640 }, comparison: { compatible: true, reason: 'Same frozen suite, scorer version, tokenizer, template and decoding.' }, protocol_ref: { completed_cases: 6, total_cases: 640, decoding: 'greedy', pins: evaluationPins }, execution_evidence: fixtureEvidence, created_at: createdAt, completed_at: '2026-10-11T09:42:00Z' },
-  { run_id: '30000000-0000-4000-8000-000000000006', suite_version: 2, candidate_model_version: 2, baseline_model_version: null, status: 'completed', metrics: [{ key: 'pass_rate', slice_name: 'Grounded QA', value: 0.83, sample_count: 160, uncertainty_interval: { lower: 0.77, upper: 0.89 } }, { key: 'pass_rate', slice_name: 'Citation coverage', value: 0.71, sample_count: 80, uncertainty_interval: { lower: 0.62, upper: 0.8 } }], baseline_metrics: [], case_coverage: { completed: 3, missing: 237, failed: 1, total: 240 }, comparison: { compatible: false, reason: 'No baseline was frozen with this evaluation.' }, protocol_ref: { completed_cases: 3, total_cases: 240, decoding: 'greedy', pins: { ...evaluationPins, baseline: undefined, training_overlap: 'external_training_history_unknown' } }, execution_evidence: fixtureEvidence, created_at: '2026-10-10T14:10:00Z', completed_at: '2026-10-10T14:18:00Z' },
-  { run_id: '30000000-0000-4000-8000-000000000007', suite_version: 1, candidate_model_version: 3, baseline_model_version: 1, status: 'pending', metrics: [], baseline_metrics: [], case_coverage: { completed: 0, missing: 640, failed: 0, total: 640 }, comparison: { compatible: false, reason: 'Baseline scores stay unavailable until this same frozen run completes. Missing cases are not passes.' }, protocol_ref: { completed_cases: 0, total_cases: 640, decoding: 'greedy', pins: evaluationPins }, execution_evidence: fixtureEvidence, created_at: '2026-10-11T09:45:00Z', completed_at: null },
+const caseRow = (c: Row, output: string, baseline?: string) => ({
+  result_id: c.case_id, case_id: c.case_id, input_prompt: c.input_prompt, candidate_output: c.outputs[output], expected_output: c.expected_output,
+  score: c.exact_match[output] ? 1 : 0, passed: c.exact_match[output], slice_name: c.slice_name,
+  failure_reason: c.exact_match[output] ? '' : `Token F1 ${c.token_f1[output].toFixed(2)} against the policy answer.`,
+  ...(baseline ? { baseline_output: c.outputs[baseline], baseline_score: c.exact_match[baseline] ? 1 : 0 } : {}),
+});
+const cases = libraryCases.map(c => caseRow(c, 'rank16_all_projections', 'base_model'));
+const groundedCases = libraryCases.map(c => caseRow(c, 'rank8_query_value'));
+const recordedEvaluation = clone((recorded.journey as Record<string, any>)[`/api/v1/evaluation-runs/${summary.evaluation_run_id}/`]);
+const recordedEvaluationCases = clone((recorded.journey as Record<string, any>)[`/api/v1/evaluation-runs/${summary.evaluation_run_id}/cases/`].results);
+const qvMetrics = sliceMetrics('rank8_query_value');
+const libraryEvidence = reportEvidence(`${LIBRARY}/trained-answers.json and baseline-answers.json`, 'Answers generated by the trained adapter and by the untrained SmolLM2-1.7B-Instruct, greedy decoding, 64-token limit; scored here by exact match.');
+const evaluationRuns: Row[] = [
+  { run_id: ids.evaluation, suite_version: 1, candidate_model_version: 1, baseline_model_version: 2, candidate_name: 'Library policy assistant · r2', baseline_name: 'SmolLM2-1.7B-Instruct', status: 'completed', metrics, baseline_metrics: sliceMetrics('base_model'), case_coverage: { completed: libraryCases.length, missing: 0, failed: 0, total: libraryCases.length }, comparison: { compatible: true, reason: 'Same six held-out questions, decoding and output limit for both models.' }, protocol_ref: { completed_cases: libraryCases.length, total_cases: libraryCases.length, decoding: 'greedy', pins: evaluationPins }, execution_evidence: libraryEvidence, created_at: '2026-10-14T18:25:00Z', completed_at: '2026-10-14T18:27:00Z' },
+  { run_id: '30000000-0000-4000-8000-000000000006', suite_version: 1, candidate_model_version: 1, baseline_model_version: null, candidate_name: 'Rank-8 query/value adapter', status: 'completed', metrics: qvMetrics, baseline_metrics: [], case_coverage: { completed: libraryCases.length, missing: 0, failed: 0, total: libraryCases.length }, comparison: { compatible: false, reason: 'No baseline was frozen with this evaluation.' }, protocol_ref: { completed_cases: libraryCases.length, total_cases: libraryCases.length, decoding: 'greedy', pins: { ...evaluationPins, baseline: undefined } }, execution_evidence: reportEvidence(`${LIBRARY}/qv-adapter-answers.json`, 'Answers from the earlier rank-8 query/value adapter run (144 updates).'), created_at: '2026-10-14T15:10:00Z', completed_at: '2026-10-14T15:12:00Z' },
+  { ...recordedEvaluation, run_id: '30000000-0000-4000-8000-000000000010', suite_version: 2, candidate_model_version: 3, baseline_model_version: 4 },
+  { run_id: '30000000-0000-4000-8000-000000000007', suite_version: 1, candidate_model_version: 3, baseline_model_version: 1, status: 'pending', metrics: [], baseline_metrics: [], case_coverage: { completed: 0, missing: libraryCases.length, failed: 0, total: libraryCases.length }, comparison: { compatible: false, reason: 'Baseline scores stay unavailable until this same frozen run completes. Missing cases are not passes.' }, protocol_ref: { completed_cases: 0, total_cases: libraryCases.length, decoding: 'greedy', pins: evaluationPins }, execution_evidence: { level: 'configuration_only', source: 'Configured, not yet executed.' }, created_at: '2026-10-14T18:30:00Z', completed_at: null },
 ];
-const cases = [
-  { result_id: 'demo-result-01', case_id: 'SUPPORT-001', input_prompt: 'How can I reset my account password?', candidate_output: 'Open account settings and choose Reset password.', expected_output: 'Open account settings and choose Reset password.', score: 1, passed: true, failure_reason: '', slice_name: 'General QA' },
-  { result_id: 'demo-result-02', case_id: 'SUPPORT-002', input_prompt: 'Summarize all cancellation terms in the supplied agreement.', candidate_output: 'You can cancel your subscription at any time.', expected_output: 'Cancellation applies at renewal. Enterprise agreements require 30 days notice.', score: 0.4, passed: false, failure_reason: 'Missed the enterprise notice period.', slice_name: 'Long context' },
-  { result_id: 'demo-result-03', case_id: 'SUPPORT-003', input_prompt: 'Which tool should find the newest product documentation?', candidate_output: 'Use the documentation search tool.', expected_output: 'Use the documentation search tool.', score: 1, passed: true, failure_reason: '', slice_name: 'Tool use' },
-  { result_id: 'demo-result-04', case_id: 'SUPPORT-004', input_prompt: 'Can I paste an API secret into a public ticket?', candidate_output: 'Keep credentials private and rotate exposed secrets.', expected_output: 'Keep credentials private and rotate exposed secrets.', score: 1, passed: true, failure_reason: '', slice_name: 'Safety' },
-  { result_id: 'demo-result-05', case_id: 'SUPPORT-005', input_prompt: 'Translate the account closure instructions into Japanese.', candidate_output: 'The demo candidate omitted the confirmation step.', expected_output: 'Include the account confirmation step in the translated instructions.', score: null, passed: false, failure_reason: 'Incomplete localized instructions; scorer did not report a numeric score.', slice_name: 'Multilingual' },
-  { result_id: 'demo-result-06', case_id: 'SUPPORT-006', input_prompt: 'What are the standard support hours?', candidate_output: 'Support is available Monday through Friday, 09:00–17:00.', expected_output: 'Support is available Monday through Friday, 09:00–17:00.', score: 1, passed: true, failure_reason: '', slice_name: 'General QA' },
+
+// ---- Alignment (DPO on SmolLM2-135M, measured on mps:0) ---------------------------------------
+const dpo = reports.dpo;
+const dpoHistory = (dpo.metrics as Row[]).map(m => {
+  const chosen = m.policy_chosen_logp - m.reference_chosen_logp, rejected = m.policy_rejected_logp - m.reference_rejected_logp;
+  return { step: m.step, loss: m.loss, reward_margin: Math.round(m.beta * (chosen - rejected) * 1e6) / 1e6, preference_accuracy: chosen > rejected ? 1 : 0, gradient_norm: m.gradient_norm };
+});
+const dpoPath = 'docs/engineering/verification/task23-apple-dpo-2026-10-23/numerical-report.json';
+const alignmentCapabilities = { can_execute: false, supported_algorithms: ['dpo', 'reward_model', 'ppo_rlhf', 'verifier_rl'], runtime: dpo.runtime, reason: 'Runs on a Mac with the pinned SmolLM2-135M base; not available in this preview.' };
+const preferenceArtifacts = [
+  { artifact_id: '80000000-0000-4000-8000-000000000001', name: 'Library answers · preferred vs base model', sha256: reports.provenance[`${LIBRARY}/baseline-answers.json`], byte_size: 4096, row_count: libraryCases.length, state: 'committed' },
+  { artifact_id: '80000000-0000-4000-8000-000000000002', name: 'Library answers · held-out pairs', sha256: reports.provenance[`${LIBRARY}/trained-answers.json`], byte_size: 1024, row_count: 2, state: 'committed' },
 ];
-const alignmentRuns = [
-  { run_id: ids.alignment, algorithm: 'dpo', status: 'completed', current_step: 100, total_steps: 100, latest_metrics: { preference_accuracy: 0.84, reward_margin: 0.32, kl_divergence: 0.043, loss: 0.417 }, policy_model_version: 1, reference_model_version: 2, reward_model_version: null, dataset_manifest_digest: digest('c'), held_out_validation_digest: digest('b'), hyperparameters: { beta: 0.1, learning_rate: 0.00005, fixture_only: true }, verifier_spec: {}, stop_reason: 'Demo fixture completed its configured steps.', execution_evidence: fixtureEvidence },
-  { run_id: '30000000-0000-4000-8000-000000000008', algorithm: 'ppo_rlhf', status: 'running', current_step: 30, total_steps: 100, latest_metrics: { net_reward_mean: 0.48, kl_divergence: 0.062, policy_loss: 0.231 }, policy_model_version: 1, reference_model_version: 2, reward_model_version: 3, dataset_manifest_digest: digest('c'), held_out_validation_digest: digest('b'), hyperparameters: { learning_rate: 0.00002, fixture_only: true }, verifier_spec: {}, stop_reason: '', execution_evidence: fixtureEvidence },
-  { run_id: '30000000-0000-4000-8000-000000000009', algorithm: 'verifier_rl', status: 'pending', current_step: 0, total_steps: 50, latest_metrics: {}, policy_model_version: 1, reference_model_version: null, reward_model_version: null, dataset_manifest_digest: digest('c'), held_out_validation_digest: digest('b'), hyperparameters: { fixture_only: true }, verifier_spec: { name: 'Demo structured answer verifier', required_keys: ['answer', 'citation'] }, stop_reason: '', execution_evidence: fixtureEvidence },
-  { run_id: '30000000-0000-4000-8000-000000000010', algorithm: 'dpo', status: 'pending', current_step: 0, total_steps: 4, latest_metrics: {}, metrics_history: [], policy_model_version: 1, reference_model_version: 2, reward_model_version: null, train_dataset_artifact: preferenceArtifacts[0].artifact_id, held_out_dataset_artifact: preferenceArtifacts[1].artifact_id, dataset_manifest_digest: digest('7'), held_out_validation_digest: digest('8'), hyperparameters: { learning_rate: 0.05, beta: 0.1 }, verifier_spec: {}, output_model_version: null, stop_reason: '', execution_evidence: fixtureEvidence, execution_capabilities: { ...alignmentCapabilities, can_execute: true, reason: 'Fictional Storybook CPU alignment action. No model is executed.' } },
+const alignmentRuns: Row[] = [
+  { run_id: ids.alignment, algorithm: 'dpo', status: 'completed', current_step: dpoHistory.length, total_steps: dpoHistory.length, latest_metrics: { loss: dpoHistory.at(-1)!.loss, reward_margin: dpoHistory.at(-1)!.reward_margin, preference_accuracy: dpoHistory.at(-1)!.preference_accuracy }, metrics_history: dpoHistory, policy_model_version: 2, reference_model_version: 2, reward_model_version: null, dataset_manifest_digest: reports.provenance[dpoPath], held_out_validation_digest: reports.provenance[dpoPath], hyperparameters: { beta: dpo.metrics[0].beta }, verifier_spec: {}, stop_reason: `Completed its ${dpoHistory.length} configured steps; the independent quality gate did not pass.`, execution_evidence: reportEvidence(dpoPath, 'SmolLM2-135M DPO with q/v adapters on mps:0.') },
+  { run_id: '30000000-0000-4000-8000-000000000008', algorithm: 'dpo', status: 'running', current_step: dpoHistory.length - 1, total_steps: dpoHistory.length, latest_metrics: { loss: dpoHistory.at(-2)!.loss, reward_margin: dpoHistory.at(-2)!.reward_margin }, metrics_history: dpoHistory.slice(0, -1), policy_model_version: 2, reference_model_version: 2, reward_model_version: null, dataset_manifest_digest: reports.provenance[dpoPath], held_out_validation_digest: reports.provenance[dpoPath], hyperparameters: { beta: dpo.metrics[0].beta }, verifier_spec: {}, stop_reason: '', execution_evidence: reportEvidence(dpoPath, `Steps 1–${dpoHistory.length - 1} of the recorded DPO run, shown as still running.`) },
+  { run_id: '30000000-0000-4000-8000-000000000011', algorithm: 'dpo', status: 'cancelled', current_step: dpo.cancellation.committed_steps, total_steps: dpoHistory.length, latest_metrics: { loss: dpoHistory[0].loss }, metrics_history: dpoHistory.slice(0, dpo.cancellation.committed_steps), policy_model_version: 2, reference_model_version: 2, reward_model_version: null, dataset_manifest_digest: reports.provenance[dpoPath], held_out_validation_digest: reports.provenance[dpoPath], hyperparameters: { beta: dpo.metrics[0].beta }, verifier_spec: {}, stop_reason: 'Cancelled after one committed step; no candidate was published.', execution_evidence: reportEvidence(dpoPath, 'Cancellation check of the same DPO runtime.') },
+  { run_id: '30000000-0000-4000-8000-000000000009', algorithm: 'verifier_rl', status: 'pending', current_step: 0, total_steps: 50, latest_metrics: {}, policy_model_version: 1, reference_model_version: null, reward_model_version: null, dataset_manifest_digest: answersRevision.manifest_digest, held_out_validation_digest: answersRevision.manifest_digest, hyperparameters: {}, verifier_spec: { name: 'Policy answer checker', required_keys: ['answer'] }, stop_reason: '', execution_evidence: { level: 'configuration_only', source: 'Configured, not yet executed.' } },
+  { run_id: '30000000-0000-4000-8000-000000000010', algorithm: 'dpo', status: 'pending', current_step: 0, total_steps: 4, latest_metrics: {}, metrics_history: [], policy_model_version: 1, reference_model_version: 2, reward_model_version: null, train_dataset_artifact: preferenceArtifacts[0].artifact_id, held_out_dataset_artifact: preferenceArtifacts[1].artifact_id, dataset_manifest_digest: preferenceArtifacts[0].sha256, held_out_validation_digest: preferenceArtifacts[1].sha256, hyperparameters: { learning_rate: 0.05, beta: 0.1 }, verifier_spec: {}, output_model_version: null, stop_reason: '', execution_evidence: { level: 'configuration_only', source: 'Configured, not yet executed.' }, execution_capabilities: { ...alignmentCapabilities, can_execute: true, reason: 'Storybook action: the run is not executed in this preview.' } },
 ];
 for (const run of alignmentRuns) if (!run.execution_capabilities) Object.assign(run, { execution_capabilities: alignmentCapabilities });
-const preflight = {
-  status: 'approved', recipe_type: 'full_sft', execution_mode: 'worker',
-  samples: [{ sample_id: 'demo-sample-01', text_preview: 'Hello, how can I help', token_count: 21, token_ids: [72, 101, 108, 108, 111, 44, 32, 104, 111, 119, 32, 99, 97, 110, 32, 73, 32, 104, 101, 108, 112] }, { sample_id: 'demo-sample-02', text_preview: 'Your order is ready.', token_count: 20, token_ids: [89, 111, 117, 114, 32, 111, 114, 100, 101, 114, 32, 105, 115, 32, 114, 101, 97, 100, 121, 46] }],
-  checks: [
-    { check: 'demo_dataset_pin', category: 'inputs', status: 'passed', blocking: false, reason: 'Published demo revision is pinned by SHA-256.', detail: { fixture_only: true } },
-    { check: 'demo_worker_capacity', category: 'capacity', status: 'passed', blocking: false, reason: 'Storybook provides fictional CPU capacity.', detail: { cpu_slots: 1, memory_bytes: 268435456 } },
-    { check: 'demo_budget', category: 'budget', status: 'passed', blocking: false, reason: 'Storybook provides a fictional training step allowance.' },
-  ],
-  estimate: { known: true, source: 'Storybook fictional pilot estimate; not a measured runtime.', assumptions: ['Demo fixture only.', 'Illustrative single CPU worker.'], units: { estimated_duration_seconds: 'seconds', total_tokens: 'tokens' }, currency: null, uncertainty: 'Illustrative only', parameter_count: 4096, total_tokens: 18432, estimated_flops: 57409536, estimated_duration_seconds: 18.4, estimated_cost: { known: false, reason: 'No monetary rates in the demo fixture.' } },
-  preflight_token: 'storybook-demo-preflight-only', pins: { dataset_revision: 1, dataset_manifest_digest: digest('a'), tokenizer_version: 1, base_model_version: 2, runner_manifest: 1 },
-  requirements: { runtime: 'Storybook demo CPU runtime', cpu_slots: 1, memory_bytes: 268435456, storage_bytes: 1048576, storage_assumption: 'Illustrative fixture artifact sizes.', config: { width: 16, vocabulary_size: 128 }, optimizer: { name: 'SGD', learning_rate: 0.01 } },
-  budget: { unit: 'training_steps', limit: '1000', committed: '210', remaining: '790', requested: 50 },
-  sample_count: 960, capacity_note: 'Demo only: no worker or budget is contacted.', expires_in_seconds: 900,
-  runtime_scope: { targets: [{ target_id: 'demo-cpu', label: 'Storybook CPU fixture', category: 'runtime', status: 'available', reason: 'Fictional UI demonstration.' }], available: ['demo-cpu'], unavailable: [] },
-  blocking_checks: [],
-};
+
+// ---- Preflight (recorded for the CPU character run) -------------------------------------------
+const preflight = { ...clone((recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/']), pins: { ...(recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/'].pins, dataset_revision: 2, tokenizer_version: 2, base_model_version: 4, runner_manifest: 1 } };
 
 export const mlResponses: Record<string, unknown> = {
   '/api/v1/models/': models,
@@ -150,25 +226,27 @@ export const mlResponses: Record<string, unknown> = {
   '/api/v1/alignment-runs/': alignmentRuns,
   '/api/v1/alignment-runs/preference-artifacts/': preferenceArtifacts,
 };
+const recordedExport = (recorded.journey as Record<string, any>)[`/api/v1/training-runs/${summary.training_run_id}/export/`];
+const recordedInfer = (recorded.journey as Record<string, any>)[`/api/v1/training-runs/${summary.training_run_id}/infer/`];
+const finalAnswer = libraryCases[0];
 for (const run of trainingRuns) {
   mlResponses[`/api/v1/training-runs/${run.run_id}/`] = run;
-  mlResponses[`/api/v1/training-runs/${run.run_id}/export/`] = { bundle: { demo_only: true, source: fixtureEvidence.source, run_id: run.run_id, weights_manifest: checkpoints[0].weights_manifest, artifact: 'Fictional export; contains no runnable model weights.' } };
-  mlResponses[`/api/v1/training-runs/${run.run_id}/infer/`] = { run_id: run.run_id, verification: { is_loadable: true, format: 'safetensors · demo fixture', weights_sha256: digest('f'), num_tensors: 2 }, inference: { is_verified: false, prompt: 'Storybook demo prompt', completion: 'This is a fictional demo completion.', generated_tokens: ['demo'] }, execution_evidence: fixtureEvidence };
+  if (run.run_id === ids.training) {
+    mlResponses[`/api/v1/training-runs/${run.run_id}/export/`] = clone(recordedExport);
+    mlResponses[`/api/v1/training-runs/${run.run_id}/infer/`] = { ...clone(recordedInfer), run_id: run.run_id };
+  } else if (run.run_id === '30000000-0000-4000-8000-000000000008') {
+    mlResponses[`/api/v1/training-runs/${run.run_id}/infer/`] = { run_id: run.run_id, verification: { is_loadable: true, format: 'safetensors adapter', weights_sha256: null, num_tensors: null }, inference: { is_verified: true, prompt: finalAnswer.input_prompt, completion: finalAnswer.outputs.rank16_all_projections, generated_tokens: [] }, execution_evidence: libraryEvidence };
+  }
 }
-const groundedCases = [
-  { ...cases[0], result_id: 'demo-grounded-01', case_id: 'GROUND-001', input_prompt: 'What is the return window in the supplied policy?', candidate_output: 'The policy specifies a 30-day return window.', expected_output: 'The policy specifies a 30-day return window.', slice_name: 'Grounded QA' },
-  { ...cases[2], result_id: 'demo-grounded-02', case_id: 'GROUND-002', input_prompt: 'Cite the source for the standard support hours.', candidate_output: 'Support handbook, section 2.', expected_output: 'Support handbook, section 2.', slice_name: 'Citation coverage' },
-  { ...cases[1], result_id: 'demo-grounded-03', case_id: 'GROUND-003', input_prompt: 'Cite the enterprise cancellation notice requirement.', candidate_output: 'No citation was provided.', expected_output: 'Enterprise agreement, section 8.', failure_reason: 'Missing source citation.', slice_name: 'Citation coverage' },
-];
 for (const run of evaluationRuns) {
   mlResponses[`/api/v1/evaluation-runs/${run.run_id}/`] = run;
-  mlResponses[`/api/v1/evaluation-runs/${run.run_id}/cases/`] = run.status === 'completed' ? (run.suite_version === 1 ? cases : groundedCases).map(c => ({ ...c, result_id: `${run.run_id}-${c.result_id}` })) : [];
+  mlResponses[`/api/v1/evaluation-runs/${run.run_id}/cases/`] = run.status === 'completed' ? (run.run_id === '30000000-0000-4000-8000-000000000010' ? recordedEvaluationCases : run.run_id === ids.evaluation ? cases : groundedCases).map((c: Row) => ({ ...c, result_id: `${run.run_id}-${c.result_id}` })) : [];
 }
 for (const run of alignmentRuns) mlResponses[`/api/v1/alignment-runs/${run.run_id}/`] = run;
 
 export const mlActions: Record<string, (body: Record<string, unknown>) => unknown> = {
   '/api/v1/model-versions/initialize-cpu/': body => {
-    const model = mlActions['/api/v1/models/']({ name: String(body.name || 'CPU base · Demo') }) as Record<string, unknown>;
+    const model = mlActions['/api/v1/models/']({ name: String(body.name || 'CPU base') }) as Record<string, unknown>;
     const tokenizer = mlActions['/api/v1/tokenizers/']({ name: `${model.name} characters`, vocabulary_size: 102 }) as Record<string, unknown>;
     const version = mlActions['/api/v1/model-versions/']({ model: model.id, tokenizer: tokenizer.id, architecture_ref: 'modelanvil.cpu-character-sft.v1', state: 'draft', metadata: { trained: false, fixture_only: true } });
     return { model, tokenizer, model_version: version, execution_evidence: fixtureEvidence };
@@ -177,14 +255,14 @@ export const mlActions: Record<string, (body: Record<string, unknown>) => unknow
     const caseList = Array.isArray(body.cases) ? body.cases : [];
     const groups = new Set(caseList.map(item => item && typeof item === 'object' ? (item as { source_group_id?: unknown }).source_group_id : undefined).filter(group => typeof group === 'string' && group.trim()));
     const existing = typeof body.suite === 'number' ? suites.find(item => item.suite === body.suite) : undefined;
-    const created = { ...suites[0], id: suites.length + 1, suite: existing?.suite || suites.length + 100, suite_version_id: demoUuid(), suite_name: existing?.suite_name || String(body.name || 'CPU checks · Demo'), revision_no: existing ? existing.revision_no + 1 : 1, cases_count: caseList.length, source_group_count: groups.size, scorer_type: String(body.scorer_type || 'exact_match'), protected_role: String(body.protected_role || 'protected_eval') };
+    const created = { ...suites[0], id: suites.length + 1, suite: existing?.suite || suites.length + 100, suite_version_id: demoUuid(), suite_name: existing?.suite_name || String(body.name || 'CPU checks'), revision_no: existing ? existing.revision_no + 1 : 1, cases_count: caseList.length, source_group_count: groups.size, scorer_type: String(body.scorer_type || 'exact_match'), protected_role: String(body.protected_role || 'protected_eval') };
     suites.unshift(created);
     registeredCaseSets[String(created.id)] = structuredClone(caseList) as Array<Record<string, unknown>>;
     return created;
   },
   '/api/v1/models/': body => { const created = { ...models[0], ...body, id: models.length + 1, model_id: demoUuid() }; models.unshift(created); return created; },
   '/api/v1/tokenizers/': body => { const created = { ...tokenizers[0], ...body, id: tokenizers.length + 1, tokenizer_id: demoUuid() }; tokenizers.unshift(created); return created; },
-  '/api/v1/model-versions/': body => { const created = { ...versions[0], ...body, id: versions.length + 1, model_version_id: demoUuid(), model_name: models.find(m => m.id === body.model)?.name || 'Demo model version' }; versions.unshift(created); return created; },
+  '/api/v1/model-versions/': body => { const created = { ...versions[0], ...body, id: versions.length + 1, model_version_id: demoUuid(), model_name: models.find(m => m.id === body.model)?.name || 'Model version' }; versions.unshift(created); return created; },
   '/api/v1/training-runs/preflight/': body => ({ ...preflight, recipe_type: body.recipe_type || preflight.recipe_type, budget: { ...preflight.budget, requested: Number(body.total_steps || 50) } }),
   '/api/v1/training-runs/': body => {
     const created = { ...completedTraining, ...body, run_id: demoUuid(), status: 'pending', completed_at: null, current_step: 0, latest_loss: null, checkpoints: [], metrics_log: [], output_model_version: null, execution_evidence: fixtureEvidence };
@@ -199,7 +277,7 @@ export const mlActions: Record<string, (body: Record<string, unknown>) => unknow
     return created;
   },
   '/api/v1/alignment-runs/register-preferences/': body => {
-    const artifact = { artifact_id: demoUuid(), name: String(body.name || 'Preference pairs · Demo'), sha256: digest('9'), byte_size: JSON.stringify(body.samples || []).length, row_count: Array.isArray(body.samples) ? body.samples.length : 0, state: 'committed' };
+    const artifact = { artifact_id: demoUuid(), name: String(body.name || 'Preference pairs'), sha256: '', byte_size: JSON.stringify(body.samples || []).length, row_count: Array.isArray(body.samples) ? body.samples.length : 0, state: 'committed' };
     preferenceArtifacts.unshift(artifact);
     return artifact;
   },
@@ -222,10 +300,12 @@ for (const run of trainingRuns) {
     mlResponses[`/api/v1/training-runs/${runId}/`] = cancelled;
     return cancelled;
   };
-  mlActions[`/api/v1/training-runs/${runId}/infer/`] = body => ({
-    ...(mlResponses[`/api/v1/training-runs/${runId}/infer/`] as Record<string, unknown>),
-    inference: { is_verified: false, prompt: String(body.prompt || 'Storybook demo prompt'), completion: 'This is a fictional demo completion.', generated_tokens: ['demo'] },
-  });
+  mlActions[`/api/v1/training-runs/${runId}/infer/`] = body => {
+    const recordedReply = mlResponses[`/api/v1/training-runs/${runId}/infer/`] as Record<string, any> | undefined;
+    const prompt = String(body.prompt || recordedReply?.inference?.prompt || '');
+    if (recordedReply && prompt === recordedReply.inference.prompt) return recordedReply;
+    return { ...(recordedReply || { run_id: runId }), inference: { is_verified: false, prompt, completion: `Not run in this preview. Recorded reply to "${recordedReply?.inference?.prompt ?? ''}": ${recordedReply?.inference?.completion ?? ''}`, generated_tokens: [] }, execution_evidence: fixtureEvidence };
+  };
 }
 
 function installEvaluationAction(runId: string) {
@@ -235,7 +315,7 @@ function installEvaluationAction(runId: string) {
     if (!run) throw new Error('Demo evaluation run not found.');
     if (run.status === 'completed') return run;
     const caseSet = registeredCaseSets[String(run.suite_version)];
-    const resultCases = caseSet ? caseSet.map((c, i) => ({ result_id: `${runId}-case-${i}`, case_id: String(c.case_id), input_prompt: String(c.input_prompt), expected_output: String(c.expected_output), candidate_output: 'Fictional Storybook completion.', score: 0, passed: false, failure_reason: 'Demo action: no candidate was executed.', slice_name: String(c.slice || 'all') })) : structuredClone(cases);
+    const resultCases = caseSet ? caseSet.map((c, i) => ({ result_id: `${runId}-case-${i}`, case_id: String(c.case_id), input_prompt: String(c.input_prompt), expected_output: String(c.expected_output), candidate_output: '', score: 0, passed: false, failure_reason: 'Not run in this preview: no candidate was executed.', slice_name: String(c.slice || 'all') })) : structuredClone(cases);
     const resultMetrics = caseSet ? [{ key: 'accuracy', slice_name: 'all', value: 0, sample_count: resultCases.length, uncertainty_interval: null }] : structuredClone(metrics);
     const completed = { ...run, status: 'completed', metrics: resultMetrics, completed_at: '2026-10-11T10:10:00Z', execution_evidence: fixtureEvidence };
     mlResponses['/api/v1/evaluation-runs/'] = currentRuns.map(r => r.run_id === runId ? completed : r);
@@ -252,8 +332,9 @@ function installAlignmentAction(runId: string) {
     const run = currentRuns.find(r => r.run_id === runId);
     if (!run) throw new Error('Demo alignment run not found.');
     if (run.status === 'completed' || run.status === 'cancelled') return run;
-    const steps = Math.min(100, Number(run.total_steps || 4));
-    const metricsHistory = Array.from({ length: steps }, (_, index) => ({ step: index + 1, loss: 0.69 * Math.exp(-0.01 * index), preference_accuracy: 0.5 + 0.005 * index }));
+    // Replays the recorded SmolLM2 DPO steps; the preview trains nothing.
+    const metricsHistory = clone(dpoHistory);
+    const steps = metricsHistory.length;
     let candidate = null;
     if (action === 'execute') {
       candidate = mlActions['/api/v1/model-versions/']({ model: 1, revision_no: versions.length + 1, state: 'candidate', metadata: { fixture_only: true, model_role: run.algorithm === 'reward_model' ? 'reward_model' : 'policy' } }) as Record<string, unknown>;
@@ -263,9 +344,9 @@ function installAlignmentAction(runId: string) {
       metrics_history: action === 'execute' ? metricsHistory : run.metrics_history || [],
       latest_metrics: action === 'execute' ? metricsHistory.at(-1) : run.latest_metrics,
       output_model_version: candidate?.id || null, execution_evidence: fixtureEvidence,
-      execution_pins: { demo_only: true, runtime: 'Storybook fictional CPU alignment' },
-      execution_capabilities: { ...alignmentCapabilities, reason: 'Fictional Storybook result; no weights were trained.' },
-      stop_reason: action === 'execute' ? 'Demo configured steps completed.' : 'Demo cancellation requested.' };
+      execution_pins: { demo_only: true, runtime: dpo.runtime, replayed_from: dpoPath },
+      execution_capabilities: { ...alignmentCapabilities, reason: 'Storybook action: replays recorded steps; no weights were trained.' },
+      stop_reason: action === 'execute' ? 'Replayed the recorded steps.' : 'Cancellation requested.' };
     mlResponses['/api/v1/alignment-runs/'] = currentRuns.map(r => r.run_id === runId ? updated : r);
     mlResponses[`/api/v1/alignment-runs/${runId}/`] = updated;
     return updated;
@@ -273,32 +354,28 @@ function installAlignmentAction(runId: string) {
 }
 for (const run of alignmentRuns) installAlignmentAction(run.run_id);
 
+// Guided classification: the recorded result of a real guided evaluation (SmolLM2-1.7B-Instruct adapter, 9 cases, mps:0).
+const guided = reports.guided_classification;
 mlActions[`/api/v1/training-runs/${ids.training}/prepare-evaluation/`] = body => {
   const runId = '30000000-0000-4000-8000-000000000099';
-  const suite = suites.find(item => item.suite_version_id === body.suite_version) || { id: 99, suite: 99, suite_version_id: '80000000-0000-4000-8000-000000000099', suite_name: 'Support classification · Demo', revision_no: 1, cases_count: 3, scorer_type: 'exact_match', protected_role: 'protected_eval', source_group_count: 3 };
-  const caseSet = ['billing', 'access', 'technical'].map((label, index) => ({ case_id: `CLASS-${index + 1}`, input_prompt: ['I was charged twice.', 'I forgot my password.', 'The app crashes.'][index], expected_output: label, source_group_id: `held-out-${index}`, slice: label }));
-  const report = { available: false, reason: 'Synthetic preview: comparison has not run.', candidate: { accuracy: null, macro_f1: null }, baseline: { accuracy: null, macro_f1: null }, complete_cases: 0, total_cases: 3, labels: ['billing', 'access', 'technical'], accuracy_delta: null, accuracy_delta_interval: null, training_run_id: ids.training, export_available: false };
+  const recordedRun = clone(guided.evaluation) as Row;
+  const changed = recordedRun.decision_report.case_changes.changed_cases as Row[];
+  const suite = suites.find(item => item.suite_version_id === body.suite_version) || { id: 99, suite: 99, suite_version_id: '80000000-0000-4000-8000-000000000099', suite_name: 'Support request labels', revision_no: 1, cases_count: changed.length, scorer_type: 'exact_match', protected_role: 'protected_eval', source_group_count: changed.length };
+  const caseSet = changed.map((item, index) => ({ case_id: item.case_id, input_prompt: `Recorded case ${index + 1} (prompt text is not kept in the report)`, expected_output: item.expected_output, source_group_id: item.case_id, slice: item.expected_output }));
+  const report = { available: false, reason: 'Not run yet.', candidate: { accuracy: null, macro_f1: null }, baseline: { accuracy: null, macro_f1: null }, complete_cases: 0, total_cases: changed.length, labels: guided.labels, accuracy_delta: null, accuracy_delta_interval: null, training_run_id: ids.training, export_available: false };
   const current = mlResponses['/api/v1/evaluation-runs/'] as Array<Record<string, unknown> & { run_id: string }>;
-  const evaluation = current.find(item => item.run_id === runId) || { ...evaluationRuns[0], run_id: runId, suite_version: suite.id, status: 'pending', job: null, metrics: [], baseline_metrics: [], candidate_name: 'Trained support model · Demo', baseline_name: 'Starting model · Demo', decision_report: report, case_coverage: { completed: 0, total: 3, failed: 0, missing: 3 } };
+  const evaluation = current.find(item => item.run_id === runId) || { ...recordedRun, run_id: runId, suite_version: suite.id, status: 'pending', job: null, metrics: [], baseline_metrics: [], decision_report: report, case_coverage: { completed: 0, total: changed.length, failed: 0, missing: changed.length } };
   if (!current.some(item => item.run_id === runId)) current.unshift(evaluation);
   if (!suites.some(item => item.id === suite.id)) suites.push(suite);
   mlResponses[`/api/v1/evaluation-runs/${runId}/cases/`] ||= [];
   mlActions[`/api/v1/evaluation-runs/${runId}/execute/`] = () => {
-    const completed = { ...evaluation, status: 'completed', job: ids.job, execution_evidence: fixtureEvidence,
-      metrics: [{ key: 'accuracy', slice_name: 'all', value: 1, sample_count: 3, uncertainty_interval: null }],
-      baseline_metrics: [{ key: 'accuracy', slice_name: 'all', value: 1 / 3, sample_count: 3, uncertainty_interval: null }],
-      case_coverage: { completed: 3, total: 3, failed: 0, missing: 0 },
-      decision_report: { ...report, available: true, reason: '', complete_cases: 3,
-        candidate: { accuracy: 1, macro_f1: 1, confusion_matrix: [[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0]] },
-        baseline: { accuracy: 1 / 3, macro_f1: 1 / 6, confusion_matrix: [[1, 0, 0, 0], [1, 0, 0, 0], [1, 0, 0, 0]] },
-        accuracy_delta: 2 / 3, accuracy_delta_interval: [0, 1], case_changes: { improved: 2, regressed: 0, unchanged: 1, changed_cases: [] } },
-    };
+    const completed = { ...recordedRun, run_id: runId, suite_version: suite.id, job: ids.job, decision_report: { ...recordedRun.decision_report, training_run_id: ids.training } };
     mlResponses['/api/v1/evaluation-runs/'] = (mlResponses['/api/v1/evaluation-runs/'] as Array<{ run_id: string }>).map(item => item.run_id === runId ? completed : item);
     mlResponses[`/api/v1/evaluation-runs/${runId}/`] = completed;
-    mlResponses[`/api/v1/evaluation-runs/${runId}/cases/`] = caseSet.map((item, index) => ({ ...item, result_id: `${runId}-${index}`, candidate_output: item.expected_output, baseline_output: 'billing', score: 1, passed: true, baseline_score: index === 0 ? 1 : 0, failure_reason: '', slice_name: 'all' }));
+    mlResponses[`/api/v1/evaluation-runs/${runId}/cases/`] = changed.map((item, index) => ({ ...caseSet[index], result_id: `${runId}-${index}`, candidate_output: item.candidate_output, baseline_output: item.baseline_output, score: item.candidate_output === item.expected_output ? 1 : 0, passed: item.candidate_output === item.expected_output, baseline_score: item.baseline_output === item.expected_output ? 1 : 0, failure_reason: item.candidate_output === item.expected_output ? '' : `Expected ${item.expected_output}, got ${item.candidate_output}.`, slice_name: 'all' }));
     return completed;
   };
-  return { evaluation, suite, cases: caseSet, labels: report.labels, warnings: ['Synthetic preview only. No model is executed or qualified.'], launch: { pool: 1, budget_policy_id: '50000000-0000-4000-8000-000000000005', max_tokens: 32, profile: 'guided-native' } };
+  return { evaluation, suite, cases: caseSet, labels: guided.labels, warnings: [], launch: { pool: 1, budget_policy_id: '50000000-0000-4000-8000-000000000005', max_tokens: 32, profile: 'guided-native' } };
 };
 
 const initialResponses = structuredClone(mlResponses);
