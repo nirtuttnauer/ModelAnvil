@@ -88,6 +88,8 @@ def main():
            'MODELANVIL_ARTIFACT_ROOT': str(state / 'artifacts'),
            'MODELANVIL_DEVICE_LOCK_ROOT': str(state / 'device-locks'),
            'MODELANVIL_SELF_SERVICE_ACCOUNTS': '1',
+           # Keep the About panel's update check off the network.
+           'MODELANVIL_UPDATE_CHECK': '0',
            # Every test signs up from 127.0.0.1; the production limits would throttle the suite.
            'MODELANVIL_ACCOUNTS_THROTTLE': '1000/min', 'MODELANVIL_ANON_THROTTLE': '6000/min',
            'LOG_LEVEL': os.environ.get('LOG_LEVEL', 'WARNING')}

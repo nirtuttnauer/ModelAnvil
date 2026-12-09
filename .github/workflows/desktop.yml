@@ -1,8 +1,10 @@
 name: Desktop
 
 # Builds the desktop installers on each platform. Pull requests that touch the
-# desktop app or the backend launcher get installers as workflow artifacts; a
-# "desktop-v*" tag also attaches them to a draft GitHub release.
+# desktop app or the backend launcher get installers as workflow artifacts. A
+# release tag ("v*", see CONTRIBUTING.md) creates a draft GitHub release with
+# the CHANGELOG.md notes, attaches the installers and the update manifest.
+# Publishing the draft is what lets installed apps update.
 on:
   pull_request:
     paths:
@@ -16,7 +18,7 @@ on:
       - '.github/actions/desktop-build/**'
       - 'modelanvil/test_desktop_release.py'
   push:
-    tags: ['desktop-v*']
+    tags: ['v*', 'desktop-v*']
   workflow_dispatch:
 
 permissions:
@@ -28,16 +30,22 @@ concurrency:
 
 jobs:
   release:
-    if: startsWith(github.ref, 'refs/tags/desktop-v')
+    if: startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
-      - name: Create a draft release
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Check the tag matches VERSION and CHANGELOG.md
+        run: python3 scripts/version.py tag-check "$GITHUB_REF_NAME"
+      - name: Create a draft release with the changelog notes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
-        run: gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --title "ModelAnvil desktop ${TAG#desktop-v}" --generate-notes
+        run: |
+          version=$(python3 scripts/version.py show)
+          python3 scripts/version.py notes "$version" > "$RUNNER_TEMP/notes.md"
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$TAG" -R "$GITHUB_REPOSITORY" --draft --title "ModelAnvil $version" --notes-file "$RUNNER_TEMP/notes.md"
 
   build-macos:
     needs: release
@@ -124,7 +132,7 @@ jobs:
   # three platforms have attached their signed installers to the release.
   update-manifest:
     needs: [build-macos, build-windows, build-linux]
-    if: startsWith(github.ref, 'refs/tags/desktop-v') && vars.MODELANVIL_UPDATER_PUBKEY != ''
+    if: (startsWith(github.ref, 'refs/tags/v') || startsWith(github.ref, 'refs/tags/desktop-v')) && vars.MODELANVIL_UPDATER_PUBKEY != ''
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -139,6 +147,6 @@ jobs:
           gh release download "$TAG" -R "$GITHUB_REPOSITORY" -D "$RUNNER_TEMP/assets" \
             -p '*.sig' -p '*.app.tar.gz' -p '*-setup.exe' -p '*.msi' -p '*.deb' -p '*.rpm'
           python3 desktop/scripts/release.py manifest --assets "$RUNNER_TEMP/assets" --out "$RUNNER_TEMP/latest.json" \
-            --tag "$TAG" --notes "See the release notes at https://github.com/$GITHUB_REPOSITORY/releases/tag/$TAG" \
+            --tag "$TAG" --notes "$(python3 scripts/version.py notes | head -c 3000)" \
             --require darwin-aarch64-app --require windows-x86_64-nsis --require linux-x86_64-deb
           gh release upload "$TAG" "$RUNNER_TEMP/latest.json" -R "$GITHUB_REPOSITORY" --clobber

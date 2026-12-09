@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir --constraint requirements.selfhost.lock.txt -r requirements.production.txt
-COPY manage.py LICENSE NOTICE ./
+COPY manage.py LICENSE NOTICE VERSION ./
 COPY modelanvil ./modelanvil
 COPY contracts ./contracts
 COPY catalog ./catalog
@@ -26,6 +26,7 @@ COPY web ./
 COPY design/figcraft/variables.json /app/design/figcraft/variables.json
 COPY --from=backend /app/build-info.json /app/build-info.json
 ENV MODELANVIL_BUILD_INFO_PATH=/app/build-info.json
+COPY --from=backend /app/VERSION /app/VERSION
 COPY --from=backend /app/modelanvil /app/modelanvil
 COPY --from=backend /app/contracts /app/contracts
 COPY --from=backend /app/scripts /app/scripts
