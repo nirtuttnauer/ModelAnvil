@@ -30,9 +30,9 @@ COOKIE = 'modelanvil_session'
 INVITABLE_ROLES = (Role.VIEWER, Role.REVIEWER, Role.ENGINEER, Role.MANAGER, Role.ADMIN)
 ROLE_SUMMARIES = {
     Role.VIEWER: 'Can look at every project, dataset, run and model, but cannot change anything.',
-    Role.REVIEWER: 'Can look at everything, label data and record accept or reject decisions.',
+    Role.REVIEWER: 'Can look at everything and record accept or reject decisions.',
     Role.ENGINEER: 'Can import data and models, train, evaluate and deploy.',
-    Role.MANAGER: 'Engineer access plus budgets, releases and project setup.',
+    Role.MANAGER: 'Engineer access plus budgets, releases, sharing between projects and project setup.',
     Role.ADMIN: 'Manager access plus teammates, workers, compute and settings.',
 }
 

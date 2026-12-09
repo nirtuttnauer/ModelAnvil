@@ -144,7 +144,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### WS-09 Roles are enforced everywhere
 **As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
 - Viewers are refused on every API write. Reviewers can only add labels and accept or reject decisions. A test walks every API route to keep this true.
-- **Limit:** roles apply to the whole workspace. The role on a cross-project grant is recorded but not yet enforced.
+- Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
+- When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
 ---
 
