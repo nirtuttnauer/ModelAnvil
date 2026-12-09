@@ -12,7 +12,7 @@ The first release that installed apps can update to on their own. It turns Model
 
 ### Added
 
-- Versioning and updates: one `VERSION` file for every package, the version shown in the app's About panel with a notice when a newer release is out, `GET /api/v1/updates/` and `manage.py check_updates` on the server, `anvil version --check` in the CLI, and `vX.Y.Z` tags that build the release, attach the desktop installers and publish the update feed the desktop app reads. This changelog and an expanded contributing guide.
+- Versioning and updates: one `VERSION` file for every package, the version shown in the app's About panel with a notice when a newer release is out, `GET /api/v1/updates/` and `manage.py check_updates` on the server, `anvil version --check` in the CLI, and `vX.Y.Z` tags that build the release, attach the desktop installers and publish the update feed the desktop app reads. This changelog and an expanded contributing guide (#261).
 
 #### Training
 
