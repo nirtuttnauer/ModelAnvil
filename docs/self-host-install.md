@@ -74,7 +74,7 @@ python3.12 -m venv ~/src/ModelAnvil/.venv
 ~/src/ModelAnvil/.venv/bin/python ~/src/ModelAnvil/scripts/build_selfhost_release.py --output ~/modelanvil-releases/0.1.0
 ```
 
-- The builder takes the version from `deploy/selfhost/VERSION`, which says `0.1.0` in this checkout. `--version <version>` overrides it.
+- The builder takes the version from the repository's `VERSION` file, the same version the app shows (see [Versions and releases](../CONTRIBUTING.md#versions-and-releases)). `--version <version>` overrides it.
 - It refuses a checkout with uncommitted changes, an existing output directory, an engine that is not Linux arm64, and a version whose images already exist on the engine. A release is never rebuilt.
 - Its last line reports the version, the source commit and the image IDs.
 
@@ -177,7 +177,7 @@ git -C ~/src/ModelAnvil pull --ff-only
 ~/src/ModelAnvil/.venv/bin/python ~/src/ModelAnvil/scripts/build_selfhost_release.py --output ~/modelanvil-releases/0.1.1
 ```
 
-Name the output directory after the newer version, here `0.1.1`. The checkout's `deploy/selfhost/VERSION` must name a version you have not built on this engine, or pass `--version <new version>`. The builder refuses a version whose images already exist, and `upgrade` refuses the version that is already installed.
+Name the output directory after the newer version, here `0.1.1`. The checkout's `VERSION` file must name a version you have not built on this engine, or pass `--version <new version>`. The builder refuses a version whose images already exist, and `upgrade` refuses the version that is already installed.
 
 ### Rehearse the upgrade on a copy
 

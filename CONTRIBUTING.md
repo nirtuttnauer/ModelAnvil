@@ -2,6 +2,8 @@
 
 Bug reports and pull requests are welcome. For a bug report, include reproduction steps, expected behavior, and your Python/Node versions. Remove credentials, private datasets, and identifying logs before sharing them.
 
+## Development setup
+
 Follow the [local setup](README.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:
 
 ```sh
@@ -24,12 +26,46 @@ npm run build-storybook
 
 If you add or change an API route, run `.venv/bin/python scripts/api_routes.py` to refresh the route index in [docs/api.md](docs/api.md), and describe the route in the OpenAPI document. If you change the capability table in the README, run `python scripts/capability_labels.py --check-readme`.
 
-Keep changes focused. Add a regression test for substantive behavior changes and update API contracts when request or response fields change. Use Storybook's synthetic fixtures for UI examples.
+## Pull requests
+
+`main` is protected: every change lands through a pull request with one approving review and green required checks (lint, backend, frontend, production, pgvector and golden-path). Merges use merge commits.
+
+- Keep changes focused. Use a title that says what changes for the person using ModelAnvil, such as "Stop fine-tuning early when validation stops improving".
+- Add a line to the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) for anything a user, operator or API client would notice, under Added, Changed, Deprecated, Removed, Fixed or Security, with the pull request number. Internal refactors, tests and CI changes don't need one.
+- UI changes: include before and after screenshots, light and dark, desktop and phone where the layout changes. If the change moves a visual baseline, refresh it as described in [docs/engineering/e2e-tests.md](docs/engineering/e2e-tests.md).
+- Experimental features stay off by default behind a flag until they are measured.
+
+Add a regression test for substantive behavior changes and update API contracts when request or response fields change. Use Storybook's synthetic fixtures for UI examples.
 
 `make test` runs one test process per CPU core. Set `TEST_PARALLEL=1` for a serial run, which is easier to debug with `pdb`. To run one module, pass its label, for example `.venv/bin/python manage.py test modelanvil.api.test_local_serving`. The web app needs Node 24 (`nvm use` reads `.nvmrc`); `npm ci` refuses older Node.
 
 CI uses a file-backed SQLite test database so HTTP server threads have separate connections. To use the same setup locally, set `DATABASE_TEST_NAME` to an unused temporary file path before `make test`.
 
 Preserve tenant/project isolation, permission checks, artifact integrity, cancellation and usage accounting. Distinguish measured execution from demo fixtures and hardware/production qualification. Do not commit local databases, model weights, dataset contents, credentials or generated verification output.
+
+## Versions and releases
+
+ModelAnvil uses [Semantic Versioning](https://semver.org/). One number covers the server, the web app, the desktop app, the self-host package and the `anvil` CLI. It lives in the one-line [VERSION](VERSION) file, and `python scripts/version.py check` (also run by the backend tests) fails if any package manifest disagrees with it.
+
+- **Patch** (0.2.0 to 0.2.1): fixes only.
+- **Minor** (0.2.0 to 0.3.0): new features, and while the version is below 1.0, changes that need a migration or break an API field.
+- **Major**: after 1.0, anything that breaks the API, the CLI or stored data without an automatic migration.
+
+To cut a release:
+
+1. Make sure `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) describes everything since the last release.
+2. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
+3. Open a pull request with that change and merge it.
+4. Tag the merge commit and push the tag: `git tag -a v0.3.0 -m "ModelAnvil 0.3.0" && git push origin v0.3.0`.
+
+The tag starts the Desktop workflow. It checks the tag matches `VERSION` and has a changelog section, creates a **draft** GitHub release with those notes, builds and signs the installers for each platform, attaches them, and attaches the `latest.json` update manifest. Check the draft, then publish it. Publishing is the step that ships:
+
+- Installed desktop apps find the new version within six hours (or from **Check for updates…** in the tray) and offer to restart into it. See [desktop/README.md](desktop/README.md#updates) for the signing key this needs.
+- The web app's **About** panel, `GET /api/v1/updates/`, `python manage.py check_updates` and `anvil version --check` report that a newer version is out. The server asks GitHub's latest-release API at most every six hours, only when asked. `MODELANVIL_OFFLINE=1` or `MODELANVIL_UPDATE_CHECK=0` turns the check off, and `MODELANVIL_UPDATE_FEED` points it at another https feed.
+- Self-host operators build the tagged version with `scripts/build_selfhost_release.py` and run the controller's `upgrade` ([docs/self-host-install.md](docs/self-host-install.md)).
+
+A pre-release version (`1.0.0-rc.1`) can be published as a GitHub pre-release; installed apps ignore pre-releases.
+
+## License
 
 Contributions are licensed under the repository's [Apache License 2.0](LICENSE), as described in section 5 of the license. Dataset and model licenses remain separate from the software license.

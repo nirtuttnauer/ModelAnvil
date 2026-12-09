@@ -6,7 +6,7 @@ The measured run on 12 November 2026 is in [verification/anvil-025-2026-11-12/re
 
 ## What you need
 
-- Two verified Linux arm64 releases built by `scripts/build_selfhost_release.py`: the one the instance runs now, and a newer one with a different version. The builder refuses to rebuild an existing version, so the newer release needs a new `deploy/selfhost/VERSION` or an explicit `--version`.
+- Two verified Linux arm64 releases built by `scripts/build_selfhost_release.py`: the one the instance runs now, and a newer one with a different version. The builder refuses to rebuild an existing version, so the newer release needs a new `VERSION` or an explicit `--version`.
 - An installed instance with data in it. The drill refuses an instance with no committed artifact or no CPU reference model, because it could not show anything about the restore. The included example (`modelanvil.py example`) and one `full_sft` run of it are enough.
 - No queued, running or interrupted job. The controller's `backup` refuses an active queue.
 - Python 3.9 or later on the controller host, with the standard library only. The drill runs on the same host as the controller.

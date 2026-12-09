@@ -3,7 +3,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 WORKDIR /app
 COPY requirements*.txt ./
 RUN pip install --no-cache-dir -r requirements.production.txt
-COPY manage.py ./
+COPY manage.py VERSION ./
 COPY modelanvil ./modelanvil
 COPY contracts ./contracts
 COPY catalog ./catalog
@@ -21,6 +21,7 @@ COPY web/package.json web/package-lock.json ./
 RUN npm ci
 COPY web ./
 COPY design/figcraft/variables.json /app/design/figcraft/variables.json
+COPY --from=backend /app/VERSION /app/VERSION
 COPY --from=backend /app/modelanvil /app/modelanvil
 COPY --from=backend /app/contracts /app/contracts
 COPY --from=backend /app/scripts /app/scripts

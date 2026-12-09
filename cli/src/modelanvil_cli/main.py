@@ -85,7 +85,8 @@ def build_parser(tools: Optional[List[dict]] = None) -> argparse.ArgumentParser:
     p.add_argument("--stdio", action="store_true", help="claude-code: use the local `anvil mcp` bridge instead of HTTP")
     p.add_argument("--write", action="store_true", help="claude-desktop: add ModelAnvil to Claude desktop's config file")
     p.add_argument("--dir", help="skill: install into this project's .claude/skills instead of ~/.claude/skills")
-    sub.add_parser("version", help="Print the CLI version")
+    p = sub.add_parser("version", help="Print the CLI version")
+    p.add_argument("--check", action="store_true", help="Also ask GitHub whether a newer ModelAnvil release is out")
 
     for tool in tools:
         name = tool["name"]
@@ -375,6 +376,41 @@ def cmd_status(args) -> Any:
     return info
 
 
+RELEASE_FEED = "https://api.github.com/repos/nirtuttnauer/ModelAnvil/releases/latest"
+RELEASES_PAGE = "https://github.com/nirtuttnauer/ModelAnvil/releases"
+
+
+def version_key(value: str):
+    """A sortable key for 1.2.3 or 1.2.3-rc.1 (pre-releases sort first), or None."""
+    core, _, pre = str(value or "").strip().lstrip("v").partition("+")[0].partition("-")
+    parts = core.split(".")
+    if len(parts) != 3 or not all(part.isdigit() for part in parts):
+        return None
+    pre_key = tuple((0, int(p), "") if p.isdigit() else (1, 0, p) for p in pre.split(".")) if pre else None
+    return tuple(int(part) for part in parts) + ((0, pre_key) if pre_key else (1, ()),)
+
+
+def cmd_version(args) -> Any:
+    result: Dict[str, Any] = {"cli": __version__}
+    if not getattr(args, "check", False):
+        return result
+    if os.environ.get("MODELANVIL_OFFLINE") == "1" or os.environ.get("MODELANVIL_UPDATE_CHECK") == "0":
+        return {**result, "update_check": "off"}
+    try:
+        status, _, body = http("GET", os.environ.get("MODELANVIL_UPDATE_FEED") or RELEASE_FEED, timeout=10)
+    except CliError:
+        return {**result, "update_check": "unreachable", "releases": RELEASES_PAGE}
+    tag = str((body or {}).get("tag_name") or "") if status == 200 and isinstance(body, dict) else ""
+    latest = tag[len("desktop-v"):] if tag.startswith("desktop-v") else tag.lstrip("v")
+    if not version_key(latest):
+        return {**result, "update_check": "unreachable", "releases": RELEASES_PAGE}
+    newer = bool(version_key(__version__)) and version_key(latest) > version_key(__version__)
+    result.update(latest=latest, update_available=newer, release=(body or {}).get("html_url") or RELEASES_PAGE)
+    if newer:
+        result["upgrade"] = "Download the new release, or run `pip install --upgrade ./cli` from an updated ModelAnvil checkout."
+    return result
+
+
 def cmd_tools(args) -> Any:
     tools = catalog.load()
     if args.refresh:
@@ -460,7 +496,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     tools = catalog.by_name(tools_list)
     try:
         if args.command == "version":
-            result: Any = {"cli": __version__}
+            result: Any = cmd_version(args)
         elif args.command == "login":
             result = cmd_login(args)
         elif args.command == "logout":
