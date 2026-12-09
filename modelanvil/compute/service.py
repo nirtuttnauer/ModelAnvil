@@ -21,16 +21,25 @@ def allocation_name(allocation):
     return "modelanvil-" + str(allocation.allocation_id)
 
 
+WORKER_MODES = ("agent", "database")
+
+
 def _validate_bootstrap(entry):
     image = entry.get("image", "")
     endpoint = entry.get("worker_endpoint", "")
     parsed = urlsplit(endpoint)
-    if (not re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", image)
-            or parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password
-            or parsed.query or parsed.fragment or parsed.path.rstrip("/") != "/api/v1/workers"
-            or "\\" in endpoint or any(ord(c) <= 32 for c in endpoint)
-            or not isinstance(entry.get("worker_executor"), str)):
+    mode = entry.get("worker_mode", "agent")
+    # A Slurm cluster without containers runs an installed Python environment instead of an image.
+    image_ok = re.fullmatch(r"[^\s]+@sha256:[a-f0-9]{64}", image) or (
+        not image and (entry.get("options") or {}).get("container_runtime") == "none")
+    endpoint_ok = (parsed.scheme == "https" and parsed.hostname and not parsed.username and not parsed.password
+                   and not parsed.query and not parsed.fragment and parsed.path.rstrip("/") == "/api/v1/workers"
+                   and "\\" not in endpoint and not any(ord(c) <= 32 for c in endpoint))
+    if mode not in WORKER_MODES or not image_ok or not endpoint_ok or not isinstance(entry.get("worker_executor"), str):
         raise PluginError("Compute plugin requires a pinned image, HTTPS worker endpoint and installed executor.")
+    profile = entry.get("worker_profile", "")
+    if profile and (mode != "database" or not re.fullmatch(r"[a-z0-9-]{1,40}", profile)):
+        raise PluginError("A worker profile needs worker_mode database.")
 
 
 def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, policy_id, actor_id=None, actor_kind="system"):
@@ -77,12 +86,15 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
                      resource_id=allocation.allocation_id, actor_id=actor_id, actor_kind=actor_kind,
                      input_snapshot={"plugin_id": plugin_id})
 
-    bootstrap = {"image": entry["image"], "env": {
+    bootstrap = {"image": entry.get("image", ""), "lifetime_seconds": lifetime_seconds, "env": {
         "MODELANVIL_WORKER_TOKEN": token, "MODELANVIL_WORKER_ENDPOINT": entry["worker_endpoint"],
         "MODELANVIL_WORKER_ID": str(worker.pk), "MODELANVIL_WORKER_POOL": pool.name,
         "MODELANVIL_WORKER_EXECUTOR": entry["worker_executor"], "MODELANVIL_TENANT_ID": str(tenant_id),
         "MODELANVIL_RESULT_EGRESS": pool.result_egress,
+        "MODELANVIL_WORKER_MODE": entry.get("worker_mode", "agent"),
     }}
+    if entry.get("worker_profile"):
+        bootstrap["env"]["MODELANVIL_WORKER_PROFILE"] = entry["worker_profile"]
     if task_entry:
         bootstrap["env"].update(MODELANVIL_TASK_PLUGIN=entry["task_plugin"],
             MODELANVIL_PLUGINS=json.dumps({entry["task_plugin"]: task_entry}))
@@ -166,7 +178,8 @@ def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
                 resource = provider.inspect(resource["id"])
                 if resource is not None:
                     _check_resource(allocation, resource)
-        if resource is None or resource["status"] == "TERMINATED":
+        # TERMINATED and FAILED both mean the cluster freed the capacity; FAILED keeps an error code.
+        if resource is None or resource["status"] in ("TERMINATED", "FAILED"):
             allocation.state = Allocation.State.RELEASED
             allocation.released_at = timezone.now()
             _disable_worker(allocation)
@@ -175,7 +188,7 @@ def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
         else:
             allocation.state = Allocation.State.RELEASING if allocation.release_requested else Allocation.State.ACTIVE
             allocation.provider_status = resource["status"]
-        allocation.error_code = ""
+        allocation.error_code = "provider_job_failed" if resource is not None and resource["status"] == "FAILED" else ""
     except (ProviderError, PluginError) as exc:
         allocation.state = Allocation.State.RELEASING if allocation.release_requested else Allocation.State.UNCERTAIN
         allocation.error_code = exc.code if isinstance(exc, ProviderError) else "plugin_unavailable"

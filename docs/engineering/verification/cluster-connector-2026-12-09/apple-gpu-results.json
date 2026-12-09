@@ -1,0 +1,19 @@
+{
+  "what": "scripts/cluster_worker_training_check.py: LoRA run launched through the API and executed by a worker that the this-machine compute connector started as a separate process",
+  "machine": "Apple M5 Pro MacBook Pro, 48 GB, macOS 27.2, torch 2.13.0 (MPS)",
+  "code": "claude/project-thread-w9eq33 at 45bdfdd",
+  "run_id": "01a2584e-0b47-70c4-bcf1-bc609b8c1bf6",
+  "status": "completed",
+  "steps": 80,
+  "model": "HuggingFaceTB/SmolLM2-135M-Instruct",
+  "worker": {"gpu_backend": "mps", "gpu_device": "mps:0", "gpu_count": 1, "gpu_memory_bytes": 40200896512, "accelerator": "mps"},
+  "connector": "this-machine (modelanvil.compute.local_process)",
+  "allocation_state_after_release": "released",
+  "first_step": {"step": 1, "loss": 0.4588516018401955, "tokens_per_second": 53.613948012218025, "peak_allocated_bytes": 1770192896},
+  "last_step": {"step": 80, "loss": 0.00817182997487626, "validation_loss": 0.024842780352715987, "tokens_per_second": 355.28071729871954, "peak_allocated_bytes": 2108325888, "trainable_parameters": 4884480},
+  "checkpoints": [{"step": 40, "validation_loss": 0.03629256641290274}, {"step": 80, "validation_loss": 0.024842780352715987}],
+  "output_model_version": "2",
+  "wall_seconds": 71.3,
+  "worker_events": ["Training run running 00:57:21", "Training step 40/80 loss 0.024473 00:57:58", "Training step 80/80 loss 0.008172 00:58:23", "Training run completed 00:58:27", "Job succeeded 00:58:27"],
+  "limits": "Same machine as the server, not a separate host. Synthetic addition data, so the low loss shows the pipeline learns, not model quality."
+}

@@ -69,6 +69,9 @@ SECRET_KEY = os.environ.get(
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
 MODELANVIL_SELF_SERVICE_ACCOUNTS = os.environ.get("MODELANVIL_SELF_SERVICE_ACCOUNTS", "1" if DEBUG else "0") == "1"
 MODELANVIL_SEND_RESET_EMAIL = os.environ.get("MODELANVIL_SEND_RESET_EMAIL", "").lower() in {"1", "true", "yes"}
+MODELANVIL_SEND_INVITE_EMAIL = os.environ.get("MODELANVIL_SEND_INVITE_EMAIL", "").lower() in {"1", "true", "yes"}
+# Members plus pending invitations allowed in one workspace. 0 means no limit.
+MODELANVIL_WORKSPACE_MEMBER_LIMIT = int(os.environ.get("MODELANVIL_WORKSPACE_MEMBER_LIMIT", "50") or 0)
 # Without email delivery, a debug server can return the reset code in the API
 # response. Anyone who can reach the server could then reset any account, so it
 # stays off unless a developer opts in on a machine only they can reach.
@@ -269,6 +272,8 @@ MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHE
 # Experimental: train any imported Hugging Face causal LM (0.5B-8B+) with mixed precision, LoRA/QLoRA, packing,
 # gradient checkpointing and multi-GPU (docs/engineering/scale-training.md). Off by default.
 MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', '0') == '1'
+# Kubernetes and Slurm compute connectors (experimental, off by default).
+MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.
 MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if MODELANVIL_EXPERIMENTAL_SCALE_TRAINING else '8'))
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
