@@ -195,6 +195,7 @@ export const de: Messages = {
 
   'getStarted.title': 'Neu hier? Deine erste Antwort in wenigen Minuten.', 'getStarted.body': 'Wir prüfen deinen Computer, richten ein passendes Modell ein und öffnen einen Chat damit.',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',
+  'overview.viewOnly': 'Nur-Lesen-Workspace: Mit deiner Rolle siehst du alle Projekte, Datensätze, Läufe und Modelle. Änderungen sind ausgeblendet.',
   'overview.team': 'Teamzugriff',
   'overview.loadingUsage': 'Erfasste Nutzung wird geladen…',
   'overview.usageUnavailable': 'Nutzung nicht verfügbar',

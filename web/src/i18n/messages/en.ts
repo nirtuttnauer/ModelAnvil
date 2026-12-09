@@ -201,6 +201,7 @@ export const en = {
   // Overview
   'getStarted.title': 'New here? Get your first reply in a few minutes.', 'getStarted.body': 'We check your computer, set up a model that fits it, and open a chat with it.',
   'overview.reviewOnly': 'Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.',
+  'overview.viewOnly': 'View-only workspace: your role lets you look at every project, dataset, run and model. Changes are hidden.',
   'overview.team': 'Team access',
   'overview.loadingUsage': 'Loading recorded usage…',
   'overview.usageUnavailable': 'Usage unavailable',

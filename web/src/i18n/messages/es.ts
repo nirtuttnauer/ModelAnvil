@@ -195,6 +195,7 @@ export const es: Messages = {
 
   'getStarted.title': '¿Eres nuevo? Obtén tu primera respuesta en unos minutos.', 'getStarted.body': 'Comprobamos tu equipo, configuramos un modelo adecuado y abrimos un chat con él.',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',
+  'overview.viewOnly': 'Espacio de solo lectura: tu rol te permite ver todos los proyectos, conjuntos de datos, ejecuciones y modelos. Los cambios están ocultos.',
   'overview.team': 'Acceso del equipo',
   'overview.loadingUsage': 'Cargando el uso registrado…',
   'overview.usageUnavailable': 'Uso no disponible',
