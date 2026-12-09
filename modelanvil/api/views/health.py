@@ -19,3 +19,12 @@ from rest_framework.response import Response
 def build(_request):
     from modelanvil.build_info import build_info
     return Response(build_info())
+
+
+@api_view(['GET'])
+@permission_classes([IsAuthenticated])
+def updates(request):
+    """The running version and whether a newer ModelAnvil release is published."""
+    from modelanvil.version import update_status
+    force = request.query_params.get('refresh') in ('1', 'true')
+    return Response(update_status(force=force))

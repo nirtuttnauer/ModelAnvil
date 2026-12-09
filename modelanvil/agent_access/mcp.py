@@ -35,7 +35,7 @@ MAX_BODY = 6 * 1024 * 1024
 
 
 def server_info() -> dict:
-    return {"name": "modelanvil", "title": "ModelAnvil", "version": str(build_info().get("revision") or "dev")[:12]}
+    return {"name": "modelanvil", "title": "ModelAnvil", "version": build_info().get("version") or "dev"}
 
 
 # ---------------------------------------------------------------------------

@@ -16,7 +16,7 @@ See the [supported capability baseline](docs/engineering/supported-capabilities.
 
 The [main integration inventory](docs/engineering/integration-inventory.md) maps all local/remote refs, retained checkouts, original uncommitted scopes and their merged deliveries or remaining holds. Current [MPS FP32 full-SFT/LoRA evidence](docs/engineering/verification/task40-current-mps-2026-10-23/report.md) covers a bounded three-step correctness/recovery check. Other GPU/runtime profiles retain separate qualification gates.
 
-[Try it](#who-it-is-for-and-how-to-try-it) · [Start locally](#local-development) · [Current capabilities](#current-capabilities) · [Architecture](#architecture) · [Checks](#checks) · [Limits and work in progress](#limits-and-work-in-progress) · [Contributing](CONTRIBUTING.md)
+[Try it](#who-it-is-for-and-how-to-try-it) · [Start locally](#local-development) · [Current capabilities](#current-capabilities) · [Architecture](#architecture) · [Checks](#checks) · [Limits and work in progress](#limits-and-work-in-progress) · [Changelog](CHANGELOG.md) · [Contributing](CONTRIBUTING.md)
 
 ## Who it is for and how to try it
 
@@ -308,4 +308,4 @@ The [engineering planning pack](docs/engineering/README.md) and [implementation 
 
 ## License and contributions
 
-ModelAnvil is released under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Model weights, datasets and third-party packages retain their own licenses. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks and pull request guidance.
+ModelAnvil is released under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Model weights, datasets and third-party packages retain their own licenses. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, pull request guidance and how releases are cut, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.

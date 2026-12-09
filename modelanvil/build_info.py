@@ -25,7 +25,8 @@ def build_info():
         sha.update(path.relative_to(root).as_posix().encode()); sha.update(b'\0'); sha.update(path.read_bytes())
     # Import names are stable even when optional parsers are not installed.
     from modelanvil.data.source_import import MEDIA_TYPES
-    return {'revision': revision, 'source_digest': sha.hexdigest(), 'protocol': PROTOCOL,
+    from modelanvil.version import current_version
+    return {'version': current_version(), 'revision': revision, 'source_digest': sha.hexdigest(), 'protocol': PROTOCOL,
             'dataset_formats': ['jsonl', *sorted(MEDIA_TYPES)], 'production_qualified': False}
 
 

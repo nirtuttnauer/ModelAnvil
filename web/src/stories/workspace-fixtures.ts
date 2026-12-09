@@ -67,6 +67,7 @@ export const workspaceResponses: Record<string, unknown> = {
   '/api/v1/fine-tuning/options/': catalogs['/api/v1/fine-tuning/options/'],
   '/api/v1/model-imports/': [],
   '/api/v1/build/': typeof __API_BUILD__ === 'undefined' ? { revision: 'storybook-demo', source_digest: 'synthetic-fixture', protocol: 'demo-only', dataset_formats: ['jsonl', 'csv', 'json', 'docx', 'pdf'] } : __API_BUILD__,
+  '/api/v1/updates/': { current: typeof __API_BUILD__ === 'undefined' ? '0.2.0' : (__API_BUILD__.version || '0.2.0'), latest: typeof __API_BUILD__ === 'undefined' ? '0.2.0' : (__API_BUILD__.version || '0.2.0'), update_available: false, checked: true, releases_url: 'https://github.com/nirtuttnauer/ModelAnvil/releases' },
   '/api/v1/health/': { status: 'ok' },
   '/api/v1/system/resources/': catalogs['/api/v1/system/resources/'],
   '/api/v1/accounts/access/': { role: 'engineer' },

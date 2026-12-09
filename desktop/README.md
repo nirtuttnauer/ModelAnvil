@@ -77,7 +77,8 @@ runtime. Rebuild `web/` to see web changes in the app.
 CI builds them for every pull request that touches the desktop app
 (`.github/workflows/desktop.yml`) and uploads them as workflow artifacts:
 a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
-and `.rpm` for Linux. Pushing a `desktop-v<version>` tag attaches
+and `.rpm` for Linux. Pushing a release tag (`v<version>`, see
+[Versions and releases](../CONTRIBUTING.md#versions-and-releases)) attaches
 them to a draft GitHub release.
 
 To keep downloads small, `prepare_backend.py` leaves out files the backend
@@ -125,10 +126,14 @@ signing key:
    `latest.json` from the newest published GitHub release, which needs the
    repository's releases to be public.
 
-Then push a `desktop-v<version>` tag, such as `desktop-v0.2.0`. The tag sets
-the app version, each platform attaches its signed installers, and a last
-job attaches `latest.json`. Installed apps see the update once you publish
-the draft release.
+Then cut a release as described in
+[Versions and releases](../CONTRIBUTING.md#versions-and-releases): bump
+`VERSION`, merge, and push a `v<version>` tag such as `v0.2.0` (the older
+`desktop-v<version>` form still works). CI checks the tag matches `VERSION`
+and has a `CHANGELOG.md` section, creates a draft release with those notes,
+each platform attaches its signed installers, and a last job attaches
+`latest.json`. Installed apps see the update once you publish the draft
+release.
 
 Builds without the key (local builds, and releases before the key is added)
 don't check for updates; their **Check for updates…** opens the releases

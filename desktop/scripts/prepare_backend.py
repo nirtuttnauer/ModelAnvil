@@ -37,7 +37,7 @@ RELEASES = 'https://api.github.com/repos/astral-sh/python-build-standalone/relea
 
 # Everything the running backend reads from the checkout. Paths are relative to the repo root.
 APP_PATHS = [
-    'manage.py', 'LICENSE', 'NOTICE', 'modelanvil', 'catalog', 'contracts', 'scripts', 'playbooks',
+    'manage.py', 'LICENSE', 'NOTICE', 'VERSION', 'modelanvil', 'catalog', 'contracts', 'scripts', 'playbooks',
     # Runtimes fingerprint their optional requirement files.
     'requirements*.txt',
     # Reference reports that runtime modules load for their envelopes.

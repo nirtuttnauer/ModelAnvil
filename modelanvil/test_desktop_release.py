@@ -23,7 +23,8 @@ class ReleaseConfigTests(SimpleTestCase):
         self.assertEqual(
             release.version_from_tag("desktop-v2.0.0-beta.1"), "2.0.0-beta.1"
         )
-        self.assertIsNone(release.version_from_tag("v1.4.0"))
+        self.assertEqual(release.version_from_tag("v1.4.0"), "1.4.0")
+        self.assertIsNone(release.version_from_tag("vnext"))
         self.assertIsNone(release.version_from_tag("main"))
         overlay = release.build_config(
             {"GITHUB_REF_NAME": "desktop-v1.4.0", "GITHUB_REF_TYPE": "tag"}

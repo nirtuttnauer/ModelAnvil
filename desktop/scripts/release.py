@@ -4,8 +4,8 @@
     python desktop/scripts/release.py collect --out desktop/dist
     python desktop/scripts/release.py manifest --assets DIR --out latest.json
 
-`config` writes a Tauri config overlay for `tauri build --config`. A
-`desktop-vX.Y.Z` tag sets the app version. When the repository has an update
+`config` writes a Tauri config overlay for `tauri build --config`. A release
+tag, `vX.Y.Z` (or the older `desktop-vX.Y.Z`), sets the app version. When the repository has an update
 signing key (the TAURI_SIGNING_PRIVATE_KEY secret and the
 MODELANVIL_UPDATER_PUBKEY variable), the overlay also turns on signed update
 artifacts and gives the app the public key and the update endpoint. Without
@@ -35,7 +35,7 @@ from urllib.parse import quote
 
 DESKTOP = Path(__file__).resolve().parent.parent
 BUNDLE = DESKTOP / "src-tauri" / "target" / "release" / "bundle"
-TAG_PATTERN = re.compile(r"^desktop-v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
+TAG_PATTERN = re.compile(r"^(?:desktop-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$")
 
 # File name pattern -> updater targets, in the form the updater looks up:
 # "{os}-{arch}-{installer}", then "{os}-{arch}" as a fallback.

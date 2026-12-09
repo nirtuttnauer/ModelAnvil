@@ -1,0 +1,152 @@
+# Changelog
+
+All notable changes to ModelAnvil are recorded here. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and ModelAnvil uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html). Each release is a `vX.Y.Z` tag; see [Versions and releases](CONTRIBUTING.md#versions-and-releases) for how one is cut.
+
+Numbers in parentheses are pull requests.
+
+## [Unreleased]
+
+## [0.2.0] - 2026-12-09
+
+The first release that installed apps can update to on their own. It turns ModelAnvil into a workspace for training small language models end to end: get data, fine-tune, evaluate, chat and deploy, on a laptop or a GPU.
+
+### Added
+
+- Versioning and updates: one `VERSION` file for every package, the version shown in the app's About panel with a notice when a newer release is out, `GET /api/v1/updates/` and `manage.py check_updates` on the server, `anvil version --check` in the CLI, and `vX.Y.Z` tags that build the release, attach the desktop installers and publish the update feed the desktop app reads. This changelog and an expanded contributing guide (#261).
+
+#### Training
+
+- Guided first run from sign-up to a first chat reply, with empty states, tips and a sample dataset (#161).
+- Hyperparameter sweeps on the Training page (#171).
+- Training settings recommended for each model size and hardware (#182).
+- Early stopping when validation loss stops improving (#212).
+- Training time and cost shown for every run (#217).
+- A training report on each run, a run history that highlights the best run, and "train again" with the suggested fix (#244, #245).
+- Fine-tune chat models on Macs, learning from replies only (#222).
+- Train imported models of any size, from 0.5B to 8B and up, with LoRA and QLoRA (experimental) (#256).
+- Learn from a bigger model while fine-tuning (distillation, experimental) (#197).
+- Reinforcement learning with checked answers on SmolLM2 (experimental) (#226).
+- Desktop app: one-click training runtime install and training on your GPU, including NVIDIA GPUs on Windows (#211, #221).
+
+#### Data
+
+- Turn documents into question and answer training data (#147).
+- A bigger model writes and checks training data for small models, with task templates, rare-case control and near-copy filtering (#181, #196, #203, #210).
+- Stress-test models with simulated users and turn failures into training data (#184).
+- Mix datasets by weight with curriculum order and leak-proof splits (#189).
+- Record your app's traffic and keep the good replies as training data (#194).
+- Import Hugging Face datasets into Data Lab (#195).
+- Dataset health checks for contradictions, near-copies and unbalanced answers, with one-click fixes (#204, #224).
+- Guardrail labels carry a one-line reason (#225).
+- Save a chat reply, or a small model's miss, as a training example (#162, #207).
+- Knowledge bases sync from folders and re-index changed files (#153).
+
+#### Evaluation
+
+- Score fine-tune comparisons with task metrics and show before and after (#187).
+- Compare a small model with a big one on speed, cost and kept quality, including on your app's real questions (#188, #228).
+- Regression tests that replay saved conversations against each new model version (#198).
+- Evaluate and the run report answer "did training help?" (#255).
+- A chat leaderboard built from blind votes (#159).
+
+#### Models and deployment
+
+- Model hub: Discover tab with staff picks, filtered search and hardware fit; model cards with a version picker, benchmarks and README; parallel resumable downloads; your own Hugging Face models; add any model by link (#175, #179, #183, #191, #192).
+- Export GGUF at F16, Q8_0, Q6_K, Q5_K_M and Q4_K_M (#148).
+- Publish fine-tuned models to Hugging Face from the app (#202).
+- Deploy a trained model under a stable name in one step (#206).
+
+#### Chat and tools
+
+- Attach documents to a chat (#156).
+- Edit a sent message and switch between versions (#158).
+- Saved chat presets shared across the project (#160).
+- Tokens per second and time to first token on replies (#164).
+- Preview HTML and SVG code blocks in replies (#165).
+- Ask before each tool call: approve, always approve or deny (#144).
+- Optional, pluggable web search in research chat (#150).
+- Connect remote MCP servers to chat, with OAuth sign-in (#220).
+- Connect editors, agents and chat apps to local models (#146).
+
+#### Agents and automation
+
+- ModelAnvil as an MCP server with OAuth sign-in, so agents can drive it (#205).
+- The `anvil` command line, with every MCP action available from a terminal (#257).
+- A plugin system for tools, recipes, metrics and panels (#180).
+
+#### Workspace
+
+- Desktop app for macOS, Windows and Linux (Tauri, bundled backend, tray, installers built in CI), with signed automatic updates, smaller installers and code signing ready for certificates (#168, #227, #229, #230).
+- Invite your whole team with roles, enforced on shared projects, and train on Kubernetes and Slurm clusters through compute connectors (#260).
+- Live system monitor for CPU, memory, GPU memory and disk (#142).
+- In-app logs, inference metrics and a job timeline (#166).
+- Command palette, journey navigation and scannable tables (#186).
+- Translations into Hebrew (right to left), Spanish and German (#190, #236, #237).
+- Smarter-model reveal, Forge record milestones and playful empty states, all switchable in settings (#193, #216).
+- Product user stories for every area (#249).
+- Page gallery and Storybook built from real recorded data (#253, #259).
+- HTTP API reference and a one-command local setup (#149).
+
+### Changed
+
+- New visual design across the web app (Forge), with two polish rounds and a pass over the training journey pages (#157, #173, #234, #235, #247).
+- Faster local inference: all physical CPU cores, the chat model kept loaded with its prompt cache, metadata-only GGUF loading (about 4x faster), a GGUF engine rebuilt for the host CPU (up to 2.1x faster decode), and GGUF chat on the Apple GPU by default (#200, #201, #209, #251, #252).
+- Faster decode loop: chunked streaming, throttled cancel checks, a chat state cache, fused sampling and parallel repacking (#239).
+- Experimental fast CPU inference kernels, off by default behind flags (#215, #231, #232, #238, #240, #241, #242).
+- Faster evaluation: each model loads once per chunk of cases, and cases decode together through parallel slots (#208, #213).
+- Faster polled API lists and Evaluations page polling (#151).
+- Backend tests run in parallel; lint and Node 24 checks added (#154).
+- CI runs on push only for `main` (#141).
+- Relicensed under the Apache License 2.0 (#254).
+
+### Fixed
+
+- Keyboard focus is kept, replies are announced once, and contrast meets the accessibility checks (#176, #218).
+- Phone layouts no longer overflow on Fine-tune, Data Lab and Evaluate (#235).
+- The isolated evaluation image uses the Node.js build for its own architecture (#140).
+
+### Security
+
+- Fixed role escalation and account takeover in the organization API (#143).
+- Project-restricted API keys stay inside their project, and client storage keys are namespaced (#155).
+- The dev stack stays on localhost, reset codes are hidden, and npm advisories are cleared (#170).
+- The live endpoint health check requires the engineer role (#178).
+- Process-wide logs are shown only to platform staff when several workspaces exist (#243).
+- Hardening: compute plugin IDs can't be module paths, GGUF validation stays structural, the extension host allowlist is exact match, transfer parts reject bad sizes and digests, restore rehearsal doesn't follow symlinks, and backups omit API-key material (#113, #114, #115, #118, #119, #120, #121).
+- Pinned opentelemetry-api 1.45.2 and redacted a legacy owner address (#136, #137).
+
+## [0.1.0] - 2026-11-13
+
+The first installable self-host release.
+
+### Added
+
+- Project workspace with datasets, training, evaluation and releases, and a sidebar ordered around the local workflow (#7, #11, #14, #15, #80).
+- Dataset Bank of licensed open datasets with verified, resumable downloads (#2, #4, #5, #10, #28).
+- Document import with resumable OCR, typed review decisions and durable data recipes (#8, #35, #50, #56).
+- Local training on CPU and Apple GPU: full fine-tuning and LoRA, continued pretraining on weighted corpora, DPO, reward models, RLOO and GRPO (#7, #49, #51, #53, #60, #61, #62, #69).
+- Vision-language LoRA training with image chat, and CPU speech training and generation (#63, #64).
+- Durable evaluation with preserved source identities, blind preference review and reviewed releases (#11, #25, #57).
+- Retrieval and Context Lab: token-aware chunking, pinned local embeddings, PostgreSQL exact, HNSW and full-text search, and measured local RAG answers with verified citations (#30, #31, #36, #38, #40, #41, #43, #44, #45, #46).
+- Local inference: compatible chat API, GGUF on CPU, Apple and Vulkan backends, and comparison with approved providers (#48, #52, #54, #55, #59, #138).
+- Native tool chat with scoped MCP and an isolated Python sandbox (#65).
+- Document research with current-source citations (#67).
+- Weight exports with real Q8 quantization (#58).
+- Runpod GPU provisioning and custom compute and task plugins (#9).
+- Private team reviewer invitations with immediate revocation (#34).
+- Offline CPU self-host package with an install, upgrade, backup and restore controller (#66, #122, #125, #128, #133, #134).
+- Hardened production packaging (#12).
+- Accelerator readiness per operation (#68).
+- `make premerge`, pinned Node.js 24 and a CPU golden-path CI job (#74, #77, #86).
+- ModelAnvil brand assets and logo (#1, #3, #6).
+
+### Security
+
+- Project privacy policy, safe diagnostics and current access checks (#23).
+- Upgraded vulnerable Python runtimes and replaced a vulnerable cache dependency (#19, #48, #87).
+- Paid providers stay off by default; insecure development defaults are refused (#72, #75).
+- Hardened API contracts: schema version windows, worker artifact grants, tool sandbox and executor payloads, pagination cursors, artifact tombstones, idempotent replay, request ids, tenancy resets, secret redaction in logs and the CLI, and job visibility (#91 to #112).
+
+[Unreleased]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/nirtuttnauer/ModelAnvil/compare/v0.1.0...v0.2.0
+[0.1.0]: https://github.com/nirtuttnauer/ModelAnvil/releases/tag/v0.1.0
