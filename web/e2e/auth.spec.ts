@@ -25,6 +25,42 @@ test.describe('accounts', () => {
     await expect(page.getByText('Ada Lovelace workspace').first()).toBeVisible();
   });
 
+  test('invite teammates with roles and join with the code', async ({ page, browser }) => {
+    await signUp(page, { name: 'Team Owner', email: uniqueEmail(), password: 'team-owner-password-1' });
+    await page.goto('/#overview');
+    await page.locator('summary', { hasText: 'Team access' }).first().click();
+    const codes: string[] = [];
+    const teammates = [{ email: uniqueEmail(), role: 'engineer' }, { email: uniqueEmail(), role: 'viewer' }];
+    for (const teammate of teammates) {
+      await page.getByLabel('Teammate email').fill(teammate.email);
+      await page.getByLabel('Role', { exact: true }).selectOption(teammate.role);
+      await page.getByRole('button', { name: 'Create invitation' }).click();
+      const code = page.getByLabel('Invitation code');
+      await expect(code).not.toHaveValue('');
+      codes.push(await code.inputValue());
+      await page.getByRole('button', { name: 'Hide invitation code' }).click();
+    }
+    await expect(page.getByText('Invitations (2 pending)')).toBeVisible();
+
+    const guest = await browser.newPage();
+    await guest.goto('/');
+    await guest.getByRole('button', { name: 'Have an invitation code? Join your team' }).click();
+    await expect(guest.getByRole('heading', { name: 'Join your team' })).toBeVisible();
+    await guest.getByLabel('Your name').fill('New Engineer');
+    await guest.getByLabel('Email').fill(teammates[0].email);
+    await guest.getByLabel('Invitation code').fill(codes[0]);
+    await guest.getByLabel('Password').fill('new-engineer-password-1');
+    await guest.getByRole('button', { name: 'Join workspace' }).click();
+    await expect(guest.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+    await expect(guest.getByText('Team Owner workspace').first()).toBeVisible();
+    await guest.close();
+
+    await page.reload();
+    await page.locator('summary', { hasText: 'Team access' }).first().click();
+    await expect(page.getByRole('combobox', { name: `Role for ${teammates[0].email}` })).toHaveValue('engineer');
+    await expect(page.getByText('Invitations (1 pending)')).toBeVisible();
+  });
+
   test('wrong password shows an error and keeps the form', async ({ page }) => {
     const account = { name: 'Grace Hopper', email: uniqueEmail(), password: 'compiler-a0-1952' };
     await signUp(page, account);
