@@ -86,7 +86,9 @@ def store(raw, media="application/octet-stream", reference=True):
 
 
 log(f"Importing {MODEL.name}")
-files = {p.name: store(p.read_bytes()) for p in MODEL.iterdir() if p.is_file() and not p.name.startswith(".")}
+from modelanvil.runners.model_catalog import filename_allowed  # noqa: E402
+# Hub downloads keep only model files; a local folder can also hold training reports (trainer_state.json and so on).
+files = {p.name: store(p.read_bytes()) for p in MODEL.iterdir() if p.is_file() and filename_allowed(p.name)}
 base = publish_files(files, tenant=tenant.pk, project=project.pk, name=MODEL.name, source={"repo_id": f"local/{MODEL.name}", "revision": "local"},
                      format="safetensors", license_expression="apache-2.0")
 
