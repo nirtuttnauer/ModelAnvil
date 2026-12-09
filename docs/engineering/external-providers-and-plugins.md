@@ -16,7 +16,7 @@ Provider capabilities below come from official documentation. Integration priori
 | Managed GPU execution | Submit code or a supported training recipe, track an external job, collect outputs | Modal functions, Together fine-tuning, Fireworks training |
 | Hosted inference | Invoke a model or manage a deployment; no worker registration needed for request-only access | Hugging Face endpoints, Baseten, Replicate, Together, Fireworks |
 | Artifact and model access | Stage datasets and checkpoints, verify content, resolve immutable model revisions | Amazon S3, Cloudflare R2, Hugging Face Hub |
-| Customer infrastructure | Register existing workers or submit jobs to customer clusters | Existing outbound worker, proposed Kubernetes and Slurm plugins |
+| Customer infrastructure | Register existing workers or submit jobs to customer clusters | Existing outbound worker, experimental [Kubernetes and Slurm connectors](cluster-connectors.md) |
 
 A provider can occupy several categories. Runpod Pods and Runpod Serverless need distinct lifecycle handling; a hosted inference endpoint does not imply support for arbitrary training.
 
