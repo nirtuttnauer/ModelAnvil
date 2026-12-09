@@ -18,8 +18,16 @@ class PluginError(ValueError):
 DEFERRED_UNTIL_PILOT = frozenset({
     'runpod-serverless', 'vast', 'lambda', 'paperspace', 'coreweave', 'nebius', 'crusoe',
     'scaleway', 'aws', 'gce', 'azure', 'modal', 'together', 'fireworks',
-    'huggingface-endpoints', 'baseten', 'replicate', 'customer-kubernetes', 'customer-slurm',
+    'huggingface-endpoints', 'baseten', 'replicate',
 })
+
+#: Built-in connector factories and the kind of cluster each one drives.
+CONNECTOR_KINDS = {
+    "modelanvil.compute.runpod:RunpodProvider": "runpod",
+    "modelanvil.compute.kubernetes:KubernetesProvider": "kubernetes",
+    "modelanvil.compute.slurm:SlurmProvider": "slurm",
+    "modelanvil.compute.local_process:LocalProcessProvider": "local",
+}
 
 
 class ProviderError(Exception):
@@ -103,7 +111,11 @@ def compute_provider(plugin_id, tenant_id, expected_digest=None):
         if not secret:
             raise KeyError
         factory = load_callable(entry["factory"])
-        provider = factory(secret)
+        options = entry.get("options")
+        if options is not None and not isinstance(options, dict):
+            raise ValueError
+        # Options live in the installed entry, so they are part of its digest and cannot come from a request.
+        provider = factory(secret, **options) if options else factory(secret)
         if not all(callable(getattr(provider, method, None)) for method in ("catalog", "create", "inspect", "find", "release")):
             raise ValueError
         return provider

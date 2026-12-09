@@ -175,9 +175,10 @@ class AccountTests(TestCase):
             format='json', HTTP_X_CSRFTOKEN=self.csrf())
         self.assertEqual(invited.status_code, 201, invited.data)
         self.assertEqual(invited.data['role'], Role.REVIEWER)
-        again = self.client.post('/api/v1/accounts/invitations/', {'email': 'second@example.invalid'},
+        again = self.client.post('/api/v1/accounts/invitations/', {'email': 'second@example.invalid', 'role': 'engineer'},
             format='json', HTTP_X_CSRFTOKEN=self.csrf())
-        self.assertEqual(again.status_code, 400, again.json())
+        self.assertEqual(again.status_code, 201, again.json())
+        self.assertEqual(again.data['role'], Role.ENGINEER)
         existing = self.client.post('/api/v1/accounts/invitations/', {'email': 'owner@example.invalid'},
             format='json', HTTP_X_CSRFTOKEN=self.csrf())
         self.assertEqual(existing.status_code, 400)

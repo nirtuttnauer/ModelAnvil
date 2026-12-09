@@ -6,7 +6,7 @@ from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.compute.models import ComputeAllocation
-from modelanvil.compute.plugins import PluginError, ProviderError, compute_provider, definition, installed_plugins
+from modelanvil.compute.plugins import CONNECTOR_KINDS, PluginError, ProviderError, compute_provider, definition, installed_plugins
 from modelanvil.compute.service import allocate, reconcile
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
@@ -80,6 +80,34 @@ class AllocationViewSet(TenantScopedViewSet):
     def release(self, request, allocation_id=None):
         return Response(AllocationSerializer(reconcile(self.get_object(), release=True, **actor(request))).data)
 
+    @action(detail=True, methods=["get"])
+    def logs(self, request, allocation_id=None):
+        """Last lines of the worker's output, read from the cluster. Administrators only; credentials are redacted."""
+        if get_active_project() or not role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN):
+            raise PermissionDenied("Worker logs require an organization-scoped administrator key.")
+        allocation = self.get_object()
+        try:
+            lines = min(1000, max(1, int(request.query_params.get("lines", 200))))
+        except ValueError:
+            raise serializers.ValidationError({"lines": "Use a whole number from 1 to 1000."}) from None
+        if not allocation.provider_resource_id:
+            return Response({"available": False, "text": "", "truncated": False, "reason": "The cluster has not accepted this job yet."})
+        try:
+            provider = compute_provider(allocation.plugin_id, allocation.tenant_id, allocation.plugin_digest)
+        except PluginError:
+            raise NotFound("Compute plugin is unavailable.") from None
+        if not callable(getattr(provider, "logs", None)):
+            return Response({"available": False, "text": "", "truncated": False, "reason": "This connector does not offer worker logs."})
+        try:
+            result = provider.logs(allocation.provider_resource_id, lines)
+        except ProviderError as exc:
+            return Response({"detail": exc.code}, status=502)
+        except Exception:
+            return Response({"detail": "provider_logs_unavailable"}, status=502)
+        response = Response({key: result.get(key) for key in ("available", "text", "truncated", "reason") if key in result})
+        response["Cache-Control"] = "no-store"
+        return response
+
 
 class PluginViewSet(viewsets.ViewSet):
     permission_classes = (IsAuthenticated, TenantRBAC)
@@ -90,6 +118,7 @@ class PluginViewSet(viewsets.ViewSet):
         for plugin_id, entry in installed_plugins(get_active_tenant()).items():
             _, digest = definition(plugin_id, get_active_tenant(), entry["kind"])
             rows.append({"id": plugin_id, "kind": entry["kind"], "name": entry.get("name", plugin_id),
+                         "connector": CONNECTOR_KINDS.get(entry.get("factory", ""), "custom") if entry["kind"] == "compute" else None,
                          "digest": digest, "configuration_schema": entry["configuration_schema"],
                          "can_submit": role_at_least(getattr(request, "modelanvil_role", None), Role.ENGINEER),
                          "can_manage": not get_active_project() and role_at_least(getattr(request, "modelanvil_role", None), Role.ADMIN)})
