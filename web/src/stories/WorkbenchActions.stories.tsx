@@ -48,7 +48,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 async function ready(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Assistant Research · Demo', { selector: 'option' })).resolves.toBeInTheDocument();
+  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
 function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }

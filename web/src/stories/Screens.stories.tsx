@@ -33,7 +33,7 @@ const meta = {
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
     await expect(canvas.findByRole('heading', { name: parameters.demoHeading, level: 1 })).resolves.toBeVisible();
-    await waitFor(() => expect(canvas.getByText('Assistant Research · Demo', { selector: 'option' })).toBeInTheDocument());
+    await waitFor(() => expect(canvas.getByText('Library assistant', { selector: 'option' })).toBeInTheDocument());
     await waitFor(() => expect(demoRequests.some(r => r.path === parameters.demoApiPath && r.status === 200)).toBe(true));
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await waitFor(() => expect(canvas.queryByText('Loading workspace data…')).not.toBeInTheDocument());

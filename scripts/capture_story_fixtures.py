@@ -210,6 +210,21 @@ def docs_chunks():
     return picks
 
 
+def tool_trace():
+    data = load(VERIFICATION / 'task32-tools-2026-10-24' / 'browser-tool-trace.json')
+    turns = [t for t in data['trace'] if t['kind'] == 'model']
+    result = next(t for t in data['trace'] if t['kind'] == 'tool_result')
+    started = next(t for t in data['trace'] if t['kind'] == 'tool_started')
+    return {'source': data['source'], 'answer': data['answer'], 'prompt': turns[0]['input']['messages'][0]['content'],
+            'turns': [{'content': t['report']['content'], 'usage': t['report']['usage'], 'wall_seconds': t['report']['wall_seconds'], 'parameters': t['report']['parameters']} for t in turns],
+            'call': started['call'], 'result': result['result'], 'tool': result['name']}
+
+
+def arena_vote():
+    data = load(VERIFICATION / 'modelanvil-arena-mac-2026-10-11.json')
+    return {'vote': data['vote'], 'date': data['date'], 'responses': [{'text': r['text'], 'device': r['configuration']['device'], 'usage': r['usage']} for r in data['responses']]}
+
+
 def model_pins():
     sys.path.insert(0, str(ROOT))
     text = (ROOT / 'modelanvil' / 'runners' / 'training' / 'audio_math.py').read_text()
@@ -226,13 +241,13 @@ def recorded_reports():
     sources = [LIBRARY / 'library-policy-varied.csv', LIBRARY / 'trained-answers.json', LIBRARY / 'baseline-answers.json', LIBRARY / 'qv-adapter-answers.json',
                LIBRARY / 'training-evidence.json', LIBRARY / 'large-training-evidence.json', LIBRARY / 'final-training-evidence.json', LIBRARY / 'download-evidence.json',
                LIBRARY / '03-training-completed.txt', LIBRARY / '08-large-training-completed.txt', LIBRARY / '15-varied-data-completed.txt', LIBRARY / '17-shuffled-training-completed.txt',
-               MLX / 'benchmark' / 'benchmark.json', VERIFICATION / 'modelanvil-lora-mac-2026-10-11.json', VERIFICATION / 'task23-apple-dpo-2026-10-23' / 'numerical-report.json', VERIFICATION / 'native-classification-2026-10-28' / 'report.json', VERIFICATION / 'manual-qa-2026-10-12' / 'local-bank-recovery.json']
+               MLX / 'benchmark' / 'benchmark.json', VERIFICATION / 'modelanvil-lora-mac-2026-10-11.json', VERIFICATION / 'task23-apple-dpo-2026-10-23' / 'numerical-report.json', VERIFICATION / 'native-classification-2026-10-28' / 'report.json', VERIFICATION / 'manual-qa-2026-10-12' / 'local-bank-recovery.json', VERIFICATION / 'task32-tools-2026-10-24' / 'browser-tool-trace.json', VERIFICATION / 'modelanvil-arena-mac-2026-10-11.json']
     rows, _ = policy_answers()
     return {
         'provenance': {rel(p): sha256_file(p) for p in sources},
         'library_dataset': {'rows': len(rows), 'policies': len({r['response'] for r in rows}), 'sha256': sha256_file(LIBRARY / 'library-policy-varied.csv'), 'sample': rows[:6]},
         'library_evaluation': library_evaluation(), 'library_runs': library_runs(),
-        'mlx': mlx_benchmark(), 'lora_mac': lora_mac(), 'dpo': dpo_report(), 'pins': model_pins(), 'guided_classification': guided_classification(), 'bank': bank_acquisitions(), 'docs_chunks': docs_chunks(),
+        'mlx': mlx_benchmark(), 'lora_mac': lora_mac(), 'dpo': dpo_report(), 'pins': model_pins(), 'guided_classification': guided_classification(), 'bank': bank_acquisitions(), 'docs_chunks': docs_chunks(), 'tool_trace': tool_trace(), 'arena': arena_vote(),
     }
 
 
@@ -347,7 +362,20 @@ def journey(api: Recorder, tenant_pk, project_pk):
     evaluation = api.post('/api/v1/evaluation-runs/', {'suite_version': suite['id'], 'candidate_model_version': trained.output_model_version_id, 'baseline_model_version': base_version.pk})
     api.post(f"/api/v1/evaluation-runs/{evaluation['run_id']}/execute/", {'max_tokens': 24})
 
-    for path in ['/api/v1/models/', '/api/v1/model-versions/', '/api/v1/tokenizers/', '/api/v1/datasets/', '/api/v1/dataset-revisions/', '/api/v1/worker-pools/',
+    # Draft a release of the trained model and a local endpoint for it (not promoted: nothing is qualified).
+    from modelanvil.releases.models import Release, ReleaseVersion, ServingEndpoint
+    release = make(Release, tenant_id=tenant_pk, project_id=project_pk, name='Library helper', description='CPU character model trained on the library questions.')
+    release_version = make(ReleaseVersion, tenant_id=tenant_pk, project_id=project_pk, release=release, revision_no=1, model_version=trained.output_model_version,
+                           candidate_ref=str(trained.output_model_version.model_version_id), status=ReleaseVersion.Status.DRAFT)
+    make(ServingEndpoint, tenant_id=tenant_pk, project_id=project_pk, endpoint_key='library-helper-local', name='Library helper (this computer)')
+    api.get(f'/api/v1/release-versions/{release_version.release_version_id}/sbom/')
+
+    # Real chat completions against the trained model so inference metrics and logs have measured rows.
+    for prompt in ('How do I ', 'Can I renew ', 'Where are the ', 'When does the ', 'What happens if '):
+        api.call('post', '/api/v1/inference/chat/completions', {'model': str(trained.output_model_version.model_version_id),
+                 'messages': [{'role': 'user', 'content': prompt}], 'max_tokens': 24, 'device': 'cpu'}, record=False, expect=(200,))
+    for path in ['/api/v1/jobs/', '/api/v1/job-attempts/', '/api/v1/worker-inventory/', '/api/v1/usage-events/', '/api/v1/usage-events/summary/', '/api/v1/audit/',
+                 '/api/v1/budget-reservations/', '/api/v1/release-versions/', '/api/v1/serving-endpoints/', '/api/v1/models/', '/api/v1/model-versions/', '/api/v1/tokenizers/', '/api/v1/datasets/', '/api/v1/dataset-revisions/', '/api/v1/worker-pools/',
                  '/api/v1/budget-policies/', '/api/v1/runner-manifests/', '/api/v1/training-runs/', '/api/v1/evaluation-suite-versions/', '/api/v1/evaluation-runs/']:
         api.get(path)
     for item in rows_of(api.responses['/api/v1/training-runs/']):
@@ -355,12 +383,18 @@ def journey(api: Recorder, tenant_pk, project_pk):
     for item in rows_of(api.responses['/api/v1/evaluation-runs/']):
         api.get(f"/api/v1/evaluation-runs/{item['run_id']}/")
         api.get(f"/api/v1/evaluation-runs/{item['run_id']}/cases/")
+    api.get(f"/api/v1/run-details/training/{run['run_id']}/")
+    api.get(f"/api/v1/run-details/training/{run['run_id']}/attempts/")
     api.responses[f"/api/v1/training-runs/{run['run_id']}/export/"] = api.post(f"/api/v1/training-runs/{run['run_id']}/export/")
     api.responses[f"/api/v1/training-runs/{run['run_id']}/infer/"] = api.post(f"/api/v1/training-runs/{run['run_id']}/infer/", {'prompt': 'How do I ', 'max_tokens': 24}, expect=(200, 201))
     return {'elapsed_seconds': round(time.time() - started, 1), 'training_run_id': run['run_id'], 'cancelled_run_id': cancelled['run_id'], 'evaluation_run_id': evaluation['run_id']}
 
 
-CATALOG_PATHS = ['/api/v1/dataset-bank/sources/', '/api/v1/fine-tuning/options/', '/api/v1/specialists/', '/api/v1/audio/', '/api/v1/tools/']
+CATALOG_PATHS = ['/api/v1/deployment-capabilities/', '/api/v1/dataset-bank/sources/', '/api/v1/fine-tuning/options/', '/api/v1/specialists/', '/api/v1/audio/', '/api/v1/tools/']
+
+
+PLATFORM_PATHS = ['/api/v1/plugins/', '/api/v1/plugins/contributions/', '/api/v1/model-imports/staff-picks/', '/api/v1/model-imports/storage/',
+                  '/api/v1/hub-connection/', '/api/v1/agent-access/', '/api/v1/agent-access/grants/', '/api/v1/agent-access/servers/']
 
 
 def capture_api():
@@ -382,7 +416,18 @@ def capture_api():
     api = Recorder(Client(), headers)
     set_active_tenant(project.tenant_id)
     catalog = {path: api.get(path, record=False) for path in CATALOG_PATHS}
+    api.call('patch', f'/api/v1/projects/{project.pk}/', {'name': 'Library assistant', 'description': 'Fine-tune a small model to answer library policy questions.'})
+    for path in ('/api/v1/tenants/', '/api/v1/teams/', '/api/v1/projects/', '/api/v1/system/resources/'):
+        catalog[path] = api.get(path, record=False)
     summary = journey(api, project.tenant_id, project.pk)
+    # Install three bundled plugins through the API, and turn one off, so the plugin screen has both states.
+    for plugin_id in ('slm-presets', 'dataset-hygiene', 'calculator'):
+        api.post('/api/v1/plugins/install/', {'bundled': plugin_id})
+    api.post('/api/v1/plugins/calculator/disable/')
+    for path in PLATFORM_PATHS:
+        catalog[path] = api.get(path, record=False)
+    for path in ('/api/v1/observability/logs/?limit=200', '/api/v1/observability/timeline/?window=24h', '/api/v1/observability/inference/?window=24h'):
+        catalog[path.split('?')[0]] = api.get(path, record=False)
     return catalog, api.responses, summary
 
 
