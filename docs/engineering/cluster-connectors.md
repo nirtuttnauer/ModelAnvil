@@ -37,8 +37,10 @@ The cluster must be able to reach PostgreSQL and the S3 bucket. A worker in the 
 
 `modelanvil.compute.local_process:LocalProcessProvider` runs each allocation's worker as a separate process on the server's own machine. `scripts/cluster_worker_training_check.py <model dir> <new work dir> [steps]` uses it to run real training end to end: it imports a local Hugging Face model, allocates a worker through the connector path, launches a LoRA run through the API, waits for it, reads the worker logs and releases the allocation.
 
+Recorded run (9 December 2026, [results](verification/cluster-connector-2026-12-09/apple-gpu-results.json)): on an Apple M5 Pro, 80 LoRA steps of SmolLM2-135M-Instruct ran on the Apple GPU (`mps:0`) in a connector-started worker. Training loss went from 0.459 to 0.008, validation loss was 0.036 at step 40 and 0.025 at step 80, the run published a new model version and the allocation was released, in 71 seconds end to end.
+
 ## Limits
 
-- Tested against simulated Kubernetes and slurmrestd APIs over real HTTPS, and simulated SSH. Not yet run on a real cluster.
+- Tested against simulated Kubernetes and slurmrestd APIs over real HTTPS, and simulated SSH. Not yet run on a real cluster or on a separate GPU host; the recorded GPU run used the this-machine connector.
 - One worker per allocation. A multi-node run is not split across nodes, and allocations do not reserve a whole GPU group.
 - slurmrestd puts the worker credential in the job environment, which Slurm administrators can read. Use SSH if that matters.
