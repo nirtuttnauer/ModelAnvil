@@ -10,6 +10,12 @@ Numbers in parentheses are pull requests.
 
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
+### Fixed
+
+- An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
+- The replay regression gate fails when any slice regressed.
+- The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

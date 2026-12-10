@@ -74,7 +74,7 @@ def admit_report(report):
         raise ValueError('Admitted sequences must be above 128 tokens and at most 2048.')
     if type(generated) is not int or not 1 <= generated <= sequence:
         raise ValueError('Admitted generation length must fit inside the measured sequence.')
-    if report.get('truncated') is not False or report.get('recovery') != 'parameter_state_roundtrip':
+    if report.get('truncated') is not False or report.get('recovery') != 'saved_file_reload':
         raise ValueError('The measured step must refuse truncation and reload its updated parameter bytes.')
     if type(peak) is not int or type(host) is not int or peak <= 0 or host < peak + peak // 4:
         raise ValueError('Host memory must cover the measured peak RSS plus 25 percent headroom.')

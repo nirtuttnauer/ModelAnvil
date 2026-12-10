@@ -44,7 +44,7 @@ def measured_report(**changes):
     report = {
         'profile': 'modelanvil.smollm2-cpu-sft.v1', 'device': 'cpu', 'packages': hf_runtime.PACKAGES,
         'model_sha256': hf_runtime.GUIDED_FILE_HASHES['model.safetensors'], 'completed_steps': 1,
-        'sequence_tokens': 256, 'generated_tokens': 48, 'truncated': False, 'recovery': 'parameter_state_roundtrip',
+        'sequence_tokens': 256, 'generated_tokens': 48, 'truncated': False, 'recovery': 'saved_file_reload',
         'peak_rss_bytes': 4 * 1024**3, 'host_memory_bytes': 8 * 1024**3, 'rows_measured': 1,
         'production_qualified': False, 'hardware_qualified': False,
     }
