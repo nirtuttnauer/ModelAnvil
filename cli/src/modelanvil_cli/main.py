@@ -4,6 +4,7 @@ Every ModelAnvil MCP tool is also a command here (``start_fine_tune`` is
 ``anvil start-fine-tune``), with flags built from the tool's input schema.
 Results print as JSON when piped or with ``--json``; exit codes are
 0 ok, 1 the action failed, 2 bad input, 3 sign-in needed, 4 server unreachable.
+`anvil gate` adds 5 regression and 6 incomplete (see GATE_EXIT).
 """
 from __future__ import annotations
 
@@ -27,7 +28,10 @@ WAITABLE = {"start_fine_tune": "training", "start_training_run": "training", "ev
             "get_training_run": "training", "get_evaluation": "evaluation"}
 TERMINAL = ("completed", "failed", "cancelled")
 EXTENSION_FORMATS = {".jsonl": "jsonl", ".ndjson": "jsonl", ".json": "json", ".csv": "csv"}
-BUILTINS = {"login", "logout", "status", "use", "tools", "call", "chat", "mcp", "setup", "version"}
+BUILTINS = {"login", "logout", "status", "use", "tools", "call", "chat", "mcp", "setup", "version", "gate"}
+# `anvil gate` exit codes. Sign-in/permission (3), unreachable server (4) and a
+# failed tool call (1) keep their usual codes, so CI can tell them apart.
+GATE_EXIT = {"pass": 0, "regression": 5, "incomplete": 6}
 
 
 def command_name(tool: str) -> str:
@@ -85,6 +89,17 @@ def build_parser(tools: Optional[List[dict]] = None) -> argparse.ArgumentParser:
     p.add_argument("--stdio", action="store_true", help="claude-code: use the local `anvil mcp` bridge instead of HTTP")
     p.add_argument("--write", action="store_true", help="claude-desktop: add ModelAnvil to Claude desktop's config file")
     p.add_argument("--dir", help="skill: install into this project's .claude/skills instead of ~/.claude/skills")
+    p = sub.add_parser("gate", help="CI regression gate: exit 0 pass, 5 regression, 6 incomplete",
+                       description="Evaluate a training run against its base model (or read an existing evaluation), wait "
+                                   "a bounded time, and exit 0 on a decisive pass, 5 on a regression, 6 when the evaluation "
+                                   "is unfinished, failed or too small to call. 3 means sign-in or permission, 4 the server "
+                                   "is unreachable, 1 another failure. Re-running reuses the same evaluation.")
+    target = p.add_mutually_exclusive_group(required=True)
+    target.add_argument("--training-run", metavar="RUN_ID", help="Evaluate this completed training run (reuses an existing evaluation)")
+    target.add_argument("--evaluation", metavar="EVAL_ID", help="Gate on this evaluation run instead")
+    p.add_argument("--suite-version", help="With --training-run: the protected evaluation suite version to use")
+    p.add_argument("--max-wait", type=float, default=1800.0, metavar="SECONDS",
+                   help="Stop waiting after this many seconds and exit 6 (default 1800)")
     p = sub.add_parser("version", help="Print the CLI version")
     p.add_argument("--check", action="store_true", help="Also ask GitHub whether a newer ModelAnvil release is out")
 
@@ -429,6 +444,41 @@ def cmd_chat(args, client: McpClient, tools) -> Any:
                        takes_project=catalog.takes_project(tools.get("chat_with_model")))
 
 
+def cmd_gate(args, client: McpClient, tools) -> Any:
+    takes = lambda name: catalog.takes_project(tools.get(name))  # noqa: E731
+    if args.suite_version and not args.training_run:
+        raise CliError("--suite-version only applies with --training-run.", code=2)
+    evaluation_id = args.evaluation
+    if args.training_run:
+        arguments = {"run_id": args.training_run}
+        if args.suite_version:
+            arguments["suite_version"] = args.suite_version
+        started = client.call("evaluate_training_run", arguments, takes_project=takes("evaluate_training_run"))
+        evaluation_id = run_id_of("evaluation", started)
+        if not evaluation_id:
+            raise CliError("The evaluation started, but the answer had no evaluation id.", data=started)
+    deadline = time.monotonic() + max(0.0, args.max_wait)
+    status, last = None, None
+    while True:
+        remaining = deadline - time.monotonic()
+        wait = int(max(0, min(50, remaining)))
+        current = client.call("get_evaluation", {"run_id": evaluation_id, "cases": 0, "wait_seconds": wait},
+                              takes_project=takes("get_evaluation"))
+        status = status_of("evaluation", current)
+        if status != last:
+            progress(f"evaluation {evaluation_id}: {status}")
+            last = status
+        if status in TERMINAL or status is None or deadline - time.monotonic() <= 0:
+            break
+        time.sleep(1)
+    gate = client.call("check_regression_gate", {"run_id": evaluation_id}, takes_project=takes("check_regression_gate"))
+    if not isinstance(gate, dict) or gate.get("outcome") not in GATE_EXIT:
+        raise CliError("The server gave no gate outcome. Update ModelAnvil, or run `anvil tools --refresh`.", data=gate)
+    gate["timed_out"] = status not in TERMINAL
+    gate["exit_code"] = GATE_EXIT[gate["outcome"]]
+    return gate
+
+
 def anvil_command() -> List[str]:
     found = shutil.which("anvil")
     return [found] if found else [sys.executable, "-m", "modelanvil_cli"]
@@ -515,6 +565,10 @@ def main(argv: Optional[List[str]] = None) -> int:
             result = cmd_setup(args)
         elif args.command == "chat":
             result = cmd_chat(args, client_for(args), tools)
+        elif args.command == "gate":
+            result = cmd_gate(args, client_for(args), tools)
+            emit(result, as_json)
+            return result["exit_code"]
         elif args.command == "call":
             arguments = parse_json(args.json_args, "--args") if args.json_args else {}
             if not isinstance(arguments, dict):

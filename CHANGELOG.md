@@ -6,6 +6,10 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

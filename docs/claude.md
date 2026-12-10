@@ -88,6 +88,38 @@ anvil publish-to-hub --run-id <run> --repo-id you/support-slm
 - Output is JSON when piped or with `--json`. Errors come back as `{"error": …, "exit_code": …, "details": …}`.
 - Exit codes: `0` done, `1` the action failed (for example no compute for training), `2` bad input, `3` sign-in needed, `4` server unreachable.
 
+## Gate a model in CI
+
+`anvil gate` evaluates a training run against its base model and turns the result into an exit code, so a CI job fails when a new model is worse:
+
+```bash
+anvil gate --training-run <run> --max-wait 1800      # or: anvil gate --evaluation <evaluation id>
+```
+
+| Exit | Meaning |
+| --- | --- |
+| `0` | Pass: the candidate beats the baseline decisively (at least 30 cases, uncertainty intervals apart) and no slice regressed. |
+| `5` | Regression: the candidate is decisively worse overall, or on any slice. |
+| `6` | Incomplete: still running when `--max-wait` ran out, failed, cancelled, or too small or too close to call. Incomplete never passes. |
+| `3` | Sign-in or permission problem (the key needs `evals:write` to start an evaluation, `modelanvil:read` to gate an existing one). |
+| `4` | The server is unreachable. |
+| `1` | Any other failure. |
+
+Running it again reuses the same evaluation for the same model and suite instead of starting a new one, so a retried CI job doesn't queue duplicate work. The JSON answer has the sample count, both accuracies with their 95% intervals, and the improved and regressed slices. A GitHub Actions example:
+
+```yaml
+- name: Regression gate
+  env:
+    MODELANVIL_URL: ${{ vars.MODELANVIL_URL }}
+    MODELANVIL_API_KEY: ${{ secrets.MODELANVIL_API_KEY }}   # a project key with evals:write only
+    MODELANVIL_PROJECT: ${{ vars.MODELANVIL_PROJECT }}
+  run: |
+    pip install ./cli
+    anvil --json gate --training-run "${{ inputs.training_run }}" --max-wait 1800 > gate.json
+```
+
+The step fails on any non-zero exit. Read `gate.json` for the reason. The key is never printed.
+
 ## A CLAUDE.md snippet
 
 Add this to a project's `CLAUDE.md` if Claude should use ModelAnvil there:

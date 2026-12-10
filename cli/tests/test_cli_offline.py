@@ -208,5 +208,59 @@ class ClientAndBridgeTests(Isolated):
         self.assertEqual(client.sent[2]["params"]["arguments"]["project_id"], "p1")
 
 
+def tool_reply(content):
+    return (200, {}, {"jsonrpc": "2.0", "id": 1, "result": {"structuredContent": content}})
+
+
+class GateTests(Isolated):
+    def gate(self, replies, *argv):
+        client = FakeClient(replies)
+        with mock.patch.object(cli, "client_for", return_value=client), mock.patch.object(cli.time, "sleep"):
+            code, out, _ = self.run_cli("--json", "gate", *argv)
+        return code, json.loads(out), client
+
+    def test_training_run_is_evaluated_waited_on_and_passes(self):
+        code, result, client = self.gate([
+            tool_reply({"evaluation": {"run_id": "e1", "status": "pending"}}),
+            tool_reply({"evaluation": {"run_id": "e1", "status": "completed"}}),
+            tool_reply({"outcome": "pass", "reason": "Better."}),
+        ], "--training-run", "t1", "--suite-version", "s1")
+        self.assertEqual((code, result["outcome"], result["timed_out"]), (0, "pass", False))
+        sent = [(m["params"]["name"], m["params"]["arguments"]) for m in client.sent]
+        self.assertEqual(sent[0], ("evaluate_training_run", {"run_id": "t1", "suite_version": "s1", "project_id": "p1"}))
+        self.assertEqual([name for name, _ in sent[1:]], ["get_evaluation", "check_regression_gate"])
+        self.assertEqual(sent[2][1]["run_id"], "e1")
+
+    def test_regression_and_incomplete_have_their_own_exit_codes(self):
+        done = tool_reply({"evaluation": {"run_id": "e1", "status": "completed"}})
+        code, result, _ = self.gate([done, tool_reply({"outcome": "regression"})], "--evaluation", "e1")
+        self.assertEqual((code, result["exit_code"]), (5, 5))
+        failed = tool_reply({"evaluation": {"run_id": "e1", "status": "failed"}})
+        code, _, _ = self.gate([failed, tool_reply({"outcome": "incomplete"})], "--evaluation", "e1")
+        self.assertEqual(code, 6)
+
+    def test_timeout_stops_waiting_and_is_incomplete(self):
+        running = tool_reply({"evaluation": {"run_id": "e1", "status": "running"}})
+        code, result, client = self.gate([running, tool_reply({"outcome": "incomplete"})],
+                                         "--evaluation", "e1", "--max-wait", "0")
+        self.assertEqual((code, result["timed_out"]), (6, True))
+        self.assertEqual(client.sent[0]["params"]["arguments"]["wait_seconds"], 0)
+
+    def test_an_unknown_outcome_never_passes(self):
+        done = tool_reply({"evaluation": {"run_id": "e1", "status": "completed"}})
+        code, result, _ = self.gate([done, tool_reply({"outcome": "maybe"})], "--evaluation", "e1")
+        self.assertEqual(code, 1)
+        self.assertIn("no gate outcome", result["error"])
+
+    def test_permission_refusal_keeps_exit_3(self):
+        refused = (403, {}, {"jsonrpc": "2.0", "id": 1, "error": {"code": -32001, "message": "Missing scope evals:write"}})
+        code, result, _ = self.gate([refused], "--training-run", "t1")
+        self.assertEqual(code, 3)
+
+    def test_suite_version_needs_a_training_run(self):
+        code, _, _ = self.gate([], "--evaluation", "e1", "--suite-version", "s1")
+        self.assertEqual(code, 2)
+
+
 if __name__ == "__main__":
     unittest.main()
