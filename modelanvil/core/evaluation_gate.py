@@ -17,6 +17,11 @@ def gate_status(report, *, max_regression=0.0, require_decisive=True):
         return 2
     if require_decisive and report.get('decisive') is not True:
         return 1
+    # A slice that regressed decisively misses the gate even when the overall
+    # accuracy holds up; the tolerance only covers the overall comparison.
+    slices = report.get('slices') if isinstance(report.get('slices'), list) else []
+    if report.get('regressed_slices') or any(isinstance(row, dict) and row.get('relation') == 'regressed' for row in slices):
+        return 1
     if float(candidate) + float(max_regression) < float(baseline):
         return 1
     return 0

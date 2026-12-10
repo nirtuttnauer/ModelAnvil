@@ -118,3 +118,10 @@ class EvaluationGateTests(SimpleTestCase):
         self.assertEqual(report, before)
         self.assertIs(report['production_qualified'], False)
         self.assertEqual(before['production_qualified'], False)
+
+    def test_a_regressed_slice_misses_the_gate(self):
+        slices = [{'slice': 'all', 'relation': 'improved'}, {'slice': 'billing', 'sample_count': 30, 'relation': 'regressed'}]
+        self.assertEqual(gate_status(_report(regressed_slices=['billing'])), 1)
+        self.assertEqual(gate_status(_report(slices=slices)), 1)
+        self.assertEqual(gate_status(_report(slices=slices), max_regression=0.5, require_decisive=False), 1)
+        self.assertEqual(gate_status(_report(regressed_slices=[], slices=slices[:1])), 0)

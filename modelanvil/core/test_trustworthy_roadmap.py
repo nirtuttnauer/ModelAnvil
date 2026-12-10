@@ -44,7 +44,7 @@ def measured_report(**changes):
     report = {
         'profile': 'modelanvil.smollm2-cpu-sft.v1', 'device': 'cpu', 'packages': hf_runtime.PACKAGES,
         'model_sha256': hf_runtime.GUIDED_FILE_HASHES['model.safetensors'], 'completed_steps': 1,
-        'sequence_tokens': 256, 'generated_tokens': 48, 'truncated': False, 'recovery': 'parameter_state_roundtrip',
+        'sequence_tokens': 256, 'generated_tokens': 48, 'truncated': False, 'recovery': 'saved_file_reload',
         'peak_rss_bytes': 4 * 1024**3, 'host_memory_bytes': 8 * 1024**3, 'rows_measured': 1,
         'production_qualified': False, 'hardware_qualified': False,
     }
@@ -72,6 +72,23 @@ class EnvelopeTests(TestCase):
         with self.assertRaises(ValueError):
             admit_report(measured_report(production_qualified=True))
         self.assertEqual(generated_token_ceiling(measured_report()), 48)
+
+    def test_a_missing_or_rejected_report_is_reported_not_silent(self):
+        from pathlib import Path
+        from unittest import mock
+        from modelanvil.runners.training import sequence_envelope
+        rejected = sequence_envelope.envelope_status(measured_report(production_qualified=True))
+        self.assertFalse(rejected['admitted'])
+        self.assertEqual(rejected['sequence_tokens'], HISTORICAL_SEQUENCE_TOKENS)
+        self.assertIn('qualification', rejected['reason'])
+        missing = ROOT / 'docs/engineering/verification/none/report.json'
+        with mock.patch.object(sequence_envelope, 'REPORT_PATH', Path(missing)), \
+                self.assertLogs('modelanvil.runners.training.sequence_envelope', 'WARNING'):
+            sequence_envelope._warned.clear()
+            status = sequence_envelope.envelope_status()
+            self.assertEqual(generated_token_ceiling(), HISTORICAL_GENERATED_TOKENS)
+        self.assertEqual((status['admitted'], status['reason']), (False, 'No measured report is installed.'))
+        self.assertTrue(ledger_payload()['cpu_envelope']['admitted'])
 
     def test_measure_script_pins_match_the_runtime(self):
         path = ROOT / 'scripts/measure_sequence_envelope.py'

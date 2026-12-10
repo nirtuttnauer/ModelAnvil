@@ -550,6 +550,60 @@ def evaluate_training_run(ctx, args):
             "warnings": prepared.get("warnings") or []}
 
 
+GATE_OUTCOMES = ("pass", "regression", "incomplete")
+
+
+def regression_gate(evaluation: dict, report: dict) -> dict:
+    """Turn an evaluation and its decision report into pass, regression or incomplete.
+
+    Only a completed, decisive comparison with no regressed slice passes. A
+    regression needs a decisive loss on the whole suite or on any slice.
+    Everything else (still running, failed, cancelled, missing baseline, too
+    few cases, overlapping uncertainty) is incomplete, and incomplete never
+    passes.
+    """
+    status = evaluation.get("status")
+    gate = report.get("gate") if isinstance(report.get("gate"), dict) else {}
+    regressed = list(report.get("regressed_slices") or [])
+    if status != "completed":
+        outcome = "incomplete"
+        reason = {"failed": "The evaluation failed, so there is no result to gate on.",
+                  "cancelled": "The evaluation was cancelled, so there is no result to gate on."}.get(
+            status, "The evaluation has not finished yet.")
+    elif not report.get("eligible"):
+        outcome, reason = "incomplete", gate.get("reason") or "This evaluation cannot support a decision."
+    elif report.get("recommended_outcome") == "reject" or regressed:
+        outcome = "regression"
+        reason = (gate.get("reason") if report.get("recommended_outcome") == "reject"
+                  else "These slices regressed: " + ", ".join(regressed) + ".")
+    elif gate.get("passed") is True and report.get("recommended_outcome") == "accept":
+        outcome, reason = "pass", gate.get("reason") or "The candidate beats the baseline."
+    else:
+        outcome, reason = "incomplete", gate.get("reason") or "Not enough evidence to call this a pass or a regression."
+    return {"outcome": outcome, "passed": outcome == "pass", "reason": reason,
+            "evaluation_run_id": evaluation.get("run_id"), "status": status,
+            "sample_count": report.get("sample_count"), "minimum_decisive_cases": report.get("minimum_decisive_cases"),
+            "candidate_accuracy": report.get("candidate_accuracy"), "baseline_accuracy": report.get("baseline_accuracy"),
+            "candidate_uncertainty": report.get("candidate_uncertainty"),
+            "baseline_uncertainty": report.get("baseline_uncertainty"),
+            "regressed_slices": regressed, "improved_slices": list(report.get("improved_slices") or []),
+            "candidate_model_version": report.get("candidate_model_version") or evaluation.get("candidate_model_version"),
+            "baseline_model_version": report.get("baseline_model_version") or evaluation.get("baseline_model_version"),
+            "suite_version": report.get("suite_version") or evaluation.get("suite_version")}
+
+
+@tool("check_regression_gate", "Check a regression gate", READ,
+      "Read a finished evaluation as a CI gate: outcome is pass, regression or incomplete. Only a decisive win with no "
+      "regressed slice passes; anything unfinished, failed or too small to call is incomplete, never a pass.",
+      {"run_id": {**UUID, "description": "The evaluation run id (from evaluate_training_run or list_evaluations)."}},
+      required=("run_id",), read_only=True, idempotent=True)
+def check_regression_gate(ctx, args):
+    run_id = uid(args["run_id"], "run_id")
+    evaluation = ctx.ok("GET", f"/evaluation-runs/{run_id}/", "Reading the evaluation")
+    report = ctx.ok("GET", f"/evaluation-runs/{run_id}/decision-report/", "Reading the decision report")
+    return regression_gate(evaluation, report)
+
+
 @tool("preview_run_comparison", "Preview a before/after comparison", READ,
       "Show what a before/after comparison of a training run would ask, and whether it can run.",
       {"run_id": UUID}, required=("run_id",), read_only=True, idempotent=True)

@@ -167,6 +167,38 @@
   {
    "annotations": {
     "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check a regression gate"
+   },
+   "description": "Read a finished evaluation as a CI gate: outcome is pass, regression or incomplete. Only a decisive win with no regressed slice passes; anything unfinished, failed or too small to call is incomplete, never a pass.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "run_id": {
+      "description": "The evaluation run id (from evaluate_training_run or list_evaluations).",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "run_id"
+    ],
+    "type": "object"
+   },
+   "name": "check_regression_gate",
+   "scope": "modelanvil:read",
+   "title": "Check a regression gate"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
     "idempotentHint": false,
     "openWorldHint": false,
     "readOnlyHint": false,

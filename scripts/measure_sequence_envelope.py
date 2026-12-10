@@ -2,24 +2,32 @@
 """Measure one SmolLM2-135M CPU step above the historical 128-token wall.
 
 The script refuses to write a report unless the pinned packages and weight hash
-match and the updated parameter reloads. It does not set production qualification.
+match, the optimizer step changes the parameters, and the updated parameters
+survive a save to a safetensors file and a reload from disk byte for byte. It
+does not set production qualification. Runs on Linux and macOS.
 """
 import argparse
 import hashlib
 import importlib.metadata
 import json
 import os
+import platform
 import resource
+import subprocess
 import sys
+import tempfile
 from pathlib import Path
 
 PACKAGES = {'torch': '2.13.0', 'transformers': '5.14.0', 'safetensors': '0.8.0', 'tokenizers': '0.22.2'}
 GUIDED_WEIGHT = '5af571cbf074e6d21a03528d2330792e532ca608f24ac70a143f6b369968ab8c'
 BASE_WEIGHT = '80521b40281d6ce74e35c9282c22539e75aa0ac8578892b2a59955ef78d55da1'
 PROFILE = 'modelanvil.smollm2-cpu-sft.v1'
+RECOVERY = 'saved_file_reload'
 
 
 def host_memory_bytes():
+    if platform.system() == 'Darwin':
+        return int(subprocess.run(['sysctl', '-n', 'hw.memsize'], capture_output=True, text=True, check=True).stdout.strip())
     for line in Path('/proc/meminfo').read_text().splitlines():
         if line.startswith('MemTotal:'):
             return int(line.split()[1]) * 1024
@@ -39,8 +47,21 @@ def sha256(path: Path):
 
 
 def peak_rss_bytes():
-    # Linux reports ru_maxrss in kilobytes.
-    return resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024
+    # Linux reports ru_maxrss in kilobytes, macOS in bytes.
+    peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss
+    return peak if platform.system() == 'Darwin' else peak * 1024
+
+
+def saved_and_reloaded(model):
+    """Save every trainable parameter to a safetensors file, load it back, and compare bytes."""
+    import torch
+    from safetensors.torch import load_file, save_file
+    updated = {name: item.detach().cpu().contiguous().clone() for name, item in model.named_parameters() if item.requires_grad}
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / 'step.safetensors'
+        save_file(updated, str(path))
+        reloaded = load_file(str(path))
+    return set(reloaded) == set(updated) and all(torch.equal(updated[name], reloaded[name]) for name in updated)
 
 
 def one_step(model, sequence):
@@ -56,11 +77,9 @@ def one_step(model, sequence):
     loss.backward()
     torch.optim.AdamW((parameter for parameter in model.parameters() if parameter.requires_grad), lr=2e-5).step()
     changed = not torch.equal(before, parameter.detach().cpu())
-    snapshot = parameter.detach().cpu().clone()
-    reloaded = snapshot.clone()
-    recovered = torch.equal(snapshot, reloaded)
+    recovered = changed and saved_and_reloaded(model)
     model.zero_grad(set_to_none=True)
-    return {'completed_steps': 1 if changed and recovered else 0, 'loss_finite': bool(torch.isfinite(loss).item()), 'recovery': 'parameter_state_roundtrip'}
+    return {'completed_steps': 1 if changed and recovered else 0, 'loss_finite': bool(torch.isfinite(loss).item()), 'recovery': RECOVERY}
 
 
 def try_generate(model, tokenizer, length):
@@ -120,7 +139,7 @@ def measure(directory: Path, sequences):
         'sequence_tokens': admitted,
         'generated_tokens': generated,
         'truncated': False,
-        'recovery': 'parameter_state_roundtrip',
+        'recovery': RECOVERY,
         'peak_rss_bytes': peak,
         'host_memory_bytes': host,
         'rows_measured': 1,

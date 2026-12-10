@@ -18,11 +18,11 @@ Browser training, evaluation, export, and serving labels use these names. A Stor
 
 Guided sequence tokens: 128
 
-CPU sequence tokens: 256
+CPU sequence tokens: 512
 
 Generated tokens: 48
 
-Guided and GPU SmolLM2 training still refuse anything outside 2–128 tokens. The CPU profile admits 256 tokens because [the measured report](verification/sequence-envelope-2026-10-28/report.json) completed one FP32 AdamW step on random token ids, using the pinned SmolLM2-135M-Instruct weights, then generated 48 tokens. The probe reloaded the updated parameter bytes and recorded `production_qualified: false`. It is not a customer dataset, not Apple MPS, and not a raise of the 1,000-row cap. The CPU host-memory gate is that run’s peak RSS plus 25 percent. CUDA, ROCm, and XPU stay unqualified.
+Guided and GPU SmolLM2 training still refuse anything outside 2–128 tokens. The CPU profile admits 512 tokens because [the measured report](verification/sequence-envelope-2026-10-28/report.json) (re-measured 2026-12-10 on an Apple M-series CPU) completed one FP32 AdamW step on random token ids, using the pinned SmolLM2-135M-Instruct weights, then generated 48 tokens. The probe saved the updated parameters to a safetensors file, reloaded them from disk and matched them byte for byte, and recorded `production_qualified: false`. It is not a customer dataset, not Apple MPS, and not a raise of the 1,000-row cap. The CPU host-memory gate is that run’s peak RSS plus 25 percent. CUDA, ROCm, and XPU stay unqualified.
 
 QLoRA stays unsupported until a candidate passes the existing unquantized comparison. The native four-bit candidate already failed that gate.
 
@@ -31,7 +31,7 @@ QLoRA stays unsupported until a candidate passes the existing unquantized compar
 | Operation | Recipe and device | Limits | Level | Report |
 | --- | --- | --- | --- | --- |
 | Guided fine-tune and accept/reject | SmolLM2-135M full SFT, or Apple 1.7B rank-16 LoRA on MPS | 1,000 examples, 128 tokens, 3,000 updates | Integrated execution for the pinned profiles. MPS evidence is a three-step correctness check. | [Guided fine-tuning](guided-fine-tuning.md), [MPS check](verification/task40-current-mps-2026-10-23/report.md) |
-| CPU pretrained SmolLM2 | `modelanvil.smollm2-cpu-sft.v1` | 20 updates, 1,000 examples, 256 tokens, measured memory gate | Integrated execution for the 256-token probe. Earlier 128-token runs remain in the task 15 report. | [Sequence probe](verification/sequence-envelope-2026-10-28/report.json), [CPU profile](verification/task15-cpu-pretrained-2026-10-23/report.md) |
+| CPU pretrained SmolLM2 | `modelanvil.smollm2-cpu-sft.v1` | 20 updates, 1,000 examples, 512 tokens, measured memory gate | Integrated execution for the 512-token probe. Earlier 128-token runs remain in the task 15 report. | [Sequence probe](verification/sequence-envelope-2026-10-28/report.json), [CPU profile](verification/task15-cpu-pretrained-2026-10-23/report.md) |
 | Evaluation | CPU reference bundles and Safetensors snapshots, native template for guided chat | 1–64 cases, 1–48 generated tokens | Integrated execution. 48 tokens matches the CPU probe, not a GPU answer-quality claim. | [Sequence probe](verification/sequence-envelope-2026-10-28/report.json) |
 | Decision report | Same comparison, Wilson intervals | A call of improved or regressed needs at least 30 cases and non-overlapping intervals | Integrated execution of the report math. A small sample stays inconclusive. | This ledger |
 | Export and local serving | Reviewed CPU or guided bytes, in-process CPU serving | Startup probe, not continuous health | Integrated execution. Production qualification is closed. | [P0 local](p0-implementation.md), [production stack](../../deploy/production/README.md) |
@@ -44,7 +44,7 @@ Reference device for guided GPU evidence: Apple MPS, and only for the measured t
 
 ## Commercial gate
 
-Customer discovery is open. Paid packaging is closed. GitHub issue 16 is the human gate. The automated activation script measures a seconds-long CPU fixture and is not a user baseline. No design-partner evidence is recorded here.
+Customer discovery is open. Paid packaging is closed. Customer discovery (interviews and design partners) is the human gate. The automated activation script measures a seconds-long CPU fixture and is not a user baseline. No design-partner evidence is recorded here.
 
 ## Installation
 
