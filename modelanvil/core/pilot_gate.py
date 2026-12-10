@@ -8,7 +8,7 @@ CUSTOMER_DISCOVERY = 'open'
 PAID_PACKAGING = 'closed'
 REASON = (
     'Paid packaging stays closed until observed human pilots complete a second improvement cycle. '
-    'The automated activation script is not that evidence. Customer discovery remains the open gate in GitHub issue 16.'
+    'The automated activation script is not that evidence. Customer discovery is still open: no design-partner interviews are recorded yet.'
 )
 
 

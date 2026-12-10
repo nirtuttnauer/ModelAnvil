@@ -44,7 +44,7 @@ Reference device for guided GPU evidence: Apple MPS, and only for the measured t
 
 ## Commercial gate
 
-Customer discovery is open. Paid packaging is closed. GitHub issue 16 is the human gate. The automated activation script measures a seconds-long CPU fixture and is not a user baseline. No design-partner evidence is recorded here.
+Customer discovery is open. Paid packaging is closed. Customer discovery (interviews and design partners) is the human gate. The automated activation script measures a seconds-long CPU fixture and is not a user baseline. No design-partner evidence is recorded here.
 
 ## Installation
 

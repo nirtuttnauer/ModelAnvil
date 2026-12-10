@@ -85,6 +85,24 @@ class ActivationTests(TestCase):
         self.assertEqual(self.report()['weekly_improvement_cycles'], 1)
         self.assertEqual(self.report()['weekly_accepted_improvements'], 0)
 
+    def test_a_small_sample_win_is_not_an_accepted_improvement(self):
+        from unittest import mock
+        from modelanvil.core import activation, decision_report
+        training = TrainingRun.all_objects.filter(output_model_version=self.evaluation.candidate_model_version).first()
+        evidence = (training, 'digest', 1.0, 0.0)
+        small = {'gate': {'passed': False, 'reason': 'A sample under 30 cases cannot be called a win.'}}
+        with mock.patch.object(activation, 'comparison_evidence', return_value=evidence), \
+                mock.patch.object(decision_report, 'report_for_run', return_value=small):
+            response = self.client.post(self.url, {'outcome': 'accept'}, format='json', **self.headers)
+        self.assertEqual(response.status_code, 201, response.data)
+        self.assertFalse(response.data['accepted_improvement'])
+        ImprovementDecision.all_objects.all().delete()
+        decisive = {'gate': {'passed': True, 'reason': 'Intervals apart.'}}
+        with mock.patch.object(activation, 'comparison_evidence', return_value=evidence), \
+                mock.patch.object(decision_report, 'report_for_run', return_value=decisive):
+            response = self.client.post(self.url, {'outcome': 'accept'}, format='json', **self.headers)
+        self.assertTrue(response.data['accepted_improvement'])
+
     def test_partial_simulation_and_missing_baseline_cannot_count_as_completed_cycles(self):
         original = self.evaluation.protocol_ref.copy()
         for change in ({'status': 'running'}, {'baseline_model_version': None}, {'job': None},

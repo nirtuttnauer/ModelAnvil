@@ -9,7 +9,7 @@ from modelanvil.identity.models import Role
 from modelanvil.runners.evidence import LEVELS
 from modelanvil.runners.training import hf_runtime
 from modelanvil.runners.training.cpu_hf_runtime import LIMITS as CPU_LIMITS
-from modelanvil.runners.training.sequence_envelope import generated_token_ceiling
+from modelanvil.runners.training.sequence_envelope import envelope_status, generated_token_ceiling
 
 
 def ledger_payload():
@@ -21,6 +21,7 @@ def ledger_payload():
         'guided_sequence_tokens': hf_runtime.LIMITS['sequence_tokens'],
         'cpu_sequence_tokens': CPU_LIMITS['sequence_tokens'],
         'generated_tokens': generated_token_ceiling(),
+        'cpu_envelope': envelope_status(),
         'reference_device': 'Apple MPS remains the guided GPU evidence. A CPU probe does not qualify MPS, CUDA, ROCm, or XPU.',
         'qlora': 'unsupported_until_unquantized_comparison_passes',
         **commercial_status(),

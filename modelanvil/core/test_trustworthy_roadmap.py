@@ -73,6 +73,23 @@ class EnvelopeTests(TestCase):
             admit_report(measured_report(production_qualified=True))
         self.assertEqual(generated_token_ceiling(measured_report()), 48)
 
+    def test_a_missing_or_rejected_report_is_reported_not_silent(self):
+        from pathlib import Path
+        from unittest import mock
+        from modelanvil.runners.training import sequence_envelope
+        rejected = sequence_envelope.envelope_status(measured_report(production_qualified=True))
+        self.assertFalse(rejected['admitted'])
+        self.assertEqual(rejected['sequence_tokens'], HISTORICAL_SEQUENCE_TOKENS)
+        self.assertIn('qualification', rejected['reason'])
+        missing = ROOT / 'docs/engineering/verification/none/report.json'
+        with mock.patch.object(sequence_envelope, 'REPORT_PATH', Path(missing)), \
+                self.assertLogs('modelanvil.runners.training.sequence_envelope', 'WARNING'):
+            sequence_envelope._warned.clear()
+            status = sequence_envelope.envelope_status()
+            self.assertEqual(generated_token_ceiling(), HISTORICAL_GENERATED_TOKENS)
+        self.assertEqual((status['admitted'], status['reason']), (False, 'No measured report is installed.'))
+        self.assertTrue(ledger_payload()['cpu_envelope']['admitted'])
+
     def test_measure_script_pins_match_the_runtime(self):
         path = ROOT / 'scripts/measure_sequence_envelope.py'
         spec = importlib.util.spec_from_file_location('measure_sequence_envelope', path)
