@@ -343,7 +343,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
 - The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test (20%, at least 4) is held out and never trained on.
 - If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
-- It trains, then scores my model and its base model on the blind test. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
+- The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
+- It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
 - The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 
 ### FT-18 See last night's builds first thing

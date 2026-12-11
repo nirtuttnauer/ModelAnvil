@@ -6,12 +6,14 @@ No remote code, pickle, implicit model download, mixed precision or GPU fallback
 from __future__ import annotations
 
 import contextlib
+import errno
 import hashlib
 import importlib.metadata
 import json
 import math
 import os
 import random
+import shutil
 from pathlib import Path
 import tempfile
 import time
@@ -213,6 +215,11 @@ def _artifact(ref, tenant, project, *, weight=False):
     return artifact
 
 
+def _disk_full(needed, folder):
+    return (f'Not enough free disk space to load the model: it needs about {needed / 1e9:.1f} GB in a temporary folder '
+            f'({Path(folder).parent}). Free up space and try again.')
+
+
 @contextlib.contextmanager
 def staged_files(files, tenant, project):
     """Only verified bytes enter a library loader; filenames are server allowlisted."""
@@ -222,19 +229,29 @@ def staged_files(files, tenant, project):
     backend = artifact_storage_backend()
     if not hasattr(backend, 'root'):
         raise ValueError('GPU runtime requires shared local filesystem storage.')
+    artifacts = {name: _artifact(ref, tenant, project, weight=name.endswith('.safetensors')) for name, ref in files.items()}
     with tempfile.TemporaryDirectory(prefix='modelanvil-model-') as temp:
         directory = Path(temp)
-        for name, ref in files.items():
-            artifact = _artifact(ref, tenant, project, weight=name.endswith('.safetensors'))
+        # The files are copied before loading, so a nearly full disk fails here; say so instead of blaming the artifact.
+        needed = sum(artifact.byte_size for artifact in artifacts.values())
+        if shutil.disk_usage(temp).free < needed:
+            raise ValueError(_disk_full(needed, temp))
+        for name, artifact in artifacts.items():
             sha, size = hashlib.sha256(), 0
             try:
-                with backend.open(tenant, artifact.object_key) as source, (directory / name).open('wb') as target:
+                source_file = backend.open(tenant, artifact.object_key)
+            except OSError:
+                raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
+            try:
+                with source_file as source, (directory / name).open('wb') as target:
                     while block := source.read(1024 * 1024):
                         size += len(block)
                         if size > artifact.byte_size:
                             raise ValueError('Model artifact exceeds its committed size.')
                         sha.update(block); target.write(block)
-            except OSError:
+            except OSError as exc:
+                if exc.errno in (errno.ENOSPC, getattr(errno, 'EDQUOT', errno.ENOSPC)):
+                    raise ValueError(_disk_full(needed, temp)) from None
                 raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
             if size != artifact.byte_size or sha.hexdigest() != artifact.sha256:
                 raise ValueError('Model artifact checksum or size changed; allocation refused.')

@@ -43,6 +43,24 @@ def _json(text, open_, close):
         return None
 
 
+def _json_values(text):
+    """Every JSON array or object in the text, in order. Small models often answer with several arrays instead of one."""
+    decoder, found, index = json.JSONDecoder(), [], 0
+    text = text or ''
+    while True:
+        starts = [i for i in (text.find('[', index), text.find('{', index)) if i != -1]
+        if not starts:
+            return found
+        start = min(starts)
+        try:
+            value, end = decoder.raw_decode(text, start)
+        except ValueError:
+            index = start + 1
+            continue
+        found.append(value)
+        index = end
+
+
 def dimension_messages(brief):
     return [
         {'role': 'system', 'content': 'You design diverse test data. Reply with JSON only.'},
@@ -52,12 +70,19 @@ def dimension_messages(brief):
     ]
 
 
+def _dimension_items(text):
+    whole = _json(text, '[', ']')
+    if isinstance(whole, list):
+        return whole
+    items = []
+    for value in _json_values(text):
+        items.extend(value if isinstance(value, list) else [value])
+    return items
+
+
 def parse_dimensions(text):
-    value = _json(text, '[', ']')
-    if not isinstance(value, list):
-        return []
     seen, result = set(), []
-    for item in value:
+    for item in _dimension_items(text):
         if not isinstance(item, dict):
             continue
         name = str(item.get('name') or '').strip()[:80]
@@ -98,7 +123,9 @@ def generator_messages(brief, cell, objections=(), previous='', avoid=''):
     else:
         want = 'a message the assistant should help with'
     parts = [_context(brief), f'Write {want}.', f'Make it reflect "{cell["dimension"]}: {cell["value"]}".',
-             'One or two sentences, under 40 words, written as a real user would.']
+             'Write the exact words the user sends, in the first person ("I", "my"), one or two sentences, under 40 words. '
+             'Do not describe the message, do not talk about the user in the third person, and never name a label, '
+             'category, team or how the message should be sorted.']
     if brief.get('language') and brief['language'] != 'English':
         parts.append(f'Write it in {brief["language"]}.')
     if previous:
@@ -106,7 +133,8 @@ def generator_messages(brief, cell, objections=(), previous='', avoid=''):
                      + '\nRewrite it so the intended label is unambiguous while keeping it realistic.')
     if avoid:
         parts.append(f'This message was already written, so do not repeat it or reword it:\n{avoid}\nWrite about a clearly different situation.')
-    return [{'role': 'system', 'content': 'You write one realistic user message. Reply with the message only, no quotes or labels.'},
+    return [{'role': 'system', 'content': 'You play a real user and write the one message they send. Reply with that message only, '
+                                          'no quotes, labels or explanation.'},
             {'role': 'user', 'content': '\n\n'.join(parts)}]
 
 
@@ -161,6 +189,32 @@ def clean_message(text):
     return text.strip('"“” ').strip()
 
 
+# A message that talks about itself ("this ticket was assigned to the access team", "Selected label: access") teaches
+# nothing and makes the blind test give its own answer away. Real users write in the first person about their problem.
+DESCRIBES = re.compile(
+    r'\b(?:labell?(?:ed|s)?|categor(?:y|ies|ized|ised)|classif\w*|assigned (?:this|the|it|to)|routed to|'
+    r'(?:the|this|a) (?:customer|user|client|requester|sender)\b(?! (?:support|service|portal|account|id|name)\b))',
+    re.IGNORECASE)
+
+
+def gives_away(message, brief, target):
+    """Why a sorting job's message is not a real user message, or '' when it is fine. Chat jobs are not checked:
+    their users can legitimately talk about customers or categories."""
+    if brief['mode'] != 'label':
+        return ''
+    if DESCRIBES.search(message or ''):
+        return 'It describes the message or names how it is sorted instead of being what a user would write.'
+    others = [label for label in brief['labels'] if label.lower() != str(target).lower()]
+    if re.search(r'\b(?:team|queue|department|category)\b', message, re.I) and names_label(message, target) and not any(
+            names_label(message, other) for other in others):
+        return 'It names the label it should be sorted under.'
+    return ''
+
+
+def names_label(message, target):
+    return bool(re.search(rf'\b{re.escape(str(target))}\b', message or '', re.I))
+
+
 def similarity(a, b):
     first, second = set(re.findall(r'\w+', a.lower())), set(re.findall(r'\w+', b.lower()))
     if not first or not second:
@@ -191,6 +245,11 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             if not message or copy:
                 example.update(input=message, status='repeat' if copy else 'failed')
                 break
+            problem = gives_away(message, brief, cell['target'])
+            if problem:
+                example.update(input=message, verdicts=[{'stance': 'check', 'label': 'leak', 'reason': problem}], rewritten=attempt > 0)
+                previous, objections = message, [problem]
+                continue
             if brief['mode'] == 'label':
                 answer = cell['target']
             else:
@@ -218,7 +277,9 @@ def hold_out(examples, share=0.2, minimum=4, seed=11):
         by_target.setdefault(example['target'], []).append(example)
     wanted = max(minimum, round(len(verified) * share)) if len(verified) >= 2 * minimum else max(1, len(verified) // 4)
     test = []
-    groups = [rng.sample(group, len(group)) for _, group in sorted(by_target.items())]
+    # pop() takes from the end: put messages that spell out their own label first, so the blind test gets the others.
+    groups = [sorted(rng.sample(group, len(group)), key=lambda e: not names_label(e['input'], e['target']))
+              for _, group in sorted(by_target.items())]
     while len(test) < wanted and any(groups):
         for group in groups:
             if group and len(test) < wanted:

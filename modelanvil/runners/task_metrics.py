@@ -84,8 +84,10 @@ def json_match(predicted, expected):
     return sum(1 for key, value in gold_fields.items() if key in pred_fields and same(pred_fields[key], value)) / len(gold_fields)
 
 
-def predicted_label(predicted, labels):
-    """Map free text to one label: exact, then first line, then the only label mentioned."""
+def predicted_label(predicted, labels, strict=False):
+    """Map free text to one label: exact, then first line, then the only label mentioned.
+
+    ``strict`` stops before "the only label mentioned", so a long reply that merely uses the word does not count."""
     lookup = {normalize(label): label for label in labels}
     text = normalize(predicted)
     if text in lookup:
@@ -98,14 +100,14 @@ def predicted_label(predicted, labels):
         # "Billing. Because ..." counts; "Billing or other" names two labels and does not.
         if key and first.startswith(key + ' ') and all(normalize(other) in key for other in mentioned):
             return label
-    return mentioned[0] if len(mentioned) == 1 else None
+    return mentioned[0] if len(mentioned) == 1 and not strict else None
 
 
 def score(predicted, expected, scorer_type, config):
     """(score, passed) for the task scorers."""
     config = config or {}
     if scorer_type == 'label':
-        label = predicted_label(predicted, config.get('labels') or [expected])
+        label = predicted_label(predicted, config.get('labels') or [expected], strict=bool(config.get('strict')))
         passed = label is not None and normalize(label) == normalize(expected)
         return float(passed), passed
     if scorer_type == 'json_match':
