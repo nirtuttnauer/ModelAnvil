@@ -58,6 +58,7 @@ export function PhoneHelpers({ token, refreshKey }: { token: string; refreshKey:
       <section className="home-panel" aria-labelledby="phones-list">
         <h3 id="phones-list" className="visually-hidden">{t('phone.title')}</h3>
         {!list.can_manage && <p className="muted home-small">{t('phone.membersOnly')}</p>}
+        {list.can_manage && !link && <p className="muted home-small">{t('phone.desktopOnly')}</p>}
         {phones.length === 0
           ? <div className="home-empty"><span className="home-glyph" aria-hidden="true"><Smartphone size={20} /></span>
             <div><strong>{t('phone.none')}</strong><p>{t('phone.noneHint')}</p></div></div>
