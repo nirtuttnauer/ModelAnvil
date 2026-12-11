@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Model passports: every finished training run has a signed card (Ed25519) with its base model, data sources and licenses, evaluation scores against the base model, measured speeds, family tree and known failure cases. Download it as JSON or as a Markdown model card from the run page, check a passport someone sent you, and Hugging Face uploads now include it. Evaluation prompts stay out unless you ask for them.
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 ### Fixed

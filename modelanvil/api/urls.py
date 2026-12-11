@@ -35,6 +35,7 @@ from modelanvil.api.views import openapi as openapi_views
 from modelanvil.api.views import rag_views, embeddings
 from modelanvil.api.views import registries as registry_views
 from modelanvil.api.views import release_views
+from modelanvil.api.views import passports as passport_views
 from modelanvil.api.views import run_detail_views
 from modelanvil.api.views import training_views
 from modelanvil.api.views import worker_artifacts as worker_artifact_views
@@ -174,5 +175,6 @@ urlpatterns = [
     path("agent-access/", include(agent_access_api)),
     path("workers/", include(worker_views.urls)),
     path("", include(run_detail_views.urlpatterns)),
+    path("", include(passport_views.urlpatterns)),
     path("", include(router.urls)),
 ]

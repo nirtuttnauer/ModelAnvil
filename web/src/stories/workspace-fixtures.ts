@@ -1,5 +1,6 @@
 // Workspace fixtures recorded from a real install and from measured runs (scripts/capture_story_fixtures.py).
 import { recorded } from './recorded-data.ts';
+import { recordedPassport } from './passport-fixture.ts';
 const catalogs = recorded.catalog as Record<string, any>;
 const journey = recorded.journey as Record<string, any>;
 const reports = recorded.reports as Record<string, any>;
@@ -83,6 +84,7 @@ export const workspaceResponses: Record<string, unknown> = {
   ] }],
   [`/api/v1/run-details/training/${trainingId}/`]: { ...structuredClone(journey[`/api/v1/run-details/training/${summary.training_run_id}/`]), id: trainingId, project: '1' },
   [`/api/v1/run-details/training/${trainingId}/attempts/`]: structuredClone(journey[`/api/v1/run-details/training/${summary.training_run_id}/attempts/`]),
+  [`/api/v1/training-runs/${trainingId}/passport/`]: structuredClone(recordedPassport),
 };
 export const workspaceActions: Record<string, (body: Record<string, unknown>) => unknown> = {
   '/api/v1/activation/events/': () => ({ recorded: true, demo_only: true }),

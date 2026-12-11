@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import logging
 import os
 import re
 import subprocess
@@ -77,6 +78,7 @@ def model_card(run, bundle, repo_id, files):
              f'- ModelAnvil run: `{run.run_id}`', '',
              '## Files', '', *[f'- `{name}`' for name in sorted(files)], '',
              'Provenance, including every file\'s SHA-256, is in `modelanvil-provenance.json`. '
+             'The signed model passport (data sources, evaluation results, measured speed, lineage) is in `modelanvil-passport.json`. '
              'Quality and release review are recorded separately in ModelAnvil and are not implied by this upload.', '']
     return '\n'.join(front + [''] + lines)
 
@@ -111,6 +113,11 @@ def publish_run(run, repo_id, *, private=True, actor=''):
             (directory / 'LICENSE.txt').write_bytes(license_path.read_bytes())
         (directory / 'modelanvil-provenance.json').write_text(json.dumps(bundle, sort_keys=True, allow_nan=False, default=str))
         (directory / 'README.md').write_text(model_card(run, bundle, repo_id, files))
+        from modelanvil.runners import passport
+        try:
+            (directory / 'modelanvil-passport.json').write_text(json.dumps(passport.build(run), sort_keys=True, ensure_ascii=False))
+        except Exception:  # noqa: BLE001 - the passport is extra evidence; it never blocks a publish
+            logging.getLogger(__name__).info('No passport for run %s', getattr(run, 'run_id', None), exc_info=True)
         receipt = _run_worker({'path': str(directory), 'repo_id': repo_id, 'private': bool(private), 'token': token,
                                'message': f'Add ModelAnvil fine-tune {run.run_id}',
                                'origins': list(getattr(settings, 'MODELANVIL_HUB_PUBLISH_ORIGINS', []))})

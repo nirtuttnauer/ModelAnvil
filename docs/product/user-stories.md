@@ -353,6 +353,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** next steps from the report **so that** I keep moving.
 - Next steps: chat with it next to the base model, measure it on test cases, deploy or export, train again.
 
+### RR-06 Export a signed model passport
+**As a** model builder, **I want** one signed card that describes my finished model and its evidence **so that** someone else can trust and reuse it without asking me.
+- A finished run that produced a model shows a Model passport card: base model, data (rows, sources, licenses, a warning when a source declares none), headline score against the base model, measured speed, family tree back to the imported model, and how many known failure cases are listed.
+- "Download passport" saves the signed JSON; "Download model card" saves a Markdown card. Failed prompts and answers are left out unless "Include failed examples" is ticked.
+- "Check a passport someone sent you" says whether a .passport.json is genuine and unchanged, and whether this ModelAnvil signed it.
+- Hugging Face uploads include `modelanvil-passport.json`.
+- Where: `#runs/training/<run id>`
+
 ---
 
 ## 6. Evaluate

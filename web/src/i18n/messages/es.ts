@@ -11,6 +11,7 @@ import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
+import { passport } from './areas/passport.ts';
 import { training } from './areas/training.ts';
 
 /** Español (neutral). */
@@ -335,4 +336,5 @@ export const es: Messages = {
   ...column(data, 2),
   ...column(runs, 2),
   ...column(report, 2),
+  ...column(passport, 2),
 };
