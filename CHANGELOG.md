@@ -29,6 +29,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Model builds, from the first real run on a laptop: the teacher's answer is read even when split over several JSON arrays; sampled teacher calls get fresh seeds so rewrites are not word-for-word repeats; the teacher must write the user's own words, and messages that describe themselves or name their label are rewritten and kept out of the blind test; the strongest available chat model is the teacher (with a warning when it is the model being trained); the blind test scores a sorting answer only when it is the label, not a reply that mentions it, and the base model is given the job's instructions; a failed model call shows its real reason instead of "internal error".
+- Loading a model on a nearly full disk now says it needs free space (and how much) instead of "Model artifact bytes are unavailable".
 - Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
 - An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
 - The replay regression gate fails when any slice regressed.
