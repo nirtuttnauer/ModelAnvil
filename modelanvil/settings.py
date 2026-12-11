@@ -276,6 +276,8 @@ MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL
 MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Model passports are signed with Ed25519. Base64 of a 32-byte seed; when unset the key is derived from SECRET_KEY.
 MODELANVIL_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_PASSPORT_SIGNING_KEY', '')
+# Experimental: projects in one organization share trained models with each other (docs/engineering/model-passport.md). Off by default.
+MODELANVIL_EXPERIMENTAL_EXCHANGE = os.environ.get('MODELANVIL_EXPERIMENTAL_EXCHANGE', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.
 MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if MODELANVIL_EXPERIMENTAL_SCALE_TRAINING else '8'))
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',

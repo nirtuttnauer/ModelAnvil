@@ -1,4 +1,4 @@
-"""Model passports: export a finished run's signed card, and check one someone sent you."""
+"""Model passports: export a finished run's signed card, check one someone sent you, and the private exchange."""
 from __future__ import annotations
 
 import re
@@ -12,9 +12,11 @@ from rest_framework.views import APIView
 
 from modelanvil.core.models import record_audit
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Role, get_accessible_queryset
+from modelanvil.core.tenancy import get_active_project, get_active_tenant
+from modelanvil.identity.models import Project, Role, get_accessible_queryset
+from modelanvil.runners import exchange
 from modelanvil.runners import passport as passports
-from modelanvil.runners.models import TrainingRun
+from modelanvil.runners.models import ExchangeAdoption, ExchangeListing, TrainingRun
 
 #: A passport is a few kilobytes; anything far bigger is not one.
 MAX_VERIFY_BYTES = 512 * 1024
@@ -102,8 +104,142 @@ class PassportIssuer(APIView):
         return Response({'schema': passports.SCHEMA, **passports.issuer_key()})
 
 
+def _actor(request) -> str:
+    return str(getattr(request, 'modelanvil_actor_id', '') or getattr(request.user, 'pk', '') or '')
+
+
+def _refused(exc: Exception) -> Response:
+    return Response({'detail': str(exc)}, status=409)
+
+
+def _active_project():
+    project_id = get_active_project()
+    return Project.all_objects.filter(pk=project_id, tenant_id=get_active_tenant()).first() if project_id else None
+
+
+def _listings_queryset():
+    return (ExchangeListing.all_objects.filter(tenant_id=get_active_tenant(), withdrawn_at__isnull=True)
+            .select_related('project', 'model_version__model', 'training_run').order_by('-created_at'))
+
+
+def _payloads(listings) -> list[dict]:
+    from django.db.models import Count
+    project = get_active_project()
+    ids = [listing.pk for listing in listings]
+    counts = dict(ExchangeAdoption.all_objects.filter(listing_id__in=ids).values('listing_id')
+                  .annotate(n=Count('pk')).values_list('listing_id', 'n'))
+    adopted = set()
+    if project:
+        adopted = {str(value) for value in ExchangeAdoption.all_objects.filter(listing_id__in=ids, project_id=project)
+                   .values_list('listing__listing_id', flat=True)}
+    return [exchange.listing_json(listing, active_project_id=project, adopted=adopted, adoption_counts=counts) for listing in listings]
+
+
+def _listing(listing_id):
+    listing = _listings_queryset().filter(listing_id=listing_id).first()
+    if listing is None:
+        raise NotFound('That model is not shared.')
+    return listing
+
+
+class ExchangeView(APIView):
+    """GET whether the exchange is on and every model shared in this organization (newest first, at most 200)."""
+
+    permission_classes = (IsAuthenticated, TenantRBAC)
+    required_role = Role.VIEWER
+
+    def get(self, request):
+        if not exchange.enabled():
+            return Response({'enabled': False, 'listings': []})
+        query = (request.query_params.get('q') or '').strip()
+        listings = _listings_queryset()
+        if query:
+            from django.db.models import Q
+            listings = listings.filter(Q(model_version__model__name__icontains=query) | Q(summary__icontains=query))
+        return Response({'enabled': True, 'listings': _payloads(list(listings[:200]))})
+
+
+class ExchangeShare(APIView):
+    """POST {training_run, summary?}: share a finished run's model with the organization."""
+
+    permission_classes = (IsAuthenticated, TenantRBAC)
+    required_role = Role.ENGINEER
+
+    def post(self, request):
+        if not exchange.enabled():
+            return _refused(exchange.ExchangeRefused('The model exchange is off on this ModelAnvil.'))
+        run_id = request.data.get('training_run') if isinstance(request.data, dict) else None
+        try:
+            run = resolve_run(run_id)
+        except Exception:  # noqa: BLE001 - bad uuid and unknown run read the same
+            raise NotFound('Training run not found.')
+        active = get_active_project()
+        if active and str(run.project_id) != str(active):
+            return _refused(exchange.ExchangeRefused('Share a model from the project that trained it.'))
+        summary = request.data.get('summary') if isinstance(request.data.get('summary'), str) else ''
+        try:
+            listing = exchange.share(run, actor=_actor(request), summary=summary)
+        except exchange.ExchangeRefused as exc:
+            return _refused(exc)
+        listing = _listing(listing.listing_id)
+        return Response(_payloads([listing])[0], status=201)
+
+
+class ExchangeListingView(APIView):
+    """GET one shared model with its full frozen passport."""
+
+    permission_classes = (IsAuthenticated, TenantRBAC)
+    required_role = Role.VIEWER
+
+    def get(self, request, listing_id):
+        if not exchange.enabled():
+            raise NotFound()
+        listing = _listing(listing_id)
+        return Response({**_payloads([listing])[0], 'passport': listing.passport})
+
+
+class ExchangeAction(APIView):
+    """POST withdraw (owner project), adopt or release (another project)."""
+
+    permission_classes = (IsAuthenticated, TenantRBAC)
+    required_role = Role.ENGINEER
+
+    def post(self, request, listing_id, action):
+        if not exchange.enabled():
+            raise NotFound()
+        listing = _listing(listing_id) if action != 'release' else (
+            ExchangeListing.all_objects.filter(tenant_id=get_active_tenant(), listing_id=listing_id)
+            .select_related('project', 'model_version__model', 'model_version__tokenizer').first())
+        if listing is None:
+            raise NotFound('That model is not shared.')
+        project = _active_project()
+        try:
+            if action == 'withdraw':
+                if project is not None and str(project.pk) != str(listing.project_id):
+                    raise exchange.ExchangeRefused('Only the project that shared a model can stop sharing it.')
+                exchange.withdraw(listing, actor=_actor(request))
+                return Response({'withdrawn': True})
+            if project is None:
+                raise exchange.ExchangeRefused('Choose the project that should use this model first.')
+            if action == 'adopt':
+                exchange.adopt(listing, project, actor=_actor(request))
+            elif action == 'release':
+                exchange.release(listing, project, actor=_actor(request))
+            else:
+                raise NotFound()
+        except exchange.ExchangeRefused as exc:
+            return _refused(exc)
+        if listing.withdrawn_at is not None:
+            return Response({'released': True})
+        return Response(_payloads([_listing(listing_id)])[0])
+
+
 urlpatterns = [
     path('training-runs/<uuid:run_id>/passport/', TrainingRunPassport.as_view(), name='training-run-passport'),
     path('passports/verify/', PassportVerify.as_view(), name='passport-verify'),
     path('passports/issuer/', PassportIssuer.as_view(), name='passport-issuer'),
+    path('exchange/', ExchangeView.as_view(), name='exchange'),
+    path('exchange/listings/', ExchangeShare.as_view(), name='exchange-share'),
+    path('exchange/listings/<uuid:listing_id>/', ExchangeListingView.as_view(), name='exchange-listing'),
+    path('exchange/listings/<uuid:listing_id>/<str:action>/', ExchangeAction.as_view(), name='exchange-action'),
 ]

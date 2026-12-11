@@ -44,3 +44,12 @@
   .passport-head > [data-ui="button"] { grid-column: 1 / -1; justify-self: start; }
   .passport-actions { display: grid; }
 }
+.passport-share { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-12); align-items: start;
+  padding-block-start: var(--space-16); border-block-start: 1px solid var(--border); }
+.passport-share-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--info-surface); color: var(--info); }
+.passport-share[data-shared="true"] .passport-share-icon { background: var(--success-surface); color: var(--success); }
+.passport-share-body { display: grid; gap: var(--space-6); min-width: 0; }
+.passport-share-body p { margin: 0; }
+.passport-share-title { font-weight: 600; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.passport-share-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); }
+@media (max-width: 600px) { .passport-share { grid-template-columns: 32px minmax(0, 1fr); } .passport-share-actions { grid-column: 1 / -1; } }

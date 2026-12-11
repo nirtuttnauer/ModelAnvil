@@ -27,3 +27,17 @@ The body (everything except `digest` and `signature`) is serialised as canonical
 - `GET /api/v1/passports/issuer/` returns this installation's public key so others can pin it.
 
 Publishing to the Hugging Face Hub adds `modelanvil-passport.json` next to the model card.
+
+## Private exchange (experimental)
+
+Off unless `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`. Projects in one organization share trained models with each other instead of retraining.
+
+- **Share**: on a finished run's passport, "Share with your organization" (engineer role, from the project that trained it) creates an `ExchangeListing` with the passport frozen at that moment. Sharing again replaces the listing with a fresh passport; projects already using the model keep using it.
+- **Browse**: Models > Organization lists every active listing in the organization with its signature check, headline score against the base model, measured speed, base model, dataset, generations, license warning and how many other projects use it.
+- **Use**: "Use in this project" creates read-only `ProjectGrant`s on the model version, its logical model and its tokenizer, plus an `ExchangeAdoption`. The model then appears in that project's model list, chat and evaluation. "Stop using" removes exactly those grants.
+- **Stop sharing**: only the owning project can withdraw a listing. Projects that already use the model keep their access.
+- Every share, withdraw, use and stop is audited (`exchange.*`).
+
+API: `GET /api/v1/exchange/` (`{enabled, listings}`; `?q=` filters by name or summary), `POST /api/v1/exchange/listings/` `{training_run, summary?}`, `GET /api/v1/exchange/listings/{id}/` (with the full passport), `POST /api/v1/exchange/listings/{id}/{adopt|release|withdraw}/`.
+
+Not yet: training on top of an adopted model in another project (the checkpoint files stay in the owning project), public listings, and re-running suites before a badge appears.

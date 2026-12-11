@@ -361,6 +361,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Hugging Face uploads include `modelanvil-passport.json`.
 - Where: `#runs/training/<run id>`
 
+### RR-07 Reuse a model another project trained (experimental)
+**As a** model builder, **I want** to share finished models inside my organization and use the ones other projects shared **so that** teams stop retraining the same model.
+- Off unless `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`; nothing appears when it is off.
+- The passport card has "Share with your organization" (one optional line for others), then shows how many other projects use it, "Share the latest passport" and "Stop sharing".
+- Models > Organization lists shared models with signature check, score against the base model, speed, base model, dataset, generations, license warning and "Used by N other projects".
+- "Use in this project" makes the model appear, read-only, in this project's models, chat and evaluation; "Stop using" takes it away again.
+- Where: `#models?tab=organization`, `#runs/training/<run id>`
+
 ---
 
 ## 6. Evaluate

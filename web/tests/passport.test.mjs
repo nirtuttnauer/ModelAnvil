@@ -25,3 +25,10 @@ test('paths encode the run id and only add the options asked for', () => {
   assert.equal(passportPath('a/b'), '/api/v1/training-runs/a%2Fb/passport/');
   assert.equal(passportPath('r1', { as: 'markdown', download: '1' }), '/api/v1/training-runs/r1/passport/?as=markdown&download=1');
 });
+
+test('exchange listings put models to reuse first, then ones in use, then your own', async () => {
+  const { orderListings } = await import('../src/api/passport.ts');
+  const row = (id, mine, adopted_here, listed_at) => ({ id, mine, adopted_here, listed_at });
+  const ordered = orderListings([row('own', true, false, '2026-12-03'), row('used', false, true, '2026-12-04'), row('old', false, false, '2026-12-01'), row('new', false, false, '2026-12-02')]);
+  assert.deepEqual(ordered.map(item => item.id), ['new', 'old', 'used', 'own']);
+});

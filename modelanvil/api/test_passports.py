@@ -27,8 +27,9 @@ from modelanvil.runners.models import (
 from modelanvil.identity.models import Project, Team
 
 
-@override_settings(ALLOWED_HOSTS=['testserver'])
-class PassportTests(TestCase):
+class PassportFixture(TestCase):
+    """A finished run (triage r2) trained from triage r1, itself trained from an imported base."""
+
     def setUp(self):
         self.client = APIClient()
         self.one = Tenant.objects.create(slug='passport-one', name='One')
@@ -100,6 +101,8 @@ class PassportTests(TestCase):
     def get(self, run, query='', auth=None):
         return self.client.get(f'/api/v1/training-runs/{run.run_id}/passport/{query}', **(auth or self.auth))
 
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class PassportTests(PassportFixture):
     def test_passport_describes_the_model_and_its_evidence(self):
         response = self.get(self.child)
         self.assertEqual(response.status_code, 200, response.content)

@@ -1,12 +1,12 @@
 import { useEffect, useState, type ChangeEvent } from 'react';
-import { BadgeCheck, Copy, Database, Download, FileText, Gauge, GitBranch, Layers, ShieldAlert, ShieldCheck, Target, type LucideIcon } from 'lucide-react';
-import { Badge, Button, Card, Checkbox, Disclosure, FileInput, Notice, Section } from '../ui';
+import { BadgeCheck, Building2, Copy, Database, Download, FileText, Gauge, GitBranch, Layers, ShieldAlert, ShieldCheck, Target, type LucideIcon } from 'lucide-react';
+import { Badge, Button, Card, Checkbox, Disclosure, Field, FileInput, Notice, Section } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  checkPassport, fetchPassportFile, getPassport, headlineScore, lineageChain, passportFileName, saveBlob,
-  type Passport, type PassportCheck,
+  changeListing, checkPassport, fetchPassportFile, getExchange, getPassport, headlineScore, lineageChain, passportFileName, saveBlob, shareModel,
+  type ExchangeListing, type Passport, type PassportCheck,
 } from '../../api/passport';
-import { getLocale, t } from '../../i18n';
+import { getLocale, t, tp } from '../../i18n';
 import './passport.css';
 
 function number(value: number | null | undefined, digits = 1): string {
@@ -133,6 +133,7 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
         <Checkbox label={t('passport.examples')} hint={t('passport.examplesHint')} checked={examples} onChange={(event) => setExamples(event.target.checked)} />
       </div>
       {error && <Notice tone="error" role="alert">{error}</Notice>}
+      <ShareWithOrganization runId={runId} modelId={passport.model.id} token={token} />
     </Card>
     <PassportChecker token={token} />
   </Section>;
@@ -164,4 +165,54 @@ export function PassportChecker({ token }: { token: string }) {
         : <Notice tone="error">{t('passport.checkBad', { reason: result.reason })}</Notice>)}
     </div>
   </Disclosure>;
+}
+
+/** Experimental: list this model in the organization's private exchange. Renders nothing when the exchange is off. */
+export function ShareWithOrganization({ runId, modelId, token }: { runId: string; modelId: string; token: string }) {
+  const [enabled, setEnabled] = useState(false);
+  const [listing, setListing] = useState<ExchangeListing | null>(null);
+  const [summary, setSummary] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getExchange(token, controller.signal).then(state => {
+      setEnabled(state.enabled);
+      setListing(state.listings.find(item => item.mine && item.model.id === modelId) ?? null);
+    }).catch(() => setEnabled(false));
+    return () => controller.abort();
+  }, [token, modelId]);
+
+  async function share() {
+    setBusy(true); setError('');
+    try { setListing(await shareModel(runId, summary, token)); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  }
+
+  async function withdraw() {
+    if (!listing) return;
+    setBusy(true); setError('');
+    try { await changeListing(listing.id, 'withdraw', token); setListing(null); }
+    catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(false); }
+  }
+
+  if (!enabled) return null;
+  return <div className="passport-share" data-shared={listing ? 'true' : undefined}>
+    <span className="passport-share-icon" aria-hidden="true"><Building2 size={16} /></span>
+    <div className="passport-share-body">
+      <p className="passport-share-title">{listing ? t('exchange.sharedHere') : t('exchange.share')} <Badge tone="caution">{t('exchange.experimental')}</Badge></p>
+      <p className="muted">{listing ? (listing.adoptions ? tp('exchange.reused', listing.adoptions) : t('exchange.notReused')) : t('exchange.shareHint')}</p>
+      {!listing && <Field aria-label={t('exchange.summary')} placeholder={t('exchange.summary')} maxLength={280} value={summary} onChange={(event) => setSummary(event.target.value)} />}
+      {error && <Notice tone="error" role="alert">{error}</Notice>}
+    </div>
+    <div className="passport-share-actions">
+      {listing
+        ? <><Button type="button" size="sm" disabled={busy} onClick={() => void share()}>{t('exchange.reshare')}</Button>
+          <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void withdraw()}>{t('exchange.withdraw')}</Button></>
+        : <Button type="button" variant="primary" disabled={busy} onClick={() => void share()}>{t('exchange.share')}</Button>}
+    </div>
+  </div>;
 }

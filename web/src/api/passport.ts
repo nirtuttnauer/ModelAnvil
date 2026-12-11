@@ -90,3 +90,46 @@ export function headlineScore(evaluation: PassportEvaluation): { key: string; va
 export function lineageChain(passport: Pick<Passport, 'lineage'>): PassportLineageStep[] {
   return [...passport.lineage].reverse();
 }
+
+/** One model shared in the organization's private exchange (experimental). */
+export interface ExchangeListing {
+  id: string;
+  model: { id: string; name: string; version: number };
+  summary: string;
+  project: { id: string; name: string };
+  mine: boolean;
+  adopted_here: boolean;
+  adoptions: number;
+  listed_at: string;
+  training_run: string | null;
+  digest: string;
+  signature: { valid: boolean; issued_here: boolean; key_id: string | null };
+  issued_at: string | null;
+  highlights: {
+    base_model: string | null; parameters: number | null; method: string | null; dataset: string | null;
+    licenses: string[]; licenses_declared: boolean;
+    score: { suite: string | null; key: string; value: number | null; baseline: number | null } | null;
+    speed: { kind: string; device: string; unit: string; value: number | null } | null;
+    generations: number; known_failures: number;
+  };
+}
+export interface ExchangeState { enabled: boolean; listings: ExchangeListing[] }
+export type ExchangeAction = 'adopt' | 'release' | 'withdraw';
+
+export function getExchange(token: string, signal?: AbortSignal): Promise<ExchangeState> {
+  return apiRequest<ExchangeState>('/api/v1/exchange/', token, { signal });
+}
+
+export function shareModel(runId: string, summary: string, token: string): Promise<ExchangeListing> {
+  return apiRequest<ExchangeListing>('/api/v1/exchange/listings/', token, { method: 'POST', body: JSON.stringify({ training_run: runId, summary }) });
+}
+
+export function changeListing(id: string, action: ExchangeAction, token: string): Promise<Partial<ExchangeListing> & { withdrawn?: boolean; released?: boolean }> {
+  return apiRequest(`/api/v1/exchange/listings/${encodeURIComponent(id)}/${action}/`, token, { method: 'POST', body: '{}' });
+}
+
+/** Listings the person can act on first: models other projects shared and this one does not use yet, then in use, then their own. */
+export function orderListings(listings: ExchangeListing[]): ExchangeListing[] {
+  const rank = (item: ExchangeListing) => item.mine ? 2 : item.adopted_here ? 1 : 0;
+  return [...listings].sort((a, b) => rank(a) - rank(b) || b.listed_at.localeCompare(a.listed_at));
+}
