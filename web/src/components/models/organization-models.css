@@ -18,3 +18,21 @@
 .org-listing-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); border-block-start: 1px solid var(--border); padding-block-start: var(--space-12); margin-block-start: auto; font-size: var(--type-13); }
 .org-listing-foot [data-ui="actions"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .org-search { min-width: 220px; }
+/* Public listing (experimental): published state and ModelAnvil's own re-runs of each claimed score. */
+.org-public { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-10); background: var(--surface-subtle); font-size: var(--type-13); }
+.org-public[data-verdict="checked"] { border-color: var(--success-border); }
+.org-public[data-verdict="differs"] { border-color: var(--error-border); }
+.org-public-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.org-public-off .muted, .org-public-title { display: inline-flex; align-items: center; gap: var(--space-6); }
+.org-public-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+.org-public-title { font-weight: 600; color: var(--text); }
+.org-public-confirm { margin: 0; color: var(--text-secondary); line-height: 1.5; }
+.org-public-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-6); }
+.org-public-checks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4) var(--space-12); min-width: 0; }
+.org-public-check-score { color: var(--text); overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.org-public-check-status { color: var(--text-secondary); overflow-wrap: anywhere; }
+.org-public-checks li[data-status="reproduced"] .org-public-check-status { color: var(--success); }
+.org-public-checks li[data-status="differs"] .org-public-check-status { color: var(--error); }
+.org-public-checks li[data-status="expired"] .org-public-check-status { color: var(--caution); }
+.org-public-none { margin: 0; }
+.org-public [data-ui="actions"] { display: flex; flex-wrap: wrap; gap: 0 var(--space-4); margin-inline-start: calc(-1 * var(--space-8)); }
