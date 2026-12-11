@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Experimental head-to-head benchmark (`python -m modelanvil.head_to_head`, off unless `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`): a sealed, hash-committed test set, a small specialist trained on the task's training data, large models through the Messages API or any chat-completions endpoint, and a report with confidence intervals, a paired test, latency and cost. Round 1 on banking intent routing is in `docs/engineering/head-to-head-benchmark.md`.
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 ### Fixed
