@@ -602,6 +602,20 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As an** app developer, **I want** my app's traffic to feed the next fine-tune **so that** the model keeps improving.
 - See DL-09.
 
+### DP-04 Try a new version on a little traffic first (Experimental)
+**As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
+- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Failure inbox, Live deployments.
+- The new version answers 5% of requests (1–50%); the same `user` always gets the same side. The card shows bad answers on each side next to each other.
+- It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
+- Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
+
+### DP-05 See what each version learned (Experimental)
+**As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
+- Flag: `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY`. Where: Failure inbox, Live deployments.
+- A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
+- Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
+- Question and answer text is removed after the project's retention period; counts stay.
+
 ---
 
 ## 11. Labeling and alignment

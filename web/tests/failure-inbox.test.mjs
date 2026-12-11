@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { chatReport, defaultKind, defaultSetName, fixRate, PICKABLE_REASONS, REASONS, reportSnippet, sourceLabel } from '../src/api/failure-inbox.ts';
 import { readEnglishSource } from './english-source.mjs';
 
@@ -50,5 +51,7 @@ test('self-improvement helpers: gate accuracy change and local schedule hour', a
   assert.equal(accuracyChange({ baseline_accuracy: null, candidate_accuracy: 0.9 }), '');
   assert.equal(accuracyChange({}), '');
   assert.match(localHour(2, 'en-US', new Date(Date.UTC(2026, 11, 11))), /\d{1,2}:00/);
-  assert.deepEqual(ACTIVE_CYCLE, ['preparing', 'training', 'evaluating']);
+  // The page treats exactly the server's unfinished cycle states as running.
+  const server = readFileSync(new URL('../../modelanvil/runners/self_improvement.py', import.meta.url), 'utf8').match(/^ACTIVE = \(([^)]*)\)/m)[1];
+  assert.deepEqual(ACTIVE_CYCLE, [...server.matchAll(/'(\w+)'/g)].map(m => m[1]));
 });

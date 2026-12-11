@@ -10,7 +10,9 @@ schedule (or when someone presses Run now), a cycle runs when enough new fixes h
    data, through the normal preflight, budget and worker checks.
 3. **Gate**: the candidate is scored on the protected test suite and read with the same rule as ``anvil gate``:
    only a decisive win with no regressed slice passes.
-4. **Promote or hold**: a pass points the deployment at the candidate (rollback stays one click away). Anything
+4. **Promote or hold**: a pass points the deployment at the candidate (rollback stays one click away). With canary
+   rollouts on (``MODELANVIL_EXPERIMENTAL_CANARY=1``) the candidate first serves a share of live traffic and is
+   promoted only if it answers as well as the live version there (``modelanvil.runners.canary``). Anything
    else keeps the current model and says why. When no automatic test can judge the model, the cycle is held with
    the candidate ready for a person to try and promote.
 
@@ -32,7 +34,7 @@ logger = logging.getLogger(__name__)
 
 FLAG = 'MODELANVIL_EXPERIMENTAL_SELF_TRAINING'
 CADENCES = {'nightly': timedelta(days=1), 'weekly': timedelta(days=7)}
-ACTIVE = ('preparing', 'training', 'evaluating')
+ACTIVE = ('preparing', 'training', 'evaluating', 'canary')
 FINISHED = ('promoted', 'held', 'failed')
 MAX_STEPS = 3000
 EPOCHS = 3
@@ -246,8 +248,25 @@ def advance(cycle, driver):
                 return cycle
             if gate.get('outcome') != 'pass':
                 return _finish(cycle, 'held', f'Kept the current model. {gate.get("reason") or "The new version did not clearly win."}', gate=gate)
+            passed = gate.get('reason') or 'The new version clearly beat the old one on the protected test suite.'
+            from modelanvil.runners import canary
+            if canary.feature_enabled():
+                cycle.canary_id = driver.canary(deployment, cycle.candidate_version_id)
+                cycle.status, cycle.gate, cycle.reason = 'canary', gate, f'{passed} Now trying it on live traffic.'
+                cycle.save()
+                return cycle
             driver.promote(deployment, cycle.candidate_version_id)
-            return _finish(cycle, 'promoted', gate.get('reason') or 'The new version clearly beat the old one on the protected test suite.', gate=gate)
+            return _finish(cycle, 'promoted', passed, gate=gate)
+        if cycle.status == 'canary':
+            from modelanvil.runners.models import DeploymentCanary
+            row = DeploymentCanary.all_objects.filter(canary_id=cycle.canary_id).first()
+            if row is None:
+                return _finish(cycle, 'failed', 'The canary for the new version was removed.')
+            if row.status == 'running':
+                return cycle
+            if row.status == 'promoted':
+                return _finish(cycle, 'promoted', row.reason)
+            return _finish(cycle, 'held', f'Kept the current model. {row.reason}')
     except SelfImprovementError as exc:
         return _finish(cycle, 'failed', str(exc))
     return cycle
@@ -427,6 +446,11 @@ class ApiDriver:
         if deployment.max_tokens is not None:
             args['max_tokens'] = deployment.max_tokens
         self._tool(tools.deploy_model, args)
+
+    def canary(self, deployment, version_id):
+        started = self._call('POST', f'/deployments/{deployment.name}/canary/', 'Trying the new version on live traffic',
+                             body={'model_version': str(version_id)})
+        return (started.get('running') or {}).get('canary_id')
 
 
 def api_driver(policy):

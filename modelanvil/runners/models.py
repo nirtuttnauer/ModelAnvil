@@ -870,8 +870,68 @@ class ImprovementCycle(TenantContextModel):
     candidate_version_id = models.UUIDField(null=True, blank=True)
     evaluation_run_id = models.UUIDField(null=True, blank=True)
     gate = models.JSONField(default=dict, blank=True)
+    canary_id = models.UUIDField(null=True, blank=True)
     reason = models.TextField(blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+
+
+class DeploymentCanary(TenantContextModel):
+    """A new version serving a small share of a deployment's traffic, promoted or rolled back on what it served.
+
+    See ``modelanvil.runners.canary``. Counters are per arm: ``stable`` is the version that was live when the
+    canary started, ``canary`` the candidate. ``bad_request_ids`` keeps which requests already counted as bad,
+    so a user report on an answer the server already flagged is not counted twice.
+    """
+    canary_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='deployment_canaries')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.CASCADE, related_name='canaries')
+    stable_version = models.ForeignKey(ModelVersion, on_delete=models.SET_NULL, null=True, related_name='+')
+    candidate_version = models.ForeignKey(ModelVersion, on_delete=models.SET_NULL, null=True, related_name='+')
+    candidate_label = models.CharField(max_length=160, blank=True)
+    percent = models.PositiveSmallIntegerField(default=5)
+    min_requests = models.PositiveIntegerField(default=20)
+    minutes = models.PositiveIntegerField(default=30)
+    status = models.CharField(max_length=12, default='running')
+    reason = models.TextField(blank=True)
+    stable_requests = models.PositiveIntegerField(default=0)
+    stable_bad = models.PositiveIntegerField(default=0)
+    canary_requests = models.PositiveIntegerField(default=0)
+    canary_bad = models.PositiveIntegerField(default=0)
+    bad_request_ids = models.JSONField(default=list, blank=True)
+    started_by = models.CharField(max_length=128, blank=True)
+    finished_by = models.CharField(max_length=128, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+        constraints = [models.UniqueConstraint(fields=('deployment',), condition=models.Q(status='running'),
+                                               name='deployment_one_running_canary')]
+
+
+class ModelMemoryEntry(TenantContextModel):
+    """One version going live on a deployment, with what it learned and why it went live.
+
+    See ``modelanvil.runners.model_memory``. Written when the version changes, so it still reads true after
+    failure reports expire or runs are cleaned up. ``sequence`` counts the distinct versions the deployment has
+    served; a rollback reuses the sequence of the version it returns to.
+    """
+    entry_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='model_memory')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.CASCADE, related_name='memory')
+    sequence = models.PositiveIntegerField(default=1)
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.SET_NULL, null=True, related_name='+')
+    version_uuid = models.UUIDField()
+    previous_version_uuid = models.UUIDField(null=True, blank=True)
+    model_name = models.CharField(max_length=180, blank=True)
+    revision_no = models.PositiveIntegerField(default=1)
+    how = models.CharField(max_length=20, default='deploy')
+    actor = models.CharField(max_length=128, blank=True)
+    learned = models.JSONField(default=dict, blank=True)
+    scores = models.JSONField(default=dict, blank=True)
+    canary = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ('-created_at', '-pk')

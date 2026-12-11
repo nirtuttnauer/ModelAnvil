@@ -4,6 +4,7 @@ import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Noti
 import { EmptyState } from '../components/Feedback';
 import { CopyResponseButton } from '../components/MarkdownResponse';
 import { SelfImprovementPanel } from '../components/SelfImprovement';
+import { LiveDeploymentsPanel } from '../components/LiveDeployments';
 import { TextContent } from '../components/DataInspector';
 import { apiRequest, errorMessage } from '../api/client';
 import { inferenceBaseUrl } from '../api/connect-apps';
@@ -165,6 +166,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
       })}</ol>}
 
     <SelfImprovementPanel token={token} deployments={deployments} />
+    <LiveDeploymentsPanel token={token} deployments={deployments} onChanged={() => setReload(r => r + 1)} />
 
     <Disclosure variant="card" open={!(counts.new + counts.trained + counts.tested + counts.dismissed) || undefined}
       summary={<span className="inbox-setup-summary"><Inbox size={16} aria-hidden="true" />{t('inbox.setup.title')}</span>}>

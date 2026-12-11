@@ -164,6 +164,11 @@ def report(*, project, actor, source, messages, reply, reason='wrong', note='', 
         model_version = deployment.model_version
     verified = verify(tenant=project.tenant_id, project=project, request_id=request_id, messages=messages,
                       reply=reply, deployment=deployment)
+    if verified and deployment is not None:
+        from modelanvil.runners.models import InferenceRequest
+        served = InferenceRequest.all_objects.filter(project=project, request_id=request_id).select_related('model_version__model').first()
+        if served is not None and served.model_version is not None:
+            model_version = served.model_version  # a canary may have served another version than the live one
     with transaction.atomic():
         if request_id is not None:
             existing = FailureReport.all_objects.filter(project=project, request_id=request_id).first()
@@ -176,6 +181,8 @@ def report(*, project, actor, source, messages, reply, reason='wrong', note='', 
             source=source, reason=reason, note=note.strip(), messages=messages, reply=reply,
             reported_by=str(actor or ''), expires_at=expires_at(project))
         _trim(project)
+    from modelanvil.runners import canary
+    canary.report_failure(row)
     return row, True
 
 
@@ -194,9 +201,10 @@ def catch(request, project, *, record, messages, reply, finish_reason):
         from modelanvil.runners.models import FailureReport
         if FailureReport.all_objects.filter(project=project, request_id=record.request_id).exists():
             return
+        served = record.model_version or deployment.model_version  # a canary may have served another version
         FailureReport.all_objects.create(
             tenant_id=project.tenant_id, project=project, deployment=deployment, deployment_name=deployment.name,
-            model_version=deployment.model_version, model_name=deployment.model_version.model.name[:180],
+            model_version=served, model_name=served.model.name[:180],
             request_id=record.request_id, verified=True, source='auto', reason=reason,
             messages=[{'role': m['role'], 'content': m['content']} for m in convo], reply=reply[:MAX_REPLY_CHARS],
             reported_by='', expires_at=expires_at(project))
