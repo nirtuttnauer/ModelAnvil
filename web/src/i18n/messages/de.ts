@@ -15,6 +15,7 @@ import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { build } from './areas/build.ts';
 import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
@@ -343,4 +344,5 @@ export const de: Messages = {
   ...column(describe, 3),
   ...column(build, 3),
   ...column(passport, 3),
+  ...column(live, 3),
 };

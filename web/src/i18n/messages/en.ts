@@ -14,6 +14,7 @@ import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { build } from './areas/build.ts';
 import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
@@ -352,6 +353,7 @@ export const en = {
   ...column(describe, 0),
   ...column(build, 0),
   ...column(passport, 0),
+  ...column(live, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;

@@ -58,6 +58,15 @@ services:
     depends_on:
       db:
         condition: service_healthy
+  live:
+    <<: *api
+    command: [python, manage.py, live_server, --host, 0.0.0.0, --port, "8001"]
+    healthcheck:
+      disable: true
+    restart: unless-stopped
+    depends_on:
+      api:
+        condition: service_healthy
   web:
     image: modelanvil-web:${MODELANVIL_IMAGE_TAG:?Set an immutable release tag}
     build:

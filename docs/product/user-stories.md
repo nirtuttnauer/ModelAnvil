@@ -147,6 +147,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
+### WS-10 Work live with my team
+**As a** teammate, **I want** to see who else is in the project, where they are and what they change, as it happens **so that** we can work on the same model together without stepping on each other.
+- Where: every page. The avatars at the top right show who is in this project now; open them to see each person's role and page, and jump to their page.
+- On a page you share, you see each teammate's cursor with their name, a ripple where they click, and an outline with "<name> is editing" on the field they are typing in.
+- When a teammate's change lands (a new dataset, a run, a renamed source), your open page refreshes itself and a short note says who changed what. If you are typing, it waits until you finish.
+- Viewers are seen and can watch, but stay read-only: the live channel carries no changes, and the API still refuses their writes. A browser test runs two separate browsers (owner and viewer) to check all of this.
+- Off in the single-user desktop app. Self-hosted installs run it as the `live` service.
+
 ---
 
 ## 3. Data Lab

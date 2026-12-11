@@ -15,6 +15,7 @@ import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { build } from './areas/build.ts';
 import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 
 /** Español (neutral). */
@@ -343,4 +344,5 @@ export const es: Messages = {
   ...column(describe, 2),
   ...column(build, 2),
   ...column(passport, 2),
+  ...column(live, 2),
 };

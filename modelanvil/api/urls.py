@@ -43,6 +43,7 @@ from modelanvil.api.views import worker_artifacts as worker_artifact_views
 from modelanvil.api.views import workers as worker_views
 from modelanvil.data.bank import views as bank_views
 from modelanvil.agent_access.urls import api_urlpatterns as agent_access_api
+from modelanvil.live.views import LiveTicket
 
 router = DefaultRouter()
 router.register("research-sessions", research.ResearchViewSet, basename="research-session")
@@ -154,6 +155,7 @@ urlpatterns = [
     path("accounts/password-reset/", accounts.AccountPasswordReset.as_view()),
     path("accounts/password-reset/confirm/", accounts.AccountPasswordResetConfirm.as_view()),
     path("accounts/access/", accounts.AccountAccess.as_view()),
+    path("live/ticket/", LiveTicket.as_view(), name="live-ticket"),
     path("accounts/invitations/", accounts.AccountInvite.as_view()),
     path("accounts/invitations/<uuid:invitation_id>/", accounts.AccountInviteRevoke.as_view()),
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),

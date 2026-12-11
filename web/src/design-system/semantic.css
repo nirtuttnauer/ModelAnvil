@@ -83,6 +83,16 @@
   --chart-3: #6172f3;
   --chart-4: #c27803;
   --chart-neutral: var(--color-text-muted);
+  /* Teammates on the live channel: eight distinct colours, each with white text at 4.5:1 or more, in both themes. */
+  --live-0: #c2410c;
+  --live-1: #0f766e;
+  --live-2: #4f46e5;
+  --live-3: #be185d;
+  --live-4: #15803d;
+  --live-5: #7c3aed;
+  --live-6: #0369a1;
+  --live-7: #a16207;
+  --live-on: #ffffff;
   --chart-grid: var(--color-border);
   /* Layout */
   --rail-width: 240px;
