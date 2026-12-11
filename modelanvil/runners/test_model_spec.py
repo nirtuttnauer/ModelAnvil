@@ -81,6 +81,13 @@ class PlanTests(SimpleTestCase):
         self.assertIn('billing, bugs, other', brief['rules'])
         self.assertIn('Hebrew', brief['rules'])
 
+    def test_plan_names_the_model_it_will_really_train(self):
+        spec = model_spec.draft('A 300M model that triages tickets into billing, bugs and other, in Hebrew, on a phone')['spec']
+        plan = model_spec.plan(spec, {}, {'name': 'SmolLM2-135M-Instruct', 'parameters': 135_000_000})
+        self.assertEqual(plan['base_model']['name'], 'SmolLM2-135M-Instruct')
+        self.assertEqual(plan['suggested_model']['name'], 'Qwen2.5-0.5B-Instruct')
+        self.assertIn('SmolLM2-135M-Instruct', next(s for s in plan['steps'] if s['id'] == 'train')['detail'])
+
     def test_warns_when_too_big_for_the_device(self):
         spec = model_spec.draft('A 7B model that sorts reviews into good and bad on a phone')['spec']
         self.assertTrue(any('large for a phone' in w for w in model_spec.plan(spec)['warnings']))
@@ -101,6 +108,7 @@ class DraftApiTests(TestCase):
         self.assertEqual(response.status_code, 200, response.data)
         self.assertEqual(response.data['spec']['labels'], ['urgent', 'not urgent'])
         self.assertFalse(response.data['compute']['available'])
+        self.assertEqual(response.data['plan']['base_model']['name'], 'SmolLM2-135M-Instruct')
         edited = {**response.data['spec'], 'labels': ['urgent', 'normal', 'spam']}
         response = self.client.post('/api/v1/model-specs/draft/', {'spec': edited}, format='json')
         self.assertEqual(response.status_code, 200, response.data)

@@ -13,6 +13,8 @@ export type SpecAssumption = { field: SpecField; reason: string };
 export type SpecStep = { id: 'write' | 'hold_out' | 'approve' | 'train' | 'evaluate' | 'package' | 'deploy'; title: string; detail: string; automatic: boolean };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
+  /** The size table's pick for this spec, when it differs from the model this computer trains. */
+  suggested_model: { name: string; parameters: number } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   steps: SpecStep[]; warnings: string[];

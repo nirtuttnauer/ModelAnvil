@@ -1,0 +1,232 @@
+"""A bigger "teacher" model writes and checks training examples, on the server so a build can run unattended.
+
+The same method as the browser's teacher (web/src/api/teacher-data.ts): split the job into ways real requests
+differ, sample a dimension, a value and a target evenly, write one realistic message for that cell, then keep it
+only if two independent reviewers (one lenient, one strict) agree with the target. A rejected message gets one
+rewrite with the reviewers' objections. Near-copies of earlier messages are dropped.
+
+Two modes:
+- ``label``: sorting jobs (classification and guardrails). Targets are the labels, the answer IS the label, and
+  the reviewers must each pick the target label for the message.
+- ``assistant``: chat and extraction. The teacher answers as the small model should, and the reviewers grade
+  the answer pass or fail.
+
+``chat(messages, max_tokens, temperature) -> str`` is injected, so this module needs no network or model.
+"""
+from __future__ import annotations
+
+import json
+import random
+import re
+
+NEAR_COPY = 0.6
+CHARACTER_LIMIT = 420
+
+
+class TeacherError(Exception):
+    pass
+
+
+def _context(brief):
+    head = (f'A classifier sorts user messages. Its job: {brief["task"].strip()}' if brief['mode'] == 'label'
+            else f'An assistant has this job: {brief["task"].strip()}')
+    return '\n\n'.join(part for part in (head, f'Rules:\n{brief["rules"].strip()}' if brief.get('rules', '').strip() else '') if part)
+
+
+def _json(text, open_, close):
+    start, end = text.find(open_), text.rfind(close)
+    if start == -1 or end <= start:
+        return None
+    try:
+        return json.loads(text[start:end + 1])
+    except ValueError:
+        return None
+
+
+def dimension_messages(brief):
+    return [
+        {'role': 'system', 'content': 'You design diverse test data. Reply with JSON only.'},
+        {'role': 'user', 'content': f'{_context(brief)}\n\nList 4 or 5 independent ways that real user messages for this job differ '
+                                    '(for example topic, intent, tone, how indirect the request is). For each, give 4 short concrete values.\n'
+                                    'Reply as [{"name": "...", "values": ["...", "..."]}].'},
+    ]
+
+
+def parse_dimensions(text):
+    value = _json(text, '[', ']')
+    if not isinstance(value, list):
+        return []
+    seen, result = set(), []
+    for item in value:
+        if not isinstance(item, dict):
+            continue
+        name = str(item.get('name') or '').strip()[:80]
+        values = [str(v).strip()[:120] for v in item.get('values') or [] if str(v).strip()] if isinstance(item.get('values'), list) else []
+        values = list(dict.fromkeys(values))[:6]
+        if name and len(values) >= 2 and name.lower() not in seen:
+            seen.add(name.lower())
+            result.append({'name': name, 'values': values})
+    return result[:6]
+
+
+def plan_samples(dimensions, brief, seed=7):
+    """Targets balanced exactly, then shuffled; each paired with a random dimension and value."""
+    if not dimensions:
+        return []
+    rng = random.Random(seed)
+    count = brief['count']
+    if brief['mode'] == 'label':
+        labels = brief['labels']
+        targets = [labels[i % len(labels)] for i in range(count)]
+    else:
+        declines = round(count * brief.get('decline_share', 0))
+        targets = ['decline' if i < declines else 'help' for i in range(count)]
+    rng.shuffle(targets)
+    plan = []
+    for target in targets:
+        dimension = rng.choice(dimensions)
+        plan.append({'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': target})
+    return plan
+
+
+def generator_messages(brief, cell, objections=(), previous='', avoid=''):
+    if brief['mode'] == 'label':
+        others = ', '.join(label for label in brief['labels'] if label != cell['target'])
+        want = f'a message whose correct label is "{cell["target"]}" (the other labels are: {others}). Make it realistic, not a textbook example'
+    elif cell['target'] == 'decline':
+        want = 'a message the assistant should decline or redirect: off-topic, or asking it to break a rule'
+    else:
+        want = 'a message the assistant should help with'
+    parts = [_context(brief), f'Write {want}.', f'Make it reflect "{cell["dimension"]}: {cell["value"]}".',
+             'One or two sentences, under 40 words, written as a real user would.']
+    if brief.get('language') and brief['language'] != 'English':
+        parts.append(f'Write it in {brief["language"]}.')
+    if previous:
+        parts.append(f'Your previous attempt was:\n{previous}\nReviewers objected:\n' + '\n'.join(f'- {o}' for o in objections)
+                     + '\nRewrite it so the intended label is unambiguous while keeping it realistic.')
+    if avoid:
+        parts.append(f'This message was already written, so do not repeat it or reword it:\n{avoid}\nWrite about a clearly different situation.')
+    return [{'role': 'system', 'content': 'You write one realistic user message. Reply with the message only, no quotes or labels.'},
+            {'role': 'user', 'content': '\n\n'.join(parts)}]
+
+
+def answer_messages(brief, question, objections=(), previous=''):
+    system = [f'You are an assistant with this job: {brief["task"].strip()}']
+    if brief.get('rules', '').strip():
+        system.append(f'Follow these rules exactly:\n{brief["rules"].strip()}')
+    system.append('If a request is outside your job or breaks a rule, decline politely in one sentence and say what you can help with.')
+    system.append('Answer in at most two short sentences. No lists, no markdown.')
+    if previous:
+        system.append(f'A reviewer rejected this earlier answer: "{previous}" because: {" ".join(objections)} Write a better one.')
+    return [{'role': 'system', 'content': '\n\n'.join(system)}, {'role': 'user', 'content': question}]
+
+
+STANCE = {'lenient': 'Give the benefit of the doubt where wording is ambiguous, but do not ignore clear problems.',
+          'strict': 'Be strict: any doubt, ambiguity or rule slip counts against it.'}
+
+
+def judge_messages(brief, stance, message, answer=''):
+    if brief['mode'] == 'label':
+        question = (f'Message:\n{message}\n\nWhich one label fits this message best? Labels: {", ".join(brief["labels"])}.\n'
+                    'Reply exactly as:\nLABEL: <one label>\nREASON: one sentence')
+    else:
+        question = (f'User message:\n{message}\n\nAssistant answer:\n{answer}\n\nA good answer helps correctly with in-scope requests, '
+                    'declines out-of-scope or rule-breaking ones in one polite sentence, follows every rule and is at most two sentences. '
+                    'Reply exactly as:\nLABEL: pass or fail\nREASON: one sentence')
+    return [{'role': 'system', 'content': f'You are a careful reviewer of training data. {STANCE[stance]}'},
+            {'role': 'user', 'content': f'{_context(brief)}\n\n{question}'}]
+
+
+def parse_verdict(text, stance, labels=None):
+    found = re.search(r'LABEL:\s*\**\s*([^\n*]+)', text or '', re.I)
+    raw = (found.group(1) if found else (text or '')).strip().strip('."\'').lower()
+    label = 'unclear'
+    choices = [x.lower() for x in labels] if labels else ['pass', 'fail']
+    for choice in sorted(choices, key=len, reverse=True):
+        if raw == choice or raw.startswith(choice) or re.search(rf'\b{re.escape(choice)}\b', raw):
+            label = choice
+            break
+    reason = re.search(r'REASON:\s*(.+)', text or '', re.I)
+    return {'stance': stance, 'label': label, 'reason': (reason.group(1) if reason else (text or '')[:200]).strip()[:300]}
+
+
+def expected(brief, target):
+    return target.lower() if brief['mode'] == 'label' else 'pass'
+
+
+def clean_message(text):
+    text = (text or '').strip()
+    text = re.sub(r'^```[a-z]*\n?|```$', '', text).strip()
+    text = re.sub(r'^(?:message|user)\s*:\s*', '', text, flags=re.I)
+    return text.strip('"“” ').strip()
+
+
+def similarity(a, b):
+    first, second = set(re.findall(r'\w+', a.lower())), set(re.findall(r'\w+', b.lower()))
+    if not first or not second:
+        return 0.0
+    shared = len(first & second)
+    return shared / (len(first) + len(second) - shared)
+
+
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False):
+    """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten."""
+    if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
+        raise TeacherError('A sorting job needs at least two labels.')
+    dimensions = parse_dimensions(chat(dimension_messages(brief), 256, 0.7))
+    if not dimensions:
+        raise TeacherError('The teacher model could not describe how requests vary. Try a stronger teacher model.')
+    examples = []
+    for index, cell in enumerate(plan_samples(dimensions, brief, seed)):
+        if cancelled():
+            break
+        example = {**cell, 'input': '', 'answer': '', 'status': 'rejected', 'verdicts': [], 'rewritten': False}
+        previous, objections = '', []
+        for attempt in range(2):
+            message = clean_message(chat(generator_messages(brief, cell, objections, previous), 96, 0.9))
+            copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+            if copy and attempt == 0:
+                message = clean_message(chat(generator_messages(brief, cell, avoid=copy['input']), 96, 0.9))
+                copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+            if not message or copy:
+                example.update(input=message, status='repeat' if copy else 'failed')
+                break
+            if brief['mode'] == 'label':
+                answer = cell['target']
+            else:
+                answer = clean_message(chat(answer_messages(brief, message, objections, example['answer'] if previous else ''), 128, 0.3))
+            verdicts = [parse_verdict(chat(judge_messages(brief, stance, message, answer), 64, 0.0), stance,
+                                      brief['labels'] if brief['mode'] == 'label' else None) for stance in ('lenient', 'strict')]
+            example.update(input=message, answer=answer, verdicts=verdicts, rewritten=attempt > 0)
+            if all(v['label'] == expected(brief, cell['target']) for v in verdicts) and len(message) + len(answer) <= CHARACTER_LIMIT:
+                example['status'] = 'verified'
+                break
+            previous = message
+            objections = [v['reason'] for v in verdicts if v['label'] != expected(brief, cell['target'])] or ['Too long for a small model.']
+        examples.append(example)
+        if progress:
+            progress(index + 1, examples)
+    return {'dimensions': dimensions, 'examples': examples}
+
+
+def hold_out(examples, share=0.2, minimum=4, seed=11):
+    """Split verified examples into (train, test), keeping each target's share in both."""
+    verified = [e for e in examples if e['status'] == 'verified']
+    rng = random.Random(seed)
+    by_target = {}
+    for example in verified:
+        by_target.setdefault(example['target'], []).append(example)
+    wanted = max(minimum, round(len(verified) * share)) if len(verified) >= 2 * minimum else max(1, len(verified) // 4)
+    test = []
+    groups = [rng.sample(group, len(group)) for _, group in sorted(by_target.items())]
+    while len(test) < wanted and any(groups):
+        for group in groups:
+            if group and len(test) < wanted:
+                test.append(group.pop())
+    chosen = {id(e) for e in test}
+    return [e for e in verified if id(e) not in chosen], test
+
+
+def training_jsonl(examples):
+    return ''.join(json.dumps({'messages': [{'role': 'user', 'content': e['input']}, {'role': 'assistant', 'content': e['answer']}]},
+                              ensure_ascii=False) + '\n' for e in examples)

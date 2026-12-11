@@ -25,6 +25,7 @@ import secrets
 import socket
 import subprocess
 import sys
+import logging
 import threading
 import time
 from pathlib import Path
@@ -238,6 +239,28 @@ class TrainingSupervisor:
         threading.Thread(target=self.run, name='training-supervisor', daemon=True).start()
 
 
+def start_model_builds() -> None:
+    """Carry model builds forward in the app process, so a build started before bed finishes overnight.
+
+    Builds call the same in-process API the window uses, which keeps the teacher model warm between steps.
+    """
+    def loop() -> None:
+        from django.db import close_old_connections
+
+        from modelanvil.builds.pipeline import run_due
+        while True:
+            try:
+                worked = run_due()
+            except Exception:  # noqa: BLE001 - the loop must outlive one bad pass
+                logging.getLogger(__name__).exception('model build pass failed')
+                worked = 0
+            finally:
+                close_old_connections()
+            time.sleep(1.0 if worked else 5.0)
+
+    threading.Thread(target=loop, name='model-builds', daemon=True).start()
+
+
 def run_service(name: str, device: str) -> None:
     from django.core.management import call_command
 
@@ -282,6 +305,7 @@ def main(argv: list[str] | None = None) -> None:
         supervisor = TrainingSupervisor(data_dir, device)
         desktop_runtime.on_installed(supervisor.restart_soon)
         supervisor.start()
+    start_model_builds()
 
     from waitress import create_server
 

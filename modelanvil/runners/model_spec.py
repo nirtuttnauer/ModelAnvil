@@ -252,8 +252,21 @@ def _backend(device):
     return backend if backend in BACKENDS else 'cpu'
 
 
-def plan(spec, compute=None):
-    """The build plan for a validated spec on a computer described by ``host_status()``."""
+def guided_base():
+    """The model this computer fine-tunes in the guided path (and in builds), as ``{'name', 'parameters'}``."""
+    from modelanvil.runners.training import hf_runtime
+    from modelanvil.runners.training.managed import recommended_source
+    source = recommended_source()
+    large = source == hf_runtime.LARGE_GUIDED_SOURCE
+    return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000}
+
+
+def plan(spec, compute=None, trains=None):
+    """The build plan for a validated spec on a computer described by ``host_status()``.
+
+    ``trains`` is the model this computer will actually fine-tune (``guided_base()``). The size table's pick for the
+    spec is reported as ``suggested_model`` when it differs, so the plan never claims a base it will not use.
+    """
     from modelanvil.runners.training import advisor
     compute = compute or {}
     warnings = []
@@ -261,7 +274,8 @@ def plan(spec, compute=None):
     if spec['parameters'] > limit:
         warnings.append(f'{spec["parameters"] / 1e9:.1f}B parameters is large for a {spec["device"]}. '
                         f'Models up to {limit / 1e9:.1f}B run comfortably there after 4-bit quantization.')
-    base = _base(spec['parameters'], spec['language'])
+    suggested = _base(spec['parameters'], spec['language'])
+    base = trains or suggested
     backend = _backend(compute.get('device'))
     training_examples = round(spec['examples'] * 0.8)
     advice = None
@@ -274,7 +288,6 @@ def plan(spec, compute=None):
     except (ValueError, KeyError, TypeError) as exc:
         warnings.append(f'Training settings could not be planned yet: {exc}')
     held_out = spec['examples'] - training_examples
-    quantize = 'browser build' if spec['device'] == 'browser' else '4-bit GGUF' if spec['device'] in ('phone', 'laptop') else 'full precision'
     steps = [
         {'id': 'write', 'title': 'Write examples', 'automatic': True,
          'detail': f'A larger teacher model writes {spec["examples"]} varied {spec["language"]} examples. Two reviewers check each one and drop any they disagree on.'},
@@ -287,12 +300,14 @@ def plan(spec, compute=None):
                     f'{advice["epochs"]} epochs on {training_examples} examples.') if advice else f'{base["name"]} on {training_examples} examples.'},
         {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
          'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'},
-        {'id': 'package', 'title': f'Package for a {spec["device"]}', 'automatic': spec['device'] != 'browser',
-         'detail': f'Export as {quantize}' + (f', checked against your {spec["latency_ms"]} ms target.' if spec['latency_ms'] else '.')},
+        {'id': 'package', 'title': f'Package for a {spec["device"]}', 'automatic': True,
+         'detail': ('Served from this computer for now; browser builds are not available yet.' if spec['device'] == 'browser'
+                    else 'Served from this computer. Export a 4-bit GGUF file from Models when you need one'
+                    + (f' for a {spec["device"]}' if spec['device'] in ('phone', 'laptop') else '') + '.')},
         {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
          'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'},
     ]
-    return {'base_model': base, 'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
+    return {'base_model': base, 'suggested_model': suggested if suggested['name'] != base['name'] else None, 'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 
 METHOD_LABEL = {'full': 'a full fine-tune', 'lora': 'a LoRA adapter', 'qlora': 'a QLoRA adapter'}

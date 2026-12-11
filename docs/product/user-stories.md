@@ -330,6 +330,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The plan names the base model, the training time on this computer and each step; only approving the test cases needs me.
 - "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.
 
+### FT-17 Build my model overnight
+**As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
+- Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
+- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test (20%, at least 4) is held out and never trained on.
+- If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
+- It trains, then scores my model and its base model on the blind test. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
+- The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict

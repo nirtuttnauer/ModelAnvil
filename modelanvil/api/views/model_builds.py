@@ -1,0 +1,126 @@
+"""Model builds: start one from a spec, watch it, approve its test cases, cancel it."""
+from django.utils import timezone
+from rest_framework import permissions, serializers
+from rest_framework.exceptions import NotFound
+from rest_framework.response import Response
+from rest_framework.views import APIView
+
+from modelanvil.builds import pipeline
+from modelanvil.builds.models import ACTIVE, ModelBuild
+from modelanvil.core.tenancy import get_active_project, get_active_tenant
+from modelanvil.identity.auth import TenantRBAC
+from modelanvil.identity.models import Project, Role
+from modelanvil.runners import model_spec
+from modelanvil.runners.training.managed import host_status
+
+SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_policy', 'error', 'created_at', 'started_at',
+           'finished_at', 'approved_at', 'training_run', 'dataset_revision')
+
+
+def summary(build):
+    data = {key: getattr(build, key) for key in SUMMARY}
+    examples = build.examples or []
+    evaluation = (build.result or {}).get('evaluation')
+    data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
+                verdict=evaluation.get('outcome') if evaluation else None, deployment=(build.result or {}).get('deployment'))
+    return data
+
+
+def detail(build):
+    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
+            'test_cases': build.test_cases, 'result': build.result}
+
+
+def project_or_400():
+    project = Project.all_objects.filter(pk=get_active_project(), tenant_id=get_active_tenant()).first()
+    if project is None:
+        raise serializers.ValidationError('Select a project before starting a build.')
+    return project
+
+
+def find(build_id):
+    try:
+        build = ModelBuild.objects.filter(build_id=build_id, project_id=get_active_project()).first()
+    except (ValueError, TypeError):
+        build = None
+    if build is None:
+        raise NotFound('Model build not found in this project.')
+    return build
+
+
+class ModelBuilds(APIView):
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+
+    def get_permissions(self):
+        self.required_role = Role.ENGINEER if self.request.method == 'POST' else Role.VIEWER
+        return super().get_permissions()
+
+    def get(self, request):
+        builds = ModelBuild.objects.filter(project_id=get_active_project())[:50]
+        return Response({'results': [summary(build) for build in builds]})
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {'spec', 'review', 'deploy', 'teacher_model'}:
+            raise serializers.ValidationError('Send spec, and optionally review, deploy and teacher_model.')
+        try:
+            spec = model_spec.validate(data.get('spec'))
+        except ValueError as exc:
+            raise serializers.ValidationError({'spec': str(exc)}) from None
+        review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
+        if review not in ('me', 'skip') or deploy not in ('if_better', 'never'):
+            raise serializers.ValidationError('review must be me or skip; deploy must be if_better or never.')
+        teacher = data.get('teacher_model') or ''
+        if not isinstance(teacher, str) or len(teacher) > 128:
+            raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
+        project = project_or_400()
+        if ModelBuild.objects.filter(project=project, status__in=ACTIVE).count() >= 3:
+            raise serializers.ValidationError('Three builds are already running in this project. Wait for one to finish or cancel one.')
+        build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
+                                          plan=model_spec.plan(spec, host_status(), model_spec.guided_base()), steps=pipeline.initial_steps(), review=review,
+                                          deploy_policy=deploy, teacher_model=teacher, host=request.get_host(),
+                                          created_by=str(getattr(request.user, 'pk', '') or ''))
+        build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+        build.save(update_fields=['agent_key'])
+        return Response(detail(build), status=201)
+
+
+class ModelBuildDetail(APIView):
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+
+    def get(self, request, build_id):
+        build = find(build_id)
+        if build.status in ACTIVE:
+            # Keep a watched build moving without a runner: only quick steps (polling, bookkeeping) run here.
+            pipeline.advance(build.pk, heavy=False)
+            build.refresh_from_db()
+        return Response(detail(build))
+
+
+class ModelBuildApprove(APIView):
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    def post(self, request, build_id):
+        build = find(build_id)
+        if build.status != 'waiting' or build.step != 'approve':
+            raise serializers.ValidationError('This build is not waiting for approval.')
+        build.approved_at, build.status = timezone.now(), 'running'
+        build.save(update_fields=['approved_at', 'status', 'updated_at'])
+        return Response(detail(build))
+
+
+class ModelBuildCancel(APIView):
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    def post(self, request, build_id):
+        build = find(build_id)
+        if build.status not in ACTIVE:
+            raise serializers.ValidationError('This build has already finished.')
+        build.status, build.finished_at = 'cancelled', timezone.now()
+        build.save(update_fields=['status', 'finished_at', 'updated_at'])
+        pipeline.revoke_key(build)
+        return Response(detail(build))

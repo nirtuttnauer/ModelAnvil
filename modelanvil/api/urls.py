@@ -11,7 +11,7 @@ from modelanvil.api.views import application_feedback, accelerator_support, cont
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from modelanvil.api.views import accounts, capability_ledger, guided_training, model_specs
+from modelanvil.api.views import accounts, capability_ledger, guided_training, model_builds, model_specs
 from modelanvil.api.views import desktop as desktop_views
 from modelanvil.api.views import activation
 from modelanvil.api.views.deployment import DeploymentCapabilities
@@ -156,6 +156,10 @@ urlpatterns = [
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
     path("fine-tuning/drop-rows/", guided_training.GuidedSourceDropRows.as_view()),
     path("model-specs/draft/", model_specs.ModelSpecDraft.as_view()),
+    path("model-builds/", model_builds.ModelBuilds.as_view()),
+    path("model-builds/<uuid:build_id>/", model_builds.ModelBuildDetail.as_view()),
+    path("model-builds/<uuid:build_id>/approve/", model_builds.ModelBuildApprove.as_view()),
+    path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
     path('updates/', api_health.updates, name='api-updates'),
     path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),

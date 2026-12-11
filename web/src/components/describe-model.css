@@ -36,3 +36,13 @@
   @keyframes describe-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .describe-spin { animation: none; } }
 }
+@layer pages {
+  .describe-launch { display: grid; gap: var(--space-12); }
+  .describe-launch > p { margin: 0; }
+  .describe-options { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); }
+  .describe-recent { display: grid; gap: var(--space-8); }
+  .describe-recent h3 { margin: 0; font-size: var(--type-14); }
+  .describe-recent ul { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+  .describe-recent-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-12); width: 100%; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+  .describe-recent-item:hover { border-color: var(--primary-border); }
+}

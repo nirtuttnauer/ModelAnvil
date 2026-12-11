@@ -23,5 +23,5 @@ class ModelSpecDraft(APIView):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         compute = host_status()
-        return Response({**drafted, 'plan': model_spec.plan(drafted['spec'], compute),
+        return Response({**drafted, 'plan': model_spec.plan(drafted['spec'], compute, model_spec.guided_base()),
                          'compute': {'available': compute['available'], 'device': compute['device']}})

@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowRight, Check, LoaderCircle, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
-import { Badge, Button, Card, MultilineControl, Notice, SegmentedControl, Select, TextControl } from './ui';
+import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
+import { Badge, Button, Card, Checkbox, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from './ui';
+import { BuildProgress } from './BuildProgress';
+import { listBuilds, startBuild, type BuildDetail, type BuildSummary } from '../api/model-builds';
 import { errorMessage } from '../api/client';
 import {
   SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
@@ -10,6 +12,7 @@ import { t, type MessageKey } from '../i18n';
 import './describe-model.css';
 
 const EXAMPLES = ['triage', 'extract', 'guard'] as const;
+const OPEN_BUILD = 'modelanvil_open_build';
 
 /** Describe it, get a model: a paragraph becomes an editable spec and the plan that builds it. Changes nothing until applied. */
 export function DescribeModel({ token, disabled, onApply }: {
@@ -24,6 +27,31 @@ export function DescribeModel({ token, disabled, onApply }: {
   const [applied, setApplied] = useState(false);
   const generation = useRef(0);
   const edited = useRef(false);
+  const [review, setReview] = useState(true);
+  const [deploy, setDeploy] = useState(true);
+  const [openBuild, setOpenBuild] = useState<{ id: string; initial: BuildDetail | null } | null>(() => {
+    const id = localStorage.getItem(OPEN_BUILD); return id ? { id, initial: null } : null;
+  });
+  const [recent, setRecent] = useState<BuildSummary[]>([]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listBuilds(token, controller.signal).then(rows => { if (!controller.signal.aborted) setRecent(rows.slice(0, 3)); }).catch(() => undefined);
+    return () => controller.abort();
+  }, [token, openBuild?.id]);
+
+  function show(id: string | null, initial: BuildDetail | null = null) {
+    if (id) localStorage.setItem(OPEN_BUILD, id); else localStorage.removeItem(OPEN_BUILD);
+    setOpenBuild(id ? { id, initial } : null);
+  }
+
+  async function build() {
+    if (!spec) return;
+    setBusy('drafting'); setError('');
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy ? 'if_better' : 'never' }); show(started.build_id, started); }
+    catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
+    finally { setBusy(''); }
+  }
 
   async function read(description: string) {
     const id = ++generation.current;
@@ -72,6 +100,13 @@ export function DescribeModel({ token, disabled, onApply }: {
         <p className="muted">{t('describe.intro')}</p>
       </div>
     </header>
+    {openBuild && <BuildProgress key={openBuild.id} token={token} buildId={openBuild.id} initial={openBuild.initial} onClose={() => show(null)} />}
+    {!spec && !openBuild && recent.length > 0 && <section className="describe-recent" aria-labelledby="describe-recent-title">
+      <h3 id="describe-recent-title">{t('build.recent')}</h3>
+      <ul>{recent.map(item => <li key={item.build_id}><button type="button" className="describe-recent-item" onClick={() => show(item.build_id)}>
+        <span className="mono">{item.name}</span><StatusBadge status={item.status} tone={item.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${item.status}` as MessageKey)} />
+        {item.verdict && <span className="muted">{t(`build.verdict.${item.verdict}` as MessageKey)}</span>}</button></li>)}</ul>
+    </section>}
     {!spec && <form className="describe-form" onSubmit={event => { event.preventDefault(); void read(text); }}>
       <MultilineControl label={t('describe.label')} hint={t('describe.hint')} value={text} rows={3} maxLength={2000} dir="auto"
         onChange={event => setText(event.target.value)} disabled={disabled || !!busy} />
@@ -121,6 +156,7 @@ export function DescribeModel({ token, disabled, onApply }: {
             {busy === 'replanning' && <span className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.replanning')}</span>}
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
+            {plan.suggested_model && <span className="muted">{t('describe.suggested', { model: plan.suggested_model.name })}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
           <ol className="describe-steps">
@@ -133,8 +169,17 @@ export function DescribeModel({ token, disabled, onApply }: {
         </section>}
       </div>
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
-        : <div data-ui="actions"><Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy}
-          onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('describe.start')} <ArrowRight size={16} aria-hidden="true" /></Button></div>}
+        : !openBuild && <div className="describe-launch">
+          <p className="muted">{t('build.startHint')}</p>
+          <div className="describe-options">
+            <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
+            <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => setDeploy(event.target.checked)} disabled={disabled || !!busy} />
+          </div>
+          <div data-ui="actions">
+            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
+            <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>
+          </div>
+        </div>}
     </>}
   </Card>;
 }

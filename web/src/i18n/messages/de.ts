@@ -12,6 +12,7 @@ import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
+import { build } from './areas/build.ts';
 import { training } from './areas/training.ts';
 
 /** Deutsch (informelle Anrede, wie in Entwickler-Tools üblich). */
@@ -337,4 +338,5 @@ export const de: Messages = {
   ...column(runs, 3),
   ...column(report, 3),
   ...column(describe, 3),
+  ...column(build, 3),
 };
