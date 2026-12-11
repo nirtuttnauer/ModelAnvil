@@ -494,9 +494,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
     @transaction.atomic
     def execute(self, request, run_id=None):
         from modelanvil.core.tenancy import get_active_project
-        from modelanvil.runners.eval_executor import execute_evaluation_run, validate_local_suite
-        from modelanvil.runners.local_execution import load_character_bundle
-        from modelanvil.runners.training.engine import TrainingEngine
+        from modelanvil.runners.eval_executor import execute_local_character
         run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         if request.data.get('profile', run.protocol_ref.get('profile')) != run.protocol_ref.get('profile'):
             raise serializers.ValidationError('The requested evaluation profile does not match this prepared run.')
@@ -524,21 +522,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
             raise serializers.ValidationError('Only a pending evaluation can be executed.')
         max_tokens = serializers.IntegerField(min_value=1, max_value=32).run_validation(request.data.get('max_tokens', 8))
         try:
-            validate_local_suite(run.suite_version.cases, run.suite_version.scorer_type, run.suite_version.scorer_config)
-            tenant, project = get_active_tenant(), get_active_project() or run.project_id
-            from modelanvil.identity.models import check_resource_access
-            if not check_resource_access(run.suite_version, project, tenant):
-                raise ValueError('Evaluation suite is unavailable in this project.')
-            candidate, candidate_artifact, verification = load_character_bundle(run.candidate_model_version, tenant=tenant, project=project)
-            baseline_runner = None
-            from modelanvil.runners.eval_executor import SCORER_VERSION
-            pins = {'candidate_artifact_id': str(candidate_artifact.artifact_id), 'candidate_bundle_sha256': candidate_artifact.sha256, 'candidate_weights_sha256': verification['weights_sha256'], 'suite_version_id': str(run.suite_version.suite_version_id), 'scorer_version': SCORER_VERSION, 'decoding': 'greedy', 'prompt_format': 'plain', 'device': 'cpu', 'environment': {'runtime': 'modelanvil.local-cpu-character', 'device': 'cpu', 'prompt_format': 'plain', 'decoding': 'greedy', 'scorer_version': SCORER_VERSION}}
-            if run.baseline_model_version_id:
-                baseline, baseline_artifact, baseline_verification = load_character_bundle(run.baseline_model_version, tenant=tenant, project=project)
-                pins.update(baseline_artifact_id=str(baseline_artifact.artifact_id), baseline_bundle_sha256=baseline_artifact.sha256, baseline_weights_sha256=baseline_verification['weights_sha256'])
-                baseline_runner = lambda prompt, params: TrainingEngine.generate_candidate_completion(baseline, prompt, params['max_tokens'])['completion']
-            run.protocol_ref = {'max_tokens': max_tokens, 'decoding': 'greedy', 'pins': pins, 'execution_evidence': {'level': 'integrated_execution', 'source': 'Actual bounded local CPU character inference from checksum-verified committed weight bundles; production qualification unavailable.'}}
-            execute_evaluation_run(run, lambda prompt, params: TrainingEngine.generate_candidate_completion(candidate, prompt, params['max_tokens'])['completion'], baseline_runner_fn=baseline_runner, decoding_params={'max_tokens': max_tokens})
+            execute_local_character(run, tenant=get_active_tenant(), project=get_active_project() or run.project_id, max_tokens=max_tokens)
         except (ValueError, TypeError, KeyError) as exc:
             raise serializers.ValidationError({'execution': str(exc)}) from exc
         run.refresh_from_db()

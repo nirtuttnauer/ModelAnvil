@@ -5,6 +5,8 @@
   and worked examples from the training file (a fair, well-written prompt, with prompt caching).
 - ``ChatCompletionsContestant``: any OpenAI-compatible ``/chat/completions`` endpoint, including a
   model served by ModelAnvil itself, with the same prompt.
+- ``ClaudeCliContestant``: a large model through the Claude Code command line (``claude -p``), so a
+  machine signed in to Claude Code can run the large side without an API key. Same prompt, no tools.
 """
 from __future__ import annotations
 
@@ -12,6 +14,9 @@ import json
 import os
 import random
 import re
+import shutil
+import subprocess
+import tempfile
 import time
 import urllib.error
 import urllib.request
@@ -158,6 +163,50 @@ class ChatCompletionsContestant(_HttpContestant):
         return out['choices'][0]['message'].get('content') or '', {
             'input_tokens': usage.get('prompt_tokens', 0) - cached, 'output_tokens': usage.get('completion_tokens', 0),
             'cache_read_tokens': cached, 'cache_write_tokens': 0}
+
+
+class ClaudeCliContestant(_HttpContestant):
+    """Runs ``claude -p`` once per message with the shared system prompt and every tool turned off.
+
+    The reply's JSON carries the token usage and the cost Claude Code reports, which the scorer keeps.
+    Latency includes starting the command, so it overstates the model's own response time.
+    """
+    kind = 'claude-cli'
+
+    def __init__(self, task, *, executable='claude', timeout=180, **kwargs):
+        super().__init__(task, **kwargs)
+        self.executable = shutil.which(executable) or executable
+        self.timeout = timeout
+        # An empty working folder, so no project instructions (CLAUDE.md) leak into the prompt.
+        self.workdir = tempfile.mkdtemp(prefix='head-to-head-')
+
+    def command(self):
+        command = [self.executable, '-p', '--output-format', 'json', '--system-prompt', self.system,
+                   '--tools', '', '--strict-mcp-config', '--no-session-persistence']
+        if self.model:
+            command += ['--model', self.model]
+        return command
+
+    def _ask(self, text):
+        for attempt in range(3):
+            done = subprocess.run(self.command(), input=f'Message: {text}\nIntent:', capture_output=True,  # noqa: S603
+                                  cwd=self.workdir, text=True, timeout=self.timeout, check=False)
+            try:
+                out = json.loads(done.stdout)
+            except ValueError:
+                out = None
+            if done.returncode == 0 and out and not out.get('is_error'):
+                break
+            if attempt == 2:
+                detail = (out or {}).get('result') or done.stderr or done.stdout
+                raise RuntimeError(f'claude exited {done.returncode}: {str(detail)[:300]}')
+            time.sleep(5 * (attempt + 1))
+        usage = out.get('usage') or {}
+        return out.get('result') or '', {
+            'input_tokens': usage.get('input_tokens', 0), 'output_tokens': usage.get('output_tokens', 0),
+            'cache_read_tokens': usage.get('cache_read_input_tokens', 0) or 0,
+            'cache_write_tokens': usage.get('cache_creation_input_tokens', 0) or 0,
+            'reported_cost_usd': out.get('total_cost_usd')}
 
 
 class SpecialistContestant:

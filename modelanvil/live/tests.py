@@ -66,7 +66,8 @@ class TicketTests(TestCase):
     def test_forged_and_expired_tickets_are_refused(self):
         _, key, secret = teammate(self.tenant, 'owner', 'Olga')
         ticket = client_for(secret, self.project).post('/api/v1/live/ticket/').json()['ticket']
-        self.assertIsNone(read_ticket(ticket[:-2] + ('A' if ticket[-1] != 'A' else 'B') + ticket[-1]))
+        # Change a character of the signature for sure (replacing it with a fixed letter could leave it the same).
+        self.assertIsNone(read_ticket(ticket[:-2] + ('A' if ticket[-2] != 'A' else 'B') + ticket[-1]))
         self.assertIsNone(read_ticket(ticket, max_age=-1))
         self.assertIsNone(read_ticket(''))
         self.assertIsNone(read_ticket('x' * 5000))

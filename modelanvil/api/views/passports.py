@@ -6,16 +6,17 @@ import re
 from django.http import HttpResponse
 from django.urls import path
 from rest_framework.exceptions import NotFound
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import AllowAny, IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.core.models import record_audit
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
-from modelanvil.identity.models import Project, Role, get_accessible_queryset
+from modelanvil.identity.models import Project, Role, get_accessible_queryset, role_at_least
 from modelanvil.runners import exchange
 from modelanvil.runners import passport as passports
+from modelanvil.runners import public_models
 from modelanvil.runners.models import ExchangeAdoption, ExchangeListing, TrainingRun
 
 #: A passport is a few kilobytes; anything far bigger is not one.
@@ -132,7 +133,15 @@ def _payloads(listings) -> list[dict]:
     if project:
         adopted = {str(value) for value in ExchangeAdoption.all_objects.filter(listing_id__in=ids, project_id=project)
                    .values_list('listing__listing_id', flat=True)}
-    return [exchange.listing_json(listing, active_project_id=project, adopted=adopted, adoption_counts=counts) for listing in listings]
+    rows = [exchange.listing_json(listing, active_project_id=project, adopted=adopted, adoption_counts=counts) for listing in listings]
+    if public_models.enabled():
+        for row, listing in zip(rows, listings):
+            checks = public_models.checks_for(listing) if listing.published_at else []
+            row['public'] = {'published_at': listing.published_at.isoformat() if listing.published_at else None,
+                             'verdict': public_models.verdict(checks) if listing.published_at else None,
+                             'score_checks': checks,
+                             'url': f'/api/v1/public/models/{listing.listing_id}/' if listing.published_at else None}
+    return rows
 
 
 def _listing(listing_id):
@@ -156,7 +165,7 @@ class ExchangeView(APIView):
         if query:
             from django.db.models import Q
             listings = listings.filter(Q(model_version__model__name__icontains=query) | Q(summary__icontains=query))
-        return Response({'enabled': True, 'listings': _payloads(list(listings[:200]))})
+        return Response({'enabled': True, 'public_enabled': public_models.enabled(), 'listings': _payloads(list(listings[:200]))})
 
 
 class ExchangeShare(APIView):
@@ -179,7 +188,9 @@ class ExchangeShare(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         summary = data.get('summary') if isinstance(data.get('summary'), str) else ''
         try:
-            listing = exchange.share(run, actor=_actor(request), summary=summary)
+            # Publishing needs a manager, so only a manager's re-share keeps a public model public with the new passport.
+            keep_public = role_at_least(getattr(request, 'modelanvil_role', None), Role.MANAGER)
+            listing = exchange.share(run, actor=_actor(request), summary=summary, keep_public=keep_public)
         except exchange.ExchangeRefused as exc:
             return _refused(exc)
         listing = _listing(listing.listing_id)
@@ -235,6 +246,71 @@ class ExchangeAction(APIView):
         return Response(_payloads([_listing(listing_id)])[0])
 
 
+class ExchangePublish(APIView):
+    """POST publish, unpublish or recheck a shared model's public listing (experimental). Manager role, owner project."""
+
+    permission_classes = (IsAuthenticated, TenantRBAC)
+    required_role = Role.MANAGER
+
+    def post(self, request, listing_id, action):
+        if not public_models.enabled():
+            raise NotFound()
+        listing = _listing(listing_id)
+        project = _active_project()
+        try:
+            if project is None or str(project.pk) != str(listing.project_id):
+                raise exchange.ExchangeRefused('Only the project that shared a model can publish it.')
+            if action == 'publish':
+                public_models.publish(listing, actor=_actor(request))
+            elif action == 'unpublish':
+                public_models.unpublish(listing, actor=_actor(request))
+            elif action == 'recheck':
+                if listing.published_at is None:
+                    raise exchange.ExchangeRefused('Publish the model before checking its scores.')
+                public_models.recheck(listing)
+            else:
+                raise NotFound()
+        except exchange.ExchangeRefused as exc:
+            return _refused(exc)
+        return Response(_payloads([_listing(listing_id)])[0])
+
+
+def _published():
+    return (ExchangeListing.all_objects.filter(published_at__isnull=False, withdrawn_at__isnull=True)
+            .select_related('model_version').order_by('-published_at'))
+
+
+class PublicModels(APIView):
+    """GET every published model on this server, newest first (at most 100). No sign-in needed."""
+
+    authentication_classes: tuple = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request):
+        if not public_models.enabled():
+            raise NotFound()
+        return Response({'models': [public_models.public_json(listing) for listing in _published()[:100]],
+                         'issuer': passports.issuer_key(), 'fresh_days': public_models.FRESH_DAYS})
+
+
+class PublicModel(APIView):
+    """GET one published model with its public passport. ``?as=markdown`` returns the model card."""
+
+    authentication_classes: tuple = ()
+    permission_classes = (AllowAny,)
+
+    def get(self, request, listing_id):
+        if not public_models.enabled():
+            raise NotFound()
+        listing = _published().filter(listing_id=listing_id).first()
+        if listing is None:
+            raise NotFound('That model is not published.')
+        payload = public_models.public_json(listing, full=True)
+        if request.query_params.get('as') == 'markdown':
+            return HttpResponse(public_models.markdown(payload), content_type='text/markdown; charset=utf-8')
+        return Response(payload)
+
+
 urlpatterns = [
     path('training-runs/<uuid:run_id>/passport/', TrainingRunPassport.as_view(), name='training-run-passport'),
     path('passports/verify/', PassportVerify.as_view(), name='passport-verify'),
@@ -243,4 +319,7 @@ urlpatterns = [
     path('exchange/listings/', ExchangeShare.as_view(), name='exchange-share'),
     path('exchange/listings/<uuid:listing_id>/', ExchangeListingView.as_view(), name='exchange-listing'),
     path('exchange/listings/<uuid:listing_id>/<str:action>/', ExchangeAction.as_view(), name='exchange-action'),
+    path('exchange/public/<uuid:listing_id>/<str:action>/', ExchangePublish.as_view(), name='exchange-publish'),
+    path('public/models/', PublicModels.as_view(), name='public-models'),
+    path('public/models/<uuid:listing_id>/', PublicModel.as_view(), name='public-model'),
 ]

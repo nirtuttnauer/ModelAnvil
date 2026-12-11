@@ -22,7 +22,8 @@ def summary(build):
     examples = build.examples or []
     evaluation = (build.result or {}).get('evaluation')
     data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
-                verdict=evaluation.get('outcome') if evaluation else None, deployment=(build.result or {}).get('deployment'))
+                verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
+                deployment=(build.result or {}).get('deployment'))
     return data
 
 

@@ -417,6 +417,20 @@ def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
     return sign(_clean(body))
 
 
+def public_copy(card: dict[str, Any]) -> dict[str, Any]:
+    """The passport as anyone may see it: failure details, examples and cost left out, then signed again.
+
+    Everything else stays as it was frozen, so the public copy and the organization's copy tell the same story.
+    """
+    body = {k: v for k, v in card.items() if k not in ('digest', 'signature')}
+    failures = body.get('known_failures') or []
+    training = dict(body.get('training') or {})
+    training['cost'] = None
+    body |= {'audience': 'public', 'known_failures': [], 'known_failure_count': len(failures),
+             'includes_examples': False, 'training': training}
+    return sign(_clean(body))
+
+
 def _clean(value):
     """Make the body canonical-JSON safe: no NaN or infinity, only plain types."""
     if isinstance(value, dict):
@@ -503,5 +517,7 @@ def markdown(passport: dict[str, Any]) -> str:
     if passport.get('known_failures'):
         lines += ['', '## Known failure cases', '']
         lines += [f"- `{_md(f['case_id'])}` ({_md(f['slice'])}): {_md(f.get('reason') or 'did not pass')}" for f in passport['known_failures']]
+    elif passport.get('known_failure_count'):
+        lines += ['', '## Known failure cases', '', f"{passport['known_failure_count']} failure cases are listed in the full passport, which stays private."]
     lines += ['', '---', '', 'Check this card with `POST /api/v1/passports/verify/` and the matching JSON passport.', '']
     return '\n'.join(lines)

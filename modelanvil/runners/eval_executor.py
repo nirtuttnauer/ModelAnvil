@@ -234,3 +234,23 @@ def run_baseline_evaluation(suite_version: EvaluationSuiteVersion, candidate_mod
         outputs = iter(str(c.get('expected_output') or '') for c in suite_version.cases or [])
         runner_fn = lambda _prompt, _params: next(outputs)
     return execute_evaluation_run(run, runner_fn, decoding_params=decoding_params)
+
+
+def execute_local_character(run, *, tenant, project, max_tokens):
+    """Run a pending evaluation of a CPU character model in this process, from checksum-verified committed weights."""
+    from modelanvil.identity.models import check_resource_access
+    from modelanvil.runners.local_execution import load_character_bundle
+    from modelanvil.runners.training.engine import TrainingEngine
+    validate_local_suite(run.suite_version.cases, run.suite_version.scorer_type, run.suite_version.scorer_config)
+    if not check_resource_access(run.suite_version, project, tenant):
+        raise ValueError('Evaluation suite is unavailable in this project.')
+    candidate, candidate_artifact, verification = load_character_bundle(run.candidate_model_version, tenant=tenant, project=project)
+    baseline_runner = None
+    pins = {'candidate_artifact_id': str(candidate_artifact.artifact_id), 'candidate_bundle_sha256': candidate_artifact.sha256, 'candidate_weights_sha256': verification['weights_sha256'], 'suite_version_id': str(run.suite_version.suite_version_id), 'scorer_version': SCORER_VERSION, 'decoding': 'greedy', 'prompt_format': 'plain', 'device': 'cpu', 'environment': {'runtime': 'modelanvil.local-cpu-character', 'device': 'cpu', 'prompt_format': 'plain', 'decoding': 'greedy', 'scorer_version': SCORER_VERSION}}
+    if run.baseline_model_version_id:
+        baseline, baseline_artifact, baseline_verification = load_character_bundle(run.baseline_model_version, tenant=tenant, project=project)
+        pins.update(baseline_artifact_id=str(baseline_artifact.artifact_id), baseline_bundle_sha256=baseline_artifact.sha256, baseline_weights_sha256=baseline_verification['weights_sha256'])
+        baseline_runner = lambda prompt, params: TrainingEngine.generate_candidate_completion(baseline, prompt, params['max_tokens'])['completion']  # noqa: E731
+    extra = {k: v for k, v in (run.protocol_ref or {}).items() if k == 'score_check_of'}
+    run.protocol_ref = {'max_tokens': max_tokens, 'decoding': 'greedy', 'pins': pins, **extra, 'execution_evidence': {'level': 'integrated_execution', 'source': 'Actual bounded local CPU character inference from checksum-verified committed weight bundles; production qualification unavailable.'}}
+    execute_evaluation_run(run, lambda prompt, params: TrainingEngine.generate_candidate_completion(candidate, prompt, params['max_tokens'])['completion'], baseline_runner_fn=baseline_runner, decoding_params={'max_tokens': max_tokens})

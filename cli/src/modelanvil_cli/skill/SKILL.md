@@ -1,6 +1,6 @@
 ---
 name: modelanvil
-description: Train, evaluate, chat with and deploy small language models in ModelAnvil. Use when the person asks to fine-tune a model on their examples, check how a training run went, compare a fine-tune with its base model, try a model, or serve or publish one.
+description: Describe, build, train, evaluate, chat with and deploy small language models in ModelAnvil. Use when the person asks to fine-tune a model on their examples, check how a training run went, compare a fine-tune with its base model, try a model, or serve or publish one.
 ---
 
 # Driving ModelAnvil
@@ -10,7 +10,15 @@ ModelAnvil trains small language models (SLMs) on a person's examples. You can d
 - **MCP tools** named `modelanvil` (for example `start_fine_tune`), if the server is connected (`claude mcp list`).
 - **The `anvil` command**: every tool is a command with dashes (`anvil start-fine-tune`). Add `--json` for machine-readable output. Run `anvil status` first: exit code 3 means run `anvil login`, 4 means the server is not running.
 
-## The loop
+## The shortest path: describe it, build it
+
+When the person says what the model should do rather than handing you examples:
+
+1. `describe_model --description "Sort support tickets into billing, access and technical, in English."` returns a `spec`, the `assumptions` it guessed, and the plan. Check the guesses with the person and edit the spec.
+2. `start_model_build --spec @spec.json` runs the whole build in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains and is scored against its base model. By default it waits for the person to approve the blind test (`--review skip` goes straight on) and does not deploy (`--deploy if_better` deploys only when training clearly helped, and needs the deploy permission).
+3. `get_model_build --build-id <id> --wait-seconds 55` answers when it finishes or needs someone. When it is `waiting`, show the person its `test_cases`, then `approve_model_build`. When it is done, report `verdict`, the scores and a few `cases`. `cancel_model_build` stops it.
+
+## The step-by-step loop
 
 1. **Find the project.** `list_projects` (`anvil list-projects`). Pass `project_id` when there is more than one, or set a default with `anvil use <id>`.
 2. **Data.** Upload examples with `upload_dataset` (`anvil upload-dataset --name support --content @examples.jsonl`). Training rows are JSONL like `{"messages":[{"role":"user","content":"…"},{"role":"assistant","content":"…"}]}` or `{"prompt":"…","response":"…"}`, or CSV with prompt and response columns, up to 4 MiB. Note the revision's numeric `id`. Check rows with `get_dataset_revision`. Blend sources with `mix_datasets` (preview first, then `confirm`).

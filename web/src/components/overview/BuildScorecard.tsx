@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react';
+import { Button, Section, StatusBadge } from '../ui';
+import { buildHash, buildLine, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { t, type MessageKey } from '../../i18n';
+
+const REFRESH_MS = 30_000;
+
+function describe(build: BuildSummary): string {
+  const line = buildLine(build);
+  switch (line.kind) {
+    case 'approve': return t('build.line.approve');
+    case 'failed': return t('build.line.failed', { error: line.error || t('build.status.failed') });
+    case 'step': return t('build.line.step', { done: line.done, total: line.total, title: line.title });
+    case 'verdict': return [t(`build.verdict.${line.verdict}` as MessageKey), t('build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
+      line.deployment ? t('build.line.serving', { name: line.deployment }) : t('build.line.notDeployed')].join(' · ');
+    default: return t('build.line.finished');
+  }
+}
+
+/** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
+export function BuildScorecard({ token, refreshKey, onNavigate }: { token: string; refreshKey: number; onNavigate: (page: string) => void }) {
+  const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
+  const [tick, setTick] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    listBuilds(token, controller.signal)
+      .then(rows => { if (!controller.signal.aborted) setBuilds(rows); })
+      .catch(() => { if (!controller.signal.aborted) setBuilds(null); });
+    return () => controller.abort();
+  }, [token, refreshKey, tick]);
+
+  const shown = overnightBuilds(builds || []);
+  const moving = shown.some(build => isActive(build.status));
+  useEffect(() => {
+    if (!moving) return;
+    const timer = window.setTimeout(() => setTick(value => value + 1), REFRESH_MS);
+    return () => window.clearTimeout(timer);
+  }, [moving, tick]);
+
+  if (!shown.length) return null;
+  return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
+    actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Training')}>{t('build.openAll')}</Button>}>
+    <ul className="work-rows build-scorecard">
+      {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
+        <span>
+          <strong className="mono">{build.name}</strong>
+          <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${build.status}` as MessageKey)} />
+        </span>
+        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
+        <small>{describe(build)}</small>
+      </li>)}
+    </ul>
+  </Section>;
+}

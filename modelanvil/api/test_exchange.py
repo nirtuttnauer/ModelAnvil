@@ -87,9 +87,30 @@ class ExchangeTests(PassportFixture):
         self.act(older.json()['id'], 'adopt', self.theirs)
         self.assertEqual(self.act(newer, 'release', self.theirs).status_code, 200)
         kinds = set(ProjectGrant.objects.filter(granted_to_project=self.other).values_list('resource_type', flat=True))
-        self.assertEqual(kinds, {'modelversion', 'model', 'tokenizerversion'})
+        self.assertEqual(kinds, {'modelversion', 'model', 'tokenizerversion', 'trainingrun'})
+        # The older model's own run stays readable; the released model's run does not.
+        runs = set(ProjectGrant.objects.filter(granted_to_project=self.other, resource_type='trainingrun').values_list('resource_id', flat=True))
+        self.assertEqual(runs, {self.parent.run_id})
         self.assertFalse(ProjectGrant.objects.filter(granted_to_project=self.other, resource_type='modelversion',
                                                      resource_id=self.output.model_version_id).exists())
+
+    def test_stopping_removes_only_the_grants_the_adoption_made(self):
+        from modelanvil.runners.models import Model
+        Model.objects.filter(pk=self.triage.pk).update(project=self.project)
+        by_hand = ProjectGrant.objects.create(tenant_id=self.one.tenant_id, project=self.project, granted_to_project=self.other,
+                                              resource_type='model', resource_id=self.triage.model_id, role=Role.VIEWER)
+        listing = self.share().json()['id']
+        self.act(listing, 'adopt', self.theirs)
+        self.act(listing, 'release', self.theirs)
+        self.assertEqual(list(ProjectGrant.objects.filter(granted_to_project=self.other)), [by_hand])
+
+    def test_releasing_an_adoption_from_before_grants_were_recorded(self):
+        listing = self.share().json()['id']
+        self.act(listing, 'adopt', self.theirs)
+        ExchangeAdoption.all_objects.filter(project=self.other).update(grants=[])
+        self.assertTrue(ProjectGrant.objects.filter(granted_to_project=self.other).exists())
+        self.assertEqual(self.act(listing, 'release', self.theirs).status_code, 200)
+        self.assertFalse(ProjectGrant.objects.filter(granted_to_project=self.other).exists())
 
     def test_withdrawing_keeps_existing_users_and_resharing_carries_them_over(self):
         listing = self.share().json()['id']

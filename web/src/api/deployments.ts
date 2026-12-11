@@ -2,11 +2,12 @@ import { apiRequest } from './client.ts';
 import { connectionSnippet, type ConnectApp } from './connect-apps.ts';
 
 /** A stable model name apps call on the chat API; redeploying points it at a newer version. */
-export interface DeploymentHistory { model_version_id: string; model_name: string; revision_no: number; action: 'deploy' | 'settings' | 'rollback'; actor: string; at: string }
+export interface DeploymentHistory { model_version_id: string; model_name: string; revision_no: number; action: 'deploy' | 'settings' | 'rollback' | 'canary'; actor: string; at: string }
 export interface Deployment {
   deployment_id: string; name: string; model: string; model_version_id: string; model_version: number; model_name: string; revision_no: number;
   system_prompt: string; temperature: number | null; max_tokens: number | null; history: DeploymentHistory[]; can_roll_back: boolean;
   /** Empty, cut-off and looping replies go to the failure inbox. */ catch_failures?: boolean;
+  /** Present only when canary rollouts are on: the running canary, or null. */ canary?: import('./canary.ts').Canary | null;
   created_at: string; updated_at: string;
 }
 export interface DeployInput { name: string; model_version: string; system_prompt?: string; max_tokens?: number; temperature?: number | null }
@@ -56,6 +57,7 @@ export function deploymentSnippet(app: Extract<ConnectApp, 'curl' | 'python'>, b
 }
 
 export function historyLabel(entry: DeploymentHistory): string {
-  const verb = entry.action === 'rollback' ? 'Rolled back to' : entry.action === 'settings' ? 'Updated settings for' : 'Deployed';
+  const verb = entry.action === 'rollback' ? 'Rolled back to' : entry.action === 'settings' ? 'Updated settings for'
+    : entry.action === 'canary' ? 'Promoted after a canary:' : 'Deployed';
   return `${verb} ${entry.model_name} v${entry.revision_no}`;
 }
