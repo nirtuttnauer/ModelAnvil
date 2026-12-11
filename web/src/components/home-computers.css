@@ -1,0 +1,43 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  /* Infrastructure → Home computers (experimental) */
+  .home-title { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .home-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-16); align-items: start; }
+  .home-grid > :only-child { grid-column: 1 / -1; }
+  .home-panel { display: grid; gap: var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .home-panel h3 { margin: 0; font-size: var(--type-16); }
+  .home-small { margin: 0; font-size: var(--type-13); }
+  .home-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary); border: 1px solid var(--primary-border); }
+  .home-empty { display: flex; gap: var(--space-12); align-items: flex-start; padding: var(--space-16); border: 1px dashed var(--border); border-radius: var(--radius-panel); }
+  .home-empty p { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
+  .home-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
+  .home-computer { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-12); align-items: start; padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
+  .home-computer[data-state="offline"] .home-glyph { background: var(--surface-subtle); color: var(--text-muted); border-color: var(--border); }
+  .home-computer-body { display: grid; gap: var(--space-4); min-width: 0; }
+  .home-computer-title { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .home-meta { margin: 0; display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); font-size: var(--type-13); color: var(--text-secondary); }
+  .home-meta span { display: inline-flex; align-items: center; gap: var(--space-4); overflow-wrap: anywhere; }
+  .home-message { margin: 0; font-size: var(--type-13); color: var(--caution); }
+  .home-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); justify-content: flex-end; }
+  .home-actions svg, .home-pair-actions svg, .home-code svg { margin-inline-end: var(--space-4); vertical-align: -2px; }
+  .home-pair { display: grid; gap: var(--space-12); }
+  .home-pair-actions { display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: center; }
+  .home-found { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+  .home-found li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-8); align-items: center; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .home-found li > span { display: grid; min-width: 0; }
+  .home-found small { color: var(--text-muted); font-family: var(--font-mono); }
+  .home-pair-form { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .home-pair-address { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--space-12); }
+  .home-code-input input { font-family: var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
+  .home-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); }
+  .home-code output { font-family: var(--font-mono); font-size: var(--type-24); font-weight: 600; letter-spacing: 0.14em; color: var(--text); direction: ltr; }
+  .home-identity { font-family: var(--font-mono); font-size: var(--type-12); }
+  @media (max-width: 900px) {
+    .home-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 640px) {
+    .home-computer { grid-template-columns: auto minmax(0, 1fr); }
+    .home-actions { grid-column: 1 / -1; justify-content: flex-start; }
+    .home-pair-address { grid-template-columns: 1fr; }
+  }
+}

@@ -274,6 +274,9 @@ MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHE
 MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', '0') == '1'
 # Kubernetes and Slurm compute connectors (experimental, off by default).
 MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
+# Train on another computer at home: helper mode and paired computers on the local network
+# (docs/engineering/home-training.md). Experimental, off by default.
+MODELANVIL_EXPERIMENTAL_HOME_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_HOME_TRAINING', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.
 MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if MODELANVIL_EXPERIMENTAL_SCALE_TRAINING else '8'))
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',

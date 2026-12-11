@@ -18,6 +18,7 @@ from modelanvil.api.views.deployment import DeploymentCapabilities
 from modelanvil.api.views import privacy
 from modelanvil.api.views import audit as audit_views
 from modelanvil.compute import views as compute_views
+from modelanvil.compute import home_views
 from modelanvil.api.views import annotation_views
 from modelanvil.api.views import infrastructure_views
 from modelanvil.api.views import context_lab_views
@@ -127,6 +128,11 @@ urlpatterns = [
     path("pretraining-corpora/", continued_corpus.ContinuedCorpora.as_view()),
     path("system/resources/", system_monitor_views.SystemResources.as_view(), name="system-resources"),
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
+    path("home-computers/", home_views.HomeComputers.as_view(), name="home-computers"),
+    path("home-computers/discover/", home_views.HomeComputerDiscover.as_view(), name="home-computers-discover"),
+    path("home-computers/pair/", home_views.HomeComputerPair.as_view(), name="home-computers-pair"),
+    path("home-computers/helper/", home_views.HomeHelperMode.as_view(), name="home-computers-helper"),
+    path("home-computers/<uuid:computer_id>/", home_views.HomeComputerDetail.as_view(), name="home-computer-detail"),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
     path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),

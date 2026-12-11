@@ -760,6 +760,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - When the release is signed for updates, the app shows "update ready" and installs it.
 - **Limit:** code signing and update signing need the owner's certificates before public releases.
 
+### DT-05 Train on another computer at home (Experimental)
+**As a** model builder with more than one computer, **I want** to send a fine-tune from my laptop to the desktop with the bigger GPU **so that** I train faster without uploading my data anywhere.
+- Turning on helper mode on one computer shows a pairing code; the other computer finds it on the network and pairs by typing the code.
+- A paired computer is a pool (`Home computer · name`) in Fine-tune, Advanced. Runs placed there train on it while datasets, checkpoints and the finished model stay on the computer that launched them, and give the same weights as a local run.
+- Only computers on the home network can connect, over an encrypted connection pinned at pairing. Admins pair and remove computers; members can see them.
+- Where: `#infrastructure`, Home computers.
+- **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_HOME_TRAINING` with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING`); one computer per run; not yet measured between two physical computers.
+
 ---
 
 ## 18. Settings and privacy
