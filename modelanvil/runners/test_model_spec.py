@@ -95,6 +95,12 @@ class PlanTests(SimpleTestCase):
                 spec = model_spec.draft(text)['spec']
                 self.assertEqual((spec['task'], spec['labels']), ('extraction', ['invoice number', 'total', 'due date']))
 
+    def test_pull_and_out_of_inside_other_descriptions(self):
+        for text, labels in (('Sort GitHub pull requests into bug, feature and question', ['bug', 'feature', 'question']),
+                             ('Sort orders into shipped, delayed and out of stock', ['shipped', 'delayed', 'out of stock'])):
+            with self.subTest(text=text):
+                self.assertEqual(model_spec.draft(text)['spec']['labels'], labels)
+
     def test_warns_when_too_big_for_the_device(self):
         spec = model_spec.draft('A 7B model that sorts reviews into good and bad on a phone')['spec']
         self.assertTrue(any('large for a phone' in w for w in model_spec.plan(spec)['warnings']))

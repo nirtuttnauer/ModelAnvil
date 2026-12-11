@@ -104,6 +104,14 @@ class ExchangeTests(PassportFixture):
         self.act(listing, 'release', self.theirs)
         self.assertEqual(list(ProjectGrant.objects.filter(granted_to_project=self.other)), [by_hand])
 
+    def test_releasing_an_adoption_from_before_grants_were_recorded(self):
+        listing = self.share().json()['id']
+        self.act(listing, 'adopt', self.theirs)
+        ExchangeAdoption.all_objects.filter(project=self.other).update(grants=[])
+        self.assertTrue(ProjectGrant.objects.filter(granted_to_project=self.other).exists())
+        self.assertEqual(self.act(listing, 'release', self.theirs).status_code, 200)
+        self.assertFalse(ProjectGrant.objects.filter(granted_to_project=self.other).exists())
+
     def test_withdrawing_keeps_existing_users_and_resharing_carries_them_over(self):
         listing = self.share().json()['id']
         self.act(listing, 'adopt', self.theirs)

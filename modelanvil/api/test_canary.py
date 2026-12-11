@@ -256,6 +256,31 @@ class CanaryTests(CanaryBase):
         self.assertEqual(str(report.model_version.model_version_id), self.second)
         self.assertIn(str(report.request_id), row.bad_request_ids)
 
+    def test_reports_only_count_answers_the_canary_counted(self):
+        from modelanvil.runners.models import InferenceRequest
+        row = self.start(percent=50)
+        user = self.users(row, 'canary', 1)[0]
+        with Planted(broken=None):
+            reply = self.ask(user)
+        # As if the request had been served by the candidate without the canary counting it (a tool call, a direct call).
+        for record in InferenceRequest.all_objects.all():
+            InferenceRequest.all_objects.filter(pk=record.pk).update(
+                configuration={k: v for k, v in (record.configuration or {}).items() if k != 'canary'})
+        question = [{'role': 'user', 'content': 'When does my order ship?'}]
+        body = {'deployment': 'support-bot', 'messages': question, 'reply': GOOD, 'reason': 'wrong', 'completion_id': reply.data['id']}
+        self.assertEqual(self.client.post('/api/v1/failures/', body, format='json').status_code, 201)
+        row.refresh_from_db()
+        self.assertEqual((row.canary_requests, row.canary_bad), (1, 0))
+
+    def test_a_promotion_that_fails_ends_the_canary(self):
+        row = self.start()
+        with CANARY, mock.patch.object(deployments, 'deploy', side_effect=ValueError('settings no longer valid')):
+            after = canary.promote_now(row, actor='someone')
+        self.assertEqual(after.status, 'cancelled')
+        self.assertIn('could not be promoted (settings no longer valid)', after.reason)
+        self.deployment.refresh_from_db()
+        self.assertEqual(str(self.deployment.model_version.model_version_id), self.first)
+
     def test_decision_rules(self):
         now = timezone.now()
         row = DeploymentCanary(min_requests=100, minutes=30, created_at=now - timedelta(minutes=40))
@@ -338,6 +363,22 @@ class SelfImprovementCanaryAndMemoryTests(CanaryBase):
         self.assertEqual(cycle.reason, 'Kept the current model. Rolled back by hand. The live version stays.')
         self.deployment.refresh_from_db()
         self.assertEqual(str(self.deployment.model_version.model_version_id), self.first)
+
+    def test_a_cycle_waiting_on_its_canary_survives_turning_the_policy_off(self):
+        with CANARY:
+            cycle = self.run_cycle(FakeDriver(self.second))
+            self.assertEqual(cycle.status, 'canary')
+            SelfImprovementPolicy.all_objects.filter(pk=self.policy.pk).update(enabled=False)
+
+            def refuse(policy):
+                raise si.SelfImprovementError('Self-improvement was turned off.')
+            si.tick(driver_for=refuse)
+            cycle.refresh_from_db()
+            self.assertEqual(cycle.status, 'canary')
+            canary.promote_now(DeploymentCanary.all_objects.get(canary_id=cycle.canary_id), actor='x')
+            si.tick(driver_for=refuse)
+        cycle.refresh_from_db()
+        self.assertEqual(cycle.status, 'promoted')
 
     def test_memory_is_off_by_default(self):
         self.run_cycle(FakeDriver(self.second))

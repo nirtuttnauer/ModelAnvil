@@ -37,13 +37,20 @@ export function CanaryCard({ token, name, canary, onDone }: { token: string; nam
       <Stat label={t('canary.liveSide')} value={side(canary.stable)} hint={badRate(canary.stable) ? `${t('canary.bad')} · ${tp('canary.answers', canary.stable.requests)}` : undefined} />
     </StatRow>
     <p className="muted">{canary.pending === 'promote' ? t('canary.ready')
-      : t('canary.decideAfter', { when: new Date(canary.decide_after).toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' }) })}</p>
+      : t('canary.decideAfter', { when: decideTime(canary.decide_after, locale) })}</p>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     <div data-ui="actions">
       <Button type="button" size="sm" variant="primary" disabled={!!busy} onClick={() => void decide('promote')}><Rocket size={15} aria-hidden="true" />{t('canary.promote')}</Button>
       <Button type="button" size="sm" disabled={!!busy} onClick={() => void decide('rollback')}><Undo2 size={15} aria-hidden="true" />{t('canary.rollback')}</Button>
     </div>
   </div>;
+}
+
+/** The decision time, with the day when it is not today (a canary can wait up to a day). */
+function decideTime(value: string, locale: string) {
+  const when = new Date(value);
+  const sameDay = when.toDateString() === new Date().toDateString();
+  return when.toLocaleString(locale, sameDay ? { hour: 'numeric', minute: '2-digit' } : { weekday: 'short', hour: 'numeric', minute: '2-digit' });
 }
 
 interface Live { canary: CanaryState | null; memory: ModelMemory | null }

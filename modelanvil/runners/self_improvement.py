@@ -283,7 +283,8 @@ def tick(now=None, driver_for=None):
     for cycle in ImprovementCycle.all_objects.filter(status__in=ACTIVE).select_related('deployment__model_version__model'):
         policy = SelfImprovementPolicy.all_objects.filter(deployment=cycle.deployment).first()
         try:
-            cycle = advance(cycle, driver_for(policy))
+            # A cycle waiting on its canary only reads the canary, so it needs no driver (and its policy may be off by now).
+            cycle = advance(cycle, None if cycle.status == 'canary' else driver_for(policy))
         except SelfImprovementError as exc:
             cycle = _finish(cycle, 'failed', str(exc))
         except Exception as exc:  # one broken cycle must not stop the others

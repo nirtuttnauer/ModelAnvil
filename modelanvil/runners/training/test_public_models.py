@@ -122,11 +122,18 @@ class PublicModelTests(SharedModelSetup):
     def test_re_sharing_keeps_the_model_public_with_fresh_checks(self):
         self.publish()
         run = ExchangeListing.all_objects.get().training_run
-        again = self.client.post('/api/v1/exchange/listings/', {'training_run': str(run.run_id)}, format='json', **self.headers(self.a))
+        again = self.manager.post('/api/v1/exchange/listings/', {'training_run': str(run.run_id)}, format='json', **self.headers(self.a))
         self.assertEqual(again.status_code, 201, again.content)
         [row] = self.anyone.get('/api/v1/public/models/').json()['models']
         self.assertEqual(row['id'], again.json()['id'])
         self.assertEqual(row['verdict'], 'checked')
+
+    def test_an_engineer_re_share_does_not_publish_the_new_passport(self):
+        self.publish()
+        run = ExchangeListing.all_objects.get().training_run
+        again = self.client.post('/api/v1/exchange/listings/', {'training_run': str(run.run_id)}, format='json', **self.headers(self.a))
+        self.assertEqual(again.status_code, 201, again.content)
+        self.assertEqual(self.anyone.get('/api/v1/public/models/').json()['models'], [])
 
     def test_withdrawn_models_leave_the_public_list(self):
         self.publish()

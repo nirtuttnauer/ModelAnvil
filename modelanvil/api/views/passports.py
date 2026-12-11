@@ -13,7 +13,7 @@ from rest_framework.views import APIView
 from modelanvil.core.models import record_audit
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
-from modelanvil.identity.models import Project, Role, get_accessible_queryset
+from modelanvil.identity.models import Project, Role, get_accessible_queryset, role_at_least
 from modelanvil.runners import exchange
 from modelanvil.runners import passport as passports
 from modelanvil.runners import public_models
@@ -188,7 +188,9 @@ class ExchangeShare(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         summary = data.get('summary') if isinstance(data.get('summary'), str) else ''
         try:
-            listing = exchange.share(run, actor=_actor(request), summary=summary)
+            # Publishing needs a manager, so only a manager's re-share keeps a public model public with the new passport.
+            keep_public = role_at_least(getattr(request, 'modelanvil_role', None), Role.MANAGER)
+            listing = exchange.share(run, actor=_actor(request), summary=summary, keep_public=keep_public)
         except exchange.ExchangeRefused as exc:
             return _refused(exc)
         listing = _listing(listing.listing_id)

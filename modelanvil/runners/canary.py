@@ -167,6 +167,11 @@ def observe(request, *, record, status, reply, finish_reason):
         bad = status == 'failed' or auto_reason(reply or '', finish_reason) is not None
         canary = _count(canary_id, arm, request_id=record.request_id, bad=bad)
         if canary is not None:
+            # Late failure reports count only for answers this canary counted (see report_failure).
+            from modelanvil.runners.models import InferenceRequest
+            configuration = {**(record.configuration or {}), 'canary': {'id': str(canary_id), 'arm': arm}}
+            InferenceRequest.all_objects.filter(pk=record.pk).update(configuration=configuration)
+        if canary is not None:
             evaluate(canary)
     except Exception:  # the canary watch is best-effort and must never break a reply
         logger.exception('Canary bookkeeping failed')
@@ -181,13 +186,13 @@ def report_failure(row):
         canary = DeploymentCanary.all_objects.filter(deployment_id=row.deployment_id, status='running').first()
         if canary is None:
             return
-        served = InferenceRequest.all_objects.filter(request_id=row.request_id, created_at__gte=canary.created_at).values_list(
-            'model_version_id', flat=True).first()
-        if served is None:
+        configuration = InferenceRequest.all_objects.filter(request_id=row.request_id).values_list(
+            'configuration', flat=True).first()
+        counted = (configuration or {}).get('canary') if isinstance(configuration, dict) else None
+        # Only answers the canary routed and counted: tool calls and direct calls by model id never were.
+        if not isinstance(counted, dict) or counted.get('id') != str(canary.canary_id):
             return
-        arm = 'canary' if served == canary.candidate_version_id else 'stable' if served == canary.stable_version_id else None
-        if arm is None:
-            return
+        arm = counted.get('arm')
         canary = _count(canary.canary_id, arm, request_id=row.request_id, bad=True, new_request=False)
         if canary is not None:
             evaluate(canary)
@@ -243,17 +248,24 @@ def _promote(canary, reason, actor):
     from modelanvil.runners import deployments
     from modelanvil.runners.models import DeploymentCanary, ModelDeployment
     with transaction.atomic():
+        # Same lock order as deployments.deploy (deployment, then its canaries), so the two never deadlock.
+        deployment = ModelDeployment.all_objects.select_for_update().get(pk=canary.deployment_id)
         locked = DeploymentCanary.all_objects.select_for_update().filter(pk=canary.pk, status='running').first()
         if locked is None:
             return DeploymentCanary.all_objects.get(pk=canary.pk)
-        deployment = ModelDeployment.all_objects.select_related('model_version').get(pk=locked.deployment_id)
         if locked.candidate_version is None:
             return _finish(locked, 'cancelled', 'The new version was removed, so the live version stays.', actor)
         if deployment.model_version_id != locked.stable_version_id:
             return _finish(locked, 'cancelled', 'The deployment was changed while the canary ran, so it was not promoted.', actor)
-        deployments.deploy(tenant=deployment.tenant_id, project=deployment.project, name=deployment.name,
-                           version=locked.candidate_version, actor=actor, system_prompt=deployment.system_prompt,
-                           temperature=deployment.temperature, max_tokens=deployment.max_tokens, action='canary', from_canary=True)
+        try:
+            with transaction.atomic():
+                deployments.deploy(tenant=deployment.tenant_id, project=deployment.project, name=deployment.name,
+                                   version=locked.candidate_version, actor=actor, system_prompt=deployment.system_prompt,
+                                   temperature=deployment.temperature, max_tokens=deployment.max_tokens, action='canary',
+                                   from_canary=True)
+        except Exception as exc:  # a promotion that cannot happen must not be retried on every answer
+            logger.warning('Canary %s could not be promoted: %s', locked.canary_id, exc)
+            return _finish(locked, 'cancelled', f'The new version could not be promoted ({exc}). The live version stays.', actor)
         return _finish(locked, 'promoted', reason, actor)
 
 

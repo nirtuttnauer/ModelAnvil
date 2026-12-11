@@ -32,7 +32,7 @@ def require_enabled() -> None:
         raise ExchangeRefused('The model exchange is experimental. Set MODELANVIL_EXPERIMENTAL_EXCHANGE=1 to turn it on.')
 
 
-def share(run, *, actor: str = '', summary: str = ''):
+def share(run, *, actor: str = '', summary: str = '', keep_public: bool = True):
     """List a finished run's model for the organization. Re-sharing replaces the listing with a fresh passport."""
     from modelanvil.core.models import record_audit
     from modelanvil.runners.models import ExchangeListing
@@ -61,7 +61,7 @@ def share(run, *, actor: str = '', summary: str = ''):
     record_audit('exchange.share', 'model_version', run.output_model_version.model_version_id, actor_id=actor or None,
                  actor_kind='user', input_snapshot={'digest': card['digest'], 'project': str(run.project_id)})
     from modelanvil.runners import public_models
-    if was_public and public_models.enabled():
+    if was_public and keep_public and public_models.enabled():
         # A public model stays public with the fresh passport, and its scores are checked again.
         public_models.publish(listing, actor=actor)
     return listing
@@ -225,7 +225,14 @@ def release(listing, project, *, actor: str = '') -> None:
                           .exclude(pk=adoption.pk).select_related('listing__model_version__model', 'listing__model_version__tokenizer'))
             needed = {target for other in others if str(other.listing.project_id) == str(listing.project_id)
                       for target in _grant_targets(other.listing)}
-            mine = list(ProjectGrant.all_objects.filter(tenant_id=listing.tenant_id, pk__in=adoption.grants or []))
+            if adoption.grants:
+                mine = list(ProjectGrant.all_objects.filter(tenant_id=listing.tenant_id, pk__in=adoption.grants))
+            else:
+                # Adopted before adoptions recorded their grants: fall back to the grants this listing's parts need.
+                targets = set(_grant_targets(listing))
+                mine = [grant for grant in ProjectGrant.all_objects.filter(
+                    tenant_id=listing.tenant_id, project_id=listing.project_id, granted_to_project=project)
+                    if (grant.resource_type, str(grant.resource_id)) in targets]
             keep = [grant for grant in mine if (grant.resource_type, str(grant.resource_id)) in needed]
             ProjectGrant.all_objects.filter(pk__in=[g.pk for g in mine if g not in keep]).delete()
             if keep:

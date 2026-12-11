@@ -60,12 +60,12 @@ DEVICE_WORDS = (
 )
 LIST_INTRO = re.compile(
     r'(?:\binto\b|\bas\b(?! (?:a|an|the|well|fast|quickly|possible)\b)|\bbetween\b|\blabels?\s*:|\bcategories\s*:|'
-    r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s|ing)?(?: out)?(?: the)?)\s+(.+?)(?:[.;!?\n]|$)',
+    r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s|ing)? out(?: the)?|\bpull(?:s|ing)?(?: the)?(?=\s[^.;!?\n]*\bout of\b))\s+(.+?)(?:[.;!?\n]|$)',
     re.IGNORECASE)
 SIZE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)\s?(m|b|million|billion)\b(?:\s*param\w*)?', re.IGNORECASE)
 LATENCY = re.compile(r'\b(?:under|below|within|less than|in)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)\b',
                      re.IGNORECASE)
-STOP = re.compile(r'\b(?:out of|in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
+STOP = re.compile(r'\b(?:in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
 
 
 def _has(text, words):
@@ -113,7 +113,13 @@ def _latency(text):
     return int(value if match.group(2).lower().startswith('m') else value * 1000)
 
 
-def _items(phrase):
+# "Pull A, B and C out of emails": the list ends at "out of", which elsewhere can be part of a label ("out of stock").
+OUT_OF = re.compile(r'\bout of\b.*$', re.IGNORECASE)
+
+
+def _items(phrase, *, pulled=False):
+    if pulled:
+        phrase = OUT_OF.sub('', phrase)
     phrase = STOP.sub('', phrase).strip(' :,')
     parts = re.split(r'\s*,\s*|\s+(?:and|or|vs\.?|versus)\s+|\s*/\s*', phrase)
     items = []
@@ -126,7 +132,7 @@ def _items(phrase):
 
 def _labels(text):
     for match in LIST_INTRO.finditer(text):
-        items = _items(match.group(1))
+        items = _items(match.group(1), pulled=match.group(0).lower().startswith('pull'))
         if items:
             return items
     return []
