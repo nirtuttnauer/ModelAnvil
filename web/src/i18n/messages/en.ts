@@ -6,6 +6,7 @@ import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { inbox } from './areas/inbox.ts';
+import { rollout } from './areas/rollout.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
@@ -345,6 +346,7 @@ export const en = {
   ...column(setup, 0),
   ...column(releases, 0),
   ...column(inbox, 0),
+  ...column(rollout, 0),
   ...column(evaluation, 0),
   ...column(models, 0),
   ...column(data, 0),

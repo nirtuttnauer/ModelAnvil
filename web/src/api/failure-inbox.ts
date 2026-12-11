@@ -93,7 +93,7 @@ export function reportSnippet(baseUrl: string, deployment: string): string {
 }
 
 // Experimental: deployments that retrain on their fixes and promote only on a passed gate.
-export type CycleStatus = 'preparing' | 'training' | 'evaluating' | 'promoted' | 'held' | 'failed';
+export type CycleStatus = 'preparing' | 'training' | 'evaluating' | 'canary' | 'promoted' | 'held' | 'failed';
 export interface ImprovementCycle {
   cycle_id: string; trigger: 'schedule' | 'manual'; status: CycleStatus; fixes: number; example_count: number; reason: string;
   gate: { outcome?: string; candidate_accuracy?: number | null; baseline_accuracy?: number | null };
@@ -112,7 +112,7 @@ export const saveSelfImprovement = (token: string, name: string, policy: SelfImp
   apiRequest<SelfImprovement>(selfPath(name), token, { method: 'POST', body: JSON.stringify(policy) });
 export const runSelfImprovement = (token: string, name: string) => apiRequest<SelfImprovement>(`${selfPath(name)}run/`, token, { method: 'POST' });
 
-export const ACTIVE_CYCLE: CycleStatus[] = ['preparing', 'training', 'evaluating'];
+export const ACTIVE_CYCLE: CycleStatus[] = ['preparing', 'training', 'evaluating', 'canary'];
 
 /** A UTC hour shown in the viewer's own time, such as "2:00 AM". */
 export function localHour(hourUtc: number, locale?: string, now = new Date()): string {

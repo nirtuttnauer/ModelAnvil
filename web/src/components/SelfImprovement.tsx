@@ -6,7 +6,7 @@ import { deployModel, type Deployment } from '../api/deployments';
 import { ACTIVE_CYCLE, accuracyChange, loadSelfImprovement, localHour, runSelfImprovement, saveSelfImprovement, type ImprovementCycle, type SelfImprovement, type SelfImprovementPolicy } from '../api/failure-inbox';
 import { t, tp, useLocale, type MessageKey } from '../i18n';
 
-const TONE = { promoted: 'success', held: 'caution', failed: 'error', preparing: 'info', training: 'info', evaluating: 'info' } as const;
+const TONE = { promoted: 'success', held: 'caution', failed: 'error', preparing: 'info', training: 'info', evaluating: 'info', canary: 'info' } as const;
 
 /** Experimental: each deployment retrains on its fixes on a schedule and goes live only when the new version wins. */
 export function SelfImprovementPanel({ token, deployments }: { token: string; deployments: Deployment[] }) {

@@ -284,6 +284,12 @@ MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL
 # Experimental: deployments that retrain themselves on failure-inbox fixes and promote only on a passed gate
 # (docs/engineering/deployments.md, manage.py improve_deployments). Off by default.
 MODELANVIL_EXPERIMENTAL_SELF_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SELF_TRAINING', '0') == '1'
+# Experimental: canary rollouts that send a share of a deployment's traffic to a new version and promote or roll back
+# on what it served (docs/engineering/deployments.md, manage.py watch_canaries). Off by default.
+MODELANVIL_EXPERIMENTAL_CANARY = os.environ.get('MODELANVIL_EXPERIMENTAL_CANARY', '0') == '1'
+# Experimental: model memory, a per-deployment record of what each live version learned and why it went live
+# (docs/engineering/deployments.md). Off by default.
+MODELANVIL_EXPERIMENTAL_MODEL_MEMORY = os.environ.get('MODELANVIL_EXPERIMENTAL_MODEL_MEMORY', '0') == '1'
 # Experimental: head-to-head benchmark of a small trained specialist against a large prompted model
 # (python -m modelanvil.head_to_head, docs/engineering/head-to-head-benchmark.md). Off by default; the CLI reads the env var.
 MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD = os.environ.get('MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD', '0') == '1'

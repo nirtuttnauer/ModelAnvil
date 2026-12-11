@@ -71,3 +71,45 @@ the fixes from its failure inbox and go live only when the new model clearly win
 - **Limits**: only models trained in ModelAnvil have a recipe to repeat. The automatic
   gate needs the guided protected suite, which exists for classification runs today;
   other cycles stop at "held" with the candidate ready to try and deploy by hand.
+
+## Canary rollouts (experimental)
+
+Off unless `MODELANVIL_EXPERIMENTAL_CANARY=1`. Instead of switching a deployment to a new version at once, a
+canary sends a share of its traffic to the new version and decides from what each side actually served.
+
+- **Start**: `POST /api/v1/deployments/<name>/canary/ {model_version, percent, min_requests, minutes}` (engineer).
+  Defaults: 5% of traffic, 20 answers, 30 minutes. `percent` is 1–50. One canary per deployment at a time.
+  The Deploy card on a run offers "Try on 5% of traffic first" when the name already serves another version.
+- **Routing**: each chat completion on the deployment name goes to the new version with that probability. When the
+  request has an OpenAI `user` field, the same user always lands on the same side. The response header says which
+  version answered: `X-ModelAnvil-Deployment: <name>; model=<id>; canary=1` for the new one.
+- **What counts as bad**: a failed request, or a reply that is empty, cut off at the length limit or repeating
+  itself; plus a verified failure report (thumbs-down or app report with `completion_id`), once per request.
+  Answers are counted on the plain chat route; tool-calling requests are routed but not counted.
+- **Decision** (after every answer and from `manage.py watch_canaries`, every few minutes):
+  - roll back at once when 5+ answers from the new version are half or more bad and 25 points worse than the live
+    version, or when it has `min_requests` answers, is 5 points worse and the two-proportion z score is 1.96 or more;
+  - promote when it has `min_requests` answers and `minutes` have passed without that;
+  - stop after 7 days without enough answers. The live version stays.
+- **By hand**: `POST .../canary/promote/` and `.../canary/rollback/`. Deploying another version or rolling the
+  deployment back ends a running canary (`cancelled`), so it never compares the wrong versions.
+- **With self-improvement**: when both flags are on, a cycle that passes the gate starts a canary instead of
+  deploying, and only a promoted canary counts as "went live". A rolled-back canary holds the cycle with the reason.
+- A promoted canary is a normal deploy in the history (`action: canary`), so rollback stays one click away.
+
+## Model memory (experimental)
+
+Off unless `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1`. Every time a deployment starts serving another version
+(deploy, canary promotion, self-improvement promotion, rollback), one entry is written:
+
+- **learned**: for a self-improvement cycle, the number of inbox fixes it trained on by reason, with up to 12 of them
+  (question, bad answer, corrected answer, each cut to 200 characters); for any other ModelAnvil training run, the
+  dataset, steps, base model and the training report's verdict. Imported models record that nothing is known.
+- **scores**: the regression gate the cycle passed (accuracy against the base model, improved and regressed slices).
+- **canary**: how the version did on live traffic before promotion, next to the version it replaced.
+
+`GET /api/v1/deployments/<name>/memory/` returns the entries newest first with a headline: the live version number
+(distinct versions served; a rollback reuses the number), inbox fixes learned in total, and accuracy from the first
+base model to the latest version. Entries are written at the moment of the change, so they stay true after failure
+reports expire. Question and answer text older than the project's measurement retention period is removed when the
+entries are read; counts stay. At most 100 entries per deployment are kept, and they go with the deployment.

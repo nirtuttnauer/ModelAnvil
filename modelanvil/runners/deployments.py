@@ -15,6 +15,8 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil.runners import model_memory
+
 NAME = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$')
 UUID_LIKE = re.compile(r'^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$', re.I)
 HISTORY_LIMIT = 20
@@ -49,8 +51,12 @@ def _entry(version, actor, action):
             'revision_no': version.revision_no, 'action': action, 'actor': str(actor or ''), 'at': timezone.now().isoformat()}
 
 
-def deploy(*, tenant, project, name, version, actor, system_prompt='', temperature=None, max_tokens=None):
-    """Create the deployment or point it at ``version``. Returns (deployment, created)."""
+def deploy(*, tenant, project, name, version, actor, system_prompt='', temperature=None, max_tokens=None, action='deploy',
+           from_canary=False):
+    """Create the deployment or point it at ``version``. Returns (deployment, created).
+
+    Pointing it at another version by hand ends a running canary (its counts no longer compare what is live).
+    """
     from modelanvil.runners.models import ModelDeployment
     name = validate_name(name)
     settings = validate_settings(system_prompt=system_prompt, temperature=temperature, max_tokens=max_tokens)
@@ -59,14 +65,23 @@ def deploy(*, tenant, project, name, version, actor, system_prompt='', temperatu
         if current is None:
             if ModelDeployment.all_objects.filter(tenant_id=tenant, project=project).count() >= PROJECT_LIMIT:
                 raise ValueError(f'A project can keep at most {PROJECT_LIMIT} deployments.')
-            return ModelDeployment.all_objects.create(tenant_id=tenant, project=project, name=name, model_version=version,
-                created_by=str(actor or ''), history=[_entry(version, actor, 'deploy')], **settings), True
-        action = 'settings' if current.model_version_id == version.pk else 'deploy'
+            created = ModelDeployment.all_objects.create(tenant_id=tenant, project=project, name=name, model_version=version,
+                created_by=str(actor or ''), history=[_entry(version, actor, 'deploy')], **settings)
+            model_memory.remember(created, version=version, previous_uuid=None, how=action, actor=actor)
+            return created, True
+        changed = current.model_version_id != version.pk
+        action = action if changed else 'settings'
+        if changed and not from_canary:
+            from modelanvil.runners import canary
+            canary.cancel_for(current, 'The deployment was pointed at another version by hand, so the canary ended.', actor)
+        previous = current.model_version.model_version_id
         current.model_version = version
         for key, value in settings.items():
             setattr(current, key, value)
         current.history = [*current.history, _entry(version, actor, action)][-HISTORY_LIMIT:]
         current.save()
+        if changed:
+            model_memory.remember(current, version=version, previous_uuid=previous, how=action, actor=actor)
         return current, False
 
 
@@ -86,9 +101,14 @@ def rollback(deployment, *, actor, resolve_version):
     version = resolve_version(previous)
     if version is None:
         raise ValueError('The earlier version is no longer available in this project.')
-    deployment.model_version = version
-    deployment.history = [*deployment.history, _entry(version, actor, 'rollback')][-HISTORY_LIMIT:]
-    deployment.save(update_fields=['model_version', 'history', 'updated_at'])
+    from modelanvil.runners import canary
+    with transaction.atomic():
+        canary.cancel_for(deployment, 'The deployment was rolled back, so the canary ended.', actor)
+        current = deployment.model_version.model_version_id
+        deployment.model_version = version
+        deployment.history = [*deployment.history, _entry(version, actor, 'rollback')][-HISTORY_LIMIT:]
+        deployment.save(update_fields=['model_version', 'history', 'updated_at'])
+        model_memory.remember(deployment, version=version, previous_uuid=current, how='rollback', actor=actor)
     return deployment
 
 
@@ -100,9 +120,9 @@ def resolve(model: Any, *, tenant, project):
     return ModelDeployment.all_objects.select_related('model_version').filter(tenant_id=tenant, project=project, name=model).first()
 
 
-def apply(body: dict, deployment) -> dict:
-    """Request body with the deployment's version and defaults filled in; explicit request values win."""
-    value = {**body, 'model': str(deployment.model_version.model_version_id)}
+def apply(body: dict, deployment, version=None) -> dict:
+    """Request body with the deployment's version (or ``version``, for a canary) and defaults; explicit request values win."""
+    value = {**body, 'model': str((version or deployment.model_version).model_version_id)}
     messages = value.get('messages')
     if deployment.system_prompt and isinstance(messages, list) and not any(
             isinstance(m, dict) and m.get('role') in ('system', 'developer') for m in messages):
