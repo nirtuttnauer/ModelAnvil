@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Describe the model you want: a sentence becomes an editable model spec (job, labels, language, size, device, latency) and a build plan with the base model, training time and steps. Guessed fields are marked, and "Use this plan" fills in the teacher's examples brief.
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 ### Fixed

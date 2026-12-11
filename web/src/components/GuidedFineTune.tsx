@@ -2,7 +2,7 @@ import { Badge, Button, Disclosure, FileInput, KeyValueList, Notice, StatusBadge
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
 import { chatExamplesFile } from '../api/chat-examples';
-import { TeacherDataset } from './TeacherDataset';
+import { TeacherDataset, type TeacherPreset } from './TeacherDataset';
 import { apiRequest, errorMessage } from '../api/client';
 import { prepareUploadedDataset, type PrepareUploadedDatasetOptions } from '../api/datasets';
 import { readGuidedValue, type GuidedInputs, type GuidedOptions, type GuidedPreview, type GuidedRevision } from '../api/guided-training';
@@ -20,12 +20,13 @@ import './guided-training.css';
 const titles = () => [t('guided.title.model'), t('guided.title.examples'), t('guided.title.selected')];
 
 /** The three Prepare steps: model, examples, review. Edits the same draft as the advanced form. */
-export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, datasetRevisionId, onModelPrepared, onDatasetPrepared, onBusyChange }: {
+export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, datasetRevisionId, onModelPrepared, onDatasetPrepared, onBusyChange, teacherPreset }: {
   token: string; draft: ReturnType<typeof useDraft<TrainingConfiguration>>; modelLabel: string; datasetLabel: string;
   datasetRevisionId?: string;
   onModelPrepared: (inputs: GuidedInputs, name: string) => void;
   onDatasetPrepared: (revision: GuidedRevision) => void;
   onBusyChange: (busy: boolean) => void;
+  teacherPreset?: TeacherPreset | null;
 }) {
   const [stage, setStage] = draft.field('guidedStage');
   const [name, setName] = draft.field('name');
@@ -186,7 +187,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">{t('guided.afterTraining', { text: starter.tryAfter })}</small>}</span>
         </button>)}</div>
       </section>
-      <TeacherDataset token={token} disabled={busy} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
+      <TeacherDataset token={token} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
       {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
       {fixed && <Notice tone="success" className="guided-fixed" role="status"><span>{fixed.message}</span><Button type="button" size="sm" variant="quiet" onClick={undoFix} disabled={busy}>{t('guided.undo')}</Button></Notice>}
       {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} onFix={(code, rows) => void fixRows(code, rows)} fixing={fixing || busy || checkingValidation} />}

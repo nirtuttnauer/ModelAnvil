@@ -322,6 +322,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ---
 
+### FT-16 Describe the model I want
+**As a** model builder, **I want** to describe the model in a sentence **so that** I get a spec and a build plan without knowing training settings.
+- Where: `#training?tab=configure`, "Describe the model you want" above the guided steps.
+- I type what it should do (or pick an example); it reads the job (sort, extract, check a policy, chat), labels or fields, language, size, device and a latency target.
+- Anything it had to guess is marked Guessed. I can edit every field, and the plan updates.
+- The plan names the base model, the training time on this computer and each step; only approving the test cases needs me.
+- "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict

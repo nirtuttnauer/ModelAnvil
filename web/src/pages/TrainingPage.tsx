@@ -1,6 +1,8 @@
 import { Button, Disclosure, Notice, Select, Tab, TabList } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { GuidedFineTune } from '../components/GuidedFineTune';
+import { DescribeModel } from '../components/DescribeModel';
+import type { TeacherPreset } from '../components/TeacherDataset';
 import { PreflightChecklist, type PreflightReport } from '../components/PreflightChecklist';
 import { PageActions } from '../components/PageActions';
 import { JourneySteps } from '../components/primitives/Journey';
@@ -68,6 +70,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const [launchInputs, setLaunchInputs] = draft.field('launchInputs');
   const [guidedStage, setGuidedStage] = draft.field('guidedStage');
   const [setupBusy, setSetupBusy] = useState(false);
+  const [teacherPreset, setTeacherPreset] = useState<TeacherPreset | null>(null);
   const [routeHash, setRouteHash] = useState(window.location.hash);
   const tab = trainingTab(routeHash);
   const tabPanel = useRef<HTMLDivElement>(null);
@@ -342,8 +345,10 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       </div>
       <div className={`training-config-layout${showSummary ? '' : ' training-config-guided'}`}>
         <div className="training-config-fields">
-          <div hidden={advanced || mode !== 'worker'}><GuidedFineTune token={token} draft={draft} modelLabel={modelLabel} datasetLabel={datasetLabel} datasetRevisionId={registeredRevision?.revision_id || revision?.revision_id}
-            onModelPrepared={prepareModel} onDatasetPrepared={prepareDataset} onBusyChange={setSetupBusy} /></div>
+          <div hidden={advanced || mode !== 'worker'}>
+            <DescribeModel token={token} disabled={locked || setupBusy} onApply={brief => setTeacherPreset({ ...brief, key: Date.now() })} />
+            <GuidedFineTune token={token} draft={draft} modelLabel={modelLabel} datasetLabel={datasetLabel} datasetRevisionId={registeredRevision?.revision_id || revision?.revision_id}
+            onModelPrepared={prepareModel} onDatasetPrepared={prepareDataset} onBusyChange={setSetupBusy} teacherPreset={teacherPreset} /></div>
           <form id="training-launch" onSubmit={create}>
             <fieldset disabled={locked || preflightBusy} className="training-fieldset">
               <div id="training-advanced-settings">{advanced && <AdvancedTrainingForm draft={draft} tokenizers={tokenizers} models={models} datasetRevisions={datasetRevisions} pools={pools} policies={policies} runners={runners}

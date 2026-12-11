@@ -15,7 +15,10 @@ const LEVEL_TEXT = { normal: 'normal', more: 'more often', off: 'off' } as const
 const TARGET_LABEL = { help: 'Should help', decline: 'Should decline', allowed: 'Allowed', violation: 'Violation' } as const;
 
 /** Distillation for small models: a bigger model writes boundary cases, two reviewers verify them, you review, and they become the dataset. */
-export function TeacherDataset({ token, disabled, onUse }: { token: string; disabled?: boolean; onUse(file: File, name: string): void }) {
+/** A brief from Describe the model: fills in the form once per `key` and opens the card. */
+export type TeacherPreset = { key: number; mode: TeacherMode; task: string; rules: string; count: number };
+
+export function TeacherDataset({ token, disabled, onUse, preset }: { token: string; disabled?: boolean; onUse(file: File, name: string): void; preset?: TeacherPreset | null }) {
   const [models, setModels] = useState<LocalModel[]>([]);
   const [teacher, setTeacher] = useState('');
   const [mode, setMode] = useState<TeacherMode>('assistant');
@@ -41,6 +44,16 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
     return () => c.abort();
   }, [token]);
   useEffect(() => () => controller.current?.abort(), []);
+  const card = useRef<HTMLDetailsElement>(null);
+  const appliedPreset = useRef(0);
+  useEffect(() => {
+    if (!preset || preset.key === appliedPreset.current) return;
+    appliedPreset.current = preset.key;
+    setMode(preset.mode); setTask(preset.task); setRules(preset.rules);
+    setCount(TEACHER_COUNTS.includes(preset.count) ? preset.count : TEACHER_COUNTS[TEACHER_COUNTS.length - 1]);
+    setTemplate(''); setDimensions([]); setExamples([]);
+    if (card.current) { card.current.open = true; card.current.scrollIntoView?.({ block: 'nearest' }); }
+  }, [preset]);
 
   const brief: TeacherBrief = { mode, task, rules, count, offTopicShare: mode === 'assistant' && declines ? 0.25 : 0 };
   const problem = briefProblem(brief);
@@ -141,7 +154,7 @@ export function TeacherDataset({ token, disabled, onUse }: { token: string; disa
   function file() { return new File([examplesJsonl(examples, mode, reasons)], 'teacher-examples.jsonl', { type: 'application/x-ndjson' }); }
   function download() { const url = URL.createObjectURL(file()); const a = document.createElement('a'); a.href = url; a.download = 'teacher-examples.jsonl'; a.click(); URL.revokeObjectURL(url); }
 
-  return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset">
+  return <Disclosure summary={<span className="teacher-summary"><Sparkles size={16} aria-hidden="true" />Let a bigger model write your examples</span>} variant="card" className="teacher-dataset" ref={card}>
     <p className="muted">A larger teacher model writes varied, tricky examples. Two independent reviewers check every one, and only the ones both agree on are kept. You review the result, and your small model learns from it.</p>
     <div className="teacher-templates" role="group" aria-label="Start from a template">
       <span className="teacher-templates-title">Start from a template</span>
