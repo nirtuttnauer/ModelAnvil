@@ -49,8 +49,12 @@ def mcnemar(a_correct, b_correct):
 
 
 def cost_per_1000(predictions, prices):
-    """``prices``: USD per million tokens for input, output, cache_read and cache_write. None when unpriced."""
+    """``prices``: USD per million tokens for input, output, cache_read and cache_write. Without prices, the
+    cost a contestant reported itself (``reported_cost_usd``, e.g. from ``claude -p``) is used. None if neither."""
     if not prices:
+        reported = [(p.usage or {}).get('reported_cost_usd') for p in predictions]
+        if reported and all(isinstance(value, (int, float)) for value in reported):
+            return round(sum(reported) / len(predictions) * 1000, 4)
         return None
     total = 0.0
     for p in predictions:

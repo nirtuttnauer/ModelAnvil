@@ -16,7 +16,7 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from . import require_enabled
-from .contestants import (AnthropicContestant, ChatCompletionsContestant, Prediction,
+from .contestants import (AnthropicContestant, ChatCompletionsContestant, ClaudeCliContestant, Prediction,
                           SpecialistContestant, build_prompt)
 from .scoring import commit, mcnemar, score
 from .tasks import load_task
@@ -72,9 +72,13 @@ def cmd_predict(args):
         import torch
         torch.set_num_threads(1)
     else:
+        if not args.model and args.contestant != 'chat' or args.contestant == 'chat' and not (args.model and args.endpoint):
+            raise SystemExit('Name the model with --model (and the endpoint with --endpoint for chat).')
         options = dict(model=args.model, concurrency=args.concurrency, per_label=args.shots, seed=args.seed)
         if args.contestant == 'anthropic':
             contestant = AnthropicContestant(task, **options)
+        elif args.contestant == 'claude-cli':
+            contestant = ClaudeCliContestant(task, executable=args.claude, **options)
         else:
             contestant = ChatCompletionsContestant(task, endpoint=args.endpoint, **options)
         header = {'contestant': args.contestant, 'name': args.name or args.model, 'model': args.model,
@@ -165,10 +169,11 @@ def main(argv=None):
     train = sub.add_parser('train')
     train.add_argument('--out', required=True)
     predict = sub.add_parser('predict')
-    predict.add_argument('--contestant', choices=['specialist', 'anthropic', 'chat'], required=True)
+    predict.add_argument('--contestant', choices=['specialist', 'anthropic', 'chat', 'claude-cli'], required=True)
     predict.add_argument('--model-dir')
     predict.add_argument('--model')
     predict.add_argument('--endpoint')
+    predict.add_argument('--claude', default='claude', help='path to the Claude Code command (claude-cli contestant)')
     predict.add_argument('--name')
     predict.add_argument('--shots', type=int, default=2, help='training examples per label in the prompt')
     predict.add_argument('--concurrency', type=int, default=8)
