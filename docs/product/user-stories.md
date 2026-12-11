@@ -346,6 +346,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It trains, then scores my model and its base model on the blind test. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
 - The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 
+### FT-18 See last night's builds first thing
+**As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
+- Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
+- Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
+- A finished build says the verdict, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
+- "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict
@@ -706,6 +713,12 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The consent page lists permissions (read; write models, datasets, training, evaluations; deploy) and warns when an app is self-registered.
 - An agent never gets more than my own role.
 - Connected agents are listed with their recent changes and can be disconnected.
+
+### AG-04 Let an agent build a model from a sentence
+**As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
+- By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when training clearly helped needs the deploy permission on that connection.
+- The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 
 ### AG-03 Give chat models outside tools
 **As a** workspace admin, **I want** to connect remote MCP servers **so that** the tools chat can use them.

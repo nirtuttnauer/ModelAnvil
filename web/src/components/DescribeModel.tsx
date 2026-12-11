@@ -15,8 +15,10 @@ const EXAMPLES = ['triage', 'extract', 'guard'] as const;
 const OPEN_BUILD = 'modelanvil_open_build';
 
 /** Describe it, get a model: a paragraph becomes an editable spec and the plan that builds it. Changes nothing until applied. */
-export function DescribeModel({ token, disabled, onApply }: {
+export function DescribeModel({ token, disabled, onApply, openRequest }: {
   token: string; disabled?: boolean; onApply(brief: SpecPlan['teacher_brief'], spec: ModelSpec): void;
+  /** Open this build (a new key re-opens the same one), e.g. from a link on Overview. */
+  openRequest?: { id: string; key: number } | null;
 }) {
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<SpecDraft | null>(null);
@@ -44,6 +46,13 @@ export function DescribeModel({ token, disabled, onApply }: {
     if (id) localStorage.setItem(OPEN_BUILD, id); else localStorage.removeItem(OPEN_BUILD);
     setOpenBuild(id ? { id, initial } : null);
   }
+
+  const card = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!openRequest) return;
+    show(openRequest.id);
+    requestAnimationFrame(() => card.current?.scrollIntoView({ block: 'start' }));
+  }, [openRequest?.key]);
 
   async function build() {
     if (!spec) return;
@@ -92,7 +101,7 @@ export function DescribeModel({ token, disabled, onApply }: {
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
   const listField = spec?.task === 'extraction' ? 'describe.fields' : 'describe.labels';
 
-  return <Card tone="accent" padded className="describe-model" aria-labelledby="describe-model-title" aria-busy={!!busy}>
+  return <Card ref={card} tone="accent" padded className="describe-model" aria-labelledby="describe-model-title" aria-busy={!!busy}>
     <header className="describe-head">
       <span className="describe-icon" aria-hidden="true"><Wand2 size={18} /></span>
       <div>

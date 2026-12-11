@@ -2,6 +2,68 @@
  "tools": [
   {
    "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Approve a build's blind test"
+   },
+   "description": "Approve the blind test cases of a build that is waiting for review, so it trains. Show the cases to the person first.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "build_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "build_id"
+    ],
+    "type": "object"
+   },
+   "name": "approve_model_build",
+   "scope": "training:write",
+   "title": "Approve a build's blind test"
+  },
+  {
+   "annotations": {
+    "destructiveHint": true,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Cancel a model build"
+   },
+   "description": "Stop a build that is still running or waiting. Anything it already trained stays; nothing more is deployed.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "build_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "build_id"
+    ],
+    "type": "object"
+   },
+   "name": "cancel_model_build",
+   "scope": "training:write",
+   "title": "Cancel a model build"
+  },
+  {
+   "annotations": {
     "destructiveHint": true,
     "idempotentHint": true,
     "openWorldHint": false,
@@ -433,6 +495,39 @@
   {
    "annotations": {
     "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Describe the model you want"
+   },
+   "description": "Turn one sentence (what the model should do, labels or fields, language, size, device) into an editable model spec and a build plan. Changes nothing. Fields it had to guess are listed in assumptions; edit the spec before start_model_build.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "description": {
+      "description": "For example: 'Sort support tickets into billing, access and technical, in English.'",
+      "maxLength": 2000,
+      "minLength": 12,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "description"
+    ],
+    "type": "object"
+   },
+   "name": "describe_model",
+   "scope": "training:write",
+   "title": "Describe the model you want"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
     "idempotentHint": false,
     "openWorldHint": true,
     "readOnlyHint": false,
@@ -658,6 +753,44 @@
    "name": "get_fine_tune_options",
    "scope": "modelanvil:read",
    "title": "Check fine-tuning options"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "Check a model build"
+   },
+   "description": "Show one build: each step, the blind-test verdict and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "build_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "wait_seconds": {
+      "default": 0,
+      "description": "Wait up to this many seconds for the run to finish before answering. Saves repeated polling.",
+      "maximum": 55,
+      "minimum": 0,
+      "type": "integer"
+     }
+    },
+    "required": [
+     "build_id"
+    ],
+    "type": "object"
+   },
+   "name": "get_model_build",
+   "scope": "modelanvil:read",
+   "title": "Check a model build"
   },
   {
    "annotations": {
@@ -980,6 +1113,38 @@
    "name": "list_evaluations",
    "scope": "modelanvil:read",
    "title": "List evaluations"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": true,
+    "openWorldHint": false,
+    "readOnlyHint": true,
+    "title": "List model builds"
+   },
+   "description": "List recent model builds in the project with their status, verdict and deployment name.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "limit": {
+      "default": 20,
+      "description": "Maximum items to return.",
+      "maximum": 100,
+      "minimum": 1,
+      "type": "integer"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [],
+    "type": "object"
+   },
+   "name": "list_model_builds",
+   "scope": "modelanvil:read",
+   "title": "List model builds"
   },
   {
    "annotations": {
@@ -1435,6 +1600,58 @@
    "name": "start_fine_tune",
    "scope": "training:write",
    "title": "Start a fine-tune"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
+    "title": "Build a model from a spec"
+   },
+   "description": "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when training clearly helped, and needs the deploy permission. Follow it with get_model_build.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "deploy": {
+      "default": "never",
+      "enum": [
+       "never",
+       "if_better"
+      ],
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     },
+     "review": {
+      "default": "me",
+      "enum": [
+       "me",
+       "skip"
+      ],
+      "type": "string"
+     },
+     "spec": {
+      "description": "The spec from describe_model, edited if needed.",
+      "type": "object"
+     },
+     "teacher_model": {
+      "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used.",
+      "maxLength": 128,
+      "type": "string"
+     }
+    },
+    "required": [
+     "spec"
+    ],
+    "type": "object"
+   },
+   "name": "start_model_build",
+   "scope": "training:write",
+   "title": "Build a model from a spec"
   },
   {
    "annotations": {

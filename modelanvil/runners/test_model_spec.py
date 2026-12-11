@@ -88,6 +88,13 @@ class PlanTests(SimpleTestCase):
         self.assertEqual(plan['suggested_model']['name'], 'Qwen2.5-0.5B-Instruct')
         self.assertIn('SmolLM2-135M-Instruct', next(s for s in plan['steps'] if s['id'] == 'train')['detail'])
 
+    def test_reads_fields_after_pull(self):
+        for text in ('Pull the invoice number, total and due date out of supplier emails as JSON',
+                     'Pull out the invoice number, total and due date from supplier emails'):
+            with self.subTest(text=text):
+                spec = model_spec.draft(text)['spec']
+                self.assertEqual((spec['task'], spec['labels']), ('extraction', ['invoice number', 'total', 'due date']))
+
     def test_warns_when_too_big_for_the_device(self):
         spec = model_spec.draft('A 7B model that sorts reviews into good and bad on a phone')['spec']
         self.assertTrue(any('large for a phone' in w for w in model_spec.plan(spec)['warnings']))

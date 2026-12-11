@@ -62,6 +62,9 @@ class Context:
     dispatcher: Dispatcher
     project_id: str | None = None
     notes: list[str] = field(default_factory=list)
+    # Scopes the connection was granted. Empty means "not an MCP connection" (in-process callers), which only
+    # matters to tools whose effect reaches past their own scope, such as a build that may deploy.
+    scopes: tuple[str, ...] = ()
 
     def call(self, method: str, path: str, **kwargs) -> Result:
         kwargs.setdefault("project", self.project_id)
@@ -769,11 +772,117 @@ def publish_to_hub(ctx, args):
                           body={"repo_id": args["repo_id"], "private": args.get("private", True)}))
 
 
+# ---------------------------------------------------------------------------
+# Model builds: describe a model, and let ModelAnvil write examples, train, test and (optionally) deploy it
+# ---------------------------------------------------------------------------
+BUILD_DONE = ("completed", "failed", "cancelled", "waiting")
+CASES_SHOWN = 20
+
+
+def _build_view(data: dict) -> dict:
+    """The parts of a build an agent acts on; the full example list stays in the app."""
+    keys = ("build_id", "name", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
+            "written", "kept", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
+    view = {key: data.get(key) for key in keys}
+    view["steps"] = [{"id": step.get("id"), "state": step.get("state"), "note": step.get("note")} for step in data.get("steps") or []]
+    result = data.get("result") or {}
+    if result.get("evaluation"):
+        view["evaluation"] = result["evaluation"]
+        view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer", "base_passed", "trained_passed")}
+                         for case in (result.get("cases") or [])[:CASES_SHOWN]]
+    if data.get("status") == "waiting" and data.get("step") == "approve":
+        view["test_cases"] = [{"input": case.get("input"), "expected": case.get("expected")} for case in data.get("test_cases") or []]
+        view["next"] = ("Show the person these blind test cases. When they agree, call approve_model_build; "
+                        "to change them, cancel_model_build and start again.")
+    elif data.get("status") == "completed":
+        view["next"] = (f"Deployed as \"{data['deployment']}\": apps call POST /api/v1/inference/chat/completions with "
+                        f"\"model\": \"{data['deployment']}\"." if data.get("deployment") else
+                        "Not deployed. Read evaluation and cases; use deploy_model if the person still wants it served.")
+    return view
+
+
+@tool("describe_model", "Describe the model you want", TRAINING,
+      "Turn one sentence (what the model should do, labels or fields, language, size, device) into an editable model spec and a "
+      "build plan. Changes nothing. Fields it had to guess are listed in assumptions; edit the spec before start_model_build.",
+      {"description": {"type": "string", "minLength": 12, "maxLength": 2000,
+                       "description": "For example: 'Sort support tickets into billing, access and technical, in English.'"}},
+      required=("description",), read_only=True, idempotent=True)
+def describe_model(ctx, args):
+    data = ctx.ok("POST", "/model-specs/draft/", "Reading the description", body={"description": args["description"]})
+    plan = data.get("plan") or {}
+    return {"spec": data.get("spec"), "assumptions": data.get("assumptions"),
+            "plan": {key: plan.get(key) for key in ("base_model", "suggested_model", "steps", "warnings")},
+            "next": "Check the assumptions with the person, then pass spec to start_model_build."}
+
+
+@tool("start_model_build", "Build a model from a spec", TRAINING,
+      "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, "
+      "the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind "
+      "test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when training clearly helped, "
+      "and needs the deploy permission. Follow it with get_model_build.",
+      {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
+       "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
+       "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
+       "teacher_model": {"type": "string", "maxLength": 128,
+                         "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
+      required=("spec",))
+def start_model_build(ctx, args):
+    deploy = args.get("deploy", "never")
+    if deploy == "if_better" and ctx.scopes and DEPLOY not in ctx.scopes:
+        raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
+                        "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
+    body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy}
+    if args.get("teacher_model"):
+        body["teacher_model"] = args["teacher_model"]
+    return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
+
+
+@tool("list_model_builds", "List model builds", READ,
+      "List recent model builds in the project with their status, verdict and deployment name.",
+      LIMIT, read_only=True, idempotent=True)
+def list_model_builds(ctx, args):
+    items = rows(ctx.ok("GET", "/model-builds/", "Listing builds"))
+    limit = args.get("limit", 20)
+    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at")}
+                       for item in items[:limit]], "more_available": len(items) > limit}
+
+
+@tool("get_model_build", "Check a model build", READ,
+      "Show one build: each step, the blind-test verdict and cases, and where it is served. Pass wait_seconds to wait until it "
+      "finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+      {"build_id": UUID, **WAIT}, required=("build_id",), read_only=True, idempotent=True)
+def get_model_build(ctx, args):
+    build_id = uid(args["build_id"], "build_id")
+    read = lambda: ctx.ok("GET", f"/model-builds/{build_id}/", "Reading the build")  # noqa: E731
+    deadline = time.monotonic() + max(0, int(args.get("wait_seconds") or 0))
+    data = read()
+    while data.get("status") not in BUILD_DONE and time.monotonic() + POLL_SECONDS <= deadline:
+        time.sleep(POLL_SECONDS)
+        data = read()
+    return _build_view(data)
+
+
+@tool("approve_model_build", "Approve a build's blind test", TRAINING,
+      "Approve the blind test cases of a build that is waiting for review, so it trains. Show the cases to the person first.",
+      {"build_id": UUID}, required=("build_id",))
+def approve_model_build(ctx, args):
+    return _build_view(ctx.ok("POST", f"/model-builds/{uid(args['build_id'], 'build_id')}/approve/", "Approving"))
+
+
+@tool("cancel_model_build", "Cancel a model build", TRAINING,
+      "Stop a build that is still running or waiting. Anything it already trained stays; nothing more is deployed.",
+      {"build_id": UUID}, required=("build_id",), destructive=True)
+def cancel_model_build(ctx, args):
+    return _build_view(ctx.ok("POST", f"/model-builds/{uid(args['build_id'], 'build_id')}/cancel/", "Cancelling"))
+
+
 TOOLS.sort(key=lambda item: item.name)
 BY_NAME = {item.name: item for item in TOOLS}
 
 INSTRUCTIONS = (
-    "ModelAnvil trains and evaluates small language models. A typical loop: list_projects, then upload_dataset "
+    "ModelAnvil trains and evaluates small language models. The shortest path: describe_model with one sentence, "
+    "start_model_build with its spec, then get_model_build with wait_seconds until it finishes or waits for approval. "
+    "The step-by-step loop: list_projects, then upload_dataset "
     "(purpose training) or list_datasets, start_fine_tune with the revision's numeric id, get_training_run with wait_seconds "
     "until it completes, get_training_report for the verdict and suggested next step (train again if it says so), "
     "evaluate_training_run and get_evaluation, compare_run_to_base or compare_models, chat_with_model to try it, then "

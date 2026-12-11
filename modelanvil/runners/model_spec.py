@@ -60,12 +60,12 @@ DEVICE_WORDS = (
 )
 LIST_INTRO = re.compile(
     r'(?:\binto\b|\bas\b(?! (?:a|an|the|well|fast|quickly|possible)\b)|\bbetween\b|\blabels?\s*:|\bcategories\s*:|'
-    r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s)? out(?: the)?)\s+(.+?)(?:[.;!?\n]|$)',
+    r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s|ing)?(?: out)?(?: the)?)\s+(.+?)(?:[.;!?\n]|$)',
     re.IGNORECASE)
 SIZE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)\s?(m|b|million|billion)\b(?:\s*param\w*)?', re.IGNORECASE)
 LATENCY = re.compile(r'\b(?:under|below|within|less than|in)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)\b',
                      re.IGNORECASE)
-STOP = re.compile(r'\b(?:in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
+STOP = re.compile(r'\b(?:out of|in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
 
 
 def _has(text, words):
