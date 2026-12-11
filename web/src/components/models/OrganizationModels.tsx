@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
-import { BadgeCheck, Building2, Database, FileWarning, Gauge, GitBranch, Layers, ShieldAlert, Target } from 'lucide-react';
+import { BadgeCheck, Building2, Database, ExternalLink, FileWarning, Gauge, GitBranch, Globe, Layers, ShieldAlert, Target } from 'lucide-react';
 import { Badge, Button, Card, Field, LinkButton, Notice, Section } from '../ui';
 import { EmptyState } from '../Feedback';
 import { ResourceState } from '../ResourceState';
 import { errorMessage } from '../../api/client';
-import { changeListing, getExchange, orderListings, type ExchangeAction, type ExchangeListing } from '../../api/passport';
+import { changeListing, changePublic, getExchange, orderListings, publicCardUrl, verdictTone, type ExchangeAction, type ExchangeListing, type PublicAction, type ScoreCheck } from '../../api/passport';
 import { runHash } from '../../api/runs';
 import { getLocale, t, tp } from '../../i18n';
 import './organization-models.css';
@@ -21,7 +21,53 @@ function speed(listing: ExchangeListing): string | null {
   return t(value.unit === 'tokens_per_second' ? 'passport.tokensPerSecond' : 'passport.examplesPerSecond', { value: number });
 }
 
-function ListingCard({ listing, busy, onAction }: { listing: ExchangeListing; busy: boolean; onAction(action: ExchangeAction): void }) {
+function checkLine(check: ScoreCheck): string {
+  const values = { suite: check.suite ?? t('public.suite'), metric: check.metric ?? '', claimed: score(check.claimed), observed: score(check.observed) };
+  if (check.status === 'reproduced' || check.status === 'expired' || check.status === 'differs') return t('public.checkValues', values);
+  return t('public.checkClaimed', values);
+}
+
+/** Public listing state: published or not, and what ModelAnvil's own re-runs of each claimed score found. */
+function PublicBlock({ listing, busy, onPublic }: { listing: ExchangeListing; busy: boolean; onPublic(action: PublicAction): void }) {
+  const [confirming, setConfirming] = useState(false);
+  const state = listing.public;
+  if (!state) return null;
+  const card = publicCardUrl(state);
+  if (!state.published_at) {
+    if (!listing.mine) return null;
+    return confirming
+      ? <div className="org-public" role="group" aria-label={t('public.publish')}>
+        <p className="org-public-confirm">{t('public.confirm')}</p>
+        <div data-ui="actions">
+          <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => { setConfirming(false); onPublic('publish'); }}>{t('public.publishNow')}</Button>
+          <Button type="button" size="sm" variant="quiet" onClick={() => setConfirming(false)}>{t('common.cancel')}</Button>
+        </div>
+      </div>
+      : <div className="org-public org-public-off">
+        <span className="muted"><Globe size={14} aria-hidden="true" />{t('public.notPublic')}</span>
+        <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => setConfirming(true)}>{t('public.publish')}</Button>
+      </div>;
+  }
+  return <div className="org-public" data-verdict={state.verdict ?? undefined}>
+    <div className="org-public-head">
+      <span className="org-public-title"><Globe size={14} aria-hidden="true" />{t('public.isPublic')}</span>
+      <Badge tone={verdictTone(state.verdict)}>{t(`public.verdict.${state.verdict ?? 'unchecked'}`)}</Badge>
+    </div>
+    {state.score_checks.length
+      ? <ul className="org-public-checks">{state.score_checks.map(check => <li key={check.evaluation} data-status={check.status}>
+        <span className="org-public-check-score">{checkLine(check)}</span>
+        <span className="org-public-check-status">{t(`public.status.${check.status}`)}{check.reason && (check.status === 'unavailable' || check.status === 'failed') ? ` · ${check.reason}` : ''}</span>
+      </li>)}</ul>
+      : <p className="muted org-public-none">{t('public.noScores')}</p>}
+    <div data-ui="actions">
+      {card && <LinkButton size="sm" variant="quiet" href={card} target="_blank" rel="noreferrer"><ExternalLink size={14} aria-hidden="true" />{t('public.openCard')}</LinkButton>}
+      {listing.mine && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => onPublic('recheck')}>{t('public.recheck')}</Button>}
+      {listing.mine && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => onPublic('unpublish')}>{t('public.unpublish')}</Button>}
+    </div>
+  </div>;
+}
+
+function ListingCard({ listing, busy, onAction, onPublic }: { listing: ExchangeListing; busy: boolean; onAction(action: ExchangeAction): void; onPublic(action: PublicAction): void }) {
   const facts = listing.highlights;
   const rate = speed(listing);
   return <li>
@@ -45,6 +91,7 @@ function ListingCard({ listing, busy, onAction }: { listing: ExchangeListing; bu
         <li><GitBranch size={14} aria-hidden="true" />{tp('exchange.generations', facts.generations)}</li>
         {!facts.licenses_declared && <li className="org-listing-warn"><FileWarning size={14} aria-hidden="true" />{t('passport.noLicense')}</li>}
       </ul>
+      <PublicBlock listing={listing} busy={busy} onPublic={onPublic} />
       <footer className="org-listing-foot">
         <span className="muted">{listing.adoptions ? tp('exchange.reused', listing.adoptions) : t('exchange.notReused')}</span>
         <div data-ui="actions">
@@ -91,6 +138,16 @@ export function OrganizationModels({ token, listings: initial, onChanged }: { to
     finally { setBusy(null); }
   }
 
+  async function publicAction(listing: ExchangeListing, action: PublicAction) {
+    setBusy(listing.id); setError(null); setNotice('');
+    try {
+      const updated = await changePublic(listing.id, action, token);
+      setListings(current => current.map(item => item.id === listing.id ? updated : item));
+      if (action === 'publish') setNotice(t('public.published', { model: `${listing.model.name} r${listing.model.version}` }));
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(null); }
+  }
+
   const needle = query.trim().toLowerCase();
   const shown = orderListings(listings).filter(item => !needle || `${item.model.name} ${item.summary} ${item.project.name}`.toLowerCase().includes(needle));
   return <Section title={<>{t('exchange.title')} <Badge tone="caution">{t('exchange.experimental')}</Badge></>} description={t('exchange.hint')}
@@ -99,6 +156,6 @@ export function OrganizationModels({ token, listings: initial, onChanged }: { to
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
     <ResourceState loading={loading && !listings.length} error={error} onRetry={() => void load()} />
     {!loading && !error && !listings.length && <EmptyState title={t('exchange.empty')} description={t('exchange.emptyHint')} />}
-    {shown.length > 0 && <ul className="org-listings">{shown.map(item => <ListingCard key={item.id} listing={item} busy={busy === item.id} onAction={action => void act(item, action)} />)}</ul>}
+    {shown.length > 0 && <ul className="org-listings">{shown.map(item => <ListingCard key={item.id} listing={item} busy={busy === item.id} onAction={action => void act(item, action)} onPublic={action => void publicAction(item, action)} />)}</ul>}
   </Section>;
 }

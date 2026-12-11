@@ -293,6 +293,9 @@ MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIME
 MODELANVIL_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_PASSPORT_SIGNING_KEY', '')
 # Experimental: projects in one organization share trained models with each other (docs/engineering/model-passport.md). Off by default.
 MODELANVIL_EXPERIMENTAL_EXCHANGE = os.environ.get('MODELANVIL_EXPERIMENTAL_EXCHANGE', '0') == '1'
+# Experimental, needs the exchange too: publish a shared model's passport to anyone who can reach this server,
+# with its scores re-run by ModelAnvil before they count as checked. Off by default.
+MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS = os.environ.get('MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS', '0') == '1'
 # Train on another computer at home: helper mode and paired computers on the local network
 # (docs/engineering/home-training.md). Experimental, off by default.
 MODELANVIL_EXPERIMENTAL_HOME_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_HOME_TRAINING', '0') == '1'

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { headlineScore, lineageChain, passportFileName, passportPath } from '../src/api/passport.ts';
+import { headlineScore, lineageChain, passportFileName, passportPath, publicCardUrl, verdictTone } from '../src/api/passport.ts';
 
 test('file names match the API and never carry path characters', () => {
   assert.equal(passportFileName({ model: { name: 'triage', version: 2 } }, 'json'), 'triage-r2.passport.json');
@@ -31,4 +31,18 @@ test('exchange listings put models to reuse first, then ones in use, then your o
   const row = (id, mine, adopted_here, listed_at) => ({ id, mine, adopted_here, listed_at });
   const ordered = orderListings([row('own', true, false, '2026-12-03'), row('used', false, true, '2026-12-04'), row('old', false, false, '2026-12-01'), row('new', false, false, '2026-12-02')]);
   assert.deepEqual(ordered.map(item => item.id), ['new', 'old', 'used', 'own']);
+});
+
+test('only scores ModelAnvil reproduced itself read as good news', () => {
+  assert.equal(verdictTone('checked'), 'success');
+  assert.equal(verdictTone('differs'), 'error');
+  assert.equal(verdictTone('checking'), 'info');
+  assert.equal(verdictTone('partly_checked'), 'caution');
+  assert.equal(verdictTone('unchecked'), 'neutral');
+  assert.equal(verdictTone(null), 'neutral');
+});
+
+test('the public card link is the markdown view of the public listing', () => {
+  assert.equal(publicCardUrl({ url: '/api/v1/public/models/abc/' }), '/api/v1/public/models/abc/?as=markdown');
+  assert.equal(publicCardUrl({ url: null }), null);
 });

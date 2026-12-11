@@ -818,6 +818,9 @@ class ExchangeListing(TenantContextModel):
     digest = models.CharField(max_length=80)
     listed_by = models.CharField(max_length=128, blank=True)
     withdrawn_at = models.DateTimeField(null=True, blank=True)
+    #: Experimental public listing: a copy of the passport without failure details or cost, signed again, shown to anyone.
+    published_at = models.DateTimeField(null=True, blank=True)
+    public_passport = models.JSONField(default=dict, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('tenant_id', 'model_version'), condition=models.Q(withdrawn_at__isnull=True),
@@ -839,6 +842,34 @@ class ExchangeAdoption(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('listing', 'project'), name='exchange_adoption_uniq')]
+
+
+class ScoreCheck(TenantContextModel):
+    """ModelAnvil re-running one evaluation a public listing claims, to see whether the score holds.
+
+    ``claimed`` holds the passport's metrics; ``observed`` the re-run's. See ``modelanvil.runners.exchange``.
+    """
+
+    class Status(models.TextChoices):
+        QUEUED = 'queued', 'Queued'
+        REPRODUCED = 'reproduced', 'Reproduced'
+        DIFFERS = 'differs', 'Differs'
+        FAILED = 'failed', 'Failed'
+        UNAVAILABLE = 'unavailable', 'Unavailable'
+
+    check_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    listing = models.ForeignKey(ExchangeListing, on_delete=models.CASCADE, related_name='score_checks')
+    claimed_run_id = models.UUIDField()
+    suite = models.CharField(max_length=255, blank=True)
+    claimed = models.JSONField(default=list, blank=True)
+    observed = models.JSONField(default=list, blank=True)
+    rerun = models.ForeignKey(EvaluationRun, on_delete=models.SET_NULL, null=True, blank=True, related_name='score_checks')
+    status = models.CharField(max_length=16, choices=Status.choices, default=Status.QUEUED)
+    reason = models.CharField(max_length=500, blank=True)
+    checked_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('listing', 'claimed_run_id'), name='score_check_listing_run_uniq')]
 class SelfImprovementPolicy(TenantContextModel):
     """Experimental: retrain a deployment on its failure-inbox fixes on a schedule, promoting only on a passed gate.
 

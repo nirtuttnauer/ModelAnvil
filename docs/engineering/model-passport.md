@@ -43,3 +43,17 @@ Off unless `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`. Projects in one organization sh
 API: `GET /api/v1/exchange/` (`{enabled, listings}`; `?q=` filters by name or summary), `POST /api/v1/exchange/listings/` `{training_run, summary?}`, `GET /api/v1/exchange/listings/{id}/` (with the full passport), `POST /api/v1/exchange/listings/{id}/{adopt|release|withdraw}/`.
 
 Tests: `modelanvil/api/test_exchange.py` (grants, release bookkeeping) and `modelanvil/runners/training/test_exchange_training.py` (real CPU training in one project, then chat and training on top of it in another, then release).
+
+## Public models with re-checked scores (experimental)
+
+Off unless `MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` together with `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`. A model shared in the organization can also be published to anyone who can reach this server, and every score it claims is re-run by ModelAnvil before it counts.
+
+- **Publish**: on the shared model's card under Models > Organization, "Publish publicly" (manager role, from the project that shared it) explains what becomes visible, then stores a public copy of the frozen passport (`passport.public_copy`): failure cases, examples and cost are left out (`known_failure_count` says how many failure cases the private passport lists), `audience` is `public`, and it is signed again. Project and organization names are never shown.
+- **Re-checked scores**: publishing creates one `ScoreCheck` per evaluation in the passport and re-runs it: a new `EvaluationRun` on the same frozen suite version, candidate and baseline (`protocol_ref.score_check_of` names the original). Queued evaluations go back to the pool and evaluation budget the original used; small CPU models that were scored in-process are scored again in-process at once. When the re-run finishes, each claimed metric is compared with the re-run's: equal within 0.01 (scores between 0 and 1) or 1% counts as reproduced, otherwise the check says the score differs. A score whose evaluation is gone, has no numbers, ran outside a queued evaluation, or whose pool, budget or worker is unavailable is marked as one that cannot be re-run here, with the reason.
+- **Freshness**: a reproduced score counts for 30 days (`public_models.FRESH_DAYS`), then shows as needing a new check. `manage.py recheck_public_scores` (daily from cron) settles finished re-runs and re-runs stale ones. "Check scores again" re-runs them on demand.
+- **Verdict** per model: `checked` (every score reproduced and fresh), `partly_checked`, `checking`, `differs` (any score did not reproduce) or `unchecked`.
+- Sharing again replaces the listing; a public model stays public with the fresh passport and new checks. Stopping sharing or "Make private" takes it off the public list.
+- Public reads need no sign-in: `GET /api/v1/public/models/` (newest first, at most 100, with this server's signing key) and `GET /api/v1/public/models/{id}/` (with the public passport; `?as=markdown` gives the model card with a "Score checks" table). Owner actions: `POST /api/v1/exchange/public/{id}/{publish|unpublish|recheck}/`. Publish and unpublish are audited (`exchange.publish`, `exchange.unpublish`).
+
+Tests: `modelanvil/runners/training/test_public_models.py` (really trained CPU model: reproduced, a passport that claims too much, stale checks and the daily command, roles, re-share, withdraw, flag off).
+

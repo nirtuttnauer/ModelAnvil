@@ -47,8 +47,10 @@ def share(run, *, actor: str = '', summary: str = ''):
         raise ExchangeRefused('This model is built on files that belong to another project, so it cannot be shared from here.')
     summary = (summary or run.output_model_version.model.description or '').strip()[:280]
     with transaction.atomic():
-        ExchangeListing.all_objects.filter(tenant_id=run.tenant_id, model_version=run.output_model_version,
-                                           withdrawn_at__isnull=True).update(withdrawn_at=timezone.now())
+        current = ExchangeListing.all_objects.filter(tenant_id=run.tenant_id, model_version=run.output_model_version,
+                                                     withdrawn_at__isnull=True)
+        was_public = current.filter(published_at__isnull=False).exists()
+        current.update(withdrawn_at=timezone.now())
         listing = ExchangeListing.all_objects.create(
             tenant_id=run.tenant_id, project_id=run.project_id, model_version=run.output_model_version, training_run=run,
             summary=summary, passport=card, digest=card['digest'], listed_by=str(actor or ''))
@@ -58,6 +60,10 @@ def share(run, *, actor: str = '', summary: str = ''):
             .exclude(listing=listing).update(listing=listing)
     record_audit('exchange.share', 'model_version', run.output_model_version.model_version_id, actor_id=actor or None,
                  actor_kind='user', input_snapshot={'digest': card['digest'], 'project': str(run.project_id)})
+    from modelanvil.runners import public_models
+    if was_public and public_models.enabled():
+        # A public model stays public with the fresh passport, and its scores are checked again.
+        public_models.publish(listing, actor=actor)
     return listing
 
 
@@ -259,7 +265,7 @@ def highlights(card: dict[str, Any]) -> dict[str, Any]:
         'score': headline,
         'speed': {k: speed.get(k) for k in ('kind', 'device', 'unit', 'value')} if speed else None,
         'generations': len(card.get('lineage') or []),
-        'known_failures': len(card.get('known_failures') or []),
+        'known_failures': len(card.get('known_failures') or []) or int(card.get('known_failure_count') or 0),
     }
 
 

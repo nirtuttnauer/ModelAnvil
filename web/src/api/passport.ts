@@ -112,9 +112,36 @@ export interface ExchangeListing {
     speed: { kind: string; device: string; unit: string; value: number | null } | null;
     generations: number; known_failures: number;
   };
+  /** Present only when public models are on (experimental). */
+  public?: PublicState;
 }
-export interface ExchangeState { enabled: boolean; listings: ExchangeListing[] }
+export interface ExchangeState { enabled: boolean; public_enabled?: boolean; listings: ExchangeListing[] }
 export type ExchangeAction = 'adopt' | 'release' | 'withdraw';
+
+/** ModelAnvil re-running one score a public model claims. */
+export interface ScoreCheck {
+  suite: string | null; evaluation: string; metric: string | null; claimed: number | null; observed: number | null;
+  status: 'queued' | 'reproduced' | 'expired' | 'differs' | 'failed' | 'unavailable';
+  reason: string | null; checked_at: string | null; fresh_until: string | null;
+}
+export type PublicVerdict = 'checked' | 'partly_checked' | 'checking' | 'differs' | 'unchecked';
+export interface PublicState { published_at: string | null; verdict: PublicVerdict | null; score_checks: ScoreCheck[]; url: string | null }
+export type PublicAction = 'publish' | 'unpublish' | 'recheck';
+
+export function changePublic(id: string, action: PublicAction, token: string): Promise<ExchangeListing> {
+  return apiRequest(`/api/v1/exchange/public/${encodeURIComponent(id)}/${action}/`, token, { method: 'POST', body: '{}' });
+}
+
+/** Badge tone for a public model's verdict: only scores ModelAnvil reproduced itself read as good news. */
+export function verdictTone(verdict: PublicVerdict | null): 'success' | 'info' | 'error' | 'caution' | 'neutral' {
+  return verdict === 'checked' ? 'success' : verdict === 'checking' ? 'info' : verdict === 'differs' ? 'error'
+    : verdict === 'partly_checked' ? 'caution' : 'neutral';
+}
+
+/** The human-readable public card for a published model. */
+export function publicCardUrl(state: Pick<PublicState, 'url'>): string | null {
+  return state.url ? `${state.url}?as=markdown` : null;
+}
 
 export function getExchange(token: string, signal?: AbortSignal): Promise<ExchangeState> {
   return apiRequest<ExchangeState>('/api/v1/exchange/', token, { signal });

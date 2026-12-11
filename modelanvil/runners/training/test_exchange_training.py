@@ -25,7 +25,9 @@ from modelanvil.runners.training.runtime import CONTRACT_DIGEST, LIMITS, RUNTIME
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'], MODELANVIL_EXPERIMENTAL_EXCHANGE=True)
-class TrainOnASharedModelTests(TestCase):
+class SharedModelSetup(TestCase):
+    """Two projects in one organization, a tiny CPU base model in the first, and a local CPU worker."""
+
     def setUp(self):
         root = tempfile.TemporaryDirectory(); self.addCleanup(root.cleanup)
         override = override_settings(MODELANVIL={**settings.MODELANVIL, 'artifact_backend': 'filesystem', 'artifact_root': root.name})
@@ -97,11 +99,13 @@ class TrainOnASharedModelTests(TestCase):
         self.assertEqual(run.status, 'completed')
         return run
 
+
+class TrainOnASharedModelTests(SharedModelSetup):
     def answer(self, version, project):
         from modelanvil.runners.inference import generate, local_session
         version = ModelVersion.all_objects.get(pk=version.pk)
         with local_session(version, tenant=self.tenant.pk, project=project.pk) as session:
-            return generate(session, [{'role': 'user', 'content': 'ab'}], max_tokens=4)
+            return list(generate(session, [{'role': 'user', 'content': 'ab'}], max_tokens=4))
 
     def test_a_project_trains_on_a_model_it_adopted_and_loses_it_when_it_stops(self):
         first = self.train(self.a, self.base, self.data_a, 'owner')
@@ -120,7 +124,9 @@ class TrainOnASharedModelTests(TestCase):
         self.assertTrue(set(ProjectGrant.objects.filter(granted_to_project=self.b).values_list('role', flat=True)) == {Role.VIEWER})
 
         # B can chat with the adopted model: its committed files load from B's side.
-        self.assertTrue(self.answer(shared, self.b))
+        parts = self.answer(shared, self.b)
+        self.assertEqual(parts[-1]['usage']['completion_tokens'], 4)
+        self.assertTrue(''.join(part.get('text', '') for part in parts))
 
         second = self.train(self.b, shared, self.data_b, 'reuser')
         self.assertEqual(second.project_id, self.b.pk)

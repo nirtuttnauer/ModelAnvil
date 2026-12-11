@@ -395,6 +395,15 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - A model built on another project's files can't be shared again from here; the share is refused with a reason.
 - Where: `#models?tab=organization`, `#runs/training/<run id>`
 
+### RR-08 Publish a model with scores ModelAnvil checked itself (experimental)
+**As a** model builder, **I want** to publish a shared model with scores that anyone can trust **so that** people outside my organization can pick it without taking my word for its numbers.
+- Off unless `MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` and `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`; nothing appears when it is off.
+- A manager of the project that shared the model sees "Publish publicly", which first says what becomes visible (name, base model, data names and licenses, scores, speeds, family tree) and what stays private (failure cases, examples, cost).
+- After publishing, the card shows "Public" with a verdict (Scores checked, Some scores checked, Checking scores, A score did not hold up, Scores not checked) and one line per claimed score: claimed value, re-run value and Reproduced, Did not reproduce, Re-run in progress, or Cannot be re-run here with the reason.
+- A reproduced score counts for 30 days, then asks to be checked again; "Check scores again" and the daily `recheck_public_scores` job re-run it.
+- "Public card" opens the public model card (no sign-in) with a Score checks table; "Make private" takes it down. Other projects see the verdict and checks too.
+- Where: `#models?tab=organization`, `/api/v1/public/models/`
+
 ---
 
 ## 6. Evaluate
