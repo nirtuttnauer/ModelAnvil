@@ -234,8 +234,9 @@ def validate(spec):
     if latency is not None and (type(latency) is not int or not 1 <= latency <= 600_000):
         raise ValueError('Latency must be a whole number of milliseconds, up to 10 minutes.')
     metric = spec.get('metric') or METRIC_FOR_TASK[task]
-    if metric not in ('label', 'json_match', 'token_f1', 'regex'):
-        raise ValueError('Metric must be label, json_match, token_f1 or regex.')
+    # 'regex' needs a pattern, which a spec has no field for, so builds score with the other three.
+    if metric not in ('label', 'json_match', 'token_f1'):
+        raise ValueError('Metric must be label, json_match or token_f1.')
     examples = spec.get('examples', EXAMPLE_COUNTS[-1])
     if examples not in EXAMPLE_COUNTS:
         raise ValueError(f'Examples must be one of: {", ".join(map(str, EXAMPLE_COUNTS))}.')

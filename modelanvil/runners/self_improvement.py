@@ -68,8 +68,18 @@ def validate_settings(*, cadence='nightly', hour_utc=2, min_fixes=5):
     return {'cadence': cadence, 'hour_utc': hour_utc, 'min_fixes': min_fixes}
 
 
-def configure(deployment, *, actor, enabled, **values):
-    """Turn the policy on or off and save its schedule. Turning it on makes the engineer key it acts with."""
+def retire_policy_key(sender, instance, **kwargs):
+    """A policy going away (its deployment was deleted) switches off the key it acted with."""
+    from modelanvil.identity.models import ApiKey
+    if instance.api_key_id:
+        ApiKey.objects.filter(pk=instance.api_key_id).update(is_active=False)
+
+
+def configure(deployment, *, actor, enabled, owner=None, **values):
+    """Turn the policy on or off and save its schedule. Turning it on makes the engineer key it acts with.
+
+    ``owner`` is the person who turned it on: the key is theirs, so it stops working if they leave the workspace.
+    """
     from modelanvil.agent_access.secret_box import seal
     from modelanvil.identity.models import ApiKey, Role, generate_api_key
     from modelanvil.runners.models import SelfImprovementPolicy
@@ -84,7 +94,7 @@ def configure(deployment, *, actor, enabled, **values):
         if policy.enabled and (policy.api_key is None or not policy.api_key.is_active):
             secret, hashed = generate_api_key()
             policy.api_key = ApiKey.objects.create(tenant_id=deployment.tenant_id, project=deployment.project, role=Role.ENGINEER,
-                name=f'Self-improvement · {deployment.name}'[:200], secret_hash=hashed)
+                name=f'Self-improvement · {deployment.name}'[:200], secret_hash=hashed, created_by=owner)
             policy.sealed_key = seal({'secret': secret})
         if not policy.enabled and policy.api_key is not None:
             ApiKey.objects.filter(pk=policy.api_key_id).update(is_active=False)
@@ -265,10 +275,22 @@ def tick(now=None, driver_for=None):
         if not is_due(policy, now):
             continue
         try:
-            cycle = advance(start(policy), driver_for(policy))
-            report.append((cycle.deployment_name, cycle.status, cycle.reason))
+            cycle = start(policy)
         except SelfImprovementError as exc:
             report.append((policy.deployment.name, 'skipped', str(exc)))
+            continue
+        except Exception as exc:  # one broken policy must not stop the others
+            logger.exception('Self-improvement cycle could not start')
+            report.append((policy.deployment.name, 'skipped', f'Unexpected error: {exc.__class__.__name__}.'))
+            continue
+        try:
+            cycle = advance(cycle, driver_for(policy))
+        except SelfImprovementError as exc:
+            cycle = _finish(cycle, 'failed', str(exc))
+        except Exception as exc:  # noqa: BLE001 - finish it as failed rather than leave it half-started
+            logger.exception('Self-improvement cycle failed')
+            cycle = _finish(cycle, 'failed', f'Unexpected error: {exc.__class__.__name__}.')
+        report.append((cycle.deployment_name, cycle.status, cycle.reason))
     return report
 
 

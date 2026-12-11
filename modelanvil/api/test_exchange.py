@@ -70,6 +70,27 @@ class ExchangeTests(PassportFixture):
         self.assertEqual(self.act(listing, 'withdraw', self.mine).status_code, 200)
         self.assertEqual(self.client.get('/api/v1/exchange/', **self.theirs).json()['listings'], [])
 
+    def test_withdraw_and_share_need_the_owner_project(self):
+        listing = self.share().json()['id']
+        self.assertEqual(self.share(headers=self.auth).status_code, 409)
+        self.assertEqual(self.act(listing, 'withdraw', self.auth).status_code, 409)
+        self.assertEqual(self.client.get('/api/v1/exchange/', **self.theirs).json()['listings'][0]['id'], listing)
+
+    def test_releasing_one_model_keeps_what_another_adopted_model_needs(self):
+        ModelVersion.objects.filter(pk=self.parent_output.pk).update(project=self.project)
+        self.parent.project = self.project
+        self.parent.save()
+        newer = self.share().json()['id']
+        older = self.client.post('/api/v1/exchange/listings/', {'training_run': str(self.parent.run_id)}, format='json', **self.mine)
+        self.assertEqual(older.status_code, 201, older.content)
+        self.act(newer, 'adopt', self.theirs)
+        self.act(older.json()['id'], 'adopt', self.theirs)
+        self.assertEqual(self.act(newer, 'release', self.theirs).status_code, 200)
+        kinds = set(ProjectGrant.objects.filter(granted_to_project=self.other).values_list('resource_type', flat=True))
+        self.assertEqual(kinds, {'modelversion', 'model', 'tokenizerversion'})
+        self.assertFalse(ProjectGrant.objects.filter(granted_to_project=self.other, resource_type='modelversion',
+                                                     resource_id=self.output.model_version_id).exists())
+
     def test_withdrawing_keeps_existing_users_and_resharing_carries_them_over(self):
         listing = self.share().json()['id']
         self.act(listing, 'adopt', self.theirs)

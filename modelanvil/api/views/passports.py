@@ -174,9 +174,10 @@ class ExchangeShare(APIView):
         except Exception:  # noqa: BLE001 - bad uuid and unknown run read the same
             raise NotFound('Training run not found.')
         active = get_active_project()
-        if active and str(run.project_id) != str(active):
+        if not active or str(run.project_id) != str(active):
             return _refused(exchange.ExchangeRefused('Share a model from the project that trained it.'))
-        summary = request.data.get('summary') if isinstance(request.data.get('summary'), str) else ''
+        data = request.data if isinstance(request.data, dict) else {}
+        summary = data.get('summary') if isinstance(data.get('summary'), str) else ''
         try:
             listing = exchange.share(run, actor=_actor(request), summary=summary)
         except exchange.ExchangeRefused as exc:
@@ -215,7 +216,7 @@ class ExchangeAction(APIView):
         project = _active_project()
         try:
             if action == 'withdraw':
-                if project is not None and str(project.pk) != str(listing.project_id):
+                if project is None or str(project.pk) != str(listing.project_id):
                     raise exchange.ExchangeRefused('Only the project that shared a model can stop sharing it.')
                 exchange.withdraw(listing, actor=_actor(request))
                 return Response({'withdrawn': True})

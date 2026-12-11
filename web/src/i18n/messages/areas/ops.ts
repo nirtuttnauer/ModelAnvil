@@ -335,7 +335,7 @@ export const ops = {
   'home.addressHint': ['Shown on the other computer, for example 192.168.1.20.', 'מוצגת במחשב השני, למשל 192.168.1.20.', 'Aparece en el otro ordenador, por ejemplo 192.168.1.20.', 'Wird auf dem anderen Computer angezeigt, zum Beispiel 192.168.1.20.'],
   'home.port': ['Port', 'פורט', 'Puerto', 'Port'],
   'home.code': ['Pairing code', 'קוד צימוד', 'Código de emparejamiento', 'Kopplungscode'],
-  'home.codeHint': ['The 12-character code shown on the other computer.', 'הקוד בן 12 התווים שמוצג במחשב השני.', 'El código de 12 caracteres que aparece en el otro ordenador.', 'Der 12-stellige Code auf dem anderen Computer.'],
+  'home.codeHint': ['The 16-character code shown on the other computer.', 'הקוד בן 16 התווים שמוצג במחשב השני.', 'El código de 16 caracteres que aparece en el otro ordenador.', 'Der 16-stellige Code auf dem anderen Computer.'],
   'home.cancel': ['Cancel', 'ביטול', 'Cancelar', 'Abbrechen'],
   'home.check': ['Check now', 'בדיקה עכשיו', 'Comprobar ahora', 'Jetzt prüfen'],
   'home.remove': ['Remove', 'הסרה', 'Quitar', 'Entfernen'],

@@ -601,7 +601,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             if set(data) - {'enabled', 'cadence', 'hour_utc', 'min_fixes'} or type(data.get('enabled')) is not bool:
                 raise serializers.ValidationError('Send enabled (true or false), and optionally cadence, hour_utc and min_fixes.')
             try:
-                policy = si.configure(item, actor=request.user.pk, enabled=data['enabled'],
+                policy = si.configure(item, actor=request.user.pk, owner=getattr(request.auth, 'created_by', None), enabled=data['enabled'],
                                       **{k: data[k] for k in ('cadence', 'hour_utc', 'min_fixes') if k in data})
             except ValueError as exc:
                 raise serializers.ValidationError(str(exc)) from None

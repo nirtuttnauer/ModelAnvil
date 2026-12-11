@@ -16,7 +16,7 @@ from datetime import timedelta
 from django.db import transaction
 from django.utils import timezone
 
-from modelanvil.builds.models import ACTIVE, STEPS, TERMINAL, ModelBuild
+from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil.builds import teacher
 
 log = logging.getLogger(__name__)
@@ -61,6 +61,13 @@ def issue_key(build, *, user=None, role=None):
     granted = Role.ENGINEER if role is None or role_at_least(role, Role.ENGINEER) else role
     return ApiKey.objects.create(tenant_id=build.tenant_id, project_id=build.project_id, name=f'Model build {build.name}'[:200],
                                  secret_hash=hashed, role=granted, created_by=user, expires_at=timezone.now() + KEY_LIFETIME)
+
+
+def extend_key(build):
+    """Keep the key alive while the build is still moving, e.g. after days waiting for test-case approval."""
+    from modelanvil.identity.models import ApiKey
+    if build.agent_key_id:
+        ApiKey.objects.filter(pk=build.agent_key_id, is_active=True).update(expires_at=timezone.now() + KEY_LIFETIME)
 
 
 def revoke_key(build):
@@ -117,6 +124,10 @@ def _mark(build, step_id, state, note=None):
     item['state'] = state
     if note is not None:
         item['note'] = note[:500]
+    if state == 'running' and build.pk:
+        # Renew the claim as a long step makes progress, so another runner never starts the same step twice.
+        build.claimed_until = timezone.now() + CLAIM
+        ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=build.claimed_until)
 
 
 def _next(build, step_id, state='done', note=None):
@@ -244,6 +255,12 @@ def verdict(cases):
             'base_score': round(base / total, 3) if total else None, 'trained_score': round(trained / total, 3) if total else None}
 
 
+def answer_tokens(cases):
+    """Room for the longest expected answer (about 3 characters a token, doubled), so JSON and chat replies are not cut off."""
+    longest = max((len(str(case.get('expected') or '')) for case in cases), default=0)
+    return min(512, max(64, 2 * math.ceil(longest / 3)))
+
+
 def step_evaluate(build, ctx):
     from modelanvil.runners.task_metrics import score
     trained, base = build.result.get('trained_model'), build.result.get('base_model')
@@ -251,9 +268,10 @@ def step_evaluate(build, ctx):
         raise StepError('The trained or base model is missing, so the blind test cannot run.')
     config, cases = scorer_config(build.spec), []
     ask_trained, ask_base = chat_with(ctx, trained), chat_with(ctx, base)
+    limit = answer_tokens(build.test_cases)
     for case in build.test_cases:
         messages = [{'role': 'user', 'content': case['input']}]
-        base_answer, trained_answer = ask_base(messages, 64, 0.0), ask_trained(messages, 64, 0.0)
+        base_answer, trained_answer = ask_base(messages, limit, 0.0), ask_trained(messages, limit, 0.0)
         base_score, base_passed = score(base_answer, case['expected'], build.spec['metric'], config)
         trained_score, trained_passed = score(trained_answer, case['expected'], build.spec['metric'], config)
         cases.append({**case, 'base_answer': base_answer, 'trained_answer': trained_answer, 'base_passed': bool(base_passed),
@@ -321,19 +339,26 @@ def advance(build_pk, *, heavy=True):
     if build.status == 'waiting' and build.step == 'approve' and not build.approved_at:
         ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
         return None
+    def cancelled():
+        return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
+
     try:
         build.started_at = build.started_at or timezone.now()
         build.status = 'running'
+        extend_key(build)
         RUN[build.step](build, context_for(build))
     except StepError as exc:
-        _mark(build, build.step, 'failed', str(exc))
-        _finish(build, 'failed', str(exc))
+        # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
+        if not cancelled():
+            _mark(build, build.step, 'failed', str(exc))
+            _finish(build, 'failed', str(exc))
     except Exception:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
-        log.exception('model build %s failed on %s', build.build_id, build.step)
-        message = f'ModelAnvil hit an internal error on the "{TITLES[build.step]}" step.'
-        _mark(build, build.step, 'failed', message)
-        _finish(build, 'failed', message)
-    if build.status not in TERMINAL and ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists():
+        if not cancelled():
+            log.exception('model build %s failed on %s', build.build_id, build.step)
+            message = f'ModelAnvil hit an internal error on the "{TITLES[build.step]}" step.'
+            _mark(build, build.step, 'failed', message)
+            _finish(build, 'failed', message)
+    if build.status != 'cancelled' and cancelled():
         _mark(build, build.step, 'skipped', 'Cancelled.')
         _finish(build, 'cancelled')
     build.claimed_until = None

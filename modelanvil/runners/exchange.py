@@ -109,7 +109,14 @@ def release(listing, project, *, actor: str = '') -> None:
     from modelanvil.runners.models import ExchangeAdoption
     with transaction.atomic():
         deleted, _ = ExchangeAdoption.all_objects.filter(tenant_id=listing.tenant_id, listing=listing, project=project).delete()
+        # Another model this project still uses from the same owner can share the logical model or the tokenizer.
+        still_needed = {target for other in ExchangeAdoption.all_objects.filter(
+            tenant_id=listing.tenant_id, project=project, listing__project_id=listing.project_id)
+            .select_related('listing__model_version__model', 'listing__model_version__tokenizer')
+            for target in _grant_targets(other.listing)}
         for resource_type, resource_id in _grant_targets(listing):
+            if (resource_type, resource_id) in still_needed:
+                continue
             ProjectGrant.all_objects.filter(tenant_id=listing.tenant_id, project_id=listing.project_id, granted_to_project=project,
                                             resource_type=resource_type, resource_id=resource_id).delete()
     if deleted:

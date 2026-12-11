@@ -68,12 +68,22 @@ class ProtocolTests(SimpleTestCase):
     def test_pairing_codes_carry_part_of_the_fingerprint_and_a_secret(self):
         fingerprint = hashlib.sha256(b'cert').hexdigest()
         code = home_protocol.pairing_code(fingerprint, 'AB12C')
-        self.assertRegex(code, r'^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$')
+        self.assertRegex(code, r'^[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}-[0-9A-Z]{4}$')
         prefix, secret = home_protocol.split_code(code.lower().replace('-', ' '))
         self.assertEqual(prefix, home_protocol.fingerprint_part(fingerprint))
         self.assertEqual(secret, 'AB12C')
         with self.assertRaises(ValueError):
             home_protocol.split_code('1234')
+
+    def test_downloads_refuse_file_names_that_leave_the_job_folder(self):
+        client = home_client.HelperClient('127.0.0.1', 1, '0' * 64, 'mah_x')
+        with tempfile.TemporaryDirectory() as folder:
+            for bad in ('../../.bashrc', '/etc/passwd', 'a/../../b', None):
+                with patch.object(client, 'list_files', return_value=[{'name': bad}]), \
+                     patch.object(client, 'download') as download:
+                    with self.assertRaises(home_client.HelperError, msg=bad):
+                        client.download_dir('job', 'checkpoint', Path(folder) / 'checkpoint')
+                    download.assert_not_called()
 
     def test_paths_stay_inside_the_job_folder(self):
         self.assertEqual(home_protocol.relative_path('base/config.json'), 'base/config.json')
@@ -137,6 +147,16 @@ class HelperServiceTests(SimpleTestCase):
         self.assertNotEqual(home_helper.read_state(self.home)['code'], first)
         with self.assertRaises(home_client.HelperError):
             home_client.pair('127.0.0.1', self.port, first, 'x')
+
+    def test_pairing_pauses_after_several_codes_are_guessed_wrong(self):
+        for _ in range(home_protocol.MAX_FAILED_CODES):
+            code = home_helper.read_state(self.home)['code']
+            for _ in range(home_protocol.MAX_PAIR_ATTEMPTS):
+                with self.assertRaises(home_client.HelperError):
+                    home_client.pair('127.0.0.1', self.port, wrong(code), 'x')
+        with self.assertRaises(home_client.HelperError) as paused:
+            home_client.pair('127.0.0.1', self.port, home_helper.read_state(self.home)['code'], 'x')
+        self.assertIn('paused', str(paused.exception))
 
     def test_requests_need_the_token_and_the_pinned_certificate(self):
         client, paired = self.pair()
@@ -302,7 +322,8 @@ class HomeComputerApiTests(HomeTrainingSetup, TestCase):
         self.assertEqual([c['name'] for c in listed['computers']], ['Gaming PC'])
         self.assertFalse(listed['can_manage'])
         self.assertIsNone(listed['helper'])
-        checked = self.clients['member'].post(f'/api/v1/home-computers/{computer.computer_id}/', format='json')
+        self.assertEqual(self.clients['member'].post(f'/api/v1/home-computers/{computer.computer_id}/', format='json').status_code, 403)
+        checked = self.clients['admin'].post(f'/api/v1/home-computers/{computer.computer_id}/', format='json')
         self.assertEqual(checked.json()['state'], 'ready')
         removed = self.clients['admin'].delete(f'/api/v1/home-computers/{computer.computer_id}/')
         self.assertEqual(removed.status_code, 204)
@@ -335,6 +356,15 @@ class HomeComputerApiTests(HomeTrainingSetup, TestCase):
         self.assertEqual(self.clients['member'].get('/api/v1/home-computers/helper/').status_code, 403)
         state = self.clients['admin'].get('/api/v1/home-computers/helper/').json()
         self.assertEqual(state, {'enabled': False, 'running': False})
+
+    def test_helper_mode_is_not_offered_to_one_workspace_on_a_shared_server(self):
+        from modelanvil.identity.models import Tenant
+        Tenant.objects.create(slug='home-neighbour', name='Neighbour')
+        self.assertEqual(self.clients['admin'].get('/api/v1/home-computers/helper/').status_code, 403)
+        self.assertEqual(self.clients['admin'].post('/api/v1/home-computers/helper/', {'enabled': True}, format='json').status_code, 403)
+        self.assertIsNone(self.clients['admin'].get('/api/v1/home-computers/').json()['helper'])
+        with override_settings(MODELANVIL_DESKTOP=True):
+            self.assertEqual(self.clients['admin'].get('/api/v1/home-computers/helper/').status_code, 200)
 
 
 @override_settings(MODELANVIL_EXPERIMENTAL_HOME_TRAINING=True, MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=True,

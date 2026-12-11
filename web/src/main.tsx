@@ -727,7 +727,7 @@ export function App() {
             <InboxPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Alignment' ? (
             <AlignmentPage

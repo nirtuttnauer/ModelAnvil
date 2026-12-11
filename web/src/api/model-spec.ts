@@ -3,7 +3,7 @@ import { apiRequest } from './client.ts';
 
 export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
-export type SpecMetric = 'label' | 'json_match' | 'token_f1' | 'regex';
+export type SpecMetric = 'label' | 'json_match' | 'token_f1';
 export type ModelSpec = {
   name: string; description: string; task: SpecTask; labels: string[]; language: string; parameters: number;
   device: SpecDevice; latency_ms: number | null; metric: SpecMetric; examples: 12 | 24 | 48;

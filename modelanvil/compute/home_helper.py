@@ -232,6 +232,7 @@ class Helper:
         self.job: Job | None = None
         self._observed = None
         self._observed_at = 0.0
+        self.failed_codes = 0
         self.rotate_code()
         self._clean_cache()
         shutil.rmtree(self.jobs, ignore_errors=True)  # a restarted helper has no live jobs
@@ -296,9 +297,12 @@ class Helper:
             if time.time() >= self.code_expires:
                 self.rotate_code()
                 raise PermissionError('The pairing code expired. Use the new code shown on this computer.')
+            if self.failed_codes >= protocol.MAX_FAILED_CODES:
+                raise PermissionError('Pairing is paused after too many wrong codes. Ask for a new code on this computer to pair again.')
             if not protocol.secrets_match(self.secret, given.upper()):
                 self.attempts += 1
                 if self.attempts >= protocol.MAX_PAIR_ATTEMPTS:
+                    self.failed_codes += 1
                     self.rotate_code()
                     raise PermissionError('Too many wrong codes. Use the new code shown on this computer.')
                 raise PermissionError('That code is not right. Check the code shown on this computer.')
@@ -308,6 +312,7 @@ class Helper:
             rows.append({'client_id': client_id, 'name': client_name, 'token_sha256': protocol.token_hash(token),
                          'paired_at': datetime.datetime.now(datetime.timezone.utc).isoformat()})
             self._save_paired(rows)
+            self.failed_codes = 0
             self.rotate_code()  # each code pairs one computer
         return {'token': token, 'client_id': client_id, 'helper_id': self.helper_id, 'name': self.name,
                 'protocol': protocol.PROTOCOL}
@@ -482,6 +487,7 @@ class Helper:
             if marker.exists():  # the app asked for a fresh code
                 with contextlib.suppress(OSError):
                     marker.unlink()
+                self.failed_codes = 0  # someone at this computer asked: pairing may resume
                 self.rotate_code()
             if self.job and not self.job.done and time.monotonic() - self.job.touched > IDLE_JOB_SECONDS:
                 self.job.stop()  # the computer that started it is gone

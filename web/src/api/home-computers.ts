@@ -44,8 +44,10 @@ export function minutesLeft(expiresAt: number | undefined, now = Date.now()): nu
   return expiresAt ? Math.max(0, Math.ceil((expiresAt * 1000 - now) / 60000)) : 0;
 }
 
-/** Accept "abcd efgh jklm" and show it the way the helper does. */
+export const CODE_LENGTH = 16;
+
+/** Accept "abcd efgh jklm npqr" and show it the way the helper does. */
 export function formatCode(raw: string): string {
-  const clean = raw.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, 12);
+  const clean = raw.toUpperCase().replace(/[^0-9A-Z]/g, '').slice(0, CODE_LENGTH);
   return clean.match(/.{1,4}/g)?.join('-') ?? '';
 }

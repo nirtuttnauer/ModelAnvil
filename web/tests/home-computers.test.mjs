@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { deviceSummary, formatCode, minutesLeft } from '../src/api/home-computers.ts';
 
 test('pairing codes are shown in groups of four however they are typed', () => {
-  assert.equal(formatCode('abcd efgh jklm'), 'ABCD-EFGH-JKLM');
+  assert.equal(formatCode('abcd efgh jklm npqr'), 'ABCD-EFGH-JKLM-NPQR');
   assert.equal(formatCode('ab-cd'), 'ABCD');
-  assert.equal(formatCode('ABCD-EFGH-JKLM-NOPQ'), 'ABCD-EFGH-JKLM');
+  assert.equal(formatCode('ABCD-EFGH-JKLM-NPQR-STVW'), 'ABCD-EFGH-JKLM-NPQR');
   assert.equal(formatCode(''), '');
 });
 

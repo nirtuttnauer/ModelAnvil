@@ -117,7 +117,13 @@ class Connection:
             try:
                 self.queue.put_nowait(None)
             except asyncio.QueueFull:
-                pass
+                # The writer must still wake up and close: what is queued is stale once we are closing.
+                while True:
+                    try:
+                        self.queue.get_nowait()
+                    except asyncio.QueueEmpty:
+                        break
+                self.queue.put_nowait(None)
 
 
 class Hub:

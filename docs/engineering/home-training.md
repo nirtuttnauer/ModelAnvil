@@ -13,7 +13,7 @@ Home training uses the [imported-model runtime](scale-training.md) (`modelanvil.
 
 ## Using it
 
-1. On the computer that will do the training (the **helper**), open Infrastructure > Home computers and turn on **Helper mode**. It shows a 12-character pairing code and the computer's address. Without the desktop app, run `python manage.py run_home_helper`.
+1. On the computer that will do the training (the **helper**), open Infrastructure > Home computers and turn on **Helper mode**. It shows a 16-character pairing code and the computer's address. Without the desktop app, run `python manage.py run_home_helper`.
 2. On the computer you work on, choose **Find computers** (or **Pair by address**), pick the helper and type the code.
 3. The helper appears as a worker in its own pool, `Home computer · <name>`. Choose that pool in Fine-tune > Advanced and launch as usual. Preflight asks the helper for its device and memory and plans memory against them.
 

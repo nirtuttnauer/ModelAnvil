@@ -271,3 +271,17 @@ class HubTests(TransactionTestCase):
             await olga.hang_up(); await vera.hang_up()
 
         self.run_async(scenario())
+
+
+class ConnectionCloseTests(TestCase):
+    def test_closing_a_full_queue_still_wakes_the_writer(self):
+        async def scenario():
+            person = hub_module.Person(key_id='k', user_id='u', name='Ada', role='viewer', tenant_id='t', project_id='p')
+            conn = hub_module.Connection(id='c1', person=person)
+            for index in range(hub_module.QUEUE_LIMIT):
+                conn.push({'t': 'cursor', 'n': index}, droppable=True)
+            self.assertTrue(conn.queue.full())
+            conn.push({'t': 'change'})  # not droppable: too far behind, so the connection closes
+            self.assertEqual(conn.closing, 1013)
+            self.assertIsNone(await asyncio.wait_for(conn.queue.get(), timeout=1))
+        asyncio.run(scenario())

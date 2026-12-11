@@ -206,9 +206,18 @@ class HelperClient:
             connection.close()
 
     def download_dir(self, job_id, directory, target: Path):
-        total = 0
+        total, root = 0, Path(target).resolve()
         for row in self.list_files(job_id, directory):
-            total += self.download(job_id, f'{directory}/{row["name"]}', Path(target) / row['name'])
+            name = row.get('name') if isinstance(row, dict) else None
+            # The helper names the files; never let a name step outside the job folder on this computer.
+            try:
+                clean = protocol.relative_path(name)
+            except ValueError:
+                raise HelperError(f'The helper sent an unsafe file name: {str(name)[:80]!r}.') from None
+            local = (root / clean).resolve()
+            if not local.is_relative_to(root):
+                raise HelperError(f'The helper sent an unsafe file name: {str(name)[:80]!r}.')
+            total += self.download(job_id, f'{directory}/{clean}', local)
         return total
 
 

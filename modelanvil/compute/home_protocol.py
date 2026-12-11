@@ -29,10 +29,12 @@ DISCOVERY_PROBE = b'MODELANVIL-HOME-DISCOVER-1'
 DISCOVERY_REPLY = b'MODELANVIL-HOME-HELPER-1 '
 # Crockford base32 without I, L, O and U, so codes are easy to read aloud and type.
 ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ'
-FINGERPRINT_CHARS = 7  # 35 bits of the certificate fingerprint
+FINGERPRINT_CHARS = 11  # 55 bits of the certificate fingerprint: too many to grind a matching certificate
 SECRET_CHARS = 5       # 25 bits of one-time secret; the helper allows a few tries per code
 CODE_SECONDS = 600
 MAX_PAIR_ATTEMPTS = 5
+# After this many codes in a row are used up by wrong guesses, pairing pauses until helper mode restarts.
+MAX_FAILED_CODES = 3
 TRAINER_FILES = ('trainer.py', 'planner.py')
 # Spec fields that hold paths. The main computer sends them relative to the job folder.
 PATH_FIELDS = ('model_dir', 'train_path', 'validation_path', 'output_dir', 'resume_dir', 'checkpoint_dir')

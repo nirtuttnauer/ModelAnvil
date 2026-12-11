@@ -189,6 +189,26 @@ class SelfImprovementTests(DeploymentApiTests):
         self.assertFalse(si.is_due(policy, at(12, 2)))
         self.assertTrue(si.is_due(policy, at(18, 2)))
 
+    def test_deleting_the_deployment_switches_off_its_key(self):
+        self.enable()
+        key = SelfImprovementPolicy.all_objects.get().api_key_id
+        self.assertEqual(self.client.delete('/api/v1/deployments/support-bot/').status_code, 204)
+        self.assertFalse(SelfImprovementPolicy.all_objects.exists())
+        self.assertFalse(ApiKey.objects.get(pk=key).is_active)
+
+    def test_an_unexpected_error_fails_that_cycle_and_tick_carries_on(self):
+        self.enable(min_fixes=1, hour_utc=0)
+        self.fixes(1)
+        now = datetime.now(tz.utc).replace(hour=0, minute=10) + timedelta(days=1)
+
+        class Broken(FakeDriver):
+            def build_dataset(self, *args, **kwargs):
+                raise KeyError('revision')
+        with ON:
+            report = si.tick(now=now, driver_for=lambda policy: Broken(self.second))
+        self.assertEqual(report[0][:2], ('support-bot', 'failed'))
+        self.assertIn('KeyError', report[0][2])
+
     def test_tick_runs_due_policies_and_reports_skips(self):
         self.enable(min_fixes=5, hour_utc=0)
         now = datetime.now(tz.utc).replace(hour=0, minute=10) + timedelta(days=1)

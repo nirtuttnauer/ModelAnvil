@@ -351,7 +351,12 @@ def serve(stop: threading.Event | None = None, interval=5.0):
     while not stop.is_set():
         if enabled():
             for computer in HomeComputer.all_objects.all():
-                refresh(computer)
+                try:
+                    refresh(computer)
+                except Exception as exc:  # noqa: BLE001 - one unreadable computer must not stop the others
+                    log.exception('home computer %s could not be refreshed', computer.computer_id)
+                    HomeComputer.all_objects.filter(pk=computer.pk).update(last_error=f'Could not check this computer: {exc}'[:500])
+                    continue
                 key = str(computer.computer_id)
                 if key not in loops or not loops[key].is_alive():
                     loops[key] = threading.Thread(target=execute_for, args=(computer.computer_id, stop), daemon=True,

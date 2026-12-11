@@ -2,9 +2,11 @@
 import itertools
 import json
 import re
+from datetime import timedelta
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
+from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.builds import pipeline, teacher
@@ -180,6 +182,35 @@ class BuildFlowTests(TestCase):
             self.start()
         self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 400)
         self.assertEqual(len(self.client.get('/api/v1/model-builds/').data['results']), 4)
+
+    def test_cancelling_mid_step_ends_cancelled_not_failed(self):
+        data = self.start(review='skip')
+        build = ModelBuild.all_objects.get(build_id=data['build_id'])
+
+        def write_then_cancel(b, ctx):
+            ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
+            raise pipeline.StepError('Only 3 examples passed review.')
+        with patch.dict(pipeline.RUN, {'write': write_then_cancel}):
+            build = pipeline.advance(build.pk)
+        self.assertEqual((build.status, build.error), ('cancelled', ''))
+        self.assertEqual(ModelBuild.all_objects.get(pk=build.pk).status, 'cancelled')
+
+    def test_key_is_extended_when_a_build_moves_again(self):
+        data = self.start(review='skip')
+        build = ModelBuild.all_objects.get(build_id=data['build_id'])
+        ApiKey.objects.filter(pk=build.agent_key_id).update(expires_at=timezone.now() + timedelta(minutes=5))
+        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: None}):
+            pipeline.advance(build.pk)
+        self.assertGreater(ApiKey.objects.get(pk=build.agent_key_id).expires_at, timezone.now() + timedelta(days=2))
+
+    def test_specs_cannot_ask_for_a_pattern_metric(self):
+        body = {'spec': {**self.spec, 'metric': 'regex'}}
+        self.assertEqual(self.client.post('/api/v1/model-builds/', body, format='json').status_code, 400)
+
+    def test_answers_get_room_for_the_longest_expected_reply(self):
+        self.assertEqual(pipeline.answer_tokens([{'expected': 'billing'}]), 64)
+        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 300}]), 200)
+        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 512)
 
     def test_rejects_bad_requests_and_viewers(self):
         for body in ({'spec': {**self.spec, 'task': 'x'}}, {'spec': self.spec, 'review': 'later'}, {'spec': self.spec, 'extra': 1}):

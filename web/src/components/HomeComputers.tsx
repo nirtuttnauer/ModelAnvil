@@ -2,7 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { HardDrive, Laptop, Monitor, RefreshCw, Search, Trash2, Wifi } from 'lucide-react';
 import { errorMessage } from '../api/client';
 import {
-  DEFAULT_HELPER_PORT, checkHomeComputer, deviceSummary, discoverHomeComputers, formatCode, loadHomeComputers, minutesLeft,
+  CODE_LENGTH, DEFAULT_HELPER_PORT, checkHomeComputer, deviceSummary, discoverHomeComputers, formatCode, loadHomeComputers, minutesLeft,
   pairHomeComputer, removeHomeComputer, setHelperMode,
   type FoundComputer, type HelperMode, type HomeComputer, type HomeComputerList, type HomeComputerState,
 } from '../api/home-computers';
@@ -127,10 +127,10 @@ function PairComputers({ token, paired, onPaired }: { token: string; paired: Hom
         <TextControl label={t('home.port')} type="number" min={1} max={65535} value={target.port}
           onChange={e => setTarget({ ...target, port: Number(e.target.value) })} />
       </div>}
-      <TextControl label={t('home.code')} hint={t('home.codeHint')} required className="home-code-input" value={code} placeholder="XXXX-XXXX-XXXX"
+      <TextControl label={t('home.code')} hint={t('home.codeHint')} required className="home-code-input" value={code} placeholder="XXXX-XXXX-XXXX-XXXX"
         autoComplete="one-time-code" spellCheck={false} autoFocus onChange={e => setCode(formatCode(e.target.value))} />
       <div className="home-pair-actions">
-        <Button type="submit" variant="primary" size="sm" disabled={busy || code.replace(/-/g, '').length !== 12}>{busy ? t('home.pairing') : t('home.pair')}</Button>
+        <Button type="submit" variant="primary" size="sm" disabled={busy || code.replace(/-/g, '').length !== CODE_LENGTH}>{busy ? t('home.pairing') : t('home.pair')}</Button>
         <Button type="button" size="sm" variant="quiet" onClick={() => { setTarget(null); setError(''); }}>{t('home.cancel')}</Button>
       </div>
     </form>}

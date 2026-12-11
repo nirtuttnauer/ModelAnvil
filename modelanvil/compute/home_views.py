@@ -31,6 +31,15 @@ def _can_manage(request):
             and key_project_restriction(request) is None)
 
 
+def _helper_allowed():
+    """Helper mode lends this machine's hardware out, so it belongs to the person who owns the machine: the desktop app
+    or an installation with a single workspace, never one workspace's admin on a shared server."""
+    from django.conf import settings
+
+    from modelanvil.identity.models import Tenant
+    return bool(getattr(settings, 'MODELANVIL_DESKTOP', False)) or Tenant.objects.count() <= 1
+
+
 def _guard(request, *, manage=True):
     if not home_service.enabled():
         return _error(ErrorCode.RESOURCE_NOT_FOUND, 'Training on another computer is not turned on for this installation.', 404)
@@ -64,7 +73,7 @@ class HomeComputers(APIView):
         rows = [home_service.serialize(c) for c in HomeComputer.objects.all()]
         manage = _can_manage(request)
         return Response({'enabled': True, 'can_manage': manage, 'computers': rows,
-                         'helper': home_service.helper_state() if manage else None})
+                         'helper': home_service.helper_state() if manage and _helper_allowed() else None})
 
 
 class HomeComputerDiscover(APIView):
@@ -105,10 +114,12 @@ class HomeComputerDetail(APIView):
         return HomeComputer.objects.filter(computer_id=computer_id).first()
 
     def post(self, request, computer_id):
-        """Check on it now."""
+        """Check on it now (contacts the helper and updates its row, so viewers cannot)."""
         denied = _guard(request, manage=False)
         if denied:
             return denied
+        if not role_at_least(getattr(request, 'modelanvil_role', None), Role.ENGINEER):
+            return _error(ErrorCode.FORBIDDEN, 'Viewers can see home computers but not contact them.', 403)
         computer = self._computer(computer_id)
         if computer is None:
             return _error(ErrorCode.RESOURCE_NOT_FOUND, 'No such computer.', 404)
@@ -129,14 +140,20 @@ class HomeComputerDetail(APIView):
 class HomeHelperMode(APIView):
     permission_classes = [IsAuthenticated]
 
-    def get(self, request):
+    def _denied(self, request):
         denied = _guard(request)
+        if denied is None and not _helper_allowed():
+            denied = _error(ErrorCode.FORBIDDEN, 'Helper mode is only available in the desktop app or on a single-workspace installation.', 403)
+        return denied
+
+    def get(self, request):
+        denied = self._denied(request)
         if denied:
             return denied
         return Response(home_service.helper_state())
 
     def post(self, request):
-        denied = _guard(request)
+        denied = self._denied(request)
         if denied:
             return denied
         data = HelperRequest(data=request.data)
