@@ -25,7 +25,7 @@ class StagedFilesDiskTests(SimpleTestCase):
     def stage(self, backend, free):
         with patch.object(hf_runtime, '_artifact', return_value=ARTIFACT), \
              patch.object(hf_runtime, 'artifact_storage_backend', return_value=backend), \
-             patch.object(hf_runtime.shutil, 'disk_usage', return_value=SimpleNamespace(free=free)):
+             patch('modelanvil.runners.disk_space.shutil.disk_usage', return_value=SimpleNamespace(free=free)):
             with hf_runtime.staged_files({'config.json': 'ref'}, 't', 'p'):
                 pass
 
