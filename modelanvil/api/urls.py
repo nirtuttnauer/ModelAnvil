@@ -6,7 +6,7 @@ alignment, RAG, Context Lab, releases, and operational endpoints.
 """
 
 from __future__ import annotations
-from modelanvil.api.views import application_feedback, accelerator_support, continued_corpus
+from modelanvil.api.views import application_feedback, accelerator_support, continued_corpus, failure_inbox
 
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
@@ -97,6 +97,7 @@ router.register("compute-prices", training_views.ComputePriceViewSet, basename="
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
 router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
+router.register("failures", failure_inbox.FailureViewSet, basename="failure")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")

@@ -20,3 +20,33 @@ change in the app. Rolling back moves the name to the previous model.
   object. The Playground keeps listing model versions only.
 - Names are 1–48 lowercase letters, digits and dashes and are unique per project.
   The last 20 changes are kept in `history`.
+
+## Failure inbox: bad answers become fixes or tests
+
+Every bad answer a deployed model gives can go to the project's failure inbox
+(`/api/v1/failures/`, the **Inbox** page). From there one click turns it into either
+a training example or a regression test.
+
+- **Report from your app** when a user marks a reply as bad:
+  `POST /api/v1/failures/` `{deployment, messages, reply, completion_id?, reason?, note?}`.
+  `messages` is the conversation the model answered, ending with the user message.
+  `completion_id` is the `id` of the chat completion (`chatcmpl-…`). With it, ModelAnvil
+  checks the text against the digests it logged for that call and marks the report
+  **verified**. Reasons: `wrong`, `unhelpful`, `unsafe`, `off_topic`, `format`,
+  `too_long`, `truncated`, `empty`, `repeating`, `other`. Reporting the same completion
+  twice keeps one row. Needs the engineer role, like calling the model.
+- **Report from Chat**: the thumbs-down on a reply does the same, with `source: "chat"`.
+- **Catch obvious failures**: `POST /api/v1/deployments/<name>/catch-failures/ {enabled}`.
+  Off by default. When on, replies that come back empty, cut off at the length limit or
+  stuck repeating themselves are added automatically. Nothing is stored for other calls.
+- **Fix it** (`POST /api/v1/failures/<id>/train/ {reply}`): the corrected reply is saved as
+  a chat training example. It must differ from the bad one.
+- **Test it** (`POST /api/v1/failures/<id>/test/ {test_set_id | new_set_name, kind}`): the
+  user turns (the last three) become a case in a regression test set. `kind` is `help` or
+  `decline`. A new set takes the deployment's system prompt as its job.
+- **Never both.** A question that is already a test case cannot be trained on, and a
+  question that is already a training example cannot become a test, so tests stay fair.
+- **Dismiss** (`POST /api/v1/failures/<id>/dismiss/`). `GET /api/v1/failures/summary/` gives
+  counts by status, reason and deployment.
+- Unresolved rows expire after the project's measurement retention period (Privacy
+  settings). At most 2,000 open failures are kept; the oldest go first.

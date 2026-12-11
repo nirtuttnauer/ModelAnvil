@@ -465,6 +465,7 @@ def _deployment_json(item, request=None):
             'model_version_id': str(version.model_version_id), 'model_version': version.pk, 'model_name': version.model.name,
             'revision_no': version.revision_no, 'system_prompt': item.system_prompt, 'temperature': item.temperature,
             'max_tokens': item.max_tokens, 'history': list(reversed(item.history)), 'can_roll_back': previous_version_id(item) is not None,
+            'catch_failures': item.catch_failures,
             'created_at': item.created_at.isoformat(), 'updated_at': item.updated_at.isoformat()}
 
 
@@ -550,6 +551,20 @@ class DeploymentViewSet(TenantScopedViewSet):
         record_audit('deployment.rollback', 'model_deployment', item.deployment_id,
             input_snapshot={'name': item.name, 'model_version': str(item.model_version.model_version_id)})
         return Response(_deployment_json(self._get(name)))
+
+    @action(detail=True, methods=['post'], url_path='catch-failures')
+    def catch_failures(self, request, name=None):
+        """Turn automatic failure catching on or off: empty, cut-off and looping replies go to the failure inbox."""
+        self._require_engineer()
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {'enabled'} or type(data['enabled']) is not bool:
+            raise serializers.ValidationError('Send {"enabled": true} or {"enabled": false}.')
+        item = self._get(name)
+        item.catch_failures = data['enabled']
+        item.save(update_fields=['catch_failures', 'updated_at'])
+        record_audit('deployment.catch_failures', 'model_deployment', item.deployment_id,
+            input_snapshot={'name': item.name, 'enabled': item.catch_failures})
+        return Response(_deployment_json(item))
 
     def destroy(self, request, name=None):
         self._require_engineer()
@@ -990,6 +1005,7 @@ class InferenceViewSet(TenantScopedViewSet):
     def completions(self, request):
         project = selected_project()
         deployment = self._apply_deployment(request, project)
+        request._request.modelanvil_deployment = deployment
         response = self._completions(request, project)
         if deployment is not None:
             response['X-ModelAnvil-Deployment'] = f'{deployment.name}; model={deployment.model_version.model_version_id}'
@@ -1150,6 +1166,10 @@ class InferenceViewSet(TenantScopedViewSet):
                     traffic_capture.record(request, project, model_ref=str(options['model']),
                         model_name=version.model.name if version is not None else record.provider_snapshot.get('name', ''),
                         messages=options['messages'], reply=output, usage=final.get('usage'), elapsed_seconds=final.get('elapsed_seconds'))
+                if status == 'completed':
+                    from modelanvil.runners import failure_inbox
+                    failure_inbox.catch(request, project, record=record, messages=options['messages'], reply=output,
+                                        finish_reason=final.get('finish_reason'))
 
         try:
             if provider is not None:

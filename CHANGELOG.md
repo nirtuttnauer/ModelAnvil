@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Failure inbox for deployed models: apps report bad answers (checked against what was served), Chat gets a thumbs-down, and a deployment can catch empty, cut-off and looping replies by itself. One click turns each failure into a training example or a regression test, never both, so tests stay fair.
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 ### Fixed

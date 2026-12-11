@@ -1,0 +1,25 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .inbox-page { display: grid; gap: var(--space-16); }
+  .inbox-toolbar { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-12); }
+  .inbox-list { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+  .inbox-item { display: grid; gap: var(--space-8); padding: var(--space-16); border: 1px solid var(--border); border-inline-start: 3px solid var(--caution-border); border-radius: var(--radius-panel); background: var(--surface); }
+  .inbox-item[data-status="trained"], .inbox-item[data-status="tested"] { border-inline-start-color: var(--success-border); }
+  .inbox-item[data-status="dismissed"] { border-inline-start-color: var(--border); }
+  .inbox-meta { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .inbox-question, .inbox-reply, .inbox-turns p, .inbox-note { display: grid; gap: var(--space-4); margin: 0; white-space: pre-wrap; }
+  .inbox-question strong, .inbox-reply strong, .inbox-turns strong, .inbox-note strong { color: var(--text-secondary); font-size: var(--type-12); }
+  .inbox-reply { padding: var(--space-8) var(--space-12); border-radius: var(--radius-control); background: var(--error-surface); }
+  .inbox-turns { display: grid; gap: var(--space-8); }
+  .inbox-outcome { display: inline-flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); }
+  .inbox-outcome[data-status="trained"], .inbox-outcome[data-status="tested"] { color: var(--success); }
+  .inbox-draft { display: grid; gap: var(--space-12); padding-block-start: var(--space-8); border-block-start: 1px solid var(--border); }
+  .inbox-draft p { margin: 0; }
+  .inbox-test-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-12); }
+  .inbox-expect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+  .inbox-setup-summary { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .inbox-setup { display: grid; gap: var(--space-16); }
+  .inbox-setup section { display: grid; gap: var(--space-8); }
+  .inbox-setup h3, .inbox-setup p { margin: 0; }
+  .inbox-setup pre { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--type-12); direction: ltr; }
+}

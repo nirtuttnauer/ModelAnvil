@@ -6,6 +6,7 @@ import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
+import { inbox } from './areas/inbox.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
@@ -330,6 +331,7 @@ export const de: Messages = {
   ...column(ops, 3),
   ...column(setup, 3),
   ...column(releases, 3),
+  ...column(inbox, 3),
   ...column(evaluation, 3),
   ...column(models, 3),
   ...column(data, 3),

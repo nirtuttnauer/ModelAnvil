@@ -798,7 +798,39 @@ class ModelDeployment(TenantContextModel):
     max_tokens = models.PositiveIntegerField(null=True, blank=True)
     history = models.JSONField(default=list, blank=True)
     created_by = models.CharField(max_length=128, blank=True)
+    # Off by default: when on, replies that come back empty, cut off or looping land in the failure inbox.
+    catch_failures = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('project', 'name'), name='model_deployment_name_unique')]
         ordering = ('name',)
+
+
+class FailureReport(TenantContextModel):
+    """A bad answer from a model, waiting to become a training fix, a regression test, or be dismissed.
+
+    See ``modelanvil.runners.failure_inbox``. ``messages`` is the conversation the model answered and ``reply`` the
+    bad answer. ``verified`` means the text matches the digests ModelAnvil logged for ``request_id``.
+    """
+    failure_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='failure_reports')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.SET_NULL, null=True, blank=True, related_name='failures')
+    deployment_name = models.CharField(max_length=48, blank=True)
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.SET_NULL, null=True, blank=True, related_name='failure_reports')
+    model_name = models.CharField(max_length=180, blank=True)
+    request_id = models.UUIDField(null=True, blank=True)
+    verified = models.BooleanField(default=False)
+    source = models.CharField(max_length=8)
+    reason = models.CharField(max_length=16)
+    note = models.CharField(max_length=500, blank=True)
+    messages = models.JSONField(default=list)
+    reply = models.TextField(blank=True)
+    status = models.CharField(max_length=10, default='new')
+    outcome = models.JSONField(default=dict, blank=True)
+    reported_by = models.CharField(max_length=128, blank=True)
+    resolved_by = models.CharField(max_length=128, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+        indexes = [models.Index(fields=('project', 'status'), name='failure_project_status_idx')]

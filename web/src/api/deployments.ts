@@ -6,6 +6,7 @@ export interface DeploymentHistory { model_version_id: string; model_name: strin
 export interface Deployment {
   deployment_id: string; name: string; model: string; model_version_id: string; model_version: number; model_name: string; revision_no: number;
   system_prompt: string; temperature: number | null; max_tokens: number | null; history: DeploymentHistory[]; can_roll_back: boolean;
+  /** Empty, cut-off and looping replies go to the failure inbox. */ catch_failures?: boolean;
   created_at: string; updated_at: string;
 }
 export interface DeployInput { name: string; model_version: string; system_prompt?: string; max_tokens?: number }
