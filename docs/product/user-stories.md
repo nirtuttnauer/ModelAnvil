@@ -441,6 +441,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Each vote moves an Elo rating; ties count half. The table shows rank, rating, win rate, record and votes, with provisional marks for few votes.
 - An upset callout appears when a fine-tuned small model beats a stock model.
 
+### EV-09 Blind head-to-head on a public task (experimental)
+**As a** model builder, **I want** a reproducible, blind benchmark of a small trained specialist against a large prompted model **so that** any claim that small beats big can be checked by anyone.
+- Where: command line only, `python -m modelanvil.head_to_head` (off by default; `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`). No UI claims.
+- The test set is pinned by sha256 and sealed: contestants get texts only, and every prediction file is hashed before labels are read.
+- Prompts and epochs are chosen on a dev split of the training data; each round looks at test once.
+- The report gives accuracy with a 95% interval, macro F1, an exact paired test, latency, cost per 1,000 answers, offline and size. Protocol and rounds: `docs/engineering/head-to-head-benchmark.md`.
+
 ---
 
 ## 7. Release gate

@@ -276,6 +276,9 @@ MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL
 # Experimental: deployments that retrain themselves on failure-inbox fixes and promote only on a passed gate
 # (docs/engineering/deployments.md, manage.py improve_deployments). Off by default.
 MODELANVIL_EXPERIMENTAL_SELF_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SELF_TRAINING', '0') == '1'
+# Experimental: head-to-head benchmark of a small trained specialist against a large prompted model
+# (python -m modelanvil.head_to_head, docs/engineering/head-to-head-benchmark.md). Off by default; the CLI reads the env var.
+MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD = os.environ.get('MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD', '0') == '1'
 # Kubernetes and Slurm compute connectors (experimental, off by default).
 MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Model passports are signed with Ed25519. Base64 of a 32-byte seed; when unset the key is derived from SECRET_KEY.
