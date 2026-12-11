@@ -12,6 +12,7 @@ import { BranchState, addVersion, chooseVersion, readBranches, variantsAt } from
 import { ChatPresets } from '../components/chat/ChatPresets';
 import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
+import { type FailureDraft, ReportFailureButton, ReportFailureDialog } from '../components/chat/ReportFailure';
 import { SpeedStats } from '../components/chat/SpeedStats';
 import { Timing, newTiming, recordChunk } from '../api/generation-stats';
 import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
@@ -107,6 +108,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [branchSlot, setBranchSlot] = useState(0);
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
+  const [failureDraft, setFailureDraft] = useState<FailureDraft | null>(null);
   const stream = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const followOutput = useRef(true);
@@ -298,6 +300,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const prior = messages.slice(0, index).filter(m => m.role !== 'system');
     setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel?.name });
   }
+  function reportBad(index: number, reply: string) {
+    const prior = messages.slice(0, index).filter(m => m.role !== 'system');
+    setFailureDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, modelId: selectedModel?.id });
+  }
   function exportConversation() {
     const blob = new Blob([JSON.stringify({ conversation, messages, answers, comparisons: comparisons.filter(c => c.conversation_id === conversation?.conversation_id) }, null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
@@ -453,6 +459,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
               {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label={message.role === 'user' ? 'message' : 'response'}
                 onChange={position => void switchVersion(variants.targets[position])} />}
               {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => saveExample(index, message.content)} />}
+              {message.role === 'assistant' && <ReportFailureButton disabled={locked} onClick={() => reportBad(index, message.content)} />}
               {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
             </span></header>
           {isEditing ? <form className="chat-edit-form" onSubmit={submitEdit}>
@@ -467,7 +474,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
           <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
             {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
               return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}
-            {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /></span>}</header>
+            {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /><ReportFailureButton disabled={locked} onClick={() => reportBad(messages.length - 1, singleAnswer.text)} /></span>}</header>
           <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
           <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
           <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
@@ -533,6 +540,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     </form>
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
     </>}
+    <ReportFailureDialog token={token} draft={failureDraft} onClose={() => setFailureDraft(null)}
+      onSent={() => { setFailureDraft(null); setNotice(t('chat.report.sent')); }} />
     <SaveExampleDialog token={token} draft={exampleDraft} onClose={() => setExampleDraft(null)}
       onSaved={count => { setExampleDraft(null); setNotice(`Saved as a training example. ${count} saved in this project; use them from Fine-tune.`); }} />
     <ConversationDialogs title={conversation?.title} busy={busy} renameOpen={renameOpen} renameTitle={renameTitle} deleteOpen={deleteOpen}

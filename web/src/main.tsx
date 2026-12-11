@@ -19,7 +19,7 @@ import { AgentConsent } from './components/AgentConsent';
 import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Inbox as InboxIcon, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -58,6 +58,7 @@ const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(modu
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
 const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
 const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
+const InboxPage = React.lazy(() => import('./pages/InboxPage').then(module => ({ default: module.InboxPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
 
@@ -69,6 +70,7 @@ type Page =
   | 'Datasets'
   | 'Annotation'
   | 'Evaluation'
+  | 'Inbox'
   | 'Alignment'
   | 'Infrastructure'
   | 'Models'
@@ -102,6 +104,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Training', icon: Flame, endpoint: '/api/v1/training-runs/' },
   { name: 'Alignment', icon: Scale, endpoint: '/api/v1/alignment-runs/' },
   { name: 'Evaluation', icon: CheckCheck, endpoint: '/api/v1/evaluation-runs/' },
+  { name: 'Inbox', icon: InboxIcon, endpoint: '/api/v1/failures/summary/' },
   { name: 'Workflows', icon: Workflow, endpoint: '/api/v1/jobs/' },
   { name: 'RAG', icon: Compass, endpoint: '/api/v1/knowledge-bases/' },
   { name: 'Context Lab', icon: FileCode, endpoint: '/api/v1/context-recipes/' },
@@ -136,7 +139,7 @@ function pageDescription(name: Page): string {
 }
 
 const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Releases', 'Audit', 'Chat'] },
+  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Inbox', 'Releases', 'Audit', 'Chat'] },
   { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
@@ -704,6 +707,12 @@ export function App() {
             />
           ) : active === 'Evaluation' ? (
             <EvaluationPage
+              key={`${token}-${activeProjectId}`}
+              token={token}
+              refreshKey={refreshKey}
+            />
+          ) : active === 'Inbox' ? (
+            <InboxPage
               key={`${token}-${activeProjectId}`}
               token={token}
               refreshKey={refreshKey}

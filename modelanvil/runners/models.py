@@ -798,6 +798,8 @@ class ModelDeployment(TenantContextModel):
     max_tokens = models.PositiveIntegerField(null=True, blank=True)
     history = models.JSONField(default=list, blank=True)
     created_by = models.CharField(max_length=128, blank=True)
+    # Off by default: when on, replies that come back empty, cut off or looping land in the failure inbox.
+    catch_failures = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('project', 'name'), name='model_deployment_name_unique')]
@@ -835,3 +837,71 @@ class ExchangeAdoption(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('listing', 'project'), name='exchange_adoption_uniq')]
+class SelfImprovementPolicy(TenantContextModel):
+    """Experimental: retrain a deployment on its failure-inbox fixes on a schedule, promoting only on a passed gate.
+
+    See ``modelanvil.runners.self_improvement``. ``api_key`` is a project-scoped engineer key made for this policy;
+    its secret is sealed in ``sealed_key`` and the key is deactivated when the policy is turned off.
+    """
+    deployment = models.OneToOneField(ModelDeployment, on_delete=models.CASCADE, related_name='self_improvement')
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='self_improvement_policies')
+    enabled = models.BooleanField(default=False)
+    cadence = models.CharField(max_length=8, default='nightly')
+    hour_utc = models.PositiveSmallIntegerField(default=2)
+    min_fixes = models.PositiveSmallIntegerField(default=5)
+    api_key = models.ForeignKey('identity.ApiKey', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    sealed_key = models.TextField(blank=True)
+    updated_by = models.CharField(max_length=128, blank=True)
+
+
+class ImprovementCycle(TenantContextModel):
+    """One retrain-evaluate-gate attempt for a deployment, with the reason it was promoted or held."""
+    cycle_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='improvement_cycles')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.SET_NULL, null=True, blank=True, related_name='improvement_cycles')
+    deployment_name = models.CharField(max_length=48)
+    trigger = models.CharField(max_length=8, default='schedule')
+    status = models.CharField(max_length=12, default='preparing')
+    failure_ids = models.JSONField(default=list, blank=True)
+    example_count = models.PositiveIntegerField(default=0)
+    previous_version_id = models.UUIDField(null=True, blank=True)
+    dataset_revision = models.PositiveIntegerField(null=True, blank=True)
+    training_run_id = models.UUIDField(null=True, blank=True)
+    candidate_version_id = models.UUIDField(null=True, blank=True)
+    evaluation_run_id = models.UUIDField(null=True, blank=True)
+    gate = models.JSONField(default=dict, blank=True)
+    reason = models.TextField(blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+
+
+class FailureReport(TenantContextModel):
+    """A bad answer from a model, waiting to become a training fix, a regression test, or be dismissed.
+
+    See ``modelanvil.runners.failure_inbox``. ``messages`` is the conversation the model answered and ``reply`` the
+    bad answer. ``verified`` means the text matches the digests ModelAnvil logged for ``request_id``.
+    """
+    failure_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='failure_reports')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.SET_NULL, null=True, blank=True, related_name='failures')
+    deployment_name = models.CharField(max_length=48, blank=True)
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.SET_NULL, null=True, blank=True, related_name='failure_reports')
+    model_name = models.CharField(max_length=180, blank=True)
+    request_id = models.UUIDField(null=True, blank=True)
+    verified = models.BooleanField(default=False)
+    source = models.CharField(max_length=8)
+    reason = models.CharField(max_length=16)
+    note = models.CharField(max_length=500, blank=True)
+    messages = models.JSONField(default=list)
+    reply = models.TextField(blank=True)
+    status = models.CharField(max_length=10, default='new')
+    outcome = models.JSONField(default=dict, blank=True)
+    reported_by = models.CharField(max_length=128, blank=True)
+    resolved_by = models.CharField(max_length=128, blank=True)
+    expires_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+        indexes = [models.Index(fields=('project', 'status'), name='failure_project_status_idx')]
