@@ -47,6 +47,9 @@ def require_enabled():
         raise ValueError('Phone helpers are experimental. Set MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1 to turn them on.')
 
 
+UNKNOWN_MEMORY_BYTES = 2 * 1024 ** 3
+
+
 def is_phone_pool(pool) -> bool:
     return bool(pool and PhoneHelper.all_objects.filter(tenant_id=pool.tenant_id, worker__pool_id=pool.pk).exists())
 
@@ -143,7 +146,9 @@ def clean_state(raw) -> dict:
 def capabilities(phone: PhoneHelper, state: dict) -> dict:
     """Worker capabilities: a phone takes evaluation work only while its page says it can."""
     from modelanvil.compute import phone_eval
-    caps = {'phone': str(phone.phone_id), 'memory_bytes': int(state.get('memory_bytes') or 0)}
+    # Only Chromium reports navigator.deviceMemory. Safari and Firefox phones send none: assume a modest
+    # phone rather than zero, which would keep them from ever taking an evaluation.
+    caps = {'phone': str(phone.phone_id), 'memory_bytes': int(state.get('memory_bytes') or UNKNOWN_MEMORY_BYTES)}
     if state.get('runtime_ok'):
         caps.update(evaluation_runtime=phone_eval.CONTRACT_DIGEST, evaluation_build=phone_eval.BUILD_DIGEST)
     return caps
@@ -245,20 +250,24 @@ def start_link():
     _flag().parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     _flag().write_text('1')
     with _link_lock:
-        if link_state()['running']:
-            return link_state()
-        log_path = Path(settings.MODELANVIL_HOME) / 'logs' / 'phone-link.log'
-        log_path.parent.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, 'MODELANVIL_EXPERIMENTAL_PHONE_HELPER': '1'}
-        with log_path.open('a', encoding='utf-8') as stream:
-            _link_process = subprocess.Popen(link_command(), stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT, env=env,
-                                             cwd=str(Path(__file__).resolve().parent.parent.parent),
-                                             creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        # Already on, or a start a moment ago hasn't written its state yet: wait for that one, never start a second.
+        already = link_state()['running'] or (_link_process is not None and _link_process.poll() is None)
+        if not already:
+            log_path = Path(settings.MODELANVIL_HOME) / 'logs' / 'phone-link.log'
+            log_path.parent.mkdir(parents=True, exist_ok=True)
+            env = {**os.environ, 'MODELANVIL_EXPERIMENTAL_PHONE_HELPER': '1'}
+            with log_path.open('a', encoding='utf-8') as stream:
+                _link_process = subprocess.Popen(link_command(), stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT,
+                                                 env=env, cwd=str(Path(__file__).resolve().parent.parent.parent),
+                                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+        process = _link_process
+    if process is None:  # running, started by another process (the desktop app)
+        return link_state()
     for _ in range(150):
-        if link_state()['running'] or _link_process.poll() is not None:
+        if link_state()['running'] or process.poll() is not None:
             break
         time.sleep(0.1)
-    if _link_process.poll() is not None:
+    if process.poll() is not None and not link_state()['running']:
         raise ValueError('The phone link stopped right away. See logs/phone-link.log in the data folder.')
     return link_state()
 

@@ -143,12 +143,19 @@ class Handler(BaseHTTPRequestHandler):
         entry = self.link.bridge.allowed_file(str(phone.phone_id), sha) if SHA.match(sha) else None
         if entry is None:
             raise LookupError('That file is not part of a case for this phone.')
-        from modelanvil.runners.inference import copy_verified
+        from modelanvil.runners.inference import copy_verified, verified_artifact
+        verified_artifact(entry['ref'], entry['tenant'], entry['project'])  # a clean error before any header is sent
         self._headers(200, 'application/octet-stream', entry['size'])
         self.send_header('X-Content-SHA256', sha)
         self.end_headers()
         if self.command != 'HEAD':
-            copy_verified(entry['ref'], entry['tenant'], entry['project'], self.wfile)
+            try:
+                copy_verified(entry['ref'], entry['tenant'], entry['project'], self.wfile)
+            except ValueError:
+                # The headers are gone: end the connection so the phone sees a short download, never a second reply.
+                self.close_connection = True
+                self._streaming_failed = True
+                raise
 
     def _route(self, method):
         url = urlparse(self.path)
@@ -180,11 +187,13 @@ class Handler(BaseHTTPRequestHandler):
             if unit is None:
                 return self._send(204)
             return self._send(200, {'unit_id': unit.id, **unit.payload})
-        match = re.fullmatch(r'/v1/work/([0-9a-f]{32})/(result|release)', path)
+        match = re.fullmatch(r'/v1/work/([0-9a-f]{32})/(result|release|error)', path)
         if method == 'POST' and match:
             body = self._json()
             if match.group(2) == 'release':
                 self.link.bridge.release(phone_id, match.group(1))
+            elif match.group(2) == 'error':
+                self.link.bridge.fail(phone_id, match.group(1), str(body.get('message') or '')[:300])
             else:
                 self.link.bridge.complete(phone_id, match.group(1), {
                     'tokens': body.get('tokens'), 'finish': body.get('finish'), 'seconds': body.get('seconds')})
@@ -199,9 +208,15 @@ class Handler(BaseHTTPRequestHandler):
 
     def _handle(self, method):
         self._body = b''
+        self._streaming_failed = False
         try:
             self._read_body()
             self._route(method)
+        except ValueError as exc:
+            if self._streaming_failed:
+                log.warning('phone-link stopped a download: %s', exc)
+            else:
+                self._send(400, {'error': str(exc)[:300]})
         except PermissionError as exc:
             self._send(403, {'error': str(exc)})
         except LookupError as exc:

@@ -27,6 +27,9 @@ ARCHITECTURES = ('LlamaForCausalLM', 'MistralForCausalLM', 'Qwen2ForCausalLM')
 MAX_PARAMETERS = 400_000_000
 # A case waits this long for a phone that has stopped checking in before the attempt fails.
 PHONE_GONE_SECONDS = 15 * 60
+# A case fails after the phone reports this many errors on it, or loses it this many times (page reloaded, tab killed).
+MAX_CASE_ERRORS = 3
+MAX_CASE_LOSSES = 3
 DEVICE = 'phone'
 
 
@@ -53,8 +56,12 @@ def unsupported(config: dict) -> str | None:
         return f'Rotary scaling "{kind}" is not supported on phones yet.'
     if config.get('hidden_act', 'silu') != 'silu':
         return f'Activation {config["hidden_act"]} is not supported on phones yet.'
-    if config.get('sliding_window') and config.get('use_sliding_window'):
+    window = config.get('sliding_window')
+    # Qwen2 only slides when use_sliding_window is set; Mistral slides whenever a window is set.
+    if window and (config.get('use_sliding_window') or (architecture == 'MistralForCausalLM' and window < 2048)):
         return 'Sliding-window attention is not supported on phones yet.'
+    if config.get('mlp_bias'):
+        return 'MLP biases are not supported on phones yet.'
     if config.get('quantization_config'):
         return 'Quantized weights are not supported on phones yet.'
     if (params.get('partial_rotary_factor') or config.get('partial_rotary_factor') or 1) != 1:
@@ -105,6 +112,8 @@ class Unit:
         self.id = uuid.uuid4().hex
         self.phone_id, self.payload, self.files = phone_id, payload, files
         self.leased_at = None
+        self.submitted_at = time.monotonic()
+        self.errors = self.losses = 0
         self.result = None
         self.done = threading.Event()
 
@@ -141,6 +150,14 @@ class Bridge:
             while True:
                 self.seen[phone_id] = time.monotonic()
                 queue = self.queues.get(phone_id) or []
+                # A phone works on one case at a time, so asking again means it lost the one it held
+                # (the page reloaded or the browser closed it): offer that case again, a few times at most.
+                for unit in list(queue):
+                    if unit.leased_at is not None and not unit.done.is_set():
+                        unit.leased_at = None
+                        unit.losses += 1
+                        if unit.losses >= MAX_CASE_LOSSES:
+                            self._fail(unit, 'The phone kept stopping during this case (the page reloaded or the browser closed it).')
                 for unit in queue:
                     if unit.leased_at is None and not unit.done.is_set():
                         unit.leased_at = time.monotonic()
@@ -163,6 +180,22 @@ class Bridge:
         with self.lock:
             unit.leased_at = None
             self.lock.notify_all()
+
+    def fail(self, phone_id: str, unit_id: str, message: str):
+        """The phone could not run the case. It is tried again, and fails for good after a few errors."""
+        unit = self.get(phone_id, unit_id)
+        with self.lock:
+            unit.leased_at = None
+            unit.errors += 1
+            if unit.errors >= MAX_CASE_ERRORS:
+                self._fail(unit, f'The phone could not run this case: {message or "unknown error"}')
+            self.lock.notify_all()
+
+    def _fail(self, unit, message):
+        if not unit.done.is_set():
+            unit.result = {'error': message[:300]}
+            unit.done.set()
+            self._forget(unit)
 
     def complete(self, phone_id: str, unit_id: str, result: dict):
         unit = self.get(phone_id, unit_id)
@@ -256,13 +289,16 @@ def predictor(version, run, max_tokens, context, *, bridge: Bridge = BRIDGE, pol
             while not unit.done.wait(poll):
                 if not context.heartbeat():
                     raise ValueError('Evaluation stopped while a case was on the phone.')
-                seen = bridge.last_seen(str(phone.phone_id))
-                if seen is None or time.monotonic() - seen > PHONE_GONE_SECONDS:
+                # Not seen since the case was sent counts from when it was sent (the link may have just started).
+                seen = max(bridge.last_seen(str(phone.phone_id)) or 0, unit.submitted_at)
+                if time.monotonic() - seen > PHONE_GONE_SECONDS:
                     raise ValueError(f'{phone.name} stopped checking in; leave the ModelAnvil page open on it while it charges.')
         finally:
             if not unit.done.is_set():
                 bridge.cancel(unit)
         result = unit.result or {}
+        if result.get('error'):
+            raise ValueError(f"{phone.name}: {result['error']}")
         tokens = result.get('tokens')
         vocab = config['vocab_size']
         if (not isinstance(tokens, list) or len(tokens) > max_tokens

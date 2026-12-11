@@ -114,6 +114,10 @@ def evaluation_prompt_format(run):
 def runs_on_phone(run, pool=None):
     """Whether this evaluation runs (or will run) on a paired phone's pool (experimental)."""
     from modelanvil.compute import phone_service
+    pins = (run.protocol_ref or {}).get('pins') if isinstance(run.protocol_ref, dict) else None
+    if pool is None and isinstance(pins, dict) and pins.get('device'):
+        # Already launched: the frozen pins decide, so removing the phone later doesn't change past evidence.
+        return pins.get('device') == 'phone'
     if pool is None and run.job_id:
         pool = run.job.pool
     return pool is not None and phone_service.is_phone_pool(pool)
@@ -356,7 +360,7 @@ def evaluation_worker_executor(descriptor, context):
         current.status = 'running'; current.started_at = current.started_at or timezone.now()
         import platform
         current.protocol_ref['environment'] = {'python': platform.python_version(), 'platform': platform.platform(),
-            'device': inputs['pins']['device'], 'runtime': inputs['pins']['runtime'], 'build_digest': BUILD_DIGEST,
+            'device': inputs['pins']['device'], 'runtime': inputs['pins']['runtime'], 'build_digest': (inputs['pins'].get('environment') or {}).get('build_digest', BUILD_DIGEST),
             'scorer_version': SCORER_VERSION}
         current.save(update_fields=['status', 'started_at', 'protocol_ref', 'updated_at'])
     # The guided profile loads the adapter once and scores its exact base by disabling the adapter.

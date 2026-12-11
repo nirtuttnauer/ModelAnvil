@@ -249,7 +249,8 @@ async function loop() {
       const message = await runUnit(unit);
       if (message.type === 'error') {
         state.error = message.message;
-        await api(`/v1/work/${unit.unit_id}/release`, {}).catch(() => {});
+        // Tell the computer: it tries the case again, and fails it after a few errors instead of looping.
+        await api(`/v1/work/${unit.unit_id}/error`, { message: String(message.message || '').slice(0, 300) }).catch(() => {});
         state.activity = 'idle';
         render();
         await new Promise((resolve) => setTimeout(resolve, 30000));

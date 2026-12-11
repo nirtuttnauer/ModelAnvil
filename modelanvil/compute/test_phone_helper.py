@@ -129,6 +129,10 @@ class PairingTests(Workspace, TestCase):
         worker.refresh_from_db()
         self.assertEqual(worker.status, 'offline')
         self.assertEqual(phone_service.serialize(phone)['state'], 'offline')
+        # Safari and Firefox report no memory: the phone still counts as able to take an evaluation.
+        phone_service.heartbeat(phone, {'runtime_ok': True, 'memory_bytes': None, 'charging': True})
+        worker.refresh_from_db()
+        self.assertEqual(worker.capabilities['memory_bytes'], phone_service.UNKNOWN_MEMORY_BYTES)
 
 
 class BridgeTests(SimpleTestCase):
@@ -141,7 +145,7 @@ class BridgeTests(SimpleTestCase):
         self.assertIsNone(bridge.allowed_file('p2', 'a' * 64))
         self.assertEqual(bridge.allowed_file('p1', 'a' * 64), files['model.safetensors'])
         self.assertIs(bridge.next('p1', 0), unit)
-        self.assertIsNone(bridge.next('p1', 0.05))  # leased: not handed out twice
+        self.assertIsNone(bridge.next('p2', 0.05))  # leased to p1 only
         with self.assertRaises(LookupError):
             bridge.release('p2', unit.id)
         bridge.release('p1', unit.id)
@@ -165,9 +169,38 @@ class BridgeTests(SimpleTestCase):
         thread.join(5)
         self.assertEqual(got, [unit])
         self.assertLess(time.monotonic() - started, 2)
+        bridge.complete('p1', unit.id, {'tokens': []})
         cancelled = bridge.submit('p1', {}, {})
         bridge.cancel(cancelled)
         self.assertIsNone(bridge.next('p1', 0.05))
+
+    def test_a_case_the_phone_lost_comes_back_and_repeated_trouble_fails_it(self):
+        bridge = phone_eval.Bridge()
+        # The page reloaded mid-case: asking again hands the same case back, a few times at most.
+        lost = bridge.submit('p1', {}, {})
+        for _ in range(phone_eval.MAX_CASE_LOSSES):
+            self.assertIs(bridge.next('p1', 0), lost)
+        self.assertIsNone(bridge.next('p1', 0))
+        self.assertTrue(lost.done.is_set())
+        self.assertIn('kept stopping', lost.result['error'])
+        # Errors the phone reports: tried again, then failed with the phone's reason.
+        broken = bridge.submit('p1', {}, {})
+        for attempt in range(phone_eval.MAX_CASE_ERRORS):
+            self.assertIs(bridge.next('p1', 0), broken)
+            bridge.fail('p1', broken.id, 'Weight x is truncated')
+        self.assertTrue(broken.done.is_set())
+        self.assertEqual(broken.result, {'error': 'The phone could not run this case: Weight x is truncated'})
+        self.assertIsNone(bridge.next('p1', 0))
+
+
+class FrozenDeviceTests(SimpleTestCase):
+    def test_a_launched_evaluation_keeps_its_device_after_the_phone_is_removed(self):
+        from types import SimpleNamespace
+        from modelanvil.runners.eval_worker import runs_on_phone
+        with patch('modelanvil.compute.phone_service.is_phone_pool', return_value=False):
+            self.assertTrue(runs_on_phone(SimpleNamespace(protocol_ref={'pins': {'device': 'phone'}}, job_id=1)))
+            self.assertFalse(runs_on_phone(SimpleNamespace(protocol_ref={'pins': {'device': 'cpu'}}, job_id=1)))
+            self.assertFalse(runs_on_phone(SimpleNamespace(protocol_ref={}, job_id=None)))
 
 
 class ModelSupportTests(SimpleTestCase):
@@ -186,6 +219,14 @@ class ModelSupportTests(SimpleTestCase):
                     total += count
             self.assertEqual(phone_eval.parameter_count(config), total, directory.name)
             self.assertIsNone(phone_eval.unsupported(config), directory.name)
+
+    def test_refuses_mistral_windows_and_mlp_biases(self):
+        base = {'architectures': ['MistralForCausalLM'], 'hidden_size': 64, 'num_attention_heads': 4, 'num_hidden_layers': 2,
+                'intermediate_size': 128, 'vocab_size': 100}
+        self.assertIsNone(phone_eval.unsupported(base))
+        self.assertIsNone(phone_eval.unsupported({**base, 'sliding_window': 4096}))  # wider than any phone context
+        self.assertIn('Sliding-window', phone_eval.unsupported({**base, 'sliding_window': 512}))
+        self.assertIn('MLP biases', phone_eval.unsupported({**base, 'architectures': ['LlamaForCausalLM'], 'mlp_bias': True}))
 
     def test_refuses_what_the_phone_runtime_cannot_run(self):
         base = json.loads((FIXTURES / 'llama-gqa-f32' / 'config.json').read_text())
@@ -259,6 +300,16 @@ class LinkTests(Workspace, TransactionTestCase):
         self.assertEqual(status, 200)
         self.assertEqual(unit.result['tokens'], [7, 8])
         self.assertEqual(call(self.base, 'POST', f'/v1/work/{"f" * 32}/result', {'tokens': []}, token)[0], 404)
+        # A weight file that is no longer available gets a clean error, not a 200 followed by an error body.
+        gone = self.link.bridge.submit(str(phone.phone_id), {}, {'w': {'sha256': 'd' * 64, 'size': 1, 'ref': {'artifact_id': 'x'},
+                                                                         'tenant': self.tenant.pk, 'project': None}})
+        status, _, body = call(self.base, 'GET', '/v1/files/' + 'd' * 64, token=token)
+        self.assertEqual((status, json.loads(body)['error']), (400, 'Model artifact is unavailable.'))
+        # The phone reports errors on a case; after a few the case fails with its reason.
+        for _ in range(phone_eval.MAX_CASE_ERRORS):
+            self.assertEqual(json.loads(call(self.base, 'POST', '/v1/work/next?wait=5', {}, token)[2])['unit_id'], gone.id)
+            self.assertEqual(call(self.base, 'POST', f'/v1/work/{gone.id}/error', {'message': 'Out of memory'}, token)[0], 200)
+        self.assertEqual(gone.result, {'error': 'The phone could not run this case: Out of memory'})
         self.assertEqual(call(self.base, 'POST', '/v1/unpair', {}, token)[0], 200)
         self.assertFalse(PhoneHelper.objects.exists())
         self.assertEqual(call(self.base, 'POST', '/v1/heartbeat', {'state': {}}, token)[0], 403)

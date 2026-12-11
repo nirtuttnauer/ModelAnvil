@@ -83,7 +83,10 @@ export function unsupported(config) {
   const { scaling, type } = ropeSettings(config);
   if (scaling && type !== 'default' && type !== 'llama3') return `Rotary scaling "${type}" is not supported on phones yet.`;
   if (config.hidden_act && config.hidden_act !== 'silu') return `Activation ${config.hidden_act} is not supported on phones yet.`;
-  if (config.sliding_window && config.use_sliding_window) return 'Sliding-window attention is not supported on phones yet.';
+  // Qwen2 only slides with use_sliding_window; Mistral slides whenever a window is set.
+  const window = config.sliding_window;
+  if (window && (config.use_sliding_window || (architecture === 'MistralForCausalLM' && window < 2048))) return 'Sliding-window attention is not supported on phones yet.';
+  if (config.mlp_bias) return 'MLP biases are not supported on phones yet.';
   if (config.quantization_config) return 'Quantized weights are not supported on phones yet.';
   const partial = (config.rope_parameters || {}).partial_rotary_factor ?? config.partial_rotary_factor ?? 1;
   if (partial !== 1) return 'Partial rotary embeddings are not supported on phones yet.';
