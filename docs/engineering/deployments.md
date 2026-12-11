@@ -50,3 +50,24 @@ a training example or a regression test.
   counts by status, reason and deployment.
 - Unresolved rows expire after the project's measurement retention period (Privacy
   settings). At most 2,000 open failures are kept; the oldest go first.
+
+## Self-improvement (experimental)
+
+Off unless `MODELANVIL_EXPERIMENTAL_SELF_TRAINING=1`. A deployment can retrain itself on
+the fixes from its failure inbox and go live only when the new model clearly wins.
+
+- **Turn it on**: `POST /api/v1/deployments/<name>/self-improvement/ {enabled, cadence,
+  hour_utc, min_fixes}` (engineer). `cadence` is `nightly` or `weekly`. Turning it on makes
+  a project API key named "Self-improvement · <name>" with the engineer role; its secret is
+  sealed at rest and turning it off revokes it. `GET` on the same route shows the policy,
+  the next run, the waiting fixes and the last 10 cycles.
+- **Schedule**: run `manage.py improve_deployments` from cron (every 15 minutes is fine).
+  A cycle starts at the chosen hour once `min_fixes` new fixed failures are waiting.
+  `POST .../self-improvement/run/` starts one now, regardless of the count.
+- **A cycle**: new fixes become a dataset (mixed with the data the live model was trained
+  on), the live model's recipe is retrained, the candidate is checked with the regression
+  gate against the live model, and it is deployed only on a pass. Otherwise the current
+  model stays and the cycle records why.
+- **Limits**: only models trained in ModelAnvil have a recipe to repeat. The automatic
+  gate needs the guided protected suite, which exists for classification runs today;
+  other cycles stop at "held" with the candidate ready to try and deploy by hand.

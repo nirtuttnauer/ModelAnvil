@@ -43,3 +43,12 @@ test('the inbox page offers both outcomes and says a question is never used for 
   const page = readEnglishSource(new URL('../src/pages/InboxPage.tsx', import.meta.url));
   for (const phrase of ['Fix it', 'Make it a test', 'Dismiss', 'never both', 'Catch obvious failures']) assert.ok(page.includes(phrase), phrase);
 });
+
+test('self-improvement helpers: gate accuracy change and local schedule hour', async () => {
+  const { accuracyChange, localHour, ACTIVE_CYCLE } = await import('../src/api/failure-inbox.ts');
+  assert.equal(accuracyChange({ baseline_accuracy: 0.81, candidate_accuracy: 0.934 }), '81% → 93%');
+  assert.equal(accuracyChange({ baseline_accuracy: null, candidate_accuracy: 0.9 }), '');
+  assert.equal(accuracyChange({}), '');
+  assert.match(localHour(2, 'en-US', new Date(Date.UTC(2026, 11, 11))), /\d{1,2}:00/);
+  assert.deepEqual(ACTIVE_CYCLE, ['preparing', 'training', 'evaluating']);
+});

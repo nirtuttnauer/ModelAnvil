@@ -272,6 +272,9 @@ MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHE
 # Experimental: train any imported Hugging Face causal LM (0.5B-8B+) with mixed precision, LoRA/QLoRA, packing,
 # gradient checkpointing and multi-GPU (docs/engineering/scale-training.md). Off by default.
 MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', '0') == '1'
+# Experimental: deployments that retrain themselves on failure-inbox fixes and promote only on a passed gate
+# (docs/engineering/deployments.md, manage.py improve_deployments). Off by default.
+MODELANVIL_EXPERIMENTAL_SELF_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SELF_TRAINING', '0') == '1'
 # Kubernetes and Slurm compute connectors (experimental, off by default).
 MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.

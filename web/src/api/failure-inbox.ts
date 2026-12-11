@@ -91,3 +91,38 @@ export function reportSnippet(baseUrl: string, deployment: string): string {
     '})',
   ].join('\n');
 }
+
+// Experimental: deployments that retrain on their fixes and promote only on a passed gate.
+export type CycleStatus = 'preparing' | 'training' | 'evaluating' | 'promoted' | 'held' | 'failed';
+export interface ImprovementCycle {
+  cycle_id: string; trigger: 'schedule' | 'manual'; status: CycleStatus; fixes: number; example_count: number; reason: string;
+  gate: { outcome?: string; candidate_accuracy?: number | null; baseline_accuracy?: number | null };
+  previous_version_id: string | null; candidate_version_id: string | null; training_run_id: string | null; evaluation_run_id: string | null;
+  created_at: string; finished_at: string | null;
+}
+export interface SelfImprovementPolicy { enabled: boolean; cadence: 'nightly' | 'weekly'; hour_utc: number; min_fixes: number }
+export interface SelfImprovement {
+  available: boolean; flag: string; policy: SelfImprovementPolicy | null; next_run: string | null; pending_fixes: number;
+  has_recipe: boolean; cycles: ImprovementCycle[]; promoted: number;
+}
+
+const selfPath = (name: string) => `/api/v1/deployments/${encodeURIComponent(name)}/self-improvement/`;
+export const loadSelfImprovement = (token: string, name: string, signal?: AbortSignal) => apiRequest<SelfImprovement>(selfPath(name), token, { signal });
+export const saveSelfImprovement = (token: string, name: string, policy: SelfImprovementPolicy) =>
+  apiRequest<SelfImprovement>(selfPath(name), token, { method: 'POST', body: JSON.stringify(policy) });
+export const runSelfImprovement = (token: string, name: string) => apiRequest<SelfImprovement>(`${selfPath(name)}run/`, token, { method: 'POST' });
+
+export const ACTIVE_CYCLE: CycleStatus[] = ['preparing', 'training', 'evaluating'];
+
+/** A UTC hour shown in the viewer's own time, such as "2:00 AM". */
+export function localHour(hourUtc: number, locale?: string, now = new Date()): string {
+  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate(), hourUtc));
+  return at.toLocaleTimeString(locale, { hour: 'numeric', minute: '2-digit' });
+}
+
+/** Accuracy change of a gated cycle, such as "81% → 93%", or '' when the gate had no numbers. */
+export function accuracyChange(gate: ImprovementCycle['gate']): string {
+  const pct = (value: number | null | undefined) => typeof value === 'number' ? `${Math.round(value * 100)}%` : null;
+  const before = pct(gate.baseline_accuracy), after = pct(gate.candidate_accuracy);
+  return before && after ? `${before} → ${after}` : '';
+}

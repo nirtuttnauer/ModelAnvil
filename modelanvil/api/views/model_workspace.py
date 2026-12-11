@@ -469,6 +469,30 @@ def _deployment_json(item, request=None):
             'created_at': item.created_at.isoformat(), 'updated_at': item.updated_at.isoformat()}
 
 
+def _cycle_json(cycle):
+    return {'cycle_id': str(cycle.cycle_id), 'trigger': cycle.trigger, 'status': cycle.status, 'fixes': len(cycle.failure_ids),
+            'example_count': cycle.example_count, 'reason': cycle.reason, 'gate': cycle.gate,
+            'previous_version_id': str(cycle.previous_version_id) if cycle.previous_version_id else None,
+            'candidate_version_id': str(cycle.candidate_version_id) if cycle.candidate_version_id else None,
+            'training_run_id': str(cycle.training_run_id) if cycle.training_run_id else None,
+            'evaluation_run_id': str(cycle.evaluation_run_id) if cycle.evaluation_run_id else None,
+            'created_at': cycle.created_at.isoformat(), 'finished_at': cycle.finished_at.isoformat() if cycle.finished_at else None}
+
+
+def _self_improvement_json(item):
+    from modelanvil.runners import self_improvement as si
+    from modelanvil.runners.models import ImprovementCycle, SelfImprovementPolicy
+    policy = SelfImprovementPolicy.all_objects.filter(deployment=item).first()
+    cycles = ImprovementCycle.all_objects.filter(deployment=item).order_by('-created_at', '-pk')[:10]
+    return {'available': si.feature_enabled(), 'flag': si.FLAG,
+            'policy': {'enabled': policy.enabled, 'cadence': policy.cadence, 'hour_utc': policy.hour_utc, 'min_fixes': policy.min_fixes}
+            if policy else None,
+            'next_run': si.next_run(policy).isoformat() if policy and policy.enabled else None,
+            'pending_fixes': len(si.pending_fixes(item)), 'has_recipe': si.lineage_run(item.model_version) is not None,
+            'cycles': [_cycle_json(c) for c in cycles],
+            'promoted': ImprovementCycle.all_objects.filter(deployment=item, status='promoted').count()}
+
+
 class DeploymentViewSet(TenantScopedViewSet):
     """Named deployments: apps call a stable name on the chat completions route; redeploy swaps the version."""
     queryset = ModelDeployment.objects.all()
@@ -565,6 +589,49 @@ class DeploymentViewSet(TenantScopedViewSet):
         record_audit('deployment.catch_failures', 'model_deployment', item.deployment_id,
             input_snapshot={'name': item.name, 'enabled': item.catch_failures})
         return Response(_deployment_json(item))
+
+    @action(detail=True, methods=['get', 'post'], url_path='self-improvement')
+    def self_improvement(self, request, name=None):
+        """Experimental: retrain this deployment on its inbox fixes on a schedule, promoting only on a passed gate."""
+        from modelanvil.runners import self_improvement as si
+        item = self._get(name)
+        if request.method == 'POST':
+            self._require_engineer()
+            data = request.data if isinstance(request.data, dict) else {}
+            if set(data) - {'enabled', 'cadence', 'hour_utc', 'min_fixes'} or type(data.get('enabled')) is not bool:
+                raise serializers.ValidationError('Send enabled (true or false), and optionally cadence, hour_utc and min_fixes.')
+            try:
+                policy = si.configure(item, actor=request.user.pk, enabled=data['enabled'],
+                                      **{k: data[k] for k in ('cadence', 'hour_utc', 'min_fixes') if k in data})
+            except ValueError as exc:
+                raise serializers.ValidationError(str(exc)) from None
+            record_audit('deployment.self_improvement', 'model_deployment', item.deployment_id,
+                input_snapshot={'name': item.name, 'enabled': policy.enabled, 'cadence': policy.cadence,
+                                'hour_utc': policy.hour_utc, 'min_fixes': policy.min_fixes})
+        return Response(_self_improvement_json(item))
+
+    @action(detail=True, methods=['post'], url_path='self-improvement/run')
+    def self_improvement_run(self, request, name=None):
+        """Start a cycle now with whatever fixes are waiting, instead of waiting for the schedule."""
+        from modelanvil.runners import self_improvement as si
+        from modelanvil.runners.models import SelfImprovementPolicy
+        self._require_engineer()
+        item = self._get(name)
+        policy = SelfImprovementPolicy.all_objects.filter(deployment=item, enabled=True).first()
+        try:
+            if policy is None:
+                si.require_feature()
+                raise si.SelfImprovementError('Turn on self-improvement for this deployment first.')
+            cycle = si.start(policy, trigger='manual', force=True)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        try:
+            si.advance(cycle, si.api_driver(policy))
+        except ValueError as exc:
+            si._finish(cycle, 'failed', str(exc))
+        record_audit('deployment.self_improvement_run', 'model_deployment', item.deployment_id,
+            input_snapshot={'name': item.name, 'cycle_id': str(cycle.cycle_id)})
+        return Response(_self_improvement_json(item), status=201)
 
     def destroy(self, request, name=None):
         self._require_engineer()

@@ -806,6 +806,46 @@ class ModelDeployment(TenantContextModel):
         ordering = ('name',)
 
 
+class SelfImprovementPolicy(TenantContextModel):
+    """Experimental: retrain a deployment on its failure-inbox fixes on a schedule, promoting only on a passed gate.
+
+    See ``modelanvil.runners.self_improvement``. ``api_key`` is a project-scoped engineer key made for this policy;
+    its secret is sealed in ``sealed_key`` and the key is deactivated when the policy is turned off.
+    """
+    deployment = models.OneToOneField(ModelDeployment, on_delete=models.CASCADE, related_name='self_improvement')
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='self_improvement_policies')
+    enabled = models.BooleanField(default=False)
+    cadence = models.CharField(max_length=8, default='nightly')
+    hour_utc = models.PositiveSmallIntegerField(default=2)
+    min_fixes = models.PositiveSmallIntegerField(default=5)
+    api_key = models.ForeignKey('identity.ApiKey', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    sealed_key = models.TextField(blank=True)
+    updated_by = models.CharField(max_length=128, blank=True)
+
+
+class ImprovementCycle(TenantContextModel):
+    """One retrain-evaluate-gate attempt for a deployment, with the reason it was promoted or held."""
+    cycle_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='improvement_cycles')
+    deployment = models.ForeignKey(ModelDeployment, on_delete=models.SET_NULL, null=True, blank=True, related_name='improvement_cycles')
+    deployment_name = models.CharField(max_length=48)
+    trigger = models.CharField(max_length=8, default='schedule')
+    status = models.CharField(max_length=12, default='preparing')
+    failure_ids = models.JSONField(default=list, blank=True)
+    example_count = models.PositiveIntegerField(default=0)
+    previous_version_id = models.UUIDField(null=True, blank=True)
+    dataset_revision = models.PositiveIntegerField(null=True, blank=True)
+    training_run_id = models.UUIDField(null=True, blank=True)
+    candidate_version_id = models.UUIDField(null=True, blank=True)
+    evaluation_run_id = models.UUIDField(null=True, blank=True)
+    gate = models.JSONField(default=dict, blank=True)
+    reason = models.TextField(blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+
+
 class FailureReport(TenantContextModel):
     """A bad answer from a model, waiting to become a training fix, a regression test, or be dismissed.
 
