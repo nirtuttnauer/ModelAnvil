@@ -99,9 +99,13 @@ class DraftApiTests(TestCase):
         reset_context()
         tenant = Tenant.objects.create(name='Specs', slug='specs')
         secret, hashed = generate_api_key()
-        ApiKey.objects.create(tenant=tenant, name='viewer', role=Role.VIEWER, secret_hash=hashed)
+        ApiKey.objects.create(tenant=tenant, name='engineer', role=Role.ENGINEER, secret_hash=hashed)
         self.client = APIClient()
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+        viewer_secret, viewer_hashed = generate_api_key()
+        ApiKey.objects.create(tenant=tenant, name='viewer', role=Role.VIEWER, secret_hash=viewer_hashed)
+        self.viewer = APIClient()
+        self.viewer.credentials(HTTP_AUTHORIZATION=f'Bearer {viewer_secret}')
 
     def test_draft_then_replan_an_edit(self):
         response = self.client.post('/api/v1/model-specs/draft/', {'description': 'Sort emails into urgent and not urgent'}, format='json')
@@ -118,6 +122,9 @@ class DraftApiTests(TestCase):
         for body in ({}, {'description': 'Sort emails into a and b', 'spec': {}}, {'description': 'short'}, {'spec': {'task': 'x'}}):
             with self.subTest(body=body):
                 self.assertEqual(self.client.post('/api/v1/model-specs/draft/', body, format='json').status_code, 400)
+
+    def test_viewers_cannot_draft(self):
+        self.assertEqual(self.viewer.post('/api/v1/model-specs/draft/', {'description': 'Sort emails into a and b'}, format='json').status_code, 403)
 
     def test_requires_sign_in(self):
         self.assertIn(APIClient().post('/api/v1/model-specs/draft/', {'description': 'Sort emails into a and b'}, format='json').status_code, (401, 403))

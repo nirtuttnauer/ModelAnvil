@@ -3,13 +3,18 @@ from rest_framework import permissions, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modelanvil.identity.auth import TenantRBAC
+from modelanvil.identity.models import Role
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import host_status
 
 
 class ModelSpecDraft(APIView):
     """POST ``{"description": "..."}`` to read a paragraph, or ``{"spec": {...}}`` to re-plan an edited spec."""
-    permission_classes = [permissions.IsAuthenticated]
+    # Drafting changes nothing, but it is the first step of a build, so it needs
+    # the same role as starting one; read-only teammates see builds, not drafts.
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else None
