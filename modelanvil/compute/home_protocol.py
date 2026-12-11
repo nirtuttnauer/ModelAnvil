@@ -35,7 +35,7 @@ CODE_SECONDS = 600
 MAX_PAIR_ATTEMPTS = 5
 TRAINER_FILES = ('trainer.py', 'planner.py')
 # Spec fields that hold paths. The main computer sends them relative to the job folder.
-PATH_FIELDS = ('model_dir', 'train_path', 'validation_path', 'output_dir', 'resume_dir', 'checkpoint_dir')
+PATH_FIELDS = ('model_dir', 'train_path', 'validation_path', 'output_dir', 'resume_dir', 'checkpoint_dir', 'init_adapter_dir')
 
 
 def encode(raw: bytes, chars: int) -> str:

@@ -12,6 +12,8 @@ Numbers in parentheses are pull requests.
 
 - Train on another computer at home (experimental, `MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1` together with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1`). Turn on helper mode on one computer, find it from another under Infrastructure > Home computers and type the pairing code it shows; LoRA and full fine-tuning runs placed on its pool then train there over an encrypted, certificate-pinned connection on the home network, while datasets, checkpoints and the finished model stay on the computer that launched the run. A run trained this way gives the same weights as the same run trained locally.
 
+- Federated adapters groundwork (experimental, `MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1`): merge LoRA adapters trained on separate computers on their own share of the data (`fedavg`, `exact` or rank-keeping `svd`), let a training run start from an existing adapter, and a fixed benchmark (`scripts/federated_lora_check.py`) that scores merged adapters against central training, optionally with paired helpers as the other computers.
+
 ### Fixed
 
 - Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
