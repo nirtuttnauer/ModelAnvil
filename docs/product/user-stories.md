@@ -391,6 +391,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The passport card has "Share with your organization" (one optional line for others), then shows how many other projects use it, "Share the latest passport" and "Stop sharing".
 - Models > Organization lists shared models with signature check, score against the base model, speed, base model, dataset, generations, license warning and "Used by N other projects".
 - "Use in this project" makes the model appear, read-only, in this project's models, chat and evaluation; "Stop using" takes it away again.
+- An adopted model shows "Chat" and "Train on it". Training on top of it works like any base model: the new run and model belong to this project, and the passport's family tree runs back through the shared model.
+- A model built on another project's files can't be shared again from here; the share is refused with a reason.
 - Where: `#models?tab=organization`, `#runs/training/<run id>`
 
 ---

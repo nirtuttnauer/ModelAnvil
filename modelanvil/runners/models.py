@@ -834,6 +834,8 @@ class ExchangeAdoption(TenantContextModel):
     listing = models.ForeignKey(ExchangeListing, on_delete=models.CASCADE, related_name='adoptions')
     project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='exchange_adoptions')
     adopted_by = models.CharField(max_length=128, blank=True)
+    #: Ids of the project grants this adoption created, so stopping removes those and nothing an admin granted by hand.
+    grants = models.JSONField(default=list, blank=True)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('listing', 'project'), name='exchange_adoption_uniq')]

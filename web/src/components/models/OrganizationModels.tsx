@@ -49,6 +49,8 @@ function ListingCard({ listing, busy, onAction }: { listing: ExchangeListing; bu
         <span className="muted">{listing.adoptions ? tp('exchange.reused', listing.adoptions) : t('exchange.notReused')}</span>
         <div data-ui="actions">
           {listing.adopted_here && <Badge tone="info">{t('exchange.inUse')}</Badge>}
+          {listing.adopted_here && <LinkButton size="sm" variant="quiet" href={`#chat?model_version=${encodeURIComponent(listing.model.id)}`}>{t('exchange.chat')}</LinkButton>}
+          {listing.adopted_here && <LinkButton size="sm" variant="quiet" href={`#training?model_version=${encodeURIComponent(listing.model.id)}`}>{t('exchange.trainOn')}</LinkButton>}
           {listing.mine && listing.training_run && <LinkButton size="sm" variant="quiet" href={runHash('training', listing.training_run)}>{t('exchange.openRun')}</LinkButton>}
           {listing.mine
             ? <Button type="button" size="sm" disabled={busy} onClick={() => onAction('withdraw')}>{t('exchange.withdraw')}</Button>
