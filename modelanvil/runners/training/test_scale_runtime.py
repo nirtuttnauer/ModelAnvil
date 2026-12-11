@@ -247,6 +247,16 @@ class TrainerTests(SimpleTestCase):
         losses = [e['loss'] for e in long if e['event'] == 'step']
         self.assertLess(sum(losses[-5:]) / 5, sum(losses[:5]) / 5 - 0.3)
 
+    def test_a_run_can_start_from_another_runs_adapter(self):
+        first = self.spec('lora', steps=10, checkpoint_every=10)
+        trained = [e for e in run_trainer(first) if e['event'] in ('validation', 'checkpoint')]
+        after = trained[-1]['metrics']['validation_loss']
+        self.assertLess(after, trained[0]['validation_loss'])
+        follow = run_trainer(self.spec('lora', steps=2, init_adapter_dir=f"{first['output_dir']}/step-0000010"))
+        # Starts exactly where the adapter left off (a fresh optimizer, not a resume).
+        self.assertAlmostEqual([e for e in follow if e['event'] == 'validation'][0]['validation_loss'], after, places=5)
+        self.assertEqual([e['step'] for e in follow if e['event'] == 'step'], [1, 2])
+
     def test_export_merges_the_adapter_into_a_standalone_model(self):
         import torch
         from peft import PeftModel

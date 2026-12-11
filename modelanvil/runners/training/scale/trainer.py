@@ -217,6 +217,9 @@ def build_model(spec, device, *, training=True):
         lora = settings['lora']
         if spec.get('resume_dir') and (Path(spec['resume_dir']) / 'adapter_config.json').exists():
             model = PeftModel.from_pretrained(model, spec['resume_dir'], is_trainable=training)
+        elif spec.get('init_adapter_dir'):
+            # Start from an existing adapter (for example a merged federated round) with a fresh optimizer.
+            model = PeftModel.from_pretrained(model, spec['init_adapter_dir'], is_trainable=training)
         else:
             torch.manual_seed(spec['seed'])
             model = get_peft_model(model, LoraConfig(r=lora['r'], lora_alpha=lora['alpha'], lora_dropout=lora.get('dropout', 0.0),

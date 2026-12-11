@@ -1,0 +1,985 @@
+{
+ "model": "tiny",
+ "settings": {
+  "method": "lora",
+  "precision": "fp32",
+  "learning_rate": 0.003,
+  "weight_decay": 0.0,
+  "optimizer": "adamw",
+  "micro_batch_size": 4,
+  "gradient_accumulation_steps": 1,
+  "sequence_length": 128,
+  "packing": true,
+  "gradient_checkpointing": false,
+  "chunked_loss": true,
+  "warmup_steps": 0,
+  "scheduler": "constant",
+  "max_grad_norm": 1.0,
+  "strategy": "single",
+  "devices": 1,
+  "attention": "sdpa",
+  "lora": {
+   "r": 8,
+   "alpha": 16,
+   "dropout": 0.0,
+   "target_modules": "all-linear"
+  }
+ },
+ "devices": 3,
+ "rounds": 16,
+ "central_steps": 240,
+ "computers": [
+  "Second computer",
+  "this computer",
+  "this computer"
+ ],
+ "train_rows": 720,
+ "validation_rows": 120,
+ "runs": [
+  {
+   "split": "iid",
+   "budget": "same-work",
+   "method": "fedavg",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 99.6,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5934
+    },
+    {
+     "accuracy": 0.32,
+     "loss": 5.5124
+    },
+    {
+     "accuracy": 0.95,
+     "loss": 5.4204
+    },
+    {
+     "accuracy": 8.85,
+     "loss": 5.3096
+    },
+    {
+     "accuracy": 23.56,
+     "loss": 5.2106
+    },
+    {
+     "accuracy": 42.45,
+     "loss": 5.1295
+    },
+    {
+     "accuracy": 56.84,
+     "loss": 5.0682
+    },
+    {
+     "accuracy": 68.54,
+     "loss": 5.0174
+    },
+    {
+     "accuracy": 76.13,
+     "loss": 4.9758
+    },
+    {
+     "accuracy": 83.0,
+     "loss": 4.9404
+    },
+    {
+     "accuracy": 88.54,
+     "loss": 4.9107
+    },
+    {
+     "accuracy": 91.62,
+     "loss": 4.885
+    },
+    {
+     "accuracy": 93.91,
+     "loss": 4.8641
+    },
+    {
+     "accuracy": 94.7,
+     "loss": 4.8442
+    },
+    {
+     "accuracy": 96.05,
+     "loss": 4.8285
+    },
+    {
+     "accuracy": 96.6,
+     "loss": 4.812
+    }
+   ],
+   "accuracy": 96.6,
+   "loss": 4.812,
+   "gap_points": 3.0
+  },
+  {
+   "split": "iid",
+   "budget": "same-work",
+   "method": "svd",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 107.7,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5924
+    },
+    {
+     "accuracy": 0.16,
+     "loss": 5.5255
+    },
+    {
+     "accuracy": 0.4,
+     "loss": 5.4506
+    },
+    {
+     "accuracy": 4.03,
+     "loss": 5.3544
+    },
+    {
+     "accuracy": 14.78,
+     "loss": 5.251
+    },
+    {
+     "accuracy": 35.18,
+     "loss": 5.1576
+    },
+    {
+     "accuracy": 53.91,
+     "loss": 5.083
+    },
+    {
+     "accuracy": 66.56,
+     "loss": 5.0252
+    },
+    {
+     "accuracy": 75.26,
+     "loss": 4.98
+    },
+    {
+     "accuracy": 81.19,
+     "loss": 4.9427
+    },
+    {
+     "accuracy": 86.88,
+     "loss": 4.9106
+    },
+    {
+     "accuracy": 91.23,
+     "loss": 4.8843
+    },
+    {
+     "accuracy": 93.52,
+     "loss": 4.8593
+    },
+    {
+     "accuracy": 95.1,
+     "loss": 4.8396
+    },
+    {
+     "accuracy": 96.44,
+     "loss": 4.8199
+    },
+    {
+     "accuracy": 97.15,
+     "loss": 4.8042
+    }
+   ],
+   "accuracy": 97.15,
+   "loss": 4.8042,
+   "gap_points": 2.45
+  },
+  {
+   "split": "iid",
+   "budget": "same-work",
+   "method": "exact",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 102.4,
+   "bytes_sent_to_helpers": 380183,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5924
+    },
+    {
+     "accuracy": 0.16,
+     "loss": 5.5255
+    },
+    {
+     "accuracy": 0.4,
+     "loss": 5.4506
+    },
+    {
+     "accuracy": 4.03,
+     "loss": 5.3544
+    },
+    {
+     "accuracy": 14.78,
+     "loss": 5.251
+    },
+    {
+     "accuracy": 35.18,
+     "loss": 5.1576
+    },
+    {
+     "accuracy": 53.91,
+     "loss": 5.083
+    },
+    {
+     "accuracy": 66.56,
+     "loss": 5.0252
+    },
+    {
+     "accuracy": 75.26,
+     "loss": 4.98
+    },
+    {
+     "accuracy": 81.19,
+     "loss": 4.9427
+    },
+    {
+     "accuracy": 86.88,
+     "loss": 4.9106
+    },
+    {
+     "accuracy": 91.23,
+     "loss": 4.8843
+    },
+    {
+     "accuracy": 93.52,
+     "loss": 4.8593
+    },
+    {
+     "accuracy": 95.1,
+     "loss": 4.8396
+    },
+    {
+     "accuracy": 96.36,
+     "loss": 4.8198
+    },
+    {
+     "accuracy": 97.15,
+     "loss": 4.8041
+    }
+   ],
+   "accuracy": 97.15,
+   "loss": 4.8041,
+   "gap_points": 2.45
+  },
+  {
+   "split": "iid",
+   "budget": "same-time",
+   "method": "fedavg",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 109.0,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.71,
+     "loss": 5.449
+    },
+    {
+     "accuracy": 34.78,
+     "loss": 5.1627
+    },
+    {
+     "accuracy": 75.97,
+     "loss": 4.9886
+    },
+    {
+     "accuracy": 91.46,
+     "loss": 4.8903
+    },
+    {
+     "accuracy": 97.47,
+     "loss": 4.823
+    },
+    {
+     "accuracy": 98.5,
+     "loss": 4.7738
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7364
+    },
+    {
+     "accuracy": 99.6,
+     "loss": 4.7084
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6855
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6666
+    },
+    {
+     "accuracy": 99.53,
+     "loss": 4.6512
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6387
+    },
+    {
+     "accuracy": 99.6,
+     "loss": 4.6276
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6186
+    },
+    {
+     "accuracy": 99.6,
+     "loss": 4.6098
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6032
+    }
+   ],
+   "accuracy": 99.68,
+   "loss": 4.6032,
+   "gap_points": -0.08
+  },
+  {
+   "split": "iid",
+   "budget": "same-time",
+   "method": "svd",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 106.5,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 1.03,
+     "loss": 5.4469
+    },
+    {
+     "accuracy": 33.04,
+     "loss": 5.1663
+    },
+    {
+     "accuracy": 77.94,
+     "loss": 4.9881
+    },
+    {
+     "accuracy": 92.89,
+     "loss": 4.8824
+    },
+    {
+     "accuracy": 97.63,
+     "loss": 4.8124
+    },
+    {
+     "accuracy": 98.97,
+     "loss": 4.7627
+    },
+    {
+     "accuracy": 99.45,
+     "loss": 4.7262
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6981
+    },
+    {
+     "accuracy": 99.76,
+     "loss": 4.6761
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6584
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6437
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6319
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6212
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6122
+    },
+    {
+     "accuracy": 99.84,
+     "loss": 4.6043
+    },
+    {
+     "accuracy": 99.84,
+     "loss": 4.5971
+    }
+   ],
+   "accuracy": 99.84,
+   "loss": 4.5971,
+   "gap_points": -0.24
+  },
+  {
+   "split": "iid",
+   "budget": "same-time",
+   "method": "exact",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 105.1,
+   "bytes_sent_to_helpers": 518247,
+   "rounds": [
+    {
+     "accuracy": 1.03,
+     "loss": 5.4469
+    },
+    {
+     "accuracy": 33.04,
+     "loss": 5.1663
+    },
+    {
+     "accuracy": 77.94,
+     "loss": 4.9881
+    },
+    {
+     "accuracy": 92.89,
+     "loss": 4.8824
+    },
+    {
+     "accuracy": 97.63,
+     "loss": 4.8124
+    },
+    {
+     "accuracy": 98.97,
+     "loss": 4.7627
+    },
+    {
+     "accuracy": 99.45,
+     "loss": 4.7262
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6981
+    },
+    {
+     "accuracy": 99.76,
+     "loss": 4.6761
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6584
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6437
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6319
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.6214
+    },
+    {
+     "accuracy": 99.68,
+     "loss": 4.612
+    },
+    {
+     "accuracy": 99.84,
+     "loss": 4.6041
+    },
+    {
+     "accuracy": 99.84,
+     "loss": 4.5969
+    }
+   ],
+   "accuracy": 99.84,
+   "loss": 4.5969,
+   "gap_points": -0.24
+  },
+  {
+   "split": "skewed",
+   "budget": "same-work",
+   "method": "fedavg",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 97.4,
+   "bytes_sent_to_helpers": 1182173,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.6177
+    },
+    {
+     "accuracy": 0.0,
+     "loss": 5.5527
+    },
+    {
+     "accuracy": 0.08,
+     "loss": 5.4914
+    },
+    {
+     "accuracy": 1.03,
+     "loss": 5.4173
+    },
+    {
+     "accuracy": 6.56,
+     "loss": 5.3327
+    },
+    {
+     "accuracy": 14.23,
+     "loss": 5.2539
+    },
+    {
+     "accuracy": 24.9,
+     "loss": 5.1877
+    },
+    {
+     "accuracy": 39.45,
+     "loss": 5.1323
+    },
+    {
+     "accuracy": 51.54,
+     "loss": 5.0878
+    },
+    {
+     "accuracy": 61.42,
+     "loss": 5.0486
+    },
+    {
+     "accuracy": 69.72,
+     "loss": 5.0146
+    },
+    {
+     "accuracy": 76.52,
+     "loss": 4.9847
+    },
+    {
+     "accuracy": 80.0,
+     "loss": 4.9593
+    },
+    {
+     "accuracy": 83.16,
+     "loss": 4.9364
+    },
+    {
+     "accuracy": 86.17,
+     "loss": 4.9168
+    },
+    {
+     "accuracy": 88.77,
+     "loss": 4.8998
+    }
+   ],
+   "accuracy": 88.77,
+   "loss": 4.8998,
+   "gap_points": 10.83
+  },
+  {
+   "split": "skewed",
+   "budget": "same-work",
+   "method": "svd",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 97.2,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.6144
+    },
+    {
+     "accuracy": 0.08,
+     "loss": 5.5602
+    },
+    {
+     "accuracy": 0.08,
+     "loss": 5.5064
+    },
+    {
+     "accuracy": 0.4,
+     "loss": 5.4455
+    },
+    {
+     "accuracy": 3.64,
+     "loss": 5.3703
+    },
+    {
+     "accuracy": 10.2,
+     "loss": 5.2894
+    },
+    {
+     "accuracy": 17.23,
+     "loss": 5.2157
+    },
+    {
+     "accuracy": 28.46,
+     "loss": 5.1519
+    },
+    {
+     "accuracy": 43.95,
+     "loss": 5.0993
+    },
+    {
+     "accuracy": 56.05,
+     "loss": 5.0566
+    },
+    {
+     "accuracy": 66.96,
+     "loss": 5.0214
+    },
+    {
+     "accuracy": 73.75,
+     "loss": 4.9917
+    },
+    {
+     "accuracy": 79.53,
+     "loss": 4.966
+    },
+    {
+     "accuracy": 83.32,
+     "loss": 4.943
+    },
+    {
+     "accuracy": 86.32,
+     "loss": 4.9227
+    },
+    {
+     "accuracy": 89.25,
+     "loss": 4.9047
+    }
+   ],
+   "accuracy": 89.25,
+   "loss": 4.9047,
+   "gap_points": 10.35
+  },
+  {
+   "split": "skewed",
+   "budget": "same-work",
+   "method": "exact",
+   "steps_per_round_per_computer": 5,
+   "wall_seconds": 98.9,
+   "bytes_sent_to_helpers": 725343,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.6144
+    },
+    {
+     "accuracy": 0.08,
+     "loss": 5.5602
+    },
+    {
+     "accuracy": 0.08,
+     "loss": 5.5064
+    },
+    {
+     "accuracy": 0.4,
+     "loss": 5.4455
+    },
+    {
+     "accuracy": 3.64,
+     "loss": 5.3703
+    },
+    {
+     "accuracy": 10.2,
+     "loss": 5.2894
+    },
+    {
+     "accuracy": 17.23,
+     "loss": 5.2157
+    },
+    {
+     "accuracy": 28.46,
+     "loss": 5.1519
+    },
+    {
+     "accuracy": 43.95,
+     "loss": 5.0993
+    },
+    {
+     "accuracy": 56.05,
+     "loss": 5.0566
+    },
+    {
+     "accuracy": 66.96,
+     "loss": 5.0214
+    },
+    {
+     "accuracy": 73.75,
+     "loss": 4.9917
+    },
+    {
+     "accuracy": 79.53,
+     "loss": 4.9659
+    },
+    {
+     "accuracy": 83.24,
+     "loss": 4.943
+    },
+    {
+     "accuracy": 86.25,
+     "loss": 4.9226
+    },
+    {
+     "accuracy": 89.17,
+     "loss": 4.904
+    }
+   ],
+   "accuracy": 89.17,
+   "loss": 4.904,
+   "gap_points": 10.43
+  },
+  {
+   "split": "skewed",
+   "budget": "same-time",
+   "method": "fedavg",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 106.2,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5258
+    },
+    {
+     "accuracy": 5.06,
+     "loss": 5.3253
+    },
+    {
+     "accuracy": 32.57,
+     "loss": 5.1631
+    },
+    {
+     "accuracy": 63.0,
+     "loss": 5.0595
+    },
+    {
+     "accuracy": 77.79,
+     "loss": 4.9918
+    },
+    {
+     "accuracy": 87.75,
+     "loss": 4.9437
+    },
+    {
+     "accuracy": 92.17,
+     "loss": 4.9087
+    },
+    {
+     "accuracy": 95.49,
+     "loss": 4.878
+    },
+    {
+     "accuracy": 96.76,
+     "loss": 4.8529
+    },
+    {
+     "accuracy": 97.71,
+     "loss": 4.8317
+    },
+    {
+     "accuracy": 98.1,
+     "loss": 4.8128
+    },
+    {
+     "accuracy": 98.5,
+     "loss": 4.7961
+    },
+    {
+     "accuracy": 98.89,
+     "loss": 4.7817
+    },
+    {
+     "accuracy": 99.21,
+     "loss": 4.7688
+    },
+    {
+     "accuracy": 99.29,
+     "loss": 4.757
+    },
+    {
+     "accuracy": 99.45,
+     "loss": 4.747
+    }
+   ],
+   "accuracy": 99.45,
+   "loss": 4.747,
+   "gap_points": 0.15
+  },
+  {
+   "split": "skewed",
+   "budget": "same-time",
+   "method": "svd",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 102.8,
+   "bytes_sent_to_helpers": 1139535,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5136
+    },
+    {
+     "accuracy": 7.51,
+     "loss": 5.3058
+    },
+    {
+     "accuracy": 34.39,
+     "loss": 5.1363
+    },
+    {
+     "accuracy": 67.27,
+     "loss": 5.0326
+    },
+    {
+     "accuracy": 83.0,
+     "loss": 4.9651
+    },
+    {
+     "accuracy": 91.54,
+     "loss": 4.9146
+    },
+    {
+     "accuracy": 94.94,
+     "loss": 4.8761
+    },
+    {
+     "accuracy": 97.15,
+     "loss": 4.8457
+    },
+    {
+     "accuracy": 98.34,
+     "loss": 4.8208
+    },
+    {
+     "accuracy": 98.81,
+     "loss": 4.7987
+    },
+    {
+     "accuracy": 98.97,
+     "loss": 4.7803
+    },
+    {
+     "accuracy": 99.13,
+     "loss": 4.7665
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7545
+    },
+    {
+     "accuracy": 99.53,
+     "loss": 4.7431
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7325
+    },
+    {
+     "accuracy": 99.45,
+     "loss": 4.7225
+    }
+   ],
+   "accuracy": 99.45,
+   "loss": 4.7225,
+   "gap_points": 0.15
+  },
+  {
+   "split": "skewed",
+   "budget": "same-time",
+   "method": "exact",
+   "steps_per_round_per_computer": 15,
+   "wall_seconds": 106.2,
+   "bytes_sent_to_helpers": 656311,
+   "rounds": [
+    {
+     "accuracy": 0.0,
+     "loss": 5.5136
+    },
+    {
+     "accuracy": 7.51,
+     "loss": 5.3058
+    },
+    {
+     "accuracy": 34.39,
+     "loss": 5.1363
+    },
+    {
+     "accuracy": 67.27,
+     "loss": 5.0326
+    },
+    {
+     "accuracy": 83.0,
+     "loss": 4.9651
+    },
+    {
+     "accuracy": 91.54,
+     "loss": 4.9146
+    },
+    {
+     "accuracy": 94.94,
+     "loss": 4.8761
+    },
+    {
+     "accuracy": 97.15,
+     "loss": 4.8457
+    },
+    {
+     "accuracy": 98.34,
+     "loss": 4.8208
+    },
+    {
+     "accuracy": 98.81,
+     "loss": 4.7987
+    },
+    {
+     "accuracy": 98.97,
+     "loss": 4.7803
+    },
+    {
+     "accuracy": 99.21,
+     "loss": 4.7663
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7543
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7432
+    },
+    {
+     "accuracy": 99.37,
+     "loss": 4.7327
+    },
+    {
+     "accuracy": 99.45,
+     "loss": 4.7198
+    }
+   ],
+   "accuracy": 99.45,
+   "loss": 4.7198,
+   "gap_points": 0.15
+  }
+ ],
+ "base": {
+  "accuracy": 0.0,
+  "loss": 5.681
+ },
+ "central": {
+  "accuracy": 99.6,
+  "loss": 4.6082,
+  "wall_seconds": 8.8
+ },
+ "shares": {
+  "iid": [
+   240,
+   240,
+   240
+  ],
+  "skewed": [
+   255,
+   246,
+   219
+  ]
+ }
+}
