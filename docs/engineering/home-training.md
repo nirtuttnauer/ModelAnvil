@@ -57,6 +57,31 @@ Recorded run (11 December 2026, [results](verification/home-training-2026-12-11/
 
 `modelanvil/compute/test_home_training.py` covers pairing, the code and certificate checks, path rules, the job lifecycle, discovery, the API, `RemoteChild`, and (with torch installed) a tiny model trained through a paired helper with the same weights as a local run.
 
+## The two-computer test
+
+`scripts/two_computer_check.py` is the test that answers whether training on another computer at home saves time. It is ready to run between two physical computers; until it has been, no wall-clock gain is claimed.
+
+On the helper (the same ModelAnvil commit):
+
+```
+MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1 MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1 python manage.py run_home_helper
+```
+
+On the computer you work on:
+
+```
+python scripts/two_computer_check.py --helper <helper address>:47870 \
+    --model hf:HuggingFaceTB/SmolLM2-135M-Instruct --work /tmp/two-computers --steps 200 --federated
+```
+
+It asks for the code the helper shows each time it pairs (each code works once). In order, it:
+
+1. Checks both computers: device, memory and ModelAnvil version (a different trainer digest stops it).
+2. Runs the same LoRA run on this computer and on the helper through the app's own API, and reports wall-clock time for each, bytes sent, and whether losses and weights are identical.
+3. With `--federated`, splits the data between the two computers, merges their adapters (`svd`) and compares with one computer training on all of it.
+
+It writes `report.md` and `results.json` to the work folder, ready to copy into `docs/engineering/verification/`. A gain needs a helper with a faster device than this computer (for example a desktop GPU helping a laptop). A dry run with both sides on one machine ([report](verification/two-computers-dry-run-2026-12-11/report.md)) shows the plumbing, not a speed-up.
+
 ## Limits
 
 - Not yet run between two physical computers. The recorded runs used two processes on one machine, so they show correctness, not a wall-clock gain; a gain needs a helper with a faster device than the computer you work on.

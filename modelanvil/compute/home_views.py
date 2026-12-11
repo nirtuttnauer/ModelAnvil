@@ -161,10 +161,10 @@ class HomeHelperMode(APIView):
         try:
             if data.validated_data.get('enabled') is True:
                 state = home_service.start_helper()
-                record_audit('update', 'home_helper_mode', 'local', input_snapshot={'enabled': True})
+                record_audit('update', 'home_helper_mode', None, input_snapshot={'enabled': True})
             elif data.validated_data.get('enabled') is False:
                 state = home_service.stop_helper()
-                record_audit('update', 'home_helper_mode', 'local', input_snapshot={'enabled': False})
+                record_audit('update', 'home_helper_mode', None, input_snapshot={'enabled': False})
             else:
                 state = home_service.helper_state()
             if data.validated_data.get('new_code') and state.get('running'):

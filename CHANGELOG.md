@@ -22,8 +22,12 @@ Numbers in parentheses are pull requests.
 
 - Federated adapters groundwork (experimental, `MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1`): merge LoRA adapters trained on separate computers on their own share of the data (`fedavg`, `exact` or rank-keeping `svd`), let a training run start from an existing adapter, and a fixed benchmark (`scripts/federated_lora_check.py`) that scores merged adapters against central training, optionally with paired helpers as the other computers.
 
+- Phones as evaluation helpers (experimental, `MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1`): open the page the computer serves on a phone on the home Wi-Fi, type the code from Infrastructure > Phones, and leave it charging. Evaluations queued on the phone's pool are answered in its browser and scored on the computer, with the same answers as a run on the computer. The phone works only while charging, rests when it slows from heat or its charger can't keep up, and hands a case back when unplugged.
+- `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, identical weights, and optionally split-and-merge training against one computer.
+
 ### Fixed
 
+- Turning home-computer helper mode on or off no longer fails with a server error while recording it in the audit log.
 - Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
 - An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
 - The replay regression gate fails when any slice regressed.

@@ -296,6 +296,8 @@ MODELANVIL_EXPERIMENTAL_EXCHANGE = os.environ.get('MODELANVIL_EXPERIMENTAL_EXCHA
 # Train on another computer at home: helper mode and paired computers on the local network
 # (docs/engineering/home-training.md). Experimental, off by default.
 MODELANVIL_EXPERIMENTAL_HOME_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_HOME_TRAINING', '0') == '1'
+# A phone on the home network runs evaluation cases in its browser while it charges.
+MODELANVIL_EXPERIMENTAL_PHONE_HELPER = os.environ.get('MODELANVIL_EXPERIMENTAL_PHONE_HELPER', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.
 MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if MODELANVIL_EXPERIMENTAL_SCALE_TRAINING else '8'))
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',

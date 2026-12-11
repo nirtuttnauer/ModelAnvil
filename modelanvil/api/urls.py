@@ -18,7 +18,7 @@ from modelanvil.api.views.deployment import DeploymentCapabilities
 from modelanvil.api.views import privacy
 from modelanvil.api.views import audit as audit_views
 from modelanvil.compute import views as compute_views
-from modelanvil.compute import home_views
+from modelanvil.compute import home_views, phone_views
 from modelanvil.api.views import annotation_views
 from modelanvil.api.views import infrastructure_views
 from modelanvil.api.views import context_lab_views
@@ -136,6 +136,10 @@ urlpatterns = [
     path("home-computers/pair/", home_views.HomeComputerPair.as_view(), name="home-computers-pair"),
     path("home-computers/helper/", home_views.HomeHelperMode.as_view(), name="home-computers-helper"),
     path("home-computers/<uuid:computer_id>/", home_views.HomeComputerDetail.as_view(), name="home-computer-detail"),
+    path("home-computers/phones/", phone_views.Phones.as_view(), name="phones"),
+    path("home-computers/phones/link/", phone_views.PhoneLink.as_view(), name="phones-link"),
+    path("home-computers/phones/pairing/", phone_views.PhonePairing.as_view(), name="phones-pairing"),
+    path("home-computers/phones/<uuid:phone_id>/", phone_views.PhoneDetail.as_view(), name="phone-detail"),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
     path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),

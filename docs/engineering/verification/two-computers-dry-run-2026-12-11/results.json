@@ -1,0 +1,379 @@
+{
+  "started_at": "2026-12-11 03:07:27 UTC",
+  "steps": 40,
+  "model": "tiny-llama",
+  "this_computer": {
+    "platform": "Linux-6.18.44-fc-v1523-x86_64-with-glibc2.39",
+    "python": "3.12.3",
+    "observed": {
+      "host_key": "5acc29ad5cc4f4524c19e10a85c27428febe371a392fbae505fec19e424357a9",
+      "device": {
+        "id": "cpu",
+        "backend": "cpu",
+        "torch_device": "cpu",
+        "name": "CPU",
+        "total_memory_bytes": 16868687872
+      },
+      "devices": [
+        "cpu"
+      ],
+      "count": 1,
+      "capacity_bytes": 16868687872,
+      "capacity_source": "host memory"
+    },
+    "packages": {
+      "torch": "2.13.0",
+      "transformers": "5.14.0",
+      "safetensors": "0.8.0",
+      "peft": "0.21.2"
+    },
+    "memory_bytes": 16868687872,
+    "trainer_digest": "25537a130f7e9eb8ff4b48781167a62cd7dbe4ba2d89a95b8908c491361a8b0f"
+  },
+  "helper_hello": {
+    "service": "modelanvil-home-helper",
+    "protocol": 1,
+    "name": "Other computer",
+    "helper_id": "039d496494bf4c08b16c2d9684f655d7",
+    "paired": false
+  },
+  "model_dir": "tiny-llama",
+  "phase_a": {
+    "exit": 0,
+    "model": "tiny-llama",
+    "steps": 40,
+    "training": {
+      "micro_batch_size": 4,
+      "gradient_accumulation_steps": 2,
+      "sequence_length": 128,
+      "packing": true,
+      "checkpoint_every": 20,
+      "learning_rate": 0.0002,
+      "lora": {
+        "r": 16,
+        "alpha": 32,
+        "dropout": 0.0,
+        "target_modules": "all-linear"
+      }
+    },
+    "helper": {
+      "id": "01a26312-2c7a-7ed9-8217-a9ecee7b7ec9",
+      "name": "Other computer",
+      "address": "127.0.0.1",
+      "port": 47895,
+      "state": "ready",
+      "message": "",
+      "device": "CPU",
+      "backend": "cpu",
+      "device_count": 1,
+      "memory_bytes": 16868687872,
+      "platform": "Linux-6.18.44-fc-v1523-x86_64-with-glibc2.39",
+      "last_seen_at": "2026-12-11T03:07:45.197575+00:00",
+      "pool_id": 1,
+      "pool_name": "Home computer \u00b7 Other computer",
+      "fingerprint": "5e47c7de14cb2d5a"
+    },
+    "this_computer": {
+      "run_id": "01a26312-2ffc-7c85-951d-19ed08844e28",
+      "status": "completed",
+      "wall_seconds": 12.6,
+      "losses": [
+        5.699807,
+        5.699238,
+        5.689217,
+        5.677549,
+        5.671042,
+        5.648606,
+        5.646903,
+        5.638554,
+        5.616141,
+        5.607419,
+        5.590161,
+        5.588245,
+        5.585254,
+        5.578765,
+        5.559099,
+        5.559857,
+        5.54476,
+        5.545542,
+        5.538135,
+        5.537946,
+        5.511425,
+        5.51225,
+        5.510769,
+        5.509791,
+        5.505137,
+        5.501261,
+        5.493298,
+        5.483319,
+        5.493789,
+        5.490271,
+        5.485557,
+        5.469724,
+        5.478344,
+        5.488448,
+        5.468338,
+        5.477123,
+        5.468105,
+        5.47459,
+        5.481163,
+        5.467633
+      ],
+      "validation": [
+        {
+          "step": 20,
+          "validation_loss": 5.513754794472142
+        },
+        {
+          "step": 40,
+          "validation_loss": 5.464842444971988
+        }
+      ],
+      "device": "cpu",
+      "weights_sha256": "07cc66bc49f9c181bdbb9439719fddae3f2cde3a7872a77fe41f66c0c8eba8a4",
+      "transfer": null
+    },
+    "helper_run": {
+      "run_id": "01a26312-6455-7b8c-b49e-03e4953d5708",
+      "status": "completed",
+      "wall_seconds": 14.1,
+      "losses": [
+        5.699807,
+        5.699238,
+        5.689217,
+        5.677549,
+        5.671042,
+        5.648606,
+        5.646903,
+        5.638554,
+        5.616141,
+        5.607419,
+        5.590161,
+        5.588245,
+        5.585254,
+        5.578765,
+        5.559099,
+        5.559857,
+        5.54476,
+        5.545542,
+        5.538135,
+        5.537946,
+        5.511425,
+        5.51225,
+        5.510769,
+        5.509791,
+        5.505137,
+        5.501261,
+        5.493298,
+        5.483319,
+        5.493789,
+        5.490271,
+        5.485557,
+        5.469724,
+        5.478344,
+        5.488448,
+        5.468338,
+        5.477123,
+        5.468105,
+        5.47459,
+        5.481163,
+        5.467633
+      ],
+      "validation": [
+        {
+          "step": 20,
+          "validation_loss": 5.513754794472142
+        },
+        {
+          "step": 40,
+          "validation_loss": 5.464842444971988
+        }
+      ],
+      "device": "cpu",
+      "weights_sha256": "07cc66bc49f9c181bdbb9439719fddae3f2cde3a7872a77fe41f66c0c8eba8a4",
+      "transfer": {
+        "name": "Other computer",
+        "job": "export",
+        "bytes_sent": 1637,
+        "upload_seconds": 0.776
+      }
+    },
+    "identical_weights": true,
+    "identical_losses": true
+  },
+  "phase_c": {
+    "exit": 0,
+    "model": "tiny-llama",
+    "settings": {
+      "method": "lora",
+      "precision": "fp32",
+      "learning_rate": 0.003,
+      "weight_decay": 0.0,
+      "optimizer": "adamw",
+      "micro_batch_size": 4,
+      "gradient_accumulation_steps": 1,
+      "sequence_length": 128,
+      "packing": true,
+      "gradient_checkpointing": false,
+      "chunked_loss": true,
+      "warmup_steps": 0,
+      "scheduler": "constant",
+      "max_grad_norm": 1.0,
+      "strategy": "single",
+      "devices": 1,
+      "attention": "sdpa",
+      "lora": {
+        "r": 8,
+        "alpha": 16,
+        "dropout": 0.0,
+        "target_modules": "all-linear"
+      }
+    },
+    "devices": 2,
+    "rounds": 4,
+    "central_steps": 40,
+    "computers": [
+      "Other computer",
+      "this computer"
+    ],
+    "train_rows": 900,
+    "validation_rows": 150,
+    "runs": [
+      {
+        "split": "iid",
+        "budget": "same-work",
+        "method": "svd",
+        "steps_per_round_per_computer": 5,
+        "wall_seconds": 48.6,
+        "bytes_sent_to_helpers": 20757,
+        "rounds": [
+          {
+            "accuracy": 26.74,
+            "loss": 5.2619
+          },
+          {
+            "accuracy": 26.74,
+            "loss": 5.2007
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1736
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1679
+          }
+        ],
+        "accuracy": 34.76,
+        "loss": 5.1679,
+        "gap_points": -0.54
+      },
+      {
+        "split": "iid",
+        "budget": "same-time",
+        "method": "svd",
+        "steps_per_round_per_computer": 10,
+        "wall_seconds": 65.8,
+        "bytes_sent_to_helpers": 20757,
+        "rounds": [
+          {
+            "accuracy": 26.74,
+            "loss": 5.2186
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1719
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.162
+          },
+          {
+            "accuracy": 35.65,
+            "loss": 5.144
+          }
+        ],
+        "accuracy": 35.65,
+        "loss": 5.144,
+        "gap_points": -1.43
+      },
+      {
+        "split": "skewed",
+        "budget": "same-work",
+        "method": "svd",
+        "steps_per_round_per_computer": 5,
+        "wall_seconds": 44.6,
+        "bytes_sent_to_helpers": 20757,
+        "rounds": [
+          {
+            "accuracy": 26.74,
+            "loss": 5.2618
+          },
+          {
+            "accuracy": 26.74,
+            "loss": 5.2015
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1778
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1722
+          }
+        ],
+        "accuracy": 34.76,
+        "loss": 5.1722,
+        "gap_points": -0.54
+      },
+      {
+        "split": "skewed",
+        "budget": "same-time",
+        "method": "svd",
+        "steps_per_round_per_computer": 10,
+        "wall_seconds": 55.3,
+        "bytes_sent_to_helpers": 158821,
+        "rounds": [
+          {
+            "accuracy": 26.74,
+            "loss": 5.2094
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1769
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.1641
+          },
+          {
+            "accuracy": 34.76,
+            "loss": 5.152
+          }
+        ],
+        "accuracy": 34.76,
+        "loss": 5.152,
+        "gap_points": -0.54
+      }
+    ],
+    "base": {
+      "accuracy": 4.1,
+      "loss": 5.6415
+    },
+    "central": {
+      "accuracy": 34.22,
+      "loss": 5.1734,
+      "wall_seconds": 6.1
+    },
+    "shares": {
+      "iid": [
+        450,
+        450
+      ],
+      "skewed": [
+        601,
+        299
+      ]
+    }
+  }
+}
