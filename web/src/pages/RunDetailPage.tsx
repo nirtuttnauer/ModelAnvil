@@ -1,6 +1,7 @@
 import { Identifier } from '../components/Identifier';
 import { Button, Card, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
 import { TrainingReport } from '../components/run-detail/TrainingReport';
+import { ModelPassport } from '../components/run-detail/ModelPassport';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
 import { RunCheckpoints } from '../components/run-detail/RunCheckpoints';
 import { RunLinks } from '../components/run-detail/RunLinks';
@@ -313,6 +314,8 @@ export function RunDetailPage({
           )}
 
           {kind === 'training' && detail.report && <TrainingReport detail={detail} report={detail.report} />}
+
+          {kind === 'training' && detail.observed.state === 'completed' && detail.report?.output_model && <ModelPassport runId={detail.id} token={token} />}
 
           {!(kind === 'training' && detail.report) && facts}
 

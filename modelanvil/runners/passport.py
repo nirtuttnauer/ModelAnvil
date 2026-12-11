@@ -1,0 +1,507 @@
+"""Model passport: one signed card that says what a trained model is and the evidence behind it.
+
+A passport is built from records ModelAnvil already keeps for a finished training run:
+the base model, the data it learned from (and the licenses declared for it), how training
+went, evaluation results, measured speeds per device and the chain of earlier runs it
+descends from. Nothing in it is typed in by hand.
+
+The body is serialised as canonical JSON (sorted keys, no spaces), hashed with SHA-256 and
+signed with Ed25519. Anyone holding the passport can check that it was not edited after it
+was issued. The signing key is per installation: ``MODELANVIL_PASSPORT_SIGNING_KEY``
+(base64 of a 32-byte seed) when set, otherwise derived from the Django secret key, so it
+stays stable across restarts without a database row.
+
+Identifying machine details (host keys, device UUIDs, worker ids) are left out on purpose.
+Evaluation prompts and answers are left out unless the caller asks for examples.
+"""
+from __future__ import annotations
+
+import base64
+import hashlib
+import json
+import math
+from typing import Any
+
+from django.conf import settings
+from django.utils import timezone
+
+SCHEMA = 'modelanvil.passport/v1'
+MAX_LINEAGE = 12
+MAX_EVALUATIONS = 10
+MAX_FAILURES = 5
+EXAMPLE_CHARS = 280
+
+
+class PassportUnavailable(Exception):
+    """The run cannot have a passport yet (not finished, or produced no model)."""
+
+
+# ---------------------------------------------------------------------------
+# Signing
+# ---------------------------------------------------------------------------
+
+def _seed() -> bytes:
+    configured = getattr(settings, 'MODELANVIL_PASSPORT_SIGNING_KEY', '') or ''
+    if configured:
+        raw = base64.b64decode(configured)
+        if len(raw) != 32:
+            raise ValueError('MODELANVIL_PASSPORT_SIGNING_KEY must be base64 of exactly 32 bytes.')
+        return raw
+    from cryptography.hazmat.primitives import hashes
+    from cryptography.hazmat.primitives.kdf.hkdf import HKDF
+    return HKDF(algorithm=hashes.SHA256(), length=32, salt=b'modelanvil-passport',
+                info=b'ed25519-signing-key-v1').derive(settings.SECRET_KEY.encode())
+
+
+def _private_key():
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+    return Ed25519PrivateKey.from_private_bytes(_seed())
+
+
+def _public_bytes(key) -> bytes:
+    from cryptography.hazmat.primitives import serialization
+    return key.public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def _b64(data: bytes) -> str:
+    return base64.urlsafe_b64encode(data).decode().rstrip('=')
+
+
+def _unb64(text: str) -> bytes:
+    return base64.urlsafe_b64decode(text + '=' * (-len(text) % 4))
+
+
+def key_id(public: bytes) -> str:
+    return 'ed25519:' + hashlib.sha256(public).hexdigest()[:16]
+
+
+def issuer_key() -> dict[str, str]:
+    public = _public_bytes(_private_key().public_key())
+    return {'algorithm': 'ed25519', 'key_id': key_id(public), 'public_key': _b64(public)}
+
+
+def canonical(body: dict[str, Any]) -> bytes:
+    return json.dumps(body, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode()
+
+
+def sign(body: dict[str, Any]) -> dict[str, Any]:
+    """Return ``body`` with ``digest`` and ``signature`` added. ``body`` must not carry them already."""
+    body = {k: v for k, v in body.items() if k not in ('digest', 'signature')}
+    payload = canonical(body)
+    key = _private_key()
+    public = _public_bytes(key.public_key())
+    return {**body, 'digest': 'sha256:' + hashlib.sha256(payload).hexdigest(), 'signature': {
+        'algorithm': 'ed25519', 'key_id': key_id(public), 'public_key': _b64(public),
+        'value': _b64(key.sign(payload)),
+    }}
+
+
+def verify(passport: Any) -> dict[str, Any]:
+    """Check a passport's digest and signature. Never raises for bad input; says what is wrong instead."""
+    from cryptography.exceptions import InvalidSignature
+    from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
+    result = {'valid': False, 'digest_matches': False, 'signature_valid': False,
+              'issued_here': False, 'key_id': None, 'reason': ''}
+    if not isinstance(passport, dict) or passport.get('schema') != SCHEMA:
+        result['reason'] = f'This is not a {SCHEMA} passport.'
+        return result
+    signature = passport.get('signature')
+    if not isinstance(signature, dict) or signature.get('algorithm') != 'ed25519':
+        result['reason'] = 'The passport has no Ed25519 signature.'
+        return result
+    body = {k: v for k, v in passport.items() if k not in ('digest', 'signature')}
+    try:
+        payload = canonical(body)
+        public = _unb64(str(signature.get('public_key', '')))
+        value = _unb64(str(signature.get('value', '')))
+    except (ValueError, TypeError):
+        result['reason'] = 'The passport could not be read as canonical JSON with a base64 signature.'
+        return result
+    result['key_id'] = key_id(public) if len(public) == 32 else None
+    result['digest_matches'] = passport.get('digest') == 'sha256:' + hashlib.sha256(payload).hexdigest()
+    try:
+        Ed25519PublicKey.from_public_bytes(public).verify(value, payload)
+        result['signature_valid'] = True
+    except (InvalidSignature, ValueError):
+        result['signature_valid'] = False
+    result['issued_here'] = result['signature_valid'] and result['key_id'] == issuer_key()['key_id']
+    result['valid'] = result['digest_matches'] and result['signature_valid']
+    if not result['signature_valid']:
+        result['reason'] = 'The signature does not match. The passport was edited after it was issued, or signed with another key.'
+    elif not result['digest_matches']:
+        result['reason'] = 'The digest does not match the contents.'
+    elif result['issued_here']:
+        result['reason'] = 'Signed by this ModelAnvil and unchanged since it was issued.'
+    else:
+        result['reason'] = 'Unchanged since it was issued, signed by another ModelAnvil. Trust it only if you trust that key.'
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Building
+# ---------------------------------------------------------------------------
+
+def _finite(value: Any) -> bool:
+    return isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value)
+
+
+def _num(value: Any, digits: int = 4) -> float | int | None:
+    if not _finite(value):
+        return None
+    return value if isinstance(value, int) else round(float(value), digits)
+
+
+def _iso(value) -> str | None:
+    return value.isoformat() if value else None
+
+
+def _version_ref(version) -> dict[str, Any] | None:
+    if version is None:
+        return None
+    metadata = version.metadata if isinstance(version.metadata, dict) else {}
+    return {
+        'id': str(version.model_version_id),
+        'name': version.model.name,
+        'version': version.revision_no,
+        'architecture': version.architecture_ref or None,
+        'parameters': version.parameters_count,
+        'license': version.license_evidence or None,
+        'source_repo': metadata.get('repo_id') or metadata.get('source_repo') or None,
+    }
+
+
+def _source_run(version):
+    from modelanvil.runners.models import TrainingRun
+    if version is None:
+        return None
+    return (TrainingRun.all_objects.filter(tenant_id=version.tenant_id, output_model_version=version)
+            .select_related('base_model_version__model', 'dataset_revision__dataset').order_by('-created_at').first())
+
+
+def lineage(run) -> list[dict[str, Any]]:
+    """This model and every model it was trained from, newest first, until a model with no recorded training."""
+    chain: list[dict[str, Any]] = []
+    seen: set[str] = set()
+    current = run
+    while current is not None and len(chain) < MAX_LINEAGE:
+        key = str(current.run_id)
+        if key in seen:
+            break
+        seen.add(key)
+        dataset = current.dataset_revision
+        output = current.output_model_version
+        chain.append({
+            'model': f'{output.model.name} r{output.revision_no}' if output else None,
+            'model_id': str(output.model_version_id) if output else None,
+            'trained_by_run': key,
+            'method': current.recipe_type,
+            'dataset': f'{dataset.dataset.name} r{dataset.revision_no}' if dataset else None,
+            'completed_at': _iso(current.completed_at),
+        })
+        base = current.base_model_version
+        parent = _source_run(base)
+        if parent is None:
+            if base is not None:
+                ref = _version_ref(base)
+                chain.append({'model': f"{ref['name']} r{ref['version']}", 'model_id': ref['id'], 'trained_by_run': None,
+                              'method': 'imported' if (base.metadata or {}).get('imported') else 'registered',
+                              'dataset': None, 'completed_at': None, 'source_repo': ref['source_repo']})
+            break
+        current = parent
+    return chain
+
+
+def _sources(revision) -> list[dict[str, Any]]:
+    """Where the training data came from, with any license recorded for it."""
+    from modelanvil.artifacts.models import DatasetRevision
+    from modelanvil.data.models import SourceSnapshot
+    if revision is None:
+        return []
+    found: list[dict[str, Any]] = []
+    metadata = revision.metadata if isinstance(revision.metadata, dict) else {}
+    snapshot_ids, revision_ids = [], []
+    for entry in revision.source_snapshots or []:
+        if isinstance(entry, dict):
+            if entry.get('revision_id'):
+                revision_ids.append(str(entry['revision_id']))
+            elif entry.get('snapshot_id') or entry.get('source_snapshot_ref'):
+                snapshot_ids.append(str(entry.get('snapshot_id') or entry.get('source_snapshot_ref')))
+        elif isinstance(entry, str):
+            snapshot_ids.append(entry)
+    if snapshot_ids:
+        for snapshot in (SourceSnapshot.all_objects.filter(tenant_id=revision.tenant_id, snapshot_id__in=snapshot_ids[:50])
+                         .select_related('source')):
+            detail = snapshot.detail if isinstance(snapshot.detail, dict) else {}
+            found.append({'kind': snapshot.source.kind, 'name': snapshot.source.name,
+                          'revision': snapshot.source_revision, 'items': snapshot.item_count,
+                          'license': detail.get('license') or (snapshot.source.configuration or {}).get('license') or None,
+                          'digest': snapshot.manifest_digest or None})
+    if revision_ids:
+        for mixed in (DatasetRevision.all_objects.filter(tenant_id=revision.tenant_id, revision_id__in=revision_ids[:50])
+                      .select_related('dataset')):
+            meta = mixed.metadata if isinstance(mixed.metadata, dict) else {}
+            found.append({'kind': 'dataset', 'name': mixed.dataset.name, 'revision': str(mixed.revision_no),
+                          'items': mixed.row_count, 'license': meta.get('license') or None,
+                          'digest': mixed.manifest_digest or None})
+    if not found:
+        found.append({'kind': metadata.get('origin') or 'dataset', 'name': revision.dataset.name,
+                      'revision': str(revision.revision_no), 'items': revision.row_count,
+                      'license': metadata.get('license') or None, 'digest': revision.manifest_digest or None})
+    return found
+
+
+def _data(run, recipe: dict[str, Any]) -> dict[str, Any] | None:
+    revision = run.dataset_revision
+    if revision is None:
+        return None
+    sources = _sources(revision)
+    licenses = sorted({s['license'] for s in sources if s.get('license')})
+    return {
+        'dataset': revision.dataset.name,
+        'revision': revision.revision_no,
+        'rows': revision.row_count,
+        'manifest_digest': revision.manifest_digest or run.dataset_manifest_digest or None,
+        'examples': recipe.get('examples'),
+        'sources': sources,
+        'licenses': licenses,
+        'licenses_declared': bool(licenses) and all(s.get('license') for s in sources),
+    }
+
+
+def _training(run, report: dict[str, Any]) -> dict[str, Any]:
+    recipe = report.get('recipe') or {}
+    pins = (run.hardware_config or {}).get('pins') or {}
+    accelerator = pins.get('accelerator') if isinstance(pins.get('accelerator'), dict) else {}
+    device = accelerator.get('device') if isinstance(accelerator.get('device'), dict) else {}
+    economics = None
+    try:
+        from modelanvil.runners.training.economics import run_economics
+        economics = run_economics(run)
+    except Exception:  # noqa: BLE001 - cost is optional context, never a reason to fail the passport
+        economics = None
+    economics = economics if isinstance(economics, dict) else {}
+    return {
+        'run_id': str(run.run_id),
+        'method': run.recipe_type,
+        'runtime': pins.get('runtime') or None,
+        'device': {'backend': device.get('backend'), 'name': device.get('name')} if device else None,
+        'steps': run.total_steps,
+        'epochs': recipe.get('epochs'),
+        'learning_rate': recipe.get('learning_rate'),
+        'adapter_rank': recipe.get('adapter_rank'),
+        'trainable_parameters': recipe.get('trainable_parameters'),
+        'seed': run.initialization_seed,
+        'early_stopping': recipe.get('early_stopping'),
+        'distillation': recipe.get('distillation'),
+        'verdict': report.get('verdict'),
+        'best_step': report.get('best_step'),
+        'best_validation_loss': _num(report.get('best_validation_loss')),
+        'final_training_loss': _num(report.get('training_loss_end')),
+        'duration_seconds': _num(report.get('duration_seconds'), 1),
+        'cost': {'amount': _num(economics.get('cost'), 4), 'currency': economics.get('currency')} if _finite(economics.get('cost')) else None,
+        'runtime_contract': pins.get('contract_digest') or None,
+        'started_at': _iso(run.started_at),
+        'completed_at': _iso(run.completed_at),
+    }
+
+
+def _evaluations(output) -> list[dict[str, Any]]:
+    from modelanvil.runners.eval_executor import case_coverage, frozen_comparison
+    from modelanvil.runners.models import EvaluationRun
+    runs = (EvaluationRun.all_objects.filter(tenant_id=output.tenant_id, candidate_model_version=output,
+                                             status=EvaluationRun.Status.COMPLETED)
+            .select_related('suite_version__suite', 'baseline_model_version__model')
+            .prefetch_related('metrics').order_by('-completed_at', '-created_at')[:MAX_EVALUATIONS])
+    rows = []
+    for evaluation in runs:
+        protocol = evaluation.protocol_ref or {}
+        suite = evaluation.suite_version.suite if evaluation.suite_version_id else None
+        baseline = evaluation.baseline_model_version
+        rows.append({
+            'run_id': str(evaluation.run_id),
+            'suite': suite.name if suite else None,
+            'suite_version': evaluation.suite_version.revision_no if evaluation.suite_version_id else None,
+            'scorer': evaluation.suite_version.scorer_type if evaluation.suite_version_id else None,
+            'baseline': f'{baseline.model.name} r{baseline.revision_no}' if baseline else None,
+            'completed_at': _iso(evaluation.completed_at),
+            'metrics': [{'key': m.key, 'slice': m.slice_name, 'value': _num(m.value), 'cases': m.sample_count,
+                         'interval': m.uncertainty_interval or None} for m in evaluation.metrics.all()],
+            'baseline_metrics': [{'key': m.get('key'), 'slice': m.get('slice_name', 'all'), 'value': _num(m.get('value'))}
+                                 for m in (protocol.get('baseline_metrics') or []) if isinstance(m, dict)],
+            'comparable_with_baseline': bool(frozen_comparison(evaluation).get('compatible')),
+            'coverage': case_coverage(evaluation),
+        })
+    return rows
+
+
+def _device_benchmarks(run, output, report: dict[str, Any], training: dict[str, Any]) -> list[dict[str, Any]]:
+    """Measured speeds only: training throughput on the device that trained it, and answers served here."""
+    from modelanvil.ops.inference_telemetry import percentile, tokens_per_second
+    from modelanvil.runners.models import InferenceRequest
+    rows: list[dict[str, Any]] = []
+    speed = report.get('tokens_per_second')
+    if _finite(speed):
+        device = training.get('device') or {}
+        rows.append({'kind': 'training', 'device': device.get('name') or device.get('backend') or 'Training worker',
+                     'backend': device.get('backend'), 'runtime': training.get('runtime'),
+                     'unit': 'examples_per_second', 'value': _num(speed, 2), 'samples': len(run.metrics_log or [])})
+    requests = list(InferenceRequest.all_objects.filter(tenant_id=output.tenant_id, model_version=output, status='completed')
+                    .order_by('-created_at').values('usage', 'elapsed_seconds', 'provider_snapshot')[:500])
+    groups: dict[str, list[dict]] = {}
+    for row in requests:
+        groups.setdefault('external' if row['provider_snapshot'] else 'local', []).append(row)
+    for runtime, members in groups.items():
+        rates = [r for r in (tokens_per_second(m['usage'], m['elapsed_seconds']) for m in members) if r is not None]
+        latencies = [m['elapsed_seconds'] for m in members if _finite(m['elapsed_seconds'])]
+        if not rates and not latencies:
+            continue
+        rows.append({'kind': 'inference', 'device': 'this ModelAnvil server' if runtime == 'local' else 'an external provider',
+                     'backend': None, 'runtime': runtime, 'unit': 'tokens_per_second',
+                     'value': _num(percentile(rates, 50), 2), 'latency_p50_s': _num(percentile(latencies, 50), 3),
+                     'latency_p95_s': _num(percentile(latencies, 95), 3), 'samples': len(members)})
+    return rows
+
+
+def _clip(text: str) -> str:
+    text = text or ''
+    return text if len(text) <= EXAMPLE_CHARS else text[:EXAMPLE_CHARS - 1] + '…'
+
+
+def _failures(output, include_examples: bool) -> list[dict[str, Any]]:
+    from modelanvil.runners.models import EvaluationCaseResult, EvaluationRun
+    latest = (EvaluationRun.all_objects.filter(tenant_id=output.tenant_id, candidate_model_version=output,
+                                               status=EvaluationRun.Status.COMPLETED).order_by('-completed_at', '-created_at').first())
+    if latest is None:
+        return []
+    cases = (EvaluationCaseResult.all_objects.filter(tenant_id=output.tenant_id, run=latest, passed=False)
+             .order_by('score', 'case_id')[:MAX_FAILURES])
+    rows = []
+    for case in cases:
+        row = {'case_id': case.case_id, 'slice': case.slice_name, 'score': _num(case.score),
+               'reason': _clip(case.failure_reason) or None}
+        if include_examples:
+            row |= {'input': _clip(case.input_prompt), 'expected': _clip(case.expected_output), 'got': _clip(case.candidate_output)}
+        rows.append(row)
+    return rows
+
+
+def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
+    """The signed passport for one finished training run."""
+    from modelanvil.runners.models import TrainingRun
+    from modelanvil.runners.training.run_report import report as training_report
+    from modelanvil.version import current_version
+    if run.status != TrainingRun.Status.COMPLETED:
+        raise PassportUnavailable('A passport is issued when the run finishes.')
+    output = run.output_model_version
+    if output is None:
+        raise PassportUnavailable('This run finished without registering a model, so there is nothing to describe.')
+    report = training_report(run, list(run.checkpoints.all()))
+    training = _training(run, report)
+    model = _version_ref(output)
+    model |= {'description': output.model.description or None, 'intended_tasks': list(output.model.intended_tasks or []),
+              'state': output.state}
+    body = {
+        'schema': SCHEMA,
+        'issued_at': (now or timezone.now()).isoformat(),
+        'issuer': {'product': 'ModelAnvil', 'version': current_version(), **issuer_key()},
+        'model': model,
+        'base_model': _version_ref(run.base_model_version),
+        'lineage': lineage(run),
+        'data': _data(run, report.get('recipe') or {}),
+        'training': training,
+        'evaluations': _evaluations(output),
+        'device_benchmarks': _device_benchmarks(run, output, report, training),
+        'known_failures': _failures(output, include_examples),
+        'includes_examples': include_examples,
+    }
+    return sign(_clean(body))
+
+
+def _clean(value):
+    """Make the body canonical-JSON safe: no NaN or infinity, only plain types."""
+    if isinstance(value, dict):
+        return {str(k): _clean(v) for k, v in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_clean(v) for v in value]
+    if isinstance(value, float) and not math.isfinite(value):
+        return None
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    return str(value)
+
+
+# ---------------------------------------------------------------------------
+# Markdown card
+# ---------------------------------------------------------------------------
+
+def _md(text: Any) -> str:
+    return str(text).replace('|', '\\|').replace('\n', ' ') if text is not None else '—'
+
+
+def markdown(passport: dict[str, Any]) -> str:
+    """A README-style model card for the passport, with the digest so readers can match it to the JSON."""
+    model = passport['model']
+    training = passport.get('training') or {}
+    lines = [
+        '---',
+        f"license: {model.get('license') or 'unknown'}",
+        *( [f"base_model: {passport['base_model'].get('source_repo') or passport['base_model']['name']}"] if passport.get('base_model') else []),
+        'tags: [modelanvil, small-language-model]',
+        '---',
+        '',
+        f"# {model['name']} · version {model['version']}",
+        '',
+    ]
+    if model.get('description'):
+        lines += [model['description'], '']
+    lines += [
+        f"Model passport issued {passport['issued_at'][:10]} by ModelAnvil {passport['issuer']['version']}.",
+        f"Digest `{passport['digest']}`, signed with key `{passport['signature']['key_id']}`.",
+        '',
+        '## At a glance',
+        '',
+        '| | |', '|---|---|',
+        f"| Base model | {_md(passport['base_model']['name'] + ' r' + str(passport['base_model']['version'])) if passport.get('base_model') else 'Trained from scratch'} |",
+        f"| Method | {_md(training.get('method'))} |",
+        f"| Parameters | {_md(model.get('parameters'))} |",
+        f"| License | {_md(model.get('license'))} |",
+        f"| Training verdict | {_md(training.get('verdict'))} |",
+        '',
+    ]
+    data = passport.get('data')
+    lines += ['## Data', '']
+    if data:
+        lines += [f"Trained on **{_md(data['dataset'])}** revision {data['revision']} ({_md(data.get('rows'))} rows).", '',
+                  '| Source | Kind | Items | License |', '|---|---|---|---|']
+        lines += [f"| {_md(s['name'])} | {_md(s['kind'])} | {_md(s.get('items'))} | {_md(s.get('license') or 'not declared')} |" for s in data['sources']]
+        if not data.get('licenses_declared'):
+            lines += ['', '> Not every data source declares a license.']
+    else:
+        lines += ['No dataset revision was recorded for this run.']
+    lines += ['', '## Evaluation', '']
+    if passport.get('evaluations'):
+        lines += ['| Suite | Metric | Slice | Score | Baseline | Cases |', '|---|---|---|---|---|---|']
+        for evaluation in passport['evaluations']:
+            base = {(m['key'], m['slice']): m['value'] for m in evaluation.get('baseline_metrics') or []}
+            for metric in evaluation['metrics']:
+                lines.append(f"| {_md(evaluation['suite'])} | {_md(metric['key'])} | {_md(metric['slice'])} | {_md(metric['value'])} | "
+                             f"{_md(base.get((metric['key'], metric['slice'])))} | {_md(metric['cases'])} |")
+    else:
+        lines += ['Not evaluated yet.']
+    lines += ['', '## Measured speed', '']
+    if passport.get('device_benchmarks'):
+        lines += ['| Where | Kind | Speed | p50 latency | Samples |', '|---|---|---|---|---|']
+        for bench in passport['device_benchmarks']:
+            unit = 'examples/s' if bench['unit'] == 'examples_per_second' else 'tokens/s'
+            latency = f"{bench['latency_p50_s']} s" if bench.get('latency_p50_s') is not None else '—'
+            lines.append(f"| {_md(bench['device'])} | {bench['kind']} | {_md(bench.get('value'))} {unit} | {latency} | {bench['samples']} |")
+    else:
+        lines += ['No measured speeds yet.']
+    lines += ['', '## Lineage', '']
+    lines += [f"{index + 1}. {_md(step.get('model'))} ← {_md(step.get('method'))}" + (f" on {_md(step['dataset'])}" if step.get('dataset') else '')
+              for index, step in enumerate(passport.get('lineage') or [])]
+    if passport.get('known_failures'):
+        lines += ['', '## Known failure cases', '']
+        lines += [f"- `{_md(f['case_id'])}` ({_md(f['slice'])}): {_md(f.get('reason') or 'did not pass')}" for f in passport['known_failures']]
+    lines += ['', '---', '', 'Check this card with `POST /api/v1/passports/verify/` and the matching JSON passport.', '']
+    return '\n'.join(lines)

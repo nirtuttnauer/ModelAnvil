@@ -802,3 +802,36 @@ class ModelDeployment(TenantContextModel):
     class Meta:
         constraints = [models.UniqueConstraint(fields=('project', 'name'), name='model_deployment_name_unique')]
         ordering = ('name',)
+
+
+class ExchangeListing(TenantContextModel):
+    """A trained model a project shares with the rest of its organization, with the passport frozen at listing time."""
+
+    listing_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='exchange_listings')
+    model_version = models.ForeignKey(ModelVersion, on_delete=models.CASCADE, related_name='exchange_listings')
+    training_run = models.ForeignKey(TrainingRun, on_delete=models.SET_NULL, null=True, blank=True, related_name='exchange_listings')
+    summary = models.CharField(max_length=280, blank=True)
+    passport = models.JSONField(default=dict)
+    digest = models.CharField(max_length=80)
+    listed_by = models.CharField(max_length=128, blank=True)
+    withdrawn_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('tenant_id', 'model_version'), condition=models.Q(withdrawn_at__isnull=True),
+                                               name='exchange_listing_active_uniq')]
+
+    def __str__(self) -> str:
+        return f"Listing {self.model_version_id} from {self.project_id}"
+
+
+class ExchangeAdoption(TenantContextModel):
+    """A project that took a listed model into use instead of training its own."""
+
+    adoption_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    listing = models.ForeignKey(ExchangeListing, on_delete=models.CASCADE, related_name='adoptions')
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='exchange_adoptions')
+    adopted_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('listing', 'project'), name='exchange_adoption_uniq')]
