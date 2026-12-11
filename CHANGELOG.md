@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Live teamwork: teammates in a project see each other on screen as they work. Avatars show who is here and on which page; on a shared page you see each person's cursor, clicks and the field they are editing; a teammate's change refreshes your open page with a note saying who changed what. Viewers can watch and be seen but stay read-only. Self-hosted installs run the new `live` service. (PR_NUMBER)
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 ### Fixed

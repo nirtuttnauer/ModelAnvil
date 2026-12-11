@@ -11,6 +11,7 @@ import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
@@ -335,4 +336,5 @@ export const he: Messages = {
   ...column(data, 1),
   ...column(runs, 1),
   ...column(report, 1),
+  ...column(live, 1),
 };

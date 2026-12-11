@@ -16,6 +16,13 @@ https://{$MODELANVIL_DOMAIN} {
 		X-Frame-Options DENY
 		Referrer-Policy same-origin
 	}
+	# Live teamwork channel (WebSocket): presence, cursors and change events.
+	@live path /api/v1/live/socket/*
+	handle @live {
+		reverse_proxy live:8001 {
+			header_up X-Forwarded-Proto https
+		}
+	}
 	@backend path /api/* /admin /admin/*
 	handle @backend {
 		request_body {

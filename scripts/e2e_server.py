@@ -1,7 +1,7 @@
 """Start a throwaway ModelAnvil API for the Playwright end-to-end suite.
 
 Everything lives in a fresh state directory: its own SQLite database and artifact
-root, the `bootstrap_dev` workspace, and a fake OpenAI-compatible chat provider on
+root, the `bootstrap_dev` workspace, the live teamwork channel, and a fake OpenAI-compatible chat provider on
 127.0.0.1 that the dev project is allowed to use. No GPU, torch or network needed.
 
     python scripts/e2e_server.py --port 8765
@@ -73,6 +73,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--port', type=int, default=int(os.environ.get('E2E_API_PORT', '8765')))
     parser.add_argument('--provider-port', type=int, default=0, help='defaults to --port + 1')
+    parser.add_argument('--live-port', type=int, default=0, help='live teamwork channel; defaults to --port + 2')
     parser.add_argument('--state-dir', default=os.environ.get('E2E_STATE_DIR', ''))
     options = parser.parse_args()
 
@@ -113,14 +114,18 @@ def main():
         'defaults={"external_generation_targets": targets})'), env=env)
 
     server = subprocess.Popen([sys.executable, MANAGE, 'runserver', f'127.0.0.1:{options.port}', '--noreload'], cwd=ROOT, env=env)
+    # The live channel (presence, cursors, change events) shares the same database.
+    live = subprocess.Popen([sys.executable, MANAGE, 'live_server', '--port', str(options.live_port or options.port + 2)], cwd=ROOT, env=env)
 
     def stop(signum, frame):
+        live.terminate()
         server.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     try:
         code = server.wait()
     finally:
+        live.terminate()
         provider.shutdown()
         if not options.state_dir:
             shutil.rmtree(state, ignore_errors=True)

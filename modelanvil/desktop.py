@@ -66,6 +66,8 @@ def configure_environment(data_dir: Path) -> None:
     os.environ['DJANGO_ALLOWED_HOSTS'] = '127.0.0.1,localhost'
     os.environ.setdefault('MODELANVIL_DEVICE_LOCK_ROOT', str(data_dir / 'device-locks'))
     os.environ['MODELANVIL_DESKTOP'] = '1'
+    # One person per desktop workspace: no teammates to show live.
+    os.environ['MODELANVIL_LIVE'] = '0'
     # Installed builds carry no .git; desktop/scripts/prepare_backend.py records the revision.
     revision = ROOT / 'BUILD_REVISION'
     if revision.is_file():

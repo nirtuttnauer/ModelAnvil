@@ -149,6 +149,7 @@ INSTALLED_APPS = [
     "modelanvil.ops",
     "modelanvil.acceptance",
     "modelanvil.agent_access",
+    "modelanvil.live",
     "modelanvil.api",
 ]
 
@@ -166,8 +167,15 @@ MIDDLEWARE = [
     # request timing for the Logs view and the optional Prometheus endpoint;
     # it wraps ExceptionMiddleware so it also times requests that fail.
     "modelanvil.ops.middleware.RequestTelemetryMiddleware",
+    # tells teammates' open screens about each successful write (live channel)
+    "modelanvil.live.changes.LiveChangeMiddleware",
     "modelanvil.core.middleware.ExceptionMiddleware",
 ]
+
+# Live teamwork channel: presence, cursors and change events between teammates'
+# browsers, served by `manage.py live_server` at /api/v1/live/socket/. The
+# single-user desktop app turns it off.
+MODELANVIL_LIVE_ENABLED = os.environ.get("MODELANVIL_LIVE", "1").lower() not in {"0", "false", "no", "off"}
 
 # Prometheus scraping is off unless an operator sets a bearer token. The
 # endpoint is /metrics; send "Authorization: Bearer <token>".

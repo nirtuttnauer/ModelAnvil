@@ -16,3 +16,6 @@ tokenizers==0.22.2
 huggingface-hub==1.33.0
 # Encrypts stored Hugging Face tokens at rest.
 cryptography==50.0.2
+# Live teamwork channel (manage.py live_server): presence, cursors, change events.
+uvicorn==0.54.0
+websockets==17.2
