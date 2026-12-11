@@ -458,7 +458,7 @@ class TestSetViewSet(TenantScopedViewSet):
 
 
 
-def _deployment_json(item, request=None):
+def _deployment_json(item, request=None, canaries=None):
     from modelanvil.runners.deployments import previous_version_id
     version = item.model_version
     return {'deployment_id': str(item.deployment_id), 'name': item.name, 'model': item.name,
@@ -466,7 +466,18 @@ def _deployment_json(item, request=None):
             'revision_no': version.revision_no, 'system_prompt': item.system_prompt, 'temperature': item.temperature,
             'max_tokens': item.max_tokens, 'history': list(reversed(item.history)), 'can_roll_back': previous_version_id(item) is not None,
             'catch_failures': item.catch_failures,
+            **({'canary': canaries.get(item.pk)} if canaries is not None else {}),
             'created_at': item.created_at.isoformat(), 'updated_at': item.updated_at.isoformat()}
+
+
+def _running_canaries(items):
+    """{deployment pk: running canary json} in one query, or None when canaries are off (the key is left out)."""
+    from modelanvil.runners import canary
+    from modelanvil.runners.models import DeploymentCanary
+    if not canary.feature_enabled():
+        return None
+    rows = DeploymentCanary.all_objects.filter(deployment__in=[i.pk for i in items], status='running').select_related('candidate_version')
+    return {row.deployment_id: canary.as_json(row) for row in rows}
 
 
 def _cycle_json(cycle):
@@ -534,10 +545,13 @@ class DeploymentViewSet(TenantScopedViewSet):
         return version
 
     def list(self, request):
-        return Response({'results': [_deployment_json(item) for item in self._queryset()]})
+        items = list(self._queryset())
+        canaries = _running_canaries(items)
+        return Response({'results': [_deployment_json(item, canaries=canaries) for item in items]})
 
     def retrieve(self, request, name=None):
-        return Response(_deployment_json(self._get(name)))
+        item = self._get(name)
+        return Response(_deployment_json(item, canaries=_running_canaries([item])))
 
     def create(self, request):
         """Deploy in one step: create the name, or point an existing name at this version."""
@@ -632,6 +646,73 @@ class DeploymentViewSet(TenantScopedViewSet):
         record_audit('deployment.self_improvement_run', 'model_deployment', item.deployment_id,
             input_snapshot={'name': item.name, 'cycle_id': str(cycle.cycle_id)})
         return Response(_self_improvement_json(item), status=201)
+
+    @action(detail=True, methods=['get', 'post'], url_path='canary')
+    def canary(self, request, name=None):
+        """Experimental: send a share of traffic to a new version, then promote or roll back on what it served."""
+        from modelanvil.runners import canary
+        from modelanvil.runners.models import DeploymentCanary
+        item = self._get(name)
+        if request.method == 'POST':
+            self._require_engineer()
+            data = request.data if isinstance(request.data, dict) else {}
+            unknown = set(data) - {'model_version', 'percent', 'min_requests', 'minutes'}
+            if unknown:
+                raise serializers.ValidationError('Unsupported canary fields: ' + ', '.join(sorted(unknown)))
+            try:
+                canary.require_feature()
+                version = self._chat_version(data.get('model_version'))
+                from modelanvil.runners.capabilities import model_capabilities
+                if item.system_prompt and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
+                    raise canary.CanaryError('This model answers one plain prompt, but the deployment adds a system prompt.')
+                row = canary.start(item, version, actor=request.user.pk,
+                                   **{k: data.get(k) for k in ('percent', 'min_requests', 'minutes')})
+            except canary.CanaryError as exc:
+                raise serializers.ValidationError(str(exc)) from None
+            record_audit('deployment.canary_start', 'model_deployment', item.deployment_id,
+                input_snapshot={'name': item.name, 'model_version': str(version.model_version_id), 'percent': row.percent,
+                                'min_requests': row.min_requests, 'minutes': row.minutes})
+        rows = DeploymentCanary.all_objects.filter(deployment=item).select_related('candidate_version')[:10]
+        current = next((r for r in rows if r.status == 'running'), None)
+        return Response({'available': canary.feature_enabled(), 'flag': canary.FLAG,
+                         'running': canary.as_json(current) if current else None,
+                         'recent': [canary.as_json(r) for r in rows if r.status != 'running']},
+                        status=201 if request.method == 'POST' else 200)
+
+    def _decide_canary(self, request, name, decide, event):
+        from modelanvil.runners import canary
+        self._require_engineer()
+        item = self._get(name)
+        current = canary.running(item)
+        try:
+            canary.require_feature()
+            if current is None:
+                raise canary.CanaryError('No canary is running on this deployment.')
+            row = decide(current, actor=request.user.pk)
+        except canary.CanaryError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit(event, 'model_deployment', item.deployment_id, input_snapshot={'name': item.name, 'canary_id': str(row.canary_id),
+                                                                                   'status': row.status})
+        return Response({'canary': canary.as_json(row), 'deployment': _deployment_json(self._get(name))})
+
+    @action(detail=True, methods=['post'], url_path='canary/promote')
+    def canary_promote(self, request, name=None):
+        from modelanvil.runners import canary
+        return self._decide_canary(request, name, canary.promote_now, 'deployment.canary_promote')
+
+    @action(detail=True, methods=['post'], url_path='canary/rollback')
+    def canary_rollback(self, request, name=None):
+        from modelanvil.runners import canary
+        return self._decide_canary(request, name, canary.rollback_now, 'deployment.canary_rollback')
+
+    @action(detail=True, methods=['get'], url_path='memory')
+    def memory(self, request, name=None):
+        """Experimental: what each version on this deployment learned and why it went live, newest first."""
+        from modelanvil.runners import model_memory
+        item = self._get(name)
+        if not model_memory.feature_enabled():
+            return Response({'available': False, 'flag': model_memory.FLAG, 'entries': []})
+        return Response(model_memory.summary(item))
 
     def destroy(self, request, name=None):
         self._require_engineer()
@@ -1071,23 +1152,27 @@ class InferenceViewSet(TenantScopedViewSet):
     @action(detail=False, methods=['post'], url_path='chat/completions')
     def completions(self, request):
         project = selected_project()
-        deployment = self._apply_deployment(request, project)
+        deployment, served, arm, canary = self._apply_deployment(request, project)
         request._request.modelanvil_deployment = deployment
+        request._request.modelanvil_canary = (canary.canary_id, arm) if canary is not None else None
         response = self._completions(request, project)
         if deployment is not None:
-            response['X-ModelAnvil-Deployment'] = f'{deployment.name}; model={deployment.model_version.model_version_id}'
+            response['X-ModelAnvil-Deployment'] = (f'{deployment.name}; model={served.model_version_id}'
+                                                   + ('; canary=1' if arm == 'canary' else ''))
         return response
 
     def _apply_deployment(self, request, project):
         """A deployment name in ``model`` becomes its version, with the deployment's prompt and defaults."""
-        from modelanvil.runners import deployments
+        from modelanvil.runners import canary, deployments
         data = request.data
         if not isinstance(data, dict):
-            return None
+            return None, None, None, None
         deployment = deployments.resolve(data.get('model'), tenant=get_active_tenant(), project=project)
-        if deployment is not None:
-            request._full_data = deployments.apply(dict(data), deployment)
-        return deployment
+        if deployment is None:
+            return None, None, None, None
+        served, arm, running = canary.route(deployment, data)
+        request._full_data = deployments.apply(dict(data), deployment, version=served)
+        return deployment, served, arm, running
 
     def _completions(self, request, project):
         if 'tools' in request.data or 'tool_choice' in request.data:
@@ -1237,6 +1322,8 @@ class InferenceViewSet(TenantScopedViewSet):
                     from modelanvil.runners import failure_inbox
                     failure_inbox.catch(request, project, record=record, messages=options['messages'], reply=output,
                                         finish_reason=final.get('finish_reason'))
+                from modelanvil.runners import canary
+                canary.observe(request, record=record, status=status, reply=output, finish_reason=final.get('finish_reason'))
 
         try:
             if provider is not None:

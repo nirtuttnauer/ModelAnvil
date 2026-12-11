@@ -8,6 +8,7 @@ import { NextStepCard } from '../components/overview/NextStepCard';
 import { GetStartedCard } from '../components/overview/GetStartedCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
+import { BuildScorecard } from '../components/overview/BuildScorecard';
 import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
@@ -51,6 +52,8 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const canReview = useCanReview();
   const [teamOpen, setTeamOpen] = useState(false);
   return <div className="overview-page">
+    {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
+    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     <GetStartedCard onNavigate={onNavigate} />
     <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />

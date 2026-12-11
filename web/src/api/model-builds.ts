@@ -10,7 +10,7 @@ export type BuildCase = { input: string; expected: string; target: string; base_
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
-  spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; deployment: string | null; training_run: string; dataset_revision: number | null;
+  spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; base_score: number | null; trained_score: number | null };
 export type BuildDetail = BuildSummary & {
@@ -52,4 +52,39 @@ export function elapsedMinutes(start: string | null, end: string | null, now = D
   if (!start) return null;
   const from = Date.parse(start), to = end ? Date.parse(end) : now;
   return Number.isFinite(from) && Number.isFinite(to) ? Math.max(1, Math.round((to - from) / 60000)) : null;
+}
+
+/** Link that opens a build on Fine-tune > Configure. */
+export const buildHash = (id: string) => `#training?tab=configure&build=${encodeURIComponent(id)}`;
+
+const DAY = 24 * 60 * 60 * 1000;
+const NEEDS_YOU: BuildStatus[] = ['waiting', 'failed'];
+
+/**
+ * The morning scorecard: builds still going, plus those that ended in the last day.
+ * Builds that need someone (waiting for approval, stopped) come first, then the newest.
+ */
+export function overnightBuilds(builds: BuildSummary[], now = Date.now()): BuildSummary[] {
+  const recent = builds.filter(build => isActive(build.status) || (build.status !== 'cancelled' && now - Date.parse(build.finished_at || build.created_at) <= DAY));
+  const rank = (build: BuildSummary) => NEEDS_YOU.includes(build.status) ? 0 : 1;
+  const time = (build: BuildSummary) => Date.parse(build.finished_at || build.started_at || build.created_at) || 0;
+  return recent.sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
+}
+
+/** What the scorecard row says under a build's name. */
+export type BuildLine =
+  | { kind: 'approve' } | { kind: 'failed'; error: string } | { kind: 'step'; done: number; total: number; title: string }
+  | { kind: 'verdict'; verdict: BuildVerdict; trained: number; base: number; cases: number; deployment: string | null }
+  | { kind: 'finished' };
+
+export function buildLine(build: BuildSummary): BuildLine {
+  if (build.status === 'waiting') return { kind: 'approve' };
+  if (build.status === 'failed') return { kind: 'failed', error: build.error };
+  if (isActive(build.status)) {
+    const { done, total } = buildProgress(build.steps);
+    return { kind: 'step', done, total, title: build.steps.find(step => step.id === build.step)?.title || build.step };
+  }
+  const evaluation = build.evaluation;
+  if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.base_passed, cases: evaluation.cases, deployment: build.deployment };
+  return { kind: 'finished' };
 }

@@ -346,6 +346,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It trains, then scores my model and its base model on the blind test. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
 - The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 
+### FT-18 See last night's builds first thing
+**As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
+- Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
+- Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
+- A finished build says the verdict, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
+- "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict
@@ -391,7 +398,18 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The passport card has "Share with your organization" (one optional line for others), then shows how many other projects use it, "Share the latest passport" and "Stop sharing".
 - Models > Organization lists shared models with signature check, score against the base model, speed, base model, dataset, generations, license warning and "Used by N other projects".
 - "Use in this project" makes the model appear, read-only, in this project's models, chat and evaluation; "Stop using" takes it away again.
+- An adopted model shows "Chat" and "Train on it". Training on top of it works like any base model: the new run and model belong to this project, and the passport's family tree runs back through the shared model.
+- A model built on another project's files can't be shared again from here; the share is refused with a reason.
 - Where: `#models?tab=organization`, `#runs/training/<run id>`
+
+### RR-08 Publish a model with scores ModelAnvil checked itself (experimental)
+**As a** model builder, **I want** to publish a shared model with scores that anyone can trust **so that** people outside my organization can pick it without taking my word for its numbers.
+- Off unless `MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` and `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`; nothing appears when it is off.
+- A manager of the project that shared the model sees "Publish publicly", which first says what becomes visible (name, base model, data names and licenses, scores, speeds, family tree) and what stays private (failure cases, examples, cost).
+- After publishing, the card shows "Public" with a verdict (Scores checked, Some scores checked, Checking scores, A score did not hold up, Scores not checked) and one line per claimed score: claimed value, re-run value and Reproduced, Did not reproduce, Re-run in progress, or Cannot be re-run here with the reason.
+- A reproduced score counts for 30 days, then asks to be checked again; "Check scores again" and the daily `recheck_public_scores` job re-run it.
+- "Public card" opens the public model card (no sign-in) with a Score checks table; "Make private" takes it down. Other projects see the verdict and checks too.
+- Where: `#models?tab=organization`, `/api/v1/public/models/`
 
 ---
 
@@ -595,6 +613,20 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As an** app developer, **I want** my app's traffic to feed the next fine-tune **so that** the model keeps improving.
 - See DL-09.
 
+### DP-04 Try a new version on a little traffic first (Experimental)
+**As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
+- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Failure inbox, Live deployments.
+- The new version answers 5% of requests (1–50%); the same `user` always gets the same side. The card shows bad answers on each side next to each other.
+- It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
+- Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
+
+### DP-05 See what each version learned (Experimental)
+**As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
+- Flag: `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY`. Where: Failure inbox, Live deployments.
+- A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
+- Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
+- Question and answer text is removed after the project's retention period; counts stay.
+
 ---
 
 ## 11. Labeling and alignment
@@ -706,6 +738,12 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The consent page lists permissions (read; write models, datasets, training, evaluations; deploy) and warns when an app is self-registered.
 - An agent never gets more than my own role.
 - Connected agents are listed with their recent changes and can be disconnected.
+
+### AG-04 Let an agent build a model from a sentence
+**As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
+- By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when training clearly helped needs the deploy permission on that connection.
+- The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 
 ### AG-03 Give chat models outside tools
 **As a** workspace admin, **I want** to connect remote MCP servers **so that** the tools chat can use them.

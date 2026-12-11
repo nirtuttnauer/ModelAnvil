@@ -24,6 +24,7 @@
   .deploy-model-history h4 { display: inline-flex; align-items: center; gap: var(--space-6); margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
   .deploy-model-history ol { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; justify-self: stretch; }
   .deploy-model-history li { display: flex; justify-content: space-between; gap: var(--space-12); font-size: var(--type-13); }
+  .deploy-model-canary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
   .deploy-model-history time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
   @media (max-width: 900px) { .deploy-model-live, .deploy-model-defaults { grid-template-columns: minmax(0, 1fr); } .deploy-model-form { grid-template-columns: minmax(0, 1fr); } .deploy-model-form > button { margin-top: 0; justify-self: start; } }
 }

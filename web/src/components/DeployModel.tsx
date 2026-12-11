@@ -1,9 +1,12 @@
 import { useEffect, useState } from 'react';
-import { History, KeyRound, Rocket, Undo2 } from 'lucide-react';
+import { History, KeyRound, Radio, Rocket, Undo2 } from 'lucide-react';
 import { errorMessage, getActiveProjectId } from '../api/client';
 import { createAppKey, inferenceBaseUrl, type CreatedKey } from '../api/connect-apps';
 import { deployIntent, deployModel, deploymentSnippet, historyLabel, listDeployments, nameProblem, rollbackDeployment, suggestedName, type Deployment } from '../api/deployments';
 import { CopyResponseButton } from './MarkdownResponse';
+import { CanaryCard } from './LiveDeployments';
+import { CANARY_DEFAULTS, canaryAvailable, startCanary } from '../api/canary';
+import { t } from '../i18n';
 import { Button, Disclosure, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from './ui';
 import './deploy-model.css';
 
@@ -38,6 +41,13 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
     try { const next = await deployModel(token, { name, model_version: modelVersionId, system_prompt: systemPrompt, max_tokens: maxTokens ? Number(maxTokens) : undefined }); replace(next); setTouched(false); }
     catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
+  async function tryCanary(target: Deployment) {
+    setBusy(true); setError('');
+    try {
+      const state = await startCanary(token, target.name, { model_version: modelVersionId });
+      replace({ ...target, canary: state.running });
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+  }
   async function rollback(target: Deployment) {
     setBusy(true); setError('');
     try { replace(await rollbackDeployment(token, target.name)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -67,6 +77,11 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
         <Rocket size={16} aria-hidden="true" />{busy ? 'Deploying…' : intent.label}</Button>
     </div>
     {deployments !== null && !problem && <p className="deploy-model-intent">{intent.detail}</p>}
+    {existing && canaryAvailable(deployments) && !existing.canary && existing.model_version_id !== modelVersionId && !problem && <div className="deploy-model-canary">
+      <Button type="button" size="sm" disabled={busy} onClick={() => void tryCanary(existing)}><Radio size={15} aria-hidden="true" />{t('canary.tryFirst', { percent: String(CANARY_DEFAULTS.percent) })}</Button>
+      <small className="muted">{t('canary.tryFirstHint', { count: String(CANARY_DEFAULTS.min_requests), minutes: String(CANARY_DEFAULTS.minutes) })}</small>
+    </div>}
+    {existing?.canary && <CanaryCard token={token} name={existing.name} canary={existing.canary} onDone={(_, next) => replace({ ...next, canary: null })} />}
     <Disclosure summary="Defaults for apps (optional)" variant="quiet">
       <div className="deploy-model-defaults">
         <MultilineControl label="System prompt" rows={3} value={systemPrompt} disabled={busy || plainPrompt} maxLength={8000}

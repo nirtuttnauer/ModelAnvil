@@ -32,13 +32,16 @@ A connection's role is the lowest role that covers its scopes, capped by the app
 | Step | Tools |
 | --- | --- |
 | Workspace | `list_projects` |
+| Build | `describe_model`, `start_model_build`, `list_model_builds`, `get_model_build`, `approve_model_build`, `cancel_model_build` |
 | Models | `list_models`, `list_chat_models`, `search_model_hub`, `inspect_hub_model`, `list_model_downloads`, `download_model`, `cancel_model_download` |
 | Data | `list_datasets`, `get_dataset_revision`, `upload_dataset`, `mix_datasets` |
 | Training | `get_fine_tune_options`, `get_training_advice`, `start_fine_tune`, `start_training_run`, `list_training_runs`, `get_training_run`, `get_training_report`, `cancel_training_run` |
 | Evaluation | `evaluate_training_run`, `list_evaluations`, `get_evaluation`, `check_regression_gate`, `preview_run_comparison`, `compare_run_to_base`, `compare_models`, `try_training_run`, `chat_with_model` |
 | Ship | `deploy_model`, `list_deployments`, `rollback_deployment`, `export_training_run`, `create_release_candidate`, `list_releases`, `list_endpoints`, `deploy_release`, `rollback_endpoint`, `check_hub_publish`, `publish_to_hub` |
 
-A typical loop: `upload_dataset` → `start_fine_tune` → `get_training_run` with `wait_seconds` → `get_training_report` (verdict and suggested next step) → `evaluate_training_run` → `get_evaluation` → `compare_run_to_base` → `chat_with_model` → `deploy_model` → `publish_to_hub`.
+The shortest path: `describe_model` turns one sentence into a model spec, `start_model_build` runs the whole build in the background (teacher-written examples, a blind test, training, scoring against the base model), and `get_model_build` with `wait_seconds` answers when it finishes or waits for someone to approve the blind test (`approve_model_build`). A build deploys under the spec's name only with `deploy: "if_better"`, only when training clearly helped, and only on a connection granted `deploy:write`.
+
+Step by step: `upload_dataset` → `start_fine_tune` → `get_training_run` with `wait_seconds` → `get_training_report` (verdict and suggested next step) → `evaluate_training_run` → `get_evaluation` → `compare_run_to_base` → `chat_with_model` → `deploy_model` → `publish_to_hub`.
 
 `get_training_run` and `get_evaluation` take `wait_seconds` (up to 55) and answer as soon as the run finishes, so an agent doesn't have to poll. `get_training_report` explains the verdict (`healthy`, `still_improving`, `overfitting`, `stopped_early`, `barely_learned`, `diverged`) and suggests one change for the next run, the same rules the app's **Train again** uses.
 

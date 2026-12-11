@@ -717,7 +717,7 @@ def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, pro
             raise ValueError('CPU reference inference uses plain text; ChatML is unsupported.')
         prompt = rendered_prompt(None, messages, 'plain')
         bundle = session['bundle']
-        module = general_runtime if bundle['config.json']['runtime'] == general_runtime.RUNTIME_ID else runtime
+        module = general_runtime if bundle['config.json'].get('runtime') == general_runtime.RUNTIME_ID else runtime
         prompt_count = len(module.encode(prompt, bundle['tokenizer_config.json']))
         if prompt_count + max_tokens > bundle['config.json'].get('context_window', 64):
             raise ValueError('Prompt and output exceed the CPU reference context limit.')

@@ -245,7 +245,8 @@ def call_tool(request, principal: Principal, message_id, params: dict, version: 
         return tool_result(message_id, version, error="This connection is limited to another project.")
     dispatcher = Dispatcher(request, agent_key_id=principal.grant.api_key_id if principal.grant else None,
                             authorization=principal.authorization, project_id=project or principal.project_id)
-    ctx = Context(dispatcher=dispatcher, project_id=str(project or principal.project_id or "") or None)
+    ctx = Context(dispatcher=dispatcher, project_id=str(project or principal.project_id or "") or None,
+                  scopes=tuple(principal.scopes))
     args = {key: value for key, value in arguments.items() if key != "project_id"}
     try:
         data = item.handler(ctx, args)
