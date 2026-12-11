@@ -6,11 +6,16 @@ import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
+import { inbox } from './areas/inbox.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
+import { describe } from './areas/describe.ts';
+import { build } from './areas/build.ts';
+import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 
 /** Español (neutral). */
@@ -330,9 +335,14 @@ export const es: Messages = {
   ...column(ops, 2),
   ...column(setup, 2),
   ...column(releases, 2),
+  ...column(inbox, 2),
   ...column(evaluation, 2),
   ...column(models, 2),
   ...column(data, 2),
   ...column(runs, 2),
   ...column(report, 2),
+  ...column(describe, 2),
+  ...column(build, 2),
+  ...column(passport, 2),
+  ...column(live, 2),
 };

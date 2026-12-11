@@ -1,0 +1,20 @@
+/* Private exchange: models shared across projects in one organization. */
+.org-models { min-width: 0; }
+.org-models [data-ui="section-title"] [data-ui="badge"], .org-models h2 [data-ui="badge"] { vertical-align: middle; margin-inline-start: var(--space-8); }
+.org-listings { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 360px), 1fr)); gap: var(--space-16); }
+.org-listing { display: grid; gap: var(--space-12); height: 100%; align-content: start; min-width: 0; }
+.org-listing[data-state="adopted"] { border-color: var(--info-border); }
+.org-listing-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-12); }
+.org-listing-id { min-width: 0; }
+.org-listing-id h3 { margin: 0; font-size: var(--type-16); overflow-wrap: anywhere; }
+.org-listing-version { color: var(--text-muted); font-weight: 500; }
+.org-listing-from { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
+.org-listing-summary { margin: 0; color: var(--text-secondary); line-height: 1.5; }
+.org-listing-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); font-size: var(--type-13); }
+.org-listing-facts li { display: inline-flex; align-items: center; gap: var(--space-6); color: var(--text-secondary); min-width: 0; overflow-wrap: anywhere; }
+.org-listing-facts strong { color: var(--text); }
+.org-listing-facts svg { color: var(--text-muted); flex: none; }
+.org-listing-warn, .org-listing-facts .org-listing-warn svg { color: var(--caution); }
+.org-listing-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); border-block-start: 1px solid var(--border); padding-block-start: var(--space-12); margin-block-start: auto; font-size: var(--type-13); }
+.org-listing-foot [data-ui="actions"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+.org-search { min-width: 220px; }

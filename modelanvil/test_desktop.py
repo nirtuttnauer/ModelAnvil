@@ -171,6 +171,16 @@ class TrainingSupervisorTests(TestCase):
         self.assertEqual(command[-4:], ['--service', 'training', '--device', 'mps:0'])
         self.assertNotIn('--no-stdin-watch', command, 'the service must exit with the backend')
 
+    def test_home_training_service_starts_only_with_its_flag(self):
+        command = desktop.HomeTrainingSupervisor(Path('/data')).command()
+        self.assertEqual(command[-2:], ['--service', 'home-training'])
+        with mock.patch.object(desktop.HomeTrainingSupervisor, 'start') as start, self.settings(MODELANVIL_EXPERIMENTAL_HOME_TRAINING=False):
+            desktop.start_home_training(Path('/nonexistent'))
+        start.assert_not_called()
+        with mock.patch.object(desktop.HomeTrainingSupervisor, 'start') as start, self.settings(MODELANVIL_EXPERIMENTAL_HOME_TRAINING=True):
+            desktop.start_home_training(Path('/nonexistent'))
+        start.assert_called_once()
+
 
 class WindowsTrainingTests(TestCase):
     """Windows trains on NVIDIA GPUs with PyTorch's own CUDA builds."""

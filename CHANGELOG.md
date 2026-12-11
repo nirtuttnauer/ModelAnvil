@@ -8,10 +8,23 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Describe the model you want: a sentence becomes an editable model spec (job, labels, language, size, device, latency) and a build plan with the base model, training time and steps. Guessed fields are marked, and "Use this plan" fills in the teacher's examples brief.
+- Build it overnight: one click from the model spec runs the whole build in the background. A teacher model writes and reviews examples, a blind test is held out (you can approve it first), the model trains, gets scored against its base model on that test, and is deployed under its name only if it clearly did better. The morning scorecard shows every test case side by side. Runs in the desktop app or with `manage.py run_model_builds`.
+- Model passports: every finished training run has a signed card (Ed25519) with its base model, data sources and licenses, evaluation scores against the base model, measured speeds, family tree and known failure cases. Download it as JSON or as a Markdown model card from the run page, check a passport someone sent you, and Hugging Face uploads now include it. Evaluation prompts stay out unless you ask for them.
+- Experimental, off by default (`MODELANVIL_EXPERIMENTAL_EXCHANGE=1`): a private model exchange. Share a finished model with the other projects in your organization, browse what they shared under Models > Organization, and use one read-only instead of training your own.
+- Failure inbox for deployed models: apps report bad answers (checked against what was served), Chat gets a thumbs-down, and a deployment can catch empty, cut-off and looping replies by itself. One click turns each failure into a training example or a regression test, never both, so tests stay fair.
+- Self-improving deployments (experimental, off unless `MODELANVIL_EXPERIMENTAL_SELF_TRAINING=1`): on a nightly or weekly schedule a deployment retrains on its failure-inbox fixes, runs the regression gate, and goes live only on a clear win. Otherwise it keeps the current model and says why.
+- Experimental head-to-head benchmark (`python -m modelanvil.head_to_head`, off unless `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`): a sealed, hash-committed test set, a small specialist trained on the task's training data, large models through the Messages API or any chat-completions endpoint, and a report with confidence intervals, a paired test, latency and cost. Round 1 on banking intent routing is in `docs/engineering/head-to-head-benchmark.md`.
+- Live teamwork: teammates in a project see each other on screen as they work. Avatars show who is here and on which page; on a shared page you see each person's cursor, clicks and the field they are editing; a teammate's change refreshes your open page with a note saying who changed what. Viewers can watch and be seen but stay read-only. Self-hosted installs run the new `live` service. (270)
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
+
+- Train on another computer at home (experimental, `MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1` together with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1`). Turn on helper mode on one computer, find it from another under Infrastructure > Home computers and type the pairing code it shows; LoRA and full fine-tuning runs placed on its pool then train there over an encrypted, certificate-pinned connection on the home network, while datasets, checkpoints and the finished model stay on the computer that launched the run. A run trained this way gives the same weights as the same run trained locally.
+
+- Federated adapters groundwork (experimental, `MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1`): merge LoRA adapters trained on separate computers on their own share of the data (`fedavg`, `exact` or rank-keeping `svd`), let a training run start from an existing adapter, and a fixed benchmark (`scripts/federated_lora_check.py`) that scores merged adapters against central training, optionally with paired helpers as the other computers.
 
 ### Fixed
 
+- Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
 - An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
 - The replay regression gate fails when any slice regressed.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.

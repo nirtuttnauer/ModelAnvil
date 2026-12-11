@@ -1,0 +1,102 @@
+import { useCallback, useEffect, useState } from 'react';
+import { BadgeCheck, Building2, Database, FileWarning, Gauge, GitBranch, Layers, ShieldAlert, Target } from 'lucide-react';
+import { Badge, Button, Card, Field, LinkButton, Notice, Section } from '../ui';
+import { EmptyState } from '../Feedback';
+import { ResourceState } from '../ResourceState';
+import { errorMessage } from '../../api/client';
+import { changeListing, getExchange, orderListings, type ExchangeAction, type ExchangeListing } from '../../api/passport';
+import { runHash } from '../../api/runs';
+import { getLocale, t, tp } from '../../i18n';
+import './organization-models.css';
+
+function score(value: number | null): string {
+  if (value === null) return '—';
+  return value >= 0 && value <= 1 ? `${(value * 100).toLocaleString(getLocale(), { maximumFractionDigits: 1 })}%` : value.toLocaleString(getLocale(), { maximumFractionDigits: 3 });
+}
+
+function speed(listing: ExchangeListing): string | null {
+  const value = listing.highlights.speed;
+  if (!value || value.value === null) return null;
+  const number = value.value.toLocaleString(getLocale(), { maximumFractionDigits: 1 });
+  return t(value.unit === 'tokens_per_second' ? 'passport.tokensPerSecond' : 'passport.examplesPerSecond', { value: number });
+}
+
+function ListingCard({ listing, busy, onAction }: { listing: ExchangeListing; busy: boolean; onAction(action: ExchangeAction): void }) {
+  const facts = listing.highlights;
+  const rate = speed(listing);
+  return <li>
+    <Card as="article" padded className="org-listing" data-state={listing.mine ? 'mine' : listing.adopted_here ? 'adopted' : 'available'} aria-labelledby={`listing-${listing.id}`}>
+      <header className="org-listing-head">
+        <div className="org-listing-id">
+          <h3 id={`listing-${listing.id}`}>{listing.model.name} <span className="org-listing-version">r{listing.model.version}</span></h3>
+          <p className="org-listing-from"><Building2 size={14} aria-hidden="true" />{listing.mine ? t('exchange.yours') : t('exchange.from', { project: listing.project.name })}</p>
+        </div>
+        {listing.signature.valid
+          ? <Badge tone="success"><BadgeCheck size={14} aria-hidden="true" />{t('exchange.verified')}</Badge>
+          : <Badge tone="error"><ShieldAlert size={14} aria-hidden="true" />{t('exchange.unverified')}</Badge>}
+      </header>
+      {listing.summary && <p className="org-listing-summary">{listing.summary}</p>}
+      <ul className="org-listing-facts">
+        {facts.score && <li><Target size={14} aria-hidden="true" /><strong>{t('exchange.score', { value: score(facts.score.value), metric: facts.score.key })}</strong>
+          {facts.score.baseline !== null && <span className="muted">{t('exchange.vsBase', { value: score(facts.score.baseline) })}</span>}</li>}
+        {rate && <li><Gauge size={14} aria-hidden="true" /><strong>{rate}</strong></li>}
+        {facts.base_model && <li><Layers size={14} aria-hidden="true" />{facts.base_model}</li>}
+        {facts.dataset && <li><Database size={14} aria-hidden="true" />{facts.dataset}</li>}
+        <li><GitBranch size={14} aria-hidden="true" />{tp('exchange.generations', facts.generations)}</li>
+        {!facts.licenses_declared && <li className="org-listing-warn"><FileWarning size={14} aria-hidden="true" />{t('passport.noLicense')}</li>}
+      </ul>
+      <footer className="org-listing-foot">
+        <span className="muted">{listing.adoptions ? tp('exchange.reused', listing.adoptions) : t('exchange.notReused')}</span>
+        <div data-ui="actions">
+          {listing.adopted_here && <Badge tone="info">{t('exchange.inUse')}</Badge>}
+          {listing.mine && listing.training_run && <LinkButton size="sm" variant="quiet" href={runHash('training', listing.training_run)}>{t('exchange.openRun')}</LinkButton>}
+          {listing.mine
+            ? <Button type="button" size="sm" disabled={busy} onClick={() => onAction('withdraw')}>{t('exchange.withdraw')}</Button>
+            : listing.adopted_here
+              ? <Button type="button" size="sm" disabled={busy} onClick={() => onAction('release')}>{t('exchange.stop')}</Button>
+              : <Button type="button" size="sm" variant="primary" disabled={busy} onClick={() => onAction('adopt')}>{t('exchange.use')}</Button>}
+        </div>
+      </footer>
+    </Card>
+  </li>;
+}
+
+/** The private exchange: models other projects in this organization shared, to reuse instead of retraining. */
+export function OrganizationModels({ token, listings: initial, onChanged }: { token: string; listings?: ExchangeListing[]; onChanged?(): void }) {
+  const [listings, setListings] = useState<ExchangeListing[]>(initial ?? []);
+  const [loading, setLoading] = useState(!initial);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState<string | null>(null);
+  const [query, setQuery] = useState('');
+
+  const load = useCallback(async (signal?: AbortSignal) => {
+    setLoading(true); setError(null);
+    try { const state = await getExchange(token, signal); if (!signal?.aborted) setListings(state.listings); }
+    catch (reason) { if (!signal?.aborted) setError(errorMessage(reason)); }
+    finally { if (!signal?.aborted) setLoading(false); }
+  }, [token]);
+  useEffect(() => { const controller = new AbortController(); void load(controller.signal); return () => controller.abort(); }, [load]);
+
+  async function act(listing: ExchangeListing, action: ExchangeAction) {
+    setBusy(listing.id); setError(null); setNotice('');
+    try {
+      await changeListing(listing.id, action, token);
+      if (action === 'adopt') setNotice(t('exchange.adopted', { model: `${listing.model.name} r${listing.model.version}` }));
+      await load();
+      onChanged?.();
+    } catch (reason) { setError(errorMessage(reason)); }
+    finally { setBusy(null); }
+  }
+
+  const needle = query.trim().toLowerCase();
+  const shown = orderListings(listings).filter(item => !needle || `${item.model.name} ${item.summary} ${item.project.name}`.toLowerCase().includes(needle));
+  return <Section title={<>{t('exchange.title')} <Badge tone="caution">{t('exchange.experimental')}</Badge></>} description={t('exchange.hint')}
+    actions={listings.length > 3 ? <Field className="org-search" aria-label={t('exchange.search')} placeholder={t('exchange.search')} value={query} onChange={event => setQuery(event.target.value)} /> : undefined}
+    className="org-models">
+    {notice && <Notice tone="success" role="status">{notice}</Notice>}
+    <ResourceState loading={loading && !listings.length} error={error} onRetry={() => void load()} />
+    {!loading && !error && !listings.length && <EmptyState title={t('exchange.empty')} description={t('exchange.emptyHint')} />}
+    {shown.length > 0 && <ul className="org-listings">{shown.map(item => <ListingCard key={item.id} listing={item} busy={busy === item.id} onAction={action => void act(item, action)} />)}</ul>}
+  </Section>;
+}

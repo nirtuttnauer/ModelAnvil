@@ -19,7 +19,7 @@ import { AgentConsent } from './components/AgentConsent';
 import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
+import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Inbox as InboxIcon, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -34,6 +34,7 @@ import { allResources } from './api/resources';
 import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
 import { firstRunFinished } from './api/first-run';
+import { LiveCanvas, LiveChanges, LivePresence, useLiveTeam } from './components/LiveTeam';
 
 const ResourceDetailPage = React.lazy(() => import('./pages/ResourceDetailPage').then(module => ({ default: module.ResourceDetailPage })));
 const DatasetsPage = React.lazy(() => import('./pages/DatasetsPage').then(module => ({ default: module.DatasetsPage })));
@@ -58,6 +59,7 @@ const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(modu
 const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
 const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
 const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
+const InboxPage = React.lazy(() => import('./pages/InboxPage').then(module => ({ default: module.InboxPage })));
 const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
 
 
@@ -69,6 +71,7 @@ type Page =
   | 'Datasets'
   | 'Annotation'
   | 'Evaluation'
+  | 'Inbox'
   | 'Alignment'
   | 'Infrastructure'
   | 'Models'
@@ -102,6 +105,7 @@ const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: str
   { name: 'Training', icon: Flame, endpoint: '/api/v1/training-runs/' },
   { name: 'Alignment', icon: Scale, endpoint: '/api/v1/alignment-runs/' },
   { name: 'Evaluation', icon: CheckCheck, endpoint: '/api/v1/evaluation-runs/' },
+  { name: 'Inbox', icon: InboxIcon, endpoint: '/api/v1/failures/summary/' },
   { name: 'Workflows', icon: Workflow, endpoint: '/api/v1/jobs/' },
   { name: 'RAG', icon: Compass, endpoint: '/api/v1/knowledge-bases/' },
   { name: 'Context Lab', icon: FileCode, endpoint: '/api/v1/context-recipes/' },
@@ -136,7 +140,7 @@ function pageDescription(name: Page): string {
 }
 
 const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Releases', 'Audit', 'Chat'] },
+  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Inbox', 'Releases', 'Audit', 'Chat'] },
   { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
   { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
   { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
@@ -493,6 +497,15 @@ export function App() {
     return () => c.abort();
   }, [token, refreshKey]);
 
+  // Live teamwork: teammates' presence and cursors, and their changes refresh the open page.
+  const [liveTick, setLiveTick] = React.useState(0);
+  const live = useLiveTeam({
+    token, projectId: activeProjectId, title: active === 'Run Detail' && runRoute ? t('nav.runs') : pageTitle(active),
+    enabled: !!token && !!currentOrganization && !projectLoading && !organizationLoading,
+    onRemoteChange: () => setLiveTick(value => value + 1),
+  });
+  const pageRefreshKey = refreshKey + liveTick;
+
   function welcomeConnected(value: string, newAccount = false) {
     setActiveProjectId(null);
     setActiveProjectIdState(null);
@@ -563,6 +576,7 @@ export function App() {
           <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
             <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(paletteNames, load)}
               pages={paletteNames.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon }))} />
+            <LivePresence live={live} onNavigate={(view) => { window.location.hash = view; }} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
@@ -654,6 +668,7 @@ export function App() {
 
         {/* While the phone navigation covers the page, only the rail and its toggle stay reachable. */}
         <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
+          <LiveCanvas live={live} />
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}
@@ -668,12 +683,12 @@ export function App() {
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
-          {projectLoading || organizationLoading ? (<p role="status">{t('shell.loadingScope')}</p>) : active === 'Resource Detail' ? (resourceRoute ? <ResourceDetailPage key={`${token}-${activeProjectId}-${resourceRoute.kind}-${resourceRoute.id}`} token={token} kind={resourceRoute.kind} id={resourceRoute.id} refreshKey={refreshKey} /> : <p role="alert">{t('shell.invalidResource')}</p>) : active === 'Run Detail' ? (
+          {projectLoading || organizationLoading ? (<p role="status">{t('shell.loadingScope')}</p>) : active === 'Resource Detail' ? (resourceRoute ? <ResourceDetailPage key={`${token}-${activeProjectId}-${resourceRoute.kind}-${resourceRoute.id}`} token={token} kind={resourceRoute.kind} id={resourceRoute.id} refreshKey={pageRefreshKey} /> : <p role="alert">{t('shell.invalidResource')}</p>) : active === 'Run Detail' ? (
             runRoute ? (
               <RunDetailPage
                 key={`${token}-${activeProjectId}-${runRoute.kind}-${runRoute.id}`}
                 token={token}
-                refreshKey={refreshKey}
+                refreshKey={pageRefreshKey}
                 kind={runRoute.kind}
                 runId={runRoute.id}
               />
@@ -687,98 +702,104 @@ export function App() {
             <DatasetBankPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
               onImportSuccess={() => setDatasetRefreshKey((v) => v + 1)}
             />
           ) : active === 'Datasets' ? (
             <DatasetsPage
               token={token}
-              refreshKey={datasetRefreshKey}
+              refreshKey={datasetRefreshKey + liveTick}
               key={`${token}-${activeProjectId}`}
             />
           ) : active === 'Annotation' ? (
             <AnnotationPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Evaluation' ? (
             <EvaluationPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
+            />
+          ) : active === 'Inbox' ? (
+            <InboxPage
+              key={`${token}-${activeProjectId}`}
+              token={token}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Alignment' ? (
             <AlignmentPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Infrastructure' ? (
             <InfrastructurePage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Workflows' ? (
             <WorkflowsPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Budgets' ? (
             <BudgetsPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Models' ? (
-            <ModelsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <ModelsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Chat' ? (
-            <ChatPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <ChatPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Recipes' ? (
-            <RecipesPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <RecipesPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Specialists' ? (
-            <SpecialistsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <SpecialistsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Audio' ? (
-            <AudioPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <AudioPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Training' ? (
             <TrainingPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'RAG' ? (
             <ClusterExplorerPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Context Lab' ? (
             <ContextLabPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Releases' ? (
             <ReleasesPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
             />
           ) : active === 'Get Started' ? (
-            <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} onNavigate={(page) => load(page as Page)} />
+            <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} onNavigate={(page) => load(page as Page)} />
           ) : active === 'Plugins' ? (
-            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Audit' ? (
-            <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : active === 'Observability' ? (
-            <ObservabilityPage key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />
+            <ObservabilityPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
           ) : (
             <OverviewPage
               key={`${token}-${activeProjectId}`}
               token={token}
-              refreshKey={refreshKey}
+              refreshKey={pageRefreshKey}
               activeProject={activeProject}
               onNavigate={(page) => load(page as Page)}
               onOpenConnection={() => openConnection()}
@@ -794,6 +815,7 @@ export function App() {
           </ScreenBoundary></ReviewAccess.Provider>
           </DraftScope.Provider>
         </div>
+        <LiveChanges live={live} />
       </main>
     </div>
   );

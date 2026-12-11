@@ -73,6 +73,13 @@ services:
     restart: unless-stopped
     depends_on:
       api: {condition: service_healthy}
+  live:
+    <<: *api
+    command: [python, manage.py, live_server, --host, 0.0.0.0, --port, "8001"]
+    healthcheck: {disable: true}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
   web:
     image: ${MODELANVIL_WEB_IMAGE:?Use a verified self-host release}
     pull_policy: never

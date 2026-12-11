@@ -1,0 +1,48 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .describe-model { display: grid; gap: var(--space-16); margin-block-end: var(--space-16); }
+  .describe-head { display: flex; align-items: flex-start; gap: var(--space-12); }
+  .describe-head h2 { margin: 0; font-size: var(--type-17); }
+  .describe-head p { margin: var(--space-4) 0 0; }
+  .describe-icon { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); color: var(--primary); }
+  .describe-form { display: grid; gap: var(--space-12); }
+  .describe-examples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .describe-chip { padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-13); cursor: pointer; }
+  .describe-chip:hover:not(:disabled) { border-color: var(--primary-border); background: var(--primary-surface); }
+  .describe-chip:disabled { opacity: 0.6; cursor: default; }
+  .describe-quote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin: 0; padding: var(--space-12) var(--space-16); border-inline-start: 3px solid var(--primary); background: var(--surface); border-radius: var(--radius-control); font-size: var(--type-14); }
+  .describe-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-16); align-items: start; }
+  .describe-spec, .describe-plan { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .describe-spec h3, .describe-plan h3 { margin: 0; font-size: var(--type-16); }
+  .describe-plan header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .describe-note { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .describe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-12); }
+  .describe-label { display: inline-flex; align-items: center; gap: var(--space-8); }
+  .describe-guessed { font-size: var(--type-12); }
+  .describe-device { display: grid; gap: var(--space-8); }
+  .describe-device .describe-label { font-weight: 600; font-size: var(--type-13); }
+  .describe-metric { margin: 0; font-size: var(--type-13); }
+  .describe-base { display: grid; gap: var(--space-4); margin: 0; }
+  .describe-status { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--type-13); }
+  .describe-steps { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+  .describe-steps li { display: grid; grid-template-columns: 28px 1fr; gap: var(--space-12); align-items: start; }
+  .describe-steps li p { margin: var(--space-4) 0 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .describe-step-number { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--border); font-size: var(--type-13); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
+  .describe-steps li[data-human] .describe-step-number { border-color: var(--primary-border); background: var(--primary-surface); color: var(--primary); }
+  .describe-step-title { font-weight: 600; margin-inline-end: var(--space-8); }
+  .describe-today { margin: 0; font-size: var(--type-13); }
+  .describe-applied { display: flex; align-items: center; gap: var(--space-8); }
+  .describe-spin { animation: describe-spin 1s linear infinite; }
+  @keyframes describe-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .describe-spin { animation: none; } }
+}
+@layer pages {
+  .describe-launch { display: grid; gap: var(--space-12); }
+  .describe-launch > p { margin: 0; }
+  .describe-options { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); }
+  .describe-recent { display: grid; gap: var(--space-8); }
+  .describe-recent h3 { margin: 0; font-size: var(--type-14); }
+  .describe-recent ul { display: grid; gap: var(--space-4); margin: 0; padding: 0; list-style: none; }
+  .describe-recent-item { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: var(--space-12); width: 100%; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+  .describe-recent-item:hover { border-color: var(--primary-border); }
+}

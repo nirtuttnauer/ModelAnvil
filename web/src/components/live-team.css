@@ -1,0 +1,69 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  /* Teammate colour slots (tokens in semantic.css). */
+  [data-slot="0"] { --live: var(--live-0); }
+  [data-slot="1"] { --live: var(--live-1); }
+  [data-slot="2"] { --live: var(--live-2); }
+  [data-slot="3"] { --live: var(--live-3); }
+  [data-slot="4"] { --live: var(--live-4); }
+  [data-slot="5"] { --live: var(--live-5); }
+  [data-slot="6"] { --live: var(--live-6); }
+  [data-slot="7"] { --live: var(--live-7); }
+
+  .live-avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--live, var(--text-muted)); color: var(--live-on); font-size: var(--type-12); font-weight: 650; letter-spacing: .02em; box-shadow: 0 0 0 2px var(--surface); user-select: none; }
+  .live-avatar::before { content: attr(data-initials); }
+  .live-avatar[data-size="sm"] { width: 26px; height: 26px; font-size: 11px; }
+  .live-more { background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
+
+  .live-presence-trigger { position: relative; display: inline-flex; align-items: center; min-height: 36px; padding: 0 var(--space-6); border-radius: 999px; cursor: pointer; list-style: none; }
+  .live-presence-trigger::-webkit-details-marker { display: none; }
+  .live-presence-trigger:hover { background: var(--surface-subtle); }
+  .live-presence-trigger:focus-visible { outline: 2px solid var(--color-action); outline-offset: 2px; }
+  .live-stack { display: inline-flex; flex-direction: row-reverse; }
+  .live-stack > .live-avatar + .live-avatar { margin-inline-end: -6px; }
+  .live-pulse { position: absolute; inset-block-end: 4px; inset-inline-end: 3px; width: 9px; height: 9px; border-radius: 50%; background: var(--color-success); box-shadow: 0 0 0 2px var(--surface); }
+  .live-presence[data-status="reconnecting"] .live-pulse, .live-presence[data-status="connecting"] .live-pulse { background: var(--color-caution); }
+  .live-presence[data-status="revoked"] .live-pulse { background: var(--color-error); }
+
+  .live-panel { width: 320px; padding: var(--space-12); gap: var(--space-8); }
+  .live-panel-title { margin: 0; font-size: var(--type-12); font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+  .live-people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
+  .live-people li { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; }
+  .live-person { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
+  .live-person strong { font-size: var(--type-14); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .live-person small { font-size: var(--type-12); color: var(--text-secondary); }
+  .live-person .live-where { color: var(--text-muted); }
+  .live-empty { margin: 0; font-size: var(--type-13); line-height: 1.5; color: var(--text-secondary); }
+  .live-status { display: flex; align-items: center; gap: var(--space-6); margin: var(--space-4) 0 0; padding-top: var(--space-8); border-top: 1px solid var(--border); font-size: var(--type-12); color: var(--text-secondary); }
+  .live-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--color-success); }
+  .live-presence[data-status="reconnecting"] .live-dot, .live-presence[data-status="connecting"] .live-dot { background: var(--color-caution); }
+  .live-presence[data-status="revoked"] .live-dot { background: var(--color-error); }
+
+  /* Drawn over the page content; never takes the pointer. */
+  .live-canvas { position: absolute; inset: 0; pointer-events: none; overflow: clip; z-index: 30; }
+  .live-cursor { position: absolute; will-change: transform; transition: transform 90ms linear, opacity 400ms ease; }
+  .live-cursor[data-idle] { opacity: .45; }
+  .live-cursor svg { display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .25)); }
+  .live-cursor path { fill: var(--live); stroke: var(--live-on); stroke-width: 1.5; stroke-linejoin: round; }
+  :root[dir="rtl"] .live-cursor svg { transform: scaleX(-1); }
+  .live-tag { position: absolute; top: 18px; inset-inline-start: 12px; padding: 2px 8px; border-radius: 999px; background: var(--live); color: var(--live-on); font-size: var(--type-12); font-weight: 600; line-height: 18px; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
+  .live-field { position: absolute; border: 2px solid var(--live); border-radius: var(--radius-8); box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 18%, transparent); transition: top 120ms ease, left 120ms ease, right 120ms ease, width 120ms ease, height 120ms ease; }
+  .live-field > .live-tag { top: auto; bottom: calc(100% + 4px); inset-inline-start: auto; inset-inline-end: -2px; }
+  .live-click { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 2px solid var(--live); animation: live-click 800ms var(--ease-out) forwards; }
+  :root[dir="rtl"] .live-click { margin: -18px -18px 0 0; }
+  @keyframes live-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
+
+  .live-toasts { position: fixed; inset-block-end: var(--space-16); inset-inline-start: calc(var(--rail-width, 0px) + var(--space-16)); z-index: 60; display: grid; gap: var(--space-8); width: min(360px, calc(100vw - 32px)); }
+  .live-toast { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-overlay); animation: surface-in var(--duration-fast) var(--ease-out); }
+  .live-toast p { display: grid; flex: 1; margin: 0; line-height: 1.35; min-width: 0; }
+  .live-toast strong { font-size: var(--type-13); }
+  .live-toast small { font-size: var(--type-12); color: var(--text-secondary); }
+
+  @media (prefers-reduced-motion: reduce) {
+    .live-cursor, .live-field { transition: none; }
+    .live-click { animation-duration: 1ms; }
+  }
+  @media (max-width: 1024px) {
+    .live-toasts { inset-inline-start: var(--space-16); }
+  }
+}

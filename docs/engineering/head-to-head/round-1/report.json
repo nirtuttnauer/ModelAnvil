@@ -1,0 +1,54 @@
+{
+  "split": "test",
+  "task": {
+    "name": "banking77",
+    "title": "Banking intent routing",
+    "license": "CC-BY-4.0",
+    "source": "https://github.com/PolyAI-LDN/task-specific-datasets",
+    "labels": 77,
+    "train_sha256": "b06e26ac675513959a63135f11b94ea7786ed02da65db93a5650d8838cbc664b",
+    "test_sha256": "d12d6e3bc4c3103966ae786dc435913c0c563dfa328f5a3646d0e62cfeeb474d",
+    "test_items_also_in_train": 25
+  },
+  "scored_at": "2026-12-11T00:27:23+00:00",
+  "runs": [
+    {
+      "header": {
+        "contestant": "specialist",
+        "name": "ModelAnvil specialist",
+        "parameters": 25173293,
+        "bytes": 100695420,
+        "offline": true,
+        "hardware": "x86_64 CPU, 1 thread",
+        "task": "banking77",
+        "items": 3080,
+        "limit": 0,
+        "seed": 0,
+        "split": "test",
+        "test_sha256": "d12d6e3bc4c3103966ae786dc435913c0c563dfa328f5a3646d0e62cfeeb474d",
+        "created_at": "2026-12-11T00:27:21+00:00",
+        "commit_sha256": "bd9cf73a5ddc73cb634fdad9a13177fa4d15eaf3f5008284edef1f609400af28"
+      },
+      "clean_accuracy": 0.9175,
+      "vs_first": null,
+      "items": 3080,
+      "accuracy": 0.9182,
+      "accuracy_95ci": [
+        0.9084,
+        0.9276
+      ],
+      "macro_f1": 0.9184,
+      "unparsed": 0,
+      "errors": 0,
+      "latency_ms_p50": 0.12,
+      "latency_ms_p95": 0.24,
+      "tokens": {
+        "input": 0,
+        "output": 0,
+        "cache_read": 0,
+        "cache_write": 0
+      },
+      "cost_usd_per_1000": null
+    }
+  ]
+}

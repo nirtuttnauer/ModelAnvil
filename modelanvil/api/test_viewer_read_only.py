@@ -19,7 +19,11 @@ PLACEHOLDER = '00000000-0000-7000-8000-000000000000'
 NOT_ROLE_GATED = {
     '/api/v1/accounts/invitations/accept/', '/api/v1/accounts/password-reset/', '/api/v1/accounts/password-reset/confirm/',
     '/api/v1/accounts/signin/', '/api/v1/accounts/signout/', '/api/v1/accounts/signup/', '/api/v1/activation/events/',
+    # The live channel ticket lets every teammate, viewers included, be seen and watch; it changes no data.
+    '/api/v1/live/ticket/',
     '/api/v1/health/', '/api/v1/ready/', '/api/v1/workers/claim/', '/api/v1/workers/heartbeat/', '/api/v1/workers/result/',
+    # A POST that only checks a passport's signature and stores nothing.
+    '/api/v1/passports/verify/',
 }
 REVIEWER_WRITES = {'/api/v1/evaluation-runs/%s/record-decision/' % PLACEHOLDER}
 

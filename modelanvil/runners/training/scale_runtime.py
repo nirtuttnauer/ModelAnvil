@@ -88,6 +88,23 @@ def is_worker_run(run):
     return run.hardware_config.get('execution_mode') == 'worker'
 
 
+def is_home_worker(worker):
+    """A paired computer at home (experimental) whose trainer runs over the local network."""
+    caps = worker.capabilities if isinstance(worker.capabilities, dict) else {}
+    return bool(caps.get('home_computer'))
+
+
+def home_observation(worker, count):
+    from modelanvil.compute import home_service
+    status = home_service.live_observation(worker)
+    observed = status['observed']
+    if count > observed.get('count', 1):
+        raise ValueError(f'The other computer has {observed.get("count", 1)} training device(s); lower devices.')
+    devices = list(observed.get('devices') or [observed['device']['id']])[:count]
+    # Same placement identity as a local worker: the helper's host, first device, count and memory per device.
+    return {**observed, 'devices': devices, 'count': count, 'home_computer': worker.capabilities['home_computer']}
+
+
 def require_packages(*, quantized=False):
     wanted = {**PACKAGES}
     for name, version in wanted.items():
@@ -372,12 +389,17 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     if len(workers) != 1 or len(matching) != 1:
         raise ValueError('Use a dedicated pool with exactly one single-slot worker for this runtime.')
     worker = matching[0]
+    remote = is_home_worker(worker)
     backend = worker.capabilities['gpu_backend']
     settings = validate_settings(hyperparameters['training'], recipe_type=recipe_type, steps=steps, config=config, backend=backend)
     if settings['devices'] > worker.capabilities.get('gpu_count', 1):
         raise ValueError(f'This worker has {worker.capabilities.get("gpu_count", 1)} device(s); lower devices.')
-    require_packages(quantized=settings['method'] == 'qlora' or settings['optimizer'] == 'adamw_8bit')
-    observed = observed_device(worker.capabilities['gpu_device'], settings['devices'])
+    if remote:
+        # The trainer runs on the paired computer, which reports its own packages and device.
+        observed = home_observation(worker, settings['devices'])
+    else:
+        require_packages(quantized=settings['method'] == 'qlora' or settings['optimizer'] == 'adamw_8bit')
+        observed = observed_device(worker.capabilities['gpu_device'], settings['devices'])
     if observed['device']['backend'] != backend:
         raise ValueError('Training worker backend changed; re-register the worker before launch.')
     memory = planner.check(config, plan_settings(settings), backend=backend, memory_bytes=observed['capacity_bytes'])
@@ -387,7 +409,7 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
                          f'{memory["fit"]["usable_bytes"] / 1024**3:.1f} GiB this device can use, so training would run out of memory.' + hint)
     if require_capacity and worker.slots < 1:
         raise ValueError('Free the training worker slot before launching.')
-    if require_capacity and any(not device_available(d) for d in observed['devices']):
+    if require_capacity and not remote and any(not device_available(d) for d in observed['devices']):
         raise ValueError('The selected local device is busy; retry preflight when it finishes.')
     plan = snapshot_files(base, tenant, project)
     files = plan['files']
@@ -528,6 +550,38 @@ def child_env(pins):
     return env
 
 
+def start_child(run, pins, spec, work, log_name, *, export=False):
+    """The trainer process: here, or on the paired computer the run was placed on."""
+    home = pins['accelerator'].get('home_computer')
+    devices = 1 if export else pins['settings']['devices']
+    if home:
+        from modelanvil.compute import home_service
+        from modelanvil.compute.models import HomeComputer
+        home_service.require_enabled()
+        computer = HomeComputer.all_objects.filter(tenant_id=run.tenant_id, computer_id=home).first()
+        if computer is None:
+            raise ValueError('The computer this run was placed on is no longer paired.')
+        child = home_service.RemoteChild(computer, spec, work, devices, log_path=work / log_name)
+        _record_transfer(run, child, export)
+        return child
+    command = ([sys.executable, str(TRAINER), str(work / 'export.json')] if export
+               else child_command(work / 'spec.json', devices))
+    return Child(command, child_env(pins), work / log_name)
+
+
+def _record_transfer(run, child, export):
+    """How much was sent to the other computer and how long it took, for the run page."""
+    from modelanvil.runners.models import TrainingRun
+    with transaction.atomic():
+        locked = TrainingRun.all_objects.select_for_update().get(pk=run.pk)
+        home = dict(locked.hardware_config.get('home_computer') or {})
+        home.update({'name': child.computer.name, 'job': 'export' if export else 'train'})
+        home['bytes_sent'] = home.get('bytes_sent', 0) + child.stats['bytes_sent']
+        home['upload_seconds'] = round(home.get('upload_seconds', 0) + child.stats['upload_seconds'], 3)
+        locked.hardware_config = {**locked.hardware_config, 'home_computer': home}
+        locked.save(update_fields=['hardware_config', 'updated_at'])
+
+
 def _write_rows(path, rows):
     with open(path, 'w', encoding='utf-8') as stream:
         for row in rows:
@@ -550,8 +604,9 @@ def execute_training(run, context):
     if (latest and latest.step != run.current_step) or (run.current_step and not latest):
         raise ValueError('Committed cursor lacks a matching checkpoint.')
     with contextlib.ExitStack() as stack:
-        for device in pins['accelerator']['devices']:
-            stack.enter_context(device_lease(device))
+        if not pins['accelerator'].get('home_computer'):
+            for device in pins['accelerator']['devices']:
+                stack.enter_context(device_lease(device))  # a paired computer leases its own devices
         work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='modelanvil-scale-run-')))
         with staged(inputs['bundle']['files'], run.tenant_id, run.project_id, work / 'base'):
             pass
@@ -585,8 +640,9 @@ def _spec(run, pins, work, resume, latest):
 def _run_child(run, context, inputs, pins, work, resume, latest):
     from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
     spec_path = work / 'spec.json'
-    spec_path.write_text(json.dumps(_spec(run, pins, work, resume, latest)))
-    child = Child(child_command(spec_path, pins['settings']['devices']), child_env(pins), work / 'trainer.log')
+    spec = _spec(run, pins, work, resume, latest)
+    spec_path.write_text(json.dumps(spec))
+    child = start_child(run, pins, spec, work, 'trainer.log')
     try:
         last_beat, failure, steps_since = 0.0, None, []
         with transaction.atomic():
@@ -697,7 +753,7 @@ def _export(run, context, pins, work):
     spec = {'mode': 'export', 'checkpoint_dir': str(source), 'model_dir': str(work / 'base'), 'output_dir': str(output),
             'export_precision': precision, 'copy_files': list(EXPORT_FILES)}
     (work / 'export.json').write_text(json.dumps(spec))
-    child = Child([sys.executable, str(TRAINER), str(work / 'export.json')], child_env(pins), work / 'export.log')
+    child = start_child(run, pins, spec, work, 'export.log', export=True)
     try:
         while child.process.poll() is None:
             if not context.heartbeat(progress=1.0):
@@ -749,7 +805,7 @@ def finalize_job(job, status):
         ref = {'artifact_id': str(artifact.artifact_id), 'sha256': artifact.sha256, 'byte_size': artifact.byte_size}
         name = (base.model.name if base.model_id else 'model')[:60]
         model = Model.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,
-                                         name=f'{name}-tuned-{str(run.run_id)[:8]}', intended_tasks=['text_generation'])
+                                         name=f'{name}-tuned-{run.run_id.hex[-8:]}', intended_tasks=['text_generation'])
         config = {k: v for k, v in pins['config'].items() if k != 'runtime'}
         weights = sorted(r['sha256'] for n, r in export['files'].items() if n.endswith('.safetensors'))
         run.output_model_version = ModelVersion.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,

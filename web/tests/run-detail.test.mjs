@@ -40,7 +40,7 @@ test('run detail and attempts paths stay under the read-only projection', () => 
 test('the shell mounts the run view and keeps it on the address for reload and back', () => {
   const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
   assert.match(source, /import\(['"]\.\/pages\/RunDetailPage['"]\)/);
-  assert.match(source, /<RunDetailPage[\s\S]*?refreshKey=\{refreshKey\}/);
+  assert.match(source, /<RunDetailPage[\s\S]*?refreshKey=\{pageRefreshKey\}/);
   assert.match(source, /setRunRoute\(parseRunRoute\(window\.location\.hash\)\)/);
   assert.match(source, /onHashChange/);
   // The run detail area is reachable by URL only; it never claims a nav group.

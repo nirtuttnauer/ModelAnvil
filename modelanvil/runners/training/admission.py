@@ -33,8 +33,13 @@ def gpu_claim_plan(job,worker):
             or pins.get('build_digest')!=module.build_digest() or not module.capable_worker(worker)
             or job.project_id!=run.project_id):
         raise ValueError('GPU worker, runtime build, project or contract changed; preview and launch again.')
-    module.require_packages()
-    observed=module.observed_device(worker.capabilities['gpu_device'])
+    home=getattr(module,'is_home_worker',None) and module.is_home_worker(worker)
+    if home:
+        # A paired computer at home: it reports its own packages and device, and leases the device itself.
+        observed=module.home_observation(worker,pins['accelerator'].get('count',1))
+    else:
+        module.require_packages()
+        observed=module.observed_device(worker.capabilities['gpu_device'])
     if observed!=pins['accelerator']:
         raise ValueError('GPU placement, host, framework or capacity changed after launch.')
     from modelanvil.budgets.models import BudgetReservation
@@ -49,6 +54,6 @@ def gpu_claim_plan(job,worker):
             or committed>reservation.policy.limit_amount):
         raise ValueError('GPU training budget is no longer authorized.')
     selector=observed['device']['id']
-    if not device_available(selector):
+    if not home and not device_available(selector):
         raise ValueError('The selected physical GPU is busy in a cooperating process.')
     return {'host_key':observed['host_key'],'device_key':device_key(selector)}

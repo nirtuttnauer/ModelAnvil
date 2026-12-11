@@ -147,6 +147,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
+### WS-10 Work live with my team
+**As a** teammate, **I want** to see who else is in the project, where they are and what they change, as it happens **so that** we can work on the same model together without stepping on each other.
+- Where: every page. The avatars at the top right show who is in this project now; open them to see each person's role and page, and jump to their page.
+- On a page you share, you see each teammate's cursor with their name, a ripple where they click, and an outline with "<name> is editing" on the field they are typing in.
+- When a teammate's change lands (a new dataset, a run, a renamed source), your open page refreshes itself and a short note says who changed what. If you are typing, it waits until you finish.
+- Viewers are seen and can watch, but stay read-only: the live channel carries no changes, and the API still refuses their writes. A browser test runs two separate browsers (owner and viewer) to check all of this.
+- Off in the single-user desktop app. Self-hosted installs run it as the `live` service.
+
 ---
 
 ## 3. Data Lab
@@ -322,6 +330,22 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ---
 
+### FT-16 Describe the model I want
+**As a** model builder, **I want** to describe the model in a sentence **so that** I get a spec and a build plan without knowing training settings.
+- Where: `#training?tab=configure`, "Describe the model you want" above the guided steps.
+- I type what it should do (or pick an example); it reads the job (sort, extract, check a policy, chat), labels or fields, language, size, device and a latency target.
+- Anything it had to guess is marked Guessed. I can edit every field, and the plan updates.
+- The plan names the base model, the training time on this computer and each step; only approving the test cases needs me.
+- "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.
+
+### FT-17 Build my model overnight
+**As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
+- Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
+- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test (20%, at least 4) is held out and never trained on.
+- If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
+- It trains, then scores my model and its base model on the blind test. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
+- The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict
@@ -352,6 +376,22 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### RR-05 Go to the next step
 **As a** model builder, **I want** next steps from the report **so that** I keep moving.
 - Next steps: chat with it next to the base model, measure it on test cases, deploy or export, train again.
+
+### RR-06 Export a signed model passport
+**As a** model builder, **I want** one signed card that describes my finished model and its evidence **so that** someone else can trust and reuse it without asking me.
+- A finished run that produced a model shows a Model passport card: base model, data (rows, sources, licenses, a warning when a source declares none), headline score against the base model, measured speed, family tree back to the imported model, and how many known failure cases are listed.
+- "Download passport" saves the signed JSON; "Download model card" saves a Markdown card. Failed prompts and answers are left out unless "Include failed examples" is ticked.
+- "Check a passport someone sent you" says whether a .passport.json is genuine and unchanged, and whether this ModelAnvil signed it.
+- Hugging Face uploads include `modelanvil-passport.json`.
+- Where: `#runs/training/<run id>`
+
+### RR-07 Reuse a model another project trained (experimental)
+**As a** model builder, **I want** to share finished models inside my organization and use the ones other projects shared **so that** teams stop retraining the same model.
+- Off unless `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`; nothing appears when it is off.
+- The passport card has "Share with your organization" (one optional line for others), then shows how many other projects use it, "Share the latest passport" and "Stop sharing".
+- Models > Organization lists shared models with signature check, score against the base model, speed, base model, dataset, generations, license warning and "Used by N other projects".
+- "Use in this project" makes the model appear, read-only, in this project's models, chat and evaluation; "Stop using" takes it away again.
+- Where: `#models?tab=organization`, `#runs/training/<run id>`
 
 ---
 
@@ -408,6 +448,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#evaluation`, "Chat leaderboard".
 - Each vote moves an Elo rating; ties count half. The table shows rank, rating, win rate, record and votes, with provisional marks for few votes.
 - An upset callout appears when a fine-tuned small model beats a stock model.
+
+### EV-09 Blind head-to-head on a public task (experimental)
+**As a** model builder, **I want** a reproducible, blind benchmark of a small trained specialist against a large prompted model **so that** any claim that small beats big can be checked by anyone.
+- Where: command line only, `python -m modelanvil.head_to_head` (off by default; `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`). No UI claims.
+- The test set is pinned by sha256 and sealed: contestants get texts only, and every prediction file is hashed before labels are read.
+- Prompts and epochs are chosen on a dev split of the training data; each round looks at test once.
+- The report gives accuracy with a 95% interval, macro F1, an exact paired test, latency, cost per 1,000 answers, offline and size. Protocol and rounds: `docs/engineering/head-to-head-benchmark.md`.
 
 ---
 
@@ -759,6 +806,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** updates to arrive by themselves **so that** I always have the latest version.
 - When the release is signed for updates, the app shows "update ready" and installs it.
 - **Limit:** code signing and update signing need the owner's certificates before public releases.
+
+### DT-05 Train on another computer at home (Experimental)
+**As a** model builder with more than one computer, **I want** to send a fine-tune from my laptop to the desktop with the bigger GPU **so that** I train faster without uploading my data anywhere.
+- Turning on helper mode on one computer shows a pairing code; the other computer finds it on the network and pairs by typing the code.
+- A paired computer is a pool (`Home computer · name`) in Fine-tune, Advanced. Runs placed there train on it while datasets, checkpoints and the finished model stay on the computer that launched them, and give the same weights as a local run.
+- Only computers on the home network can connect, over an encrypted connection pinned at pairing. Admins pair and remove computers; members can see them.
+- Where: `#infrastructure`, Home computers.
+- **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_HOME_TRAINING` with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING`); one computer per run; not yet measured between two physical computers.
 
 ---
 

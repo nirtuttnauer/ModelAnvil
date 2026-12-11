@@ -1,0 +1,316 @@
+"""Turn a paragraph that describes a model into an editable model spec and a build plan.
+
+"A 300M model that triages my support tickets into billing, bugs and other, in Hebrew, on a phone"
+becomes a spec (task, labels, language, size, target device, success metric, suggested base model)
+plus the steps that build it, with a training plan from the advisor for the computer it will run on.
+
+Parsing is deterministic: plain rules over the words, no model and no network. Anything the rules
+had to guess is listed in ``assumptions`` so the person can correct it before anything runs.
+The spec changes nothing by itself.
+"""
+from __future__ import annotations
+
+import re
+
+TASKS = ('classification', 'extraction', 'guardrail', 'chat')
+DEVICES = ('phone', 'browser', 'laptop', 'server')
+METRIC_FOR_TASK = {'classification': 'label', 'guardrail': 'label', 'extraction': 'json_match', 'chat': 'token_f1'}
+EXAMPLE_COUNTS = (12, 24, 48)
+MIN_PARAMETERS, MAX_PARAMETERS = 30_000_000, 8_000_000_000
+# Largest model that stays comfortable on each device after 4-bit quantization.
+DEVICE_LIMIT = {'phone': 1_700_000_000, 'browser': 500_000_000, 'laptop': 8_000_000_000, 'server': 8_000_000_000}
+DEFAULT_SIZE = {'phone': 360_000_000, 'browser': 135_000_000, 'laptop': 360_000_000, 'server': 1_700_000_000}
+MAX_DESCRIPTION = 2000
+MAX_LABELS = 12
+
+LANGUAGES = {
+    'english': 'English', 'hebrew': 'Hebrew', 'arabic': 'Arabic', 'spanish': 'Spanish', 'german': 'German',
+    'french': 'French', 'italian': 'Italian', 'portuguese': 'Portuguese', 'dutch': 'Dutch', 'russian': 'Russian',
+    'ukrainian': 'Ukrainian', 'polish': 'Polish', 'turkish': 'Turkish', 'japanese': 'Japanese', 'korean': 'Korean',
+    'chinese': 'Chinese', 'hindi': 'Hindi', 'greek': 'Greek', 'swedish': 'Swedish',
+    'español': 'Spanish', 'deutsch': 'German', 'עברית': 'Hebrew',
+}
+SCRIPTS = (('֐', '׿', 'Hebrew'), ('؀', 'ۿ', 'Arabic'), ('Ѐ', 'ӿ', 'Russian'),
+           ('぀', 'ヿ', 'Japanese'), ('가', '힯', 'Korean'), ('一', '鿿', 'Chinese'))
+
+# (largest size, English-first base, multilingual base). Suggestions only: any model can be chosen later.
+BASES = (
+    (200_000_000, ('SmolLM2-135M-Instruct', 135_000_000), ('Qwen2.5-0.5B-Instruct', 494_000_000)),
+    (700_000_000, ('SmolLM2-360M-Instruct', 362_000_000), ('Qwen2.5-0.5B-Instruct', 494_000_000)),
+    (1_200_000_000, ('Qwen2.5-0.5B-Instruct', 494_000_000), ('Qwen2.5-1.5B-Instruct', 1_540_000_000)),
+    (2_500_000_000, ('SmolLM2-1.7B-Instruct', 1_710_000_000), ('Qwen2.5-1.5B-Instruct', 1_540_000_000)),
+    (5_000_000_000, ('Qwen2.5-3B-Instruct', 3_090_000_000), ('Qwen2.5-3B-Instruct', 3_090_000_000)),
+    (MAX_PARAMETERS, ('Qwen2.5-7B-Instruct', 7_620_000_000), ('Qwen2.5-7B-Instruct', 7_620_000_000)),
+)
+
+WORDS = {
+    'guardrail': ('guardrail', 'moderate', 'moderation', 'flag ', 'flags ', 'block ', 'blocks ', 'unsafe',
+                  'toxic', 'jailbreak', 'prompt injection', 'violat', 'לחסום', 'חוסם', 'לסמן', 'מסמן', 'marcar', 'markier'),
+    'extraction': ('extract', 'pull out', 'pulls out', 'parse', 'parses', 'fields', 'json', 'structured',
+                   'fill in', 'fills in', 'לחלץ', 'מחלץ', 'extraer', 'extrahier'),
+    'classification': ('classif', 'triage', 'categor', 'route', 'routes', 'routing', 'label', 'tag ', 'tags ', 'sort ',
+                       'sorts ', 'detect', 'sentiment', 'intent', 'spam', 'priorit', 'decide whether', 'yes or no',
+                       'ממיין', 'למיין', 'מסווג', 'לסווג', 'clasific', 'sortiert', 'klassifiz'),
+}
+DEVICE_WORDS = (
+    ('phone', ('phone', 'mobile', 'iphone', 'android', 'on-device', 'on device', 'pocket', 'teléfono', 'móvil', 'handy', 'טלפון')),
+    ('browser', ('browser', 'web page', 'webpage', 'in-browser', 'wasm', 'webgpu', 'navegador', 'דפדפן')),
+    ('server', ('server', 'cloud', 'api', 'backend', 'endpoint', 'kubernetes', 'gpu cluster')),
+    ('laptop', ('laptop', 'macbook', 'mac ', 'desktop', 'offline', 'my computer', 'locally', 'raspberry')),
+)
+LIST_INTRO = re.compile(
+    r'(?:\binto\b|\bas\b(?! (?:a|an|the|well|fast|quickly|possible)\b)|\bbetween\b|\blabels?\s*:|\bcategories\s*:|'
+    r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s)? out(?: the)?)\s+(.+?)(?:[.;!?\n]|$)',
+    re.IGNORECASE)
+SIZE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)\s?(m|b|million|billion)\b(?:\s*param\w*)?', re.IGNORECASE)
+LATENCY = re.compile(r'\b(?:under|below|within|less than|in)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)\b',
+                     re.IGNORECASE)
+STOP = re.compile(r'\b(?:in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
+
+
+def _has(text, words):
+    return any(word in text for word in words)
+
+
+def _task(lower):
+    for task in ('guardrail', 'extraction', 'classification'):
+        if _has(lower, WORDS[task]):
+            return task, False
+    return 'chat', True
+
+
+def _language(text, lower):
+    for key, name in LANGUAGES.items():
+        if re.search(rf'\b{key}\b', lower):
+            return name, False
+    for low, high, name in SCRIPTS:
+        if any(low <= ch <= high for ch in text):
+            return name, False
+    return 'English', True
+
+
+def _device(lower):
+    padded = f' {lower} '
+    for device, words in DEVICE_WORDS:
+        if _has(padded, words):
+            return device, False
+    return 'laptop', True
+
+
+def _size(text):
+    match = SIZE.search(text)
+    if not match:
+        return None
+    value = float(match.group(1)) * (1e9 if match.group(2).lower() in ('b', 'billion') else 1e6)
+    return int(value)
+
+
+def _latency(text):
+    match = LATENCY.search(text)
+    if not match:
+        return None
+    value = float(match.group(1))
+    return int(value if match.group(2).lower().startswith('m') else value * 1000)
+
+
+def _items(phrase):
+    phrase = STOP.sub('', phrase).strip(' :,')
+    parts = re.split(r'\s*,\s*|\s+(?:and|or|vs\.?|versus)\s+|\s*/\s*', phrase)
+    items = []
+    for part in parts:
+        part = re.sub(r'^(?:and|or|the|a|an)\s+', '', part.strip(' "\'()'), flags=re.IGNORECASE).strip()
+        if part and len(part.split()) <= 4 and len(part) <= 40 and part.lower() not in (i.lower() for i in items):
+            items.append(part)
+    return items[:MAX_LABELS] if len(items) >= 2 or (items and ',' in phrase) else []
+
+
+def _labels(text):
+    for match in LIST_INTRO.finditer(text):
+        items = _items(match.group(1))
+        if items:
+            return items
+    return []
+
+
+def _base(parameters, language):
+    for limit, english, multilingual in BASES:
+        if parameters <= limit:
+            name, size = english if language == 'English' else multilingual
+            return {'name': name, 'parameters': size}
+    name, size = BASES[-1][1]
+    return {'name': name, 'parameters': size}
+
+
+def _slug(text, task):
+    words = [w for w in re.findall(r'[a-z0-9]+', text.lower()) if w not in {
+        'a', 'an', 'the', 'my', 'our', 'that', 'which', 'model', 'small', 'tiny', 'i', 'want', 'need', 'and', 'or', 'in',
+        'on', 'to', 'for', 'of', 'it', 'runs', 'run', 'with', 'into', 'as', 'm', 'b'} and not w.isdigit() and not re.fullmatch(r'\d+[mb]', w)]
+    name = '-'.join(words[:4]) or task
+    return name[:48].strip('-') or task
+
+
+def teacher_brief(spec):
+    """The brief the teacher-written examples start from (web/src/api/teacher-data.ts TeacherBrief)."""
+    rules = []
+    if spec['task'] == 'guardrail':
+        rules.append('Flag any message that breaks the purpose above. Allow everything else.')
+    elif spec['task'] == 'classification' and spec['labels']:
+        rules.append(f'Reply with exactly one label and nothing else: {", ".join(spec["labels"])}.')
+    elif spec['task'] == 'extraction':
+        keys = ', '.join(spec['labels']) if spec['labels'] else 'the fields the request asks for'
+        rules.append(f'Reply with one JSON object only, with these keys: {keys}. Use null for a missing value.')
+    else:
+        rules.append('Keep answers short and specific.')
+    if spec['language'] != 'English':
+        rules.append(f'Write every message and every answer in {spec["language"]}.')
+    return {'mode': 'guardrail' if spec['task'] == 'guardrail' else 'assistant', 'task': spec['description'],
+            'rules': '\n'.join(rules), 'count': spec['examples']}
+
+
+def draft(description):
+    """Read a paragraph and return ``{'spec', 'assumptions'}``. Raises ValueError on an unusable description."""
+    if not isinstance(description, str) or len(description.strip()) < 12:
+        raise ValueError('Describe the model in a sentence or two, for example "Sort support tickets into billing, bugs and other".')
+    text = description.strip()
+    if len(text) > MAX_DESCRIPTION:
+        raise ValueError(f'Keep the description under {MAX_DESCRIPTION:,} characters.')
+    lower = text.lower()
+    assumptions = []
+    task, guessed = _task(lower)
+    if guessed:
+        assumptions.append({'field': 'task', 'reason': 'No sorting, extracting or checking words were found, so this is planned as a chat assistant.'})
+    language, guessed = _language(text, lower)
+    if guessed:
+        assumptions.append({'field': 'language', 'reason': 'No language was named, so examples will be written in English.'})
+    device, guessed = _device(lower)
+    if guessed:
+        assumptions.append({'field': 'device', 'reason': 'No device was named, so it is planned to run on a laptop.'})
+    labels = _labels(text)
+    if task == 'guardrail' and not labels:
+        labels = ['allowed', 'violation']
+    if task == 'classification' and not labels:
+        assumptions.append({'field': 'labels', 'reason': 'No list of labels was found. Add the labels the model should choose from.'})
+    if task == 'extraction' and not labels:
+        assumptions.append({'field': 'labels', 'reason': 'No list of fields was found. Add the fields the model should pull out.'})
+    parameters = _size(text)
+    if parameters is None:
+        parameters = DEFAULT_SIZE[device]
+        assumptions.append({'field': 'parameters', 'reason': f'No size was named, so a size that suits a {device} was picked.'})
+    spec = {'name': _slug(text, task), 'description': text, 'task': task, 'labels': labels, 'language': language,
+            'parameters': parameters, 'device': device, 'latency_ms': _latency(text),
+            'metric': METRIC_FOR_TASK[task], 'examples': EXAMPLE_COUNTS[-1]}
+    return {'spec': validate(spec), 'assumptions': assumptions}
+
+
+def validate(spec):
+    """Check an edited spec and return a clean copy. Raises ValueError with a message people can act on."""
+    if not isinstance(spec, dict):
+        raise ValueError('Send the spec as an object.')
+    allowed = {'name', 'description', 'task', 'labels', 'language', 'parameters', 'device', 'latency_ms', 'metric', 'examples'}
+    if set(spec) - allowed:
+        raise ValueError(f'Unknown spec fields: {", ".join(sorted(set(spec) - allowed))}.')
+    description = spec.get('description')
+    if not isinstance(description, str) or not 12 <= len(description.strip()) <= MAX_DESCRIPTION:
+        raise ValueError(f'The description needs 12 to {MAX_DESCRIPTION:,} characters.')
+    task = spec.get('task')
+    if task not in TASKS:
+        raise ValueError(f'Task must be one of: {", ".join(TASKS)}.')
+    labels = spec.get('labels') or []
+    if not isinstance(labels, list) or len(labels) > MAX_LABELS or any(not isinstance(x, str) or not 0 < len(x.strip()) <= 40 for x in labels):
+        raise ValueError(f'Use at most {MAX_LABELS} labels, each 1 to 40 characters.')
+    labels = list(dict.fromkeys(x.strip() for x in labels))
+    if task in ('classification', 'guardrail') and len(labels) == 1:
+        raise ValueError('A model that sorts needs at least two labels.')
+    language = spec.get('language')
+    if not isinstance(language, str) or not 0 < len(language.strip()) <= 40:
+        raise ValueError('Name the language the model works in.')
+    parameters = spec.get('parameters')
+    if type(parameters) is not int or not MIN_PARAMETERS <= parameters <= MAX_PARAMETERS:
+        raise ValueError('Model size must be between 30 million and 8 billion parameters.')
+    device = spec.get('device')
+    if device not in DEVICES:
+        raise ValueError(f'Device must be one of: {", ".join(DEVICES)}.')
+    latency = spec.get('latency_ms')
+    if latency is not None and (type(latency) is not int or not 1 <= latency <= 600_000):
+        raise ValueError('Latency must be a whole number of milliseconds, up to 10 minutes.')
+    metric = spec.get('metric') or METRIC_FOR_TASK[task]
+    # 'regex' needs a pattern, which a spec has no field for, so builds score with the other three.
+    if metric not in ('label', 'json_match', 'token_f1'):
+        raise ValueError('Metric must be label, json_match or token_f1.')
+    examples = spec.get('examples', EXAMPLE_COUNTS[-1])
+    if examples not in EXAMPLE_COUNTS:
+        raise ValueError(f'Examples must be one of: {", ".join(map(str, EXAMPLE_COUNTS))}.')
+    name = spec.get('name') or _slug(description, task)
+    if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,47}', name):
+        raise ValueError('Name the model with up to 48 lowercase letters, digits and dashes.')
+    return {'name': name, 'description': description.strip(), 'task': task, 'labels': labels, 'language': language.strip(),
+            'parameters': parameters, 'device': device, 'latency_ms': latency, 'metric': metric, 'examples': examples}
+
+
+def _backend(device):
+    from modelanvil.runners.training.advisor import BACKENDS
+    backend = (device or '').split(':')[0]
+    return backend if backend in BACKENDS else 'cpu'
+
+
+def guided_base():
+    """The model this computer fine-tunes in the guided path (and in builds), as ``{'name', 'parameters'}``."""
+    from modelanvil.runners.training import hf_runtime
+    from modelanvil.runners.training.managed import recommended_source
+    source = recommended_source()
+    large = source == hf_runtime.LARGE_GUIDED_SOURCE
+    return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000}
+
+
+def plan(spec, compute=None, trains=None):
+    """The build plan for a validated spec on a computer described by ``host_status()``.
+
+    ``trains`` is the model this computer will actually fine-tune (``guided_base()``). The size table's pick for the
+    spec is reported as ``suggested_model`` when it differs, so the plan never claims a base it will not use.
+    """
+    from modelanvil.runners.training import advisor
+    compute = compute or {}
+    warnings = []
+    limit = DEVICE_LIMIT[spec['device']]
+    if spec['parameters'] > limit:
+        warnings.append(f'{spec["parameters"] / 1e9:.1f}B parameters is large for a {spec["device"]}. '
+                        f'Models up to {limit / 1e9:.1f}B run comfortably there after 4-bit quantization.')
+    suggested = _base(spec['parameters'], spec['language'])
+    base = trains or suggested
+    backend = _backend(compute.get('device'))
+    training_examples = round(spec['examples'] * 0.8)
+    advice = None
+    try:
+        result = advisor.recommend(parameters=base['parameters'], backend=backend, memory_bytes=compute.get('memory_bytes') or None,
+                                   examples=training_examples, task='classification' if spec['task'] in ('classification', 'guardrail') else 'chat')
+        advice = {'method': result['plan']['method'], 'epochs': result['plan']['epochs'], 'steps': result['plan']['steps'],
+                  'learning_rate': result['plan']['learning_rate'], 'minutes': result['minutes'],
+                  'fits': result['memory']['fit'], 'backend': backend, 'warnings': result['warnings']}
+    except (ValueError, KeyError, TypeError) as exc:
+        warnings.append(f'Training settings could not be planned yet: {exc}')
+    held_out = spec['examples'] - training_examples
+    steps = [
+        {'id': 'write', 'title': 'Write examples', 'automatic': True,
+         'detail': f'A larger teacher model writes {spec["examples"]} varied {spec["language"]} examples. Two reviewers check each one and drop any they disagree on.'},
+        {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
+         'detail': f'{held_out} examples are set aside. Training never sees them, so the score is honest.'},
+        {'id': 'approve', 'title': 'You approve 10 test cases', 'automatic': False,
+         'detail': 'The one step that needs you: check that the test cases ask for the right thing.'},
+        {'id': 'train', 'title': 'Train', 'automatic': True,
+         'detail': (f'{base["name"]} with {METHOD_LABEL.get(advice["method"], advice["method"])}, '
+                    f'{advice["epochs"]} epochs on {training_examples} examples.') if advice else f'{base["name"]} on {training_examples} examples.'},
+        {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
+         'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'},
+        {'id': 'package', 'title': f'Package for a {spec["device"]}', 'automatic': True,
+         'detail': ('Served from this computer for now; browser builds are not available yet.' if spec['device'] == 'browser'
+                    else 'Served from this computer. Export a 4-bit GGUF file from Models when you need one'
+                    + (f' for a {spec["device"]}' if spec['device'] in ('phone', 'laptop') else '') + '.')},
+        {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
+         'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'},
+    ]
+    return {'base_model': base, 'suggested_model': suggested if suggested['name'] != base['name'] else None, 'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
+
+
+METHOD_LABEL = {'full': 'a full fine-tune', 'lora': 'a LoRA adapter', 'qlora': 'a QLoRA adapter'}
+METRIC_LABEL = {'label': 'exact label accuracy', 'json_match': 'share of fields extracted exactly',
+                'token_f1': 'word overlap with the reference answer', 'regex': 'a pattern match'}

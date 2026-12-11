@@ -6,18 +6,19 @@ alignment, RAG, Context Lab, releases, and operational endpoints.
 """
 
 from __future__ import annotations
-from modelanvil.api.views import application_feedback, accelerator_support, continued_corpus
+from modelanvil.api.views import application_feedback, accelerator_support, continued_corpus, failure_inbox
 
 from django.urls import include, path
 from rest_framework.routers import DefaultRouter
 
-from modelanvil.api.views import accounts, capability_ledger, guided_training
+from modelanvil.api.views import accounts, capability_ledger, guided_training, model_builds, model_specs
 from modelanvil.api.views import desktop as desktop_views
 from modelanvil.api.views import activation
 from modelanvil.api.views.deployment import DeploymentCapabilities
 from modelanvil.api.views import privacy
 from modelanvil.api.views import audit as audit_views
 from modelanvil.compute import views as compute_views
+from modelanvil.compute import home_views
 from modelanvil.api.views import annotation_views
 from modelanvil.api.views import infrastructure_views
 from modelanvil.api.views import context_lab_views
@@ -35,12 +36,14 @@ from modelanvil.api.views import openapi as openapi_views
 from modelanvil.api.views import rag_views, embeddings
 from modelanvil.api.views import registries as registry_views
 from modelanvil.api.views import release_views
+from modelanvil.api.views import passports as passport_views
 from modelanvil.api.views import run_detail_views
 from modelanvil.api.views import training_views
 from modelanvil.api.views import worker_artifacts as worker_artifact_views
 from modelanvil.api.views import workers as worker_views
 from modelanvil.data.bank import views as bank_views
 from modelanvil.agent_access.urls import api_urlpatterns as agent_access_api
+from modelanvil.live.views import LiveTicket
 
 router = DefaultRouter()
 router.register("research-sessions", research.ResearchViewSet, basename="research-session")
@@ -97,6 +100,7 @@ router.register("compute-prices", training_views.ComputePriceViewSet, basename="
 router.register("chat-examples", model_workspace.ExampleViewSet, basename="chat-example")
 router.register("captured-exchanges", model_workspace.CapturedExchangeViewSet, basename="captured-exchange")
 router.register("conversation-test-sets", model_workspace.TestSetViewSet, basename="conversation-test-set")
+router.register("failures", failure_inbox.FailureViewSet, basename="failure")
 router.register("inference/models", model_workspace.InferenceViewSet, basename="inference-model")
 router.register("model-versions", models_evals.ModelVersionViewSet, basename="model-version")
 router.register("tokenizers", models_evals.TokenizerVersionViewSet, basename="tokenizer")
@@ -127,6 +131,11 @@ urlpatterns = [
     path("pretraining-corpora/", continued_corpus.ContinuedCorpora.as_view()),
     path("system/resources/", system_monitor_views.SystemResources.as_view(), name="system-resources"),
     path("compute-support/", accelerator_support.OperationSupport.as_view()),
+    path("home-computers/", home_views.HomeComputers.as_view(), name="home-computers"),
+    path("home-computers/discover/", home_views.HomeComputerDiscover.as_view(), name="home-computers-discover"),
+    path("home-computers/pair/", home_views.HomeComputerPair.as_view(), name="home-computers-pair"),
+    path("home-computers/helper/", home_views.HomeHelperMode.as_view(), name="home-computers-helper"),
+    path("home-computers/<uuid:computer_id>/", home_views.HomeComputerDetail.as_view(), name="home-computer-detail"),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
     path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
@@ -146,6 +155,7 @@ urlpatterns = [
     path("accounts/password-reset/", accounts.AccountPasswordReset.as_view()),
     path("accounts/password-reset/confirm/", accounts.AccountPasswordResetConfirm.as_view()),
     path("accounts/access/", accounts.AccountAccess.as_view()),
+    path("live/ticket/", LiveTicket.as_view(), name="live-ticket"),
     path("accounts/invitations/", accounts.AccountInvite.as_view()),
     path("accounts/invitations/<uuid:invitation_id>/", accounts.AccountInviteRevoke.as_view()),
     path("accounts/invitations/accept/", accounts.AccountInviteAccept.as_view()),
@@ -155,6 +165,11 @@ urlpatterns = [
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),
     path("fine-tuning/drop-rows/", guided_training.GuidedSourceDropRows.as_view()),
+    path("model-specs/draft/", model_specs.ModelSpecDraft.as_view()),
+    path("model-builds/", model_builds.ModelBuilds.as_view()),
+    path("model-builds/<uuid:build_id>/", model_builds.ModelBuildDetail.as_view()),
+    path("model-builds/<uuid:build_id>/approve/", model_builds.ModelBuildApprove.as_view()),
+    path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
     path('updates/', api_health.updates, name='api-updates'),
     path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
@@ -174,5 +189,6 @@ urlpatterns = [
     path("agent-access/", include(agent_access_api)),
     path("workers/", include(worker_views.urls)),
     path("", include(run_detail_views.urlpatterns)),
+    path("", include(passport_views.urlpatterns)),
     path("", include(router.urls)),
 ]

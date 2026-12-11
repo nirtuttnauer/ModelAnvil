@@ -1,0 +1,38 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .build-progress { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  .build-head { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8); }
+  .build-head h3 { margin: 0; font-size: var(--type-16); }
+  .build-head p { margin: var(--space-4) 0 0; font-size: var(--type-13); }
+  .build-head-actions { display: flex; align-items: center; gap: var(--space-8); }
+  .build-steps { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+  .build-steps li { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-12); align-items: start; }
+  .build-steps li p { margin: 2px 0 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .build-step-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .build-steps li[data-state="done"] .build-step-icon { color: var(--success); border-color: var(--success-border); background: var(--success-surface); }
+  .build-steps li[data-state="running"] .build-step-icon, .build-steps li[data-state="waiting"] .build-step-icon { color: var(--primary); border-color: var(--primary-border); background: var(--primary-surface); }
+  .build-steps li[data-state="failed"] .build-step-icon { color: var(--error); border-color: var(--error-border); background: var(--error-surface); }
+  .build-steps li[data-state="pending"] .build-step-title { color: var(--text-secondary); font-weight: 500; }
+  .build-step-title { font-weight: 600; }
+  .build-approve, .build-scorecard { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
+  .build-approve h4, .build-scorecard h4 { margin: 0; font-size: var(--type-16); }
+  .build-approve p { margin: 0; }
+  .build-verdict { display: grid; gap: var(--space-4); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); border: 1px solid var(--border); }
+  .build-verdict strong { font-size: var(--type-17); }
+  .build-verdict p { margin: 0; color: var(--text-secondary); }
+  .build-scorecard[data-verdict="better"] .build-verdict { border-color: var(--success-border); background: var(--success-surface); }
+  .build-scorecard[data-verdict="worse"] .build-verdict { border-color: var(--error-border); background: var(--error-surface); }
+  .build-scores { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--space-12); margin: 0; }
+  .build-scores div { display: grid; gap: 2px; }
+  .build-scores dt { font-size: var(--type-13); color: var(--text-secondary); }
+  .build-scores dd { margin: 0; font-size: var(--type-24); font-weight: 600; font-variant-numeric: tabular-nums; }
+  .build-deployed { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); text-align: start; }
+  .build-cases { overflow-x: auto; max-height: 360px; border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .build-cases table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--type-13); }
+  .build-cases th, .build-cases td { padding: var(--space-8) var(--space-12); text-align: start; vertical-align: top; border-bottom: 1px solid var(--border); }
+  .build-cases th { position: sticky; top: 0; background: var(--surface); font-weight: 600; }
+  .build-answer { display: inline-flex; align-items: flex-start; gap: var(--space-8); }
+  .build-spin { animation: build-spin 1s linear infinite; }
+  @keyframes build-spin { to { transform: rotate(360deg); } }
+  @media (prefers-reduced-motion: reduce) { .build-spin { animation: none; } }
+}

@@ -6,9 +6,10 @@ export interface DeploymentHistory { model_version_id: string; model_name: strin
 export interface Deployment {
   deployment_id: string; name: string; model: string; model_version_id: string; model_version: number; model_name: string; revision_no: number;
   system_prompt: string; temperature: number | null; max_tokens: number | null; history: DeploymentHistory[]; can_roll_back: boolean;
+  /** Empty, cut-off and looping replies go to the failure inbox. */ catch_failures?: boolean;
   created_at: string; updated_at: string;
 }
-export interface DeployInput { name: string; model_version: string; system_prompt?: string; max_tokens?: number }
+export interface DeployInput { name: string; model_version: string; system_prompt?: string; max_tokens?: number; temperature?: number | null }
 
 const NAME = /^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$/;
 const UUID_LIKE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -33,6 +34,7 @@ export function deployModel(token: string, input: DeployInput) {
   const body: Record<string, unknown> = { name: input.name, model_version: input.model_version };
   if (input.system_prompt?.trim()) body.system_prompt = input.system_prompt.trim();
   if (input.max_tokens) body.max_tokens = input.max_tokens;
+  if (typeof input.temperature === 'number') body.temperature = input.temperature;
   return apiRequest<Deployment>('/api/v1/deployments/', token, { method: 'POST', body: JSON.stringify(body) });
 }
 export function rollbackDeployment(token: string, name: string) {

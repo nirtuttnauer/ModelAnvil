@@ -6,11 +6,16 @@ import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
+import { inbox } from './areas/inbox.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
+import { describe } from './areas/describe.ts';
+import { build } from './areas/build.ts';
+import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
@@ -330,9 +335,14 @@ export const he: Messages = {
   ...column(ops, 1),
   ...column(setup, 1),
   ...column(releases, 1),
+  ...column(inbox, 1),
   ...column(evaluation, 1),
   ...column(models, 1),
   ...column(data, 1),
   ...column(runs, 1),
   ...column(report, 1),
+  ...column(describe, 1),
+  ...column(build, 1),
+  ...column(passport, 1),
+  ...column(live, 1),
 };

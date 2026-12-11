@@ -6,6 +6,8 @@ import { ResourceState } from '../components/ResourceState';
 import { EmptyState } from '../components/Feedback';
 import { AddModelForm } from '../components/models/AddModelForm';
 import { ModelHub } from '../components/models/ModelHub';
+import { OrganizationModels } from '../components/models/OrganizationModels';
+import { getExchange } from '../api/passport';
 import type { ModelPreset } from '../api/model-hub';
 import { ModelList } from '../components/models/ModelList';
 import { ModelInspector } from '../components/models/ModelInspector';
@@ -19,13 +21,12 @@ import { useFunTitle } from '../components/delight/useFun';
 import { t, tp } from '../i18n';
 
 const endpoint = '/api/v1/models/';
-type ModelsTab = 'discover' | 'library';
-const TABS: ModelsTab[] = ['discover', 'library'];
-const tabLabel = (value: ModelsTab) => value === 'discover' ? t('models.tab.discover') : t('models.tab.library');
+type ModelsTab = 'discover' | 'library' | 'organization';
+const tabLabel = (value: ModelsTab) => value === 'discover' ? t('models.tab.discover') : value === 'organization' ? t('exchange.tab') : t('models.tab.library');
 
 function initialTab(): ModelsTab | null {
   const value = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('tab');
-  return value === 'discover' || value === 'library' ? value : null;
+  return value === 'discover' || value === 'library' || value === 'organization' ? value : null;
 }
 
 export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
@@ -46,6 +47,13 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   const [showTokenizerModal, setShowTokenizerModal] = useState(false);
   const [showModelModal, setShowModelModal] = useState(false);
   const imports = useModelImports(token, refreshKey + reloads);
+  const [exchangeOn, setExchangeOn] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    getExchange(token, controller.signal).then(state => setExchangeOn(state.enabled)).catch(() => setExchangeOn(false));
+    return () => controller.abort();
+  }, [token]);
+  const TABS: ModelsTab[] = exchangeOn ? ['discover', 'library', 'organization'] : ['discover', 'library'];
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError(null);
@@ -81,7 +89,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   const ready = !!token.trim();
   const count = loading || error ? null : filtered.length === models.length ? tp('models.count', models.length) : t('models.countOf', { shown: filtered.length, total: models.length });
 
-  const tab: ModelsTab = chosenTab || (!loading && !error && !models.length ? 'discover' : 'library');
+  const tab: ModelsTab = (chosenTab === 'organization' && !exchangeOn ? null : chosenTab) || (!loading && !error && !models.length ? 'discover' : 'library');
   const tabBar = <TabList label={t('nav.models')}>
     {TABS.map((item, index) => <Tab key={item} ref={element => { tabRefs.current[index] = element; }} id={`models-tab-${item}`} aria-controls={`models-panel-${item}`}
       aria-selected={tab === item} tabIndex={tab === item ? 0 : -1} onClick={() => selectTab(item)}
@@ -96,6 +104,9 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
     <div id="models-panel-discover" role="tabpanel" aria-labelledby="models-tab-discover" hidden={tab !== 'discover'}>
       {tab === 'discover' && <ModelHub token={token} onDownload={download} />}
     </div>
+    {exchangeOn && <div id="models-panel-organization" role="tabpanel" aria-labelledby="models-tab-organization" hidden={tab !== 'organization'}>
+      {tab === 'organization' && <OrganizationModels token={token} onChanged={() => { setReloads(count => count + 1); void load(); }} />}
+    </div>}
     <div id="models-panel-library" role="tabpanel" aria-labelledby="models-tab-library" hidden={tab !== 'library'} className="models-library">
     <Section title={t('models.registered')} actions={<>
       <Field className="models-search" aria-label={t('models.search')} placeholder={t('models.search')} value={query} onChange={event => setQuery(event.target.value)} />

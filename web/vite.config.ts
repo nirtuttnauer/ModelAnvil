@@ -9,12 +9,15 @@ const apiBuild = JSON.parse(process.env.MODELANVIL_BUILD_INFO_PATH ? readFileSyn
 declare const process: { env: Record<string, string | undefined> };
 
 const apiTarget = process.env.VITE_API_URL || 'http://127.0.0.1:8000';
+// The live teamwork channel (`manage.py live_server`) is a separate WebSocket server.
+const liveTarget = process.env.VITE_LIVE_URL || 'http://127.0.0.1:8001';
 
 export default defineConfig({
   plugins: [react()],
   define: { __API_BUILD__: JSON.stringify(apiBuild) },
   server: {
     proxy: {
+      '/api/v1/live/socket': { target: liveTarget, ws: true, changeOrigin: false },
       '/api': {
         target: apiTarget,
         changeOrigin: false,

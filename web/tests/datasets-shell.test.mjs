@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
 test('the dataset navigation mounts the real page and does not fetch source snapshots', () => {
   const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
   assert.match(source, /import\(['"]\.\/pages\/DatasetsPage['"]\)/);
-  assert.match(source, /<DatasetsPage\s+token=\{token\}\s+refreshKey=\{datasetRefreshKey\}/);
+  assert.match(source, /<DatasetsPage\s+token=\{token\}\s+refreshKey=\{datasetRefreshKey \+ liveTick\}/);
   assert.doesNotMatch(source, /name:\s*'Datasets'[^\n]*source-snapshots/);
   assert.match(source, /if\s*\(page === 'Datasets'\)/);
 });

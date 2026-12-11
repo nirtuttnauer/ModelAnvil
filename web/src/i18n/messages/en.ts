@@ -5,11 +5,16 @@ import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
+import { inbox } from './areas/inbox.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
 import { data } from './areas/data.ts';
 import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
+import { describe } from './areas/describe.ts';
+import { build } from './areas/build.ts';
+import { passport } from './areas/passport.ts';
+import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
@@ -339,11 +344,16 @@ export const en = {
   ...column(ops, 0),
   ...column(setup, 0),
   ...column(releases, 0),
+  ...column(inbox, 0),
   ...column(evaluation, 0),
   ...column(models, 0),
   ...column(data, 0),
   ...column(runs, 0),
   ...column(report, 0),
+  ...column(describe, 0),
+  ...column(build, 0),
+  ...column(passport, 0),
+  ...column(live, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;
