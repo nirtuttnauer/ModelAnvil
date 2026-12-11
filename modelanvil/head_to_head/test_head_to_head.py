@@ -8,7 +8,7 @@ from unittest import mock
 
 from modelanvil.head_to_head import FLAG, enabled, require_enabled
 from modelanvil.head_to_head.__main__ import _read_predictions, _write_predictions, main, render_markdown
-from modelanvil.head_to_head.contestants import (AnthropicContestant, Prediction, build_prompt,
+from modelanvil.head_to_head.contestants import (AnthropicContestant, ClaudeCliContestant, Prediction, build_prompt,
                                                  few_shot_examples, parse_label)
 from modelanvil.head_to_head.scoring import commit, macro_f1, mcnemar, score
 from modelanvil.head_to_head.tasks import Task, TaskSpec
@@ -165,6 +165,41 @@ class AnthropicContestantTests(unittest.TestCase):
                 prediction = contestant.predict(task.test_items()[:1])[0]
             self.assertIsNone(prediction.label)
             self.assertIn('HTTP 400', prediction.error)
+
+
+class ClaudeCliContestantTests(unittest.TestCase):
+    def _done(self, returncode=0, payload=None, stderr=''):
+        return mock.Mock(returncode=returncode, stdout=json.dumps(payload) if payload is not None else '', stderr=stderr)
+
+    def test_runs_claude_print_without_tools_and_keeps_reported_cost(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_task(tmp)
+            contestant = ClaudeCliContestant(task, model='opus', executable='claude', concurrency=1)
+            payload = {'result': 'card_arrival', 'is_error': False, 'total_cost_usd': 0.002,
+                       'usage': {'input_tokens': 5, 'output_tokens': 4, 'cache_read_input_tokens': 900}}
+            with mock.patch('modelanvil.head_to_head.contestants.subprocess.run', return_value=self._done(payload=payload)) as run:
+                predictions = contestant.predict(task.test_items())
+            command = run.call_args.args[0]
+            self.assertEqual(command[1], '-p')
+            self.assertEqual(command[command.index('--tools') + 1], '')
+            self.assertIn('--system-prompt', command)
+            self.assertEqual(command[command.index('--model') + 1], 'opus')
+            self.assertIn('Message: ', run.call_args.kwargs['input'])
+            self.assertEqual([p.label for p in predictions], ['card_arrival'] * 3)
+            result = score(predictions, task.answer_key(), task.labels)
+            self.assertEqual(result['cost_usd_per_1000'], 2.0)
+
+    def test_errors_are_retried_then_reported(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            task = make_task(tmp)
+            contestant = ClaudeCliContestant(task, model='opus', executable='claude')
+            failed = self._done(returncode=1, payload={'is_error': True, 'result': 'Not logged in'})
+            with mock.patch('modelanvil.head_to_head.contestants.subprocess.run', return_value=failed) as run, \
+                    mock.patch('modelanvil.head_to_head.contestants.time.sleep'):
+                prediction = contestant.predict(task.test_items()[:1])[0]
+            self.assertEqual(run.call_count, 3)
+            self.assertIsNone(prediction.label)
+            self.assertIn('Not logged in', prediction.error)
 
 
 try:

@@ -37,7 +37,7 @@ Why this task: many fine-grained labels that differ in small ways (`card_arrival
 
 It is a classifier, not a generative language model. The plan's specialists are 100M–500M pretrained models fine-tuned in ModelAnvil; this one is the floor such a model has to beat.
 
-**Large: a frontier model behind an API.** `--contestant anthropic --model <id>` calls the Messages API with `ANTHROPIC_API_KEY`. `--contestant chat --endpoint <…/chat/completions>` calls any OpenAI-compatible endpoint, including a model served by ModelAnvil itself.
+**Large: a frontier model behind an API.** `--contestant anthropic --model <id>` calls the Messages API with `ANTHROPIC_API_KEY`. `--contestant claude-cli --model <id>` runs `claude -p` once per message on a machine signed in to Claude Code, with the same system prompt, no tools and an empty working folder; its cost column is the API-equivalent cost Claude Code reports, and its latency includes starting the command. `--contestant chat --endpoint <…/chat/completions>` calls any OpenAI-compatible endpoint, such as a local model in LM Studio or a model served by ModelAnvil itself.
 
 ## Round 1 results
 
@@ -89,6 +89,10 @@ python -m modelanvil.head_to_head predict --contestant anthropic --model <model-
 python -m modelanvil.head_to_head score runs/large-dev-2shot.jsonl --split dev --out runs/dev-2shot.json
 python -m modelanvil.head_to_head predict --contestant anthropic --model <model-id> --shots 2 \
     --name "Large model" --out runs/large.jsonl
+
+# Or, signed in to Claude Code instead of an API key:
+python -m modelanvil.head_to_head predict --contestant claude-cli --model <model-id> --shots 2 \
+    --concurrency 4 --name "Large model" --out runs/large.jsonl
 
 python -m modelanvil.head_to_head score runs/specialist.jsonl runs/large.jsonl \
     --price "Large model=<input>,<output>,<cache read>,<cache write>" --out runs/report.json
