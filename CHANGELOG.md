@@ -17,8 +17,11 @@ Numbers in parentheses are pull requests.
 - Experimental head-to-head benchmark (`python -m modelanvil.head_to_head`, off unless `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`): a sealed, hash-committed test set, a small specialist trained on the task's training data, large models through the Messages API or any chat-completions endpoint, and a report with confidence intervals, a paired test, latency and cost. Round 1 on banking intent routing is in `docs/engineering/head-to-head-benchmark.md`.
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
+- Train on another computer at home (experimental, `MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1` together with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1`). Turn on helper mode on one computer, find it from another under Infrastructure > Home computers and type the pairing code it shows; LoRA and full fine-tuning runs placed on its pool then train there over an encrypted, certificate-pinned connection on the home network, while datasets, checkpoints and the finished model stay on the computer that launched the run. A run trained this way gives the same weights as the same run trained locally.
+
 ### Fixed
 
+- Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
 - An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
 - The replay regression gate fails when any slice regressed.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.

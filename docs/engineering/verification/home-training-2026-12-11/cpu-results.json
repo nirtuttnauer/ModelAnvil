@@ -1,0 +1,162 @@
+{
+  "model": "tiny-llama",
+  "steps": 40,
+  "training": {
+    "micro_batch_size": 4,
+    "gradient_accumulation_steps": 2,
+    "sequence_length": 128,
+    "packing": true,
+    "checkpoint_every": 20,
+    "learning_rate": 0.0002,
+    "lora": {
+      "r": 16,
+      "alpha": 32,
+      "dropout": 0.0,
+      "target_modules": "all-linear"
+    }
+  },
+  "helper": {
+    "id": "01a26282-b92b-7de2-a7bf-4e1e246db5d0",
+    "name": "Helper (second process)",
+    "address": "127.0.0.1",
+    "port": 36955,
+    "state": "ready",
+    "message": "",
+    "device": "CPU",
+    "backend": "cpu",
+    "device_count": 1,
+    "memory_bytes": 16868687872,
+    "platform": "Linux-6.18.44-fc-v1523-x86_64-with-glibc2.39",
+    "last_seen_at": "2026-12-11T00:31:05.182973+00:00",
+    "pool_id": 1,
+    "pool_name": "Home computer \u00b7 Helper (second process)",
+    "fingerprint": "978e7fae74889d26"
+  },
+  "this_computer": {
+    "run_id": "01a26282-c0fb-7fbf-8e48-72d54e33af4f",
+    "status": "completed",
+    "wall_seconds": 12.0,
+    "losses": [
+      5.699807,
+      5.699238,
+      5.689217,
+      5.677549,
+      5.671042,
+      5.648606,
+      5.646903,
+      5.638554,
+      5.616141,
+      5.607419,
+      5.590161,
+      5.588245,
+      5.585254,
+      5.578765,
+      5.559099,
+      5.559857,
+      5.54476,
+      5.545542,
+      5.538135,
+      5.537946,
+      5.511425,
+      5.51225,
+      5.510769,
+      5.509791,
+      5.505137,
+      5.501261,
+      5.493298,
+      5.483319,
+      5.493789,
+      5.490271,
+      5.485557,
+      5.469724,
+      5.478344,
+      5.488448,
+      5.468338,
+      5.477123,
+      5.468105,
+      5.47459,
+      5.481163,
+      5.467633
+    ],
+    "validation": [
+      {
+        "step": 20,
+        "validation_loss": 5.513754794472142
+      },
+      {
+        "step": 40,
+        "validation_loss": 5.464842444971988
+      }
+    ],
+    "device": "cpu",
+    "weights_sha256": "07cc66bc49f9c181bdbb9439719fddae3f2cde3a7872a77fe41f66c0c8eba8a4",
+    "transfer": null
+  },
+  "helper_run": {
+    "run_id": "01a26282-f361-7479-aa45-b72184fec617",
+    "status": "completed",
+    "wall_seconds": 14.5,
+    "losses": [
+      5.699807,
+      5.699238,
+      5.689217,
+      5.677549,
+      5.671042,
+      5.648606,
+      5.646903,
+      5.638554,
+      5.616141,
+      5.607419,
+      5.590161,
+      5.588245,
+      5.585254,
+      5.578765,
+      5.559099,
+      5.559857,
+      5.54476,
+      5.545542,
+      5.538135,
+      5.537946,
+      5.511425,
+      5.51225,
+      5.510769,
+      5.509791,
+      5.505137,
+      5.501261,
+      5.493298,
+      5.483319,
+      5.493789,
+      5.490271,
+      5.485557,
+      5.469724,
+      5.478344,
+      5.488448,
+      5.468338,
+      5.477123,
+      5.468105,
+      5.47459,
+      5.481163,
+      5.467633
+    ],
+    "validation": [
+      {
+        "step": 20,
+        "validation_loss": 5.513754794472142
+      },
+      {
+        "step": 40,
+        "validation_loss": 5.464842444971988
+      }
+    ],
+    "device": "cpu",
+    "weights_sha256": "07cc66bc49f9c181bdbb9439719fddae3f2cde3a7872a77fe41f66c0c8eba8a4",
+    "transfer": {
+      "name": "Helper (second process)",
+      "job": "export",
+      "bytes_sent": 648138,
+      "upload_seconds": 1.162
+    }
+  },
+  "identical_weights": true,
+  "identical_losses": true
+}

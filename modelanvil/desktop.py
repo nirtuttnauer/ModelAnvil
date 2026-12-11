@@ -261,11 +261,57 @@ def start_model_builds() -> None:
     threading.Thread(target=loop, name='model-builds', daemon=True).start()
 
 
+class HomeTrainingSupervisor(TrainingSupervisor):
+    """Experimental: keeps the service that sends queued training to paired home computers running."""
+
+    def __init__(self, data_dir: Path):
+        super().__init__(data_dir, 'remote')
+
+    def command(self) -> list[str]:
+        return [sys.executable, '-s', '-m', 'modelanvil.desktop', '--data-dir', str(self.data_dir), '--service', 'home-training']
+
+    def run(self) -> None:
+        delay = 5.0
+        log_path = self.data_dir / 'logs' / 'home-training.log'
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        while True:
+            with log_path.open('a', encoding='utf-8') as log:
+                child = subprocess.Popen(self.command(), cwd=str(ROOT), stdin=subprocess.PIPE, stdout=log,
+                                         stderr=subprocess.STDOUT, env=os.environ.copy(),
+                                         creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                child.wait()
+            self.wake.wait(delay)
+            delay = min(delay * 2, 300.0)
+
+
+def start_home_training(data_dir: Path) -> None:
+    """With MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1: run paired computers' jobs, and helper mode if it was left on."""
+    from django.conf import settings
+
+    if not getattr(settings, 'MODELANVIL_EXPERIMENTAL_HOME_TRAINING', False):
+        return
+    HomeTrainingSupervisor(data_dir).start()
+    if (data_dir / 'home-helper' / 'enabled').exists():
+        from modelanvil.compute import home_service
+
+        def resume() -> None:
+            try:
+                home_service.start_helper()
+            except Exception as exc:  # noqa: BLE001 - the Home computers panel shows it is off
+                print(f'Helper mode did not start: {exc}', file=sys.stderr, flush=True)
+
+        threading.Thread(target=resume, name='home-helper-resume', daemon=True).start()
+
+
 def run_service(name: str, device: str) -> None:
     from django.core.management import call_command
 
     if name == 'training':
         call_command('run_managed_training', device=device)
+    elif name == 'home-helper':
+        call_command('run_home_helper')
+    elif name == 'home-training':
+        call_command('run_home_training')
     else:
         raise SystemExit(f'Unknown service: {name}')
 
@@ -276,7 +322,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
     parser.add_argument('--threads', type=int, default=8)
     parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
-    parser.add_argument('--service', choices=['training'], help=argparse.SUPPRESS)
+    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training'], help=argparse.SUPPRESS)
     parser.add_argument('--device', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
@@ -306,6 +352,7 @@ def main(argv: list[str] | None = None) -> None:
         desktop_runtime.on_installed(supervisor.restart_soon)
         supervisor.start()
     start_model_builds()
+    start_home_training(data_dir)
 
     from waitress import create_server
 
