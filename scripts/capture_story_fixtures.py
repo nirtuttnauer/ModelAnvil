@@ -394,7 +394,8 @@ CATALOG_PATHS = ['/api/v1/deployment-capabilities/', '/api/v1/dataset-bank/sourc
 
 
 PLATFORM_PATHS = ['/api/v1/plugins/', '/api/v1/plugins/contributions/', '/api/v1/model-imports/staff-picks/', '/api/v1/model-imports/storage/',
-                  '/api/v1/hub-connection/', '/api/v1/agent-access/', '/api/v1/agent-access/grants/', '/api/v1/agent-access/servers/']
+                  '/api/v1/hub-connection/', '/api/v1/agent-access/', '/api/v1/agent-access/grants/', '/api/v1/agent-access/servers/',
+                  '/api/v1/model-builds/', '/api/v1/exchange/', '/api/v1/home-computers/', '/api/v1/home-computers/phones/']
 
 
 def capture_api():
@@ -426,6 +427,10 @@ def capture_api():
     api.post('/api/v1/plugins/calculator/disable/')
     for path in PLATFORM_PATHS:
         catalog[path] = api.get(path, record=False)
+    # Storybook has no live server, so record the answer a ModelAnvil with live teamwork turned off gives.
+    from django.test import override_settings
+    with override_settings(MODELANVIL_LIVE_ENABLED=False):
+        catalog['POST /api/v1/live/ticket/'] = api.post('/api/v1/live/ticket/')
     for path in ('/api/v1/observability/logs/?limit=200', '/api/v1/observability/timeline/?window=24h', '/api/v1/observability/inference/?window=24h'):
         catalog[path.split('?')[0]] = api.get(path, record=False)
     return catalog, api.responses, summary

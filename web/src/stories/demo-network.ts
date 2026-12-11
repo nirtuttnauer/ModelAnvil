@@ -3,7 +3,7 @@ import { dataActions, dataResponses } from './data-fixtures';
 import { mlActions, mlResponses } from './ml-fixtures';
 import { operationsActions, operationsResponses } from './operations-fixtures';
 import { workspaceActions, workspaceResponses } from './workspace-fixtures';
-import { platformResponses } from './platform-fixtures';
+import { platformActions, platformResponses } from './platform-fixtures';
 import { observabilityInference, observabilityLogs, observabilityTimeline } from './observability-fixtures';
 import { recorded } from './recorded-data';
 
@@ -39,6 +39,7 @@ export function demoHandlers(state: DemoState = 'populated') {
       if (state === 'loading') await delay('infinite');
       if (state === 'error') return respond({ detail: 'Demo request failed. Try again.' }, 503);
     }
+    if (request.method === 'POST' && platformActions[path] !== undefined) return respond(platformActions[path]);
     if (request.method !== 'GET' && actions[path]) {
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;
       return respond(actions[path](body), 200, body);

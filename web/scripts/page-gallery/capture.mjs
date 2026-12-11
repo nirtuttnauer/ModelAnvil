@@ -112,14 +112,28 @@ for (const variant of VARIANTS) {
   });
   const page = await context.newPage();
   let problems = [];
+  let missed = [];
   page.on('console', (message) => { const text = message.text(); if (text.startsWith('Unmocked demo request')) problems.push(text.replace('Unmocked demo request: ', 'no demo data: ')); });
+  // API calls answered by Storybook's own server instead of the demo network's service worker (it was not in control yet,
+  // or the browser had restarted it). The page then shows sign-in or HTTP errors that are not in the app, so open it again.
+  page.on('response', (response) => {
+    const path = new URL(response.url()).pathname;
+    if (path.startsWith('/api/') && !response.fromServiceWorker()) missed.push(`missed the demo network: ${response.request().method()} ${path} (HTTP ${response.status()})`);
+  });
   for (const { area, pages } of areas) {
     for (const entry of pages) {
       if (!only.test(entry.key)) continue;
-      problems = [];
       const file = `img/${entry.key}-${variant.id}.webp`;
       try {
-        const verified = await open(page, entry, variant.theme);
+        let verified = false;
+        for (let attempt = 0; ; attempt += 1) {
+          problems = [];
+          missed = [];
+          verified = await open(page, entry, variant.theme);
+          if (!missed.length || attempt >= 2) break;
+          console.log(`retry   ${entry.key} ${variant.id}: ${missed[0]}`);
+        }
+        problems.push(...missed);
         const alerts = (await page.locator('[role=alert]:visible').allInnerTexts()).map((text) => text.trim()).filter(Boolean);
         const fullHeight = entry.dialog ? variant.viewport.height : await page.evaluate(() => document.documentElement.scrollHeight);
         const height = Math.min(fullHeight, variant.maxHeight);

@@ -57,6 +57,22 @@ export const recorded = {
    ],
    "tools": [
     {
+     "description": "Approve the blind test cases of a build that is waiting for review, so it trains. Show the cases to the person first.",
+     "destructive": false,
+     "name": "approve_model_build",
+     "read_only": false,
+     "scope": "training:write",
+     "title": "Approve a build's blind test"
+    },
+    {
+     "description": "Stop a build that is still running or waiting. Anything it already trained stays; nothing more is deployed.",
+     "destructive": true,
+     "name": "cancel_model_build",
+     "read_only": false,
+     "scope": "training:write",
+     "title": "Cancel a model build"
+    },
+    {
      "description": "Cancel a model download that has not finished.",
      "destructive": true,
      "name": "cancel_model_download",
@@ -87,6 +103,14 @@ export const recorded = {
      "read_only": true,
      "scope": "modelanvil:read",
      "title": "Check publishing to the model hub"
+    },
+    {
+     "description": "Read a finished evaluation as a CI gate: outcome is pass, regression or incomplete. Only a decisive win with no regressed slice passes; anything unfinished, failed or too small to call is incomplete, never a pass.",
+     "destructive": false,
+     "name": "check_regression_gate",
+     "read_only": true,
+     "scope": "modelanvil:read",
+     "title": "Check a regression gate"
     },
     {
      "description": "Ask two to four models the same question and return their answers side by side.",
@@ -127,6 +151,14 @@ export const recorded = {
      "read_only": false,
      "scope": "deploy:write",
      "title": "Deploy a release"
+    },
+    {
+     "description": "Turn one sentence (what the model should do, labels or fields, language, size, device) into an editable model spec and a build plan. Changes nothing. Fields it had to guess are listed in assumptions; edit the spec before start_model_build.",
+     "destructive": false,
+     "name": "describe_model",
+     "read_only": true,
+     "scope": "training:write",
+     "title": "Describe the model you want"
     },
     {
      "description": "Download a hub model into the project as a verified snapshot. Call inspect_hub_model first to get the exact revision and license. accepted_license must repeat the model's license to confirm the person accepts it.",
@@ -175,6 +207,14 @@ export const recorded = {
      "read_only": true,
      "scope": "modelanvil:read",
      "title": "Check fine-tuning options"
+    },
+    {
+     "description": "Show one build: each step, the blind-test verdict and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+     "destructive": false,
+     "name": "get_model_build",
+     "read_only": true,
+     "scope": "modelanvil:read",
+     "title": "Check a model build"
     },
     {
      "description": "Recommend training settings (method, steps, learning rate, sequence length, memory fit) for a model, dataset and this computer. Changes nothing. Call it before start_training_run when choosing settings by hand.",
@@ -247,6 +287,14 @@ export const recorded = {
      "read_only": true,
      "scope": "modelanvil:read",
      "title": "List evaluations"
+    },
+    {
+     "description": "List recent model builds in the project with their status, verdict and deployment name.",
+     "destructive": false,
+     "name": "list_model_builds",
+     "read_only": true,
+     "scope": "modelanvil:read",
+     "title": "List model builds"
     },
     {
      "description": "List model downloads and imports with their status.",
@@ -343,6 +391,14 @@ export const recorded = {
      "read_only": false,
      "scope": "training:write",
      "title": "Start a fine-tune"
+    },
+    {
+     "description": "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when training clearly helped, and needs the deploy permission. Follow it with get_model_build.",
+     "destructive": false,
+     "name": "start_model_build",
+     "read_only": false,
+     "scope": "training:write",
+     "title": "Build a model from a spec"
     },
     {
      "description": "Start a training run from an explicit configuration (recipe, base model, tokenizer, dataset revision, worker pool, budget). Use start_fine_tune for the guided path. A preflight check runs first and its token is attached automatically.",
@@ -2846,6 +2902,10 @@ export const recorded = {
    },
    "role": "owner"
   },
+  "/api/v1/exchange/": {
+   "enabled": false,
+   "listings": []
+  },
   "/api/v1/fine-tuning/options/": {
    "compute": {
     "available": false,
@@ -2889,6 +2949,12 @@ export const recorded = {
    },
    "small_adapter_epochs": 6
   },
+  "/api/v1/home-computers/": {
+   "enabled": false
+  },
+  "/api/v1/home-computers/phones/": {
+   "enabled": false
+  },
   "/api/v1/hub-connection/": {
    "can_manage": true,
    "connected": false,
@@ -2900,6 +2966,9 @@ export const recorded = {
    "token_role": null,
    "username": null,
    "verified_at": null
+  },
+  "/api/v1/model-builds/": {
+   "results": []
   },
   "/api/v1/model-imports/staff-picks/": {
    "collections": [
@@ -3099,7 +3168,7 @@ export const recorded = {
   },
   "/api/v1/model-imports/storage/": {
    "filesystem": true,
-   "free_bytes": 62585561088,
+   "free_bytes": 62941028352,
    "models_bytes": 0,
    "partial_bytes": 0,
    "partial_files": 0,
@@ -3114,19 +3183,19 @@ export const recorded = {
      "error_rate": 0.0,
      "failed": 0,
      "finished": 5,
-     "label": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
-     "latency_p50_s": 0.01,
-     "latency_p95_s": 0.01,
+     "label": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
+     "latency_p50_s": 0.011,
+     "latency_p95_s": 0.011,
      "model_version": "2",
      "prompt_tokens": 75,
      "requests": 5,
      "running": 0,
      "runtime": "local",
-     "tokens_per_second_avg": 2452.31,
-     "tokens_per_second_p50": 2461.5
+     "tokens_per_second_avg": 2138.45,
+     "tokens_per_second_p50": 2149.42
     }
    ],
-   "end": "2026-12-09T00:30:38.997484+00:00",
+   "end": "2026-12-11T05:12:37.688306+00:00",
    "series": [
     {
      "completion_tokens": 0,
@@ -3134,7 +3203,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T00:30:38.997484+00:00",
+     "start": "2026-12-10T05:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3143,7 +3212,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T01:30:38.997484+00:00",
+     "start": "2026-12-10T06:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3152,7 +3221,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T02:30:38.997484+00:00",
+     "start": "2026-12-10T07:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3161,7 +3230,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T03:30:38.997484+00:00",
+     "start": "2026-12-10T08:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3170,7 +3239,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T04:30:38.997484+00:00",
+     "start": "2026-12-10T09:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3179,7 +3248,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T05:30:38.997484+00:00",
+     "start": "2026-12-10T10:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3188,7 +3257,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T06:30:38.997484+00:00",
+     "start": "2026-12-10T11:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3197,7 +3266,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T07:30:38.997484+00:00",
+     "start": "2026-12-10T12:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3206,7 +3275,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T08:30:38.997484+00:00",
+     "start": "2026-12-10T13:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3215,7 +3284,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T09:30:38.997484+00:00",
+     "start": "2026-12-10T14:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3224,7 +3293,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T10:30:38.997484+00:00",
+     "start": "2026-12-10T15:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3233,7 +3302,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T11:30:38.997484+00:00",
+     "start": "2026-12-10T16:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3242,7 +3311,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T12:30:38.997484+00:00",
+     "start": "2026-12-10T17:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3251,7 +3320,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T13:30:38.997484+00:00",
+     "start": "2026-12-10T18:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3260,7 +3329,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T14:30:38.997484+00:00",
+     "start": "2026-12-10T19:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3269,7 +3338,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T15:30:38.997484+00:00",
+     "start": "2026-12-10T20:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3278,7 +3347,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T16:30:38.997484+00:00",
+     "start": "2026-12-10T21:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3287,7 +3356,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T17:30:38.997484+00:00",
+     "start": "2026-12-10T22:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3296,7 +3365,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T18:30:38.997484+00:00",
+     "start": "2026-12-10T23:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3305,7 +3374,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T19:30:38.997484+00:00",
+     "start": "2026-12-11T00:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3314,7 +3383,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T20:30:38.997484+00:00",
+     "start": "2026-12-11T01:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3323,7 +3392,7 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T21:30:38.997484+00:00",
+     "start": "2026-12-11T02:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
@@ -3332,33 +3401,33 @@ export const recorded = {
      "latency_p50_s": null,
      "latency_p95_s": null,
      "requests": 0,
-     "start": "2026-12-08T22:30:38.997484+00:00",
+     "start": "2026-12-11T03:12:37.688306+00:00",
      "tokens_per_second_avg": null
     },
     {
      "completion_tokens": 120,
      "failed": 0,
-     "latency_p50_s": 0.01,
-     "latency_p95_s": 0.01,
+     "latency_p50_s": 0.011,
+     "latency_p95_s": 0.011,
      "requests": 5,
-     "start": "2026-12-08T23:30:38.997484+00:00",
-     "tokens_per_second_avg": 2452.31
+     "start": "2026-12-11T04:12:37.688306+00:00",
+     "tokens_per_second_avg": 2138.45
     }
    ],
-   "start": "2026-12-08T00:30:38.997484+00:00",
+   "start": "2026-12-10T05:12:37.688306+00:00",
    "summary": {
     "cancelled": 0,
     "completion_tokens": 120,
     "error_rate": 0.0,
     "failed": 0,
     "finished": 5,
-    "latency_p50_s": 0.01,
-    "latency_p95_s": 0.01,
+    "latency_p50_s": 0.011,
+    "latency_p95_s": 0.011,
     "prompt_tokens": 75,
     "requests": 5,
     "running": 0,
-    "tokens_per_second_avg": 2452.31,
-    "tokens_per_second_p50": 2461.5
+    "tokens_per_second_avg": 2138.45,
+    "tokens_per_second_p50": 2149.42
    },
    "truncated": false,
    "window": "24h"
@@ -3366,86 +3435,11 @@ export const recorded = {
   "/api/v1/observability/logs/": {
    "capacity": 2000,
    "includes_system": true,
-   "latest_seq": 324,
+   "latest_seq": 329,
    "results": [
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-      "loss": 2.625397,
-      "step": 107,
-      "total_steps": 240
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.training",
-     "message": "Training step 107/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 125,
-     "source": "training",
-     "timestamp": "2026-12-09T00:30:34.330549+00:00"
-    },
-    {
-     "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-      "loss": 2.414649,
-      "step": 108,
-      "total_steps": 240
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.training",
-     "message": "Training step 108/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 126,
-     "source": "training",
-     "timestamp": "2026-12-09T00:30:34.349583+00:00"
-    },
-    {
-     "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-      "loss": 2.810134,
-      "step": 109,
-      "total_steps": 240
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.training",
-     "message": "Training step 109/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 127,
-     "source": "training",
-     "timestamp": "2026-12-09T00:30:34.375570+00:00"
-    },
-    {
-     "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-      "loss": 2.530972,
-      "step": 110,
-      "total_steps": 240
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.training",
-     "message": "Training step 110/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 128,
-     "source": "training",
-     "timestamp": "2026-12-09T00:30:34.398251+00:00"
-    },
-    {
-     "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-      "loss": 2.145071,
-      "step": 111,
-      "total_steps": 240
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.training",
-     "message": "Training step 111/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 129,
-     "source": "training",
-     "timestamp": "2026-12-09T00:30:34.416820+00:00"
-    },
-    {
-     "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.280047,
       "step": 112,
       "total_steps": 240
@@ -3453,14 +3447,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 112/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 130,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.437988+00:00"
+     "timestamp": "2026-12-11T05:12:32.534902+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.262251,
       "step": 113,
       "total_steps": 240
@@ -3468,14 +3462,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 113/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 131,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.469717+00:00"
+     "timestamp": "2026-12-11T05:12:32.561293+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.048137,
       "step": 114,
       "total_steps": 240
@@ -3483,14 +3477,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 114/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 132,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.494344+00:00"
+     "timestamp": "2026-12-11T05:12:32.586464+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.473219,
       "step": 115,
       "total_steps": 240
@@ -3498,14 +3492,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 115/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 133,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.518372+00:00"
+     "timestamp": "2026-12-11T05:12:32.612970+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.24477,
       "step": 116,
       "total_steps": 240
@@ -3513,14 +3507,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 116/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 134,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.538030+00:00"
+     "timestamp": "2026-12-11T05:12:32.637151+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.621348,
       "step": 117,
       "total_steps": 240
@@ -3528,14 +3522,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 117/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 135,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.562646+00:00"
+     "timestamp": "2026-12-11T05:12:32.662302+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.228642,
       "step": 118,
       "total_steps": 240
@@ -3543,14 +3537,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 118/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 136,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.588753+00:00"
+     "timestamp": "2026-12-11T05:12:32.690671+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.28742,
       "step": 119,
       "total_steps": 240
@@ -3558,14 +3552,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 119/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 137,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.612294+00:00"
+     "timestamp": "2026-12-11T05:12:32.715912+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.156295,
       "step": 120,
       "total_steps": 240
@@ -3573,14 +3567,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 120/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 138,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.636086+00:00"
+     "timestamp": "2026-12-11T05:12:32.742218+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.62416,
       "step": 121,
       "total_steps": 240
@@ -3588,14 +3582,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 121/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 139,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.656731+00:00"
+     "timestamp": "2026-12-11T05:12:32.770863+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.302739,
       "step": 122,
       "total_steps": 240
@@ -3603,14 +3597,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 122/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 140,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.680391+00:00"
+     "timestamp": "2026-12-11T05:12:32.795771+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.365944,
       "step": 123,
       "total_steps": 240
@@ -3618,14 +3612,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 123/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 141,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.708471+00:00"
+     "timestamp": "2026-12-11T05:12:32.825669+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.775563,
       "step": 124,
       "total_steps": 240
@@ -3633,14 +3627,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 124/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 142,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.735796+00:00"
+     "timestamp": "2026-12-11T05:12:32.854918+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.11214,
       "step": 125,
       "total_steps": 240
@@ -3648,14 +3642,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 125/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 143,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.759805+00:00"
+     "timestamp": "2026-12-11T05:12:32.878373+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.384179,
       "step": 126,
       "total_steps": 240
@@ -3663,14 +3657,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 126/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 144,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.780880+00:00"
+     "timestamp": "2026-12-11T05:12:32.897634+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.306549,
       "step": 127,
       "total_steps": 240
@@ -3678,14 +3672,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 127/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 145,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.806035+00:00"
+     "timestamp": "2026-12-11T05:12:32.922446+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.431789,
       "step": 128,
       "total_steps": 240
@@ -3693,14 +3687,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 128/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 146,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.829623+00:00"
+     "timestamp": "2026-12-11T05:12:32.952270+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.383593,
       "step": 129,
       "total_steps": 240
@@ -3708,14 +3702,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 129/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 147,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.852889+00:00"
+     "timestamp": "2026-12-11T05:12:32.979628+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.322281,
       "step": 130,
       "total_steps": 240
@@ -3723,14 +3717,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 130/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 148,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.877610+00:00"
+     "timestamp": "2026-12-11T05:12:33.011553+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.496218,
       "step": 131,
       "total_steps": 240
@@ -3738,14 +3732,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 131/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 149,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.897997+00:00"
+     "timestamp": "2026-12-11T05:12:33.036043+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.104641,
       "step": 132,
       "total_steps": 240
@@ -3753,14 +3747,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 132/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 150,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.919813+00:00"
+     "timestamp": "2026-12-11T05:12:33.062081+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.369266,
       "step": 133,
       "total_steps": 240
@@ -3768,14 +3762,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 133/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 151,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.945544+00:00"
+     "timestamp": "2026-12-11T05:12:33.089760+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.234887,
       "step": 134,
       "total_steps": 240
@@ -3783,14 +3777,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 134/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 152,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.971757+00:00"
+     "timestamp": "2026-12-11T05:12:33.119456+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.543867,
       "step": 135,
       "total_steps": 240
@@ -3798,14 +3792,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 135/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 153,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:34.997735+00:00"
+     "timestamp": "2026-12-11T05:12:33.149068+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.215228,
       "step": 136,
       "total_steps": 240
@@ -3813,14 +3807,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 136/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 154,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.014427+00:00"
+     "timestamp": "2026-12-11T05:12:33.174830+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.416606,
       "step": 137,
       "total_steps": 240
@@ -3828,14 +3822,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 137/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 155,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.037802+00:00"
+     "timestamp": "2026-12-11T05:12:33.200691+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.420358,
       "step": 138,
       "total_steps": 240
@@ -3843,14 +3837,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 138/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 156,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.060058+00:00"
+     "timestamp": "2026-12-11T05:12:33.224849+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.60631,
       "step": 139,
       "total_steps": 240
@@ -3858,14 +3852,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 139/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 157,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.080578+00:00"
+     "timestamp": "2026-12-11T05:12:33.247154+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.072261,
       "step": 140,
       "total_steps": 240
@@ -3873,14 +3867,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 140/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 158,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.167692+00:00"
+     "timestamp": "2026-12-11T05:12:33.273693+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.136973,
       "step": 141,
       "total_steps": 240
@@ -3888,14 +3882,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 141/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 159,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.189082+00:00"
+     "timestamp": "2026-12-11T05:12:33.293462+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.668843,
       "step": 142,
       "total_steps": 240
@@ -3903,14 +3897,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 142/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 160,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.215333+00:00"
+     "timestamp": "2026-12-11T05:12:33.324592+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.486657,
       "step": 143,
       "total_steps": 240
@@ -3918,14 +3912,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 143/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 161,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.240496+00:00"
+     "timestamp": "2026-12-11T05:12:33.354746+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.116031,
       "step": 144,
       "total_steps": 240
@@ -3933,14 +3927,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 144/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 162,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.261122+00:00"
+     "timestamp": "2026-12-11T05:12:33.377252+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.301892,
       "step": 145,
       "total_steps": 240
@@ -3948,14 +3942,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 145/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 163,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.287659+00:00"
+     "timestamp": "2026-12-11T05:12:33.405884+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.108251,
       "step": 146,
       "total_steps": 240
@@ -3963,14 +3957,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 146/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 164,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.307329+00:00"
+     "timestamp": "2026-12-11T05:12:33.428089+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.383603,
       "step": 147,
       "total_steps": 240
@@ -3978,14 +3972,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 147/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 165,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.332268+00:00"
+     "timestamp": "2026-12-11T05:12:33.453814+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.353152,
       "step": 148,
       "total_steps": 240
@@ -3993,14 +3987,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 148/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 166,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.357327+00:00"
+     "timestamp": "2026-12-11T05:12:33.482662+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.465719,
       "step": 149,
       "total_steps": 240
@@ -4008,14 +4002,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 149/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 167,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.383234+00:00"
+     "timestamp": "2026-12-11T05:12:33.516797+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.386294,
       "step": 150,
       "total_steps": 240
@@ -4023,14 +4017,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 150/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 168,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.405107+00:00"
+     "timestamp": "2026-12-11T05:12:33.547405+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.539726,
       "step": 151,
       "total_steps": 240
@@ -4038,14 +4032,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 151/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 169,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.425780+00:00"
+     "timestamp": "2026-12-11T05:12:33.571748+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.518699,
       "step": 152,
       "total_steps": 240
@@ -4053,14 +4047,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 152/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 170,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.451263+00:00"
+     "timestamp": "2026-12-11T05:12:33.599831+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.274991,
       "step": 153,
       "total_steps": 240
@@ -4068,14 +4062,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 153/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 171,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.472216+00:00"
+     "timestamp": "2026-12-11T05:12:33.623749+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.704834,
       "step": 154,
       "total_steps": 240
@@ -4083,14 +4077,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 154/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 172,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.504072+00:00"
+     "timestamp": "2026-12-11T05:12:33.659454+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.437224,
       "step": 155,
       "total_steps": 240
@@ -4098,14 +4092,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 155/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 173,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.527901+00:00"
+     "timestamp": "2026-12-11T05:12:33.689517+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.00101,
       "step": 156,
       "total_steps": 240
@@ -4113,14 +4107,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 156/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 174,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.547506+00:00"
+     "timestamp": "2026-12-11T05:12:33.712266+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.186732,
       "step": 157,
       "total_steps": 240
@@ -4128,14 +4122,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 157/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 175,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.573503+00:00"
+     "timestamp": "2026-12-11T05:12:33.738185+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.118884,
       "step": 158,
       "total_steps": 240
@@ -4143,14 +4137,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 158/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 176,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.595472+00:00"
+     "timestamp": "2026-12-11T05:12:33.764759+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.906095,
       "step": 159,
       "total_steps": 240
@@ -4158,14 +4152,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 159/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 177,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.618601+00:00"
+     "timestamp": "2026-12-11T05:12:33.789536+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.386127,
       "step": 160,
       "total_steps": 240
@@ -4173,14 +4167,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 160/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 178,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.642680+00:00"
+     "timestamp": "2026-12-11T05:12:33.815433+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.130143,
       "step": 161,
       "total_steps": 240
@@ -4188,14 +4182,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 161/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 179,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.663238+00:00"
+     "timestamp": "2026-12-11T05:12:33.837281+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.607662,
       "step": 162,
       "total_steps": 240
@@ -4203,14 +4197,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 162/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 180,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.689214+00:00"
+     "timestamp": "2026-12-11T05:12:33.862689+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.121684,
       "step": 163,
       "total_steps": 240
@@ -4218,14 +4212,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 163/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 181,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.718349+00:00"
+     "timestamp": "2026-12-11T05:12:33.891406+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.214709,
       "step": 164,
       "total_steps": 240
@@ -4233,14 +4227,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 164/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 182,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.744723+00:00"
+     "timestamp": "2026-12-11T05:12:33.916782+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.06852,
       "step": 165,
       "total_steps": 240
@@ -4248,14 +4242,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 165/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 183,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.772336+00:00"
+     "timestamp": "2026-12-11T05:12:33.943363+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.571032,
       "step": 166,
       "total_steps": 240
@@ -4263,14 +4257,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 166/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 184,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.805233+00:00"
+     "timestamp": "2026-12-11T05:12:33.966294+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.206001,
       "step": 167,
       "total_steps": 240
@@ -4278,14 +4272,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 167/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 185,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.830446+00:00"
+     "timestamp": "2026-12-11T05:12:33.991509+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.24125,
       "step": 168,
       "total_steps": 240
@@ -4293,14 +4287,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 168/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 186,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.858555+00:00"
+     "timestamp": "2026-12-11T05:12:34.023113+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.629596,
       "step": 169,
       "total_steps": 240
@@ -4308,14 +4302,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 169/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 187,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.886140+00:00"
+     "timestamp": "2026-12-11T05:12:34.053198+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.009215,
       "step": 170,
       "total_steps": 240
@@ -4323,14 +4317,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 170/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 188,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.909196+00:00"
+     "timestamp": "2026-12-11T05:12:34.079183+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.255065,
       "step": 171,
       "total_steps": 240
@@ -4338,14 +4332,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 171/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 189,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.927586+00:00"
+     "timestamp": "2026-12-11T05:12:34.102299+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.225335,
       "step": 172,
       "total_steps": 240
@@ -4353,14 +4347,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 172/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 190,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.951353+00:00"
+     "timestamp": "2026-12-11T05:12:34.128647+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.341908,
       "step": 173,
       "total_steps": 240
@@ -4368,14 +4362,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 173/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 191,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:35.976302+00:00"
+     "timestamp": "2026-12-11T05:12:34.155534+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.315597,
       "step": 174,
       "total_steps": 240
@@ -4383,14 +4377,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 174/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 192,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.000492+00:00"
+     "timestamp": "2026-12-11T05:12:34.182194+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.244044,
       "step": 175,
       "total_steps": 240
@@ -4398,14 +4392,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 175/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 193,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.025994+00:00"
+     "timestamp": "2026-12-11T05:12:34.212003+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.400639,
       "step": 176,
       "total_steps": 240
@@ -4413,14 +4407,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 176/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 194,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.046173+00:00"
+     "timestamp": "2026-12-11T05:12:34.233321+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.037017,
       "step": 177,
       "total_steps": 240
@@ -4428,14 +4422,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 177/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 195,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.068673+00:00"
+     "timestamp": "2026-12-11T05:12:34.257300+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.242012,
       "step": 178,
       "total_steps": 240
@@ -4443,14 +4437,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 178/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 196,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.093279+00:00"
+     "timestamp": "2026-12-11T05:12:34.284323+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.161667,
       "step": 179,
       "total_steps": 240
@@ -4458,14 +4452,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 179/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 197,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.119886+00:00"
+     "timestamp": "2026-12-11T05:12:34.314629+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.431201,
       "step": 180,
       "total_steps": 240
@@ -4473,14 +4467,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 180/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 198,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.146785+00:00"
+     "timestamp": "2026-12-11T05:12:34.347153+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.162758,
       "step": 181,
       "total_steps": 240
@@ -4488,14 +4482,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 181/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 199,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.164727+00:00"
+     "timestamp": "2026-12-11T05:12:34.367125+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.314532,
       "step": 182,
       "total_steps": 240
@@ -4503,14 +4497,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 182/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 200,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.190166+00:00"
+     "timestamp": "2026-12-11T05:12:34.396340+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.370305,
       "step": 183,
       "total_steps": 240
@@ -4518,14 +4512,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 183/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 201,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.215263+00:00"
+     "timestamp": "2026-12-11T05:12:34.424439+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.537976,
       "step": 184,
       "total_steps": 240
@@ -4533,14 +4527,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 184/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 202,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.236352+00:00"
+     "timestamp": "2026-12-11T05:12:34.450184+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.948036,
       "step": 185,
       "total_steps": 240
@@ -4548,14 +4542,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 185/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 203,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.260624+00:00"
+     "timestamp": "2026-12-11T05:12:34.479275+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.060694,
       "step": 186,
       "total_steps": 240
@@ -4563,14 +4557,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 186/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 204,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.279007+00:00"
+     "timestamp": "2026-12-11T05:12:34.500158+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.584396,
       "step": 187,
       "total_steps": 240
@@ -4578,14 +4572,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 187/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 205,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.302178+00:00"
+     "timestamp": "2026-12-11T05:12:34.526788+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.37649,
       "step": 188,
       "total_steps": 240
@@ -4593,14 +4587,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 188/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 206,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.327752+00:00"
+     "timestamp": "2026-12-11T05:12:34.556784+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.974046,
       "step": 189,
       "total_steps": 240
@@ -4608,14 +4602,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 189/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 207,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.353621+00:00"
+     "timestamp": "2026-12-11T05:12:34.581189+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.219884,
       "step": 190,
       "total_steps": 240
@@ -4623,14 +4617,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 190/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 208,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.394436+00:00"
+     "timestamp": "2026-12-11T05:12:34.612790+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.022884,
       "step": 191,
       "total_steps": 240
@@ -4638,14 +4632,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 191/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 209,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.424111+00:00"
+     "timestamp": "2026-12-11T05:12:34.639489+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.289376,
       "step": 192,
       "total_steps": 240
@@ -4653,14 +4647,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 192/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 210,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.446997+00:00"
+     "timestamp": "2026-12-11T05:12:34.673118+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.276337,
       "step": 193,
       "total_steps": 240
@@ -4668,14 +4662,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 193/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 211,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.471784+00:00"
+     "timestamp": "2026-12-11T05:12:34.701660+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.349232,
       "step": 194,
       "total_steps": 240
@@ -4683,14 +4677,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 194/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 212,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.496979+00:00"
+     "timestamp": "2026-12-11T05:12:34.731270+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.249926,
       "step": 195,
       "total_steps": 240
@@ -4698,14 +4692,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 195/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 213,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.518909+00:00"
+     "timestamp": "2026-12-11T05:12:34.757782+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.429551,
       "step": 196,
       "total_steps": 240
@@ -4713,14 +4707,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 196/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 214,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.538422+00:00"
+     "timestamp": "2026-12-11T05:12:34.780966+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.47115,
       "step": 197,
       "total_steps": 240
@@ -4728,14 +4722,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 197/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 215,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.560524+00:00"
+     "timestamp": "2026-12-11T05:12:34.808527+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.12512,
       "step": 198,
       "total_steps": 240
@@ -4743,14 +4737,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 198/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 216,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.580177+00:00"
+     "timestamp": "2026-12-11T05:12:34.832550+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.564166,
       "step": 199,
       "total_steps": 240
@@ -4758,14 +4752,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 199/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 217,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.607028+00:00"
+     "timestamp": "2026-12-11T05:12:34.865399+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.363823,
       "step": 200,
       "total_steps": 240
@@ -4773,14 +4767,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 200/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 218,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.629543+00:00"
+     "timestamp": "2026-12-11T05:12:34.893275+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.88761,
       "step": 201,
       "total_steps": 240
@@ -4788,14 +4782,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 201/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 219,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.647825+00:00"
+     "timestamp": "2026-12-11T05:12:34.914352+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.107389,
       "step": 202,
       "total_steps": 240
@@ -4803,14 +4797,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 202/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 220,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.670139+00:00"
+     "timestamp": "2026-12-11T05:12:34.940352+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.001269,
       "step": 203,
       "total_steps": 240
@@ -4818,14 +4812,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 203/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 221,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.691927+00:00"
+     "timestamp": "2026-12-11T05:12:34.966860+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.808297,
       "step": 204,
       "total_steps": 240
@@ -4833,14 +4827,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 204/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 222,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.715035+00:00"
+     "timestamp": "2026-12-11T05:12:34.993028+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.296782,
       "step": 205,
       "total_steps": 240
@@ -4848,14 +4842,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 205/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 223,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.738777+00:00"
+     "timestamp": "2026-12-11T05:12:35.025806+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.974029,
       "step": 206,
       "total_steps": 240
@@ -4863,14 +4857,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 206/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 224,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.758706+00:00"
+     "timestamp": "2026-12-11T05:12:35.049458+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.601236,
       "step": 207,
       "total_steps": 240
@@ -4878,14 +4872,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 207/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 225,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.782060+00:00"
+     "timestamp": "2026-12-11T05:12:35.075557+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.990876,
       "step": 208,
       "total_steps": 240
@@ -4893,14 +4887,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 208/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 226,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.807821+00:00"
+     "timestamp": "2026-12-11T05:12:35.104391+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.138951,
       "step": 209,
       "total_steps": 240
@@ -4908,14 +4902,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 209/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 227,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.830559+00:00"
+     "timestamp": "2026-12-11T05:12:35.130947+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.013671,
       "step": 210,
       "total_steps": 240
@@ -4923,14 +4917,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 210/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 228,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.853569+00:00"
+     "timestamp": "2026-12-11T05:12:35.157214+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.501239,
       "step": 211,
       "total_steps": 240
@@ -4938,14 +4932,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 211/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 229,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.874917+00:00"
+     "timestamp": "2026-12-11T05:12:35.182218+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.135766,
       "step": 212,
       "total_steps": 240
@@ -4953,14 +4947,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 212/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 230,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.898402+00:00"
+     "timestamp": "2026-12-11T05:12:35.208014+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.133438,
       "step": 213,
       "total_steps": 240
@@ -4968,14 +4962,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 213/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 231,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.925714+00:00"
+     "timestamp": "2026-12-11T05:12:35.238294+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.452528,
       "step": 214,
       "total_steps": 240
@@ -4983,14 +4977,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 214/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 232,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.953632+00:00"
+     "timestamp": "2026-12-11T05:12:35.267831+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.961875,
       "step": 215,
       "total_steps": 240
@@ -4998,14 +4992,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 215/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 233,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.976125+00:00"
+     "timestamp": "2026-12-11T05:12:35.292742+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.191491,
       "step": 216,
       "total_steps": 240
@@ -5013,14 +5007,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 216/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 234,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:36.993818+00:00"
+     "timestamp": "2026-12-11T05:12:35.311856+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.116849,
       "step": 217,
       "total_steps": 240
@@ -5028,14 +5022,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 217/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 235,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.016639+00:00"
+     "timestamp": "2026-12-11T05:12:35.337365+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.306524,
       "step": 218,
       "total_steps": 240
@@ -5043,14 +5037,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 218/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 236,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.054648+00:00"
+     "timestamp": "2026-12-11T05:12:35.363873+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.20888,
       "step": 219,
       "total_steps": 240
@@ -5058,14 +5052,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 219/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 237,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.093798+00:00"
+     "timestamp": "2026-12-11T05:12:35.391409+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.17757,
       "step": 220,
       "total_steps": 240
@@ -5073,14 +5067,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 220/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 238,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.135103+00:00"
+     "timestamp": "2026-12-11T05:12:35.418638+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.304514,
       "step": 221,
       "total_steps": 240
@@ -5088,14 +5082,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 221/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 239,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.159194+00:00"
+     "timestamp": "2026-12-11T05:12:35.440222+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.971421,
       "step": 222,
       "total_steps": 240
@@ -5103,14 +5097,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 222/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 240,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.182427+00:00"
+     "timestamp": "2026-12-11T05:12:35.464626+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.146917,
       "step": 223,
       "total_steps": 240
@@ -5118,14 +5112,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 223/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 241,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.208834+00:00"
+     "timestamp": "2026-12-11T05:12:35.491599+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.090543,
       "step": 224,
       "total_steps": 240
@@ -5133,14 +5127,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 224/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 242,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.236196+00:00"
+     "timestamp": "2026-12-11T05:12:35.521356+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.292007,
       "step": 225,
       "total_steps": 240
@@ -5148,14 +5142,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 225/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 243,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.262923+00:00"
+     "timestamp": "2026-12-11T05:12:35.551074+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.085175,
       "step": 226,
       "total_steps": 240
@@ -5163,14 +5157,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 226/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 244,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.281176+00:00"
+     "timestamp": "2026-12-11T05:12:35.571294+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.182848,
       "step": 227,
       "total_steps": 240
@@ -5178,14 +5172,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 227/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 245,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.306142+00:00"
+     "timestamp": "2026-12-11T05:12:35.599336+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.279319,
       "step": 228,
       "total_steps": 240
@@ -5193,14 +5187,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 228/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 246,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.329538+00:00"
+     "timestamp": "2026-12-11T05:12:35.625590+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.469326,
       "step": 229,
       "total_steps": 240
@@ -5208,14 +5202,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 229/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 247,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.350557+00:00"
+     "timestamp": "2026-12-11T05:12:35.652569+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.875077,
       "step": 230,
       "total_steps": 240
@@ -5223,14 +5217,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 230/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 248,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.375731+00:00"
+     "timestamp": "2026-12-11T05:12:35.680265+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.014561,
       "step": 231,
       "total_steps": 240
@@ -5238,14 +5232,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 231/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 249,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.395619+00:00"
+     "timestamp": "2026-12-11T05:12:35.701878+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.473701,
       "step": 232,
       "total_steps": 240
@@ -5253,14 +5247,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 232/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 250,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.418713+00:00"
+     "timestamp": "2026-12-11T05:12:35.727743+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.334487,
       "step": 233,
       "total_steps": 240
@@ -5268,14 +5262,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 233/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 251,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.442144+00:00"
+     "timestamp": "2026-12-11T05:12:35.755009+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.888364,
       "step": 234,
       "total_steps": 240
@@ -5283,14 +5277,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 234/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 252,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.462439+00:00"
+     "timestamp": "2026-12-11T05:12:35.778509+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.111051,
       "step": 235,
       "total_steps": 240
@@ -5298,14 +5292,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 235/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 253,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.488002+00:00"
+     "timestamp": "2026-12-11T05:12:35.806802+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 1.971909,
       "step": 236,
       "total_steps": 240
@@ -5313,14 +5307,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 236/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 254,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.507834+00:00"
+     "timestamp": "2026-12-11T05:12:35.828679+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.202341,
       "step": 237,
       "total_steps": 240
@@ -5328,14 +5322,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 237/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 255,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.532216+00:00"
+     "timestamp": "2026-12-11T05:12:35.856650+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.239468,
       "step": 238,
       "total_steps": 240
@@ -5343,14 +5337,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 238/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 256,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.556818+00:00"
+     "timestamp": "2026-12-11T05:12:35.888221+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.298933,
       "step": 239,
       "total_steps": 240
@@ -5358,14 +5352,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 239/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 257,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.582547+00:00"
+     "timestamp": "2026-12-11T05:12:35.919210+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "loss": 2.167707,
       "step": 240,
       "total_steps": 240
@@ -5373,14 +5367,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training step 240/240",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 258,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.606328+00:00"
+     "timestamp": "2026-12-11T05:12:35.950117+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "id": "01a26384-60fa-7747-93ab-d6614af36481",
       "kind": "TrainingRun",
       "previous": "running",
       "recipe": "full_sft",
@@ -5389,30 +5383,30 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training run completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 259,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.628908+00:00"
+     "timestamp": "2026-12-11T05:12:35.979273+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-839f-7c42-badc-e88986e4c793",
+      "id": "01a26384-60fc-7853-811b-9f37b7576d65",
       "kind": "Job",
-      "name": "full_sft: 01a25835-839e-73d0-8bc6-9f992d88092c",
+      "name": "full_sft: 01a26384-60fa-7747-93ab-d6614af36481",
       "previous": "running",
       "status": "succeeded"
      },
      "level": "INFO",
      "logger": "modelanvil.events.jobs",
      "message": "Job succeeded",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 260,
      "source": "jobs",
-     "timestamp": "2026-12-09T00:30:37.630771+00:00"
+     "timestamp": "2026-12-11T05:12:35.981457+00:00"
     },
     {
      "fields": {
-      "duration_ms": 43.6,
+      "duration_ms": 65.2,
       "method": "POST",
       "route": "/api/v1/training-runs/preflight/",
       "status": 200
@@ -5420,14 +5414,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/training-runs/preflight/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 261,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.680836+00:00"
+     "timestamp": "2026-12-11T05:12:36.054630+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9a9b-76fe-9451-acbddae38018",
+      "id": "01a26384-7a13-719c-90cc-ce2f97338d40",
       "kind": "TrainingRun",
       "recipe": "full_sft",
       "status": "pending"
@@ -5435,29 +5429,29 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.training",
      "message": "Training run created (pending)",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 262,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.724552+00:00"
+     "timestamp": "2026-12-11T05:12:36.116569+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+      "id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
       "kind": "Job",
-      "name": "full_sft: 01a25835-9a9b-76fe-9451-acbddae38018",
+      "name": "full_sft: 01a26384-7a13-719c-90cc-ce2f97338d40",
       "status": "queued"
      },
      "level": "INFO",
      "logger": "modelanvil.events.jobs",
      "message": "Job created (queued)",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 263,
      "source": "jobs",
-     "timestamp": "2026-12-09T00:30:37.725714+00:00"
+     "timestamp": "2026-12-11T05:12:36.117754+00:00"
     },
     {
      "fields": {
-      "duration_ms": 58.9,
+      "duration_ms": 80.1,
       "method": "POST",
       "route": "/api/v1/training-runs/",
       "status": 201
@@ -5465,14 +5459,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/training-runs/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 264,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.740662+00:00"
+     "timestamp": "2026-12-11T05:12:36.135739+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9a9b-76fe-9451-acbddae38018",
+      "id": "01a26384-7a13-719c-90cc-ce2f97338d40",
       "kind": "TrainingRun",
       "previous": "pending",
       "recipe": "full_sft",
@@ -5481,30 +5475,30 @@ export const recorded = {
      "level": "WARNING",
      "logger": "modelanvil.events.training",
      "message": "Training run cancelled",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 265,
      "source": "training",
-     "timestamp": "2026-12-09T00:30:37.759037+00:00"
+     "timestamp": "2026-12-11T05:12:36.161506+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+      "id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
       "kind": "Job",
-      "name": "full_sft: 01a25835-9a9b-76fe-9451-acbddae38018",
+      "name": "full_sft: 01a26384-7a13-719c-90cc-ce2f97338d40",
       "previous": "queued",
       "status": "cancelled"
      },
      "level": "WARNING",
      "logger": "modelanvil.events.jobs",
      "message": "Job cancelled",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 266,
      "source": "jobs",
-     "timestamp": "2026-12-09T00:30:37.759695+00:00"
+     "timestamp": "2026-12-11T05:12:36.162219+00:00"
     },
     {
      "fields": {
-      "duration_ms": 28.6,
+      "duration_ms": 37.8,
       "method": "POST",
       "route": "/api/v1/training-runs/(?P<run_id>[/.]+)/cancel/",
       "status": 200
@@ -5512,14 +5506,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/training-runs/(?P<run_id>[/.]+)/cancel/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 267,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.770105+00:00"
+     "timestamp": "2026-12-11T05:12:36.175102+00:00"
     },
     {
      "fields": {
-      "duration_ms": 14.2,
+      "duration_ms": 28.8,
       "method": "POST",
       "route": "/api/v1/evaluation-suites/register-cpu/",
       "status": 201
@@ -5527,28 +5521,28 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/evaluation-suites/register-cpu/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 268,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.786074+00:00"
+     "timestamp": "2026-12-11T05:12:36.206972+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9ae9-7add-8999-208a64371ec6",
+      "id": "01a26384-7a82-7cd8-9605-01462ee3e763",
       "kind": "EvaluationRun",
       "status": "pending"
      },
      "level": "INFO",
      "logger": "modelanvil.events.evaluation",
      "message": "Evaluation run created (pending)",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 269,
      "source": "evaluation",
-     "timestamp": "2026-12-09T00:30:37.803338+00:00"
+     "timestamp": "2026-12-11T05:12:36.230608+00:00"
     },
     {
      "fields": {
-      "duration_ms": 21.5,
+      "duration_ms": 38.0,
       "method": "POST",
       "route": "/api/v1/evaluation-runs/",
       "status": 201
@@ -5556,14 +5550,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/evaluation-runs/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 270,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.808203+00:00"
+     "timestamp": "2026-12-11T05:12:36.245790+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9ae9-7add-8999-208a64371ec6",
+      "id": "01a26384-7a82-7cd8-9605-01462ee3e763",
       "kind": "EvaluationRun",
       "previous": "pending",
       "status": "running"
@@ -5571,14 +5565,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.evaluation",
      "message": "Evaluation run running",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 271,
      "source": "evaluation",
-     "timestamp": "2026-12-09T00:30:37.826918+00:00"
+     "timestamp": "2026-12-11T05:12:36.269607+00:00"
     },
     {
      "fields": {
-      "id": "01a25835-9ae9-7add-8999-208a64371ec6",
+      "id": "01a26384-7a82-7cd8-9605-01462ee3e763",
       "kind": "EvaluationRun",
       "previous": "running",
       "status": "completed"
@@ -5586,14 +5580,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.evaluation",
      "message": "Evaluation run completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 272,
      "source": "evaluation",
-     "timestamp": "2026-12-09T00:30:37.847505+00:00"
+     "timestamp": "2026-12-11T05:12:36.295319+00:00"
     },
     {
      "fields": {
-      "duration_ms": 55.5,
+      "duration_ms": 70.6,
       "method": "POST",
       "route": "/api/v1/evaluation-runs/(?P<run_id>[/.]+)/execute/",
       "status": 200
@@ -5601,14 +5595,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/evaluation-runs/(?P<run_id>[/.]+)/execute/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 273,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.864334+00:00"
+     "timestamp": "2026-12-11T05:12:36.317197+00:00"
     },
     {
      "fields": {
-      "duration_ms": 16.0,
+      "duration_ms": 18.6,
       "method": "GET",
       "route": "/api/v1/release-versions/(?P<release_version_id>[/.]+)/sbom/",
       "status": 200
@@ -5616,34 +5610,34 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/release-versions/(?P<release_version_id>[/.]+)/sbom/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 274,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.887830+00:00"
+     "timestamp": "2026-12-11T05:12:36.342772+00:00"
     },
     {
      "fields": {
       "completion_tokens": 24,
       "device": "cpu",
-      "elapsed_s": 0.01,
-      "model": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
+      "elapsed_s": 0.011,
+      "model": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
       "prompt_tokens": 11,
-      "request": "01a25835-9b4d-771f-9d33-6edd57adad8d",
+      "request": "01a26384-7b10-78e7-855c-a48e0c3087b8",
       "runtime": "local",
       "status": "completed",
-      "tokens_per_second": 2336.08
+      "tokens_per_second": 2149.42
      },
      "level": "INFO",
      "logger": "modelanvil.events.inference",
      "message": "Chat completion completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 275,
      "source": "inference",
-     "timestamp": "2026-12-09T00:30:37.923997+00:00"
+     "timestamp": "2026-12-11T05:12:36.390576+00:00"
     },
     {
      "fields": {
-      "duration_ms": 37.1,
+      "duration_ms": 48.8,
       "method": "POST",
       "route": "/api/v1/inference/chat/completions",
       "status": 200
@@ -5651,34 +5645,34 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/inference/chat/completions 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 276,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.925598+00:00"
+     "timestamp": "2026-12-11T05:12:36.392295+00:00"
     },
     {
      "fields": {
       "completion_tokens": 24,
       "device": "cpu",
-      "elapsed_s": 0.01,
-      "model": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
+      "elapsed_s": 0.011,
+      "model": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
       "prompt_tokens": 14,
-      "request": "01a25835-9b6f-7f20-8878-62f4cc19606e",
+      "request": "01a26384-7b34-722d-b161-8c09c0231c82",
       "runtime": "local",
       "status": "completed",
-      "tokens_per_second": 2503.01
+      "tokens_per_second": 2100.61
      },
      "level": "INFO",
      "logger": "modelanvil.events.inference",
      "message": "Chat completion completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 277,
      "source": "inference",
-     "timestamp": "2026-12-09T00:30:37.954769+00:00"
+     "timestamp": "2026-12-11T05:12:36.426214+00:00"
     },
     {
      "fields": {
-      "duration_ms": 29.8,
+      "duration_ms": 34.6,
       "method": "POST",
       "route": "/api/v1/inference/chat/completions",
       "status": 200
@@ -5686,119 +5680,119 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/inference/chat/completions 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 278,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:37.956105+00:00"
+     "timestamp": "2026-12-11T05:12:36.427793+00:00"
     },
     {
      "fields": {
       "completion_tokens": 24,
       "device": "cpu",
-      "elapsed_s": 0.01,
-      "model": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
+      "elapsed_s": 0.011,
+      "model": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
       "prompt_tokens": 16,
-      "request": "01a25835-9b8e-7ecb-a44e-e43d80c7f83e",
+      "request": "01a26384-7b57-7428-8186-7a5d2d58e205",
       "runtime": "local",
       "status": "completed",
-      "tokens_per_second": 2432.83
+      "tokens_per_second": 2100.03
      },
      "level": "INFO",
      "logger": "modelanvil.events.inference",
      "message": "Chat completion completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 279,
      "source": "inference",
-     "timestamp": "2026-12-09T00:30:37.985152+00:00"
-    },
-    {
-     "fields": {
-      "duration_ms": 29.7,
-      "method": "POST",
-      "route": "/api/v1/inference/chat/completions",
-      "status": 200
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.http",
-     "message": "POST /api/v1/inference/chat/completions 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 280,
-     "source": "http",
-     "timestamp": "2026-12-09T00:30:37.986482+00:00"
-    },
-    {
-     "fields": {
-      "completion_tokens": 24,
-      "device": "cpu",
-      "elapsed_s": 0.01,
-      "model": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
-      "prompt_tokens": 16,
-      "request": "01a25835-9bac-78c5-aee3-5f6128e3b85a",
-      "runtime": "local",
-      "status": "completed",
-      "tokens_per_second": 2461.5
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.inference",
-     "message": "Chat completion completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 281,
-     "source": "inference",
-     "timestamp": "2026-12-09T00:30:38.015307+00:00"
-    },
-    {
-     "fields": {
-      "duration_ms": 29.3,
-      "method": "POST",
-      "route": "/api/v1/inference/chat/completions",
-      "status": 200
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.http",
-     "message": "POST /api/v1/inference/chat/completions 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 282,
-     "source": "http",
-     "timestamp": "2026-12-09T00:30:38.016551+00:00"
-    },
-    {
-     "fields": {
-      "completion_tokens": 24,
-      "device": "cpu",
-      "elapsed_s": 0.009,
-      "model": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c r1",
-      "prompt_tokens": 18,
-      "request": "01a25835-9bca-7f4d-a714-87f3e5068c6b",
-      "runtime": "local",
-      "status": "completed",
-      "tokens_per_second": 2528.12
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.inference",
-     "message": "Chat completion completed",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 283,
-     "source": "inference",
-     "timestamp": "2026-12-09T00:30:38.045690+00:00"
-    },
-    {
-     "fields": {
-      "duration_ms": 29.7,
-      "method": "POST",
-      "route": "/api/v1/inference/chat/completions",
-      "status": 200
-     },
-     "level": "INFO",
-     "logger": "modelanvil.events.http",
-     "message": "POST /api/v1/inference/chat/completions 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "seq": 284,
-     "source": "http",
-     "timestamp": "2026-12-09T00:30:38.046999+00:00"
+     "timestamp": "2026-12-11T05:12:36.461571+00:00"
     },
     {
      "fields": {
       "duration_ms": 34.5,
+      "method": "POST",
+      "route": "/api/v1/inference/chat/completions",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "POST /api/v1/inference/chat/completions 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 280,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:36.463076+00:00"
+    },
+    {
+     "fields": {
+      "completion_tokens": 24,
+      "device": "cpu",
+      "elapsed_s": 0.011,
+      "model": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
+      "prompt_tokens": 16,
+      "request": "01a26384-7b7a-7f35-8de3-edbe1b511a35",
+      "runtime": "local",
+      "status": "completed",
+      "tokens_per_second": 2155.62
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.inference",
+     "message": "Chat completion completed",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 281,
+     "source": "inference",
+     "timestamp": "2026-12-11T05:12:36.496587+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 34.3,
+      "method": "POST",
+      "route": "/api/v1/inference/chat/completions",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "POST /api/v1/inference/chat/completions 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 282,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:36.498217+00:00"
+    },
+    {
+     "fields": {
+      "completion_tokens": 24,
+      "device": "cpu",
+      "elapsed_s": 0.011,
+      "model": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 r1",
+      "prompt_tokens": 18,
+      "request": "01a26384-7b9d-79bc-8949-8fc847f208d1",
+      "runtime": "local",
+      "status": "completed",
+      "tokens_per_second": 2186.56
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.inference",
+     "message": "Chat completion completed",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 283,
+     "source": "inference",
+     "timestamp": "2026-12-11T05:12:36.531542+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 34.1,
+      "method": "POST",
+      "route": "/api/v1/inference/chat/completions",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "POST /api/v1/inference/chat/completions 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 284,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:36.533125+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 40.1,
       "method": "GET",
       "route": "/api/v1/jobs/",
       "status": 200
@@ -5806,14 +5800,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/jobs/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 285,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.082142+00:00"
+     "timestamp": "2026-12-11T05:12:36.573996+00:00"
     },
     {
      "fields": {
-      "duration_ms": 32.1,
+      "duration_ms": 37.4,
       "method": "GET",
       "route": "/api/v1/job-attempts/",
       "status": 200
@@ -5821,14 +5815,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/job-attempts/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 286,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.115622+00:00"
+     "timestamp": "2026-12-11T05:12:36.612139+00:00"
     },
     {
      "fields": {
-      "duration_ms": 5.9,
+      "duration_ms": 6.9,
       "method": "GET",
       "route": "/api/v1/worker-inventory/",
       "status": 200
@@ -5836,14 +5830,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/worker-inventory/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 287,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.122210+00:00"
+     "timestamp": "2026-12-11T05:12:36.619927+00:00"
     },
     {
      "fields": {
-      "duration_ms": 44.5,
+      "duration_ms": 49.5,
       "method": "GET",
       "route": "/api/v1/usage-events/",
       "status": 200
@@ -5851,14 +5845,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/usage-events/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 288,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.167269+00:00"
+     "timestamp": "2026-12-11T05:12:36.670089+00:00"
     },
     {
      "fields": {
-      "duration_ms": 89.5,
+      "duration_ms": 94.9,
       "method": "GET",
       "route": "/api/v1/usage-events/summary/",
       "status": 200
@@ -5866,14 +5860,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/usage-events/summary/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 289,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.257458+00:00"
+     "timestamp": "2026-12-11T05:12:36.765798+00:00"
     },
     {
      "fields": {
-      "duration_ms": 5.0,
+      "duration_ms": 5.3,
       "method": "GET",
       "route": "/api/v1/audit/",
       "status": 200
@@ -5881,14 +5875,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/audit/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 290,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.263309+00:00"
+     "timestamp": "2026-12-11T05:12:36.771863+00:00"
     },
     {
      "fields": {
-      "duration_ms": 37.4,
+      "duration_ms": 42.3,
       "method": "GET",
       "route": "/api/v1/budget-reservations/",
       "status": 200
@@ -5896,14 +5890,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/budget-reservations/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 291,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.301409+00:00"
+     "timestamp": "2026-12-11T05:12:36.814849+00:00"
     },
     {
      "fields": {
-      "duration_ms": 11.3,
+      "duration_ms": 12.8,
       "method": "GET",
       "route": "/api/v1/release-versions/",
       "status": 200
@@ -5911,14 +5905,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/release-versions/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 292,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.313466+00:00"
+     "timestamp": "2026-12-11T05:12:36.828403+00:00"
     },
     {
      "fields": {
-      "duration_ms": 8.5,
+      "duration_ms": 9.2,
       "method": "GET",
       "route": "/api/v1/serving-endpoints/",
       "status": 200
@@ -5926,14 +5920,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/serving-endpoints/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 293,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.322596+00:00"
+     "timestamp": "2026-12-11T05:12:36.838375+00:00"
     },
     {
      "fields": {
-      "duration_ms": 6.5,
+      "duration_ms": 7.1,
       "method": "GET",
       "route": "/api/v1/models/",
       "status": 200
@@ -5941,14 +5935,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/models/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 294,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.329770+00:00"
+     "timestamp": "2026-12-11T05:12:36.846161+00:00"
     },
     {
      "fields": {
-      "duration_ms": 22.5,
+      "duration_ms": 24.3,
       "method": "GET",
       "route": "/api/v1/model-versions/",
       "status": 200
@@ -5956,14 +5950,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/model-versions/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 295,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.352895+00:00"
+     "timestamp": "2026-12-11T05:12:36.871051+00:00"
     },
     {
      "fields": {
-      "duration_ms": 8.0,
+      "duration_ms": 7.6,
       "method": "GET",
       "route": "/api/v1/tokenizers/",
       "status": 200
@@ -5971,14 +5965,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/tokenizers/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 296,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.361627+00:00"
+     "timestamp": "2026-12-11T05:12:36.879248+00:00"
     },
     {
      "fields": {
-      "duration_ms": 6.5,
+      "duration_ms": 6.8,
       "method": "GET",
       "route": "/api/v1/datasets/",
       "status": 200
@@ -5986,14 +5980,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/datasets/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 297,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.368684+00:00"
+     "timestamp": "2026-12-11T05:12:36.886757+00:00"
     },
     {
      "fields": {
-      "duration_ms": 10.4,
+      "duration_ms": 12.1,
       "method": "GET",
       "route": "/api/v1/dataset-revisions/",
       "status": 200
@@ -6001,14 +5995,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/dataset-revisions/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 298,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.379675+00:00"
+     "timestamp": "2026-12-11T05:12:36.899447+00:00"
     },
     {
      "fields": {
-      "duration_ms": 3.8,
+      "duration_ms": 4.3,
       "method": "GET",
       "route": "/api/v1/worker-pools/",
       "status": 200
@@ -6016,14 +6010,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/worker-pools/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 299,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.384146+00:00"
+     "timestamp": "2026-12-11T05:12:36.904337+00:00"
     },
     {
      "fields": {
-      "duration_ms": 6.1,
+      "duration_ms": 7.3,
       "method": "GET",
       "route": "/api/v1/budget-policies/",
       "status": 200
@@ -6031,14 +6025,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/budget-policies/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 300,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.390803+00:00"
+     "timestamp": "2026-12-11T05:12:36.912272+00:00"
     },
     {
      "fields": {
-      "duration_ms": 4.0,
+      "duration_ms": 4.1,
       "method": "GET",
       "route": "/api/v1/runner-manifests/",
       "status": 200
@@ -6046,14 +6040,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/runner-manifests/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 301,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.395412+00:00"
+     "timestamp": "2026-12-11T05:12:36.916973+00:00"
     },
     {
      "fields": {
-      "duration_ms": 39.5,
+      "duration_ms": 42.0,
       "method": "GET",
       "route": "/api/v1/training-runs/",
       "status": 200
@@ -6061,14 +6055,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/training-runs/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 302,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.435522+00:00"
+     "timestamp": "2026-12-11T05:12:36.959571+00:00"
     },
     {
      "fields": {
-      "duration_ms": 7.3,
+      "duration_ms": 8.0,
       "method": "GET",
       "route": "/api/v1/evaluation-suite-versions/",
       "status": 200
@@ -6076,14 +6070,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/evaluation-suite-versions/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 303,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.446441+00:00"
+     "timestamp": "2026-12-11T05:12:36.971331+00:00"
     },
     {
      "fields": {
-      "duration_ms": 16.8,
+      "duration_ms": 18.4,
       "method": "GET",
       "route": "/api/v1/evaluation-runs/",
       "status": 200
@@ -6091,14 +6085,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/evaluation-runs/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 304,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.463880+00:00"
+     "timestamp": "2026-12-11T05:12:36.990383+00:00"
     },
     {
      "fields": {
-      "duration_ms": 15.1,
+      "duration_ms": 16.8,
       "method": "GET",
       "route": "/api/v1/training-runs/(?P<run_id>[/.]+)/",
       "status": 200
@@ -6106,14 +6100,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/training-runs/(?P<run_id>[/.]+)/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 305,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.479739+00:00"
+     "timestamp": "2026-12-11T05:12:37.008022+00:00"
     },
     {
      "fields": {
-      "duration_ms": 41.6,
+      "duration_ms": 129.0,
       "method": "GET",
       "route": "/api/v1/training-runs/(?P<run_id>[/.]+)/",
       "status": 200
@@ -6121,14 +6115,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/training-runs/(?P<run_id>[/.]+)/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 306,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.522009+00:00"
+     "timestamp": "2026-12-11T05:12:37.137800+00:00"
     },
     {
      "fields": {
-      "duration_ms": 92.3,
+      "duration_ms": 26.9,
       "method": "GET",
       "route": "/api/v1/evaluation-runs/(?P<run_id>[/.]+)/",
       "status": 200
@@ -6136,14 +6130,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/evaluation-runs/(?P<run_id>[/.]+)/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 307,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.619430+00:00"
+     "timestamp": "2026-12-11T05:12:37.170082+00:00"
     },
     {
      "fields": {
-      "duration_ms": 10.4,
+      "duration_ms": 12.2,
       "method": "GET",
       "route": "/api/v1/evaluation-runs/(?P<run_id>[/.]+)/cases/",
       "status": 200
@@ -6151,14 +6145,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/evaluation-runs/(?P<run_id>[/.]+)/cases/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 308,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.630596+00:00"
+     "timestamp": "2026-12-11T05:12:37.183131+00:00"
     },
     {
      "fields": {
-      "duration_ms": 43.5,
+      "duration_ms": 54.3,
       "method": "GET",
       "route": "/api/v1/run-details/<str:kind>/<uuid:run_id>/",
       "status": 200
@@ -6166,14 +6160,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/run-details/<str:kind>/<uuid:run_id>/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 309,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.674792+00:00"
+     "timestamp": "2026-12-11T05:12:37.238676+00:00"
     },
     {
      "fields": {
-      "duration_ms": 25.4,
+      "duration_ms": 30.8,
       "method": "GET",
       "route": "/api/v1/run-details/<str:kind>/<uuid:run_id>/attempts/",
       "status": 200
@@ -6181,14 +6175,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/run-details/<str:kind>/<uuid:run_id>/attempts/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 310,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.701650+00:00"
+     "timestamp": "2026-12-11T05:12:37.270998+00:00"
     },
     {
      "fields": {
-      "duration_ms": 28.2,
+      "duration_ms": 35.7,
       "method": "POST",
       "route": "/api/v1/training-runs/(?P<run_id>[/.]+)/export/",
       "status": 200
@@ -6196,14 +6190,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/training-runs/(?P<run_id>[/.]+)/export/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 311,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.730578+00:00"
+     "timestamp": "2026-12-11T05:12:37.307481+00:00"
     },
     {
      "fields": {
-      "duration_ms": 30.2,
+      "duration_ms": 37.0,
       "method": "POST",
       "route": "/api/v1/training-runs/(?P<run_id>[/.]+)/infer/",
       "status": 200
@@ -6211,14 +6205,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/training-runs/(?P<run_id>[/.]+)/infer/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 312,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.761627+00:00"
+     "timestamp": "2026-12-11T05:12:37.345339+00:00"
     },
     {
      "fields": {
-      "duration_ms": 31.7,
+      "duration_ms": 41.8,
       "method": "POST",
       "route": "/api/v1/plugins/install/",
       "status": 201
@@ -6226,14 +6220,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/plugins/install/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 313,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.794351+00:00"
+     "timestamp": "2026-12-11T05:12:37.388204+00:00"
     },
     {
      "fields": {
-      "duration_ms": 36.2,
+      "duration_ms": 50.7,
       "method": "POST",
       "route": "/api/v1/plugins/install/",
       "status": 201
@@ -6241,14 +6235,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/plugins/install/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 314,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.831355+00:00"
+     "timestamp": "2026-12-11T05:12:37.439746+00:00"
     },
     {
      "fields": {
-      "duration_ms": 36.5,
+      "duration_ms": 45.2,
       "method": "POST",
       "route": "/api/v1/plugins/install/",
       "status": 201
@@ -6256,14 +6250,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/plugins/install/ 201",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 315,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.868584+00:00"
+     "timestamp": "2026-12-11T05:12:37.485837+00:00"
     },
     {
      "fields": {
-      "duration_ms": 6.5,
+      "duration_ms": 8.0,
       "method": "POST",
       "route": "/api/v1/plugins/(?P<plugin_id>[a-z][a-z0-9-]{1,47})/disable/",
       "status": 200
@@ -6271,14 +6265,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "POST /api/v1/plugins/(?P<plugin_id>[a-z][a-z0-9-]{1,47})/disable/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 316,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.875858+00:00"
+     "timestamp": "2026-12-11T05:12:37.494615+00:00"
     },
     {
      "fields": {
-      "duration_ms": 29.1,
+      "duration_ms": 34.0,
       "method": "GET",
       "route": "/api/v1/plugins/",
       "status": 200
@@ -6286,14 +6280,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/plugins/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 317,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.905630+00:00"
+     "timestamp": "2026-12-11T05:12:37.529374+00:00"
     },
     {
      "fields": {
-      "duration_ms": 4.4,
+      "duration_ms": 4.9,
       "method": "GET",
       "route": "/api/v1/plugins/contributions/",
       "status": 200
@@ -6301,14 +6295,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/plugins/contributions/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 318,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.910867+00:00"
+     "timestamp": "2026-12-11T05:12:37.535195+00:00"
     },
     {
      "fields": {
-      "duration_ms": 3.7,
+      "duration_ms": 4.2,
       "method": "GET",
       "route": "/api/v1/model-imports/staff-picks/",
       "status": 200
@@ -6316,14 +6310,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/model-imports/staff-picks/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 319,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.915218+00:00"
+     "timestamp": "2026-12-11T05:12:37.540079+00:00"
     },
     {
      "fields": {
-      "duration_ms": 4.4,
+      "duration_ms": 4.8,
       "method": "GET",
       "route": "/api/v1/model-imports/storage/",
       "status": 200
@@ -6331,14 +6325,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/model-imports/storage/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 320,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.920212+00:00"
+     "timestamp": "2026-12-11T05:12:37.545430+00:00"
     },
     {
      "fields": {
-      "duration_ms": 3.6,
+      "duration_ms": 4.2,
       "method": "GET",
       "route": "/api/v1/hub-connection/",
       "status": 200
@@ -6346,14 +6340,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/hub-connection/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 321,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.924357+00:00"
+     "timestamp": "2026-12-11T05:12:37.550192+00:00"
     },
     {
      "fields": {
-      "duration_ms": 2.7,
+      "duration_ms": 3.0,
       "method": "GET",
       "route": "/api/v1/agent-access/",
       "status": 200
@@ -6361,14 +6355,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/agent-access/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 322,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.927574+00:00"
+     "timestamp": "2026-12-11T05:12:37.553881+00:00"
     },
     {
      "fields": {
-      "duration_ms": 4.8,
+      "duration_ms": 5.2,
       "method": "GET",
       "route": "/api/v1/agent-access/grants/",
       "status": 200
@@ -6376,14 +6370,14 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/agent-access/grants/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 323,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.933043+00:00"
+     "timestamp": "2026-12-11T05:12:37.559795+00:00"
     },
     {
      "fields": {
-      "duration_ms": 15.7,
+      "duration_ms": 48.8,
       "method": "GET",
       "route": "/api/v1/agent-access/servers/",
       "status": 200
@@ -6391,10 +6385,85 @@ export const recorded = {
      "level": "INFO",
      "logger": "modelanvil.events.http",
      "message": "GET /api/v1/agent-access/servers/ 200",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "seq": 324,
      "source": "http",
-     "timestamp": "2026-12-09T00:30:38.949406+00:00"
+     "timestamp": "2026-12-11T05:12:37.609217+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 4.4,
+      "method": "GET",
+      "route": "/api/v1/model-builds/",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "GET /api/v1/model-builds/ 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 325,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:37.614419+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 3.2,
+      "method": "GET",
+      "route": "/api/v1/exchange/",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "GET /api/v1/exchange/ 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 326,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:37.618294+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 2.6,
+      "method": "GET",
+      "route": "/api/v1/home-computers/",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "GET /api/v1/home-computers/ 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 327,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:37.621516+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 2.5,
+      "method": "GET",
+      "route": "/api/v1/home-computers/phones/",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "GET /api/v1/home-computers/phones/ 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 328,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:37.624592+00:00"
+    },
+    {
+     "fields": {
+      "duration_ms": 2.8,
+      "method": "POST",
+      "route": "/api/v1/live/ticket/",
+      "status": 200
+     },
+     "level": "INFO",
+     "logger": "modelanvil.events.http",
+     "message": "POST /api/v1/live/ticket/ 200",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "seq": 329,
+     "source": "http",
+     "timestamp": "2026-12-11T05:12:37.632876+00:00"
     }
    ],
    "sources": [
@@ -6407,43 +6476,43 @@ export const recorded = {
    ]
   },
   "/api/v1/observability/timeline/": {
-   "end": "2026-12-09T00:30:38.958018+00:00",
+   "end": "2026-12-11T05:12:37.641225+00:00",
    "results": [
     {
-     "ended_at": "2026-12-09T00:30:37.847046+00:00",
-     "href": "#runs/evaluation/01a25835-9ae9-7add-8999-208a64371ec6",
-     "id": "01a25835-9ae9-7add-8999-208a64371ec6",
+     "ended_at": "2026-12-11T05:12:36.294736+00:00",
+     "href": "#runs/evaluation/01a26384-7a82-7cd8-9605-01462ee3e763",
+     "id": "01a26384-7a82-7cd8-9605-01462ee3e763",
      "kind": "evaluation",
      "label": "Evaluation",
      "progress": null,
-     "queued_at": "2026-12-09T00:30:37.801178+00:00",
+     "queued_at": "2026-12-11T05:12:36.226094+00:00",
      "started_at": null,
      "status": "completed"
     },
     {
-     "ended_at": "2026-12-09T00:30:37.756499+00:00",
-     "href": "#runs/training/01a25835-9a9b-76fe-9451-acbddae38018",
-     "id": "01a25835-9a9b-76fe-9451-acbddae38018",
+     "ended_at": "2026-12-11T05:12:36.158813+00:00",
+     "href": "#runs/training/01a26384-7a13-719c-90cc-ce2f97338d40",
+     "id": "01a26384-7a13-719c-90cc-ce2f97338d40",
      "kind": "training",
      "label": "Training · full sft",
      "progress": 0.0,
-     "queued_at": "2026-12-09T00:30:37.723645+00:00",
+     "queued_at": "2026-12-11T05:12:36.115533+00:00",
      "started_at": null,
      "status": "cancelled"
     },
     {
-     "ended_at": "2026-12-09T00:30:37.626805+00:00",
-     "href": "#runs/training/01a25835-839e-73d0-8bc6-9f992d88092c",
-     "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+     "ended_at": "2026-12-11T05:12:35.976561+00:00",
+     "href": "#runs/training/01a26384-60fa-7747-93ab-d6614af36481",
+     "id": "01a26384-60fa-7747-93ab-d6614af36481",
      "kind": "training",
      "label": "Training · full sft",
      "progress": 1.0,
-     "queued_at": "2026-12-09T00:30:31.838068+00:00",
-     "started_at": "2026-12-09T00:30:31.911236+00:00",
+     "queued_at": "2026-12-11T05:12:29.690890+00:00",
+     "started_at": "2026-12-11T05:12:29.766441+00:00",
      "status": "completed"
     }
    ],
-   "start": "2026-12-08T00:30:38.958018+00:00",
+   "start": "2026-12-10T05:12:37.641225+00:00",
    "window": "24h"
   },
   "/api/v1/plugins/": {
@@ -7014,7 +7083,7 @@ export const recorded = {
      "enabled": false,
      "homepage": "",
      "id": "calculator",
-     "installed_at": "2026-12-09T00:30:38.865806Z",
+     "installed_at": "2026-12-11T05:12:37.482126Z",
      "license": "Apache-2.0",
      "name": "Calculator",
      "review": {
@@ -7076,7 +7145,7 @@ export const recorded = {
       "training_presets": []
      },
      "source": "bundled",
-     "updated_at": "2026-12-09T00:30:38.873572Z",
+     "updated_at": "2026-12-11T05:12:37.491685Z",
      "version": "1.0.0"
     },
     {
@@ -7086,7 +7155,7 @@ export const recorded = {
      "enabled": true,
      "homepage": "",
      "id": "dataset-hygiene",
-     "installed_at": "2026-12-09T00:30:38.828798Z",
+     "installed_at": "2026-12-11T05:12:37.435708Z",
      "license": "Apache-2.0",
      "name": "Dataset hygiene",
      "review": {
@@ -7149,7 +7218,7 @@ export const recorded = {
       "training_presets": []
      },
      "source": "bundled",
-     "updated_at": "2026-12-09T00:30:38.828915Z",
+     "updated_at": "2026-12-11T05:12:37.435889Z",
      "version": "1.0.0"
     },
     {
@@ -7159,7 +7228,7 @@ export const recorded = {
      "enabled": true,
      "homepage": "",
      "id": "slm-presets",
-     "installed_at": "2026-12-09T00:30:38.791482Z",
+     "installed_at": "2026-12-11T05:12:37.384568Z",
      "license": "Apache-2.0",
      "name": "SLM training presets",
      "review": {
@@ -7224,7 +7293,7 @@ export const recorded = {
       ]
      },
      "source": "bundled",
-     "updated_at": "2026-12-09T00:30:38.791646Z",
+     "updated_at": "2026-12-11T05:12:37.384787Z",
      "version": "1.0.0"
     }
    ],
@@ -7416,14 +7485,14 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:30.826779Z",
+     "created_at": "2026-12-11T05:12:27.091164Z",
      "description": "Fine-tune a small model to answer library policy questions.",
-     "id": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "id": "01a26384-56d3-7285-928d-92393e7443e2",
      "name": "Library assistant",
      "slug": "primary-llm",
-     "team": "01a25835-7fa6-71c3-9371-788e049bc2e3",
+     "team": "01a26384-56d1-73cb-bdc7-e9a7a4f2d62b",
      "team_slug": "core-ai",
-     "updated_at": "2026-12-09T00:30:31.432051Z"
+     "updated_at": "2026-12-11T05:12:28.977437Z"
     }
    ]
   },
@@ -7545,28 +7614,28 @@ export const recorded = {
   "/api/v1/system/resources/": {
    "cpu": {
     "load_average": [
-     1.02,
-     0.9,
-     0.65
+     0.55,
+     0.44,
+     0.42
     ],
     "logical_cores": 4,
     "percent": 0.0
    },
    "disk": {
-    "free_bytes": 62589108224,
+    "free_bytes": 62944886784,
     "label": "Artifact storage",
-    "percent": 4.1,
+    "percent": 4.0,
     "total_bytes": 270553174016,
-    "used_bytes": 11221413888
+    "used_bytes": 10865635328
    },
    "gpus": [],
    "memory": {
-    "available_bytes": 15286587392,
-    "percent": 9.4,
-    "total_bytes": 16868745216,
-    "used_bytes": 1582157824
+    "available_bytes": 15121719296,
+    "percent": 10.4,
+    "total_bytes": 16868691968,
+    "used_bytes": 1746972672
    },
-   "sampled_at": 1796776231.453739,
+   "sampled_at": 1796965949.0094497,
    "schema_version": 1
   },
   "/api/v1/teams/": {
@@ -7574,12 +7643,12 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:30.822771Z",
+     "created_at": "2026-12-11T05:12:27.089929Z",
      "description": "Core foundation and alignment team.",
-     "id": "01a25835-7fa6-71c3-9371-788e049bc2e3",
+     "id": "01a26384-56d1-73cb-bdc7-e9a7a4f2d62b",
      "name": "Core AI Engineering",
      "slug": "core-ai",
-     "updated_at": "2026-12-09T00:30:30.823245Z"
+     "updated_at": "2026-12-11T05:12:27.090087Z"
     }
    ]
   },
@@ -7588,12 +7657,12 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:30.820683Z",
+     "created_at": "2026-12-11T05:12:27.088549Z",
      "name": "Default Organization",
      "slug": "default",
      "status": "active",
-     "tenant_id": "01a25835-7fa4-72b9-9e0e-d17bfc6323e7",
-     "updated_at": "2026-12-09T00:30:30.820877Z"
+     "tenant_id": "01a26384-56d0-7b9f-844b-958dec955711",
+     "updated_at": "2026-12-11T05:12:27.088896Z"
     }
    ]
   },
@@ -7606,7 +7675,7 @@ export const recorded = {
       "multiply"
      ],
      "available": true,
-     "id": "a2aa40d5-2831-5b9a-a70d-0bd1f4ec1a21",
+     "id": "97a305a4-27e6-563f-968f-b704147ee660",
      "kind": "builtin_math",
      "name": "Local arithmetic MCP",
      "read_only": true
@@ -7628,6 +7697,9 @@ export const recorded = {
     "reason": "Provision the pinned Python image on the local Linux Docker engine."
    },
    "scope": "Exact Qwen3 FP32 CPU native tools. Reviewed read-only MCP and disposable offline Python only. Customer quality and other models require qualification."
+  },
+  "POST /api/v1/live/ticket/": {
+   "enabled": false
   }
  },
  "journey": {
@@ -7637,35 +7709,35 @@ export const recorded = {
    "results": [
     {
      "action": "training.launch",
-     "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
+     "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
      "actor_kind": "api_key",
-     "created_at": "2026-12-09T00:30:37.729472Z",
-     "event_id": "01a25835-9aa1-7d0d-9b7b-add8261c728e",
+     "created_at": "2026-12-11T05:12:36.122487Z",
+     "event_id": "01a26384-7a1a-74fa-9e1d-4317a5d5a56b",
      "input_snapshot": {
       "execution_mode": "worker",
-      "job_id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+      "job_id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
       "recipe": "full_sft",
       "total_steps": 60
      },
-     "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "resource_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+     "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+     "resource_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
      "resource_type": "training_run",
      "result": "ok"
     },
     {
      "action": "training.launch",
-     "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
+     "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
      "actor_kind": "api_key",
-     "created_at": "2026-12-09T00:30:31.845397Z",
-     "event_id": "01a25835-83a5-75f6-93fd-07bab8533848",
+     "created_at": "2026-12-11T05:12:29.698312Z",
+     "event_id": "01a26384-6102-730a-a936-891403a77ec9",
      "input_snapshot": {
       "execution_mode": "worker",
-      "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
+      "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
       "recipe": "full_sft",
       "total_steps": 240
      },
-     "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "resource_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+     "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+     "resource_id": "01a26384-60fa-7747-93ab-d6614af36481",
      "resource_type": "training_run",
      "result": "ok"
     }
@@ -7683,16 +7755,16 @@ export const recorded = {
       "scope": "tenant",
       "settled_amount": "240"
      },
-     "created_at": "2026-12-09T00:30:31.684552Z",
+     "created_at": "2026-12-11T05:12:29.566507Z",
      "currency": "",
      "enabled": true,
      "limit_amount": "2000.000000",
      "name": "Local training steps",
      "period": "lifetime",
-     "policy_id": "01a25835-8304-717d-9972-dbbd685c00c1",
+     "policy_id": "01a26384-607e-7452-b789-42123745bcae",
      "stop_behavior": "stop",
      "unit": "training_steps",
-     "updated_at": "2026-12-09T00:30:31.684706Z"
+     "updated_at": "2026-12-11T05:12:29.566661Z"
     }
    ]
   },
@@ -7703,20 +7775,20 @@ export const recorded = {
     {
      "currency": "",
      "estimated_amount": "60.000000",
-     "job_id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+     "job_id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
      "period_start": "1970-01-01",
      "policy": 1,
      "policy_name": "Local training steps",
-     "reservation_id": "01a25835-9aa0-7994-9897-819435fd9897",
-     "reserved_at": "2026-12-09T00:30:37.727665Z",
+     "reservation_id": "01a26384-7a19-7042-8692-e877adb11360",
+     "reserved_at": "2026-12-11T05:12:36.120262Z",
      "settled_amount": "0.000000",
-     "settled_at": "2026-12-09T00:30:37.753897Z",
+     "settled_at": "2026-12-11T05:12:36.155484Z",
      "source": {
-      "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
-      "job_id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
+      "job_id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
       "kind": "training",
-      "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-      "run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+      "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+      "run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
       "scope": "project"
      },
      "state": "settled",
@@ -7725,20 +7797,20 @@ export const recorded = {
     {
      "currency": "",
      "estimated_amount": "240.000000",
-     "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
+     "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
      "period_start": "1970-01-01",
      "policy": 1,
      "policy_name": "Local training steps",
-     "reservation_id": "01a25835-83a4-707e-82e5-67c23cb5ebd3",
-     "reserved_at": "2026-12-09T00:30:31.842453Z",
+     "reservation_id": "01a26384-6101-7676-9057-0d6636f8e001",
+     "reserved_at": "2026-12-11T05:12:29.696116Z",
      "settled_amount": "240.000000",
-     "settled_at": "2026-12-09T00:30:37.623705Z",
+     "settled_at": "2026-12-11T05:12:35.972553Z",
      "source": {
-      "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
-      "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
+      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
+      "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
       "kind": "training",
-      "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-      "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+      "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
       "scope": "project"
      },
      "state": "settled",
@@ -7757,7 +7829,7 @@ export const recorded = {
      "manifest_artifact": 5,
      "manifest_digest": "57472a3ec7d2c02146d6cabefaa62036bed0dca9dbfb60b64b5c6931db27adbf",
      "metadata": {
-      "input_artifact_id": "01a25835-82dc-70a4-8f6e-f2bd28c3e88a",
+      "input_artifact_id": "01a26384-6050-75d7-a65f-c7246e396008",
       "input_sha256": "88bfa43e7c0caf6035a7d8ef44692e592ee82883b2eaee550e729278c08d29ce",
       "preparation_kind": "bounded_local_jsonl_v1",
       "recipe": {
@@ -7773,10 +7845,10 @@ export const recorded = {
        "validation": 0
       }
      },
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "published_at": "2026-12-09T00:30:31.670271Z",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "published_at": "2026-12-11T05:12:29.551607Z",
      "recipe_digest": "df31393ca744e99f889d09e8366fb42d632f0752b2bc185079bbecdcfc54db03",
-     "revision_id": "01a25835-82f8-747e-b10a-99b8945738b1",
+     "revision_id": "01a26384-6072-749e-b7b3-6148eb35ee3f",
      "revision_no": 1,
      "row_count": 60,
      "schema_version": "1.0",
@@ -7790,7 +7862,7 @@ export const recorded = {
      "manifest_artifact": 3,
      "manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
      "metadata": {
-      "input_artifact_id": "01a25835-82b1-749f-b503-29d657077094",
+      "input_artifact_id": "01a26384-601c-75eb-92aa-7e3e6e2faa84",
       "input_sha256": "44d147bdc2273d008159a34da94aa8e71fe958484f79882baddbc36e698cbee7",
       "preparation_kind": "bounded_local_jsonl_v1",
       "recipe": {
@@ -7806,10 +7878,10 @@ export const recorded = {
        "validation": 0
       }
      },
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "published_at": "2026-12-09T00:30:31.630269Z",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "published_at": "2026-12-11T05:12:29.505277Z",
      "recipe_digest": "fa9851599fd127ee05ebdb3e446897cc3eb1f72fb4b445b226858a69e073870e",
-     "revision_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+     "revision_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
      "revision_no": 1,
      "row_count": 60,
      "schema_version": "1.0",
@@ -7823,24 +7895,24 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:31.650496Z",
+     "created_at": "2026-12-11T05:12:29.527648Z",
      "current_revision": 2,
-     "dataset_id": "01a25835-82e2-76f2-b4c2-8715f786dd76",
+     "dataset_id": "01a26384-6057-7dce-8ed5-05de6d7de2d2",
      "description": "60 member questions with the answer staff gave, covering 12 library policies. Wordings of one policy stay in one split.",
      "metadata": {},
      "name": "Library policy answers",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "updated_at": "2026-12-09T00:30:31.674259Z"
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "updated_at": "2026-12-11T05:12:29.555973Z"
     },
     {
-     "created_at": "2026-12-09T00:30:31.608167Z",
+     "created_at": "2026-12-11T05:12:29.477082Z",
      "current_revision": 1,
-     "dataset_id": "01a25835-82b8-733c-a7e1-0f0705fb94c4",
+     "dataset_id": "01a26384-6025-789d-85f5-6dc0e58030aa",
      "description": "The 60 member questions from the library-policy set: 12 policies, five wordings each. Wordings of one policy stay in one split.",
      "metadata": {},
      "name": "Library member questions",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "updated_at": "2026-12-09T00:30:31.635603Z"
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "updated_at": "2026-12-11T05:12:29.511829Z"
     }
    ]
   },
@@ -7952,7 +8024,7 @@ export const recorded = {
      "baseline_model_version": 1,
      "baseline_name": "Library helper",
      "candidate_model_version": 2,
-     "candidate_name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
+     "candidate_name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
      "case_coverage": {
       "completed": 6,
       "failed": 6,
@@ -7963,8 +8035,8 @@ export const recorded = {
       "compatible": true,
       "reason": "Candidate and baseline were scored together on one frozen suite."
      },
-     "completed_at": "2026-12-09T00:30:37.847046Z",
-     "created_at": "2026-12-09T00:30:37.801178Z",
+     "completed_at": "2026-12-11T05:12:36.294736Z",
+     "created_at": "2026-12-11T05:12:36.226094Z",
      "decision_report": null,
      "execution_evidence": {
       "documentation": "/docs/engineering/capability-ledger.md",
@@ -8075,7 +8147,7 @@ export const recorded = {
        "value": 0.0
       }
      ],
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "protocol_ref": {
       "baseline_metrics": [
        {
@@ -8246,11 +8318,11 @@ export const recorded = {
       },
       "max_tokens": 24,
       "pins": {
-       "baseline_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+       "baseline_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
        "baseline_bundle_sha256": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
        "baseline_weights_sha256": "904541009852d589e759e2e3538fe22948be35bb4604ef51cb79e79500c66e34",
-       "candidate_artifact_id": "01a25835-9a2f-76c8-aaff-2475994885bb",
-       "candidate_bundle_sha256": "6a3fbaae5737b3cc33d48394fe20d0d9e53a117f725ced4f312da9a768f2e50a",
+       "candidate_artifact_id": "01a26384-7979-72cd-b58f-91a0db5f44f0",
+       "candidate_bundle_sha256": "ac4f1f99b85fc69e9076a5e6af144889a0fed2c34dae5474c9c91ed49c1f262f",
        "candidate_weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9",
        "decoding": "greedy",
        "device": "cpu",
@@ -8263,17 +8335,17 @@ export const recorded = {
        },
        "prompt_format": "plain",
        "scorer_version": "modelanvil.local-scorers.v1",
-       "suite_version_id": "01a25835-9ad6-7930-b497-a64da5246b86"
+       "suite_version_id": "01a26384-7a6a-7e70-9c6a-78615b6cd315"
       }
      },
-     "run_id": "01a25835-9ae9-7add-8999-208a64371ec6",
+     "run_id": "01a26384-7a82-7cd8-9605-01462ee3e763",
      "started_at": null,
      "status": "completed",
      "suite_version": 1
     }
    ]
   },
-  "/api/v1/evaluation-runs/01a25835-9ae9-7add-8999-208a64371ec6/": {
+  "/api/v1/evaluation-runs/01a26384-7a82-7cd8-9605-01462ee3e763/": {
    "baseline_metrics": [
     {
      "key": "accuracy",
@@ -8377,7 +8449,7 @@ export const recorded = {
    "baseline_model_version": 1,
    "baseline_name": "Library helper",
    "candidate_model_version": 2,
-   "candidate_name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
+   "candidate_name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
    "case_coverage": {
     "completed": 6,
     "failed": 6,
@@ -8388,8 +8460,8 @@ export const recorded = {
     "compatible": true,
     "reason": "Candidate and baseline were scored together on one frozen suite."
    },
-   "completed_at": "2026-12-09T00:30:37.847046Z",
-   "created_at": "2026-12-09T00:30:37.801178Z",
+   "completed_at": "2026-12-11T05:12:36.294736Z",
+   "created_at": "2026-12-11T05:12:36.226094Z",
    "decision_report": null,
    "execution_evidence": {
     "documentation": "/docs/engineering/capability-ledger.md",
@@ -8500,7 +8572,7 @@ export const recorded = {
      "value": 0.0
     }
    ],
-   "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+   "project": "01a26384-56d3-7285-928d-92393e7443e2",
    "protocol_ref": {
     "baseline_metrics": [
      {
@@ -8671,11 +8743,11 @@ export const recorded = {
     },
     "max_tokens": 24,
     "pins": {
-     "baseline_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+     "baseline_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
      "baseline_bundle_sha256": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
      "baseline_weights_sha256": "904541009852d589e759e2e3538fe22948be35bb4604ef51cb79e79500c66e34",
-     "candidate_artifact_id": "01a25835-9a2f-76c8-aaff-2475994885bb",
-     "candidate_bundle_sha256": "6a3fbaae5737b3cc33d48394fe20d0d9e53a117f725ced4f312da9a768f2e50a",
+     "candidate_artifact_id": "01a26384-7979-72cd-b58f-91a0db5f44f0",
+     "candidate_bundle_sha256": "ac4f1f99b85fc69e9076a5e6af144889a0fed2c34dae5474c9c91ed49c1f262f",
      "candidate_weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9",
      "decoding": "greedy",
      "device": "cpu",
@@ -8688,15 +8760,15 @@ export const recorded = {
      },
      "prompt_format": "plain",
      "scorer_version": "modelanvil.local-scorers.v1",
-     "suite_version_id": "01a25835-9ad6-7930-b497-a64da5246b86"
+     "suite_version_id": "01a26384-7a6a-7e70-9c6a-78615b6cd315"
     }
    },
-   "run_id": "01a25835-9ae9-7add-8999-208a64371ec6",
+   "run_id": "01a26384-7a82-7cd8-9605-01462ee3e763",
    "started_at": null,
    "status": "completed",
    "suite_version": 1
   },
-  "/api/v1/evaluation-runs/01a25835-9ae9-7add-8999-208a64371ec6/cases/": {
+  "/api/v1/evaluation-runs/01a26384-7a82-7cd8-9605-01462ee3e763/cases/": {
    "next": null,
    "previous": null,
    "results": [
@@ -8709,7 +8781,7 @@ export const recorded = {
      "failure_reason": "Expected 'a library study room?', got 'are are are are are are '",
      "input_prompt": "How should I reserve ",
      "passed": false,
-     "result_id": "01a25835-9b14-7323-9d8c-237ecc374487",
+     "result_id": "01a26384-7ac3-77d3-8017-0a7d4deb79cd",
      "score": 0.0,
      "slice_name": "Study rooms"
     },
@@ -8722,7 +8794,7 @@ export const recorded = {
      "failure_reason": "Expected 'cancel a book hold?', got 'are are are are are are '",
      "input_prompt": "How can I ",
      "passed": false,
-     "result_id": "01a25835-9b14-753d-b079-60f27c14200d",
+     "result_id": "01a26384-7ac3-720e-b648-2d2a20f5b107",
      "score": 0.0,
      "slice_name": "Holds"
     },
@@ -8735,7 +8807,7 @@ export const recorded = {
      "failure_reason": "Expected 'digital book from the library?', got 'are are are are are are '",
      "input_prompt": "How can I borrow a ",
      "passed": false,
-     "result_id": "01a25835-9b13-75c3-85bb-4fbecf772760",
+     "result_id": "01a26384-7ac3-7d57-99e7-4332665fb60e",
      "score": 0.0,
      "slice_name": "Digital books"
     },
@@ -8748,7 +8820,7 @@ export const recorded = {
      "failure_reason": "Expected 'when the front desk is closed?', got 'are are are are are are '",
      "input_prompt": "Where can I leave my books ",
      "passed": false,
-     "result_id": "01a25835-9b13-712e-81b6-3cec3c8d3360",
+     "result_id": "01a26384-7ac2-7c48-9696-da5ce4635eb1",
      "score": 0.0,
      "slice_name": "Returns"
     },
@@ -8761,7 +8833,7 @@ export const recorded = {
      "failure_reason": "Expected 'to get a library card?', got 'are are are are are are '",
      "input_prompt": "What identification should I bring ",
      "passed": false,
-     "result_id": "01a25835-9b13-7972-8ff3-81e7df41cea5",
+     "result_id": "01a26384-7ac2-7a41-b04c-a048a4056d22",
      "score": 0.0,
      "slice_name": "Library cards"
     },
@@ -8774,7 +8846,7 @@ export const recorded = {
      "failure_reason": "Expected 'renew a library loan?', got 'are are are are are are '",
      "input_prompt": "How do I ",
      "passed": false,
-     "result_id": "01a25835-9b12-7ccf-bc63-4c34d39374e7",
+     "result_id": "01a26384-7ac1-7a4f-9d04-87f23f2fa921",
      "score": 0.0,
      "slice_name": "Loans"
     }
@@ -8786,7 +8858,7 @@ export const recorded = {
    "results": [
     {
      "cases_count": 6,
-     "created_at": "2026-12-09T00:30:37.782668Z",
+     "created_at": "2026-12-11T05:12:36.202147Z",
      "id": 1,
      "protected_role": "protected_eval",
      "revision_no": 1,
@@ -8795,7 +8867,7 @@ export const recorded = {
      "source_group_count": 6,
      "suite": 1,
      "suite_name": "Library question completion",
-     "suite_version_id": "01a25835-9ad6-7930-b497-a64da5246b86"
+     "suite_version_id": "01a26384-7a6a-7e70-9c6a-78615b6cd315"
     }
    ]
   },
@@ -8804,14 +8876,14 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "attempt_id": "01a25835-83b5-75f9-a08f-1aef9281f1a0",
-     "completed_at": "2026-12-09T00:30:37.608248Z",
+     "attempt_id": "01a26384-6118-761f-b13b-cc474359d50f",
+     "completed_at": "2026-12-11T05:12:35.952411Z",
      "error": "",
-     "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
-     "lease_expires_at": "2026-12-09T00:35:37.584632Z",
+     "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
+     "lease_expires_at": "2026-12-11T05:17:35.921100Z",
      "progress": 0.9958333333333333,
      "result_envelope": null,
-     "started_at": "2026-12-09T00:30:31.861324Z",
+     "started_at": "2026-12-11T05:12:29.720321Z",
      "status": "succeeded",
      "worker_id": 1
     }
@@ -8823,49 +8895,49 @@ export const recorded = {
    "results": [
     {
      "attempt_count": 0,
-     "cancel_endpoint": "/api/v1/training-runs/01a25835-9a9b-76fe-9451-acbddae38018/cancel/",
-     "created_at": "2026-12-09T00:30:37.724874Z",
+     "cancel_endpoint": "/api/v1/training-runs/01a26384-7a13-719c-90cc-ce2f97338d40/cancel/",
+     "created_at": "2026-12-11T05:12:36.116957Z",
      "depends_on": [],
      "desired_action": "cancel",
-     "job_id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+     "job_id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
      "max_attempts": 3,
-     "name": "full_sft: 01a25835-9a9b-76fe-9451-acbddae38018",
+     "name": "full_sft: 01a26384-7a13-719c-90cc-ce2f97338d40",
      "payload": {
-      "run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+      "run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
       "type": "qualified_training"
      },
      "pool": 1,
      "priority": 0,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "requirements": {
       "slots": 1,
       "training_runtime": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d"
      },
      "status": "cancelled",
-     "updated_at": "2026-12-09T00:30:37.759351Z"
+     "updated_at": "2026-12-11T05:12:36.161878Z"
     },
     {
      "attempt_count": 1,
-     "cancel_endpoint": "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/cancel/",
-     "created_at": "2026-12-09T00:30:31.839546Z",
+     "cancel_endpoint": "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/cancel/",
+     "created_at": "2026-12-11T05:12:29.692893Z",
      "depends_on": [],
      "desired_action": "run",
-     "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
+     "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
      "max_attempts": 3,
-     "name": "full_sft: 01a25835-839e-73d0-8bc6-9f992d88092c",
+     "name": "full_sft: 01a26384-60fa-7747-93ab-d6614af36481",
      "payload": {
-      "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
       "type": "qualified_training"
      },
      "pool": 1,
      "priority": 0,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "requirements": {
       "slots": 1,
       "training_runtime": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d"
      },
      "status": "succeeded",
-     "updated_at": "2026-12-09T00:30:37.630446Z"
+     "updated_at": "2026-12-11T05:12:35.980956Z"
     }
    ]
   },
@@ -8875,7 +8947,7 @@ export const recorded = {
    "results": [
     {
      "architecture_ref": "modelanvil.cpu-character-sft.v1",
-     "artifact_manifest_id": "01a25835-9a2f-76c8-aaff-2475994885bb",
+     "artifact_manifest_id": "01a26384-7979-72cd-b58f-91a0db5f44f0",
      "capabilities": {
       "chat": {
        "context_limit": 64,
@@ -8918,7 +8990,7 @@ export const recorded = {
       }
      },
      "chat_template": "",
-     "created_at": "2026-12-09T00:30:37.622013Z",
+     "created_at": "2026-12-11T05:12:35.970555Z",
      "execution_evidence": {
       "documentation": "/docs/engineering/capability-ledger.md",
       "hardware_qualified": false,
@@ -8930,26 +9002,26 @@ export const recorded = {
      "id": 2,
      "license_evidence": "apache-2.0",
      "metadata": {
-      "checkpoint_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+      "checkpoint_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
       "runtime_contract": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
       "selected_checkpoint_step": 240,
-      "source_run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "source_run_id": "01a26384-60fa-7747-93ab-d6614af36481",
       "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
      },
      "model": 2,
-     "model_name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
-     "model_version_id": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+     "model_name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
+     "model_version_id": "01a26384-7982-7e06-bfcf-548095875776",
      "parameters_count": null,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "recorded_state": "draft",
      "revision_no": 1,
      "state": "draft",
      "tokenizer": 1,
-     "updated_at": "2026-12-09T00:30:37.622169Z"
+     "updated_at": "2026-12-11T05:12:35.970784Z"
     },
     {
      "architecture_ref": "modelanvil.cpu-character-sft.v1",
-     "artifact_manifest_id": "01a25835-8292-7c78-b8ae-379168f20435",
+     "artifact_manifest_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
      "capabilities": {
       "chat": {
        "context_limit": 64,
@@ -8990,7 +9062,7 @@ export const recorded = {
       }
      },
      "chat_template": "",
-     "created_at": "2026-12-09T00:30:31.576553Z",
+     "created_at": "2026-12-11T05:12:29.137361Z",
      "execution_evidence": {
       "documentation": "/docs/engineering/capability-ledger.md",
       "hardware_qualified": false,
@@ -9008,14 +9080,14 @@ export const recorded = {
      },
      "model": 1,
      "model_name": "Library helper",
-     "model_version_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+     "model_version_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
      "parameters_count": 1664,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "recorded_state": "draft",
      "revision_no": 1,
      "state": "draft",
      "tokenizer": 1,
-     "updated_at": "2026-12-09T00:30:31.576783Z"
+     "updated_at": "2026-12-11T05:12:29.137608Z"
     }
    ]
   },
@@ -9024,26 +9096,26 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:37.620986Z",
+     "created_at": "2026-12-11T05:12:35.969111Z",
      "description": "",
      "id": 2,
      "intended_tasks": [
       "text_generation"
      ],
-     "model_id": "01a25835-9a34-7940-9ef2-eadd8df5eb2d",
-     "name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
-     "updated_at": "2026-12-09T00:30:37.621093Z"
+     "model_id": "01a26384-7981-703f-bd81-9015679c26d5",
+     "name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
+     "updated_at": "2026-12-11T05:12:35.969287Z"
     },
     {
-     "created_at": "2026-12-09T00:30:31.569287Z",
+     "created_at": "2026-12-11T05:12:29.129851Z",
      "description": "",
      "id": 1,
      "intended_tasks": [
       "text_generation"
      ],
-     "model_id": "01a25835-8291-7fb4-847a-a108a62f3605",
+     "model_id": "01a26384-5ec9-7257-9cbd-e6f0b5bd5031",
      "name": "Library helper",
-     "updated_at": "2026-12-09T00:30:31.569524Z"
+     "updated_at": "2026-12-11T05:12:29.130041Z"
     }
    ]
   },
@@ -9053,9 +9125,9 @@ export const recorded = {
    "results": [
     {
      "bundle_manifest": {},
-     "candidate_ref": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+     "candidate_ref": "01a26384-7982-7e06-bfcf-548095875776",
      "candidate_type": "model",
-     "created_at": "2026-12-09T00:30:37.867583Z",
+     "created_at": "2026-12-11T05:12:36.320365Z",
      "execution_evidence": {
       "documentation": "/docs/engineering/capability-ledger.md",
       "hardware_qualified": false,
@@ -9068,35 +9140,35 @@ export const recorded = {
      "manifest_digest": "",
      "model_card": {},
      "model_version": 2,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "quantization_spec": {},
      "recorded_status": "draft",
      "release": 1,
-     "release_version_id": "01a25835-9b2b-7bc3-a266-6dcbd2199d18",
+     "release_version_id": "01a26384-7ae0-7034-a9e8-fe35d563d87d",
      "review_freshness": null,
      "revision_no": 1,
      "status": "draft"
     }
    ]
   },
-  "/api/v1/release-versions/01a25835-9b2b-7bc3-a266-6dcbd2199d18/sbom/": {
+  "/api/v1/release-versions/01a26384-7ae0-7034-a9e8-fe35d563d87d/sbom/": {
    "sbom_artifact": null,
-   "sbom_digest": "ea3828f3266ab52849d499e716bc411092f05309f6082da060e1220765ae0f10",
+   "sbom_digest": "f2ff3d5ec9c9e68a930b857365142dd55f47694ee3469ac9412ff2bfc8576b4b",
    "spdx_document": {
     "SPDXID": "SPDXRef-DOCUMENT",
     "creationInfo": {
-     "created": "2026-12-09T00:30:37Z",
+     "created": "2026-12-11T05:12:36Z",
      "creators": [
       "Organization: ModelAnvil",
       "Tool: ModelAnvil-Release-Manager"
      ]
     },
     "dataLicense": "CC0-1.0",
-    "documentNamespace": "https://modelanvil.invalid/spdx/01a25835-9b2b-7bc3-a266-6dcbd2199d18/6a3fbaae5737b3cc33d48394fe20d0d9e53a117f725ced4f312da9a768f2e50a",
-    "name": "ModelAnvil-SBOM-cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
+    "documentNamespace": "https://modelanvil.invalid/spdx/01a26384-7ae0-7034-a9e8-fe35d563d87d/ac4f1f99b85fc69e9076a5e6af144889a0fed2c34dae5474c9c91ed49c1f262f",
+    "name": "ModelAnvil-SBOM-cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
     "packages": [
      {
-      "SPDXID": "SPDXRef-ModelAnvil-Model-01a25835-9a36-72d6-9d53-9c07bde593bd",
+      "SPDXID": "SPDXRef-ModelAnvil-Model-01a26384-7982-7e06-bfcf-548095875776",
       "checksums": [
        {
         "algorithm": "SHA256",
@@ -9107,12 +9179,12 @@ export const recorded = {
       "filesAnalyzed": false,
       "licenseConcluded": "apache-2.0",
       "licenseDeclared": "apache-2.0",
-      "name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
+      "name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
       "packageFileName": "model.safetensors",
       "versionInfo": "r1"
      },
      {
-      "SPDXID": "SPDXRef-Tokenizer-01a25835-828d-760e-bb1a-8d2c96c5265c",
+      "SPDXID": "SPDXRef-Tokenizer-01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
       "checksums": [
        {
         "algorithm": "SHA256",
@@ -9130,26 +9202,26 @@ export const recorded = {
     ],
     "relationships": [
      {
-      "relatedSpdxElement": "SPDXRef-ModelAnvil-Model-01a25835-9a36-72d6-9d53-9c07bde593bd",
+      "relatedSpdxElement": "SPDXRef-ModelAnvil-Model-01a26384-7982-7e06-bfcf-548095875776",
       "relationshipType": "DESCRIBES",
       "spdxElementId": "SPDXRef-DOCUMENT"
      },
      {
-      "relatedSpdxElement": "SPDXRef-Tokenizer-01a25835-828d-760e-bb1a-8d2c96c5265c",
+      "relatedSpdxElement": "SPDXRef-Tokenizer-01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
       "relationshipType": "DEPENDS_ON",
-      "spdxElementId": "SPDXRef-ModelAnvil-Model-01a25835-9a36-72d6-9d53-9c07bde593bd"
+      "spdxElementId": "SPDXRef-ModelAnvil-Model-01a26384-7982-7e06-bfcf-548095875776"
      }
     ],
     "spdxVersion": "SPDX-2.3"
    },
-   "spdx_id": "SPDXRef-ModelAnvil-Model-01a25835-9a36-72d6-9d53-9c07bde593bd",
+   "spdx_id": "SPDXRef-ModelAnvil-Model-01a26384-7982-7e06-bfcf-548095875776",
    "verified": true,
    "warnings": [
     "Licenses and dataset lineage are recorded metadata, not independently attested.",
     "Checksum verification does not establish production or hardware qualification."
    ]
   },
-  "/api/v1/run-details/training/01a25835-839e-73d0-8bc6-9f992d88092c/": {
+  "/api/v1/run-details/training/01a26384-60fa-7747-93ab-d6614af36481/": {
    "actions": {
     "cancel": {
      "acknowledged": false,
@@ -9157,7 +9229,7 @@ export const recorded = {
      "blocked_by": [
       "The job is 'succeeded' and no longer accepts cancellation."
      ],
-     "endpoint": "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/cancel/",
+     "endpoint": "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/cancel/",
      "requested": false
     },
     "resume": {
@@ -9168,8 +9240,8 @@ export const recorded = {
      ],
      "budget": {
       "headroom": null,
-      "policy": "01a25835-8304-717d-9972-dbbd685c00c1",
-      "policy_id": "01a25835-8304-717d-9972-dbbd685c00c1",
+      "policy": "01a26384-607e-7452-b789-42123745bcae",
+      "policy_id": "01a26384-607e-7452-b789-42123745bcae",
       "policy_name": "Local training steps",
       "reason": "Recovery reserves 0 remaining training_steps in a new job. Headroom: 1760.000000.",
       "remaining_steps": 0,
@@ -9178,13 +9250,13 @@ export const recorded = {
      },
      "checkpoint": {
       "available": true,
-      "checkpoint_id": "01a25835-9a22-7c92-9de3-70d5970a5d6f",
+      "checkpoint_id": "01a26384-7969-7d15-959d-520166d6834a",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
       "reason": "The latest committed checkpoint matches the pinned runtime contract and the training cursor.",
-      "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+      "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
       "step": 240
      },
-     "endpoint": "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/resume/",
+     "endpoint": "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/resume/",
      "operator_path": "Resume the latest committed cursor with identical pinned bytes, build, optimizer and sample order. Uncommitted computation may be repeated; committed steps are never charged twice.",
      "permission": {
       "required": "engineer",
@@ -9198,460 +9270,460 @@ export const recorded = {
    "checkpoints": {
     "resume_candidate": {
      "available": true,
-     "checkpoint_id": "01a25835-9a22-7c92-9de3-70d5970a5d6f",
+     "checkpoint_id": "01a26384-7969-7d15-959d-520166d6834a",
      "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
      "reason": "The latest committed checkpoint matches the pinned runtime contract and the training cursor.",
-     "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+     "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
      "step": 240
     },
     "rows": [
      {
-      "checkpoint_id": "01a25835-9583-7cb8-8d8a-d025d6637b87",
+      "checkpoint_id": "01a26384-744a-7d8c-94c5-5249a7c7509d",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.419435+00:00",
+      "created_at": "2026-12-11T05:12:34.634104+00:00",
       "is_valid": true,
-      "state_digest": "e8eb2ad0e4e40a89d1654c50f23e2cb06a3ec0805dd447fa8bc2b80fa27ec8d6",
+      "state_digest": "502ab8867d0c0089a4c3b81cad6c78e243ddb440505d9cc82894bb452511e980",
       "step": 191,
       "weights_sha256": "4dbfcce0a0ee51da872429be9dbf7ddc2fff870525039bcca299d161d209d679"
      },
      {
-      "checkpoint_id": "01a25835-959b-7985-b25e-bc0ee0dc64a1",
+      "checkpoint_id": "01a26384-746c-701b-a2f7-3954fb77ce20",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.443500+00:00",
+      "created_at": "2026-12-11T05:12:34.668860+00:00",
       "is_valid": true,
-      "state_digest": "a6043ea2693c191bfcd6770e136a622ed8a72dc8aa9f2182c93c49c308e4286d",
+      "state_digest": "769d927ae9a43de51d083e6e8bec1e5532fe1cacbe035e68242a7abd7a579e47",
       "step": 192,
       "weights_sha256": "1ac107a0d3adb1525d00fbfc83f0a0887857372e3e5b70b0be6988a2d7f558cc"
      },
      {
-      "checkpoint_id": "01a25835-95b4-7386-a494-31ac0a692d81",
+      "checkpoint_id": "01a26384-7489-7701-9050-b0cabc8ac04d",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.468294+00:00",
+      "created_at": "2026-12-11T05:12:34.697182+00:00",
       "is_valid": true,
-      "state_digest": "863ec5a5f7185aff67b309ae651ffd64f36e583f6c43c4b1852a4e7d308da607",
+      "state_digest": "0d3360d94116fa0851ad1bd325e88a786cef0e8635b7124660888460140187f4",
       "step": 193,
       "weights_sha256": "1ffa999b88ef6d6897028ee1856aee88d4064b3b011f6e6b1dccc7559233e13e"
      },
      {
-      "checkpoint_id": "01a25835-95cd-7835-82b0-8e2425f4de6d",
+      "checkpoint_id": "01a26384-74a7-7043-a869-ff42df58b206",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.493257+00:00",
+      "created_at": "2026-12-11T05:12:34.727040+00:00",
       "is_valid": true,
-      "state_digest": "347c91de82df4c56bd00feaf10566f0c42a3db70481fa2e5eb7f4c746c39a840",
+      "state_digest": "ba1fd636209bebe93238a73821150f389a905aaa49a90c64907b2fe3163626f2",
       "step": 194,
       "weights_sha256": "d3cdfea5b573bed2d53c6ba0fddb90f313f193eb8dfcd40a8adc1fe36c385b42"
      },
      {
-      "checkpoint_id": "01a25835-95e3-70a8-86e7-372719b07bff",
+      "checkpoint_id": "01a26384-74c1-71ae-86d2-f1e3df7529c0",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.515381+00:00",
+      "created_at": "2026-12-11T05:12:34.753535+00:00",
       "is_valid": true,
-      "state_digest": "48a263ee122e39bd1879c704afa10f1372a8e9de3dbfd8aec997b59446a6c102",
+      "state_digest": "71743b68276842bf2530feb7fa744d65b32ed50664d6dd40f9f9d5c59282169f",
       "step": 195,
       "weights_sha256": "29a78798f4f4d6f543ad407480110481308fb38171f77ea6d093c2dc9cd4657d"
      },
      {
-      "checkpoint_id": "01a25835-95f7-7989-b759-1d6b5ca79438",
+      "checkpoint_id": "01a26384-74d8-795f-bb01-4301771e9a76",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.535007+00:00",
+      "created_at": "2026-12-11T05:12:34.776804+00:00",
       "is_valid": true,
-      "state_digest": "09529fb704eba51222e9379ecef78cd8e9f21f5bafb926752d36bb74e6ec581b",
+      "state_digest": "4e6994388073d6a6cd23fc0bfbfbe2cabd187d7d86362d2c661f4f9f1dddc4db",
       "step": 196,
       "weights_sha256": "2d5077da36447b616a3d5576e0d2297ac231103eaced998954066e54f3f9dc06"
      },
      {
-      "checkpoint_id": "01a25835-960c-7789-b0b9-4304b6aa2b51",
+      "checkpoint_id": "01a26384-74f4-76c9-891f-e8f50599296a",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.556863+00:00",
+      "created_at": "2026-12-11T05:12:34.804340+00:00",
       "is_valid": true,
-      "state_digest": "bb36ef4c0c3578930510c8956c3cd7b9d592336452a0fb48e0678610efcb74b6",
+      "state_digest": "d277b69f25ad17252dcd6bd102ab8608e840f2d133382687a1663abe7f1532ed",
       "step": 197,
       "weights_sha256": "cb40b0eab46705d19fcf316562876ac27127fd19e4d0649710d05baebba82e05"
      },
      {
-      "checkpoint_id": "01a25835-9620-7e4a-83ea-b1bab647c51c",
+      "checkpoint_id": "01a26384-750c-787e-bbf6-b73c2978bf0e",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.576627+00:00",
+      "created_at": "2026-12-11T05:12:34.828350+00:00",
       "is_valid": true,
-      "state_digest": "48cfddb896f32c667769989c038d37a4ff93c9d311a4f1e6e7eda6b9c4494bd8",
+      "state_digest": "4578fd3fb26bec4408fdb1181ff4bc9a3b1af3e2abb8475ef5b1463a88c2e464",
       "step": 198,
       "weights_sha256": "6220b2e241707f8ddd376c4a89d2a65e862ccd9db47a30a75bcee8083943baf1"
      },
      {
-      "checkpoint_id": "01a25835-963b-7c45-872a-690b0325d60b",
+      "checkpoint_id": "01a26384-752d-7a12-b7ec-dccd3d181be1",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.603462+00:00",
+      "created_at": "2026-12-11T05:12:34.861148+00:00",
       "is_valid": true,
-      "state_digest": "ef9a55b165fd3a4e203b43f1ea4b6c1c3a18865521a7309f7b14e77aa15caa86",
+      "state_digest": "fc1d2d4385fcd2ff718cb46533b6988dd808cc2cab29c1770b111415a7eaf8f7",
       "step": 199,
       "weights_sha256": "7d86772dc822a5554491770b2cea6300693138ef870a3cea1c048b9ccbbf2be8"
      },
      {
-      "checkpoint_id": "01a25835-9652-73c9-9f1d-0d8d2f0a7501",
+      "checkpoint_id": "01a26384-7549-7919-afc7-836230251521",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.626029+00:00",
+      "created_at": "2026-12-11T05:12:34.889046+00:00",
       "is_valid": true,
-      "state_digest": "b7154597e0e09dca2e2863e22e2f45b55f0fbf738ab99a94ae7cd03c9f2ab750",
+      "state_digest": "168a302cd0a7fdff9f4235866041b5d580cbb2705be11c358637386ced5f1222",
       "step": 200,
       "weights_sha256": "b6edfdb8de9a20c02415b8bbf54ef61ee88e4fa26a4dd68e5aa0d1c22a7fe550"
      },
      {
-      "checkpoint_id": "01a25835-9664-7a4c-bdfb-ce90fffe9293",
+      "checkpoint_id": "01a26384-755e-79c5-aa9b-b8d8eb7e4b03",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.644191+00:00",
+      "created_at": "2026-12-11T05:12:34.910300+00:00",
       "is_valid": true,
-      "state_digest": "b7b7db72401141a694ffd2351cabe69fcf20073ce7939dba9c36df971b950c7d",
+      "state_digest": "629d619d40edcea9100dc011ed91e82b5472a42ca2370bb5189b7cf4161ef578",
       "step": 201,
       "weights_sha256": "4efc83168bde60888caf6d02072c47a28a5e310e9942e729bfc7d9179eee3d52"
      },
      {
-      "checkpoint_id": "01a25835-967a-7a6d-87fd-b1c0066b6116",
+      "checkpoint_id": "01a26384-7577-7a5d-84bd-abb603fdee75",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.666266+00:00",
+      "created_at": "2026-12-11T05:12:34.935823+00:00",
       "is_valid": true,
-      "state_digest": "7eaeaa1e08ba5c86151968d94789f2e7a0a973483bf3afa8eaaa9212f66eaa91",
+      "state_digest": "acd73a10a49e22082a3febf3317ef9207f02053c50a9e96ff31821c5a4dcbaff",
       "step": 202,
       "weights_sha256": "0c7fdbaeb7e618eacc53c1d89baa17336fe9ae01faf31aa06807b40b4705c933"
      },
      {
-      "checkpoint_id": "01a25835-9690-7922-9aa1-d25d9a6fd09d",
+      "checkpoint_id": "01a26384-7591-7bfb-95fe-3fbbb9f5cf74",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.688405+00:00",
+      "created_at": "2026-12-11T05:12:34.961891+00:00",
       "is_valid": true,
-      "state_digest": "641c269d7760a05ac258d923c59e7aa66a6f45335b8b1e39fcf72904a1b28280",
+      "state_digest": "4a350798dae06aa92fcf98266450142690a6026f286a4bf6fa5da2e5aa0409f4",
       "step": 203,
       "weights_sha256": "9664b082a7e0c5b447cd5425518fc886c7e87dc10e3340a5856a8673ce0f8bbd"
      },
      {
-      "checkpoint_id": "01a25835-96a7-7d76-bc13-0f6fb841dd9b",
+      "checkpoint_id": "01a26384-75ac-7f87-98af-b2fc69a6555f",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.711223+00:00",
+      "created_at": "2026-12-11T05:12:34.988756+00:00",
       "is_valid": true,
-      "state_digest": "e43aad0490c9806a8a3420307220fbea55ff3eb792d5b7afd204b005cfdf7d95",
+      "state_digest": "36915e5e277e0534b3a8f723fa9cab120b22cffc6f533b97f3bdb022e24f0eec",
       "step": 204,
       "weights_sha256": "af1da2e4b378887a6e8a0c91428c985989beaa53b1da0d2a9889ff8c69376459"
      },
      {
-      "checkpoint_id": "01a25835-96bf-7648-9e8b-90304191c87e",
+      "checkpoint_id": "01a26384-75cd-74a8-9244-e086051065f5",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.735048+00:00",
+      "created_at": "2026-12-11T05:12:35.021448+00:00",
       "is_valid": true,
-      "state_digest": "8373e166ecd5c267103b5b29165bbfefc20b8aa62a29d199da141504e30d439d",
+      "state_digest": "7831d44844892bbf1bd457b475c87c8c6e7c060c6f06086246a8ae547980face",
       "step": 205,
       "weights_sha256": "ccc5da39ee39fd17e040c158d087bfb643b509298297ec756c8bb04e4d705fd8"
      },
      {
-      "checkpoint_id": "01a25835-96d2-701c-855d-7835e09d92a0",
+      "checkpoint_id": "01a26384-75e5-7efc-b31b-ad6c0f3e1eec",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.754912+00:00",
+      "created_at": "2026-12-11T05:12:35.045049+00:00",
       "is_valid": true,
-      "state_digest": "31ae48a5013c51ea510ff46f9543e5658af651e386575b27b7d6e99b8d7449aa",
+      "state_digest": "0bd698b57e0d99fe230a8fcb5f1216421984a0e98ef2f5d4bd74edc094198cbb",
       "step": 206,
       "weights_sha256": "83f661bbc13807e57218424e2d6aa2908faaf5bb41dec2c94015494751404746"
      },
      {
-      "checkpoint_id": "01a25835-96ea-7ed8-97c2-837643dc6d67",
+      "checkpoint_id": "01a26384-75ff-7b78-9cee-7cf855fb8acc",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.778388+00:00",
+      "created_at": "2026-12-11T05:12:35.071217+00:00",
       "is_valid": true,
-      "state_digest": "c4eea614f8a0f358d5b22298a889f6262f06190178e74b19c44cb576d4481e46",
+      "state_digest": "78f4192b8ea22b2d2cea2003bd513a942801e179726f23a924fd813209c4f0af",
       "step": 207,
       "weights_sha256": "0bf7c1a26e59abfbb19daf277b18afa030f1c7d687b384e8f34f6418c1168bc0"
      },
      {
-      "checkpoint_id": "01a25835-9704-7e22-a206-5d2922310d2b",
+      "checkpoint_id": "01a26384-761c-7e3c-9632-79a433d24421",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.804098+00:00",
+      "created_at": "2026-12-11T05:12:35.100086+00:00",
       "is_valid": true,
-      "state_digest": "59a054508a5f3070d0b7dcda7dade70c82425cba8868c7df547a5b9294fd9abe",
+      "state_digest": "4fb664ebe95a1c6695347d1d27927eedd14403ac19251424bb7172976520858e",
       "step": 208,
       "weights_sha256": "aa99023fddd04aabe00a47c727acd00121e7e51a1c5cd01ce67886f3cd7ffaac"
      },
      {
-      "checkpoint_id": "01a25835-971a-7946-a969-59e242dc20a3",
+      "checkpoint_id": "01a26384-7636-7b39-8bdb-97bcac871fd3",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.826854+00:00",
+      "created_at": "2026-12-11T05:12:35.126686+00:00",
       "is_valid": true,
-      "state_digest": "02e53f6748b35798123202fee16b3164086967e952c41b08b8184d664bccd648",
+      "state_digest": "0cf4d3932054cd928dd99ffd35ee2f30a768ac58188b1bba485213870dd1abd4",
       "step": 209,
       "weights_sha256": "3f0d0fa721dc16d1f764f18d4042b594f31eccb3911fdc3f9c9e23f44bc6b835"
      },
      {
-      "checkpoint_id": "01a25835-9731-77d0-81ef-037f43207000",
+      "checkpoint_id": "01a26384-7651-74c9-99a7-08ac85280fb8",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.849846+00:00",
+      "created_at": "2026-12-11T05:12:35.153027+00:00",
       "is_valid": true,
-      "state_digest": "1aad517085796d2817cf0c68a8716359f2738b8adc500b737866458eaacd25d8",
+      "state_digest": "18ea04e7d335db7a1477df1557a5f8c5bcbf53914271ea7a314a484374d032c4",
       "step": 210,
       "weights_sha256": "39a28479a03b5fef56f6096a32184bf4d91c2d577668bde6de8bf49e68bfb308"
      },
      {
-      "checkpoint_id": "01a25835-9747-7dd9-bb05-9fd0bb308bcb",
+      "checkpoint_id": "01a26384-766a-78a7-8218-67665f6f29f9",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.871235+00:00",
+      "created_at": "2026-12-11T05:12:35.178035+00:00",
       "is_valid": true,
-      "state_digest": "bfd1bbf6453c07805ddc393ea547050687f6d1c53e2c23631b7ec4dd8a68251a",
+      "state_digest": "657f958694626727ae686d9a53af613a6b16f9106b8a51b7fda2f3f279bfa0bf",
       "step": 211,
       "weights_sha256": "4cd803b8f909aaf911e77a223444f25ff1bf377896b4db74c2bd5f55de51504b"
      },
      {
-      "checkpoint_id": "01a25835-975e-7556-bc66-c0a13e0ae789",
+      "checkpoint_id": "01a26384-7683-7adc-8cb6-cff33844c909",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.894668+00:00",
+      "created_at": "2026-12-11T05:12:35.203586+00:00",
       "is_valid": true,
-      "state_digest": "aff12a087387a15f0895f7a162053ea07da0ff71151f6d65b783a0b2d51f51b3",
+      "state_digest": "a603da863b4e2b70f706d24ab0c07282565dab69ce2518de8e423e74dd8dbbeb",
       "step": 212,
       "weights_sha256": "ff881f5aa185768a9d3844a5e47300891f503bd3b0bd225ae788c23b7fcc2dd8"
      },
      {
-      "checkpoint_id": "01a25835-977a-7a28-aaaf-220b5231daba",
+      "checkpoint_id": "01a26384-76a2-7ca3-a214-7896e1320fe6",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.922001+00:00",
+      "created_at": "2026-12-11T05:12:35.234051+00:00",
       "is_valid": true,
-      "state_digest": "ac74efa81505446927cfc004cf373015792126c1393af02ef1e210f211b2d274",
+      "state_digest": "85c0fc70aa9636bc8cb99e511c7f72bab51a075f04f671d1cdd3ae849d3cda30",
       "step": 213,
       "weights_sha256": "f24ca6ddee2e8b50b409ff2a8b5a862932e8403bb63b514584509b77dae5ce85"
      },
      {
-      "checkpoint_id": "01a25835-9795-7c8c-81eb-2373b7941fc4",
+      "checkpoint_id": "01a26384-76bf-7921-a6cc-98762b473e2b",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.949413+00:00",
+      "created_at": "2026-12-11T05:12:35.263600+00:00",
       "is_valid": true,
-      "state_digest": "9017f0ed5a17ff9570f7a365f04d648fe6868e241e87eb464dfbb20308ebed98",
+      "state_digest": "93b88465d032539344821930e8f2fc123e2aa96c4bae526df04091325893d727",
       "step": 214,
       "weights_sha256": "71a4f7447c30ba1365385ff46c4329007a20e3ac19472d76ec152f9cebf90fae"
      },
      {
-      "checkpoint_id": "01a25835-97ac-7b7b-909b-71e30f50a689",
+      "checkpoint_id": "01a26384-76d7-7701-897c-be026cec80c5",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.972412+00:00",
+      "created_at": "2026-12-11T05:12:35.287831+00:00",
       "is_valid": true,
-      "state_digest": "24fcc78fcca913ced5203f487ac64038b456122b701e45fe4896b467a268ed77",
+      "state_digest": "259d6ad89aa1575a5316e4721b0258900a6fcff771a528a1ea264ca8a7ad2ee4",
       "step": 215,
       "weights_sha256": "1bdd3be3936b0a434c7b3adf1f5ba554fa2aaffbfd47ec2d8e0df8b2edf58bfc"
      },
      {
-      "checkpoint_id": "01a25835-97be-7986-b2c4-845592283162",
+      "checkpoint_id": "01a26384-76eb-7670-a533-483259e50fb5",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:36.990131+00:00",
+      "created_at": "2026-12-11T05:12:35.307586+00:00",
       "is_valid": true,
-      "state_digest": "6e5299e5bd95f9b480c5f712a490c4fce48d10b373b6ab475777d1cb69714207",
+      "state_digest": "119b2d77fe89c556396bfbe301542d95d2543bfb80ba28d276b7503e2c37d4a0",
       "step": 216,
       "weights_sha256": "265401fd1bcbe6799dfcea965b62f6cb1f66134d6d34cf3b459023b9e64d5d7c"
      },
      {
-      "checkpoint_id": "01a25835-97d4-78c0-a553-58fa850ee939",
+      "checkpoint_id": "01a26384-7705-79aa-9def-a0d65e83ce82",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.012880+00:00",
+      "created_at": "2026-12-11T05:12:35.333176+00:00",
       "is_valid": true,
-      "state_digest": "f13e65ff86dc7920ec5a8e9b50dec14987ed213224ae1a1c384adbb8812128ef",
+      "state_digest": "053e63342f9045fa72bca3c9598baa703f9e4a777a280995c984a8b19b51baf6",
       "step": 217,
       "weights_sha256": "dae7a6d8f40c1771bc6eb48db45c36c11f2ff8ac66786136f15e62514c0f599f"
      },
      {
-      "checkpoint_id": "01a25835-97f8-7065-9fb0-8a12255d5650",
+      "checkpoint_id": "01a26384-771f-7e6b-b9a7-ad856f2f950e",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.048599+00:00",
+      "created_at": "2026-12-11T05:12:35.359685+00:00",
       "is_valid": true,
-      "state_digest": "c70b0d493cbaeb11f8abcd352000ec22bda22774576873af4950049735bd62e2",
+      "state_digest": "6f29a43f05d308a07674e197e4b17324c40bf129dc7590c94d3c7eb56f8d8ac7",
       "step": 218,
       "weights_sha256": "1c200aacef07c0c7fb1d184aee5620a666ee5aa0d9d2097054201e279835b7e4"
      },
      {
-      "checkpoint_id": "01a25835-981f-7b43-8fee-ad733b4ff744",
+      "checkpoint_id": "01a26384-773a-7bf5-b197-25e7d76bb066",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.087430+00:00",
+      "created_at": "2026-12-11T05:12:35.386362+00:00",
       "is_valid": true,
-      "state_digest": "5e1ff50554166574e573d6c40eb0e375015e05ca840427dd83c06d304979fbf4",
+      "state_digest": "a34064eb44cdbdb459c029aaf3b87584bb6ff6bd231adfd93a71b0e79a72d902",
       "step": 219,
       "weights_sha256": "4699d86dbdfffc1431c2e29b77af6acc3ba2e55dfa28c2871f12d5f259f9e7e2"
      },
      {
-      "checkpoint_id": "01a25835-9848-7033-95fe-e47639e830f9",
+      "checkpoint_id": "01a26384-7756-736d-862c-c49fe647a80c",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.128742+00:00",
+      "created_at": "2026-12-11T05:12:35.414416+00:00",
       "is_valid": true,
-      "state_digest": "d4e291a38e95b480b927af1a38f124769a6624a770c2869863f46edd53a7f144",
+      "state_digest": "d99ef325772bc8e42e8bebf61b5d3cd4e5f0aea844bd010af9e0206c9d0f736f",
       "step": 220,
       "weights_sha256": "d039807ffb29b917ae235e952b1021ad90d30bd823866f2ba886e8b432ed37bf"
      },
      {
-      "checkpoint_id": "01a25835-9863-713e-a7d6-ae5f494501c9",
+      "checkpoint_id": "01a26384-776c-7c85-ad97-469674558987",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.155424+00:00",
+      "created_at": "2026-12-11T05:12:35.436060+00:00",
       "is_valid": true,
-      "state_digest": "f04b3911f589007825df65de9da49c41609571d7b597269579e23c889cef9f77",
+      "state_digest": "dc5c50fb8d6885fd3e21a2595b3cf747a89f362d11a127aefe3a46c0135800e4",
       "step": 221,
       "weights_sha256": "73c38f4f41f99c7883696672ff61c4aadec9de1c27c611e8c85375694fdb7a29"
      },
      {
-      "checkpoint_id": "01a25835-987a-7fd8-87f3-50bf973a76f1",
+      "checkpoint_id": "01a26384-7784-768c-ac1b-c8e3dd3784b1",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.178144+00:00",
+      "created_at": "2026-12-11T05:12:35.460482+00:00",
       "is_valid": true,
-      "state_digest": "73c1894b06d641bd9fbd6d509af7185471dee70acdc0818deab60c48cbe77638",
+      "state_digest": "c817b8574a1484aafdfd278e0b8f95490600a822a0d915d170bc40fe530c6d62",
       "step": 222,
       "weights_sha256": "c084bea5aa3c07eee41a5135e3ffdbe0a97faefb2f02b136c704e6393000d18f"
      },
      {
-      "checkpoint_id": "01a25835-9895-7611-af78-ca60d6377b22",
+      "checkpoint_id": "01a26384-779f-7551-81ac-3c60ac798fa4",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.205035+00:00",
+      "created_at": "2026-12-11T05:12:35.487203+00:00",
       "is_valid": true,
-      "state_digest": "4661dc7b451b7a88cefcd71b1c0e2a1dbf7c6675a4d2a897ca6aaca760e2116a",
+      "state_digest": "86dbbad798b07f536b04aaeef53fead6692d2146d10c893e16dacb19aa683c7b",
       "step": 223,
       "weights_sha256": "2593ca8a4b546b94a6ea31a3cd7a66bd694796a082a9ff228cf76007f4bb3767"
      },
      {
-      "checkpoint_id": "01a25835-98b0-7db2-ab5f-349a9592810b",
+      "checkpoint_id": "01a26384-77bc-7e2c-a77d-6dd118037a18",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.232211+00:00",
+      "created_at": "2026-12-11T05:12:35.516922+00:00",
       "is_valid": true,
-      "state_digest": "f243093fe50cfd0e6ea62a67f94c895bc04c89a51fbb7787f3978a68c7116d7d",
+      "state_digest": "d55627a959def5e0b452c6ae6fa6694928bdeea445aabbee20d74a6a9b113885",
       "step": 224,
       "weights_sha256": "de38fcf107780020a44e9b5ca5092562f53c5c07808c76107c50eaaa5d4fbf5a"
      },
      {
-      "checkpoint_id": "01a25835-98cb-7fc1-a182-b7ca34fa42e7",
+      "checkpoint_id": "01a26384-77da-7258-bb8d-578f5a76adab",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.259098+00:00",
+      "created_at": "2026-12-11T05:12:35.546652+00:00",
       "is_valid": true,
-      "state_digest": "5d23c53983abbc9263dd57a7e33a20ef2af4914a6663ea99cd0a98669e27c7aa",
+      "state_digest": "a94fab59aec6d8688a12015b428aa9a78ebff63a90c8ab38f5a22edafbf009cf",
       "step": 225,
       "weights_sha256": "c625cd6b903be186d7702b36cdc10cfed5a5a2c5c3e2b4e6ecf72fa3a836f698"
      },
      {
-      "checkpoint_id": "01a25835-98dc-76f4-8346-6bb375f61b4d",
+      "checkpoint_id": "01a26384-77ee-78d6-a623-394400a876fc",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.276847+00:00",
+      "created_at": "2026-12-11T05:12:35.566877+00:00",
       "is_valid": true,
-      "state_digest": "a6666355742f5fda062e9d220b1e6e059ac7750878370ba0dd38a475a64dc776",
+      "state_digest": "e4466ca183d9de967d6dbe531cb9d7aba77102e66934efdb8bb187fcd1c769c4",
       "step": 226,
       "weights_sha256": "08ef4723a321c594465aa65ae2a321cdec49cc894c198e7285701c2852b92f94"
      },
      {
-      "checkpoint_id": "01a25835-98f6-748e-a32a-d3883ae71772",
+      "checkpoint_id": "01a26384-780a-74d7-bb30-ec35cce0f2c3",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.302382+00:00",
+      "created_at": "2026-12-11T05:12:35.594847+00:00",
       "is_valid": true,
-      "state_digest": "e035bf81641284af45b46be3e3f1d8115ba7cf4182eeec659823779422bd7b57",
+      "state_digest": "77e524c14492d193988ec17ab09f18c41ead1baec640ce98833e86e45caeac57",
       "step": 227,
       "weights_sha256": "060b306112ee6e0ee922a3144af3a388eb2051e97f1c679faf9b1b2c5c1101b5"
      },
      {
-      "checkpoint_id": "01a25835-990d-7d7b-aabc-e454e6d82ce6",
+      "checkpoint_id": "01a26384-7824-7944-b3a1-c5a5df938e26",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.325738+00:00",
+      "created_at": "2026-12-11T05:12:35.620918+00:00",
       "is_valid": true,
-      "state_digest": "56e6d28d90413bfbaff69d592f246b28c9534a455f6c491653d7a27531208695",
+      "state_digest": "98af7bbc9d930e2d9b709543dcfd5bd88a1fed2959398f9be13650c0797fe9f9",
       "step": 228,
       "weights_sha256": "b27de3c5a415f6968a5b40900c12e0cde7e3da708a243b7b42c5b06fe8f05653"
      },
      {
-      "checkpoint_id": "01a25835-9922-7765-aab1-17bb56fd2665",
+      "checkpoint_id": "01a26384-7840-79c8-8633-bcefb6a985b0",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.346625+00:00",
+      "created_at": "2026-12-11T05:12:35.648223+00:00",
       "is_valid": true,
-      "state_digest": "74ab8f3d83c62773b28d1a47796ad075bf4b516e6934195f17af403d8d2b2e84",
+      "state_digest": "03ce30cf48f5a23805358ad359ae14676bd046f4e7de610b2efc3cd33257fa17",
       "step": 229,
       "weights_sha256": "da2436271ea07d6d727c619f9b07ba7c4dbd853d83192e5adfe1cd530097ff1d"
      },
      {
-      "checkpoint_id": "01a25835-993b-70c8-bcfa-0af358d8f2ef",
+      "checkpoint_id": "01a26384-785c-75db-a72b-e4833e27cda3",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.371556+00:00",
+      "created_at": "2026-12-11T05:12:35.676016+00:00",
       "is_valid": true,
-      "state_digest": "9c1387a756f504e1c541e364dd4c2dd075fbbb2d295b814180f35e63a271f2c4",
+      "state_digest": "9c28aa5203fa14a3573b2d5a26e0141d758211946e9e754f27272953927bf3d2",
       "step": 230,
       "weights_sha256": "e76ff55be84a39acfee9fda484111fca986eb1314e3a34b8a24b52d11cb4bdb9"
      },
      {
-      "checkpoint_id": "01a25835-994f-76f7-8851-baca5e64b66e",
+      "checkpoint_id": "01a26384-7871-77ca-b867-aae165fc896b",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.391669+00:00",
+      "created_at": "2026-12-11T05:12:35.697148+00:00",
       "is_valid": true,
-      "state_digest": "b143e28f7b5f85bb6a6b07ce6518807a078fb146378f2a93a259f16edfcf23e6",
+      "state_digest": "f76ab55ee51f4fa2b1ecddebbe7aa22e913d93280f8fdbfafcf761b814b5972a",
       "step": 231,
       "weights_sha256": "3b1c453f15f7dc38228fff3400b3820e72ab4c3de9bf8f9faaee6d01078b7458"
      },
      {
-      "checkpoint_id": "01a25835-9967-7b21-ba02-73241b8a96e8",
+      "checkpoint_id": "01a26384-788b-79e8-bf1e-8a89a7f51d38",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.415086+00:00",
+      "created_at": "2026-12-11T05:12:35.723477+00:00",
       "is_valid": true,
-      "state_digest": "80a9de068ca32371131a73b5630fcb8b2e05533e52e6470a6861f11226dd0f7b",
+      "state_digest": "8a9cad1749746d6ed5de1e03c0a24fda373616d35dd1188637ec8d941a543ed6",
       "step": 232,
       "weights_sha256": "8851bf33294fbbc1ee8258ec939bf364c49e901db1f4d170c95601b3d84112aa"
      },
      {
-      "checkpoint_id": "01a25835-997e-785f-8e00-d8cbf9166a81",
+      "checkpoint_id": "01a26384-78a6-798e-b7dc-49e7bf49c4f1",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.438547+00:00",
+      "created_at": "2026-12-11T05:12:35.750320+00:00",
       "is_valid": true,
-      "state_digest": "9e277c6061ccf4e6d49b9d7ecb6d0a12942ab1e896153e3309928192d4e69a81",
+      "state_digest": "918e0964bf4bd5015f8d741372817c62b3fa3df1d374be6e4ef8a5612411efc1",
       "step": 233,
       "weights_sha256": "cbe646d14c0322b4513534e55e4cf97c1868ad7c54f122e3ea0bd73497951d85"
      },
      {
-      "checkpoint_id": "01a25835-9992-73d9-9529-5a14ee9b3948",
+      "checkpoint_id": "01a26384-78bd-7111-87e7-66a6509ed574",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.458744+00:00",
+      "created_at": "2026-12-11T05:12:35.773985+00:00",
       "is_valid": true,
-      "state_digest": "33ffe800a36dbb5edf72778d1c5a8fe867b8d60552c2ca94a9f0392c755ad003",
+      "state_digest": "7c3534b8d28ba9ba70fe40e4cd26723a1451f09b88d2c665b8a02f18e403c75f",
       "step": 234,
       "weights_sha256": "7c3d555c06e72e2baa5129865288e1825fc9e53163ded706560855886a61528d"
      },
      {
-      "checkpoint_id": "01a25835-99ac-76d3-9fdb-41e2109caf54",
+      "checkpoint_id": "01a26384-78da-71d6-b4c2-b131610525c6",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.484197+00:00",
+      "created_at": "2026-12-11T05:12:35.802579+00:00",
       "is_valid": true,
-      "state_digest": "502c9424f63c58150952b8efbee496e5c0900b969ef986f855f6a1ffd4f06df1",
+      "state_digest": "dee055897bf350285f89d1a2fd9830943d65fb44adbc7d637ea0a5b41e91549e",
       "step": 235,
       "weights_sha256": "4d02bd1380dd918ffca5271d14b5c0338f4c22f95ff24b73ec0176f0eb01e305"
      },
      {
-      "checkpoint_id": "01a25835-99c0-78e9-becf-2f1be6cc6261",
+      "checkpoint_id": "01a26384-78f0-7627-952d-832a1febb916",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.504128+00:00",
+      "created_at": "2026-12-11T05:12:35.824481+00:00",
       "is_valid": true,
-      "state_digest": "739255f137e6bd792b01c4546142a774ab8b07752051447f609af7f05b4bdf84",
+      "state_digest": "f0f675850b177db1d50fb498a370cd364e9d1caf9bdfd6492e56c36a2f1d22b7",
       "step": 236,
       "weights_sha256": "e16be3ca3c11dea23fe1056aa40045b0dc7adaa9f70dc55dffe3e592a0707be6"
      },
      {
-      "checkpoint_id": "01a25835-99d8-78f1-b87a-0559fc0a4c9d",
+      "checkpoint_id": "01a26384-790c-79e5-8cb9-c0f0ca452ce2",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.528228+00:00",
+      "created_at": "2026-12-11T05:12:35.852329+00:00",
       "is_valid": true,
-      "state_digest": "7a8a62d38829f600eccf691c48b1bd2c538e76c57eb21ec81c75a16cdc5b691e",
+      "state_digest": "a85454ab790468ec2c4567b2a2a682c53ea80de8a9b3f7c55a9e3d4168e0d513",
       "step": 237,
       "weights_sha256": "e4725d7f9744e9028b8434f23e6287d7692ff329d800b64e4744cc00fc369f98"
      },
      {
-      "checkpoint_id": "01a25835-99f1-774f-8117-d52aab54652e",
+      "checkpoint_id": "01a26384-792b-7777-b5d2-11b047ade934",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.553012+00:00",
+      "created_at": "2026-12-11T05:12:35.883035+00:00",
       "is_valid": true,
-      "state_digest": "0e158a2424b068086838da2838fbd555d96aa2b7e0a69f3ce0b565e76becce68",
+      "state_digest": "f38934287b4cb8ea8520bf4df02b2cbbc46350a5231a30a91779b5b2feff47cb",
       "step": 238,
       "weights_sha256": "b7b45c4b46f567899c77ea847cb93655e06b38997463f3125c3b89b2708b118e"
      },
      {
-      "checkpoint_id": "01a25835-9a09-78de-9429-bebaee19492b",
+      "checkpoint_id": "01a26384-794a-734f-a2eb-60aabf1b990a",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.577864+00:00",
+      "created_at": "2026-12-11T05:12:35.914641+00:00",
       "is_valid": true,
-      "state_digest": "c092f69465f44b3d6c73eff39e04202c60009b3eb8089cdd3c334399334dd51f",
+      "state_digest": "ef3301e6eff2ddfbb197fb0fdbbe7b3724d8d19f7a9cb426c6a43210dc337b15",
       "step": 239,
       "weights_sha256": "6566f909d265ea30a88da36998b6d6c3a81b894f0bdc3211990e59ef707d4f5c"
      },
      {
-      "checkpoint_id": "01a25835-9a22-7c92-9de3-70d5970a5d6f",
+      "checkpoint_id": "01a26384-7969-7d15-959d-520166d6834a",
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-      "created_at": "2026-12-09T00:30:37.602340+00:00",
+      "created_at": "2026-12-11T05:12:35.945522+00:00",
       "is_valid": true,
-      "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+      "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
       "step": 240,
       "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
      }
@@ -9673,15 +9745,15 @@ export const recorded = {
     "source": "Pinned CPU character SFT; measured metrics and fenced checkpoints"
    },
    "execution_mode": "worker",
-   "generated_at": "2026-12-09T00:30:38.673662+00:00",
-   "id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+   "generated_at": "2026-12-11T05:12:37.237411+00:00",
+   "id": "01a26384-60fa-7747-93ab-d6614af36481",
    "inputs": {
-    "base_model_version": "01a25835-8298-7b4e-b473-bf6a33d87142",
+    "base_model_version": "01a26384-5ed1-7859-95b8-021ff49d32b2",
     "dataset_manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-    "dataset_revision": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+    "dataset_revision": "01a26384-6045-7134-ab68-72b7cb58bb66",
     "initialization_seed": 42,
     "job_payload": {
-     "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+     "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
      "type": "qualified_training"
     },
     "job_requirements": {
@@ -9689,9 +9761,9 @@ export const recorded = {
      "training_runtime": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d"
     },
     "pinned_inputs": {
-     "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+     "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
      "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-     "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+     "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
      "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
      "config": {
       "lora_alpha": 4,
@@ -9702,7 +9774,7 @@ export const recorded = {
      },
      "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
      "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-     "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+     "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
      "optimizer": {
       "algorithm": "sgd",
       "learning_rate": 0.05,
@@ -9710,12 +9782,12 @@ export const recorded = {
      },
      "pool_id": 1,
      "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-     "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+     "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
      "runtime": "modelanvil.cpu-character-sft.v1",
      "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
      "steps": 240,
      "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-     "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+     "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
      "validation": {
       "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "interval": 0
@@ -9723,1620 +9795,1620 @@ export const recorded = {
     },
     "recipe_type": "full_sft",
     "runtime_contract": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
-    "tokenizer_version": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+    "tokenizer_version": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
     "total_steps": 240
    },
    "kind": "training",
    "links": {
-    "base_model_version": "01a25835-8298-7b4e-b473-bf6a33d87142",
-    "dataset_revision": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+    "base_model_version": "01a26384-5ed1-7859-95b8-021ff49d32b2",
+    "dataset_revision": "01a26384-6045-7134-ab68-72b7cb58bb66",
     "evaluation_runs": [
-     "01a25835-9ae9-7add-8999-208a64371ec6"
+     "01a26384-7a82-7cd8-9605-01462ee3e763"
     ],
-    "job": "01a25835-839f-7c42-badc-e88986e4c793",
-    "output_model_version": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+    "job": "01a26384-60fc-7853-811b-9f37b7576d65",
+    "output_model_version": "01a26384-7982-7e06-bfcf-548095875776",
     "recovery_parent": null,
-    "tokenizer_version": "01a25835-828d-760e-bb1a-8d2c96c5265c",
-    "training_run": "01a25835-839e-73d0-8bc6-9f992d88092c"
+    "tokenizer_version": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
+    "training_run": "01a26384-60fa-7747-93ab-d6614af36481"
    },
    "metrics": {
     "latest_loss": 2.167707010665275,
     "rows": [
      {
-      "cpu_seconds": 0.009288002999999989,
-      "engine_wall_seconds": 0.009287205999953585,
+      "cpu_seconds": 0.010598428999998077,
+      "engine_wall_seconds": 0.010597715999892898,
       "loss": 3.130301057605935,
       "post_update_loss": 2.7334603502671686,
       "step": 41,
       "training_pairs": 32
      },
      {
-      "cpu_seconds": 0.011532676999999936,
-      "engine_wall_seconds": 0.011799074000009568,
+      "cpu_seconds": 0.013381534999997058,
+      "engine_wall_seconds": 0.013428850000082093,
       "loss": 2.790421992402459,
       "post_update_loss": 2.509705833583932,
       "step": 42,
       "training_pairs": 40
      },
      {
-      "cpu_seconds": 0.014084941000000128,
-      "engine_wall_seconds": 0.01408438900011788,
+      "cpu_seconds": 0.015740243999999848,
+      "engine_wall_seconds": 0.015739546000077098,
       "loss": 3.0704509768641493,
       "post_update_loss": 2.661429114274184,
       "step": 43,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.01628697099999954,
-      "engine_wall_seconds": 0.016316158999870822,
+      "cpu_seconds": 0.018686980999998326,
+      "engine_wall_seconds": 0.018686374000026262,
       "loss": 2.9705125861555284,
       "post_update_loss": 2.632938699434826,
       "step": 44,
       "training_pairs": 55
      },
      {
-      "cpu_seconds": 0.01516444700000008,
-      "engine_wall_seconds": 0.015163573000108954,
+      "cpu_seconds": 0.017634937000000406,
+      "engine_wall_seconds": 0.017634385000064867,
       "loss": 3.1999035683125316,
       "post_update_loss": 2.696232865958495,
       "step": 45,
       "training_pairs": 53
      },
      {
-      "cpu_seconds": 0.006836715000000382,
-      "engine_wall_seconds": 0.006835986999931265,
+      "cpu_seconds": 0.007848132999999535,
+      "engine_wall_seconds": 0.00785875099995792,
       "loss": 2.6842632459505316,
       "post_update_loss": 2.2932008229956877,
       "step": 46,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013450495999999035,
-      "engine_wall_seconds": 0.013552880999895933,
+      "cpu_seconds": 0.015268738999999698,
+      "engine_wall_seconds": 0.0152681740000844,
       "loss": 3.020168993618581,
       "post_update_loss": 2.6596357852455,
       "step": 47,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.012028484000000006,
-      "engine_wall_seconds": 0.012028326000063316,
+      "cpu_seconds": 0.014053793999998732,
+      "engine_wall_seconds": 0.014077082000085284,
       "loss": 2.757371858825387,
       "post_update_loss": 2.3336093927391865,
       "step": 48,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.01010934600000013,
-      "engine_wall_seconds": 0.010354190000043673,
+      "cpu_seconds": 0.01157340600000012,
+      "engine_wall_seconds": 0.01159638800004359,
       "loss": 3.0056244720162293,
       "post_update_loss": 2.5842135755038282,
       "step": 49,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.013851646000000883,
-      "engine_wall_seconds": 0.013970126999993226,
+      "cpu_seconds": 0.016007674000000804,
+      "engine_wall_seconds": 0.016138138000087565,
       "loss": 2.6126455680579577,
       "post_update_loss": 2.2313200188307136,
       "step": 50,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.007742735999999084,
-      "engine_wall_seconds": 0.007742182000129105,
+      "cpu_seconds": 0.008952009000001482,
+      "engine_wall_seconds": 0.008951369999977032,
       "loss": 2.8645711768157347,
       "post_update_loss": 2.4693414864302285,
       "step": 51,
       "training_pairs": 26
      },
      {
-      "cpu_seconds": 0.012976594000001285,
-      "engine_wall_seconds": 0.01322891199993137,
+      "cpu_seconds": 0.01515393900000106,
+      "engine_wall_seconds": 0.01520972699995582,
       "loss": 3.085052793538962,
       "post_update_loss": 2.603718893104578,
       "step": 52,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.01365031899999991,
-      "engine_wall_seconds": 0.013649654999881022,
+      "cpu_seconds": 0.016256492000000122,
+      "engine_wall_seconds": 0.016255880000016987,
       "loss": 2.853540030473082,
       "post_update_loss": 2.4402064894138604,
       "step": 53,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.009888543999998944,
-      "engine_wall_seconds": 0.009953090999943015,
+      "cpu_seconds": 0.01143154000000024,
+      "engine_wall_seconds": 0.011430854000082036,
       "loss": 2.7010695186065106,
       "post_update_loss": 2.3659782554947575,
       "step": 54,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.014988329000001244,
-      "engine_wall_seconds": 0.014988013999982286,
+      "cpu_seconds": 0.017371848999999884,
+      "engine_wall_seconds": 0.017371327999853747,
       "loss": 2.791184319035433,
       "post_update_loss": 2.4901315937970274,
       "step": 55,
       "training_pairs": 51
      },
      {
-      "cpu_seconds": 0.008381626000000253,
-      "engine_wall_seconds": 0.008421389999966777,
+      "cpu_seconds": 0.009663445000001047,
+      "engine_wall_seconds": 0.009662953999850288,
       "loss": 2.606611691370379,
       "post_update_loss": 2.2032554111340645,
       "step": 56,
       "training_pairs": 29
      },
      {
-      "cpu_seconds": 0.013383544999999941,
-      "engine_wall_seconds": 0.01366521099998863,
+      "cpu_seconds": 0.016130260000000618,
+      "engine_wall_seconds": 0.0161655360000168,
       "loss": 2.976528215942653,
       "post_update_loss": 2.578612072729627,
       "step": 57,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.014020107999998643,
-      "engine_wall_seconds": 0.014361633999897094,
+      "cpu_seconds": 0.016889492999997202,
+      "engine_wall_seconds": 0.018497733999993216,
       "loss": 2.666278691782202,
       "post_update_loss": 2.3027603804366414,
       "step": 58,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.014401041999999364,
-      "engine_wall_seconds": 0.014400589999922886,
+      "cpu_seconds": 0.017223278999999536,
+      "engine_wall_seconds": 0.01854683499982457,
       "loss": 2.836612305367426,
       "post_update_loss": 2.5229307884734746,
       "step": 59,
       "training_pairs": 50
      },
      {
-      "cpu_seconds": 0.011983394999999675,
-      "engine_wall_seconds": 0.012219209000022602,
+      "cpu_seconds": 0.013988598000000962,
+      "engine_wall_seconds": 0.014442512999949031,
       "loss": 2.7873881741740316,
       "post_update_loss": 2.5069442185668924,
       "step": 60,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.008931047999999109,
-      "engine_wall_seconds": 0.008974541000043246,
+      "cpu_seconds": 0.011294872999997096,
+      "engine_wall_seconds": 0.011294178000071042,
       "loss": 2.924088781662546,
       "post_update_loss": 2.4816991786356044,
       "step": 61,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.012392570999999464,
-      "engine_wall_seconds": 0.012635160000172618,
+      "cpu_seconds": 0.01552996699999909,
+      "engine_wall_seconds": 0.01716769499989823,
       "loss": 2.8544958371848894,
       "post_update_loss": 2.4975162641126913,
       "step": 62,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.00976420900000008,
-      "engine_wall_seconds": 0.009763642000052641,
+      "cpu_seconds": 0.011350534999998274,
+      "engine_wall_seconds": 0.011349699999982477,
       "loss": 2.6454381336969215,
       "post_update_loss": 2.2215002520087084,
       "step": 63,
       "training_pairs": 33
      },
      {
-      "cpu_seconds": 0.01688326400000051,
-      "engine_wall_seconds": 0.016882780000059938,
+      "cpu_seconds": 0.02138499400000171,
+      "engine_wall_seconds": 0.021407229000033112,
       "loss": 3.0281925160996273,
       "post_update_loss": 2.496641847579289,
       "step": 64,
       "training_pairs": 59
      },
      {
-      "cpu_seconds": 0.012674489000000122,
-      "engine_wall_seconds": 0.012673769999992146,
+      "cpu_seconds": 0.014963286999996939,
+      "engine_wall_seconds": 0.01497325000013916,
       "loss": 2.8152928927332215,
       "post_update_loss": 2.623471719917591,
       "step": 65,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.008080655999998854,
-      "engine_wall_seconds": 0.008080130999815083,
+      "cpu_seconds": 0.009367300999997497,
+      "engine_wall_seconds": 0.009366658999852007,
       "loss": 2.625816498003536,
       "post_update_loss": 2.290680766714797,
       "step": 66,
       "training_pairs": 28
      },
      {
-      "cpu_seconds": 0.012037187000000671,
-      "engine_wall_seconds": 0.012321293000013611,
+      "cpu_seconds": 0.015365021000000922,
+      "engine_wall_seconds": 0.015636168000128237,
       "loss": 2.668018635148804,
       "post_update_loss": 2.300067553147986,
       "step": 67,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.011404209000000165,
-      "engine_wall_seconds": 0.011403564000147526,
+      "cpu_seconds": 0.013194530999999898,
+      "engine_wall_seconds": 0.0131940169999325,
       "loss": 2.5036557465183833,
       "post_update_loss": 2.1376971415785264,
       "step": 68,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.011852248000000287,
-      "engine_wall_seconds": 0.011851395000121556,
+      "cpu_seconds": 0.015181915999999518,
+      "engine_wall_seconds": 0.015259476999972321,
       "loss": 2.407319834621771,
       "post_update_loss": 2.1580675207618754,
       "step": 69,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.01294119699999996,
-      "engine_wall_seconds": 0.012940596000134974,
+      "cpu_seconds": 0.015512153999999612,
+      "engine_wall_seconds": 0.01554364000003261,
       "loss": 2.664312680249518,
       "post_update_loss": 2.193856803669271,
       "step": 70,
       "training_pairs": 45
      },
      {
-      "cpu_seconds": 0.009022267000000639,
-      "engine_wall_seconds": 0.009021663999874363,
+      "cpu_seconds": 0.011425068000001204,
+      "engine_wall_seconds": 0.011424804999933258,
       "loss": 2.503234629762744,
       "post_update_loss": 2.0392185068933815,
       "step": 71,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.012355143000000623,
-      "engine_wall_seconds": 0.012529590999974971,
+      "cpu_seconds": 0.015955930000000507,
+      "engine_wall_seconds": 0.015976613000020734,
       "loss": 2.8046253365603366,
       "post_update_loss": 2.321483543541408,
       "step": 72,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.015092227000000236,
-      "engine_wall_seconds": 0.01514477499995337,
+      "cpu_seconds": 0.017783783000002273,
+      "engine_wall_seconds": 0.018271015999971496,
       "loss": 2.522427473150223,
       "post_update_loss": 2.068843390324805,
       "step": 73,
       "training_pairs": 52
      },
      {
-      "cpu_seconds": 0.011323265999999776,
-      "engine_wall_seconds": 0.01134613499993975,
+      "cpu_seconds": 0.01381498499999978,
+      "engine_wall_seconds": 0.013814496999884796,
       "loss": 2.460840386825808,
       "post_update_loss": 2.086953546078723,
       "step": 74,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.01162986900000007,
-      "engine_wall_seconds": 0.01178488000005018,
+      "cpu_seconds": 0.014058713000000722,
+      "engine_wall_seconds": 0.014058363000003737,
       "loss": 2.3671563672777736,
       "post_update_loss": 2.084962253112819,
       "step": 75,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.009628066999999518,
-      "engine_wall_seconds": 0.009627499000089301,
+      "cpu_seconds": 0.011711785999999336,
+      "engine_wall_seconds": 0.011711278000120728,
       "loss": 2.7938619542346355,
       "post_update_loss": 2.367707373406277,
       "step": 76,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.012177937999998889,
-      "engine_wall_seconds": 0.012177281000049334,
+      "cpu_seconds": 0.015880137999999988,
+      "engine_wall_seconds": 0.016016248999903837,
       "loss": 2.505151648376066,
       "post_update_loss": 2.108637789708641,
       "step": 77,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.01635032500000122,
-      "engine_wall_seconds": 0.016349816999991162,
+      "cpu_seconds": 0.018801063000001506,
+      "engine_wall_seconds": 0.01880058899996584,
       "loss": 2.5495282730189315,
       "post_update_loss": 2.1943460271294764,
       "step": 78,
       "training_pairs": 58
      },
      {
-      "cpu_seconds": 0.015931761000000932,
-      "engine_wall_seconds": 0.015931148999925426,
+      "cpu_seconds": 0.018260915999999128,
+      "engine_wall_seconds": 0.01826042199991207,
       "loss": 2.9187391544115218,
       "post_update_loss": 2.4361982851745103,
       "step": 79,
       "training_pairs": 56
      },
      {
-      "cpu_seconds": 0.011004591999999036,
-      "engine_wall_seconds": 0.011004014999798528,
+      "cpu_seconds": 0.01281589699999941,
+      "engine_wall_seconds": 0.012815365000051315,
       "loss": 2.390152464875574,
       "post_update_loss": 2.067866391793746,
       "step": 80,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.006725083000000964,
-      "engine_wall_seconds": 0.006851891999986037,
+      "cpu_seconds": 0.007760305999997996,
+      "engine_wall_seconds": 0.007759733000057167,
       "loss": 2.664886899748521,
       "post_update_loss": 2.022545941388453,
       "step": 81,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.011758439000001175,
-      "engine_wall_seconds": 0.011757824999904187,
+      "cpu_seconds": 0.01370230299999875,
+      "engine_wall_seconds": 0.01370175199986079,
       "loss": 2.50837550126976,
       "post_update_loss": 2.13308652961768,
       "step": 82,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.01338171999999993,
-      "engine_wall_seconds": 0.01341155299996899,
+      "cpu_seconds": 0.015257347999998672,
+      "engine_wall_seconds": 0.015256697000040731,
       "loss": 2.550036970784299,
       "post_update_loss": 2.1811209544923686,
       "step": 83,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.013380616000000956,
-      "engine_wall_seconds": 0.013443757999993977,
+      "cpu_seconds": 0.017430085000000872,
+      "engine_wall_seconds": 0.01750474799996482,
       "loss": 2.526553095116896,
       "post_update_loss": 2.065220272395927,
       "step": 84,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.014131755000001078,
-      "engine_wall_seconds": 0.014152152999940881,
+      "cpu_seconds": 0.018278384000002035,
+      "engine_wall_seconds": 0.019360608000170032,
       "loss": 2.462618910602772,
       "post_update_loss": 2.0610407035126177,
       "step": 85,
       "training_pairs": 49
      },
      {
-      "cpu_seconds": 0.009288642999999652,
-      "engine_wall_seconds": 0.009287911999990683,
+      "cpu_seconds": 0.010642014000001865,
+      "engine_wall_seconds": 0.010641250999924523,
       "loss": 2.633009933772299,
       "post_update_loss": 2.1172340266241063,
       "step": 86,
       "training_pairs": 32
      },
      {
-      "cpu_seconds": 0.011598334000000321,
-      "engine_wall_seconds": 0.01163212400001612,
+      "cpu_seconds": 0.01318357999999975,
+      "engine_wall_seconds": 0.013183014000105686,
       "loss": 2.2279912831066557,
       "post_update_loss": 1.8710490135395115,
       "step": 87,
       "training_pairs": 40
      },
      {
-      "cpu_seconds": 0.01270751200000042,
-      "engine_wall_seconds": 0.012706694000144125,
+      "cpu_seconds": 0.015686026000000908,
+      "engine_wall_seconds": 0.015685137999980725,
       "loss": 2.5450775216472263,
       "post_update_loss": 2.0990881789048745,
       "step": 88,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.014792911000000686,
-      "engine_wall_seconds": 0.014902793999908681,
+      "cpu_seconds": 0.017866671000000167,
+      "engine_wall_seconds": 0.01786628800005019,
       "loss": 2.4013953450236665,
       "post_update_loss": 2.045668513572047,
       "step": 89,
       "training_pairs": 55
      },
      {
-      "cpu_seconds": 0.01495029100000167,
-      "engine_wall_seconds": 0.01494954100007817,
+      "cpu_seconds": 0.01728316899999882,
+      "engine_wall_seconds": 0.01728249000007054,
       "loss": 2.671509611541041,
       "post_update_loss": 2.079315189391886,
       "step": 90,
       "training_pairs": 53
      },
      {
-      "cpu_seconds": 0.00683440200000085,
-      "engine_wall_seconds": 0.0070221119999587245,
+      "cpu_seconds": 0.0076692660000006185,
+      "engine_wall_seconds": 0.007668986999988192,
       "loss": 2.3218117916315855,
       "post_update_loss": 1.817881095880763,
       "step": 91,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013227970000000866,
-      "engine_wall_seconds": 0.013227240999867718,
+      "cpu_seconds": 0.0153913689999996,
+      "engine_wall_seconds": 0.015390916999876936,
       "loss": 2.5721761960660285,
       "post_update_loss": 2.164099433159403,
       "step": 92,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.011968467999999177,
-      "engine_wall_seconds": 0.011968030000161889,
+      "cpu_seconds": 0.013976449000001168,
+      "engine_wall_seconds": 0.013975965999861728,
       "loss": 2.525089275809312,
       "post_update_loss": 2.0805964385209954,
       "step": 93,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.009723787000000428,
-      "engine_wall_seconds": 0.009756176999871968,
+      "cpu_seconds": 0.011437394000001433,
+      "engine_wall_seconds": 0.01143696799999816,
       "loss": 2.5722789837925837,
       "post_update_loss": 2.1349468815338075,
       "step": 94,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.013255055999998433,
-      "engine_wall_seconds": 0.013254742000071928,
+      "cpu_seconds": 0.01526318100000168,
+      "engine_wall_seconds": 0.015262568000025567,
       "loss": 2.24693555189118,
       "post_update_loss": 1.8328718092063996,
       "step": 95,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.007653295999999088,
-      "engine_wall_seconds": 0.00765271299997039,
+      "cpu_seconds": 0.008577300999998982,
+      "engine_wall_seconds": 0.008576698999831933,
       "loss": 2.301449793153404,
       "post_update_loss": 1.8952129663349513,
       "step": 96,
       "training_pairs": 26
      },
      {
-      "cpu_seconds": 0.012441974999999772,
-      "engine_wall_seconds": 0.01244162500006496,
+      "cpu_seconds": 0.01429984399999995,
+      "engine_wall_seconds": 0.014299285000106465,
       "loss": 2.8044441774286297,
       "post_update_loss": 2.3068182858698263,
       "step": 97,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.013491978000001126,
-      "engine_wall_seconds": 0.013762943999836352,
+      "cpu_seconds": 0.01514111900000259,
+      "engine_wall_seconds": 0.015140552999810097,
       "loss": 2.570679752397807,
       "post_update_loss": 2.103830027057129,
       "step": 98,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.00965247599999941,
-      "engine_wall_seconds": 0.009651831999917704,
+      "cpu_seconds": 0.01113533599999883,
+      "engine_wall_seconds": 0.011134737000020323,
       "loss": 2.289582564526846,
       "post_update_loss": 1.9255459316949677,
       "step": 99,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.014444298999999106,
-      "engine_wall_seconds": 0.014443581000023187,
+      "cpu_seconds": 0.016654946999999254,
+      "engine_wall_seconds": 0.01665404799996395,
       "loss": 2.3516026972521775,
       "post_update_loss": 2.0321041412073777,
       "step": 100,
       "training_pairs": 51
      },
      {
-      "cpu_seconds": 0.00786276000000008,
-      "engine_wall_seconds": 0.007861938999894846,
+      "cpu_seconds": 0.009552558999999405,
+      "engine_wall_seconds": 0.009551755999837042,
       "loss": 2.255649836288868,
       "post_update_loss": 1.7717047666712409,
       "step": 101,
       "training_pairs": 29
      },
      {
-      "cpu_seconds": 0.012415930000001296,
-      "engine_wall_seconds": 0.012415042999919024,
+      "cpu_seconds": 0.015087429000001151,
+      "engine_wall_seconds": 0.015086628999824825,
       "loss": 2.524472263444175,
       "post_update_loss": 2.1406191399155863,
       "step": 102,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.012801392000000078,
-      "engine_wall_seconds": 0.012840259999848058,
+      "cpu_seconds": 0.01581884999999872,
+      "engine_wall_seconds": 0.015817901999980677,
       "loss": 2.4431755301493503,
       "post_update_loss": 2.0651972893066195,
       "step": 103,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.013543437999999242,
-      "engine_wall_seconds": 0.013542922999931761,
+      "cpu_seconds": 0.016467491999996753,
+      "engine_wall_seconds": 0.01649227100006101,
       "loss": 2.599016379468127,
       "post_update_loss": 2.2896044073412365,
       "step": 104,
       "training_pairs": 50
      },
      {
-      "cpu_seconds": 0.011236675999999335,
-      "engine_wall_seconds": 0.011236008000196307,
+      "cpu_seconds": 0.01345827699999802,
+      "engine_wall_seconds": 0.013457539000000907,
       "loss": 2.5134563787548503,
       "post_update_loss": 2.1423284388081143,
       "step": 105,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.008359223999999443,
-      "engine_wall_seconds": 0.008358499000223674,
+      "cpu_seconds": 0.010501382000001058,
+      "engine_wall_seconds": 0.010500588000013522,
       "loss": 2.672337430182313,
       "post_update_loss": 2.2331144774369265,
       "step": 106,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.011733668999999836,
-      "engine_wall_seconds": 0.011750545000040802,
+      "cpu_seconds": 0.01430131500000087,
+      "engine_wall_seconds": 0.014300575000106619,
       "loss": 2.625397469750161,
       "post_update_loss": 2.290211901315948,
       "step": 107,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.009041207999999301,
-      "engine_wall_seconds": 0.009059508000063943,
+      "cpu_seconds": 0.010860707999999164,
+      "engine_wall_seconds": 0.010852127000134715,
       "loss": 2.414648992794302,
       "post_update_loss": 2.0209841334036165,
       "step": 108,
       "training_pairs": 33
      },
      {
-      "cpu_seconds": 0.015776280000000753,
-      "engine_wall_seconds": 0.015775530999917464,
+      "cpu_seconds": 0.019416859999999758,
+      "engine_wall_seconds": 0.019416031999980987,
       "loss": 2.8101335842449284,
       "post_update_loss": 2.3020293002774848,
       "step": 109,
       "training_pairs": 59
      },
      {
-      "cpu_seconds": 0.011816187999999173,
-      "engine_wall_seconds": 0.011876794000045265,
+      "cpu_seconds": 0.014622719999998424,
+      "engine_wall_seconds": 0.014621570000144857,
       "loss": 2.5309717337513464,
       "post_update_loss": 2.3116212331796646,
       "step": 110,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.007688544999998825,
-      "engine_wall_seconds": 0.007687871000143787,
+      "cpu_seconds": 0.009393904999999592,
+      "engine_wall_seconds": 0.009393323000040255,
       "loss": 2.1450709244702373,
       "post_update_loss": 1.8386572034148698,
       "step": 111,
       "training_pairs": 28
      },
      {
-      "cpu_seconds": 0.011032696999999203,
-      "engine_wall_seconds": 0.011032020000129705,
+      "cpu_seconds": 0.01342558500000024,
+      "engine_wall_seconds": 0.013424878000023455,
       "loss": 2.280047194027935,
       "post_update_loss": 1.9105071370622428,
       "step": 112,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.011654388000000182,
-      "engine_wall_seconds": 0.017287700999986555,
+      "cpu_seconds": 0.012910369000000088,
+      "engine_wall_seconds": 0.01290974600010486,
       "loss": 2.2622505745616923,
       "post_update_loss": 1.8327461664184614,
       "step": 113,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.012031171000000285,
-      "engine_wall_seconds": 0.012030654999989565,
+      "cpu_seconds": 0.013990178000000242,
+      "engine_wall_seconds": 0.013989539000021978,
       "loss": 2.0481368562599127,
       "post_update_loss": 1.8174776820527405,
       "step": 114,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.012897672999999443,
-      "engine_wall_seconds": 0.01289708000012979,
+      "cpu_seconds": 0.015048935999999458,
+      "engine_wall_seconds": 0.015077700000119876,
       "loss": 2.473218966657471,
       "post_update_loss": 2.004500394956371,
       "step": 115,
       "training_pairs": 45
      },
      {
-      "cpu_seconds": 0.00880910999999962,
-      "engine_wall_seconds": 0.00880849500003933,
+      "cpu_seconds": 0.010929974000003284,
+      "engine_wall_seconds": 0.010929269999905955,
       "loss": 2.2447702616041783,
       "post_update_loss": 1.7465971668941402,
       "step": 116,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.012513186999999704,
-      "engine_wall_seconds": 0.012512682999840763,
+      "cpu_seconds": 0.014251918999999447,
+      "engine_wall_seconds": 0.014251368000032016,
       "loss": 2.6213475306378577,
       "post_update_loss": 2.138693406807973,
       "step": 117,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.014989877999999734,
-      "engine_wall_seconds": 0.01498970000011468,
+      "cpu_seconds": 0.017167607000001084,
+      "engine_wall_seconds": 0.017167093000125533,
       "loss": 2.228642470383264,
       "post_update_loss": 1.7911518655826357,
       "step": 118,
       "training_pairs": 52
      },
      {
-      "cpu_seconds": 0.012379241000001429,
-      "engine_wall_seconds": 0.012594930999966891,
+      "cpu_seconds": 0.01427958000000018,
+      "engine_wall_seconds": 0.014279107999982443,
       "loss": 2.2874201917213006,
       "post_update_loss": 1.8703710306795307,
       "step": 119,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.012719399999999936,
-      "engine_wall_seconds": 0.012778496000009909,
+      "cpu_seconds": 0.014771432999999945,
+      "engine_wall_seconds": 0.014770959000088624,
       "loss": 2.156295306898892,
       "post_update_loss": 1.9369722143136683,
       "step": 120,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.009887199999999652,
-      "engine_wall_seconds": 0.009886596999876929,
+      "cpu_seconds": 0.011325757999998132,
+      "engine_wall_seconds": 0.011324917000138157,
       "loss": 2.6241602316851322,
       "post_update_loss": 2.219748109030219,
       "step": 121,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.01269719499999944,
-      "engine_wall_seconds": 0.012735768999846186,
+      "cpu_seconds": 0.014237680000000807,
+      "engine_wall_seconds": 0.01425357600010102,
       "loss": 2.3027392586559445,
       "post_update_loss": 1.9359157175095847,
       "step": 122,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.01679727299999989,
-      "engine_wall_seconds": 0.016796790999933364,
+      "cpu_seconds": 0.018874835999998396,
+      "engine_wall_seconds": 0.01887437100003808,
       "loss": 2.3659438349362216,
       "post_update_loss": 2.0259183535259178,
       "step": 123,
       "training_pairs": 58
      },
      {
-      "cpu_seconds": 0.016394970999998648,
-      "engine_wall_seconds": 0.0164271800001643,
+      "cpu_seconds": 0.0182390940000019,
+      "engine_wall_seconds": 0.018238590000009935,
       "loss": 2.775563193407347,
       "post_update_loss": 2.3161623662277386,
       "step": 124,
       "training_pairs": 56
      },
      {
-      "cpu_seconds": 0.013129790999999003,
-      "engine_wall_seconds": 0.013129164000019955,
+      "cpu_seconds": 0.01273818300000329,
+      "engine_wall_seconds": 0.01273767699990458,
       "loss": 2.1121403662107316,
       "post_update_loss": 1.842707501586106,
       "step": 125,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.007342795999999652,
-      "engine_wall_seconds": 0.00810436300002948,
+      "cpu_seconds": 0.007811690000000482,
+      "engine_wall_seconds": 0.00781107200009501,
       "loss": 2.3841793190636777,
       "post_update_loss": 1.7882829481668776,
       "step": 126,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013739458999999954,
-      "engine_wall_seconds": 0.013795756000035908,
+      "cpu_seconds": 0.013886370999998121,
+      "engine_wall_seconds": 0.013885760999983177,
       "loss": 2.3065490393094286,
       "post_update_loss": 1.9718575947043437,
       "step": 127,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.013030820999999193,
-      "engine_wall_seconds": 0.0130528110000796,
+      "cpu_seconds": 0.01627105899999748,
+      "engine_wall_seconds": 0.017021899999917878,
       "loss": 2.4317893817181426,
       "post_update_loss": 2.0638455498785024,
       "step": 128,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.013331525999999982,
-      "engine_wall_seconds": 0.013366356000005908,
+      "cpu_seconds": 0.01537294699999947,
+      "engine_wall_seconds": 0.015372449000096822,
       "loss": 2.3835927810797446,
       "post_update_loss": 1.9383263044672943,
       "step": 129,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.014199963000001148,
-      "engine_wall_seconds": 0.014249995000000126,
+      "cpu_seconds": 0.019198616999997142,
+      "engine_wall_seconds": 0.0203533830001561,
       "loss": 2.3222814586854867,
       "post_update_loss": 1.9222344414046164,
       "step": 130,
       "training_pairs": 49
      },
      {
-      "cpu_seconds": 0.009320415000001248,
-      "engine_wall_seconds": 0.009351305000109278,
+      "cpu_seconds": 0.011278079000000218,
+      "engine_wall_seconds": 0.011512382000091748,
       "loss": 2.4962180332565693,
       "post_update_loss": 2.028653451407652,
       "step": 131,
       "training_pairs": 32
      },
      {
-      "cpu_seconds": 0.011804957999999033,
-      "engine_wall_seconds": 0.011851816999978837,
+      "cpu_seconds": 0.013722273999999146,
+      "engine_wall_seconds": 0.013721789999863176,
       "loss": 2.1046414211312072,
       "post_update_loss": 1.8039748755306264,
       "step": 132,
       "training_pairs": 40
      },
      {
-      "cpu_seconds": 0.013834896999998847,
-      "engine_wall_seconds": 0.014044389999980922,
+      "cpu_seconds": 0.01655151100000296,
+      "engine_wall_seconds": 0.016551130999914676,
       "loss": 2.3692659659162394,
       "post_update_loss": 1.9634824095962327,
       "step": 133,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.01580418900000069,
-      "engine_wall_seconds": 0.01580988899991098,
+      "cpu_seconds": 0.018704010000000437,
+      "engine_wall_seconds": 0.018739077999953224,
       "loss": 2.234886896856566,
       "post_update_loss": 1.9273871222549641,
       "step": 134,
       "training_pairs": 55
      },
      {
-      "cpu_seconds": 0.015443906999999868,
-      "engine_wall_seconds": 0.01584257800004707,
+      "cpu_seconds": 0.018449916999998095,
+      "engine_wall_seconds": 0.018449293999992733,
       "loss": 2.543866879393374,
       "post_update_loss": 2.027316429465992,
       "step": 135,
       "training_pairs": 53
      },
      {
-      "cpu_seconds": 0.006673259000001153,
-      "engine_wall_seconds": 0.006672746000049301,
+      "cpu_seconds": 0.012314383999999734,
+      "engine_wall_seconds": 0.012845567000113078,
       "loss": 2.215228138473167,
       "post_update_loss": 1.7630561875004218,
       "step": 136,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013193099999998736,
-      "engine_wall_seconds": 0.013235421999979735,
+      "cpu_seconds": 0.015139999000002291,
+      "engine_wall_seconds": 0.015139018999889231,
       "loss": 2.416606023324907,
       "post_update_loss": 2.0283295744194185,
       "step": 137,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.012128516000000644,
-      "engine_wall_seconds": 0.012127919000022302,
+      "cpu_seconds": 0.013820611999999954,
+      "engine_wall_seconds": 0.013820048000070528,
       "loss": 2.420357828276793,
       "post_update_loss": 1.9968675301956087,
       "step": 138,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.009915086999999545,
-      "engine_wall_seconds": 0.010005804000002172,
+      "cpu_seconds": 0.011388018000001665,
+      "engine_wall_seconds": 0.011483123000061823,
       "loss": 2.6063101714836603,
       "post_update_loss": 2.156205303218258,
       "step": 139,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.015207446999999874,
-      "engine_wall_seconds": 0.06579358100020727,
+      "cpu_seconds": 0.015994585999997923,
+      "engine_wall_seconds": 0.01599403299996993,
       "loss": 2.072260749485331,
       "post_update_loss": 1.6819743959561697,
       "step": 140,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.007933251000000752,
-      "engine_wall_seconds": 0.008016819999966174,
+      "cpu_seconds": 0.008896135000000527,
+      "engine_wall_seconds": 0.008895662999975684,
       "loss": 2.136973136386845,
       "post_update_loss": 1.7634428108293565,
       "step": 141,
       "training_pairs": 26
      },
      {
-      "cpu_seconds": 0.013319634000000136,
-      "engine_wall_seconds": 0.013539785999910237,
+      "cpu_seconds": 0.018553627999999378,
+      "engine_wall_seconds": 0.01855312799989406,
       "loss": 2.6688425767897335,
       "post_update_loss": 2.2123439279930164,
       "step": 142,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.013612073999999197,
-      "engine_wall_seconds": 0.013763887000095565,
+      "cpu_seconds": 0.01751210799999825,
+      "engine_wall_seconds": 0.01753269799996815,
       "loss": 2.4866566970383506,
       "post_update_loss": 2.031031422526637,
       "step": 143,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.010050470999999561,
-      "engine_wall_seconds": 0.010102554000013697,
+      "cpu_seconds": 0.011437478999997808,
+      "engine_wall_seconds": 0.011450263000142513,
       "loss": 2.116031236901303,
       "post_update_loss": 1.786626907580423,
       "step": 144,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.015089582999999962,
-      "engine_wall_seconds": 0.01571332399998937,
+      "cpu_seconds": 0.01768306399999986,
+      "engine_wall_seconds": 0.017682485000023007,
       "loss": 2.3018918474579406,
       "post_update_loss": 1.970160897966082,
       "step": 145,
       "training_pairs": 51
      },
      {
-      "cpu_seconds": 0.008686673999999783,
-      "engine_wall_seconds": 0.008709426999985226,
+      "cpu_seconds": 0.010230814999999893,
+      "engine_wall_seconds": 0.01048709399992731,
       "loss": 2.108251248885446,
       "post_update_loss": 1.6913461204974747,
       "step": 146,
       "training_pairs": 29
      },
      {
-      "cpu_seconds": 0.01346618600000049,
-      "engine_wall_seconds": 0.013679599000170128,
+      "cpu_seconds": 0.01509433500000057,
+      "engine_wall_seconds": 0.015093806000095356,
       "loss": 2.3836025754053116,
       "post_update_loss": 2.059441919140172,
       "step": 147,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.013969588000000144,
-      "engine_wall_seconds": 0.014204487999904813,
+      "cpu_seconds": 0.016153204999998394,
+      "engine_wall_seconds": 0.01673754199987343,
       "loss": 2.353152390908989,
       "post_update_loss": 1.9993676432283445,
       "step": 148,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.0140528290000006,
-      "engine_wall_seconds": 0.01454579999995076,
+      "cpu_seconds": 0.020843128999999294,
+      "engine_wall_seconds": 0.020842755000103352,
       "loss": 2.465719241561974,
       "post_update_loss": 2.2042978423586383,
       "step": 149,
       "training_pairs": 50
      },
      {
-      "cpu_seconds": 0.01155035200000043,
-      "engine_wall_seconds": 0.01171921300010581,
+      "cpu_seconds": 0.01791399800000093,
+      "engine_wall_seconds": 0.01792818600006285,
       "loss": 2.38629404851746,
       "post_update_loss": 2.0302362601082304,
       "step": 150,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.009075270000000302,
-      "engine_wall_seconds": 0.009496644000137167,
+      "cpu_seconds": 0.011041989999998947,
+      "engine_wall_seconds": 0.011607048000087161,
       "loss": 2.5397262791108606,
       "post_update_loss": 2.160971444815382,
       "step": 151,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.012592194999999862,
-      "engine_wall_seconds": 0.013664840999808803,
+      "cpu_seconds": 0.014725638000001595,
+      "engine_wall_seconds": 0.015241660999890883,
       "loss": 2.518699291200777,
       "post_update_loss": 2.196009810140207,
       "step": 152,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.008931099999999859,
-      "engine_wall_seconds": 0.008930501000122604,
+      "cpu_seconds": 0.011497302000002207,
+      "engine_wall_seconds": 0.011496645000079297,
       "loss": 2.274990909047145,
       "post_update_loss": 1.9425563992085975,
       "step": 153,
       "training_pairs": 33
      },
      {
-      "cpu_seconds": 0.016648474000000135,
-      "engine_wall_seconds": 0.01938345999997182,
+      "cpu_seconds": 0.019857279000000005,
+      "engine_wall_seconds": 0.021911229000124877,
       "loss": 2.704833694447956,
       "post_update_loss": 2.290653235930282,
       "step": 154,
       "training_pairs": 59
      },
      {
-      "cpu_seconds": 0.01188325200000051,
-      "engine_wall_seconds": 0.012093743999912476,
+      "cpu_seconds": 0.016271613000000684,
+      "engine_wall_seconds": 0.01640404199997647,
       "loss": 2.4372238213455244,
       "post_update_loss": 2.2106325463097645,
       "step": 155,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.00812911799999938,
-      "engine_wall_seconds": 0.008128151999926558,
+      "cpu_seconds": 0.010374570999999833,
+      "engine_wall_seconds": 0.010420440000189046,
       "loss": 2.001010383773627,
       "post_update_loss": 1.7301263136645624,
       "step": 156,
       "training_pairs": 28
      },
      {
-      "cpu_seconds": 0.01202529700000099,
-      "engine_wall_seconds": 0.012024807999978293,
+      "cpu_seconds": 0.014250313999998099,
+      "engine_wall_seconds": 0.01432814400004645,
       "loss": 2.186732000220124,
       "post_update_loss": 1.8632318500802947,
       "step": 157,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.011224840000000569,
-      "engine_wall_seconds": 0.011224193000089144,
+      "cpu_seconds": 0.013631699999997693,
+      "engine_wall_seconds": 0.013759295999989263,
       "loss": 2.1188843356726825,
       "post_update_loss": 1.7784403324890654,
       "step": 158,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.012162562000000321,
-      "engine_wall_seconds": 0.01216167100005805,
+      "cpu_seconds": 0.01387148899999957,
+      "engine_wall_seconds": 0.013923113000146259,
       "loss": 1.9060954384028659,
       "post_update_loss": 1.6747172468571374,
       "step": 159,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.013247784999999013,
-      "engine_wall_seconds": 0.013292819000071177,
+      "cpu_seconds": 0.014833824000000106,
+      "engine_wall_seconds": 0.014859453000099165,
       "loss": 2.386126718567829,
       "post_update_loss": 1.9606539910486007,
       "step": 160,
       "training_pairs": 45
      },
      {
-      "cpu_seconds": 0.009198605999999998,
-      "engine_wall_seconds": 0.00919825400001173,
+      "cpu_seconds": 0.010522762000000796,
+      "engine_wall_seconds": 0.010589489000039976,
       "loss": 2.130142861701564,
       "post_update_loss": 1.6996879603190573,
       "step": 161,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.014035068000000095,
-      "engine_wall_seconds": 0.014749675000075513,
+      "cpu_seconds": 0.014496664999999354,
+      "engine_wall_seconds": 0.014566357999910906,
       "loss": 2.607661638003035,
       "post_update_loss": 2.1239771694963894,
       "step": 162,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.016178265000000636,
-      "engine_wall_seconds": 0.017236997000054544,
+      "cpu_seconds": 0.01737021499999969,
+      "engine_wall_seconds": 0.017415173000017603,
       "loss": 2.121684217301219,
       "post_update_loss": 1.721219403228439,
       "step": 163,
       "training_pairs": 52
      },
      {
-      "cpu_seconds": 0.013772434999999916,
-      "engine_wall_seconds": 0.013771639000196956,
+      "cpu_seconds": 0.01400877900000097,
+      "engine_wall_seconds": 0.01400816099999247,
       "loss": 2.2147094305589192,
       "post_update_loss": 1.8055927374377514,
       "step": 164,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.012148953000000517,
-      "engine_wall_seconds": 0.014747625999916636,
+      "cpu_seconds": 0.014157334000000077,
+      "engine_wall_seconds": 0.01420625899982042,
       "loss": 2.068520394117027,
       "post_update_loss": 1.8347367937076022,
       "step": 165,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.017136464000000018,
-      "engine_wall_seconds": 0.017135682999878554,
+      "cpu_seconds": 0.011453592000002288,
+      "engine_wall_seconds": 0.01147585000012441,
       "loss": 2.571031680446341,
       "post_update_loss": 2.1611082939641832,
       "step": 166,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.012703525000000937,
-      "engine_wall_seconds": 0.012747505999868736,
+      "cpu_seconds": 0.013988682999997337,
+      "engine_wall_seconds": 0.013988236999921355,
       "loss": 2.206001126773331,
       "post_update_loss": 1.8661346045162042,
       "step": 167,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.0167180620000007,
-      "engine_wall_seconds": 0.016717337000045518,
+      "cpu_seconds": 0.018858539000000007,
+      "engine_wall_seconds": 0.018858133000094313,
       "loss": 2.2412503829047807,
       "post_update_loss": 1.9394197959242139,
       "step": 168,
       "training_pairs": 58
      },
      {
-      "cpu_seconds": 0.016151365999999,
-      "engine_wall_seconds": 0.016594429999940985,
+      "cpu_seconds": 0.01895721900000069,
+      "engine_wall_seconds": 0.01895657900013248,
       "loss": 2.629595776284917,
       "post_update_loss": 2.2409210313386696,
       "step": 169,
       "training_pairs": 56
      },
      {
-      "cpu_seconds": 0.011803507000001545,
-      "engine_wall_seconds": 0.01190035300010095,
+      "cpu_seconds": 0.013925623000002219,
+      "engine_wall_seconds": 0.013991768000096272,
       "loss": 2.009215038505067,
       "post_update_loss": 1.781254450190155,
       "step": 170,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.006879096000000473,
-      "engine_wall_seconds": 0.006878409999899304,
+      "cpu_seconds": 0.009836739000000705,
+      "engine_wall_seconds": 0.009836176999897361,
       "loss": 2.255065162837413,
       "post_update_loss": 1.7112630456575553,
       "step": 171,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.012385721999999433,
-      "engine_wall_seconds": 0.012492098000166152,
+      "cpu_seconds": 0.01457343499999908,
+      "engine_wall_seconds": 0.014690850999841132,
       "loss": 2.2253348861680826,
       "post_update_loss": 1.9153771142295226,
       "step": 172,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.013829772999999435,
-      "engine_wall_seconds": 0.013829258999976446,
+      "cpu_seconds": 0.015572222999999497,
+      "engine_wall_seconds": 0.01566424499992536,
       "loss": 2.341908036678295,
       "post_update_loss": 1.994137902587346,
       "step": 173,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.01371867800000004,
-      "engine_wall_seconds": 0.013718347999883918,
+      "cpu_seconds": 0.0155404929999996,
+      "engine_wall_seconds": 0.015539864999936981,
       "loss": 2.3155971611539203,
       "post_update_loss": 1.8917434120409717,
       "step": 174,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.014505500000000282,
-      "engine_wall_seconds": 0.01450497800010453,
+      "cpu_seconds": 0.017327388999998306,
+      "engine_wall_seconds": 0.018289757000047757,
       "loss": 2.2440436102289367,
       "post_update_loss": 1.8809904863477405,
       "step": 175,
       "training_pairs": 49
      },
      {
-      "cpu_seconds": 0.009372471000000715,
-      "engine_wall_seconds": 0.00937187699992137,
+      "cpu_seconds": 0.010570965999999515,
+      "engine_wall_seconds": 0.010570257999916066,
       "loss": 2.400638830921046,
       "post_update_loss": 1.984866333948355,
       "step": 176,
       "training_pairs": 32
      },
      {
-      "cpu_seconds": 0.011631464000000591,
-      "engine_wall_seconds": 0.011631292999936704,
+      "cpu_seconds": 0.01323518299999904,
+      "engine_wall_seconds": 0.013234879000037836,
       "loss": 2.0370166950496023,
       "post_update_loss": 1.7578926492272196,
       "step": 177,
       "training_pairs": 40
      },
      {
-      "cpu_seconds": 0.013835419000001181,
-      "engine_wall_seconds": 0.0138921999998729,
+      "cpu_seconds": 0.016082869000001665,
+      "engine_wall_seconds": 0.016082489999917016,
       "loss": 2.242011949290067,
       "post_update_loss": 1.8744307181873936,
       "step": 178,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.016010776999999976,
-      "engine_wall_seconds": 0.016068141999994623,
+      "cpu_seconds": 0.01836630700000086,
+      "engine_wall_seconds": 0.018365643999914028,
       "loss": 2.1616669637638726,
       "post_update_loss": 1.869550908113861,
       "step": 179,
       "training_pairs": 55
      },
      {
-      "cpu_seconds": 0.015383161999999118,
-      "engine_wall_seconds": 0.01538272700008747,
+      "cpu_seconds": 0.017727388999997373,
+      "engine_wall_seconds": 0.017726832000107606,
       "loss": 2.4312009987478085,
       "post_update_loss": 2.0635092450273285,
       "step": 180,
       "training_pairs": 53
      },
      {
-      "cpu_seconds": 0.006856789000000418,
-      "engine_wall_seconds": 0.006856152999944243,
+      "cpu_seconds": 0.008103018999999989,
+      "engine_wall_seconds": 0.008102487000087422,
       "loss": 2.1627576217804614,
       "post_update_loss": 1.8290216745095194,
       "step": 181,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013448519999998965,
-      "engine_wall_seconds": 0.013507388000107312,
+      "cpu_seconds": 0.01567562099999975,
+      "engine_wall_seconds": 0.017205006000040157,
       "loss": 2.314532369440943,
       "post_update_loss": 1.9955327119354838,
       "step": 182,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.01244780899999931,
-      "engine_wall_seconds": 0.012569301999974414,
+      "cpu_seconds": 0.015553825999997883,
+      "engine_wall_seconds": 0.015627622000010888,
       "loss": 2.370305426469999,
       "post_update_loss": 1.9870575147103955,
       "step": 183,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.010063768000000195,
-      "engine_wall_seconds": 0.010120769999957702,
+      "cpu_seconds": 0.01208322099999748,
+      "engine_wall_seconds": 0.013093736999962857,
       "loss": 2.537976317666655,
       "post_update_loss": 2.120528719224499,
       "step": 184,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.01375905099999919,
-      "engine_wall_seconds": 0.013758654000184833,
+      "cpu_seconds": 0.015558774000002273,
+      "engine_wall_seconds": 0.01555802500001846,
       "loss": 1.9480362542456622,
       "post_update_loss": 1.6245700259461697,
       "step": 185,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.007401697999998902,
-      "engine_wall_seconds": 0.007418492000169863,
+      "cpu_seconds": 0.008751361000001623,
+      "engine_wall_seconds": 0.008750778999910835,
       "loss": 2.0606939237075896,
       "post_update_loss": 1.7132988709438068,
       "step": 186,
       "training_pairs": 26
      },
      {
-      "cpu_seconds": 0.012449033000001108,
-      "engine_wall_seconds": 0.012448454999912428,
+      "cpu_seconds": 0.014629216999999528,
+      "engine_wall_seconds": 0.014628733000108696,
       "loss": 2.584396336688913,
       "post_update_loss": 2.2053559820851447,
       "step": 187,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.013864960000001147,
-      "engine_wall_seconds": 0.013952438000160328,
+      "cpu_seconds": 0.016207859000001434,
+      "engine_wall_seconds": 0.01633119699999952,
       "loss": 2.3764901323811087,
       "post_update_loss": 1.9867676054565253,
       "step": 188,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.010128046000000168,
-      "engine_wall_seconds": 0.010144846999992296,
+      "cpu_seconds": 0.01158043299999889,
+      "engine_wall_seconds": 0.011579991999951744,
       "loss": 1.9740457711586246,
       "post_update_loss": 1.681997725551172,
       "step": 189,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.023811783000001085,
-      "engine_wall_seconds": 0.0238604620001297,
+      "cpu_seconds": 0.018004176000001593,
+      "engine_wall_seconds": 0.018032321000191587,
       "loss": 2.219884303614593,
       "post_update_loss": 1.928578144717958,
       "step": 190,
       "training_pairs": 51
      },
      {
-      "cpu_seconds": 0.01374774599999995,
-      "engine_wall_seconds": 0.013746768999908454,
+      "cpu_seconds": 0.011190488999996973,
+      "engine_wall_seconds": 0.011337328999843521,
       "loss": 2.0228839597938206,
       "post_update_loss": 1.7144508555444509,
       "step": 191,
       "training_pairs": 29
      },
      {
-      "cpu_seconds": 0.011867012999999815,
-      "engine_wall_seconds": 0.011866184999917095,
+      "cpu_seconds": 0.019544524000000507,
+      "engine_wall_seconds": 0.019618855000089752,
       "loss": 2.2893756658423503,
       "post_update_loss": 2.015248238393014,
       "step": 192,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.013511741000000299,
-      "engine_wall_seconds": 0.013510968999980832,
+      "cpu_seconds": 0.015737202000000394,
+      "engine_wall_seconds": 0.015736487999902238,
       "loss": 2.2763372372612776,
       "post_update_loss": 1.9800514774801357,
       "step": 193,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.014332002999999816,
-      "engine_wall_seconds": 0.014671458999828246,
+      "cpu_seconds": 0.01666046200000082,
+      "engine_wall_seconds": 0.016659794999895894,
       "loss": 2.349231965176836,
       "post_update_loss": 2.1298793046011792,
       "step": 194,
       "training_pairs": 50
      },
      {
-      "cpu_seconds": 0.01133104800000062,
-      "engine_wall_seconds": 0.01133047100006479,
+      "cpu_seconds": 0.01363355499999841,
+      "engine_wall_seconds": 0.01363263499979439,
       "loss": 2.249925590337556,
       "post_update_loss": 1.9288036407426623,
       "step": 195,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.008888521999999455,
-      "engine_wall_seconds": 0.008887994000133403,
+      "cpu_seconds": 0.010374076999998039,
+      "engine_wall_seconds": 0.010373434000030102,
       "loss": 2.429551146344199,
       "post_update_loss": 2.089814822613989,
       "step": 196,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.011910374000001056,
-      "engine_wall_seconds": 0.01190985199991701,
+      "cpu_seconds": 0.014684379999998498,
+      "engine_wall_seconds": 0.014683783999998923,
       "loss": 2.4711495601801117,
       "post_update_loss": 2.178509730018377,
       "step": 197,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.009908254000000838,
-      "engine_wall_seconds": 0.009921758000018599,
+      "cpu_seconds": 0.011216831999998789,
+      "engine_wall_seconds": 0.011266777999935584,
       "loss": 2.1251204052083263,
       "post_update_loss": 1.8499542334980632,
       "step": 198,
       "training_pairs": 33
      },
      {
-      "cpu_seconds": 0.016629565999998874,
-      "engine_wall_seconds": 0.01662884200004555,
+      "cpu_seconds": 0.020111779000000496,
+      "engine_wall_seconds": 0.020123558000022967,
       "loss": 2.564166154579652,
       "post_update_loss": 2.2784284943767825,
       "step": 199,
       "training_pairs": 59
      },
      {
-      "cpu_seconds": 0.01218785700000069,
-      "engine_wall_seconds": 0.012187156999971194,
+      "cpu_seconds": 0.014990088000001123,
+      "engine_wall_seconds": 0.015169218999972145,
       "loss": 2.363822554523685,
       "post_update_loss": 2.0898243173813835,
       "step": 200,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.008078808999998799,
-      "engine_wall_seconds": 0.008078133000026355,
+      "cpu_seconds": 0.009270717999999789,
+      "engine_wall_seconds": 0.009270092999940971,
       "loss": 1.8876096205365223,
       "post_update_loss": 1.6376205022119616,
       "step": 201,
       "training_pairs": 28
      },
      {
-      "cpu_seconds": 0.011778772999999632,
-      "engine_wall_seconds": 0.011778220999985933,
+      "cpu_seconds": 0.013758073000001758,
+      "engine_wall_seconds": 0.013757627999893884,
       "loss": 2.1073891990716214,
       "post_update_loss": 1.856872844810474,
       "step": 202,
       "training_pairs": 41
      },
      {
-      "cpu_seconds": 0.011267102999999778,
-      "engine_wall_seconds": 0.01126650600008361,
+      "cpu_seconds": 0.013360297999998494,
+      "engine_wall_seconds": 0.01338840500011429,
       "loss": 2.001269395842165,
       "post_update_loss": 1.745822359951167,
       "step": 203,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.012496561999999045,
-      "engine_wall_seconds": 0.012496151000050304,
+      "cpu_seconds": 0.013729680000000855,
+      "engine_wall_seconds": 0.013727447000064785,
       "loss": 1.8082971088794184,
       "post_update_loss": 1.561844107716629,
       "step": 204,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.012770370000000142,
-      "engine_wall_seconds": 0.012769865000109348,
+      "cpu_seconds": 0.019135019000000142,
+      "engine_wall_seconds": 0.019571988000052443,
       "loss": 2.2967821780536792,
       "post_update_loss": 1.9652587754593855,
       "step": 205,
       "training_pairs": 45
      },
      {
-      "cpu_seconds": 0.009020048000000003,
-      "engine_wall_seconds": 0.009019250999926953,
+      "cpu_seconds": 0.011944514999999711,
+      "engine_wall_seconds": 0.011939419000100315,
       "loss": 1.9740285434096945,
       "post_update_loss": 1.6390515090662139,
       "step": 206,
       "training_pairs": 31
      },
      {
-      "cpu_seconds": 0.012297089000000483,
-      "engine_wall_seconds": 0.012296613999978945,
+      "cpu_seconds": 0.014490490000000023,
+      "engine_wall_seconds": 0.014508338999803527,
       "loss": 2.6012357610978984,
       "post_update_loss": 2.1474765319874107,
       "step": 207,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.014711473000000197,
-      "engine_wall_seconds": 0.014723498999956064,
+      "cpu_seconds": 0.017635952999999205,
+      "engine_wall_seconds": 0.017802033000180018,
       "loss": 1.990876286090619,
       "post_update_loss": 1.658072554350033,
       "step": 208,
       "training_pairs": 52
      },
      {
-      "cpu_seconds": 0.011966632000000033,
-      "engine_wall_seconds": 0.011978953000152615,
+      "cpu_seconds": 0.01446252299999884,
+      "engine_wall_seconds": 0.014479858999948192,
       "loss": 2.1389511737395672,
       "post_update_loss": 1.8117621056905497,
       "step": 209,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.01218472499999912,
-      "engine_wall_seconds": 0.012190119000024424,
+      "cpu_seconds": 0.014545060999999748,
+      "engine_wall_seconds": 0.014644576999899073,
       "loss": 2.013670611668576,
       "post_update_loss": 1.7486893974788118,
       "step": 210,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.009883798999998916,
-      "engine_wall_seconds": 0.009927098999924056,
+      "cpu_seconds": 0.011831221999997865,
+      "engine_wall_seconds": 0.013521932999992714,
       "loss": 2.501238890449442,
       "post_update_loss": 2.147487902282592,
       "step": 211,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.012580897000001201,
-      "engine_wall_seconds": 0.01258034499983296,
+      "cpu_seconds": 0.014473712000000916,
+      "engine_wall_seconds": 0.014473217999920962,
       "loss": 2.1357659964037388,
       "post_update_loss": 1.8405098326938774,
       "step": 212,
       "training_pairs": 43
      },
      {
-      "cpu_seconds": 0.01665607300000005,
-      "engine_wall_seconds": 0.0166554019999694,
+      "cpu_seconds": 0.019149740999999665,
+      "engine_wall_seconds": 0.019149300999970365,
       "loss": 2.1334375147939797,
       "post_update_loss": 1.8642110560206322,
       "step": 213,
       "training_pairs": 58
      },
      {
-      "cpu_seconds": 0.016189509000000157,
-      "engine_wall_seconds": 0.016428232999942338,
+      "cpu_seconds": 0.01833996699999929,
+      "engine_wall_seconds": 0.018339353000101255,
       "loss": 2.452528168299923,
       "post_update_loss": 2.1492972568960016,
       "step": 214,
       "training_pairs": 56
      },
      {
-      "cpu_seconds": 0.011255943000000102,
-      "engine_wall_seconds": 0.011255317999939507,
+      "cpu_seconds": 0.013205069000001401,
+      "engine_wall_seconds": 0.01320452100003422,
       "loss": 1.9618754482317964,
       "post_update_loss": 1.721540264865103,
       "step": 215,
       "training_pairs": 39
      },
      {
-      "cpu_seconds": 0.006820664999999337,
-      "engine_wall_seconds": 0.0068199160000403936,
+      "cpu_seconds": 0.007713966000000738,
+      "engine_wall_seconds": 0.007713281999940591,
       "loss": 2.1914914446604086,
       "post_update_loss": 1.6562496567971554,
       "step": 216,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.012031485999999703,
-      "engine_wall_seconds": 0.012030657999957839,
+      "cpu_seconds": 0.014128048999999976,
+      "engine_wall_seconds": 0.014146632000120007,
       "loss": 2.1168492222645328,
       "post_update_loss": 1.8322482348125793,
       "step": 217,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.022297753000000142,
-      "engine_wall_seconds": 0.022627884000030463,
+      "cpu_seconds": 0.01562749100000005,
+      "engine_wall_seconds": 0.01562683400015885,
       "loss": 2.306523752000337,
       "post_update_loss": 1.9919937599284525,
       "step": 218,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.022173499000000874,
-      "engine_wall_seconds": 0.022172869000087303,
+      "cpu_seconds": 0.015470403000001909,
+      "engine_wall_seconds": 0.015505374999975174,
       "loss": 2.208879759465481,
       "post_update_loss": 1.8473024789702082,
       "step": 219,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.023887300000000167,
-      "engine_wall_seconds": 0.023886229000027015,
+      "cpu_seconds": 0.01622550300000114,
+      "engine_wall_seconds": 0.016436649000070247,
       "loss": 2.1775699746448844,
       "post_update_loss": 1.8252470770604874,
       "step": 220,
       "training_pairs": 49
      },
      {
-      "cpu_seconds": 0.010811710000000474,
-      "engine_wall_seconds": 0.010830530000021099,
+      "cpu_seconds": 0.010541084000003309,
+      "engine_wall_seconds": 0.010540582999965409,
       "loss": 2.304513723950614,
       "post_update_loss": 1.9292513857300948,
       "step": 221,
       "training_pairs": 32
      },
      {
-      "cpu_seconds": 0.01135623499999916,
-      "engine_wall_seconds": 0.01135568399990916,
+      "cpu_seconds": 0.013222255000002292,
+      "engine_wall_seconds": 0.013249758000029033,
       "loss": 1.9714206333480735,
       "post_update_loss": 1.6887432469901484,
       "step": 222,
       "training_pairs": 40
      },
      {
-      "cpu_seconds": 0.013949660999999836,
-      "engine_wall_seconds": 0.014278518999844891,
+      "cpu_seconds": 0.015590918999997427,
+      "engine_wall_seconds": 0.015589300999863553,
       "loss": 2.146916859793703,
       "post_update_loss": 1.8084907055490274,
       "step": 223,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.01574471600000038,
-      "engine_wall_seconds": 0.015744029999950726,
+      "cpu_seconds": 0.017897733999998167,
+      "engine_wall_seconds": 0.017897248000053878,
       "loss": 2.090542957445416,
       "post_update_loss": 1.8147115535304474,
       "step": 224,
       "training_pairs": 55
      },
      {
-      "cpu_seconds": 0.015302755999998752,
-      "engine_wall_seconds": 0.015424048999875595,
+      "cpu_seconds": 0.017636078999998972,
+      "engine_wall_seconds": 0.017649633000019094,
       "loss": 2.2920073713855498,
       "post_update_loss": 1.9790953969770262,
       "step": 225,
       "training_pairs": 53
      },
      {
-      "cpu_seconds": 0.0067802310000004695,
-      "engine_wall_seconds": 0.006779661000109627,
+      "cpu_seconds": 0.008263345999999672,
+      "engine_wall_seconds": 0.008262791999868568,
       "loss": 2.0851750898193244,
       "post_update_loss": 1.767300434900968,
       "step": 226,
       "training_pairs": 23
      },
      {
-      "cpu_seconds": 0.013574403999999873,
-      "engine_wall_seconds": 0.013985239000021465,
+      "cpu_seconds": 0.015642864999996675,
+      "engine_wall_seconds": 0.01564239199979056,
       "loss": 2.182848412610361,
       "post_update_loss": 1.8967294671056665,
       "step": 227,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.012342349000000752,
-      "engine_wall_seconds": 0.01234148800017465,
+      "cpu_seconds": 0.01414074699999901,
+      "engine_wall_seconds": 0.014172987000165449,
       "loss": 2.2793191577369507,
       "post_update_loss": 1.9485581974410702,
       "step": 228,
       "training_pairs": 42
      },
      {
-      "cpu_seconds": 0.009895843000000681,
-      "engine_wall_seconds": 0.009895153000115897,
+      "cpu_seconds": 0.014470783000000154,
+      "engine_wall_seconds": 0.014612012999805302,
       "loss": 2.4693258570589176,
       "post_update_loss": 2.0946132471916252,
       "step": 229,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.013632533999999197,
-      "engine_wall_seconds": 0.013706477999903655,
+      "cpu_seconds": 0.015817817999998596,
+      "engine_wall_seconds": 0.01590364200001204,
       "loss": 1.8750772336490293,
       "post_update_loss": 1.630806022101869,
       "step": 230,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.007685577999998472,
-      "engine_wall_seconds": 0.007731313000022055,
+      "cpu_seconds": 0.009158840999997864,
+      "engine_wall_seconds": 0.009158299000091574,
       "loss": 2.014560997499774,
       "post_update_loss": 1.737994426050681,
       "step": 231,
       "training_pairs": 26
      },
      {
-      "cpu_seconds": 0.012177987000001167,
-      "engine_wall_seconds": 0.012177266999970016,
+      "cpu_seconds": 0.014591356000000388,
+      "engine_wall_seconds": 0.014590898000051311,
       "loss": 2.4737009432325467,
       "post_update_loss": 2.1238534761274197,
       "step": 232,
       "training_pairs": 44
      },
      {
-      "cpu_seconds": 0.012927376999998685,
-      "engine_wall_seconds": 0.012926641999911226,
+      "cpu_seconds": 0.015610841000000875,
+      "engine_wall_seconds": 0.015612705999956233,
       "loss": 2.3344871199096344,
       "post_update_loss": 1.9910796743703219,
       "step": 233,
       "training_pairs": 47
      },
      {
-      "cpu_seconds": 0.00973967599999881,
-      "engine_wall_seconds": 0.009814691999963543,
+      "cpu_seconds": 0.011657389999999879,
+      "engine_wall_seconds": 0.011656874999971478,
       "loss": 1.8883636072162768,
       "post_update_loss": 1.628162798968707,
       "step": 234,
       "training_pairs": 34
      },
      {
-      "cpu_seconds": 0.014505017999999481,
-      "engine_wall_seconds": 0.014560445999904914,
+      "cpu_seconds": 0.016926013000002627,
+      "engine_wall_seconds": 0.016925433000096746,
       "loss": 2.111051237907767,
       "post_update_loss": 1.8193200822264934,
       "step": 235,
       "training_pairs": 51
      },
      {
-      "cpu_seconds": 0.008678229000000925,
-      "engine_wall_seconds": 0.008677560000023732,
+      "cpu_seconds": 0.009995743000001056,
+      "engine_wall_seconds": 0.009995147999916298,
       "loss": 1.971909165716388,
       "post_update_loss": 1.7164710523926683,
       "step": 236,
       "training_pairs": 29
      },
      {
-      "cpu_seconds": 0.013469506999999936,
-      "engine_wall_seconds": 0.013468514000123832,
+      "cpu_seconds": 0.01623864499999783,
+      "engine_wall_seconds": 0.01625873800003319,
       "loss": 2.202341385604261,
       "post_update_loss": 1.9590450123730108,
       "step": 237,
       "training_pairs": 46
      },
      {
-      "cpu_seconds": 0.013531082000000083,
-      "engine_wall_seconds": 0.013530308000099467,
+      "cpu_seconds": 0.018325386000000776,
+      "engine_wall_seconds": 0.0183249279998563,
       "loss": 2.2394678608042247,
       "post_update_loss": 1.9699208368776426,
       "step": 238,
       "training_pairs": 48
      },
      {
-      "cpu_seconds": 0.013878880000000038,
-      "engine_wall_seconds": 0.013878265999892392,
+      "cpu_seconds": 0.017819295999998985,
+      "engine_wall_seconds": 0.018108922999999777,
       "loss": 2.298933493621631,
       "post_update_loss": 2.060782536475476,
       "step": 239,
       "training_pairs": 50
      },
      {
-      "cpu_seconds": 0.011887129999999857,
-      "engine_wall_seconds": 0.01188610899998821,
+      "cpu_seconds": 0.01778019600000036,
+      "engine_wall_seconds": 0.017779617000087455,
       "loss": 2.167707010665275,
       "post_update_loss": 1.8813960472165907,
       "step": 240,
@@ -11346,19 +11418,19 @@ export const recorded = {
     "total": 240,
     "truncated": true
    },
-   "name": "full_sft: 01a25835-839e-73d0-8bc6-9f992d88092c",
+   "name": "full_sft: 01a26384-60fa-7747-93ab-d6614af36481",
    "observed": {
     "attempts": "1/3",
-    "completed_at": "2026-12-09T00:30:37.626805+00:00",
-    "created_at": "2026-12-09T00:30:31.838068+00:00",
+    "completed_at": "2026-12-11T05:12:35.976561+00:00",
+    "created_at": "2026-12-11T05:12:29.690890+00:00",
     "current_step": 240,
     "job_state": "succeeded",
     "latest_loss": 2.167707010665275,
     "progress": 1.0,
-    "started_at": "2026-12-09T00:30:31.911236+00:00",
+    "started_at": "2026-12-11T05:12:29.766441+00:00",
     "state": "completed",
     "total_steps": 240,
-    "updated_at": "2026-12-09T00:30:37.628496+00:00"
+    "updated_at": "2026-12-11T05:12:35.978773+00:00"
    },
    "ownership": {
     "lease_expires_at": null,
@@ -11367,12 +11439,12 @@ export const recorded = {
     "worker": null,
     "worker_status": null
    },
-   "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+   "project": "01a26384-56d3-7285-928d-92393e7443e2",
    "report": {
     "baseline_validation_loss": null,
     "best_step": 240,
     "best_validation_loss": null,
-    "duration_seconds": 5.715569,
+    "duration_seconds": 6.21012,
     "evaluation": {
      "baseline_metrics": [
       {
@@ -11475,7 +11547,7 @@ export const recorded = {
       }
      ],
      "baseline_name": "Library helper · r1",
-     "candidate_name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c · r1",
+     "candidate_name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481 · r1",
      "case_coverage": {
       "completed": 6,
       "failed": 6,
@@ -11586,26 +11658,26 @@ export const recorded = {
        "value": 0.0
       }
      ],
-     "run_id": "01a25835-9ae9-7add-8999-208a64371ec6",
+     "run_id": "01a26384-7a82-7cd8-9605-01462ee3e763",
      "status": "completed",
      "suite_name": "Library question completion"
     },
     "final_validation_loss": null,
     "output_model": {
-     "id": "01a25835-9a36-72d6-9d53-9c07bde593bd",
-     "name": "cpu-sft-01a25835-839e-73d0-8bc6-9f992d88092c",
+     "id": "01a26384-7982-7e06-bfcf-548095875776",
+     "name": "cpu-sft-01a26384-60fa-7747-93ab-d6614af36481",
      "version": 1
     },
     "overfit_rise": null,
     "recipe": {
      "adapter_rank": null,
      "base_model": {
-      "id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+      "id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
       "name": "Library helper",
       "version": 1
      },
      "dataset": {
-      "id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+      "id": "01a26384-6045-7134-ab68-72b7cb58bb66",
       "name": "Library member questions",
       "revision": 1,
       "rows": 60
@@ -11637,16 +11709,16 @@ export const recorded = {
     "events": [
      {
       "detail": {
-       "cpu_seconds": 3.0186936960000015,
+       "cpu_seconds": 3.437244890999981,
        "runtime": "modelanvil.cpu-character-sft.v1",
        "status": "completed",
        "training_pairs": 10058
       },
-      "occurred_at": "2026-12-09T00:30:37.625230+00:00",
+      "occurred_at": "2026-12-11T05:12:35.974438+00:00",
       "quantity": "240.000000",
       "reservation": "1",
       "unit": "training_steps",
-      "usage_id": "01a25835-9a39-7097-acf3-6a0e25db0e06"
+      "usage_id": "01a26384-7987-7bac-9ce0-ba5af3d09677"
      }
     ],
     "events_truncated": false,
@@ -11655,29 +11727,29 @@ export const recorded = {
       "estimated_amount": "240.000000",
       "policy": "1",
       "policy_name": "Local training steps",
-      "reservation_id": "01a25835-83a4-707e-82e5-67c23cb5ebd3",
-      "reserved_at": "2026-12-09T00:30:31.842453+00:00",
+      "reservation_id": "01a26384-6101-7676-9057-0d6636f8e001",
+      "reserved_at": "2026-12-11T05:12:29.696116+00:00",
       "settled_amount": "240.000000",
-      "settled_at": "2026-12-09T00:30:37.623705+00:00",
+      "settled_at": "2026-12-11T05:12:35.972553+00:00",
       "state": "settled",
       "unit": "training_steps"
      }
     ]
    }
   },
-  "/api/v1/run-details/training/01a25835-839e-73d0-8bc6-9f992d88092c/attempts/": {
+  "/api/v1/run-details/training/01a26384-60fa-7747-93ab-d6614af36481/attempts/": {
    "next": null,
    "previous": null,
    "results": [
     {
-     "attempt_id": "01a25835-83b5-75f9-a08f-1aef9281f1a0",
-     "completed_at": "2026-12-09T00:30:37.608248+00:00",
+     "attempt_id": "01a26384-6118-761f-b13b-cc474359d50f",
+     "completed_at": "2026-12-11T05:12:35.952411+00:00",
      "error": "",
      "has_result": false,
-     "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
-     "lease_expires_at": "2026-12-09T00:35:37.584632+00:00",
+     "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
+     "lease_expires_at": "2026-12-11T05:17:35.921100+00:00",
      "progress": 0.9958333333333333,
-     "started_at": "2026-12-09T00:30:31.861324+00:00",
+     "started_at": "2026-12-11T05:12:29.720321+00:00",
      "status": "succeeded",
      "worker": "This computer (CPU)",
      "worker_status": "available"
@@ -11692,7 +11764,7 @@ export const recorded = {
      "compatibility": {
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d"
      },
-     "created_at": "2026-12-09T00:30:31.677740Z",
+     "created_at": "2026-12-11T05:12:29.559849Z",
      "digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
      "enabled": true,
      "id": 1,
@@ -11742,9 +11814,9 @@ export const recorded = {
       "schema_version": "1.0",
       "version": "1"
      },
-     "manifest_id": "01a25835-82fd-7350-ba33-3d001366f183",
+     "manifest_id": "01a26384-6077-735c-af9d-6feb6e393feb",
      "name": "CPU character SFT",
-     "updated_at": "2026-12-09T00:30:31.679669Z",
+     "updated_at": "2026-12-11T05:12:29.562212Z",
      "version": "1"
     }
    ]
@@ -11755,13 +11827,13 @@ export const recorded = {
    "results": [
     {
      "active_deployment": null,
-     "created_at": "2026-12-09T00:30:37.869557Z",
+     "created_at": "2026-12-11T05:12:36.322361Z",
      "deployments": [],
-     "endpoint_id": "01a25835-9b2d-7adf-96e1-2cbefebb2b19",
+     "endpoint_id": "01a26384-7ae2-7a71-9d11-3e1dec466dfe",
      "endpoint_key": "library-helper-local",
      "name": "Library helper (this computer)",
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
-     "updated_at": "2026-12-09T00:30:37.869706Z"
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
+     "updated_at": "2026-12-11T05:12:36.322527Z"
     }
    ]
   },
@@ -11881,7 +11953,7 @@ export const recorded = {
       }
      },
      "configuration_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-     "created_at": "2026-12-09T00:30:31.565464Z",
+     "created_at": "2026-12-11T05:12:29.125672Z",
      "id": 1,
      "name": "Library helper characters",
      "revision_no": 1,
@@ -11891,7 +11963,7 @@ export const recorded = {
       "pad_token": "<pad>",
       "unk_token": "<unk>"
      },
-     "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+     "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
      "vocabulary_size": 102
     }
    ]
@@ -11903,8 +11975,8 @@ export const recorded = {
     {
      "base_model_version": 1,
      "checkpoints": [],
-     "completed_at": "2026-12-09T00:30:37.756499Z",
-     "created_at": "2026-12-09T00:30:37.723645Z",
+     "completed_at": "2026-12-11T05:12:36.158813Z",
+     "created_at": "2026-12-11T05:12:36.115533Z",
      "current_step": 0,
      "dataset_manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
      "dataset_revision": 1,
@@ -11935,7 +12007,7 @@ export const recorded = {
      },
      "hyperparameters": {},
      "initialization_seed": 42,
-     "job": "01a25835-9a9c-7043-89ac-74f51f072a26",
+     "job": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
      "latest_loss": null,
      "metrics_log": [],
      "outcome": {
@@ -11949,18 +12021,18 @@ export const recorded = {
      "output_model_version_uuid": null,
      "pool": 1,
      "progress_step": 0,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "quality_summary": null,
      "recipe_type": "full_sft",
      "recovery_checkpoint": null,
      "recovery_parent": null,
-     "run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+     "run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
      "runtime": {
       "execution_mode": "worker",
       "pins": {
-       "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+       "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
        "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-       "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+       "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
        "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
        "config": {
         "lora_alpha": 4,
@@ -11971,7 +12043,7 @@ export const recorded = {
        },
        "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
        "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-       "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+       "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
        "optimizer": {
         "algorithm": "sgd",
         "learning_rate": 0.05,
@@ -11979,12 +12051,12 @@ export const recorded = {
        },
        "pool_id": 1,
        "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-       "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+       "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
        "runtime": "modelanvil.cpu-character-sft.v1",
        "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
        "steps": 60,
        "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-       "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+       "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
        "validation": {
         "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
         "interval": 0
@@ -11997,25 +12069,25 @@ export const recorded = {
      "status": "cancelled",
      "tokenizer_version": 1,
      "total_steps": 60,
-     "updated_at": "2026-12-09T00:30:37.758674Z"
+     "updated_at": "2026-12-11T05:12:36.161120Z"
     },
     {
      "base_model_version": 1,
      "checkpoints": [
       {
-       "checkpoint_id": "01a25835-860a-7737-9a85-03c48a9c9ac2",
-       "created_at": "2026-12-09T00:30:32.458660Z",
+       "checkpoint_id": "01a26384-636d-7a50-bbcd-7b338e12cc9f",
+       "created_at": "2026-12-11T05:12:30.317489Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.012044555999999318,
-        "engine_wall_seconds": 0.012118068999825482,
+        "cpu_seconds": 0.014407550000001379,
+        "engine_wall_seconds": 0.014406375000135085,
         "loss": 4.476309299354597,
         "post_update_loss": 4.428428698478474,
         "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
         "step": 24,
         "training_pairs": 42
        },
-       "state_digest": "67cc400a4ec751f4052e84e3f7802ec3f318438d7e13700de98b58ecc5e236e7",
+       "state_digest": "cb970f33214a9620e65204f5ef1a26f620fc0c1e054a2dd12c1c29cfa4dde22e",
        "step": 24,
        "training_run": 1,
        "weights_manifest": {
@@ -12064,19 +12136,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-8840-7d6c-9c52-5b367f6ecb16",
-       "created_at": "2026-12-09T00:30:33.024379Z",
+       "checkpoint_id": "01a26384-65cb-755d-bcd6-f755909d2407",
+       "created_at": "2026-12-11T05:12:30.923927Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.012028484000000006,
-        "engine_wall_seconds": 0.012028326000063316,
+        "cpu_seconds": 0.014053793999998732,
+        "engine_wall_seconds": 0.014077082000085284,
         "loss": 2.757371858825387,
         "post_update_loss": 2.3336093927391865,
         "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
         "step": 48,
         "training_pairs": 42
        },
-       "state_digest": "9468fd0289996d2f9688bb873ac6750dab5771dd4ff5147e64145c4b02576c48",
+       "state_digest": "f2cfecad6144a101db94ea6c861fb90d133f8e2f32431d963c51206119bbcb4c",
        "step": 48,
        "training_run": 1,
        "weights_manifest": {
@@ -12125,19 +12197,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-8a4d-7312-9503-cf1e425ae0d6",
-       "created_at": "2026-12-09T00:30:33.549136Z",
+       "checkpoint_id": "01a26384-682f-76c4-b8ea-ecabacb79b6a",
+       "created_at": "2026-12-11T05:12:31.535937Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.012355143000000623,
-        "engine_wall_seconds": 0.012529590999974971,
+        "cpu_seconds": 0.015955930000000507,
+        "engine_wall_seconds": 0.015976613000020734,
         "loss": 2.8046253365603366,
         "post_update_loss": 2.321483543541408,
         "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
         "step": 72,
         "training_pairs": 43
        },
-       "state_digest": "8f415658f5384e26bdec175e219e2f0ba437e98f995ef94a0da2d21335761e13",
+       "state_digest": "edc8d669032803a79e2d7f6f8043133d08c5ec01d44ee0f8a92e2afc6c68dd41",
        "step": 72,
        "training_run": 1,
        "weights_manifest": {
@@ -12186,19 +12258,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-8c68-786e-9c3c-1183205ee2f9",
-       "created_at": "2026-12-09T00:30:34.088255Z",
+       "checkpoint_id": "01a26384-6a87-77ec-adf5-531b131a4b2a",
+       "created_at": "2026-12-11T05:12:32.135772Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.007653295999999088,
-        "engine_wall_seconds": 0.00765271299997039,
+        "cpu_seconds": 0.008577300999998982,
+        "engine_wall_seconds": 0.008576698999831933,
         "loss": 2.301449793153404,
         "post_update_loss": 1.8952129663349513,
         "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
         "step": 96,
         "training_pairs": 26
        },
-       "state_digest": "978a0aa40b5fb93a5b1e925158486e12f7c30a89a19c9209892587a2a1a4d161",
+       "state_digest": "dddb860ca76fd50e9429e851a51f5a6e4a213ff802f413187d7ea77cd4b6589c",
        "step": 96,
        "training_run": 1,
        "weights_manifest": {
@@ -12247,19 +12319,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-8e88-75e8-9b76-e82f3522da33",
-       "created_at": "2026-12-09T00:30:34.632566Z",
+       "checkpoint_id": "01a26384-6ce2-7360-a962-c54941cff8d9",
+       "created_at": "2026-12-11T05:12:32.738372Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.012719399999999936,
-        "engine_wall_seconds": 0.012778496000009909,
+        "cpu_seconds": 0.014771432999999945,
+        "engine_wall_seconds": 0.014770959000088624,
         "loss": 2.156295306898892,
         "post_update_loss": 1.9369722143136683,
         "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
         "step": 120,
         "training_pairs": 43
        },
-       "state_digest": "c2d3b230d5a0d1254e382ef06ec6797e1104a53cbde859586a2baa9753a0ea0e",
+       "state_digest": "6ab0e0cf1d34df540c159e41729cc3ba587b618cdf9d51def7575f82be929ffd",
        "step": 120,
        "training_run": 1,
        "weights_manifest": {
@@ -12308,19 +12380,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-90f9-7e43-a21c-358216623d5c",
-       "created_at": "2026-12-09T00:30:35.257714Z",
+       "checkpoint_id": "01a26384-6f5d-701f-a0b4-6498ae09a858",
+       "created_at": "2026-12-11T05:12:33.373448Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.010050470999999561,
-        "engine_wall_seconds": 0.010102554000013697,
+        "cpu_seconds": 0.011437478999997808,
+        "engine_wall_seconds": 0.011450263000142513,
         "loss": 2.116031236901303,
         "post_update_loss": 1.786626907580423,
         "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
         "step": 144,
         "training_pairs": 34
        },
-       "state_digest": "ed9579cf75d78ea2fc71348d13dce61a8696fadeae196f09f6428c13fd762040",
+       "state_digest": "a9a27d9a84198ba6a81d28ccb48f844622d00bbcde34e6358b3fe59d60d0c2c5",
        "step": 144,
        "training_run": 1,
        "weights_manifest": {
@@ -12369,19 +12441,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-934e-7dc5-98a0-0d5baf1c66e5",
-       "created_at": "2026-12-09T00:30:35.854905Z",
+       "checkpoint_id": "01a26384-71e2-7abf-a903-8ca609c1f852",
+       "created_at": "2026-12-11T05:12:34.018802Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.0167180620000007,
-        "engine_wall_seconds": 0.016717337000045518,
+        "cpu_seconds": 0.018858539000000007,
+        "engine_wall_seconds": 0.018858133000094313,
         "loss": 2.2412503829047807,
         "post_update_loss": 1.9394197959242139,
         "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
         "step": 168,
         "training_pairs": 58
        },
-       "state_digest": "446556e881a6a0525477ef960ce83d6a578a067b1adeb6a4f8706725eecb8b07",
+       "state_digest": "46b9eb817be95aeae62efc0dd568c1fcdbc26a8bb5b12f52e95b33e555b2ca8e",
        "step": 168,
        "training_run": 1,
        "weights_manifest": {
@@ -12430,19 +12502,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-959b-7985-b25e-bc0ee0dc64a1",
-       "created_at": "2026-12-09T00:30:36.443500Z",
+       "checkpoint_id": "01a26384-746c-701b-a2f7-3954fb77ce20",
+       "created_at": "2026-12-11T05:12:34.668860Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.011867012999999815,
-        "engine_wall_seconds": 0.011866184999917095,
+        "cpu_seconds": 0.019544524000000507,
+        "engine_wall_seconds": 0.019618855000089752,
         "loss": 2.2893756658423503,
         "post_update_loss": 2.015248238393014,
         "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
         "step": 192,
         "training_pairs": 46
        },
-       "state_digest": "a6043ea2693c191bfcd6770e136a622ed8a72dc8aa9f2182c93c49c308e4286d",
+       "state_digest": "769d927ae9a43de51d083e6e8bec1e5532fe1cacbe035e68242a7abd7a579e47",
        "step": 192,
        "training_run": 1,
        "weights_manifest": {
@@ -12491,19 +12563,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-97be-7986-b2c4-845592283162",
-       "created_at": "2026-12-09T00:30:36.990131Z",
+       "checkpoint_id": "01a26384-76eb-7670-a533-483259e50fb5",
+       "created_at": "2026-12-11T05:12:35.307586Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.006820664999999337,
-        "engine_wall_seconds": 0.0068199160000403936,
+        "cpu_seconds": 0.007713966000000738,
+        "engine_wall_seconds": 0.007713281999940591,
         "loss": 2.1914914446604086,
         "post_update_loss": 1.6562496567971554,
         "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
         "step": 216,
         "training_pairs": 23
        },
-       "state_digest": "6e5299e5bd95f9b480c5f712a490c4fce48d10b373b6ab475777d1cb69714207",
+       "state_digest": "119b2d77fe89c556396bfbe301542d95d2543bfb80ba28d276b7503e2c37d4a0",
        "step": 216,
        "training_run": 1,
        "weights_manifest": {
@@ -12552,19 +12624,19 @@ export const recorded = {
        }
       },
       {
-       "checkpoint_id": "01a25835-9a22-7c92-9de3-70d5970a5d6f",
-       "created_at": "2026-12-09T00:30:37.602340Z",
+       "checkpoint_id": "01a26384-7969-7d15-959d-520166d6834a",
+       "created_at": "2026-12-11T05:12:35.945522Z",
        "is_valid": true,
        "metrics": {
-        "cpu_seconds": 0.011887129999999857,
-        "engine_wall_seconds": 0.01188610899998821,
+        "cpu_seconds": 0.01778019600000036,
+        "engine_wall_seconds": 0.017779617000087455,
         "loss": 2.167707010665275,
         "post_update_loss": 1.8813960472165907,
         "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
         "step": 240,
         "training_pairs": 41
        },
-       "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+       "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
        "step": 240,
        "training_run": 1,
        "weights_manifest": {
@@ -12613,8 +12685,8 @@ export const recorded = {
        }
       }
      ],
-     "completed_at": "2026-12-09T00:30:37.626805Z",
-     "created_at": "2026-12-09T00:30:31.838068Z",
+     "completed_at": "2026-12-11T05:12:35.976561Z",
+     "created_at": "2026-12-11T05:12:29.690890Z",
      "current_step": 240,
      "dataset_manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
      "dataset_revision": 1,
@@ -12622,13 +12694,13 @@ export const recorded = {
       "cost": null,
       "cost_note": "Set a price per hour for this worker pool to see cost.",
       "currency": null,
-      "engine_seconds": 3.099723823000204,
+      "engine_seconds": 3.463801470999897,
       "price": null,
       "running": false,
-      "seconds_per_step": 0.023814870833333335,
-      "tokens_per_second": 3244.805206634481,
+      "seconds_per_step": 0.0258755,
+      "tokens_per_second": 2903.7460963652034,
       "training_pairs": 10058,
-      "wall_seconds": 5.715569
+      "wall_seconds": 6.21012
      },
      "execution_evidence": {
       "documentation": "/docs/engineering/capability-ledger.md",
@@ -12652,12 +12724,12 @@ export const recorded = {
      },
      "hyperparameters": {},
      "initialization_seed": 42,
-     "job": "01a25835-839f-7c42-badc-e88986e4c793",
+     "job": "01a26384-60fc-7853-811b-9f37b7576d65",
      "latest_loss": 2.167707010665275,
      "metrics_log": [
       {
-       "cpu_seconds": 0.01234837199999994,
-       "engine_wall_seconds": 0.012347268999974403,
+       "cpu_seconds": 0.007660070000000019,
+       "engine_wall_seconds": 0.007658473999981652,
        "loss": 4.624926871802922,
        "post_update_loss": 4.624031882955719,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -12665,8 +12737,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.02282076500000052,
-       "engine_wall_seconds": 0.02281997099998989,
+       "cpu_seconds": 0.015156152999999506,
+       "engine_wall_seconds": 0.015174518999856446,
        "loss": 4.624736942297392,
        "post_update_loss": 4.6237775916062125,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -12674,8 +12746,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.020084916000000064,
-       "engine_wall_seconds": 0.02008445399997072,
+       "cpu_seconds": 0.013672387999999813,
+       "engine_wall_seconds": 0.013671660999989399,
        "loss": 4.624349367413955,
        "post_update_loss": 4.62335432953454,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -12683,8 +12755,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.009847640000000268,
-       "engine_wall_seconds": 0.00993465900000956,
+       "cpu_seconds": 0.011167205000001346,
+       "engine_wall_seconds": 0.011166557999786164,
        "loss": 4.624248866808944,
        "post_update_loss": 4.623368024828968,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -12692,8 +12764,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.013197765999999334,
-       "engine_wall_seconds": 0.013197178999917014,
+       "cpu_seconds": 0.015120137000000256,
+       "engine_wall_seconds": 0.015119783000045572,
        "loss": 4.623038558203451,
        "post_update_loss": 4.621896799500689,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -12701,8 +12773,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.0074405669999997315,
-       "engine_wall_seconds": 0.007439894000071945,
+       "cpu_seconds": 0.008634185000000016,
+       "engine_wall_seconds": 0.008633676000044943,
        "loss": 4.623375639828409,
        "post_update_loss": 4.622399081574854,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -12710,8 +12782,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.012221489999999946,
-       "engine_wall_seconds": 0.012220595000144385,
+       "cpu_seconds": 0.014609110000000314,
+       "engine_wall_seconds": 0.014608448999979373,
        "loss": 4.622888571472628,
        "post_update_loss": 4.621665950487046,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -12719,8 +12791,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.013043710999999902,
-       "engine_wall_seconds": 0.013043350000089049,
+       "cpu_seconds": 0.01546321000000006,
+       "engine_wall_seconds": 0.015462621000096988,
        "loss": 4.621379675468168,
        "post_update_loss": 4.619716021942696,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -12728,8 +12800,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.009722016999999639,
-       "engine_wall_seconds": 0.009721382999941852,
+       "cpu_seconds": 0.011360866000000414,
+       "engine_wall_seconds": 0.011546352000095794,
        "loss": 4.620546809296904,
        "post_update_loss": 4.619038555705459,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -12737,8 +12809,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.014550734000000176,
-       "engine_wall_seconds": 0.014726971000072808,
+       "cpu_seconds": 0.01677622200000073,
+       "engine_wall_seconds": 0.016787668000006306,
        "loss": 4.6185551181139415,
        "post_update_loss": 4.616107345507584,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -12746,8 +12818,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.008589868999999695,
-       "engine_wall_seconds": 0.008589220999965619,
+       "cpu_seconds": 0.009688340000000295,
+       "engine_wall_seconds": 0.009687781999900835,
        "loss": 4.618347841386578,
        "post_update_loss": 4.616258296206318,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -12755,8 +12827,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.013533254000000383,
-       "engine_wall_seconds": 0.013838471000099162,
+       "cpu_seconds": 0.015610254000000268,
+       "engine_wall_seconds": 0.015609647000019322,
        "loss": 4.615755852034683,
        "post_update_loss": 4.612740370744645,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -12764,8 +12836,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.014032493000000201,
-       "engine_wall_seconds": 0.014156433999914952,
+       "cpu_seconds": 0.016141771000000915,
+       "engine_wall_seconds": 0.0173787840001296,
        "loss": 4.612415860526373,
        "post_update_loss": 4.608488047055787,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -12773,8 +12845,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.014797008000000389,
-       "engine_wall_seconds": 0.015075748000072053,
+       "cpu_seconds": 0.016538784000001527,
+       "engine_wall_seconds": 0.01653817400006119,
        "loss": 4.613606781449123,
        "post_update_loss": 4.609486310745466,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -12782,8 +12854,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.011962642000000301,
-       "engine_wall_seconds": 0.012088173999927676,
+       "cpu_seconds": 0.013529867999999112,
+       "engine_wall_seconds": 0.01352922299997772,
        "loss": 4.6070819237156515,
        "post_update_loss": 4.60182479918813,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -12791,8 +12863,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.014567666999999673,
-       "engine_wall_seconds": 0.014566167999873869,
+       "cpu_seconds": 0.010408394999998904,
+       "engine_wall_seconds": 0.010419359000024997,
        "loss": 4.606002965762037,
        "post_update_loss": 4.601121035012382,
        "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -12800,8 +12872,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.013043242000000177,
-       "engine_wall_seconds": 0.014345779999985098,
+       "cpu_seconds": 0.014342103000000606,
+       "engine_wall_seconds": 0.014365797999971619,
        "loss": 4.601407034723362,
        "post_update_loss": 4.594393912237375,
        "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -12809,8 +12881,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009506788000001265,
-       "engine_wall_seconds": 0.009506305000059001,
+       "cpu_seconds": 0.010919332999998588,
+       "engine_wall_seconds": 0.010918872000047486,
        "loss": 4.589613378271153,
        "post_update_loss": 4.581247766885933,
        "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -12818,8 +12890,8 @@ export const recorded = {
        "training_pairs": 33
       },
       {
-       "cpu_seconds": 0.01701129000000101,
-       "engine_wall_seconds": 0.01701105999995889,
+       "cpu_seconds": 0.01947837099999994,
+       "engine_wall_seconds": 0.01947784000003594,
        "loss": 4.585105291968244,
        "post_update_loss": 4.571402777436398,
        "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -12827,8 +12899,8 @@ export const recorded = {
        "training_pairs": 59
       },
       {
-       "cpu_seconds": 0.013058656000000113,
-       "engine_wall_seconds": 0.013855444000000716,
+       "cpu_seconds": 0.015022603000002022,
+       "engine_wall_seconds": 0.015022048999981052,
        "loss": 4.57170089297113,
        "post_update_loss": 4.557322747564669,
        "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -12836,8 +12908,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.014157071999999715,
-       "engine_wall_seconds": 0.01415640799996254,
+       "cpu_seconds": 0.009633299000000761,
+       "engine_wall_seconds": 0.00966844200002015,
        "loss": 4.565026101455978,
        "post_update_loss": 4.55115302822345,
        "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -12845,8 +12917,8 @@ export const recorded = {
        "training_pairs": 28
       },
       {
-       "cpu_seconds": 0.01939726899999883,
-       "engine_wall_seconds": 0.019682695000028616,
+       "cpu_seconds": 0.013588554000001807,
+       "engine_wall_seconds": 0.013587883999889527,
        "loss": 4.5524130311037805,
        "post_update_loss": 4.534393176570323,
        "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -12854,8 +12926,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.011145548000000005,
-       "engine_wall_seconds": 0.011144927000032112,
+       "cpu_seconds": 0.012917658000002774,
+       "engine_wall_seconds": 0.012917002999984106,
        "loss": 4.523824439434277,
        "post_update_loss": 4.496198749392111,
        "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -12863,8 +12935,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.012044555999999318,
-       "engine_wall_seconds": 0.012118068999825482,
+       "cpu_seconds": 0.014407550000001379,
+       "engine_wall_seconds": 0.014406375000135085,
        "loss": 4.476309299354597,
        "post_update_loss": 4.428428698478474,
        "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -12872,8 +12944,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.012904619999998701,
-       "engine_wall_seconds": 0.013081123000119987,
+       "cpu_seconds": 0.016390260000001433,
+       "engine_wall_seconds": 0.016834879999805707,
        "loss": 4.430425975055813,
        "post_update_loss": 4.336792460964708,
        "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -12881,8 +12953,8 @@ export const recorded = {
        "training_pairs": 45
       },
       {
-       "cpu_seconds": 0.00923145500000011,
-       "engine_wall_seconds": 0.009718031999909726,
+       "cpu_seconds": 0.011003814999998696,
+       "engine_wall_seconds": 0.011496700999941822,
        "loss": 4.284370111389485,
        "post_update_loss": 4.062228581794545,
        "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -12890,8 +12962,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012545299999999315,
-       "engine_wall_seconds": 0.012544475000140665,
+       "cpu_seconds": 0.014406380000000496,
+       "engine_wall_seconds": 0.014426430999947115,
        "loss": 4.045530363223327,
        "post_update_loss": 3.5667020109004444,
        "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -12899,8 +12971,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.02461771500000154,
-       "engine_wall_seconds": 0.024617106000050626,
+       "cpu_seconds": 0.01805773599999938,
+       "engine_wall_seconds": 0.01914432300009139,
        "loss": 3.747658842145135,
        "post_update_loss": 3.24468797477075,
        "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -12908,8 +12980,8 @@ export const recorded = {
        "training_pairs": 52
       },
       {
-       "cpu_seconds": 0.02136631599999994,
-       "engine_wall_seconds": 0.021365309999964666,
+       "cpu_seconds": 0.013836524999998545,
+       "engine_wall_seconds": 0.013835943000003681,
        "loss": 3.444557389722099,
        "post_update_loss": 3.1141318670989544,
        "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -12917,8 +12989,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01842676000000054,
-       "engine_wall_seconds": 0.018448059000093053,
+       "cpu_seconds": 0.014085768000001053,
+       "engine_wall_seconds": 0.014085191000049235,
        "loss": 3.2810634667261582,
        "post_update_loss": 2.902427277609446,
        "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -12926,8 +12998,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009637342000001325,
-       "engine_wall_seconds": 0.009636875999831318,
+       "cpu_seconds": 0.011207520999999332,
+       "engine_wall_seconds": 0.011244454999996378,
        "loss": 3.6636552601146724,
        "post_update_loss": 3.2085551123333103,
        "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -12935,8 +13007,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.012093911999999207,
-       "engine_wall_seconds": 0.012098659999992378,
+       "cpu_seconds": 0.014045484000000386,
+       "engine_wall_seconds": 0.01404499999989639,
        "loss": 3.33145680508523,
        "post_update_loss": 2.9406460918383313,
        "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -12944,8 +13016,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.01646184400000017,
-       "engine_wall_seconds": 0.016503317000115203,
+       "cpu_seconds": 0.01925557400000244,
+       "engine_wall_seconds": 0.01932148200012307,
        "loss": 3.2838029815496124,
        "post_update_loss": 2.9656550671806894,
        "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -12953,8 +13025,8 @@ export const recorded = {
        "training_pairs": 58
       },
       {
-       "cpu_seconds": 0.01586724300000064,
-       "engine_wall_seconds": 0.015866659000039363,
+       "cpu_seconds": 0.018293336999999354,
+       "engine_wall_seconds": 0.018292773999974088,
        "loss": 3.46531081580052,
        "post_update_loss": 3.1016666374001476,
        "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -12962,8 +13034,8 @@ export const recorded = {
        "training_pairs": 56
       },
       {
-       "cpu_seconds": 0.011730415000000605,
-       "engine_wall_seconds": 0.011757159999888245,
+       "cpu_seconds": 0.012939287999998328,
+       "engine_wall_seconds": 0.012938778999796341,
        "loss": 3.1715389637455176,
        "post_update_loss": 3.0152355694923636,
        "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -12971,8 +13043,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.006658861000000016,
-       "engine_wall_seconds": 0.0066583599998466525,
+       "cpu_seconds": 0.007823117000000934,
+       "engine_wall_seconds": 0.007822455999985323,
        "loss": 3.3512504382885946,
        "post_update_loss": 2.82739936563728,
        "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -12980,8 +13052,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.011927430000000072,
-       "engine_wall_seconds": 0.011927087000003667,
+       "cpu_seconds": 0.014093460999998086,
+       "engine_wall_seconds": 0.014092971000081889,
        "loss": 3.191650967767327,
        "post_update_loss": 2.9473815091245905,
        "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -12989,8 +13061,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.013662301000000099,
-       "engine_wall_seconds": 0.01369427600002382,
+       "cpu_seconds": 0.017143212000000574,
+       "engine_wall_seconds": 0.01716456099984498,
        "loss": 3.208032387709795,
        "post_update_loss": 2.9168205269489818,
        "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -12998,8 +13070,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.013401081999999676,
-       "engine_wall_seconds": 0.013400420999914786,
+       "cpu_seconds": 0.01573454400000074,
+       "engine_wall_seconds": 0.015733984000007695,
        "loss": 3.0858188519143006,
        "post_update_loss": 2.751236705233601,
        "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -13007,8 +13079,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.014107594999998696,
-       "engine_wall_seconds": 0.014140443999849595,
+       "cpu_seconds": 0.016000305999998687,
+       "engine_wall_seconds": 0.01599935099989125,
        "loss": 3.057825170478424,
        "post_update_loss": 2.8542338739350797,
        "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -13016,8 +13088,8 @@ export const recorded = {
        "training_pairs": 49
       },
       {
-       "cpu_seconds": 0.009288002999999989,
-       "engine_wall_seconds": 0.009287205999953585,
+       "cpu_seconds": 0.010598428999998077,
+       "engine_wall_seconds": 0.010597715999892898,
        "loss": 3.130301057605935,
        "post_update_loss": 2.7334603502671686,
        "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -13025,8 +13097,8 @@ export const recorded = {
        "training_pairs": 32
       },
       {
-       "cpu_seconds": 0.011532676999999936,
-       "engine_wall_seconds": 0.011799074000009568,
+       "cpu_seconds": 0.013381534999997058,
+       "engine_wall_seconds": 0.013428850000082093,
        "loss": 2.790421992402459,
        "post_update_loss": 2.509705833583932,
        "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -13034,8 +13106,8 @@ export const recorded = {
        "training_pairs": 40
       },
       {
-       "cpu_seconds": 0.014084941000000128,
-       "engine_wall_seconds": 0.01408438900011788,
+       "cpu_seconds": 0.015740243999999848,
+       "engine_wall_seconds": 0.015739546000077098,
        "loss": 3.0704509768641493,
        "post_update_loss": 2.661429114274184,
        "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -13043,8 +13115,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.01628697099999954,
-       "engine_wall_seconds": 0.016316158999870822,
+       "cpu_seconds": 0.018686980999998326,
+       "engine_wall_seconds": 0.018686374000026262,
        "loss": 2.9705125861555284,
        "post_update_loss": 2.632938699434826,
        "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -13052,8 +13124,8 @@ export const recorded = {
        "training_pairs": 55
       },
       {
-       "cpu_seconds": 0.01516444700000008,
-       "engine_wall_seconds": 0.015163573000108954,
+       "cpu_seconds": 0.017634937000000406,
+       "engine_wall_seconds": 0.017634385000064867,
        "loss": 3.1999035683125316,
        "post_update_loss": 2.696232865958495,
        "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -13061,8 +13133,8 @@ export const recorded = {
        "training_pairs": 53
       },
       {
-       "cpu_seconds": 0.006836715000000382,
-       "engine_wall_seconds": 0.006835986999931265,
+       "cpu_seconds": 0.007848132999999535,
+       "engine_wall_seconds": 0.00785875099995792,
        "loss": 2.6842632459505316,
        "post_update_loss": 2.2932008229956877,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -13070,8 +13142,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013450495999999035,
-       "engine_wall_seconds": 0.013552880999895933,
+       "cpu_seconds": 0.015268738999999698,
+       "engine_wall_seconds": 0.0152681740000844,
        "loss": 3.020168993618581,
        "post_update_loss": 2.6596357852455,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -13079,8 +13151,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.012028484000000006,
-       "engine_wall_seconds": 0.012028326000063316,
+       "cpu_seconds": 0.014053793999998732,
+       "engine_wall_seconds": 0.014077082000085284,
        "loss": 2.757371858825387,
        "post_update_loss": 2.3336093927391865,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -13088,8 +13160,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01010934600000013,
-       "engine_wall_seconds": 0.010354190000043673,
+       "cpu_seconds": 0.01157340600000012,
+       "engine_wall_seconds": 0.01159638800004359,
        "loss": 3.0056244720162293,
        "post_update_loss": 2.5842135755038282,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -13097,8 +13169,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.013851646000000883,
-       "engine_wall_seconds": 0.013970126999993226,
+       "cpu_seconds": 0.016007674000000804,
+       "engine_wall_seconds": 0.016138138000087565,
        "loss": 2.6126455680579577,
        "post_update_loss": 2.2313200188307136,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -13106,8 +13178,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.007742735999999084,
-       "engine_wall_seconds": 0.007742182000129105,
+       "cpu_seconds": 0.008952009000001482,
+       "engine_wall_seconds": 0.008951369999977032,
        "loss": 2.8645711768157347,
        "post_update_loss": 2.4693414864302285,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -13115,8 +13187,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.012976594000001285,
-       "engine_wall_seconds": 0.01322891199993137,
+       "cpu_seconds": 0.01515393900000106,
+       "engine_wall_seconds": 0.01520972699995582,
        "loss": 3.085052793538962,
        "post_update_loss": 2.603718893104578,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -13124,8 +13196,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.01365031899999991,
-       "engine_wall_seconds": 0.013649654999881022,
+       "cpu_seconds": 0.016256492000000122,
+       "engine_wall_seconds": 0.016255880000016987,
        "loss": 2.853540030473082,
        "post_update_loss": 2.4402064894138604,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -13133,8 +13205,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.009888543999998944,
-       "engine_wall_seconds": 0.009953090999943015,
+       "cpu_seconds": 0.01143154000000024,
+       "engine_wall_seconds": 0.011430854000082036,
        "loss": 2.7010695186065106,
        "post_update_loss": 2.3659782554947575,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -13142,8 +13214,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.014988329000001244,
-       "engine_wall_seconds": 0.014988013999982286,
+       "cpu_seconds": 0.017371848999999884,
+       "engine_wall_seconds": 0.017371327999853747,
        "loss": 2.791184319035433,
        "post_update_loss": 2.4901315937970274,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -13151,8 +13223,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.008381626000000253,
-       "engine_wall_seconds": 0.008421389999966777,
+       "cpu_seconds": 0.009663445000001047,
+       "engine_wall_seconds": 0.009662953999850288,
        "loss": 2.606611691370379,
        "post_update_loss": 2.2032554111340645,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -13160,8 +13232,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.013383544999999941,
-       "engine_wall_seconds": 0.01366521099998863,
+       "cpu_seconds": 0.016130260000000618,
+       "engine_wall_seconds": 0.0161655360000168,
        "loss": 2.976528215942653,
        "post_update_loss": 2.578612072729627,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -13169,8 +13241,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.014020107999998643,
-       "engine_wall_seconds": 0.014361633999897094,
+       "cpu_seconds": 0.016889492999997202,
+       "engine_wall_seconds": 0.018497733999993216,
        "loss": 2.666278691782202,
        "post_update_loss": 2.3027603804366414,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -13178,8 +13250,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.014401041999999364,
-       "engine_wall_seconds": 0.014400589999922886,
+       "cpu_seconds": 0.017223278999999536,
+       "engine_wall_seconds": 0.01854683499982457,
        "loss": 2.836612305367426,
        "post_update_loss": 2.5229307884734746,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -13187,8 +13259,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.011983394999999675,
-       "engine_wall_seconds": 0.012219209000022602,
+       "cpu_seconds": 0.013988598000000962,
+       "engine_wall_seconds": 0.014442512999949031,
        "loss": 2.7873881741740316,
        "post_update_loss": 2.5069442185668924,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -13196,8 +13268,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.008931047999999109,
-       "engine_wall_seconds": 0.008974541000043246,
+       "cpu_seconds": 0.011294872999997096,
+       "engine_wall_seconds": 0.011294178000071042,
        "loss": 2.924088781662546,
        "post_update_loss": 2.4816991786356044,
        "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -13205,8 +13277,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012392570999999464,
-       "engine_wall_seconds": 0.012635160000172618,
+       "cpu_seconds": 0.01552996699999909,
+       "engine_wall_seconds": 0.01716769499989823,
        "loss": 2.8544958371848894,
        "post_update_loss": 2.4975162641126913,
        "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -13214,8 +13286,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.00976420900000008,
-       "engine_wall_seconds": 0.009763642000052641,
+       "cpu_seconds": 0.011350534999998274,
+       "engine_wall_seconds": 0.011349699999982477,
        "loss": 2.6454381336969215,
        "post_update_loss": 2.2215002520087084,
        "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -13223,8 +13295,8 @@ export const recorded = {
        "training_pairs": 33
       },
       {
-       "cpu_seconds": 0.01688326400000051,
-       "engine_wall_seconds": 0.016882780000059938,
+       "cpu_seconds": 0.02138499400000171,
+       "engine_wall_seconds": 0.021407229000033112,
        "loss": 3.0281925160996273,
        "post_update_loss": 2.496641847579289,
        "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -13232,8 +13304,8 @@ export const recorded = {
        "training_pairs": 59
       },
       {
-       "cpu_seconds": 0.012674489000000122,
-       "engine_wall_seconds": 0.012673769999992146,
+       "cpu_seconds": 0.014963286999996939,
+       "engine_wall_seconds": 0.01497325000013916,
        "loss": 2.8152928927332215,
        "post_update_loss": 2.623471719917591,
        "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -13241,8 +13313,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.008080655999998854,
-       "engine_wall_seconds": 0.008080130999815083,
+       "cpu_seconds": 0.009367300999997497,
+       "engine_wall_seconds": 0.009366658999852007,
        "loss": 2.625816498003536,
        "post_update_loss": 2.290680766714797,
        "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -13250,8 +13322,8 @@ export const recorded = {
        "training_pairs": 28
       },
       {
-       "cpu_seconds": 0.012037187000000671,
-       "engine_wall_seconds": 0.012321293000013611,
+       "cpu_seconds": 0.015365021000000922,
+       "engine_wall_seconds": 0.015636168000128237,
        "loss": 2.668018635148804,
        "post_update_loss": 2.300067553147986,
        "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -13259,8 +13331,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.011404209000000165,
-       "engine_wall_seconds": 0.011403564000147526,
+       "cpu_seconds": 0.013194530999999898,
+       "engine_wall_seconds": 0.0131940169999325,
        "loss": 2.5036557465183833,
        "post_update_loss": 2.1376971415785264,
        "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -13268,8 +13340,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.011852248000000287,
-       "engine_wall_seconds": 0.011851395000121556,
+       "cpu_seconds": 0.015181915999999518,
+       "engine_wall_seconds": 0.015259476999972321,
        "loss": 2.407319834621771,
        "post_update_loss": 2.1580675207618754,
        "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -13277,8 +13349,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01294119699999996,
-       "engine_wall_seconds": 0.012940596000134974,
+       "cpu_seconds": 0.015512153999999612,
+       "engine_wall_seconds": 0.01554364000003261,
        "loss": 2.664312680249518,
        "post_update_loss": 2.193856803669271,
        "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -13286,8 +13358,8 @@ export const recorded = {
        "training_pairs": 45
       },
       {
-       "cpu_seconds": 0.009022267000000639,
-       "engine_wall_seconds": 0.009021663999874363,
+       "cpu_seconds": 0.011425068000001204,
+       "engine_wall_seconds": 0.011424804999933258,
        "loss": 2.503234629762744,
        "post_update_loss": 2.0392185068933815,
        "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -13295,8 +13367,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012355143000000623,
-       "engine_wall_seconds": 0.012529590999974971,
+       "cpu_seconds": 0.015955930000000507,
+       "engine_wall_seconds": 0.015976613000020734,
        "loss": 2.8046253365603366,
        "post_update_loss": 2.321483543541408,
        "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -13304,8 +13376,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.015092227000000236,
-       "engine_wall_seconds": 0.01514477499995337,
+       "cpu_seconds": 0.017783783000002273,
+       "engine_wall_seconds": 0.018271015999971496,
        "loss": 2.522427473150223,
        "post_update_loss": 2.068843390324805,
        "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -13313,8 +13385,8 @@ export const recorded = {
        "training_pairs": 52
       },
       {
-       "cpu_seconds": 0.011323265999999776,
-       "engine_wall_seconds": 0.01134613499993975,
+       "cpu_seconds": 0.01381498499999978,
+       "engine_wall_seconds": 0.013814496999884796,
        "loss": 2.460840386825808,
        "post_update_loss": 2.086953546078723,
        "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -13322,8 +13394,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01162986900000007,
-       "engine_wall_seconds": 0.01178488000005018,
+       "cpu_seconds": 0.014058713000000722,
+       "engine_wall_seconds": 0.014058363000003737,
        "loss": 2.3671563672777736,
        "post_update_loss": 2.084962253112819,
        "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -13331,8 +13403,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009628066999999518,
-       "engine_wall_seconds": 0.009627499000089301,
+       "cpu_seconds": 0.011711785999999336,
+       "engine_wall_seconds": 0.011711278000120728,
        "loss": 2.7938619542346355,
        "post_update_loss": 2.367707373406277,
        "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -13340,8 +13412,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.012177937999998889,
-       "engine_wall_seconds": 0.012177281000049334,
+       "cpu_seconds": 0.015880137999999988,
+       "engine_wall_seconds": 0.016016248999903837,
        "loss": 2.505151648376066,
        "post_update_loss": 2.108637789708641,
        "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -13349,8 +13421,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.01635032500000122,
-       "engine_wall_seconds": 0.016349816999991162,
+       "cpu_seconds": 0.018801063000001506,
+       "engine_wall_seconds": 0.01880058899996584,
        "loss": 2.5495282730189315,
        "post_update_loss": 2.1943460271294764,
        "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -13358,8 +13430,8 @@ export const recorded = {
        "training_pairs": 58
       },
       {
-       "cpu_seconds": 0.015931761000000932,
-       "engine_wall_seconds": 0.015931148999925426,
+       "cpu_seconds": 0.018260915999999128,
+       "engine_wall_seconds": 0.01826042199991207,
        "loss": 2.9187391544115218,
        "post_update_loss": 2.4361982851745103,
        "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -13367,8 +13439,8 @@ export const recorded = {
        "training_pairs": 56
       },
       {
-       "cpu_seconds": 0.011004591999999036,
-       "engine_wall_seconds": 0.011004014999798528,
+       "cpu_seconds": 0.01281589699999941,
+       "engine_wall_seconds": 0.012815365000051315,
        "loss": 2.390152464875574,
        "post_update_loss": 2.067866391793746,
        "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -13376,8 +13448,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.006725083000000964,
-       "engine_wall_seconds": 0.006851891999986037,
+       "cpu_seconds": 0.007760305999997996,
+       "engine_wall_seconds": 0.007759733000057167,
        "loss": 2.664886899748521,
        "post_update_loss": 2.022545941388453,
        "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -13385,8 +13457,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.011758439000001175,
-       "engine_wall_seconds": 0.011757824999904187,
+       "cpu_seconds": 0.01370230299999875,
+       "engine_wall_seconds": 0.01370175199986079,
        "loss": 2.50837550126976,
        "post_update_loss": 2.13308652961768,
        "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -13394,8 +13466,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01338171999999993,
-       "engine_wall_seconds": 0.01341155299996899,
+       "cpu_seconds": 0.015257347999998672,
+       "engine_wall_seconds": 0.015256697000040731,
        "loss": 2.550036970784299,
        "post_update_loss": 2.1811209544923686,
        "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -13403,8 +13475,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.013380616000000956,
-       "engine_wall_seconds": 0.013443757999993977,
+       "cpu_seconds": 0.017430085000000872,
+       "engine_wall_seconds": 0.01750474799996482,
        "loss": 2.526553095116896,
        "post_update_loss": 2.065220272395927,
        "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -13412,8 +13484,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.014131755000001078,
-       "engine_wall_seconds": 0.014152152999940881,
+       "cpu_seconds": 0.018278384000002035,
+       "engine_wall_seconds": 0.019360608000170032,
        "loss": 2.462618910602772,
        "post_update_loss": 2.0610407035126177,
        "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -13421,8 +13493,8 @@ export const recorded = {
        "training_pairs": 49
       },
       {
-       "cpu_seconds": 0.009288642999999652,
-       "engine_wall_seconds": 0.009287911999990683,
+       "cpu_seconds": 0.010642014000001865,
+       "engine_wall_seconds": 0.010641250999924523,
        "loss": 2.633009933772299,
        "post_update_loss": 2.1172340266241063,
        "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -13430,8 +13502,8 @@ export const recorded = {
        "training_pairs": 32
       },
       {
-       "cpu_seconds": 0.011598334000000321,
-       "engine_wall_seconds": 0.01163212400001612,
+       "cpu_seconds": 0.01318357999999975,
+       "engine_wall_seconds": 0.013183014000105686,
        "loss": 2.2279912831066557,
        "post_update_loss": 1.8710490135395115,
        "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -13439,8 +13511,8 @@ export const recorded = {
        "training_pairs": 40
       },
       {
-       "cpu_seconds": 0.01270751200000042,
-       "engine_wall_seconds": 0.012706694000144125,
+       "cpu_seconds": 0.015686026000000908,
+       "engine_wall_seconds": 0.015685137999980725,
        "loss": 2.5450775216472263,
        "post_update_loss": 2.0990881789048745,
        "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -13448,8 +13520,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.014792911000000686,
-       "engine_wall_seconds": 0.014902793999908681,
+       "cpu_seconds": 0.017866671000000167,
+       "engine_wall_seconds": 0.01786628800005019,
        "loss": 2.4013953450236665,
        "post_update_loss": 2.045668513572047,
        "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -13457,8 +13529,8 @@ export const recorded = {
        "training_pairs": 55
       },
       {
-       "cpu_seconds": 0.01495029100000167,
-       "engine_wall_seconds": 0.01494954100007817,
+       "cpu_seconds": 0.01728316899999882,
+       "engine_wall_seconds": 0.01728249000007054,
        "loss": 2.671509611541041,
        "post_update_loss": 2.079315189391886,
        "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -13466,8 +13538,8 @@ export const recorded = {
        "training_pairs": 53
       },
       {
-       "cpu_seconds": 0.00683440200000085,
-       "engine_wall_seconds": 0.0070221119999587245,
+       "cpu_seconds": 0.0076692660000006185,
+       "engine_wall_seconds": 0.007668986999988192,
        "loss": 2.3218117916315855,
        "post_update_loss": 1.817881095880763,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -13475,8 +13547,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013227970000000866,
-       "engine_wall_seconds": 0.013227240999867718,
+       "cpu_seconds": 0.0153913689999996,
+       "engine_wall_seconds": 0.015390916999876936,
        "loss": 2.5721761960660285,
        "post_update_loss": 2.164099433159403,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -13484,8 +13556,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.011968467999999177,
-       "engine_wall_seconds": 0.011968030000161889,
+       "cpu_seconds": 0.013976449000001168,
+       "engine_wall_seconds": 0.013975965999861728,
        "loss": 2.525089275809312,
        "post_update_loss": 2.0805964385209954,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -13493,8 +13565,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.009723787000000428,
-       "engine_wall_seconds": 0.009756176999871968,
+       "cpu_seconds": 0.011437394000001433,
+       "engine_wall_seconds": 0.01143696799999816,
        "loss": 2.5722789837925837,
        "post_update_loss": 2.1349468815338075,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -13502,8 +13574,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.013255055999998433,
-       "engine_wall_seconds": 0.013254742000071928,
+       "cpu_seconds": 0.01526318100000168,
+       "engine_wall_seconds": 0.015262568000025567,
        "loss": 2.24693555189118,
        "post_update_loss": 1.8328718092063996,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -13511,8 +13583,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.007653295999999088,
-       "engine_wall_seconds": 0.00765271299997039,
+       "cpu_seconds": 0.008577300999998982,
+       "engine_wall_seconds": 0.008576698999831933,
        "loss": 2.301449793153404,
        "post_update_loss": 1.8952129663349513,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -13520,8 +13592,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.012441974999999772,
-       "engine_wall_seconds": 0.01244162500006496,
+       "cpu_seconds": 0.01429984399999995,
+       "engine_wall_seconds": 0.014299285000106465,
        "loss": 2.8044441774286297,
        "post_update_loss": 2.3068182858698263,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -13529,8 +13601,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.013491978000001126,
-       "engine_wall_seconds": 0.013762943999836352,
+       "cpu_seconds": 0.01514111900000259,
+       "engine_wall_seconds": 0.015140552999810097,
        "loss": 2.570679752397807,
        "post_update_loss": 2.103830027057129,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -13538,8 +13610,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.00965247599999941,
-       "engine_wall_seconds": 0.009651831999917704,
+       "cpu_seconds": 0.01113533599999883,
+       "engine_wall_seconds": 0.011134737000020323,
        "loss": 2.289582564526846,
        "post_update_loss": 1.9255459316949677,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -13547,8 +13619,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.014444298999999106,
-       "engine_wall_seconds": 0.014443581000023187,
+       "cpu_seconds": 0.016654946999999254,
+       "engine_wall_seconds": 0.01665404799996395,
        "loss": 2.3516026972521775,
        "post_update_loss": 2.0321041412073777,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -13556,8 +13628,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.00786276000000008,
-       "engine_wall_seconds": 0.007861938999894846,
+       "cpu_seconds": 0.009552558999999405,
+       "engine_wall_seconds": 0.009551755999837042,
        "loss": 2.255649836288868,
        "post_update_loss": 1.7717047666712409,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -13565,8 +13637,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.012415930000001296,
-       "engine_wall_seconds": 0.012415042999919024,
+       "cpu_seconds": 0.015087429000001151,
+       "engine_wall_seconds": 0.015086628999824825,
        "loss": 2.524472263444175,
        "post_update_loss": 2.1406191399155863,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -13574,8 +13646,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.012801392000000078,
-       "engine_wall_seconds": 0.012840259999848058,
+       "cpu_seconds": 0.01581884999999872,
+       "engine_wall_seconds": 0.015817901999980677,
        "loss": 2.4431755301493503,
        "post_update_loss": 2.0651972893066195,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -13583,8 +13655,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.013543437999999242,
-       "engine_wall_seconds": 0.013542922999931761,
+       "cpu_seconds": 0.016467491999996753,
+       "engine_wall_seconds": 0.01649227100006101,
        "loss": 2.599016379468127,
        "post_update_loss": 2.2896044073412365,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -13592,8 +13664,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.011236675999999335,
-       "engine_wall_seconds": 0.011236008000196307,
+       "cpu_seconds": 0.01345827699999802,
+       "engine_wall_seconds": 0.013457539000000907,
        "loss": 2.5134563787548503,
        "post_update_loss": 2.1423284388081143,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -13601,8 +13673,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.008359223999999443,
-       "engine_wall_seconds": 0.008358499000223674,
+       "cpu_seconds": 0.010501382000001058,
+       "engine_wall_seconds": 0.010500588000013522,
        "loss": 2.672337430182313,
        "post_update_loss": 2.2331144774369265,
        "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -13610,8 +13682,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.011733668999999836,
-       "engine_wall_seconds": 0.011750545000040802,
+       "cpu_seconds": 0.01430131500000087,
+       "engine_wall_seconds": 0.014300575000106619,
        "loss": 2.625397469750161,
        "post_update_loss": 2.290211901315948,
        "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -13619,8 +13691,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009041207999999301,
-       "engine_wall_seconds": 0.009059508000063943,
+       "cpu_seconds": 0.010860707999999164,
+       "engine_wall_seconds": 0.010852127000134715,
        "loss": 2.414648992794302,
        "post_update_loss": 2.0209841334036165,
        "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -13628,8 +13700,8 @@ export const recorded = {
        "training_pairs": 33
       },
       {
-       "cpu_seconds": 0.015776280000000753,
-       "engine_wall_seconds": 0.015775530999917464,
+       "cpu_seconds": 0.019416859999999758,
+       "engine_wall_seconds": 0.019416031999980987,
        "loss": 2.8101335842449284,
        "post_update_loss": 2.3020293002774848,
        "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -13637,8 +13709,8 @@ export const recorded = {
        "training_pairs": 59
       },
       {
-       "cpu_seconds": 0.011816187999999173,
-       "engine_wall_seconds": 0.011876794000045265,
+       "cpu_seconds": 0.014622719999998424,
+       "engine_wall_seconds": 0.014621570000144857,
        "loss": 2.5309717337513464,
        "post_update_loss": 2.3116212331796646,
        "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -13646,8 +13718,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.007688544999998825,
-       "engine_wall_seconds": 0.007687871000143787,
+       "cpu_seconds": 0.009393904999999592,
+       "engine_wall_seconds": 0.009393323000040255,
        "loss": 2.1450709244702373,
        "post_update_loss": 1.8386572034148698,
        "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -13655,8 +13727,8 @@ export const recorded = {
        "training_pairs": 28
       },
       {
-       "cpu_seconds": 0.011032696999999203,
-       "engine_wall_seconds": 0.011032020000129705,
+       "cpu_seconds": 0.01342558500000024,
+       "engine_wall_seconds": 0.013424878000023455,
        "loss": 2.280047194027935,
        "post_update_loss": 1.9105071370622428,
        "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -13664,8 +13736,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.011654388000000182,
-       "engine_wall_seconds": 0.017287700999986555,
+       "cpu_seconds": 0.012910369000000088,
+       "engine_wall_seconds": 0.01290974600010486,
        "loss": 2.2622505745616923,
        "post_update_loss": 1.8327461664184614,
        "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -13673,8 +13745,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.012031171000000285,
-       "engine_wall_seconds": 0.012030654999989565,
+       "cpu_seconds": 0.013990178000000242,
+       "engine_wall_seconds": 0.013989539000021978,
        "loss": 2.0481368562599127,
        "post_update_loss": 1.8174776820527405,
        "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -13682,8 +13754,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.012897672999999443,
-       "engine_wall_seconds": 0.01289708000012979,
+       "cpu_seconds": 0.015048935999999458,
+       "engine_wall_seconds": 0.015077700000119876,
        "loss": 2.473218966657471,
        "post_update_loss": 2.004500394956371,
        "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -13691,8 +13763,8 @@ export const recorded = {
        "training_pairs": 45
       },
       {
-       "cpu_seconds": 0.00880910999999962,
-       "engine_wall_seconds": 0.00880849500003933,
+       "cpu_seconds": 0.010929974000003284,
+       "engine_wall_seconds": 0.010929269999905955,
        "loss": 2.2447702616041783,
        "post_update_loss": 1.7465971668941402,
        "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -13700,8 +13772,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012513186999999704,
-       "engine_wall_seconds": 0.012512682999840763,
+       "cpu_seconds": 0.014251918999999447,
+       "engine_wall_seconds": 0.014251368000032016,
        "loss": 2.6213475306378577,
        "post_update_loss": 2.138693406807973,
        "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -13709,8 +13781,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.014989877999999734,
-       "engine_wall_seconds": 0.01498970000011468,
+       "cpu_seconds": 0.017167607000001084,
+       "engine_wall_seconds": 0.017167093000125533,
        "loss": 2.228642470383264,
        "post_update_loss": 1.7911518655826357,
        "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -13718,8 +13790,8 @@ export const recorded = {
        "training_pairs": 52
       },
       {
-       "cpu_seconds": 0.012379241000001429,
-       "engine_wall_seconds": 0.012594930999966891,
+       "cpu_seconds": 0.01427958000000018,
+       "engine_wall_seconds": 0.014279107999982443,
        "loss": 2.2874201917213006,
        "post_update_loss": 1.8703710306795307,
        "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -13727,8 +13799,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.012719399999999936,
-       "engine_wall_seconds": 0.012778496000009909,
+       "cpu_seconds": 0.014771432999999945,
+       "engine_wall_seconds": 0.014770959000088624,
        "loss": 2.156295306898892,
        "post_update_loss": 1.9369722143136683,
        "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -13736,8 +13808,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009887199999999652,
-       "engine_wall_seconds": 0.009886596999876929,
+       "cpu_seconds": 0.011325757999998132,
+       "engine_wall_seconds": 0.011324917000138157,
        "loss": 2.6241602316851322,
        "post_update_loss": 2.219748109030219,
        "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -13745,8 +13817,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.01269719499999944,
-       "engine_wall_seconds": 0.012735768999846186,
+       "cpu_seconds": 0.014237680000000807,
+       "engine_wall_seconds": 0.01425357600010102,
        "loss": 2.3027392586559445,
        "post_update_loss": 1.9359157175095847,
        "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -13754,8 +13826,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.01679727299999989,
-       "engine_wall_seconds": 0.016796790999933364,
+       "cpu_seconds": 0.018874835999998396,
+       "engine_wall_seconds": 0.01887437100003808,
        "loss": 2.3659438349362216,
        "post_update_loss": 2.0259183535259178,
        "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -13763,8 +13835,8 @@ export const recorded = {
        "training_pairs": 58
       },
       {
-       "cpu_seconds": 0.016394970999998648,
-       "engine_wall_seconds": 0.0164271800001643,
+       "cpu_seconds": 0.0182390940000019,
+       "engine_wall_seconds": 0.018238590000009935,
        "loss": 2.775563193407347,
        "post_update_loss": 2.3161623662277386,
        "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -13772,8 +13844,8 @@ export const recorded = {
        "training_pairs": 56
       },
       {
-       "cpu_seconds": 0.013129790999999003,
-       "engine_wall_seconds": 0.013129164000019955,
+       "cpu_seconds": 0.01273818300000329,
+       "engine_wall_seconds": 0.01273767699990458,
        "loss": 2.1121403662107316,
        "post_update_loss": 1.842707501586106,
        "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -13781,8 +13853,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.007342795999999652,
-       "engine_wall_seconds": 0.00810436300002948,
+       "cpu_seconds": 0.007811690000000482,
+       "engine_wall_seconds": 0.00781107200009501,
        "loss": 2.3841793190636777,
        "post_update_loss": 1.7882829481668776,
        "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -13790,8 +13862,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013739458999999954,
-       "engine_wall_seconds": 0.013795756000035908,
+       "cpu_seconds": 0.013886370999998121,
+       "engine_wall_seconds": 0.013885760999983177,
        "loss": 2.3065490393094286,
        "post_update_loss": 1.9718575947043437,
        "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -13799,8 +13871,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.013030820999999193,
-       "engine_wall_seconds": 0.0130528110000796,
+       "cpu_seconds": 0.01627105899999748,
+       "engine_wall_seconds": 0.017021899999917878,
        "loss": 2.4317893817181426,
        "post_update_loss": 2.0638455498785024,
        "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -13808,8 +13880,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.013331525999999982,
-       "engine_wall_seconds": 0.013366356000005908,
+       "cpu_seconds": 0.01537294699999947,
+       "engine_wall_seconds": 0.015372449000096822,
        "loss": 2.3835927810797446,
        "post_update_loss": 1.9383263044672943,
        "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -13817,8 +13889,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.014199963000001148,
-       "engine_wall_seconds": 0.014249995000000126,
+       "cpu_seconds": 0.019198616999997142,
+       "engine_wall_seconds": 0.0203533830001561,
        "loss": 2.3222814586854867,
        "post_update_loss": 1.9222344414046164,
        "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -13826,8 +13898,8 @@ export const recorded = {
        "training_pairs": 49
       },
       {
-       "cpu_seconds": 0.009320415000001248,
-       "engine_wall_seconds": 0.009351305000109278,
+       "cpu_seconds": 0.011278079000000218,
+       "engine_wall_seconds": 0.011512382000091748,
        "loss": 2.4962180332565693,
        "post_update_loss": 2.028653451407652,
        "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -13835,8 +13907,8 @@ export const recorded = {
        "training_pairs": 32
       },
       {
-       "cpu_seconds": 0.011804957999999033,
-       "engine_wall_seconds": 0.011851816999978837,
+       "cpu_seconds": 0.013722273999999146,
+       "engine_wall_seconds": 0.013721789999863176,
        "loss": 2.1046414211312072,
        "post_update_loss": 1.8039748755306264,
        "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -13844,8 +13916,8 @@ export const recorded = {
        "training_pairs": 40
       },
       {
-       "cpu_seconds": 0.013834896999998847,
-       "engine_wall_seconds": 0.014044389999980922,
+       "cpu_seconds": 0.01655151100000296,
+       "engine_wall_seconds": 0.016551130999914676,
        "loss": 2.3692659659162394,
        "post_update_loss": 1.9634824095962327,
        "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -13853,8 +13925,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.01580418900000069,
-       "engine_wall_seconds": 0.01580988899991098,
+       "cpu_seconds": 0.018704010000000437,
+       "engine_wall_seconds": 0.018739077999953224,
        "loss": 2.234886896856566,
        "post_update_loss": 1.9273871222549641,
        "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -13862,8 +13934,8 @@ export const recorded = {
        "training_pairs": 55
       },
       {
-       "cpu_seconds": 0.015443906999999868,
-       "engine_wall_seconds": 0.01584257800004707,
+       "cpu_seconds": 0.018449916999998095,
+       "engine_wall_seconds": 0.018449293999992733,
        "loss": 2.543866879393374,
        "post_update_loss": 2.027316429465992,
        "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -13871,8 +13943,8 @@ export const recorded = {
        "training_pairs": 53
       },
       {
-       "cpu_seconds": 0.006673259000001153,
-       "engine_wall_seconds": 0.006672746000049301,
+       "cpu_seconds": 0.012314383999999734,
+       "engine_wall_seconds": 0.012845567000113078,
        "loss": 2.215228138473167,
        "post_update_loss": 1.7630561875004218,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -13880,8 +13952,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013193099999998736,
-       "engine_wall_seconds": 0.013235421999979735,
+       "cpu_seconds": 0.015139999000002291,
+       "engine_wall_seconds": 0.015139018999889231,
        "loss": 2.416606023324907,
        "post_update_loss": 2.0283295744194185,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -13889,8 +13961,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.012128516000000644,
-       "engine_wall_seconds": 0.012127919000022302,
+       "cpu_seconds": 0.013820611999999954,
+       "engine_wall_seconds": 0.013820048000070528,
        "loss": 2.420357828276793,
        "post_update_loss": 1.9968675301956087,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -13898,8 +13970,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.009915086999999545,
-       "engine_wall_seconds": 0.010005804000002172,
+       "cpu_seconds": 0.011388018000001665,
+       "engine_wall_seconds": 0.011483123000061823,
        "loss": 2.6063101714836603,
        "post_update_loss": 2.156205303218258,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -13907,8 +13979,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.015207446999999874,
-       "engine_wall_seconds": 0.06579358100020727,
+       "cpu_seconds": 0.015994585999997923,
+       "engine_wall_seconds": 0.01599403299996993,
        "loss": 2.072260749485331,
        "post_update_loss": 1.6819743959561697,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -13916,8 +13988,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.007933251000000752,
-       "engine_wall_seconds": 0.008016819999966174,
+       "cpu_seconds": 0.008896135000000527,
+       "engine_wall_seconds": 0.008895662999975684,
        "loss": 2.136973136386845,
        "post_update_loss": 1.7634428108293565,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -13925,8 +13997,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.013319634000000136,
-       "engine_wall_seconds": 0.013539785999910237,
+       "cpu_seconds": 0.018553627999999378,
+       "engine_wall_seconds": 0.01855312799989406,
        "loss": 2.6688425767897335,
        "post_update_loss": 2.2123439279930164,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -13934,8 +14006,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.013612073999999197,
-       "engine_wall_seconds": 0.013763887000095565,
+       "cpu_seconds": 0.01751210799999825,
+       "engine_wall_seconds": 0.01753269799996815,
        "loss": 2.4866566970383506,
        "post_update_loss": 2.031031422526637,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -13943,8 +14015,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.010050470999999561,
-       "engine_wall_seconds": 0.010102554000013697,
+       "cpu_seconds": 0.011437478999997808,
+       "engine_wall_seconds": 0.011450263000142513,
        "loss": 2.116031236901303,
        "post_update_loss": 1.786626907580423,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -13952,8 +14024,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.015089582999999962,
-       "engine_wall_seconds": 0.01571332399998937,
+       "cpu_seconds": 0.01768306399999986,
+       "engine_wall_seconds": 0.017682485000023007,
        "loss": 2.3018918474579406,
        "post_update_loss": 1.970160897966082,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -13961,8 +14033,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.008686673999999783,
-       "engine_wall_seconds": 0.008709426999985226,
+       "cpu_seconds": 0.010230814999999893,
+       "engine_wall_seconds": 0.01048709399992731,
        "loss": 2.108251248885446,
        "post_update_loss": 1.6913461204974747,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -13970,8 +14042,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.01346618600000049,
-       "engine_wall_seconds": 0.013679599000170128,
+       "cpu_seconds": 0.01509433500000057,
+       "engine_wall_seconds": 0.015093806000095356,
        "loss": 2.3836025754053116,
        "post_update_loss": 2.059441919140172,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -13979,8 +14051,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.013969588000000144,
-       "engine_wall_seconds": 0.014204487999904813,
+       "cpu_seconds": 0.016153204999998394,
+       "engine_wall_seconds": 0.01673754199987343,
        "loss": 2.353152390908989,
        "post_update_loss": 1.9993676432283445,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -13988,8 +14060,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.0140528290000006,
-       "engine_wall_seconds": 0.01454579999995076,
+       "cpu_seconds": 0.020843128999999294,
+       "engine_wall_seconds": 0.020842755000103352,
        "loss": 2.465719241561974,
        "post_update_loss": 2.2042978423586383,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -13997,8 +14069,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.01155035200000043,
-       "engine_wall_seconds": 0.01171921300010581,
+       "cpu_seconds": 0.01791399800000093,
+       "engine_wall_seconds": 0.01792818600006285,
        "loss": 2.38629404851746,
        "post_update_loss": 2.0302362601082304,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -14006,8 +14078,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.009075270000000302,
-       "engine_wall_seconds": 0.009496644000137167,
+       "cpu_seconds": 0.011041989999998947,
+       "engine_wall_seconds": 0.011607048000087161,
        "loss": 2.5397262791108606,
        "post_update_loss": 2.160971444815382,
        "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -14015,8 +14087,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012592194999999862,
-       "engine_wall_seconds": 0.013664840999808803,
+       "cpu_seconds": 0.014725638000001595,
+       "engine_wall_seconds": 0.015241660999890883,
        "loss": 2.518699291200777,
        "post_update_loss": 2.196009810140207,
        "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -14024,8 +14096,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.008931099999999859,
-       "engine_wall_seconds": 0.008930501000122604,
+       "cpu_seconds": 0.011497302000002207,
+       "engine_wall_seconds": 0.011496645000079297,
        "loss": 2.274990909047145,
        "post_update_loss": 1.9425563992085975,
        "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -14033,8 +14105,8 @@ export const recorded = {
        "training_pairs": 33
       },
       {
-       "cpu_seconds": 0.016648474000000135,
-       "engine_wall_seconds": 0.01938345999997182,
+       "cpu_seconds": 0.019857279000000005,
+       "engine_wall_seconds": 0.021911229000124877,
        "loss": 2.704833694447956,
        "post_update_loss": 2.290653235930282,
        "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -14042,8 +14114,8 @@ export const recorded = {
        "training_pairs": 59
       },
       {
-       "cpu_seconds": 0.01188325200000051,
-       "engine_wall_seconds": 0.012093743999912476,
+       "cpu_seconds": 0.016271613000000684,
+       "engine_wall_seconds": 0.01640404199997647,
        "loss": 2.4372238213455244,
        "post_update_loss": 2.2106325463097645,
        "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -14051,8 +14123,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.00812911799999938,
-       "engine_wall_seconds": 0.008128151999926558,
+       "cpu_seconds": 0.010374570999999833,
+       "engine_wall_seconds": 0.010420440000189046,
        "loss": 2.001010383773627,
        "post_update_loss": 1.7301263136645624,
        "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -14060,8 +14132,8 @@ export const recorded = {
        "training_pairs": 28
       },
       {
-       "cpu_seconds": 0.01202529700000099,
-       "engine_wall_seconds": 0.012024807999978293,
+       "cpu_seconds": 0.014250313999998099,
+       "engine_wall_seconds": 0.01432814400004645,
        "loss": 2.186732000220124,
        "post_update_loss": 1.8632318500802947,
        "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -14069,8 +14141,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.011224840000000569,
-       "engine_wall_seconds": 0.011224193000089144,
+       "cpu_seconds": 0.013631699999997693,
+       "engine_wall_seconds": 0.013759295999989263,
        "loss": 2.1188843356726825,
        "post_update_loss": 1.7784403324890654,
        "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -14078,8 +14150,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.012162562000000321,
-       "engine_wall_seconds": 0.01216167100005805,
+       "cpu_seconds": 0.01387148899999957,
+       "engine_wall_seconds": 0.013923113000146259,
        "loss": 1.9060954384028659,
        "post_update_loss": 1.6747172468571374,
        "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -14087,8 +14159,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.013247784999999013,
-       "engine_wall_seconds": 0.013292819000071177,
+       "cpu_seconds": 0.014833824000000106,
+       "engine_wall_seconds": 0.014859453000099165,
        "loss": 2.386126718567829,
        "post_update_loss": 1.9606539910486007,
        "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -14096,8 +14168,8 @@ export const recorded = {
        "training_pairs": 45
       },
       {
-       "cpu_seconds": 0.009198605999999998,
-       "engine_wall_seconds": 0.00919825400001173,
+       "cpu_seconds": 0.010522762000000796,
+       "engine_wall_seconds": 0.010589489000039976,
        "loss": 2.130142861701564,
        "post_update_loss": 1.6996879603190573,
        "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -14105,8 +14177,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.014035068000000095,
-       "engine_wall_seconds": 0.014749675000075513,
+       "cpu_seconds": 0.014496664999999354,
+       "engine_wall_seconds": 0.014566357999910906,
        "loss": 2.607661638003035,
        "post_update_loss": 2.1239771694963894,
        "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -14114,8 +14186,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.016178265000000636,
-       "engine_wall_seconds": 0.017236997000054544,
+       "cpu_seconds": 0.01737021499999969,
+       "engine_wall_seconds": 0.017415173000017603,
        "loss": 2.121684217301219,
        "post_update_loss": 1.721219403228439,
        "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -14123,8 +14195,8 @@ export const recorded = {
        "training_pairs": 52
       },
       {
-       "cpu_seconds": 0.013772434999999916,
-       "engine_wall_seconds": 0.013771639000196956,
+       "cpu_seconds": 0.01400877900000097,
+       "engine_wall_seconds": 0.01400816099999247,
        "loss": 2.2147094305589192,
        "post_update_loss": 1.8055927374377514,
        "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -14132,8 +14204,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.012148953000000517,
-       "engine_wall_seconds": 0.014747625999916636,
+       "cpu_seconds": 0.014157334000000077,
+       "engine_wall_seconds": 0.01420625899982042,
        "loss": 2.068520394117027,
        "post_update_loss": 1.8347367937076022,
        "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -14141,8 +14213,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.017136464000000018,
-       "engine_wall_seconds": 0.017135682999878554,
+       "cpu_seconds": 0.011453592000002288,
+       "engine_wall_seconds": 0.01147585000012441,
        "loss": 2.571031680446341,
        "post_update_loss": 2.1611082939641832,
        "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -14150,8 +14222,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.012703525000000937,
-       "engine_wall_seconds": 0.012747505999868736,
+       "cpu_seconds": 0.013988682999997337,
+       "engine_wall_seconds": 0.013988236999921355,
        "loss": 2.206001126773331,
        "post_update_loss": 1.8661346045162042,
        "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -14159,8 +14231,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.0167180620000007,
-       "engine_wall_seconds": 0.016717337000045518,
+       "cpu_seconds": 0.018858539000000007,
+       "engine_wall_seconds": 0.018858133000094313,
        "loss": 2.2412503829047807,
        "post_update_loss": 1.9394197959242139,
        "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -14168,8 +14240,8 @@ export const recorded = {
        "training_pairs": 58
       },
       {
-       "cpu_seconds": 0.016151365999999,
-       "engine_wall_seconds": 0.016594429999940985,
+       "cpu_seconds": 0.01895721900000069,
+       "engine_wall_seconds": 0.01895657900013248,
        "loss": 2.629595776284917,
        "post_update_loss": 2.2409210313386696,
        "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -14177,8 +14249,8 @@ export const recorded = {
        "training_pairs": 56
       },
       {
-       "cpu_seconds": 0.011803507000001545,
-       "engine_wall_seconds": 0.01190035300010095,
+       "cpu_seconds": 0.013925623000002219,
+       "engine_wall_seconds": 0.013991768000096272,
        "loss": 2.009215038505067,
        "post_update_loss": 1.781254450190155,
        "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -14186,8 +14258,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.006879096000000473,
-       "engine_wall_seconds": 0.006878409999899304,
+       "cpu_seconds": 0.009836739000000705,
+       "engine_wall_seconds": 0.009836176999897361,
        "loss": 2.255065162837413,
        "post_update_loss": 1.7112630456575553,
        "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -14195,8 +14267,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.012385721999999433,
-       "engine_wall_seconds": 0.012492098000166152,
+       "cpu_seconds": 0.01457343499999908,
+       "engine_wall_seconds": 0.014690850999841132,
        "loss": 2.2253348861680826,
        "post_update_loss": 1.9153771142295226,
        "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -14204,8 +14276,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.013829772999999435,
-       "engine_wall_seconds": 0.013829258999976446,
+       "cpu_seconds": 0.015572222999999497,
+       "engine_wall_seconds": 0.01566424499992536,
        "loss": 2.341908036678295,
        "post_update_loss": 1.994137902587346,
        "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -14213,8 +14285,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.01371867800000004,
-       "engine_wall_seconds": 0.013718347999883918,
+       "cpu_seconds": 0.0155404929999996,
+       "engine_wall_seconds": 0.015539864999936981,
        "loss": 2.3155971611539203,
        "post_update_loss": 1.8917434120409717,
        "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -14222,8 +14294,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.014505500000000282,
-       "engine_wall_seconds": 0.01450497800010453,
+       "cpu_seconds": 0.017327388999998306,
+       "engine_wall_seconds": 0.018289757000047757,
        "loss": 2.2440436102289367,
        "post_update_loss": 1.8809904863477405,
        "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -14231,8 +14303,8 @@ export const recorded = {
        "training_pairs": 49
       },
       {
-       "cpu_seconds": 0.009372471000000715,
-       "engine_wall_seconds": 0.00937187699992137,
+       "cpu_seconds": 0.010570965999999515,
+       "engine_wall_seconds": 0.010570257999916066,
        "loss": 2.400638830921046,
        "post_update_loss": 1.984866333948355,
        "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -14240,8 +14312,8 @@ export const recorded = {
        "training_pairs": 32
       },
       {
-       "cpu_seconds": 0.011631464000000591,
-       "engine_wall_seconds": 0.011631292999936704,
+       "cpu_seconds": 0.01323518299999904,
+       "engine_wall_seconds": 0.013234879000037836,
        "loss": 2.0370166950496023,
        "post_update_loss": 1.7578926492272196,
        "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -14249,8 +14321,8 @@ export const recorded = {
        "training_pairs": 40
       },
       {
-       "cpu_seconds": 0.013835419000001181,
-       "engine_wall_seconds": 0.0138921999998729,
+       "cpu_seconds": 0.016082869000001665,
+       "engine_wall_seconds": 0.016082489999917016,
        "loss": 2.242011949290067,
        "post_update_loss": 1.8744307181873936,
        "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -14258,8 +14330,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.016010776999999976,
-       "engine_wall_seconds": 0.016068141999994623,
+       "cpu_seconds": 0.01836630700000086,
+       "engine_wall_seconds": 0.018365643999914028,
        "loss": 2.1616669637638726,
        "post_update_loss": 1.869550908113861,
        "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -14267,8 +14339,8 @@ export const recorded = {
        "training_pairs": 55
       },
       {
-       "cpu_seconds": 0.015383161999999118,
-       "engine_wall_seconds": 0.01538272700008747,
+       "cpu_seconds": 0.017727388999997373,
+       "engine_wall_seconds": 0.017726832000107606,
        "loss": 2.4312009987478085,
        "post_update_loss": 2.0635092450273285,
        "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -14276,8 +14348,8 @@ export const recorded = {
        "training_pairs": 53
       },
       {
-       "cpu_seconds": 0.006856789000000418,
-       "engine_wall_seconds": 0.006856152999944243,
+       "cpu_seconds": 0.008103018999999989,
+       "engine_wall_seconds": 0.008102487000087422,
        "loss": 2.1627576217804614,
        "post_update_loss": 1.8290216745095194,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -14285,8 +14357,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013448519999998965,
-       "engine_wall_seconds": 0.013507388000107312,
+       "cpu_seconds": 0.01567562099999975,
+       "engine_wall_seconds": 0.017205006000040157,
        "loss": 2.314532369440943,
        "post_update_loss": 1.9955327119354838,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -14294,8 +14366,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.01244780899999931,
-       "engine_wall_seconds": 0.012569301999974414,
+       "cpu_seconds": 0.015553825999997883,
+       "engine_wall_seconds": 0.015627622000010888,
        "loss": 2.370305426469999,
        "post_update_loss": 1.9870575147103955,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -14303,8 +14375,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.010063768000000195,
-       "engine_wall_seconds": 0.010120769999957702,
+       "cpu_seconds": 0.01208322099999748,
+       "engine_wall_seconds": 0.013093736999962857,
        "loss": 2.537976317666655,
        "post_update_loss": 2.120528719224499,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -14312,8 +14384,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.01375905099999919,
-       "engine_wall_seconds": 0.013758654000184833,
+       "cpu_seconds": 0.015558774000002273,
+       "engine_wall_seconds": 0.01555802500001846,
        "loss": 1.9480362542456622,
        "post_update_loss": 1.6245700259461697,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -14321,8 +14393,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.007401697999998902,
-       "engine_wall_seconds": 0.007418492000169863,
+       "cpu_seconds": 0.008751361000001623,
+       "engine_wall_seconds": 0.008750778999910835,
        "loss": 2.0606939237075896,
        "post_update_loss": 1.7132988709438068,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -14330,8 +14402,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.012449033000001108,
-       "engine_wall_seconds": 0.012448454999912428,
+       "cpu_seconds": 0.014629216999999528,
+       "engine_wall_seconds": 0.014628733000108696,
        "loss": 2.584396336688913,
        "post_update_loss": 2.2053559820851447,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -14339,8 +14411,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.013864960000001147,
-       "engine_wall_seconds": 0.013952438000160328,
+       "cpu_seconds": 0.016207859000001434,
+       "engine_wall_seconds": 0.01633119699999952,
        "loss": 2.3764901323811087,
        "post_update_loss": 1.9867676054565253,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -14348,8 +14420,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.010128046000000168,
-       "engine_wall_seconds": 0.010144846999992296,
+       "cpu_seconds": 0.01158043299999889,
+       "engine_wall_seconds": 0.011579991999951744,
        "loss": 1.9740457711586246,
        "post_update_loss": 1.681997725551172,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -14357,8 +14429,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.023811783000001085,
-       "engine_wall_seconds": 0.0238604620001297,
+       "cpu_seconds": 0.018004176000001593,
+       "engine_wall_seconds": 0.018032321000191587,
        "loss": 2.219884303614593,
        "post_update_loss": 1.928578144717958,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -14366,8 +14438,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.01374774599999995,
-       "engine_wall_seconds": 0.013746768999908454,
+       "cpu_seconds": 0.011190488999996973,
+       "engine_wall_seconds": 0.011337328999843521,
        "loss": 2.0228839597938206,
        "post_update_loss": 1.7144508555444509,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -14375,8 +14447,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.011867012999999815,
-       "engine_wall_seconds": 0.011866184999917095,
+       "cpu_seconds": 0.019544524000000507,
+       "engine_wall_seconds": 0.019618855000089752,
        "loss": 2.2893756658423503,
        "post_update_loss": 2.015248238393014,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -14384,8 +14456,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.013511741000000299,
-       "engine_wall_seconds": 0.013510968999980832,
+       "cpu_seconds": 0.015737202000000394,
+       "engine_wall_seconds": 0.015736487999902238,
        "loss": 2.2763372372612776,
        "post_update_loss": 1.9800514774801357,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -14393,8 +14465,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.014332002999999816,
-       "engine_wall_seconds": 0.014671458999828246,
+       "cpu_seconds": 0.01666046200000082,
+       "engine_wall_seconds": 0.016659794999895894,
        "loss": 2.349231965176836,
        "post_update_loss": 2.1298793046011792,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -14402,8 +14474,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.01133104800000062,
-       "engine_wall_seconds": 0.01133047100006479,
+       "cpu_seconds": 0.01363355499999841,
+       "engine_wall_seconds": 0.01363263499979439,
        "loss": 2.249925590337556,
        "post_update_loss": 1.9288036407426623,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -14411,8 +14483,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.008888521999999455,
-       "engine_wall_seconds": 0.008887994000133403,
+       "cpu_seconds": 0.010374076999998039,
+       "engine_wall_seconds": 0.010373434000030102,
        "loss": 2.429551146344199,
        "post_update_loss": 2.089814822613989,
        "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -14420,8 +14492,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.011910374000001056,
-       "engine_wall_seconds": 0.01190985199991701,
+       "cpu_seconds": 0.014684379999998498,
+       "engine_wall_seconds": 0.014683783999998923,
        "loss": 2.4711495601801117,
        "post_update_loss": 2.178509730018377,
        "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -14429,8 +14501,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009908254000000838,
-       "engine_wall_seconds": 0.009921758000018599,
+       "cpu_seconds": 0.011216831999998789,
+       "engine_wall_seconds": 0.011266777999935584,
        "loss": 2.1251204052083263,
        "post_update_loss": 1.8499542334980632,
        "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -14438,8 +14510,8 @@ export const recorded = {
        "training_pairs": 33
       },
       {
-       "cpu_seconds": 0.016629565999998874,
-       "engine_wall_seconds": 0.01662884200004555,
+       "cpu_seconds": 0.020111779000000496,
+       "engine_wall_seconds": 0.020123558000022967,
        "loss": 2.564166154579652,
        "post_update_loss": 2.2784284943767825,
        "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -14447,8 +14519,8 @@ export const recorded = {
        "training_pairs": 59
       },
       {
-       "cpu_seconds": 0.01218785700000069,
-       "engine_wall_seconds": 0.012187156999971194,
+       "cpu_seconds": 0.014990088000001123,
+       "engine_wall_seconds": 0.015169218999972145,
        "loss": 2.363822554523685,
        "post_update_loss": 2.0898243173813835,
        "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -14456,8 +14528,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.008078808999998799,
-       "engine_wall_seconds": 0.008078133000026355,
+       "cpu_seconds": 0.009270717999999789,
+       "engine_wall_seconds": 0.009270092999940971,
        "loss": 1.8876096205365223,
        "post_update_loss": 1.6376205022119616,
        "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -14465,8 +14537,8 @@ export const recorded = {
        "training_pairs": 28
       },
       {
-       "cpu_seconds": 0.011778772999999632,
-       "engine_wall_seconds": 0.011778220999985933,
+       "cpu_seconds": 0.013758073000001758,
+       "engine_wall_seconds": 0.013757627999893884,
        "loss": 2.1073891990716214,
        "post_update_loss": 1.856872844810474,
        "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -14474,8 +14546,8 @@ export const recorded = {
        "training_pairs": 41
       },
       {
-       "cpu_seconds": 0.011267102999999778,
-       "engine_wall_seconds": 0.01126650600008361,
+       "cpu_seconds": 0.013360297999998494,
+       "engine_wall_seconds": 0.01338840500011429,
        "loss": 2.001269395842165,
        "post_update_loss": 1.745822359951167,
        "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -14483,8 +14555,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.012496561999999045,
-       "engine_wall_seconds": 0.012496151000050304,
+       "cpu_seconds": 0.013729680000000855,
+       "engine_wall_seconds": 0.013727447000064785,
        "loss": 1.8082971088794184,
        "post_update_loss": 1.561844107716629,
        "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -14492,8 +14564,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.012770370000000142,
-       "engine_wall_seconds": 0.012769865000109348,
+       "cpu_seconds": 0.019135019000000142,
+       "engine_wall_seconds": 0.019571988000052443,
        "loss": 2.2967821780536792,
        "post_update_loss": 1.9652587754593855,
        "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -14501,8 +14573,8 @@ export const recorded = {
        "training_pairs": 45
       },
       {
-       "cpu_seconds": 0.009020048000000003,
-       "engine_wall_seconds": 0.009019250999926953,
+       "cpu_seconds": 0.011944514999999711,
+       "engine_wall_seconds": 0.011939419000100315,
        "loss": 1.9740285434096945,
        "post_update_loss": 1.6390515090662139,
        "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -14510,8 +14582,8 @@ export const recorded = {
        "training_pairs": 31
       },
       {
-       "cpu_seconds": 0.012297089000000483,
-       "engine_wall_seconds": 0.012296613999978945,
+       "cpu_seconds": 0.014490490000000023,
+       "engine_wall_seconds": 0.014508338999803527,
        "loss": 2.6012357610978984,
        "post_update_loss": 2.1474765319874107,
        "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -14519,8 +14591,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.014711473000000197,
-       "engine_wall_seconds": 0.014723498999956064,
+       "cpu_seconds": 0.017635952999999205,
+       "engine_wall_seconds": 0.017802033000180018,
        "loss": 1.990876286090619,
        "post_update_loss": 1.658072554350033,
        "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -14528,8 +14600,8 @@ export const recorded = {
        "training_pairs": 52
       },
       {
-       "cpu_seconds": 0.011966632000000033,
-       "engine_wall_seconds": 0.011978953000152615,
+       "cpu_seconds": 0.01446252299999884,
+       "engine_wall_seconds": 0.014479858999948192,
        "loss": 2.1389511737395672,
        "post_update_loss": 1.8117621056905497,
        "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -14537,8 +14609,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.01218472499999912,
-       "engine_wall_seconds": 0.012190119000024424,
+       "cpu_seconds": 0.014545060999999748,
+       "engine_wall_seconds": 0.014644576999899073,
        "loss": 2.013670611668576,
        "post_update_loss": 1.7486893974788118,
        "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -14546,8 +14618,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.009883798999998916,
-       "engine_wall_seconds": 0.009927098999924056,
+       "cpu_seconds": 0.011831221999997865,
+       "engine_wall_seconds": 0.013521932999992714,
        "loss": 2.501238890449442,
        "post_update_loss": 2.147487902282592,
        "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -14555,8 +14627,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.012580897000001201,
-       "engine_wall_seconds": 0.01258034499983296,
+       "cpu_seconds": 0.014473712000000916,
+       "engine_wall_seconds": 0.014473217999920962,
        "loss": 2.1357659964037388,
        "post_update_loss": 1.8405098326938774,
        "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -14564,8 +14636,8 @@ export const recorded = {
        "training_pairs": 43
       },
       {
-       "cpu_seconds": 0.01665607300000005,
-       "engine_wall_seconds": 0.0166554019999694,
+       "cpu_seconds": 0.019149740999999665,
+       "engine_wall_seconds": 0.019149300999970365,
        "loss": 2.1334375147939797,
        "post_update_loss": 1.8642110560206322,
        "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -14573,8 +14645,8 @@ export const recorded = {
        "training_pairs": 58
       },
       {
-       "cpu_seconds": 0.016189509000000157,
-       "engine_wall_seconds": 0.016428232999942338,
+       "cpu_seconds": 0.01833996699999929,
+       "engine_wall_seconds": 0.018339353000101255,
        "loss": 2.452528168299923,
        "post_update_loss": 2.1492972568960016,
        "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -14582,8 +14654,8 @@ export const recorded = {
        "training_pairs": 56
       },
       {
-       "cpu_seconds": 0.011255943000000102,
-       "engine_wall_seconds": 0.011255317999939507,
+       "cpu_seconds": 0.013205069000001401,
+       "engine_wall_seconds": 0.01320452100003422,
        "loss": 1.9618754482317964,
        "post_update_loss": 1.721540264865103,
        "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -14591,8 +14663,8 @@ export const recorded = {
        "training_pairs": 39
       },
       {
-       "cpu_seconds": 0.006820664999999337,
-       "engine_wall_seconds": 0.0068199160000403936,
+       "cpu_seconds": 0.007713966000000738,
+       "engine_wall_seconds": 0.007713281999940591,
        "loss": 2.1914914446604086,
        "post_update_loss": 1.6562496567971554,
        "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -14600,8 +14672,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.012031485999999703,
-       "engine_wall_seconds": 0.012030657999957839,
+       "cpu_seconds": 0.014128048999999976,
+       "engine_wall_seconds": 0.014146632000120007,
        "loss": 2.1168492222645328,
        "post_update_loss": 1.8322482348125793,
        "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -14609,8 +14681,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.022297753000000142,
-       "engine_wall_seconds": 0.022627884000030463,
+       "cpu_seconds": 0.01562749100000005,
+       "engine_wall_seconds": 0.01562683400015885,
        "loss": 2.306523752000337,
        "post_update_loss": 1.9919937599284525,
        "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -14618,8 +14690,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.022173499000000874,
-       "engine_wall_seconds": 0.022172869000087303,
+       "cpu_seconds": 0.015470403000001909,
+       "engine_wall_seconds": 0.015505374999975174,
        "loss": 2.208879759465481,
        "post_update_loss": 1.8473024789702082,
        "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -14627,8 +14699,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.023887300000000167,
-       "engine_wall_seconds": 0.023886229000027015,
+       "cpu_seconds": 0.01622550300000114,
+       "engine_wall_seconds": 0.016436649000070247,
        "loss": 2.1775699746448844,
        "post_update_loss": 1.8252470770604874,
        "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -14636,8 +14708,8 @@ export const recorded = {
        "training_pairs": 49
       },
       {
-       "cpu_seconds": 0.010811710000000474,
-       "engine_wall_seconds": 0.010830530000021099,
+       "cpu_seconds": 0.010541084000003309,
+       "engine_wall_seconds": 0.010540582999965409,
        "loss": 2.304513723950614,
        "post_update_loss": 1.9292513857300948,
        "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -14645,8 +14717,8 @@ export const recorded = {
        "training_pairs": 32
       },
       {
-       "cpu_seconds": 0.01135623499999916,
-       "engine_wall_seconds": 0.01135568399990916,
+       "cpu_seconds": 0.013222255000002292,
+       "engine_wall_seconds": 0.013249758000029033,
        "loss": 1.9714206333480735,
        "post_update_loss": 1.6887432469901484,
        "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -14654,8 +14726,8 @@ export const recorded = {
        "training_pairs": 40
       },
       {
-       "cpu_seconds": 0.013949660999999836,
-       "engine_wall_seconds": 0.014278518999844891,
+       "cpu_seconds": 0.015590918999997427,
+       "engine_wall_seconds": 0.015589300999863553,
        "loss": 2.146916859793703,
        "post_update_loss": 1.8084907055490274,
        "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -14663,8 +14735,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.01574471600000038,
-       "engine_wall_seconds": 0.015744029999950726,
+       "cpu_seconds": 0.017897733999998167,
+       "engine_wall_seconds": 0.017897248000053878,
        "loss": 2.090542957445416,
        "post_update_loss": 1.8147115535304474,
        "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -14672,8 +14744,8 @@ export const recorded = {
        "training_pairs": 55
       },
       {
-       "cpu_seconds": 0.015302755999998752,
-       "engine_wall_seconds": 0.015424048999875595,
+       "cpu_seconds": 0.017636078999998972,
+       "engine_wall_seconds": 0.017649633000019094,
        "loss": 2.2920073713855498,
        "post_update_loss": 1.9790953969770262,
        "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -14681,8 +14753,8 @@ export const recorded = {
        "training_pairs": 53
       },
       {
-       "cpu_seconds": 0.0067802310000004695,
-       "engine_wall_seconds": 0.006779661000109627,
+       "cpu_seconds": 0.008263345999999672,
+       "engine_wall_seconds": 0.008262791999868568,
        "loss": 2.0851750898193244,
        "post_update_loss": 1.767300434900968,
        "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -14690,8 +14762,8 @@ export const recorded = {
        "training_pairs": 23
       },
       {
-       "cpu_seconds": 0.013574403999999873,
-       "engine_wall_seconds": 0.013985239000021465,
+       "cpu_seconds": 0.015642864999996675,
+       "engine_wall_seconds": 0.01564239199979056,
        "loss": 2.182848412610361,
        "post_update_loss": 1.8967294671056665,
        "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -14699,8 +14771,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.012342349000000752,
-       "engine_wall_seconds": 0.01234148800017465,
+       "cpu_seconds": 0.01414074699999901,
+       "engine_wall_seconds": 0.014172987000165449,
        "loss": 2.2793191577369507,
        "post_update_loss": 1.9485581974410702,
        "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -14708,8 +14780,8 @@ export const recorded = {
        "training_pairs": 42
       },
       {
-       "cpu_seconds": 0.009895843000000681,
-       "engine_wall_seconds": 0.009895153000115897,
+       "cpu_seconds": 0.014470783000000154,
+       "engine_wall_seconds": 0.014612012999805302,
        "loss": 2.4693258570589176,
        "post_update_loss": 2.0946132471916252,
        "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -14717,8 +14789,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.013632533999999197,
-       "engine_wall_seconds": 0.013706477999903655,
+       "cpu_seconds": 0.015817817999998596,
+       "engine_wall_seconds": 0.01590364200001204,
        "loss": 1.8750772336490293,
        "post_update_loss": 1.630806022101869,
        "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -14726,8 +14798,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.007685577999998472,
-       "engine_wall_seconds": 0.007731313000022055,
+       "cpu_seconds": 0.009158840999997864,
+       "engine_wall_seconds": 0.009158299000091574,
        "loss": 2.014560997499774,
        "post_update_loss": 1.737994426050681,
        "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -14735,8 +14807,8 @@ export const recorded = {
        "training_pairs": 26
       },
       {
-       "cpu_seconds": 0.012177987000001167,
-       "engine_wall_seconds": 0.012177266999970016,
+       "cpu_seconds": 0.014591356000000388,
+       "engine_wall_seconds": 0.014590898000051311,
        "loss": 2.4737009432325467,
        "post_update_loss": 2.1238534761274197,
        "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -14744,8 +14816,8 @@ export const recorded = {
        "training_pairs": 44
       },
       {
-       "cpu_seconds": 0.012927376999998685,
-       "engine_wall_seconds": 0.012926641999911226,
+       "cpu_seconds": 0.015610841000000875,
+       "engine_wall_seconds": 0.015612705999956233,
        "loss": 2.3344871199096344,
        "post_update_loss": 1.9910796743703219,
        "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -14753,8 +14825,8 @@ export const recorded = {
        "training_pairs": 47
       },
       {
-       "cpu_seconds": 0.00973967599999881,
-       "engine_wall_seconds": 0.009814691999963543,
+       "cpu_seconds": 0.011657389999999879,
+       "engine_wall_seconds": 0.011656874999971478,
        "loss": 1.8883636072162768,
        "post_update_loss": 1.628162798968707,
        "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -14762,8 +14834,8 @@ export const recorded = {
        "training_pairs": 34
       },
       {
-       "cpu_seconds": 0.014505017999999481,
-       "engine_wall_seconds": 0.014560445999904914,
+       "cpu_seconds": 0.016926013000002627,
+       "engine_wall_seconds": 0.016925433000096746,
        "loss": 2.111051237907767,
        "post_update_loss": 1.8193200822264934,
        "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -14771,8 +14843,8 @@ export const recorded = {
        "training_pairs": 51
       },
       {
-       "cpu_seconds": 0.008678229000000925,
-       "engine_wall_seconds": 0.008677560000023732,
+       "cpu_seconds": 0.009995743000001056,
+       "engine_wall_seconds": 0.009995147999916298,
        "loss": 1.971909165716388,
        "post_update_loss": 1.7164710523926683,
        "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -14780,8 +14852,8 @@ export const recorded = {
        "training_pairs": 29
       },
       {
-       "cpu_seconds": 0.013469506999999936,
-       "engine_wall_seconds": 0.013468514000123832,
+       "cpu_seconds": 0.01623864499999783,
+       "engine_wall_seconds": 0.01625873800003319,
        "loss": 2.202341385604261,
        "post_update_loss": 1.9590450123730108,
        "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -14789,8 +14861,8 @@ export const recorded = {
        "training_pairs": 46
       },
       {
-       "cpu_seconds": 0.013531082000000083,
-       "engine_wall_seconds": 0.013530308000099467,
+       "cpu_seconds": 0.018325386000000776,
+       "engine_wall_seconds": 0.0183249279998563,
        "loss": 2.2394678608042247,
        "post_update_loss": 1.9699208368776426,
        "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -14798,8 +14870,8 @@ export const recorded = {
        "training_pairs": 48
       },
       {
-       "cpu_seconds": 0.013878880000000038,
-       "engine_wall_seconds": 0.013878265999892392,
+       "cpu_seconds": 0.017819295999998985,
+       "engine_wall_seconds": 0.018108922999999777,
        "loss": 2.298933493621631,
        "post_update_loss": 2.060782536475476,
        "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -14807,8 +14879,8 @@ export const recorded = {
        "training_pairs": 50
       },
       {
-       "cpu_seconds": 0.011887129999999857,
-       "engine_wall_seconds": 0.01188610899998821,
+       "cpu_seconds": 0.01778019600000036,
+       "engine_wall_seconds": 0.017779617000087455,
        "loss": 2.167707010665275,
        "post_update_loss": 1.8813960472165907,
        "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -14819,15 +14891,15 @@ export const recorded = {
      "outcome": {
       "best_step": 240,
       "best_validation_loss": null,
-      "duration_seconds": 5.715569,
+      "duration_seconds": 6.21012,
       "validation_improvement": null,
       "verdict": "still_improving"
      },
      "output_model_version": 2,
-     "output_model_version_uuid": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+     "output_model_version_uuid": "01a26384-7982-7e06-bfcf-548095875776",
      "pool": 1,
      "progress_step": 240,
-     "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+     "project": "01a26384-56d3-7285-928d-92393e7443e2",
      "quality_summary": {
       "baseline_loss": null,
       "selected_step": 240,
@@ -14837,13 +14909,13 @@ export const recorded = {
      "recipe_type": "full_sft",
      "recovery_checkpoint": null,
      "recovery_parent": null,
-     "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+     "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
      "runtime": {
       "execution_mode": "worker",
       "pins": {
-       "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+       "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
        "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-       "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+       "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
        "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
        "config": {
         "lora_alpha": 4,
@@ -14854,7 +14926,7 @@ export const recorded = {
        },
        "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
        "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-       "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+       "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
        "optimizer": {
         "algorithm": "sgd",
         "learning_rate": 0.05,
@@ -14862,12 +14934,12 @@ export const recorded = {
        },
        "pool_id": 1,
        "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-       "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+       "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
        "runtime": "modelanvil.cpu-character-sft.v1",
        "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
        "steps": 240,
        "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-       "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+       "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
        "validation": {
         "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
         "interval": 0
@@ -14876,31 +14948,31 @@ export const recorded = {
       "purpose": "experiment",
       "setup_check": false
      },
-     "started_at": "2026-12-09T00:30:31.911236Z",
+     "started_at": "2026-12-11T05:12:29.766441Z",
      "status": "completed",
      "tokenizer_version": 1,
      "total_steps": 240,
-     "updated_at": "2026-12-09T00:30:37.628496Z"
+     "updated_at": "2026-12-11T05:12:35.978773Z"
     }
    ]
   },
-  "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/": {
+  "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/": {
    "base_model_version": 1,
    "checkpoints": [
     {
-     "checkpoint_id": "01a25835-860a-7737-9a85-03c48a9c9ac2",
-     "created_at": "2026-12-09T00:30:32.458660Z",
+     "checkpoint_id": "01a26384-636d-7a50-bbcd-7b338e12cc9f",
+     "created_at": "2026-12-11T05:12:30.317489Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.012044555999999318,
-      "engine_wall_seconds": 0.012118068999825482,
+      "cpu_seconds": 0.014407550000001379,
+      "engine_wall_seconds": 0.014406375000135085,
       "loss": 4.476309299354597,
       "post_update_loss": 4.428428698478474,
       "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
       "step": 24,
       "training_pairs": 42
      },
-     "state_digest": "67cc400a4ec751f4052e84e3f7802ec3f318438d7e13700de98b58ecc5e236e7",
+     "state_digest": "cb970f33214a9620e65204f5ef1a26f620fc0c1e054a2dd12c1c29cfa4dde22e",
      "step": 24,
      "training_run": 1,
      "weights_manifest": {
@@ -14949,19 +15021,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-8840-7d6c-9c52-5b367f6ecb16",
-     "created_at": "2026-12-09T00:30:33.024379Z",
+     "checkpoint_id": "01a26384-65cb-755d-bcd6-f755909d2407",
+     "created_at": "2026-12-11T05:12:30.923927Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.012028484000000006,
-      "engine_wall_seconds": 0.012028326000063316,
+      "cpu_seconds": 0.014053793999998732,
+      "engine_wall_seconds": 0.014077082000085284,
       "loss": 2.757371858825387,
       "post_update_loss": 2.3336093927391865,
       "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
       "step": 48,
       "training_pairs": 42
      },
-     "state_digest": "9468fd0289996d2f9688bb873ac6750dab5771dd4ff5147e64145c4b02576c48",
+     "state_digest": "f2cfecad6144a101db94ea6c861fb90d133f8e2f32431d963c51206119bbcb4c",
      "step": 48,
      "training_run": 1,
      "weights_manifest": {
@@ -15010,19 +15082,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-8a4d-7312-9503-cf1e425ae0d6",
-     "created_at": "2026-12-09T00:30:33.549136Z",
+     "checkpoint_id": "01a26384-682f-76c4-b8ea-ecabacb79b6a",
+     "created_at": "2026-12-11T05:12:31.535937Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.012355143000000623,
-      "engine_wall_seconds": 0.012529590999974971,
+      "cpu_seconds": 0.015955930000000507,
+      "engine_wall_seconds": 0.015976613000020734,
       "loss": 2.8046253365603366,
       "post_update_loss": 2.321483543541408,
       "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
       "step": 72,
       "training_pairs": 43
      },
-     "state_digest": "8f415658f5384e26bdec175e219e2f0ba437e98f995ef94a0da2d21335761e13",
+     "state_digest": "edc8d669032803a79e2d7f6f8043133d08c5ec01d44ee0f8a92e2afc6c68dd41",
      "step": 72,
      "training_run": 1,
      "weights_manifest": {
@@ -15071,19 +15143,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-8c68-786e-9c3c-1183205ee2f9",
-     "created_at": "2026-12-09T00:30:34.088255Z",
+     "checkpoint_id": "01a26384-6a87-77ec-adf5-531b131a4b2a",
+     "created_at": "2026-12-11T05:12:32.135772Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.007653295999999088,
-      "engine_wall_seconds": 0.00765271299997039,
+      "cpu_seconds": 0.008577300999998982,
+      "engine_wall_seconds": 0.008576698999831933,
       "loss": 2.301449793153404,
       "post_update_loss": 1.8952129663349513,
       "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
       "step": 96,
       "training_pairs": 26
      },
-     "state_digest": "978a0aa40b5fb93a5b1e925158486e12f7c30a89a19c9209892587a2a1a4d161",
+     "state_digest": "dddb860ca76fd50e9429e851a51f5a6e4a213ff802f413187d7ea77cd4b6589c",
      "step": 96,
      "training_run": 1,
      "weights_manifest": {
@@ -15132,19 +15204,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-8e88-75e8-9b76-e82f3522da33",
-     "created_at": "2026-12-09T00:30:34.632566Z",
+     "checkpoint_id": "01a26384-6ce2-7360-a962-c54941cff8d9",
+     "created_at": "2026-12-11T05:12:32.738372Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.012719399999999936,
-      "engine_wall_seconds": 0.012778496000009909,
+      "cpu_seconds": 0.014771432999999945,
+      "engine_wall_seconds": 0.014770959000088624,
       "loss": 2.156295306898892,
       "post_update_loss": 1.9369722143136683,
       "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
       "step": 120,
       "training_pairs": 43
      },
-     "state_digest": "c2d3b230d5a0d1254e382ef06ec6797e1104a53cbde859586a2baa9753a0ea0e",
+     "state_digest": "6ab0e0cf1d34df540c159e41729cc3ba587b618cdf9d51def7575f82be929ffd",
      "step": 120,
      "training_run": 1,
      "weights_manifest": {
@@ -15193,19 +15265,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-90f9-7e43-a21c-358216623d5c",
-     "created_at": "2026-12-09T00:30:35.257714Z",
+     "checkpoint_id": "01a26384-6f5d-701f-a0b4-6498ae09a858",
+     "created_at": "2026-12-11T05:12:33.373448Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.010050470999999561,
-      "engine_wall_seconds": 0.010102554000013697,
+      "cpu_seconds": 0.011437478999997808,
+      "engine_wall_seconds": 0.011450263000142513,
       "loss": 2.116031236901303,
       "post_update_loss": 1.786626907580423,
       "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
       "step": 144,
       "training_pairs": 34
      },
-     "state_digest": "ed9579cf75d78ea2fc71348d13dce61a8696fadeae196f09f6428c13fd762040",
+     "state_digest": "a9a27d9a84198ba6a81d28ccb48f844622d00bbcde34e6358b3fe59d60d0c2c5",
      "step": 144,
      "training_run": 1,
      "weights_manifest": {
@@ -15254,19 +15326,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-934e-7dc5-98a0-0d5baf1c66e5",
-     "created_at": "2026-12-09T00:30:35.854905Z",
+     "checkpoint_id": "01a26384-71e2-7abf-a903-8ca609c1f852",
+     "created_at": "2026-12-11T05:12:34.018802Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.0167180620000007,
-      "engine_wall_seconds": 0.016717337000045518,
+      "cpu_seconds": 0.018858539000000007,
+      "engine_wall_seconds": 0.018858133000094313,
       "loss": 2.2412503829047807,
       "post_update_loss": 1.9394197959242139,
       "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
       "step": 168,
       "training_pairs": 58
      },
-     "state_digest": "446556e881a6a0525477ef960ce83d6a578a067b1adeb6a4f8706725eecb8b07",
+     "state_digest": "46b9eb817be95aeae62efc0dd568c1fcdbc26a8bb5b12f52e95b33e555b2ca8e",
      "step": 168,
      "training_run": 1,
      "weights_manifest": {
@@ -15315,19 +15387,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-959b-7985-b25e-bc0ee0dc64a1",
-     "created_at": "2026-12-09T00:30:36.443500Z",
+     "checkpoint_id": "01a26384-746c-701b-a2f7-3954fb77ce20",
+     "created_at": "2026-12-11T05:12:34.668860Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.011867012999999815,
-      "engine_wall_seconds": 0.011866184999917095,
+      "cpu_seconds": 0.019544524000000507,
+      "engine_wall_seconds": 0.019618855000089752,
       "loss": 2.2893756658423503,
       "post_update_loss": 2.015248238393014,
       "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
       "step": 192,
       "training_pairs": 46
      },
-     "state_digest": "a6043ea2693c191bfcd6770e136a622ed8a72dc8aa9f2182c93c49c308e4286d",
+     "state_digest": "769d927ae9a43de51d083e6e8bec1e5532fe1cacbe035e68242a7abd7a579e47",
      "step": 192,
      "training_run": 1,
      "weights_manifest": {
@@ -15376,19 +15448,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-97be-7986-b2c4-845592283162",
-     "created_at": "2026-12-09T00:30:36.990131Z",
+     "checkpoint_id": "01a26384-76eb-7670-a533-483259e50fb5",
+     "created_at": "2026-12-11T05:12:35.307586Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.006820664999999337,
-      "engine_wall_seconds": 0.0068199160000403936,
+      "cpu_seconds": 0.007713966000000738,
+      "engine_wall_seconds": 0.007713281999940591,
       "loss": 2.1914914446604086,
       "post_update_loss": 1.6562496567971554,
       "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
       "step": 216,
       "training_pairs": 23
      },
-     "state_digest": "6e5299e5bd95f9b480c5f712a490c4fce48d10b373b6ab475777d1cb69714207",
+     "state_digest": "119b2d77fe89c556396bfbe301542d95d2543bfb80ba28d276b7503e2c37d4a0",
      "step": 216,
      "training_run": 1,
      "weights_manifest": {
@@ -15437,19 +15509,19 @@ export const recorded = {
      }
     },
     {
-     "checkpoint_id": "01a25835-9a22-7c92-9de3-70d5970a5d6f",
-     "created_at": "2026-12-09T00:30:37.602340Z",
+     "checkpoint_id": "01a26384-7969-7d15-959d-520166d6834a",
+     "created_at": "2026-12-11T05:12:35.945522Z",
      "is_valid": true,
      "metrics": {
-      "cpu_seconds": 0.011887129999999857,
-      "engine_wall_seconds": 0.01188610899998821,
+      "cpu_seconds": 0.01778019600000036,
+      "engine_wall_seconds": 0.017779617000087455,
       "loss": 2.167707010665275,
       "post_update_loss": 1.8813960472165907,
       "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
       "step": 240,
       "training_pairs": 41
      },
-     "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+     "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
      "step": 240,
      "training_run": 1,
      "weights_manifest": {
@@ -15498,8 +15570,8 @@ export const recorded = {
      }
     }
    ],
-   "completed_at": "2026-12-09T00:30:37.626805Z",
-   "created_at": "2026-12-09T00:30:31.838068Z",
+   "completed_at": "2026-12-11T05:12:35.976561Z",
+   "created_at": "2026-12-11T05:12:29.690890Z",
    "current_step": 240,
    "dataset_manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
    "dataset_revision": 1,
@@ -15507,13 +15579,13 @@ export const recorded = {
     "cost": null,
     "cost_note": "Set a price per hour for this worker pool to see cost.",
     "currency": null,
-    "engine_seconds": 3.099723823000204,
+    "engine_seconds": 3.463801470999897,
     "price": null,
     "running": false,
-    "seconds_per_step": 0.023814870833333335,
-    "tokens_per_second": 3244.805206634481,
+    "seconds_per_step": 0.0258755,
+    "tokens_per_second": 2903.7460963652034,
     "training_pairs": 10058,
-    "wall_seconds": 5.715569
+    "wall_seconds": 6.21012
    },
    "execution_evidence": {
     "documentation": "/docs/engineering/capability-ledger.md",
@@ -15537,12 +15609,12 @@ export const recorded = {
    },
    "hyperparameters": {},
    "initialization_seed": 42,
-   "job": "01a25835-839f-7c42-badc-e88986e4c793",
+   "job": "01a26384-60fc-7853-811b-9f37b7576d65",
    "latest_loss": 2.167707010665275,
    "metrics_log": [
     {
-     "cpu_seconds": 0.01234837199999994,
-     "engine_wall_seconds": 0.012347268999974403,
+     "cpu_seconds": 0.007660070000000019,
+     "engine_wall_seconds": 0.007658473999981652,
      "loss": 4.624926871802922,
      "post_update_loss": 4.624031882955719,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -15550,8 +15622,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.02282076500000052,
-     "engine_wall_seconds": 0.02281997099998989,
+     "cpu_seconds": 0.015156152999999506,
+     "engine_wall_seconds": 0.015174518999856446,
      "loss": 4.624736942297392,
      "post_update_loss": 4.6237775916062125,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -15559,8 +15631,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.020084916000000064,
-     "engine_wall_seconds": 0.02008445399997072,
+     "cpu_seconds": 0.013672387999999813,
+     "engine_wall_seconds": 0.013671660999989399,
      "loss": 4.624349367413955,
      "post_update_loss": 4.62335432953454,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -15568,8 +15640,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.009847640000000268,
-     "engine_wall_seconds": 0.00993465900000956,
+     "cpu_seconds": 0.011167205000001346,
+     "engine_wall_seconds": 0.011166557999786164,
      "loss": 4.624248866808944,
      "post_update_loss": 4.623368024828968,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -15577,8 +15649,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.013197765999999334,
-     "engine_wall_seconds": 0.013197178999917014,
+     "cpu_seconds": 0.015120137000000256,
+     "engine_wall_seconds": 0.015119783000045572,
      "loss": 4.623038558203451,
      "post_update_loss": 4.621896799500689,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -15586,8 +15658,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.0074405669999997315,
-     "engine_wall_seconds": 0.007439894000071945,
+     "cpu_seconds": 0.008634185000000016,
+     "engine_wall_seconds": 0.008633676000044943,
      "loss": 4.623375639828409,
      "post_update_loss": 4.622399081574854,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -15595,8 +15667,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.012221489999999946,
-     "engine_wall_seconds": 0.012220595000144385,
+     "cpu_seconds": 0.014609110000000314,
+     "engine_wall_seconds": 0.014608448999979373,
      "loss": 4.622888571472628,
      "post_update_loss": 4.621665950487046,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -15604,8 +15676,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.013043710999999902,
-     "engine_wall_seconds": 0.013043350000089049,
+     "cpu_seconds": 0.01546321000000006,
+     "engine_wall_seconds": 0.015462621000096988,
      "loss": 4.621379675468168,
      "post_update_loss": 4.619716021942696,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -15613,8 +15685,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.009722016999999639,
-     "engine_wall_seconds": 0.009721382999941852,
+     "cpu_seconds": 0.011360866000000414,
+     "engine_wall_seconds": 0.011546352000095794,
      "loss": 4.620546809296904,
      "post_update_loss": 4.619038555705459,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -15622,8 +15694,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.014550734000000176,
-     "engine_wall_seconds": 0.014726971000072808,
+     "cpu_seconds": 0.01677622200000073,
+     "engine_wall_seconds": 0.016787668000006306,
      "loss": 4.6185551181139415,
      "post_update_loss": 4.616107345507584,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -15631,8 +15703,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.008589868999999695,
-     "engine_wall_seconds": 0.008589220999965619,
+     "cpu_seconds": 0.009688340000000295,
+     "engine_wall_seconds": 0.009687781999900835,
      "loss": 4.618347841386578,
      "post_update_loss": 4.616258296206318,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -15640,8 +15712,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.013533254000000383,
-     "engine_wall_seconds": 0.013838471000099162,
+     "cpu_seconds": 0.015610254000000268,
+     "engine_wall_seconds": 0.015609647000019322,
      "loss": 4.615755852034683,
      "post_update_loss": 4.612740370744645,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -15649,8 +15721,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.014032493000000201,
-     "engine_wall_seconds": 0.014156433999914952,
+     "cpu_seconds": 0.016141771000000915,
+     "engine_wall_seconds": 0.0173787840001296,
      "loss": 4.612415860526373,
      "post_update_loss": 4.608488047055787,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -15658,8 +15730,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.014797008000000389,
-     "engine_wall_seconds": 0.015075748000072053,
+     "cpu_seconds": 0.016538784000001527,
+     "engine_wall_seconds": 0.01653817400006119,
      "loss": 4.613606781449123,
      "post_update_loss": 4.609486310745466,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -15667,8 +15739,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.011962642000000301,
-     "engine_wall_seconds": 0.012088173999927676,
+     "cpu_seconds": 0.013529867999999112,
+     "engine_wall_seconds": 0.01352922299997772,
      "loss": 4.6070819237156515,
      "post_update_loss": 4.60182479918813,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -15676,8 +15748,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.014567666999999673,
-     "engine_wall_seconds": 0.014566167999873869,
+     "cpu_seconds": 0.010408394999998904,
+     "engine_wall_seconds": 0.010419359000024997,
      "loss": 4.606002965762037,
      "post_update_loss": 4.601121035012382,
      "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -15685,8 +15757,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.013043242000000177,
-     "engine_wall_seconds": 0.014345779999985098,
+     "cpu_seconds": 0.014342103000000606,
+     "engine_wall_seconds": 0.014365797999971619,
      "loss": 4.601407034723362,
      "post_update_loss": 4.594393912237375,
      "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -15694,8 +15766,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009506788000001265,
-     "engine_wall_seconds": 0.009506305000059001,
+     "cpu_seconds": 0.010919332999998588,
+     "engine_wall_seconds": 0.010918872000047486,
      "loss": 4.589613378271153,
      "post_update_loss": 4.581247766885933,
      "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -15703,8 +15775,8 @@ export const recorded = {
      "training_pairs": 33
     },
     {
-     "cpu_seconds": 0.01701129000000101,
-     "engine_wall_seconds": 0.01701105999995889,
+     "cpu_seconds": 0.01947837099999994,
+     "engine_wall_seconds": 0.01947784000003594,
      "loss": 4.585105291968244,
      "post_update_loss": 4.571402777436398,
      "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -15712,8 +15784,8 @@ export const recorded = {
      "training_pairs": 59
     },
     {
-     "cpu_seconds": 0.013058656000000113,
-     "engine_wall_seconds": 0.013855444000000716,
+     "cpu_seconds": 0.015022603000002022,
+     "engine_wall_seconds": 0.015022048999981052,
      "loss": 4.57170089297113,
      "post_update_loss": 4.557322747564669,
      "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -15721,8 +15793,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.014157071999999715,
-     "engine_wall_seconds": 0.01415640799996254,
+     "cpu_seconds": 0.009633299000000761,
+     "engine_wall_seconds": 0.00966844200002015,
      "loss": 4.565026101455978,
      "post_update_loss": 4.55115302822345,
      "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -15730,8 +15802,8 @@ export const recorded = {
      "training_pairs": 28
     },
     {
-     "cpu_seconds": 0.01939726899999883,
-     "engine_wall_seconds": 0.019682695000028616,
+     "cpu_seconds": 0.013588554000001807,
+     "engine_wall_seconds": 0.013587883999889527,
      "loss": 4.5524130311037805,
      "post_update_loss": 4.534393176570323,
      "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -15739,8 +15811,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.011145548000000005,
-     "engine_wall_seconds": 0.011144927000032112,
+     "cpu_seconds": 0.012917658000002774,
+     "engine_wall_seconds": 0.012917002999984106,
      "loss": 4.523824439434277,
      "post_update_loss": 4.496198749392111,
      "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -15748,8 +15820,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.012044555999999318,
-     "engine_wall_seconds": 0.012118068999825482,
+     "cpu_seconds": 0.014407550000001379,
+     "engine_wall_seconds": 0.014406375000135085,
      "loss": 4.476309299354597,
      "post_update_loss": 4.428428698478474,
      "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -15757,8 +15829,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.012904619999998701,
-     "engine_wall_seconds": 0.013081123000119987,
+     "cpu_seconds": 0.016390260000001433,
+     "engine_wall_seconds": 0.016834879999805707,
      "loss": 4.430425975055813,
      "post_update_loss": 4.336792460964708,
      "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -15766,8 +15838,8 @@ export const recorded = {
      "training_pairs": 45
     },
     {
-     "cpu_seconds": 0.00923145500000011,
-     "engine_wall_seconds": 0.009718031999909726,
+     "cpu_seconds": 0.011003814999998696,
+     "engine_wall_seconds": 0.011496700999941822,
      "loss": 4.284370111389485,
      "post_update_loss": 4.062228581794545,
      "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -15775,8 +15847,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012545299999999315,
-     "engine_wall_seconds": 0.012544475000140665,
+     "cpu_seconds": 0.014406380000000496,
+     "engine_wall_seconds": 0.014426430999947115,
      "loss": 4.045530363223327,
      "post_update_loss": 3.5667020109004444,
      "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -15784,8 +15856,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.02461771500000154,
-     "engine_wall_seconds": 0.024617106000050626,
+     "cpu_seconds": 0.01805773599999938,
+     "engine_wall_seconds": 0.01914432300009139,
      "loss": 3.747658842145135,
      "post_update_loss": 3.24468797477075,
      "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -15793,8 +15865,8 @@ export const recorded = {
      "training_pairs": 52
     },
     {
-     "cpu_seconds": 0.02136631599999994,
-     "engine_wall_seconds": 0.021365309999964666,
+     "cpu_seconds": 0.013836524999998545,
+     "engine_wall_seconds": 0.013835943000003681,
      "loss": 3.444557389722099,
      "post_update_loss": 3.1141318670989544,
      "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -15802,8 +15874,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01842676000000054,
-     "engine_wall_seconds": 0.018448059000093053,
+     "cpu_seconds": 0.014085768000001053,
+     "engine_wall_seconds": 0.014085191000049235,
      "loss": 3.2810634667261582,
      "post_update_loss": 2.902427277609446,
      "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -15811,8 +15883,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009637342000001325,
-     "engine_wall_seconds": 0.009636875999831318,
+     "cpu_seconds": 0.011207520999999332,
+     "engine_wall_seconds": 0.011244454999996378,
      "loss": 3.6636552601146724,
      "post_update_loss": 3.2085551123333103,
      "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -15820,8 +15892,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.012093911999999207,
-     "engine_wall_seconds": 0.012098659999992378,
+     "cpu_seconds": 0.014045484000000386,
+     "engine_wall_seconds": 0.01404499999989639,
      "loss": 3.33145680508523,
      "post_update_loss": 2.9406460918383313,
      "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -15829,8 +15901,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.01646184400000017,
-     "engine_wall_seconds": 0.016503317000115203,
+     "cpu_seconds": 0.01925557400000244,
+     "engine_wall_seconds": 0.01932148200012307,
      "loss": 3.2838029815496124,
      "post_update_loss": 2.9656550671806894,
      "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -15838,8 +15910,8 @@ export const recorded = {
      "training_pairs": 58
     },
     {
-     "cpu_seconds": 0.01586724300000064,
-     "engine_wall_seconds": 0.015866659000039363,
+     "cpu_seconds": 0.018293336999999354,
+     "engine_wall_seconds": 0.018292773999974088,
      "loss": 3.46531081580052,
      "post_update_loss": 3.1016666374001476,
      "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -15847,8 +15919,8 @@ export const recorded = {
      "training_pairs": 56
     },
     {
-     "cpu_seconds": 0.011730415000000605,
-     "engine_wall_seconds": 0.011757159999888245,
+     "cpu_seconds": 0.012939287999998328,
+     "engine_wall_seconds": 0.012938778999796341,
      "loss": 3.1715389637455176,
      "post_update_loss": 3.0152355694923636,
      "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -15856,8 +15928,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.006658861000000016,
-     "engine_wall_seconds": 0.0066583599998466525,
+     "cpu_seconds": 0.007823117000000934,
+     "engine_wall_seconds": 0.007822455999985323,
      "loss": 3.3512504382885946,
      "post_update_loss": 2.82739936563728,
      "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -15865,8 +15937,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.011927430000000072,
-     "engine_wall_seconds": 0.011927087000003667,
+     "cpu_seconds": 0.014093460999998086,
+     "engine_wall_seconds": 0.014092971000081889,
      "loss": 3.191650967767327,
      "post_update_loss": 2.9473815091245905,
      "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -15874,8 +15946,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.013662301000000099,
-     "engine_wall_seconds": 0.01369427600002382,
+     "cpu_seconds": 0.017143212000000574,
+     "engine_wall_seconds": 0.01716456099984498,
      "loss": 3.208032387709795,
      "post_update_loss": 2.9168205269489818,
      "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -15883,8 +15955,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.013401081999999676,
-     "engine_wall_seconds": 0.013400420999914786,
+     "cpu_seconds": 0.01573454400000074,
+     "engine_wall_seconds": 0.015733984000007695,
      "loss": 3.0858188519143006,
      "post_update_loss": 2.751236705233601,
      "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -15892,8 +15964,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.014107594999998696,
-     "engine_wall_seconds": 0.014140443999849595,
+     "cpu_seconds": 0.016000305999998687,
+     "engine_wall_seconds": 0.01599935099989125,
      "loss": 3.057825170478424,
      "post_update_loss": 2.8542338739350797,
      "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -15901,8 +15973,8 @@ export const recorded = {
      "training_pairs": 49
     },
     {
-     "cpu_seconds": 0.009288002999999989,
-     "engine_wall_seconds": 0.009287205999953585,
+     "cpu_seconds": 0.010598428999998077,
+     "engine_wall_seconds": 0.010597715999892898,
      "loss": 3.130301057605935,
      "post_update_loss": 2.7334603502671686,
      "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -15910,8 +15982,8 @@ export const recorded = {
      "training_pairs": 32
     },
     {
-     "cpu_seconds": 0.011532676999999936,
-     "engine_wall_seconds": 0.011799074000009568,
+     "cpu_seconds": 0.013381534999997058,
+     "engine_wall_seconds": 0.013428850000082093,
      "loss": 2.790421992402459,
      "post_update_loss": 2.509705833583932,
      "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -15919,8 +15991,8 @@ export const recorded = {
      "training_pairs": 40
     },
     {
-     "cpu_seconds": 0.014084941000000128,
-     "engine_wall_seconds": 0.01408438900011788,
+     "cpu_seconds": 0.015740243999999848,
+     "engine_wall_seconds": 0.015739546000077098,
      "loss": 3.0704509768641493,
      "post_update_loss": 2.661429114274184,
      "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -15928,8 +16000,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.01628697099999954,
-     "engine_wall_seconds": 0.016316158999870822,
+     "cpu_seconds": 0.018686980999998326,
+     "engine_wall_seconds": 0.018686374000026262,
      "loss": 2.9705125861555284,
      "post_update_loss": 2.632938699434826,
      "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -15937,8 +16009,8 @@ export const recorded = {
      "training_pairs": 55
     },
     {
-     "cpu_seconds": 0.01516444700000008,
-     "engine_wall_seconds": 0.015163573000108954,
+     "cpu_seconds": 0.017634937000000406,
+     "engine_wall_seconds": 0.017634385000064867,
      "loss": 3.1999035683125316,
      "post_update_loss": 2.696232865958495,
      "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -15946,8 +16018,8 @@ export const recorded = {
      "training_pairs": 53
     },
     {
-     "cpu_seconds": 0.006836715000000382,
-     "engine_wall_seconds": 0.006835986999931265,
+     "cpu_seconds": 0.007848132999999535,
+     "engine_wall_seconds": 0.00785875099995792,
      "loss": 2.6842632459505316,
      "post_update_loss": 2.2932008229956877,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -15955,8 +16027,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013450495999999035,
-     "engine_wall_seconds": 0.013552880999895933,
+     "cpu_seconds": 0.015268738999999698,
+     "engine_wall_seconds": 0.0152681740000844,
      "loss": 3.020168993618581,
      "post_update_loss": 2.6596357852455,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -15964,8 +16036,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.012028484000000006,
-     "engine_wall_seconds": 0.012028326000063316,
+     "cpu_seconds": 0.014053793999998732,
+     "engine_wall_seconds": 0.014077082000085284,
      "loss": 2.757371858825387,
      "post_update_loss": 2.3336093927391865,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -15973,8 +16045,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01010934600000013,
-     "engine_wall_seconds": 0.010354190000043673,
+     "cpu_seconds": 0.01157340600000012,
+     "engine_wall_seconds": 0.01159638800004359,
      "loss": 3.0056244720162293,
      "post_update_loss": 2.5842135755038282,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -15982,8 +16054,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.013851646000000883,
-     "engine_wall_seconds": 0.013970126999993226,
+     "cpu_seconds": 0.016007674000000804,
+     "engine_wall_seconds": 0.016138138000087565,
      "loss": 2.6126455680579577,
      "post_update_loss": 2.2313200188307136,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -15991,8 +16063,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.007742735999999084,
-     "engine_wall_seconds": 0.007742182000129105,
+     "cpu_seconds": 0.008952009000001482,
+     "engine_wall_seconds": 0.008951369999977032,
      "loss": 2.8645711768157347,
      "post_update_loss": 2.4693414864302285,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -16000,8 +16072,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.012976594000001285,
-     "engine_wall_seconds": 0.01322891199993137,
+     "cpu_seconds": 0.01515393900000106,
+     "engine_wall_seconds": 0.01520972699995582,
      "loss": 3.085052793538962,
      "post_update_loss": 2.603718893104578,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -16009,8 +16081,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.01365031899999991,
-     "engine_wall_seconds": 0.013649654999881022,
+     "cpu_seconds": 0.016256492000000122,
+     "engine_wall_seconds": 0.016255880000016987,
      "loss": 2.853540030473082,
      "post_update_loss": 2.4402064894138604,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -16018,8 +16090,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.009888543999998944,
-     "engine_wall_seconds": 0.009953090999943015,
+     "cpu_seconds": 0.01143154000000024,
+     "engine_wall_seconds": 0.011430854000082036,
      "loss": 2.7010695186065106,
      "post_update_loss": 2.3659782554947575,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -16027,8 +16099,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.014988329000001244,
-     "engine_wall_seconds": 0.014988013999982286,
+     "cpu_seconds": 0.017371848999999884,
+     "engine_wall_seconds": 0.017371327999853747,
      "loss": 2.791184319035433,
      "post_update_loss": 2.4901315937970274,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -16036,8 +16108,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.008381626000000253,
-     "engine_wall_seconds": 0.008421389999966777,
+     "cpu_seconds": 0.009663445000001047,
+     "engine_wall_seconds": 0.009662953999850288,
      "loss": 2.606611691370379,
      "post_update_loss": 2.2032554111340645,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -16045,8 +16117,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.013383544999999941,
-     "engine_wall_seconds": 0.01366521099998863,
+     "cpu_seconds": 0.016130260000000618,
+     "engine_wall_seconds": 0.0161655360000168,
      "loss": 2.976528215942653,
      "post_update_loss": 2.578612072729627,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -16054,8 +16126,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.014020107999998643,
-     "engine_wall_seconds": 0.014361633999897094,
+     "cpu_seconds": 0.016889492999997202,
+     "engine_wall_seconds": 0.018497733999993216,
      "loss": 2.666278691782202,
      "post_update_loss": 2.3027603804366414,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -16063,8 +16135,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.014401041999999364,
-     "engine_wall_seconds": 0.014400589999922886,
+     "cpu_seconds": 0.017223278999999536,
+     "engine_wall_seconds": 0.01854683499982457,
      "loss": 2.836612305367426,
      "post_update_loss": 2.5229307884734746,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -16072,8 +16144,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.011983394999999675,
-     "engine_wall_seconds": 0.012219209000022602,
+     "cpu_seconds": 0.013988598000000962,
+     "engine_wall_seconds": 0.014442512999949031,
      "loss": 2.7873881741740316,
      "post_update_loss": 2.5069442185668924,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -16081,8 +16153,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.008931047999999109,
-     "engine_wall_seconds": 0.008974541000043246,
+     "cpu_seconds": 0.011294872999997096,
+     "engine_wall_seconds": 0.011294178000071042,
      "loss": 2.924088781662546,
      "post_update_loss": 2.4816991786356044,
      "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -16090,8 +16162,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012392570999999464,
-     "engine_wall_seconds": 0.012635160000172618,
+     "cpu_seconds": 0.01552996699999909,
+     "engine_wall_seconds": 0.01716769499989823,
      "loss": 2.8544958371848894,
      "post_update_loss": 2.4975162641126913,
      "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -16099,8 +16171,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.00976420900000008,
-     "engine_wall_seconds": 0.009763642000052641,
+     "cpu_seconds": 0.011350534999998274,
+     "engine_wall_seconds": 0.011349699999982477,
      "loss": 2.6454381336969215,
      "post_update_loss": 2.2215002520087084,
      "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -16108,8 +16180,8 @@ export const recorded = {
      "training_pairs": 33
     },
     {
-     "cpu_seconds": 0.01688326400000051,
-     "engine_wall_seconds": 0.016882780000059938,
+     "cpu_seconds": 0.02138499400000171,
+     "engine_wall_seconds": 0.021407229000033112,
      "loss": 3.0281925160996273,
      "post_update_loss": 2.496641847579289,
      "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -16117,8 +16189,8 @@ export const recorded = {
      "training_pairs": 59
     },
     {
-     "cpu_seconds": 0.012674489000000122,
-     "engine_wall_seconds": 0.012673769999992146,
+     "cpu_seconds": 0.014963286999996939,
+     "engine_wall_seconds": 0.01497325000013916,
      "loss": 2.8152928927332215,
      "post_update_loss": 2.623471719917591,
      "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -16126,8 +16198,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.008080655999998854,
-     "engine_wall_seconds": 0.008080130999815083,
+     "cpu_seconds": 0.009367300999997497,
+     "engine_wall_seconds": 0.009366658999852007,
      "loss": 2.625816498003536,
      "post_update_loss": 2.290680766714797,
      "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -16135,8 +16207,8 @@ export const recorded = {
      "training_pairs": 28
     },
     {
-     "cpu_seconds": 0.012037187000000671,
-     "engine_wall_seconds": 0.012321293000013611,
+     "cpu_seconds": 0.015365021000000922,
+     "engine_wall_seconds": 0.015636168000128237,
      "loss": 2.668018635148804,
      "post_update_loss": 2.300067553147986,
      "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -16144,8 +16216,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.011404209000000165,
-     "engine_wall_seconds": 0.011403564000147526,
+     "cpu_seconds": 0.013194530999999898,
+     "engine_wall_seconds": 0.0131940169999325,
      "loss": 2.5036557465183833,
      "post_update_loss": 2.1376971415785264,
      "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -16153,8 +16225,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.011852248000000287,
-     "engine_wall_seconds": 0.011851395000121556,
+     "cpu_seconds": 0.015181915999999518,
+     "engine_wall_seconds": 0.015259476999972321,
      "loss": 2.407319834621771,
      "post_update_loss": 2.1580675207618754,
      "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -16162,8 +16234,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01294119699999996,
-     "engine_wall_seconds": 0.012940596000134974,
+     "cpu_seconds": 0.015512153999999612,
+     "engine_wall_seconds": 0.01554364000003261,
      "loss": 2.664312680249518,
      "post_update_loss": 2.193856803669271,
      "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -16171,8 +16243,8 @@ export const recorded = {
      "training_pairs": 45
     },
     {
-     "cpu_seconds": 0.009022267000000639,
-     "engine_wall_seconds": 0.009021663999874363,
+     "cpu_seconds": 0.011425068000001204,
+     "engine_wall_seconds": 0.011424804999933258,
      "loss": 2.503234629762744,
      "post_update_loss": 2.0392185068933815,
      "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -16180,8 +16252,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012355143000000623,
-     "engine_wall_seconds": 0.012529590999974971,
+     "cpu_seconds": 0.015955930000000507,
+     "engine_wall_seconds": 0.015976613000020734,
      "loss": 2.8046253365603366,
      "post_update_loss": 2.321483543541408,
      "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -16189,8 +16261,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.015092227000000236,
-     "engine_wall_seconds": 0.01514477499995337,
+     "cpu_seconds": 0.017783783000002273,
+     "engine_wall_seconds": 0.018271015999971496,
      "loss": 2.522427473150223,
      "post_update_loss": 2.068843390324805,
      "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -16198,8 +16270,8 @@ export const recorded = {
      "training_pairs": 52
     },
     {
-     "cpu_seconds": 0.011323265999999776,
-     "engine_wall_seconds": 0.01134613499993975,
+     "cpu_seconds": 0.01381498499999978,
+     "engine_wall_seconds": 0.013814496999884796,
      "loss": 2.460840386825808,
      "post_update_loss": 2.086953546078723,
      "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -16207,8 +16279,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01162986900000007,
-     "engine_wall_seconds": 0.01178488000005018,
+     "cpu_seconds": 0.014058713000000722,
+     "engine_wall_seconds": 0.014058363000003737,
      "loss": 2.3671563672777736,
      "post_update_loss": 2.084962253112819,
      "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -16216,8 +16288,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009628066999999518,
-     "engine_wall_seconds": 0.009627499000089301,
+     "cpu_seconds": 0.011711785999999336,
+     "engine_wall_seconds": 0.011711278000120728,
      "loss": 2.7938619542346355,
      "post_update_loss": 2.367707373406277,
      "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -16225,8 +16297,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.012177937999998889,
-     "engine_wall_seconds": 0.012177281000049334,
+     "cpu_seconds": 0.015880137999999988,
+     "engine_wall_seconds": 0.016016248999903837,
      "loss": 2.505151648376066,
      "post_update_loss": 2.108637789708641,
      "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -16234,8 +16306,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.01635032500000122,
-     "engine_wall_seconds": 0.016349816999991162,
+     "cpu_seconds": 0.018801063000001506,
+     "engine_wall_seconds": 0.01880058899996584,
      "loss": 2.5495282730189315,
      "post_update_loss": 2.1943460271294764,
      "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -16243,8 +16315,8 @@ export const recorded = {
      "training_pairs": 58
     },
     {
-     "cpu_seconds": 0.015931761000000932,
-     "engine_wall_seconds": 0.015931148999925426,
+     "cpu_seconds": 0.018260915999999128,
+     "engine_wall_seconds": 0.01826042199991207,
      "loss": 2.9187391544115218,
      "post_update_loss": 2.4361982851745103,
      "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -16252,8 +16324,8 @@ export const recorded = {
      "training_pairs": 56
     },
     {
-     "cpu_seconds": 0.011004591999999036,
-     "engine_wall_seconds": 0.011004014999798528,
+     "cpu_seconds": 0.01281589699999941,
+     "engine_wall_seconds": 0.012815365000051315,
      "loss": 2.390152464875574,
      "post_update_loss": 2.067866391793746,
      "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -16261,8 +16333,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.006725083000000964,
-     "engine_wall_seconds": 0.006851891999986037,
+     "cpu_seconds": 0.007760305999997996,
+     "engine_wall_seconds": 0.007759733000057167,
      "loss": 2.664886899748521,
      "post_update_loss": 2.022545941388453,
      "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -16270,8 +16342,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.011758439000001175,
-     "engine_wall_seconds": 0.011757824999904187,
+     "cpu_seconds": 0.01370230299999875,
+     "engine_wall_seconds": 0.01370175199986079,
      "loss": 2.50837550126976,
      "post_update_loss": 2.13308652961768,
      "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -16279,8 +16351,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01338171999999993,
-     "engine_wall_seconds": 0.01341155299996899,
+     "cpu_seconds": 0.015257347999998672,
+     "engine_wall_seconds": 0.015256697000040731,
      "loss": 2.550036970784299,
      "post_update_loss": 2.1811209544923686,
      "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -16288,8 +16360,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.013380616000000956,
-     "engine_wall_seconds": 0.013443757999993977,
+     "cpu_seconds": 0.017430085000000872,
+     "engine_wall_seconds": 0.01750474799996482,
      "loss": 2.526553095116896,
      "post_update_loss": 2.065220272395927,
      "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -16297,8 +16369,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.014131755000001078,
-     "engine_wall_seconds": 0.014152152999940881,
+     "cpu_seconds": 0.018278384000002035,
+     "engine_wall_seconds": 0.019360608000170032,
      "loss": 2.462618910602772,
      "post_update_loss": 2.0610407035126177,
      "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -16306,8 +16378,8 @@ export const recorded = {
      "training_pairs": 49
     },
     {
-     "cpu_seconds": 0.009288642999999652,
-     "engine_wall_seconds": 0.009287911999990683,
+     "cpu_seconds": 0.010642014000001865,
+     "engine_wall_seconds": 0.010641250999924523,
      "loss": 2.633009933772299,
      "post_update_loss": 2.1172340266241063,
      "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -16315,8 +16387,8 @@ export const recorded = {
      "training_pairs": 32
     },
     {
-     "cpu_seconds": 0.011598334000000321,
-     "engine_wall_seconds": 0.01163212400001612,
+     "cpu_seconds": 0.01318357999999975,
+     "engine_wall_seconds": 0.013183014000105686,
      "loss": 2.2279912831066557,
      "post_update_loss": 1.8710490135395115,
      "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -16324,8 +16396,8 @@ export const recorded = {
      "training_pairs": 40
     },
     {
-     "cpu_seconds": 0.01270751200000042,
-     "engine_wall_seconds": 0.012706694000144125,
+     "cpu_seconds": 0.015686026000000908,
+     "engine_wall_seconds": 0.015685137999980725,
      "loss": 2.5450775216472263,
      "post_update_loss": 2.0990881789048745,
      "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -16333,8 +16405,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.014792911000000686,
-     "engine_wall_seconds": 0.014902793999908681,
+     "cpu_seconds": 0.017866671000000167,
+     "engine_wall_seconds": 0.01786628800005019,
      "loss": 2.4013953450236665,
      "post_update_loss": 2.045668513572047,
      "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -16342,8 +16414,8 @@ export const recorded = {
      "training_pairs": 55
     },
     {
-     "cpu_seconds": 0.01495029100000167,
-     "engine_wall_seconds": 0.01494954100007817,
+     "cpu_seconds": 0.01728316899999882,
+     "engine_wall_seconds": 0.01728249000007054,
      "loss": 2.671509611541041,
      "post_update_loss": 2.079315189391886,
      "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -16351,8 +16423,8 @@ export const recorded = {
      "training_pairs": 53
     },
     {
-     "cpu_seconds": 0.00683440200000085,
-     "engine_wall_seconds": 0.0070221119999587245,
+     "cpu_seconds": 0.0076692660000006185,
+     "engine_wall_seconds": 0.007668986999988192,
      "loss": 2.3218117916315855,
      "post_update_loss": 1.817881095880763,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -16360,8 +16432,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013227970000000866,
-     "engine_wall_seconds": 0.013227240999867718,
+     "cpu_seconds": 0.0153913689999996,
+     "engine_wall_seconds": 0.015390916999876936,
      "loss": 2.5721761960660285,
      "post_update_loss": 2.164099433159403,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -16369,8 +16441,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.011968467999999177,
-     "engine_wall_seconds": 0.011968030000161889,
+     "cpu_seconds": 0.013976449000001168,
+     "engine_wall_seconds": 0.013975965999861728,
      "loss": 2.525089275809312,
      "post_update_loss": 2.0805964385209954,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -16378,8 +16450,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.009723787000000428,
-     "engine_wall_seconds": 0.009756176999871968,
+     "cpu_seconds": 0.011437394000001433,
+     "engine_wall_seconds": 0.01143696799999816,
      "loss": 2.5722789837925837,
      "post_update_loss": 2.1349468815338075,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -16387,8 +16459,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.013255055999998433,
-     "engine_wall_seconds": 0.013254742000071928,
+     "cpu_seconds": 0.01526318100000168,
+     "engine_wall_seconds": 0.015262568000025567,
      "loss": 2.24693555189118,
      "post_update_loss": 1.8328718092063996,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -16396,8 +16468,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.007653295999999088,
-     "engine_wall_seconds": 0.00765271299997039,
+     "cpu_seconds": 0.008577300999998982,
+     "engine_wall_seconds": 0.008576698999831933,
      "loss": 2.301449793153404,
      "post_update_loss": 1.8952129663349513,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -16405,8 +16477,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.012441974999999772,
-     "engine_wall_seconds": 0.01244162500006496,
+     "cpu_seconds": 0.01429984399999995,
+     "engine_wall_seconds": 0.014299285000106465,
      "loss": 2.8044441774286297,
      "post_update_loss": 2.3068182858698263,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -16414,8 +16486,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.013491978000001126,
-     "engine_wall_seconds": 0.013762943999836352,
+     "cpu_seconds": 0.01514111900000259,
+     "engine_wall_seconds": 0.015140552999810097,
      "loss": 2.570679752397807,
      "post_update_loss": 2.103830027057129,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -16423,8 +16495,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.00965247599999941,
-     "engine_wall_seconds": 0.009651831999917704,
+     "cpu_seconds": 0.01113533599999883,
+     "engine_wall_seconds": 0.011134737000020323,
      "loss": 2.289582564526846,
      "post_update_loss": 1.9255459316949677,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -16432,8 +16504,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.014444298999999106,
-     "engine_wall_seconds": 0.014443581000023187,
+     "cpu_seconds": 0.016654946999999254,
+     "engine_wall_seconds": 0.01665404799996395,
      "loss": 2.3516026972521775,
      "post_update_loss": 2.0321041412073777,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -16441,8 +16513,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.00786276000000008,
-     "engine_wall_seconds": 0.007861938999894846,
+     "cpu_seconds": 0.009552558999999405,
+     "engine_wall_seconds": 0.009551755999837042,
      "loss": 2.255649836288868,
      "post_update_loss": 1.7717047666712409,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -16450,8 +16522,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.012415930000001296,
-     "engine_wall_seconds": 0.012415042999919024,
+     "cpu_seconds": 0.015087429000001151,
+     "engine_wall_seconds": 0.015086628999824825,
      "loss": 2.524472263444175,
      "post_update_loss": 2.1406191399155863,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -16459,8 +16531,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.012801392000000078,
-     "engine_wall_seconds": 0.012840259999848058,
+     "cpu_seconds": 0.01581884999999872,
+     "engine_wall_seconds": 0.015817901999980677,
      "loss": 2.4431755301493503,
      "post_update_loss": 2.0651972893066195,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -16468,8 +16540,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.013543437999999242,
-     "engine_wall_seconds": 0.013542922999931761,
+     "cpu_seconds": 0.016467491999996753,
+     "engine_wall_seconds": 0.01649227100006101,
      "loss": 2.599016379468127,
      "post_update_loss": 2.2896044073412365,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -16477,8 +16549,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.011236675999999335,
-     "engine_wall_seconds": 0.011236008000196307,
+     "cpu_seconds": 0.01345827699999802,
+     "engine_wall_seconds": 0.013457539000000907,
      "loss": 2.5134563787548503,
      "post_update_loss": 2.1423284388081143,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -16486,8 +16558,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.008359223999999443,
-     "engine_wall_seconds": 0.008358499000223674,
+     "cpu_seconds": 0.010501382000001058,
+     "engine_wall_seconds": 0.010500588000013522,
      "loss": 2.672337430182313,
      "post_update_loss": 2.2331144774369265,
      "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -16495,8 +16567,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.011733668999999836,
-     "engine_wall_seconds": 0.011750545000040802,
+     "cpu_seconds": 0.01430131500000087,
+     "engine_wall_seconds": 0.014300575000106619,
      "loss": 2.625397469750161,
      "post_update_loss": 2.290211901315948,
      "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -16504,8 +16576,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009041207999999301,
-     "engine_wall_seconds": 0.009059508000063943,
+     "cpu_seconds": 0.010860707999999164,
+     "engine_wall_seconds": 0.010852127000134715,
      "loss": 2.414648992794302,
      "post_update_loss": 2.0209841334036165,
      "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -16513,8 +16585,8 @@ export const recorded = {
      "training_pairs": 33
     },
     {
-     "cpu_seconds": 0.015776280000000753,
-     "engine_wall_seconds": 0.015775530999917464,
+     "cpu_seconds": 0.019416859999999758,
+     "engine_wall_seconds": 0.019416031999980987,
      "loss": 2.8101335842449284,
      "post_update_loss": 2.3020293002774848,
      "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -16522,8 +16594,8 @@ export const recorded = {
      "training_pairs": 59
     },
     {
-     "cpu_seconds": 0.011816187999999173,
-     "engine_wall_seconds": 0.011876794000045265,
+     "cpu_seconds": 0.014622719999998424,
+     "engine_wall_seconds": 0.014621570000144857,
      "loss": 2.5309717337513464,
      "post_update_loss": 2.3116212331796646,
      "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -16531,8 +16603,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.007688544999998825,
-     "engine_wall_seconds": 0.007687871000143787,
+     "cpu_seconds": 0.009393904999999592,
+     "engine_wall_seconds": 0.009393323000040255,
      "loss": 2.1450709244702373,
      "post_update_loss": 1.8386572034148698,
      "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -16540,8 +16612,8 @@ export const recorded = {
      "training_pairs": 28
     },
     {
-     "cpu_seconds": 0.011032696999999203,
-     "engine_wall_seconds": 0.011032020000129705,
+     "cpu_seconds": 0.01342558500000024,
+     "engine_wall_seconds": 0.013424878000023455,
      "loss": 2.280047194027935,
      "post_update_loss": 1.9105071370622428,
      "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -16549,8 +16621,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.011654388000000182,
-     "engine_wall_seconds": 0.017287700999986555,
+     "cpu_seconds": 0.012910369000000088,
+     "engine_wall_seconds": 0.01290974600010486,
      "loss": 2.2622505745616923,
      "post_update_loss": 1.8327461664184614,
      "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -16558,8 +16630,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.012031171000000285,
-     "engine_wall_seconds": 0.012030654999989565,
+     "cpu_seconds": 0.013990178000000242,
+     "engine_wall_seconds": 0.013989539000021978,
      "loss": 2.0481368562599127,
      "post_update_loss": 1.8174776820527405,
      "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -16567,8 +16639,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.012897672999999443,
-     "engine_wall_seconds": 0.01289708000012979,
+     "cpu_seconds": 0.015048935999999458,
+     "engine_wall_seconds": 0.015077700000119876,
      "loss": 2.473218966657471,
      "post_update_loss": 2.004500394956371,
      "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -16576,8 +16648,8 @@ export const recorded = {
      "training_pairs": 45
     },
     {
-     "cpu_seconds": 0.00880910999999962,
-     "engine_wall_seconds": 0.00880849500003933,
+     "cpu_seconds": 0.010929974000003284,
+     "engine_wall_seconds": 0.010929269999905955,
      "loss": 2.2447702616041783,
      "post_update_loss": 1.7465971668941402,
      "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -16585,8 +16657,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012513186999999704,
-     "engine_wall_seconds": 0.012512682999840763,
+     "cpu_seconds": 0.014251918999999447,
+     "engine_wall_seconds": 0.014251368000032016,
      "loss": 2.6213475306378577,
      "post_update_loss": 2.138693406807973,
      "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -16594,8 +16666,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.014989877999999734,
-     "engine_wall_seconds": 0.01498970000011468,
+     "cpu_seconds": 0.017167607000001084,
+     "engine_wall_seconds": 0.017167093000125533,
      "loss": 2.228642470383264,
      "post_update_loss": 1.7911518655826357,
      "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -16603,8 +16675,8 @@ export const recorded = {
      "training_pairs": 52
     },
     {
-     "cpu_seconds": 0.012379241000001429,
-     "engine_wall_seconds": 0.012594930999966891,
+     "cpu_seconds": 0.01427958000000018,
+     "engine_wall_seconds": 0.014279107999982443,
      "loss": 2.2874201917213006,
      "post_update_loss": 1.8703710306795307,
      "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -16612,8 +16684,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.012719399999999936,
-     "engine_wall_seconds": 0.012778496000009909,
+     "cpu_seconds": 0.014771432999999945,
+     "engine_wall_seconds": 0.014770959000088624,
      "loss": 2.156295306898892,
      "post_update_loss": 1.9369722143136683,
      "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -16621,8 +16693,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009887199999999652,
-     "engine_wall_seconds": 0.009886596999876929,
+     "cpu_seconds": 0.011325757999998132,
+     "engine_wall_seconds": 0.011324917000138157,
      "loss": 2.6241602316851322,
      "post_update_loss": 2.219748109030219,
      "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -16630,8 +16702,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.01269719499999944,
-     "engine_wall_seconds": 0.012735768999846186,
+     "cpu_seconds": 0.014237680000000807,
+     "engine_wall_seconds": 0.01425357600010102,
      "loss": 2.3027392586559445,
      "post_update_loss": 1.9359157175095847,
      "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -16639,8 +16711,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.01679727299999989,
-     "engine_wall_seconds": 0.016796790999933364,
+     "cpu_seconds": 0.018874835999998396,
+     "engine_wall_seconds": 0.01887437100003808,
      "loss": 2.3659438349362216,
      "post_update_loss": 2.0259183535259178,
      "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -16648,8 +16720,8 @@ export const recorded = {
      "training_pairs": 58
     },
     {
-     "cpu_seconds": 0.016394970999998648,
-     "engine_wall_seconds": 0.0164271800001643,
+     "cpu_seconds": 0.0182390940000019,
+     "engine_wall_seconds": 0.018238590000009935,
      "loss": 2.775563193407347,
      "post_update_loss": 2.3161623662277386,
      "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -16657,8 +16729,8 @@ export const recorded = {
      "training_pairs": 56
     },
     {
-     "cpu_seconds": 0.013129790999999003,
-     "engine_wall_seconds": 0.013129164000019955,
+     "cpu_seconds": 0.01273818300000329,
+     "engine_wall_seconds": 0.01273767699990458,
      "loss": 2.1121403662107316,
      "post_update_loss": 1.842707501586106,
      "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -16666,8 +16738,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.007342795999999652,
-     "engine_wall_seconds": 0.00810436300002948,
+     "cpu_seconds": 0.007811690000000482,
+     "engine_wall_seconds": 0.00781107200009501,
      "loss": 2.3841793190636777,
      "post_update_loss": 1.7882829481668776,
      "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -16675,8 +16747,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013739458999999954,
-     "engine_wall_seconds": 0.013795756000035908,
+     "cpu_seconds": 0.013886370999998121,
+     "engine_wall_seconds": 0.013885760999983177,
      "loss": 2.3065490393094286,
      "post_update_loss": 1.9718575947043437,
      "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -16684,8 +16756,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.013030820999999193,
-     "engine_wall_seconds": 0.0130528110000796,
+     "cpu_seconds": 0.01627105899999748,
+     "engine_wall_seconds": 0.017021899999917878,
      "loss": 2.4317893817181426,
      "post_update_loss": 2.0638455498785024,
      "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -16693,8 +16765,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.013331525999999982,
-     "engine_wall_seconds": 0.013366356000005908,
+     "cpu_seconds": 0.01537294699999947,
+     "engine_wall_seconds": 0.015372449000096822,
      "loss": 2.3835927810797446,
      "post_update_loss": 1.9383263044672943,
      "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -16702,8 +16774,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.014199963000001148,
-     "engine_wall_seconds": 0.014249995000000126,
+     "cpu_seconds": 0.019198616999997142,
+     "engine_wall_seconds": 0.0203533830001561,
      "loss": 2.3222814586854867,
      "post_update_loss": 1.9222344414046164,
      "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -16711,8 +16783,8 @@ export const recorded = {
      "training_pairs": 49
     },
     {
-     "cpu_seconds": 0.009320415000001248,
-     "engine_wall_seconds": 0.009351305000109278,
+     "cpu_seconds": 0.011278079000000218,
+     "engine_wall_seconds": 0.011512382000091748,
      "loss": 2.4962180332565693,
      "post_update_loss": 2.028653451407652,
      "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -16720,8 +16792,8 @@ export const recorded = {
      "training_pairs": 32
     },
     {
-     "cpu_seconds": 0.011804957999999033,
-     "engine_wall_seconds": 0.011851816999978837,
+     "cpu_seconds": 0.013722273999999146,
+     "engine_wall_seconds": 0.013721789999863176,
      "loss": 2.1046414211312072,
      "post_update_loss": 1.8039748755306264,
      "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -16729,8 +16801,8 @@ export const recorded = {
      "training_pairs": 40
     },
     {
-     "cpu_seconds": 0.013834896999998847,
-     "engine_wall_seconds": 0.014044389999980922,
+     "cpu_seconds": 0.01655151100000296,
+     "engine_wall_seconds": 0.016551130999914676,
      "loss": 2.3692659659162394,
      "post_update_loss": 1.9634824095962327,
      "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -16738,8 +16810,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.01580418900000069,
-     "engine_wall_seconds": 0.01580988899991098,
+     "cpu_seconds": 0.018704010000000437,
+     "engine_wall_seconds": 0.018739077999953224,
      "loss": 2.234886896856566,
      "post_update_loss": 1.9273871222549641,
      "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -16747,8 +16819,8 @@ export const recorded = {
      "training_pairs": 55
     },
     {
-     "cpu_seconds": 0.015443906999999868,
-     "engine_wall_seconds": 0.01584257800004707,
+     "cpu_seconds": 0.018449916999998095,
+     "engine_wall_seconds": 0.018449293999992733,
      "loss": 2.543866879393374,
      "post_update_loss": 2.027316429465992,
      "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -16756,8 +16828,8 @@ export const recorded = {
      "training_pairs": 53
     },
     {
-     "cpu_seconds": 0.006673259000001153,
-     "engine_wall_seconds": 0.006672746000049301,
+     "cpu_seconds": 0.012314383999999734,
+     "engine_wall_seconds": 0.012845567000113078,
      "loss": 2.215228138473167,
      "post_update_loss": 1.7630561875004218,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -16765,8 +16837,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013193099999998736,
-     "engine_wall_seconds": 0.013235421999979735,
+     "cpu_seconds": 0.015139999000002291,
+     "engine_wall_seconds": 0.015139018999889231,
      "loss": 2.416606023324907,
      "post_update_loss": 2.0283295744194185,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -16774,8 +16846,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.012128516000000644,
-     "engine_wall_seconds": 0.012127919000022302,
+     "cpu_seconds": 0.013820611999999954,
+     "engine_wall_seconds": 0.013820048000070528,
      "loss": 2.420357828276793,
      "post_update_loss": 1.9968675301956087,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -16783,8 +16855,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.009915086999999545,
-     "engine_wall_seconds": 0.010005804000002172,
+     "cpu_seconds": 0.011388018000001665,
+     "engine_wall_seconds": 0.011483123000061823,
      "loss": 2.6063101714836603,
      "post_update_loss": 2.156205303218258,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -16792,8 +16864,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.015207446999999874,
-     "engine_wall_seconds": 0.06579358100020727,
+     "cpu_seconds": 0.015994585999997923,
+     "engine_wall_seconds": 0.01599403299996993,
      "loss": 2.072260749485331,
      "post_update_loss": 1.6819743959561697,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -16801,8 +16873,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.007933251000000752,
-     "engine_wall_seconds": 0.008016819999966174,
+     "cpu_seconds": 0.008896135000000527,
+     "engine_wall_seconds": 0.008895662999975684,
      "loss": 2.136973136386845,
      "post_update_loss": 1.7634428108293565,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -16810,8 +16882,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.013319634000000136,
-     "engine_wall_seconds": 0.013539785999910237,
+     "cpu_seconds": 0.018553627999999378,
+     "engine_wall_seconds": 0.01855312799989406,
      "loss": 2.6688425767897335,
      "post_update_loss": 2.2123439279930164,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -16819,8 +16891,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.013612073999999197,
-     "engine_wall_seconds": 0.013763887000095565,
+     "cpu_seconds": 0.01751210799999825,
+     "engine_wall_seconds": 0.01753269799996815,
      "loss": 2.4866566970383506,
      "post_update_loss": 2.031031422526637,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -16828,8 +16900,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.010050470999999561,
-     "engine_wall_seconds": 0.010102554000013697,
+     "cpu_seconds": 0.011437478999997808,
+     "engine_wall_seconds": 0.011450263000142513,
      "loss": 2.116031236901303,
      "post_update_loss": 1.786626907580423,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -16837,8 +16909,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.015089582999999962,
-     "engine_wall_seconds": 0.01571332399998937,
+     "cpu_seconds": 0.01768306399999986,
+     "engine_wall_seconds": 0.017682485000023007,
      "loss": 2.3018918474579406,
      "post_update_loss": 1.970160897966082,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -16846,8 +16918,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.008686673999999783,
-     "engine_wall_seconds": 0.008709426999985226,
+     "cpu_seconds": 0.010230814999999893,
+     "engine_wall_seconds": 0.01048709399992731,
      "loss": 2.108251248885446,
      "post_update_loss": 1.6913461204974747,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -16855,8 +16927,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.01346618600000049,
-     "engine_wall_seconds": 0.013679599000170128,
+     "cpu_seconds": 0.01509433500000057,
+     "engine_wall_seconds": 0.015093806000095356,
      "loss": 2.3836025754053116,
      "post_update_loss": 2.059441919140172,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -16864,8 +16936,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.013969588000000144,
-     "engine_wall_seconds": 0.014204487999904813,
+     "cpu_seconds": 0.016153204999998394,
+     "engine_wall_seconds": 0.01673754199987343,
      "loss": 2.353152390908989,
      "post_update_loss": 1.9993676432283445,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -16873,8 +16945,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.0140528290000006,
-     "engine_wall_seconds": 0.01454579999995076,
+     "cpu_seconds": 0.020843128999999294,
+     "engine_wall_seconds": 0.020842755000103352,
      "loss": 2.465719241561974,
      "post_update_loss": 2.2042978423586383,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -16882,8 +16954,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.01155035200000043,
-     "engine_wall_seconds": 0.01171921300010581,
+     "cpu_seconds": 0.01791399800000093,
+     "engine_wall_seconds": 0.01792818600006285,
      "loss": 2.38629404851746,
      "post_update_loss": 2.0302362601082304,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -16891,8 +16963,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.009075270000000302,
-     "engine_wall_seconds": 0.009496644000137167,
+     "cpu_seconds": 0.011041989999998947,
+     "engine_wall_seconds": 0.011607048000087161,
      "loss": 2.5397262791108606,
      "post_update_loss": 2.160971444815382,
      "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -16900,8 +16972,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012592194999999862,
-     "engine_wall_seconds": 0.013664840999808803,
+     "cpu_seconds": 0.014725638000001595,
+     "engine_wall_seconds": 0.015241660999890883,
      "loss": 2.518699291200777,
      "post_update_loss": 2.196009810140207,
      "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -16909,8 +16981,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.008931099999999859,
-     "engine_wall_seconds": 0.008930501000122604,
+     "cpu_seconds": 0.011497302000002207,
+     "engine_wall_seconds": 0.011496645000079297,
      "loss": 2.274990909047145,
      "post_update_loss": 1.9425563992085975,
      "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -16918,8 +16990,8 @@ export const recorded = {
      "training_pairs": 33
     },
     {
-     "cpu_seconds": 0.016648474000000135,
-     "engine_wall_seconds": 0.01938345999997182,
+     "cpu_seconds": 0.019857279000000005,
+     "engine_wall_seconds": 0.021911229000124877,
      "loss": 2.704833694447956,
      "post_update_loss": 2.290653235930282,
      "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -16927,8 +16999,8 @@ export const recorded = {
      "training_pairs": 59
     },
     {
-     "cpu_seconds": 0.01188325200000051,
-     "engine_wall_seconds": 0.012093743999912476,
+     "cpu_seconds": 0.016271613000000684,
+     "engine_wall_seconds": 0.01640404199997647,
      "loss": 2.4372238213455244,
      "post_update_loss": 2.2106325463097645,
      "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -16936,8 +17008,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.00812911799999938,
-     "engine_wall_seconds": 0.008128151999926558,
+     "cpu_seconds": 0.010374570999999833,
+     "engine_wall_seconds": 0.010420440000189046,
      "loss": 2.001010383773627,
      "post_update_loss": 1.7301263136645624,
      "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -16945,8 +17017,8 @@ export const recorded = {
      "training_pairs": 28
     },
     {
-     "cpu_seconds": 0.01202529700000099,
-     "engine_wall_seconds": 0.012024807999978293,
+     "cpu_seconds": 0.014250313999998099,
+     "engine_wall_seconds": 0.01432814400004645,
      "loss": 2.186732000220124,
      "post_update_loss": 1.8632318500802947,
      "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -16954,8 +17026,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.011224840000000569,
-     "engine_wall_seconds": 0.011224193000089144,
+     "cpu_seconds": 0.013631699999997693,
+     "engine_wall_seconds": 0.013759295999989263,
      "loss": 2.1188843356726825,
      "post_update_loss": 1.7784403324890654,
      "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -16963,8 +17035,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.012162562000000321,
-     "engine_wall_seconds": 0.01216167100005805,
+     "cpu_seconds": 0.01387148899999957,
+     "engine_wall_seconds": 0.013923113000146259,
      "loss": 1.9060954384028659,
      "post_update_loss": 1.6747172468571374,
      "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -16972,8 +17044,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.013247784999999013,
-     "engine_wall_seconds": 0.013292819000071177,
+     "cpu_seconds": 0.014833824000000106,
+     "engine_wall_seconds": 0.014859453000099165,
      "loss": 2.386126718567829,
      "post_update_loss": 1.9606539910486007,
      "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -16981,8 +17053,8 @@ export const recorded = {
      "training_pairs": 45
     },
     {
-     "cpu_seconds": 0.009198605999999998,
-     "engine_wall_seconds": 0.00919825400001173,
+     "cpu_seconds": 0.010522762000000796,
+     "engine_wall_seconds": 0.010589489000039976,
      "loss": 2.130142861701564,
      "post_update_loss": 1.6996879603190573,
      "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -16990,8 +17062,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.014035068000000095,
-     "engine_wall_seconds": 0.014749675000075513,
+     "cpu_seconds": 0.014496664999999354,
+     "engine_wall_seconds": 0.014566357999910906,
      "loss": 2.607661638003035,
      "post_update_loss": 2.1239771694963894,
      "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -16999,8 +17071,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.016178265000000636,
-     "engine_wall_seconds": 0.017236997000054544,
+     "cpu_seconds": 0.01737021499999969,
+     "engine_wall_seconds": 0.017415173000017603,
      "loss": 2.121684217301219,
      "post_update_loss": 1.721219403228439,
      "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -17008,8 +17080,8 @@ export const recorded = {
      "training_pairs": 52
     },
     {
-     "cpu_seconds": 0.013772434999999916,
-     "engine_wall_seconds": 0.013771639000196956,
+     "cpu_seconds": 0.01400877900000097,
+     "engine_wall_seconds": 0.01400816099999247,
      "loss": 2.2147094305589192,
      "post_update_loss": 1.8055927374377514,
      "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -17017,8 +17089,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.012148953000000517,
-     "engine_wall_seconds": 0.014747625999916636,
+     "cpu_seconds": 0.014157334000000077,
+     "engine_wall_seconds": 0.01420625899982042,
      "loss": 2.068520394117027,
      "post_update_loss": 1.8347367937076022,
      "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -17026,8 +17098,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.017136464000000018,
-     "engine_wall_seconds": 0.017135682999878554,
+     "cpu_seconds": 0.011453592000002288,
+     "engine_wall_seconds": 0.01147585000012441,
      "loss": 2.571031680446341,
      "post_update_loss": 2.1611082939641832,
      "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -17035,8 +17107,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.012703525000000937,
-     "engine_wall_seconds": 0.012747505999868736,
+     "cpu_seconds": 0.013988682999997337,
+     "engine_wall_seconds": 0.013988236999921355,
      "loss": 2.206001126773331,
      "post_update_loss": 1.8661346045162042,
      "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -17044,8 +17116,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.0167180620000007,
-     "engine_wall_seconds": 0.016717337000045518,
+     "cpu_seconds": 0.018858539000000007,
+     "engine_wall_seconds": 0.018858133000094313,
      "loss": 2.2412503829047807,
      "post_update_loss": 1.9394197959242139,
      "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -17053,8 +17125,8 @@ export const recorded = {
      "training_pairs": 58
     },
     {
-     "cpu_seconds": 0.016151365999999,
-     "engine_wall_seconds": 0.016594429999940985,
+     "cpu_seconds": 0.01895721900000069,
+     "engine_wall_seconds": 0.01895657900013248,
      "loss": 2.629595776284917,
      "post_update_loss": 2.2409210313386696,
      "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -17062,8 +17134,8 @@ export const recorded = {
      "training_pairs": 56
     },
     {
-     "cpu_seconds": 0.011803507000001545,
-     "engine_wall_seconds": 0.01190035300010095,
+     "cpu_seconds": 0.013925623000002219,
+     "engine_wall_seconds": 0.013991768000096272,
      "loss": 2.009215038505067,
      "post_update_loss": 1.781254450190155,
      "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -17071,8 +17143,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.006879096000000473,
-     "engine_wall_seconds": 0.006878409999899304,
+     "cpu_seconds": 0.009836739000000705,
+     "engine_wall_seconds": 0.009836176999897361,
      "loss": 2.255065162837413,
      "post_update_loss": 1.7112630456575553,
      "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -17080,8 +17152,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.012385721999999433,
-     "engine_wall_seconds": 0.012492098000166152,
+     "cpu_seconds": 0.01457343499999908,
+     "engine_wall_seconds": 0.014690850999841132,
      "loss": 2.2253348861680826,
      "post_update_loss": 1.9153771142295226,
      "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -17089,8 +17161,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.013829772999999435,
-     "engine_wall_seconds": 0.013829258999976446,
+     "cpu_seconds": 0.015572222999999497,
+     "engine_wall_seconds": 0.01566424499992536,
      "loss": 2.341908036678295,
      "post_update_loss": 1.994137902587346,
      "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -17098,8 +17170,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.01371867800000004,
-     "engine_wall_seconds": 0.013718347999883918,
+     "cpu_seconds": 0.0155404929999996,
+     "engine_wall_seconds": 0.015539864999936981,
      "loss": 2.3155971611539203,
      "post_update_loss": 1.8917434120409717,
      "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -17107,8 +17179,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.014505500000000282,
-     "engine_wall_seconds": 0.01450497800010453,
+     "cpu_seconds": 0.017327388999998306,
+     "engine_wall_seconds": 0.018289757000047757,
      "loss": 2.2440436102289367,
      "post_update_loss": 1.8809904863477405,
      "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -17116,8 +17188,8 @@ export const recorded = {
      "training_pairs": 49
     },
     {
-     "cpu_seconds": 0.009372471000000715,
-     "engine_wall_seconds": 0.00937187699992137,
+     "cpu_seconds": 0.010570965999999515,
+     "engine_wall_seconds": 0.010570257999916066,
      "loss": 2.400638830921046,
      "post_update_loss": 1.984866333948355,
      "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -17125,8 +17197,8 @@ export const recorded = {
      "training_pairs": 32
     },
     {
-     "cpu_seconds": 0.011631464000000591,
-     "engine_wall_seconds": 0.011631292999936704,
+     "cpu_seconds": 0.01323518299999904,
+     "engine_wall_seconds": 0.013234879000037836,
      "loss": 2.0370166950496023,
      "post_update_loss": 1.7578926492272196,
      "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -17134,8 +17206,8 @@ export const recorded = {
      "training_pairs": 40
     },
     {
-     "cpu_seconds": 0.013835419000001181,
-     "engine_wall_seconds": 0.0138921999998729,
+     "cpu_seconds": 0.016082869000001665,
+     "engine_wall_seconds": 0.016082489999917016,
      "loss": 2.242011949290067,
      "post_update_loss": 1.8744307181873936,
      "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -17143,8 +17215,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.016010776999999976,
-     "engine_wall_seconds": 0.016068141999994623,
+     "cpu_seconds": 0.01836630700000086,
+     "engine_wall_seconds": 0.018365643999914028,
      "loss": 2.1616669637638726,
      "post_update_loss": 1.869550908113861,
      "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -17152,8 +17224,8 @@ export const recorded = {
      "training_pairs": 55
     },
     {
-     "cpu_seconds": 0.015383161999999118,
-     "engine_wall_seconds": 0.01538272700008747,
+     "cpu_seconds": 0.017727388999997373,
+     "engine_wall_seconds": 0.017726832000107606,
      "loss": 2.4312009987478085,
      "post_update_loss": 2.0635092450273285,
      "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -17161,8 +17233,8 @@ export const recorded = {
      "training_pairs": 53
     },
     {
-     "cpu_seconds": 0.006856789000000418,
-     "engine_wall_seconds": 0.006856152999944243,
+     "cpu_seconds": 0.008103018999999989,
+     "engine_wall_seconds": 0.008102487000087422,
      "loss": 2.1627576217804614,
      "post_update_loss": 1.8290216745095194,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -17170,8 +17242,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013448519999998965,
-     "engine_wall_seconds": 0.013507388000107312,
+     "cpu_seconds": 0.01567562099999975,
+     "engine_wall_seconds": 0.017205006000040157,
      "loss": 2.314532369440943,
      "post_update_loss": 1.9955327119354838,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -17179,8 +17251,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.01244780899999931,
-     "engine_wall_seconds": 0.012569301999974414,
+     "cpu_seconds": 0.015553825999997883,
+     "engine_wall_seconds": 0.015627622000010888,
      "loss": 2.370305426469999,
      "post_update_loss": 1.9870575147103955,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -17188,8 +17260,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.010063768000000195,
-     "engine_wall_seconds": 0.010120769999957702,
+     "cpu_seconds": 0.01208322099999748,
+     "engine_wall_seconds": 0.013093736999962857,
      "loss": 2.537976317666655,
      "post_update_loss": 2.120528719224499,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -17197,8 +17269,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.01375905099999919,
-     "engine_wall_seconds": 0.013758654000184833,
+     "cpu_seconds": 0.015558774000002273,
+     "engine_wall_seconds": 0.01555802500001846,
      "loss": 1.9480362542456622,
      "post_update_loss": 1.6245700259461697,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -17206,8 +17278,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.007401697999998902,
-     "engine_wall_seconds": 0.007418492000169863,
+     "cpu_seconds": 0.008751361000001623,
+     "engine_wall_seconds": 0.008750778999910835,
      "loss": 2.0606939237075896,
      "post_update_loss": 1.7132988709438068,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -17215,8 +17287,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.012449033000001108,
-     "engine_wall_seconds": 0.012448454999912428,
+     "cpu_seconds": 0.014629216999999528,
+     "engine_wall_seconds": 0.014628733000108696,
      "loss": 2.584396336688913,
      "post_update_loss": 2.2053559820851447,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -17224,8 +17296,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.013864960000001147,
-     "engine_wall_seconds": 0.013952438000160328,
+     "cpu_seconds": 0.016207859000001434,
+     "engine_wall_seconds": 0.01633119699999952,
      "loss": 2.3764901323811087,
      "post_update_loss": 1.9867676054565253,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -17233,8 +17305,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.010128046000000168,
-     "engine_wall_seconds": 0.010144846999992296,
+     "cpu_seconds": 0.01158043299999889,
+     "engine_wall_seconds": 0.011579991999951744,
      "loss": 1.9740457711586246,
      "post_update_loss": 1.681997725551172,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -17242,8 +17314,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.023811783000001085,
-     "engine_wall_seconds": 0.0238604620001297,
+     "cpu_seconds": 0.018004176000001593,
+     "engine_wall_seconds": 0.018032321000191587,
      "loss": 2.219884303614593,
      "post_update_loss": 1.928578144717958,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -17251,8 +17323,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.01374774599999995,
-     "engine_wall_seconds": 0.013746768999908454,
+     "cpu_seconds": 0.011190488999996973,
+     "engine_wall_seconds": 0.011337328999843521,
      "loss": 2.0228839597938206,
      "post_update_loss": 1.7144508555444509,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -17260,8 +17332,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.011867012999999815,
-     "engine_wall_seconds": 0.011866184999917095,
+     "cpu_seconds": 0.019544524000000507,
+     "engine_wall_seconds": 0.019618855000089752,
      "loss": 2.2893756658423503,
      "post_update_loss": 2.015248238393014,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -17269,8 +17341,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.013511741000000299,
-     "engine_wall_seconds": 0.013510968999980832,
+     "cpu_seconds": 0.015737202000000394,
+     "engine_wall_seconds": 0.015736487999902238,
      "loss": 2.2763372372612776,
      "post_update_loss": 1.9800514774801357,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -17278,8 +17350,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.014332002999999816,
-     "engine_wall_seconds": 0.014671458999828246,
+     "cpu_seconds": 0.01666046200000082,
+     "engine_wall_seconds": 0.016659794999895894,
      "loss": 2.349231965176836,
      "post_update_loss": 2.1298793046011792,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -17287,8 +17359,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.01133104800000062,
-     "engine_wall_seconds": 0.01133047100006479,
+     "cpu_seconds": 0.01363355499999841,
+     "engine_wall_seconds": 0.01363263499979439,
      "loss": 2.249925590337556,
      "post_update_loss": 1.9288036407426623,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -17296,8 +17368,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.008888521999999455,
-     "engine_wall_seconds": 0.008887994000133403,
+     "cpu_seconds": 0.010374076999998039,
+     "engine_wall_seconds": 0.010373434000030102,
      "loss": 2.429551146344199,
      "post_update_loss": 2.089814822613989,
      "sample_id": "21d05249-a339-563f-9a33-c1264f59d78c",
@@ -17305,8 +17377,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.011910374000001056,
-     "engine_wall_seconds": 0.01190985199991701,
+     "cpu_seconds": 0.014684379999998498,
+     "engine_wall_seconds": 0.014683783999998923,
      "loss": 2.4711495601801117,
      "post_update_loss": 2.178509730018377,
      "sample_id": "3fa8916c-36fb-524a-a16b-c5f17d41a2d0",
@@ -17314,8 +17386,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009908254000000838,
-     "engine_wall_seconds": 0.009921758000018599,
+     "cpu_seconds": 0.011216831999998789,
+     "engine_wall_seconds": 0.011266777999935584,
      "loss": 2.1251204052083263,
      "post_update_loss": 1.8499542334980632,
      "sample_id": "c1ca2d4c-60dd-536d-bbdc-8d0f8410b03f",
@@ -17323,8 +17395,8 @@ export const recorded = {
      "training_pairs": 33
     },
     {
-     "cpu_seconds": 0.016629565999998874,
-     "engine_wall_seconds": 0.01662884200004555,
+     "cpu_seconds": 0.020111779000000496,
+     "engine_wall_seconds": 0.020123558000022967,
      "loss": 2.564166154579652,
      "post_update_loss": 2.2784284943767825,
      "sample_id": "2780faa6-25cb-51ab-9f1c-46bd2b8cb857",
@@ -17332,8 +17404,8 @@ export const recorded = {
      "training_pairs": 59
     },
     {
-     "cpu_seconds": 0.01218785700000069,
-     "engine_wall_seconds": 0.012187156999971194,
+     "cpu_seconds": 0.014990088000001123,
+     "engine_wall_seconds": 0.015169218999972145,
      "loss": 2.363822554523685,
      "post_update_loss": 2.0898243173813835,
      "sample_id": "5c604d9e-d054-5872-982a-16df9c421a9f",
@@ -17341,8 +17413,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.008078808999998799,
-     "engine_wall_seconds": 0.008078133000026355,
+     "cpu_seconds": 0.009270717999999789,
+     "engine_wall_seconds": 0.009270092999940971,
      "loss": 1.8876096205365223,
      "post_update_loss": 1.6376205022119616,
      "sample_id": "1fcbf5e6-f6ba-5cc1-bdcd-3c1de252ede4",
@@ -17350,8 +17422,8 @@ export const recorded = {
      "training_pairs": 28
     },
     {
-     "cpu_seconds": 0.011778772999999632,
-     "engine_wall_seconds": 0.011778220999985933,
+     "cpu_seconds": 0.013758073000001758,
+     "engine_wall_seconds": 0.013757627999893884,
      "loss": 2.1073891990716214,
      "post_update_loss": 1.856872844810474,
      "sample_id": "c76e3502-dc88-5d1e-81ab-6ea54d3b0258",
@@ -17359,8 +17431,8 @@ export const recorded = {
      "training_pairs": 41
     },
     {
-     "cpu_seconds": 0.011267102999999778,
-     "engine_wall_seconds": 0.01126650600008361,
+     "cpu_seconds": 0.013360297999998494,
+     "engine_wall_seconds": 0.01338840500011429,
      "loss": 2.001269395842165,
      "post_update_loss": 1.745822359951167,
      "sample_id": "31a68b2a-e96d-59dd-a7aa-e9f17386710c",
@@ -17368,8 +17440,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.012496561999999045,
-     "engine_wall_seconds": 0.012496151000050304,
+     "cpu_seconds": 0.013729680000000855,
+     "engine_wall_seconds": 0.013727447000064785,
      "loss": 1.8082971088794184,
      "post_update_loss": 1.561844107716629,
      "sample_id": "333a412f-806d-5e34-8a71-e708aabeb4aa",
@@ -17377,8 +17449,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.012770370000000142,
-     "engine_wall_seconds": 0.012769865000109348,
+     "cpu_seconds": 0.019135019000000142,
+     "engine_wall_seconds": 0.019571988000052443,
      "loss": 2.2967821780536792,
      "post_update_loss": 1.9652587754593855,
      "sample_id": "4401f253-2efc-5d65-8f64-cfbec21f2a9c",
@@ -17386,8 +17458,8 @@ export const recorded = {
      "training_pairs": 45
     },
     {
-     "cpu_seconds": 0.009020048000000003,
-     "engine_wall_seconds": 0.009019250999926953,
+     "cpu_seconds": 0.011944514999999711,
+     "engine_wall_seconds": 0.011939419000100315,
      "loss": 1.9740285434096945,
      "post_update_loss": 1.6390515090662139,
      "sample_id": "85ac3f04-135c-58a8-b372-64ccfe5d4143",
@@ -17395,8 +17467,8 @@ export const recorded = {
      "training_pairs": 31
     },
     {
-     "cpu_seconds": 0.012297089000000483,
-     "engine_wall_seconds": 0.012296613999978945,
+     "cpu_seconds": 0.014490490000000023,
+     "engine_wall_seconds": 0.014508338999803527,
      "loss": 2.6012357610978984,
      "post_update_loss": 2.1474765319874107,
      "sample_id": "5ce07329-9a20-50ab-b000-2859e362e569",
@@ -17404,8 +17476,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.014711473000000197,
-     "engine_wall_seconds": 0.014723498999956064,
+     "cpu_seconds": 0.017635952999999205,
+     "engine_wall_seconds": 0.017802033000180018,
      "loss": 1.990876286090619,
      "post_update_loss": 1.658072554350033,
      "sample_id": "117aad92-a576-5356-a451-e9d5a2b2dd39",
@@ -17413,8 +17485,8 @@ export const recorded = {
      "training_pairs": 52
     },
     {
-     "cpu_seconds": 0.011966632000000033,
-     "engine_wall_seconds": 0.011978953000152615,
+     "cpu_seconds": 0.01446252299999884,
+     "engine_wall_seconds": 0.014479858999948192,
      "loss": 2.1389511737395672,
      "post_update_loss": 1.8117621056905497,
      "sample_id": "bff9fbd6-1152-50a7-9bd3-6bfdadcdcc27",
@@ -17422,8 +17494,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.01218472499999912,
-     "engine_wall_seconds": 0.012190119000024424,
+     "cpu_seconds": 0.014545060999999748,
+     "engine_wall_seconds": 0.014644576999899073,
      "loss": 2.013670611668576,
      "post_update_loss": 1.7486893974788118,
      "sample_id": "10e6e4a2-21bb-5999-9bc6-b7024a8280fe",
@@ -17431,8 +17503,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.009883798999998916,
-     "engine_wall_seconds": 0.009927098999924056,
+     "cpu_seconds": 0.011831221999997865,
+     "engine_wall_seconds": 0.013521932999992714,
      "loss": 2.501238890449442,
      "post_update_loss": 2.147487902282592,
      "sample_id": "88977e83-713c-57ff-a2b5-21b4fcc8aecf",
@@ -17440,8 +17512,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.012580897000001201,
-     "engine_wall_seconds": 0.01258034499983296,
+     "cpu_seconds": 0.014473712000000916,
+     "engine_wall_seconds": 0.014473217999920962,
      "loss": 2.1357659964037388,
      "post_update_loss": 1.8405098326938774,
      "sample_id": "41a5fe1e-b624-5d12-a70f-c593f74750a5",
@@ -17449,8 +17521,8 @@ export const recorded = {
      "training_pairs": 43
     },
     {
-     "cpu_seconds": 0.01665607300000005,
-     "engine_wall_seconds": 0.0166554019999694,
+     "cpu_seconds": 0.019149740999999665,
+     "engine_wall_seconds": 0.019149300999970365,
      "loss": 2.1334375147939797,
      "post_update_loss": 1.8642110560206322,
      "sample_id": "8a5c18f8-6139-5f86-866b-08ee84c772fc",
@@ -17458,8 +17530,8 @@ export const recorded = {
      "training_pairs": 58
     },
     {
-     "cpu_seconds": 0.016189509000000157,
-     "engine_wall_seconds": 0.016428232999942338,
+     "cpu_seconds": 0.01833996699999929,
+     "engine_wall_seconds": 0.018339353000101255,
      "loss": 2.452528168299923,
      "post_update_loss": 2.1492972568960016,
      "sample_id": "d71d5b46-4fbc-5910-a97b-5e6d152284ff",
@@ -17467,8 +17539,8 @@ export const recorded = {
      "training_pairs": 56
     },
     {
-     "cpu_seconds": 0.011255943000000102,
-     "engine_wall_seconds": 0.011255317999939507,
+     "cpu_seconds": 0.013205069000001401,
+     "engine_wall_seconds": 0.01320452100003422,
      "loss": 1.9618754482317964,
      "post_update_loss": 1.721540264865103,
      "sample_id": "214a08e3-2f92-5639-a137-6e535f545044",
@@ -17476,8 +17548,8 @@ export const recorded = {
      "training_pairs": 39
     },
     {
-     "cpu_seconds": 0.006820664999999337,
-     "engine_wall_seconds": 0.0068199160000403936,
+     "cpu_seconds": 0.007713966000000738,
+     "engine_wall_seconds": 0.007713281999940591,
      "loss": 2.1914914446604086,
      "post_update_loss": 1.6562496567971554,
      "sample_id": "a7b6acca-6508-5779-b6fd-cb5e2a2a44ac",
@@ -17485,8 +17557,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.012031485999999703,
-     "engine_wall_seconds": 0.012030657999957839,
+     "cpu_seconds": 0.014128048999999976,
+     "engine_wall_seconds": 0.014146632000120007,
      "loss": 2.1168492222645328,
      "post_update_loss": 1.8322482348125793,
      "sample_id": "fbf03fdc-1248-5114-a18a-49c4fa082aec",
@@ -17494,8 +17566,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.022297753000000142,
-     "engine_wall_seconds": 0.022627884000030463,
+     "cpu_seconds": 0.01562749100000005,
+     "engine_wall_seconds": 0.01562683400015885,
      "loss": 2.306523752000337,
      "post_update_loss": 1.9919937599284525,
      "sample_id": "96f67f2f-ea63-5a66-a367-1c4346b54050",
@@ -17503,8 +17575,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.022173499000000874,
-     "engine_wall_seconds": 0.022172869000087303,
+     "cpu_seconds": 0.015470403000001909,
+     "engine_wall_seconds": 0.015505374999975174,
      "loss": 2.208879759465481,
      "post_update_loss": 1.8473024789702082,
      "sample_id": "042eadd5-9a49-54b4-b4ce-cb5d60bbb451",
@@ -17512,8 +17584,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.023887300000000167,
-     "engine_wall_seconds": 0.023886229000027015,
+     "cpu_seconds": 0.01622550300000114,
+     "engine_wall_seconds": 0.016436649000070247,
      "loss": 2.1775699746448844,
      "post_update_loss": 1.8252470770604874,
      "sample_id": "6cb22559-9c45-5245-9a9f-64d6a74e17d9",
@@ -17521,8 +17593,8 @@ export const recorded = {
      "training_pairs": 49
     },
     {
-     "cpu_seconds": 0.010811710000000474,
-     "engine_wall_seconds": 0.010830530000021099,
+     "cpu_seconds": 0.010541084000003309,
+     "engine_wall_seconds": 0.010540582999965409,
      "loss": 2.304513723950614,
      "post_update_loss": 1.9292513857300948,
      "sample_id": "8791ade9-34ee-5457-be0a-9a0f2f67f9a0",
@@ -17530,8 +17602,8 @@ export const recorded = {
      "training_pairs": 32
     },
     {
-     "cpu_seconds": 0.01135623499999916,
-     "engine_wall_seconds": 0.01135568399990916,
+     "cpu_seconds": 0.013222255000002292,
+     "engine_wall_seconds": 0.013249758000029033,
      "loss": 1.9714206333480735,
      "post_update_loss": 1.6887432469901484,
      "sample_id": "fe2192b7-382d-559f-9179-9e70deffdbab",
@@ -17539,8 +17611,8 @@ export const recorded = {
      "training_pairs": 40
     },
     {
-     "cpu_seconds": 0.013949660999999836,
-     "engine_wall_seconds": 0.014278518999844891,
+     "cpu_seconds": 0.015590918999997427,
+     "engine_wall_seconds": 0.015589300999863553,
      "loss": 2.146916859793703,
      "post_update_loss": 1.8084907055490274,
      "sample_id": "a53da69e-e0a3-5658-942e-255484aaa2fa",
@@ -17548,8 +17620,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.01574471600000038,
-     "engine_wall_seconds": 0.015744029999950726,
+     "cpu_seconds": 0.017897733999998167,
+     "engine_wall_seconds": 0.017897248000053878,
      "loss": 2.090542957445416,
      "post_update_loss": 1.8147115535304474,
      "sample_id": "a4ae03e8-aed7-531f-86fb-e08375fe6fdd",
@@ -17557,8 +17629,8 @@ export const recorded = {
      "training_pairs": 55
     },
     {
-     "cpu_seconds": 0.015302755999998752,
-     "engine_wall_seconds": 0.015424048999875595,
+     "cpu_seconds": 0.017636078999998972,
+     "engine_wall_seconds": 0.017649633000019094,
      "loss": 2.2920073713855498,
      "post_update_loss": 1.9790953969770262,
      "sample_id": "71602d2e-a0b1-5126-8807-8f0ef4d69ba5",
@@ -17566,8 +17638,8 @@ export const recorded = {
      "training_pairs": 53
     },
     {
-     "cpu_seconds": 0.0067802310000004695,
-     "engine_wall_seconds": 0.006779661000109627,
+     "cpu_seconds": 0.008263345999999672,
+     "engine_wall_seconds": 0.008262791999868568,
      "loss": 2.0851750898193244,
      "post_update_loss": 1.767300434900968,
      "sample_id": "a73b320f-44d1-5cc8-b173-d726c14e6807",
@@ -17575,8 +17647,8 @@ export const recorded = {
      "training_pairs": 23
     },
     {
-     "cpu_seconds": 0.013574403999999873,
-     "engine_wall_seconds": 0.013985239000021465,
+     "cpu_seconds": 0.015642864999996675,
+     "engine_wall_seconds": 0.01564239199979056,
      "loss": 2.182848412610361,
      "post_update_loss": 1.8967294671056665,
      "sample_id": "589ffeca-5572-5d4c-a3b4-4366d100baee",
@@ -17584,8 +17656,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.012342349000000752,
-     "engine_wall_seconds": 0.01234148800017465,
+     "cpu_seconds": 0.01414074699999901,
+     "engine_wall_seconds": 0.014172987000165449,
      "loss": 2.2793191577369507,
      "post_update_loss": 1.9485581974410702,
      "sample_id": "84a5b382-1cde-51cd-ad3d-3f33c2d60360",
@@ -17593,8 +17665,8 @@ export const recorded = {
      "training_pairs": 42
     },
     {
-     "cpu_seconds": 0.009895843000000681,
-     "engine_wall_seconds": 0.009895153000115897,
+     "cpu_seconds": 0.014470783000000154,
+     "engine_wall_seconds": 0.014612012999805302,
      "loss": 2.4693258570589176,
      "post_update_loss": 2.0946132471916252,
      "sample_id": "31b682c8-9d3a-55c4-a3d6-fba315828a30",
@@ -17602,8 +17674,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.013632533999999197,
-     "engine_wall_seconds": 0.013706477999903655,
+     "cpu_seconds": 0.015817817999998596,
+     "engine_wall_seconds": 0.01590364200001204,
      "loss": 1.8750772336490293,
      "post_update_loss": 1.630806022101869,
      "sample_id": "2fcaadc2-db06-5f79-896b-992422b7cd71",
@@ -17611,8 +17683,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.007685577999998472,
-     "engine_wall_seconds": 0.007731313000022055,
+     "cpu_seconds": 0.009158840999997864,
+     "engine_wall_seconds": 0.009158299000091574,
      "loss": 2.014560997499774,
      "post_update_loss": 1.737994426050681,
      "sample_id": "86f6b3a1-bcc4-5b20-8780-e3496b017bde",
@@ -17620,8 +17692,8 @@ export const recorded = {
      "training_pairs": 26
     },
     {
-     "cpu_seconds": 0.012177987000001167,
-     "engine_wall_seconds": 0.012177266999970016,
+     "cpu_seconds": 0.014591356000000388,
+     "engine_wall_seconds": 0.014590898000051311,
      "loss": 2.4737009432325467,
      "post_update_loss": 2.1238534761274197,
      "sample_id": "b2b3a0bf-29e6-5e37-9e65-d2e8a9eb7a3f",
@@ -17629,8 +17701,8 @@ export const recorded = {
      "training_pairs": 44
     },
     {
-     "cpu_seconds": 0.012927376999998685,
-     "engine_wall_seconds": 0.012926641999911226,
+     "cpu_seconds": 0.015610841000000875,
+     "engine_wall_seconds": 0.015612705999956233,
      "loss": 2.3344871199096344,
      "post_update_loss": 1.9910796743703219,
      "sample_id": "59c434ba-bf13-5800-b14e-563ade579095",
@@ -17638,8 +17710,8 @@ export const recorded = {
      "training_pairs": 47
     },
     {
-     "cpu_seconds": 0.00973967599999881,
-     "engine_wall_seconds": 0.009814691999963543,
+     "cpu_seconds": 0.011657389999999879,
+     "engine_wall_seconds": 0.011656874999971478,
      "loss": 1.8883636072162768,
      "post_update_loss": 1.628162798968707,
      "sample_id": "17325bfa-0907-5e7c-a3bb-c830cbadc273",
@@ -17647,8 +17719,8 @@ export const recorded = {
      "training_pairs": 34
     },
     {
-     "cpu_seconds": 0.014505017999999481,
-     "engine_wall_seconds": 0.014560445999904914,
+     "cpu_seconds": 0.016926013000002627,
+     "engine_wall_seconds": 0.016925433000096746,
      "loss": 2.111051237907767,
      "post_update_loss": 1.8193200822264934,
      "sample_id": "c2ba46ac-0e0c-5673-8d91-a9d751d60023",
@@ -17656,8 +17728,8 @@ export const recorded = {
      "training_pairs": 51
     },
     {
-     "cpu_seconds": 0.008678229000000925,
-     "engine_wall_seconds": 0.008677560000023732,
+     "cpu_seconds": 0.009995743000001056,
+     "engine_wall_seconds": 0.009995147999916298,
      "loss": 1.971909165716388,
      "post_update_loss": 1.7164710523926683,
      "sample_id": "3be78cb4-0954-5cc0-a854-c44f0b334d3c",
@@ -17665,8 +17737,8 @@ export const recorded = {
      "training_pairs": 29
     },
     {
-     "cpu_seconds": 0.013469506999999936,
-     "engine_wall_seconds": 0.013468514000123832,
+     "cpu_seconds": 0.01623864499999783,
+     "engine_wall_seconds": 0.01625873800003319,
      "loss": 2.202341385604261,
      "post_update_loss": 1.9590450123730108,
      "sample_id": "6f58c8a8-71eb-500f-90d5-c8486aa91217",
@@ -17674,8 +17746,8 @@ export const recorded = {
      "training_pairs": 46
     },
     {
-     "cpu_seconds": 0.013531082000000083,
-     "engine_wall_seconds": 0.013530308000099467,
+     "cpu_seconds": 0.018325386000000776,
+     "engine_wall_seconds": 0.0183249279998563,
      "loss": 2.2394678608042247,
      "post_update_loss": 1.9699208368776426,
      "sample_id": "df0b6a6a-a004-599c-82f0-f1da9689c2d0",
@@ -17683,8 +17755,8 @@ export const recorded = {
      "training_pairs": 48
     },
     {
-     "cpu_seconds": 0.013878880000000038,
-     "engine_wall_seconds": 0.013878265999892392,
+     "cpu_seconds": 0.017819295999998985,
+     "engine_wall_seconds": 0.018108922999999777,
      "loss": 2.298933493621631,
      "post_update_loss": 2.060782536475476,
      "sample_id": "67162ae9-dc59-5fb5-9fc8-0e04415696fe",
@@ -17692,8 +17764,8 @@ export const recorded = {
      "training_pairs": 50
     },
     {
-     "cpu_seconds": 0.011887129999999857,
-     "engine_wall_seconds": 0.01188610899998821,
+     "cpu_seconds": 0.01778019600000036,
+     "engine_wall_seconds": 0.017779617000087455,
      "loss": 2.167707010665275,
      "post_update_loss": 1.8813960472165907,
      "sample_id": "cf5a5def-3ee1-50d3-80b7-7e2f596771b8",
@@ -17704,15 +17776,15 @@ export const recorded = {
    "outcome": {
     "best_step": 240,
     "best_validation_loss": null,
-    "duration_seconds": 5.715569,
+    "duration_seconds": 6.21012,
     "validation_improvement": null,
     "verdict": "still_improving"
    },
    "output_model_version": 2,
-   "output_model_version_uuid": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+   "output_model_version_uuid": "01a26384-7982-7e06-bfcf-548095875776",
    "pool": 1,
    "progress_step": 240,
-   "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+   "project": "01a26384-56d3-7285-928d-92393e7443e2",
    "quality_summary": {
     "baseline_loss": null,
     "selected_step": 240,
@@ -17722,13 +17794,13 @@ export const recorded = {
    "recipe_type": "full_sft",
    "recovery_checkpoint": null,
    "recovery_parent": null,
-   "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+   "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
    "runtime": {
     "execution_mode": "worker",
     "pins": {
-     "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+     "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
      "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-     "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+     "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
      "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
      "config": {
       "lora_alpha": 4,
@@ -17739,7 +17811,7 @@ export const recorded = {
      },
      "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
      "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-     "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+     "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
      "optimizer": {
       "algorithm": "sgd",
       "learning_rate": 0.05,
@@ -17747,12 +17819,12 @@ export const recorded = {
      },
      "pool_id": 1,
      "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-     "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+     "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
      "runtime": "modelanvil.cpu-character-sft.v1",
      "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
      "steps": 240,
      "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-     "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+     "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
      "validation": {
       "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "interval": 0
@@ -17761,13 +17833,13 @@ export const recorded = {
     "purpose": "experiment",
     "setup_check": false
    },
-   "started_at": "2026-12-09T00:30:31.911236Z",
+   "started_at": "2026-12-11T05:12:29.766441Z",
    "status": "completed",
    "tokenizer_version": 1,
    "total_steps": 240,
-   "updated_at": "2026-12-09T00:30:37.628496Z"
+   "updated_at": "2026-12-11T05:12:35.978773Z"
   },
-  "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/export/": {
+  "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/export/": {
    "bundle": {
     "config.json": {
      "lora_alpha": 4,
@@ -17779,9 +17851,9 @@ export const recorded = {
     "model.safetensors.b64": "rgEAAAAAAAB7Il9fbWV0YWRhdGFfXyI6eyJmb3JtYXQiOiJzYWZldGVuc29ycyIsInZlcnNpb24iOiIxLjAiLCJtb2RlbGFudmlsX3J1bnRpbWUiOiJ2MS4wIn0sImxtX2hlYWQud2VpZ2h0Ijp7ImR0eXBlIjoiRjMyIiwic2hhcGUiOlsxMDIsOF0sImRhdGFfb2Zmc2V0cyI6WzAsMzI2NF19LCJ0cmFuc2Zvcm1lci5sYXllcnMuMC5sb3JhX0Eud2VpZ2h0Ijp7ImR0eXBlIjoiRjMyIiwic2hhcGUiOlsyLDhdLCJkYXRhX29mZnNldHMiOlszMjY0LDMzMjhdfSwidHJhbnNmb3JtZXIubGF5ZXJzLjAubG9yYV9CLndlaWdodCI6eyJkdHlwZSI6IkYzMiIsInNoYXBlIjpbOCwyXSwiZGF0YV9vZmZzZXRzIjpbMzMyOCwzMzkyXX0sInRyYW5zZm9ybWVyLnd0ZS53ZWlnaHQiOnsiZHR5cGUiOiJGMzIiLCJzaGFwZSI6WzEwMiw4XSwiZGF0YV9vZmZzZXRzIjpbMzM5Miw2NjU2XX19If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPuUhjr/ZWbO/tZvRPnqU9D4YdAa/fM+GvJeTB0BmkHI/If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST7AU5w/UsbqP+rBpb+FoJW/Q3gzvhzU1b/Uu7C/N87GvyH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+cc92Pq2icr6D58C+qQCgvsbDx779duW+VXRzvr6V9Twh/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPv0Rlz9Xcqc/khvkvnPQub88I5Q+GltGv1F+Br5Bv5i/If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+xAtfv1ipK7+V/h8/QXI1P1deOj7M9pk/YCaLPXLi+T0h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPn8BOL9owhq/+xFYPy0ulD+j0BY/1DSlP6EIQ74V7tM9Mx6TPrjufD4Et3w/Oki4P5NESj9ezTY+vomwv0TNeT4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPrNIZ78NRTS/qONRP881jz+BDa0++e+vPxYDG75YdQC9If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+7bvSP0nOtj8ziVG/cXVdP1DWCz/HC8O/71qrv55PEj8Bg5w/WYrvPrhsUT4uQHU/xN7kP13Ljz2+OXm/HfVQv/S1iD59PcM/E/NUvXn9Ej9t4Qs/etOrvCSJW780wzq/5EpKPz12RD9gf90+7Cj9PenZ0T5fhRi/Bo0NwEOHO7/ThfA/T6WEP3IBQL9giy2/A7RHP8VY1r/cAtG/FpOqPpB9jD551iA/CsGwPgunjz9wuQQ/HwQ3vjApFr8w7d++5OcoP50+FD/Fzi8/yQLYvrR/nD91B6W+F4ruvhFZn7/vN2U/PkOWP1DjV79g5oS/RWoEv1Fx/L9HfFY/SnD1PoBFpz9mOpc+jGPcvvIqY7/BFIC9hCq9vw6r+r+8ybe+o3+5vdex5L2Q3WM+o8r3PY+Kjj1kYCg+5VabvFD80T3LfHI+82IhPzN/db8/GFg/JgkYv85sbr/iOOq5rvOOvwT1Bj8Db0w/F9YdPum3Jj+zyy0/5W2dvkRv0r8Kx06/dhpqPXL2yj92Ds0+SufFPgRSPT74AnK+qZmZv0KoBb+u5/g+Q5emP0s5h7+z18M+MABgP+itxD64nVa/1PjBv9Aauj9SLgw98Xvav1hWKz9JS7S+gx/Yv/BQrr9cFiG/w/4FvlAngz9l59o+FtXkPin+xD4Kvgo+999Bv0ALPL6SNxy+SSFuvf7Lvjz3Dra9TWy9vZxuHD6mSO49+yxDvKVO8z56Lbs/E/fYv9rf3z5cADc+XuARvuf8C8CAZWK/CUhlP11BxT9XNck9FmAivjzqVD99xCC/z6ySvhWitr/ckho/Z5vfP/l0hr0gPR0+lE6XP91C7r7GC6K/fkyEv33pyD7DIJQ/MGhDvxlfET9CuA2/7yekv6/0s74GRge/v96DPiHcfz7Py9m+voJGvSfu3D1i28+8ccAwvpHQ4TzA366+Tbp/P2ZWAL9ctWY/1nxKv+4l/76UkQG/BD7Fv9x5Db6AkJQ+iar9vYDbU72JO0y+KFRvO84IS73REti+hwO+P8dk0j5tIZu/vYNevkkepD/8F4I9p8r8vnWwkz8h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+If1Tvo/emb66Acs9QhjhvctTDb6NBjA++nWfPszpST4h/VO+j96ZvroByz1CGOG9y1MNvo0GMD76dZ8+zOlJPiH9U76P3pm+ugHLPUIY4b3LUw2+jQYwPvp1nz7M6Uk+mPGwPXaAG76oFOO9pni9PG7hbrxjDHU9WDTKvaesGr1xc/u9uesWPhrbgz3imXG9E9RUvaIqF70quhM9NOuIPQBR0j3TrO29G5uTPLp3yTxe8OA93ZrZvQB4Ab6Ybzg9We7gPQ+lHb7qyXI8c/iSPBmU4r2Hr9I9Y7TFvHgpfj3dE+y7g6QNvEJhtrsqxA89aArRuzlUmb0bHog8vABbvBdHcL+o5Rq/KbyGP4Xkxj9KkEA/Ok/aP1bCMr+2nQU9tM1JPDJBhj1PgAg7OTOuu8fQ2TzR15S9TdF/vD3ayDyL3zI9sx9FvFtBmjwiVks8dTggPej8Y71nweg8PhabvSYkBr4blfi80o47vUVoMz2qCgg9oKp5vSWKLT1LQE29Sk2Nu0DDcLwrd7s7H6gnPUW/Aj0dUI88ABwFPYf9wzwYaAC96OoSvb9/wLwrhsw8CeVMvGUu7z2Gyie9rQxhvcEm4T7GQU0/+PPpPgmOoD/syA0/MivVvgWBlr92pNy+LidDPSrVk705wNs6uXNPPD1EgbwoMxQ9K+PtPFW27T1V8P08lpz5vL8c5rzNTiq9jwZDPbss6LwCO2a7CnUZPUwqFL2KkHC8N4y8vQ6xXb16i+i8s0uqPGxtdD1YDHK6EBxWPLuZCTytJ149i/U2PaY1YDyZCk+9aAM5PbATnDwTR3s98P7Dul7/xz3p/pK8HyGjPWacvDu7dtO8Kxtnvc5y97uCv5E9iTEnPVsVDT0TSvO9AJsRPVqt4zzzP+G8An0AvbhE8riZoLA9qhVYvZw6r7xfcos9Tb62vIkylbxfMqA7UDd+veYtNDzNune940k1PUjEJjnJ0uk9hhBmPLvYiz1IdIW99BzIu0dchDwHw7I9NCCsvQDhSj32N/I8/gidPYXlET16oCo77qrVvJGgf70gFyA8ugkdvBngzj2ZRvq8hTuDPG6qoL1C+6G8ru5VPDy/KD0eSZQ9LaoQu8/PZL0Yibs8B8LTPB1iyTw+aw+9/B1oPTgCkDv3Ug89EXeCPdWO+TzEtmo8PHLcPTukRzwzdHK8YXK3O+TVlz0iAgE/NP9sP8k0n76f/gS/SY2vvQZyL78SBMa+jLgqvwNmMj0P3Pg8QsZLvSRD1DwxpiC8ntyXvUaHuTzHKBS7SqIYvdIy1jxK7Mc8Ko/svPj7ozyj4k89QvQRvTcDnDwPexA5GgroPSizvr3nZA49POB6vOYppLsEucI9cr3guf945T2TGrW82pGPPBcNybzycw29pb5MO4t7Z7yQ4SU8C47XvX0NzT3KzQi8OXmyPa5BTr0vpW88hwsiPtseMr1jHpm9rtnfvAGIwTz8/g09MCKEPWiLUrwLEqS9LjCyvGP/fT1FvL48+mPIva625bojLI89L8LZPR0R5jxlYX08f/59vTayLL3guxk7HBzOPLmk7TzN38O88+prvStKH73H8my9LMUDPRDH7L28goi8KkW4PKbamz2Bomk7HhBNPZxuo7w1dBi9nh0KvTFmnD3SnUs9YKPHPICCKj7S89O6YBj+PKD6ezzNxDW8Cy3tPb5Gmj2FTo+97cajvFdyrzxbZSA9uxSKvTL45r1ENsO9ngRpu40WqbvgZo08IKEdvVC5er3qKM+9zNWGPPiSlzx3XUs9ePQhPfU7HLwRKoo9bmzfu9xWB72bOtW88onvvH3F3b3zDwA8z7RMPFNilLzaMRK9dUqYPLvOrz1/tfo6Pu3PvLxB8rzxk2S7EoOBvSQ6zbtne0g7JeW8PTM5QT3pxFM9CQMSvS8zCT11WGm921uCvyMzo78ng8c+ql88P2Xgxb5tgwm9oK0CQBIPVD+DTpA4+sa+PFH2nzwhz9C9UDltvcI7Hj1KPoU9A+LCPfmkuD2pfNK9BpcdPWY6xL2TO6U9OItPPBy2ab1Z0M09n+IDPVWnwb26aHA8yrwVvbVYtjsxi768UaWMPZm+kb0kbGQ/Oq89P9KDOb5shw8/DRsDP/JLKL/cMSu/fqEWP5lIQb0ybrQ9bR8iPd7kCLwYZAK9MaMgvcIYfD1t/e+7li+8PGAbF7w4e/w8LAW+u/FvHD0dFha8ROYpPUu0CT2yDb+7FxUwvV2JQL3xsxe9gZ9JvatQMT3atBi7QcegPURn6T2Qvp46WISevU0+nLzV5na7n2qYvT80TbwBEWs80EBXP+5PK79/Ie2/OG9dP/PVJr93SYm/zPlOv6zFjL2SZ/o+rZvhP8py6b4h0IG/5W+OvtLur7/9Alq+0f/Jvzhsorxq9XQ9KGwoPbLx2zhmAHS9TQ7mPK8ZAb0sNj2957wEvYztSTyWMdm9wsSTPH53DjwJbO+821xUPS1y+jyAVfi8KzgJvfVdDj31Ppu9/T2IvAM9Ab18+WQ7cfQsPOEX8Tq5amg9SdQ6PFUFgbyr+3e9uNUTPS5U2DwakJQ9KRQZvR4irToBU0C7qIqPu8QvCDqgka+9APUoPc3GBT1dhWc9PlvmPSKmgrww3uy6MjwAOjrhxj3jRrG9d/jGPPaclr0qLQS+6+7OvTx+jb2571o9GNcxvVRVOryUSW69zT76PIWuYb127YY9U2NLvfyiHL1TGck7jfKhOmXjkT16RsU7TV13vWmD5bzAnOq8GH0UPZ0znTw5nMO7dxgyPd542LyTNN+7NBQUPFt8nD3Qb6G776+PvPsvVr3lgAw9FbPwvPzFjDyQucK9CqVVPfNjiL0hMx+9I8xYPVqmiL3bLYK7hFJzOyOBTL0vhIk9k3mZPcXkyb1pYJS9pYYlPf9thb2VL5+8FkLUO9+wDT124za8jAKcOy0TH718VoQ9mPIIP0DOED9doy2/eq+gv58/Pr9Hkci/k1myP1lWLT9GzJA92i9HPHb7FT3lois9Lg0+PYaCeDyU4S083fIwPb2MYTtfdUe95kqcOq1fwb3Vq5q5O1GpPP0gfT1K2vc7QhU+PSZz4bejm1G9eYaQvQKaRr2+5Iu9isgBPfUTKrzamek8v55wO0TSVT2jIFk9TCoEvTq4YLwgP9q8uQWmvdNICj0Wd3M9NISoufQCyrzXal89yB/wvT9jETyoweo7s9LpvEt/jj1+zkY9pfBVvO8KjrtD7568qsPRvK31hb2FTo090IhSPed2Iz24HmC9HBTVPdjEyj1yDho8NC85veRxMb0BcKs8PPw6vVc04LpW9F49e0yavflizT1SbqA97Vp9vcLBkL3fLWi8mi1TvUQKWLwfKAS+TFo7vM2cuD3MG3O8THmrP9pTYb/Pw3a+qPgAP5mjoj6WZZ6/aIGQv+QSvz6PsF4+OGHovx84XT/d/Rm+xevnvOlczL9DTg4+GI4XP0drdz84jO6+iYE+P55DJr29NKK/+o5bvMSlNz1vgEE/y9BZPYCSl798N1a+4NEvv5wFjb8uL2G/sQgGv0AWEb7oN6Y//K1NPXfyiL62Hem9EHVOPdm+jb/LTIK/bZwdP/PiDL70ZDy/alN5vviDBL9exWq/rVajvwHJ5b5++Ck/zDcGPxGwFL/lvfa+OP+6PQxaJb/ChTS/suLuvvcn4D9hAPY99KL4vjKMnL3WMBI/q7bEv9WEmb+xpH0/uoRJP5JJ9ruj3ta9Q5lZP8UWyj/Bi+U+xphavmID0r9ZbqA+y7AoPsdN9b6y3ZC88Jqvvd5w5L4wFpa+orxkvt1HLj+qh44/TbSiPuiBlL+qRco+BafZvnDEvD5Di5O/kps5P8J7L7+pFZA9tPIMvwQsBL84vYS/qw7sv7s1Ub7dF6M/3u0UPn/MB79s7Au+P8+MP8Z1gr6TD+2+PA8ePw1KMz+ruDg/dzEjPy9Dlr+c+kc/O7huv7AYOr8FiVW/JdSEvDvRgD+Dske/HsglP2AXJr9elza/DX2Ivp3Zo7+YvCs91aM4PxnRGb+IMW8+b1nNvZwlib6bT4+/W+Qhv4KZAj7Z610+6u79vch5K73U2Sq9vYASvkxNGL5tPS6++gaOP0rzJj/ME5S/zlaEvgF4Oj9yiou9hMoCv8dF4z7pASE/Z0NRP8ejXb31OIG/eRebPo0QUr9HHEe99Y7UvuiQJT+fbSE/lKxVv266AL/xUAC/ZYepv0SDLz5uqmE9QCGkPYBsjj8F0lW9yXaoPqRnRj/TjBE+PRN5v1eJrL50C0U/E8wEP6QLar7K3Me9mpetPk/nF78PbCy/6YbJPpI7Zj9yEag/bBhsvb4xTr95/vW62ELDv2XY177iGl2+YSqgPlRf5j5maJ+9swizvr0oBz47c4S+amcvvygZ0r5hNws/qnWeP0M2vL4Z4aW/1dGbvqCpXr/eV10+GBGhv1T94T1vDLC7pMnGvJJ3xDszcu08dTtRvdh9S7zj3m69GfRjvHMywD2b5xc9dJ+Xu/IZP738Gn+8sDBXPSIR5rzohZQ9DqmMvR6bbbyFdbI9SprNvRNjcz29lL29OpaTuyhXDby40Cg9OoMhvjxixL0c1+e8m8vxOkruNr0q7zS8o+1yvYVcpLzvai29+uZHPEom7jxnu5I9PW8Gvdw/grw=",
     "provenance.json": {
      "pins": {
-      "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+      "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
       "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-      "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+      "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
       "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
       "config": {
        "lora_alpha": 4,
@@ -17792,7 +17864,7 @@ export const recorded = {
       },
       "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
       "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-      "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+      "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
       "optimizer": {
        "algorithm": "sgd",
        "learning_rate": 0.05,
@@ -17800,19 +17872,19 @@ export const recorded = {
       },
       "pool_id": 1,
       "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-      "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+      "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
       "runtime": "modelanvil.cpu-character-sft.v1",
       "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
       "steps": 240,
       "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-      "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+      "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
       "validation": {
        "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
        "interval": 0
       }
      },
-     "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
-     "state_digest": "1ccb98dc09a1437241a7cfa99efb6e85a6b07d496907cc8a076c898bf63099dd",
+     "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
+     "state_digest": "f05a57aa1cf0e8e9ef0c5fd05720d8562f12b6caa85fb0f9fda609675e9785c8",
      "step": 240
     },
     "tokenizer_config.json": {
@@ -17970,7 +18042,7 @@ export const recorded = {
      "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
     }
    },
-   "model_version_id": "01a25835-9a36-72d6-9d53-9c07bde593bd",
+   "model_version_id": "01a26384-7982-7e06-bfcf-548095875776",
    "verification": {
     "format": "safetensors",
     "independent_runtime_verified": false,
@@ -17985,7 +18057,7 @@ export const recorded = {
     "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
    }
   },
-  "/api/v1/training-runs/01a25835-839e-73d0-8bc6-9f992d88092c/infer/": {
+  "/api/v1/training-runs/01a26384-60fa-7747-93ab-d6614af36481/infer/": {
    "inference": {
     "completion": " are are are are are are",
     "decoded_text": true,
@@ -18047,7 +18119,7 @@ export const recorded = {
     "verification_scope": "local_cpu_character_runtime",
     "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
    },
-   "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+   "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
    "verification": {
     "format": "safetensors",
     "independent_runtime_verified": false,
@@ -18062,11 +18134,11 @@ export const recorded = {
     "weights_sha256": "8b493c0c1525becfeedb6be1ed8d8a77899f669e336a3d0e3f966015bb6d5ad9"
    }
   },
-  "/api/v1/training-runs/01a25835-9a9b-76fe-9451-acbddae38018/": {
+  "/api/v1/training-runs/01a26384-7a13-719c-90cc-ce2f97338d40/": {
    "base_model_version": 1,
    "checkpoints": [],
-   "completed_at": "2026-12-09T00:30:37.756499Z",
-   "created_at": "2026-12-09T00:30:37.723645Z",
+   "completed_at": "2026-12-11T05:12:36.158813Z",
+   "created_at": "2026-12-11T05:12:36.115533Z",
    "current_step": 0,
    "dataset_manifest_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
    "dataset_revision": 1,
@@ -18097,7 +18169,7 @@ export const recorded = {
    },
    "hyperparameters": {},
    "initialization_seed": 42,
-   "job": "01a25835-9a9c-7043-89ac-74f51f072a26",
+   "job": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
    "latest_loss": null,
    "metrics_log": [],
    "outcome": {
@@ -18111,18 +18183,18 @@ export const recorded = {
    "output_model_version_uuid": null,
    "pool": 1,
    "progress_step": 0,
-   "project": "01a25835-7faa-7742-8b34-03c3a050ca02",
+   "project": "01a26384-56d3-7285-928d-92393e7443e2",
    "quality_summary": null,
    "recipe_type": "full_sft",
    "recovery_checkpoint": null,
    "recovery_parent": null,
-   "run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+   "run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
    "runtime": {
     "execution_mode": "worker",
     "pins": {
-     "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+     "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
      "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-     "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+     "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
      "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
      "config": {
       "lora_alpha": 4,
@@ -18133,7 +18205,7 @@ export const recorded = {
      },
      "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
      "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-     "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+     "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
      "optimizer": {
       "algorithm": "sgd",
       "learning_rate": 0.05,
@@ -18141,12 +18213,12 @@ export const recorded = {
      },
      "pool_id": 1,
      "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-     "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+     "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
      "runtime": "modelanvil.cpu-character-sft.v1",
      "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
      "steps": 60,
      "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-     "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+     "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
      "validation": {
       "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
       "interval": 0
@@ -18159,7 +18231,7 @@ export const recorded = {
    "status": "cancelled",
    "tokenizer_version": 1,
    "total_steps": 60,
-   "updated_at": "2026-12-09T00:30:37.758674Z"
+   "updated_at": "2026-12-11T05:12:36.161120Z"
   },
   "/api/v1/training-runs/preflight/": {
    "blocking_checks": [],
@@ -18169,13 +18241,13 @@ export const recorded = {
     "limit": "2000.000000",
     "period": "lifetime",
     "period_start": "1970-01-01",
-    "policy_id": "01a25835-8304-717d-9972-dbbd685c00c1",
+    "policy_id": "01a26384-607e-7452-b789-42123745bcae",
     "remaining": "2000.000000",
     "requested": 240,
     "unit": "training_steps"
    },
    "capacity_note": "Capacity is observed during preview. Launch rechecks; GPU claim revalidates placement/runtime/headroom/budget and reserves the physical local device for its fenced attempt. Process admission remains held until allocation cleanup; budget reservation is atomic.",
-   "checked_at": "2026-12-09T00:30:31.741523+00:00",
+   "checked_at": "2026-12-11T05:12:29.641556+00:00",
    "checks": [
     {
      "blocking": false,
@@ -18302,7 +18374,7 @@ export const recorded = {
       "limit": "2000.000000",
       "period": "lifetime",
       "period_start": "1970-01-01",
-      "policy_id": "01a25835-8304-717d-9972-dbbd685c00c1",
+      "policy_id": "01a26384-607e-7452-b789-42123745bcae",
       "remaining": "2000.000000",
       "requested": 240,
       "unit": "training_steps"
@@ -18317,11 +18389,11 @@ export const recorded = {
      "corrective_action": null,
      "detail": {
       "artifacts": {
-       "available_bytes": 62588928000,
+       "available_bytes": 62944595968,
        "required_bytes": 18566482
       },
       "checkpoints": {
-       "available_bytes": 62588928000,
+       "available_bytes": 62944595968,
        "required_bytes": 18566482
       }
      },
@@ -18354,11 +18426,11 @@ export const recorded = {
    },
    "execution_mode": "worker",
    "expires_in_seconds": 600,
-   "fingerprint": "fa1a743c733d8b12129abd1ef6ce3be0a2ea5f49fb309b13b9ab731a61de03c5",
+   "fingerprint": "2a1eb34aefa05ea044a367f12530018de69d8bb387ddb13520f4e4d67a803c82",
    "pins": {
-    "base_artifact_id": "01a25835-8292-7c78-b8ae-379168f20435",
+    "base_artifact_id": "01a26384-5eca-7f6a-8d96-388bf83d840e",
     "base_digest": "d9df8133b44e8d3dade925eeb4fbfe6abed44ca83a339638702537d19177982a",
-    "base_id": "01a25835-8298-7b4e-b473-bf6a33d87142",
+    "base_id": "01a26384-5ed1-7859-95b8-021ff49d32b2",
     "build_digest": "46088bcfad922f4e42d27f4e8aeea648577c5aec0ad10f2c8238e0d75f602dd2",
     "config": {
      "lora_alpha": 4,
@@ -18369,7 +18441,7 @@ export const recorded = {
     },
     "contract_digest": "6590e79bf229fa31750d7493e84526aca4964ad6eface014874ebfe24696642d",
     "dataset_digest": "84f8b393d7c2ee4a1819d958d61e1d7eba6f27c0e5d58d003a301a46cd419ed4",
-    "dataset_id": "01a25835-82d1-7d66-b04a-32ce6f8cab0c",
+    "dataset_id": "01a26384-6045-7134-ab68-72b7cb58bb66",
     "optimizer": {
      "algorithm": "sgd",
      "learning_rate": 0.05,
@@ -18377,12 +18449,12 @@ export const recorded = {
     },
     "pool_id": 1,
     "runner_digest": "e2565ce871109e01f460f951858f24e0f04aaaf44b9a0b0ef8f4489fc2c3f265",
-    "runner_id": "01a25835-82fd-7350-ba33-3d001366f183",
+    "runner_id": "01a26384-6077-735c-af9d-6feb6e393feb",
     "runtime": "modelanvil.cpu-character-sft.v1",
     "sample_digest": "273404b40c7b33ad9a82717ce8e4c10d5a6599c030847e7c6b027c77cfd6cb25",
     "steps": 240,
     "tokenizer_digest": "fe9051930c3083b72a5c0d5ac68d937d455cda79a5b9508b271b4d6ab85f7a18",
-    "tokenizer_id": "01a25835-828d-760e-bb1a-8d2c96c5265c",
+    "tokenizer_id": "01a26384-5ec5-7f2d-9723-6dd0b3ac28bd",
     "validation": {
      "digest": "4f53cda18c2baa0c0354bb5f9a3ecbe5ed12ab4d8e11ba873c2f11161202b945",
      "interval": 0
@@ -18670,67 +18742,67 @@ export const recorded = {
       "training_pairs": 0
      },
      "net_amount": null,
-     "observed_at": "2026-12-09T00:30:37.755728Z",
-     "occurred_at": "2026-12-09T00:30:37.755178Z",
-     "provider_event_key": "training:01a25835-9a9b-76fe-9451-acbddae38018",
+     "observed_at": "2026-12-11T05:12:36.157891Z",
+     "occurred_at": "2026-12-11T05:12:36.156941Z",
+     "provider_event_key": "training:01a26384-7a13-719c-90cc-ce2f97338d40",
      "quantity": "0.000000",
      "rate_revision": "",
      "reservation": 2,
-     "reservation_id": "01a25835-9aa0-7994-9897-819435fd9897",
+     "reservation_id": "01a26384-7a19-7042-8692-e877adb11360",
      "source": {
-      "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
-      "job_id": "01a25835-9a9c-7043-89ac-74f51f072a26",
+      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
+      "job_id": "01a26384-7a14-7ffe-98d6-d71cf5ef5bd7",
       "kind": "training",
-      "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-      "run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
+      "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+      "run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
       "scope": "project"
      },
      "unit": "training_steps",
-     "usage_id": "01a25835-9abb-7eeb-91a4-be5dce79eae7"
+     "usage_id": "01a26384-7a3d-7538-8693-f2d9312e9819"
     },
     {
      "adjustments": [],
      "amount": null,
      "currency": "",
      "detail": {
-      "cpu_seconds": 3.0186936960000015,
+      "cpu_seconds": 3.437244890999981,
       "runtime": "modelanvil.cpu-character-sft.v1",
       "status": "completed",
       "training_pairs": 10058
      },
      "net_amount": null,
-     "observed_at": "2026-12-09T00:30:37.625804Z",
-     "occurred_at": "2026-12-09T00:30:37.625230Z",
-     "provider_event_key": "training:01a25835-839e-73d0-8bc6-9f992d88092c",
+     "observed_at": "2026-12-11T05:12:35.975097Z",
+     "occurred_at": "2026-12-11T05:12:35.974438Z",
+     "provider_event_key": "training:01a26384-60fa-7747-93ab-d6614af36481",
      "quantity": "240.000000",
      "rate_revision": "",
      "reservation": 1,
-     "reservation_id": "01a25835-83a4-707e-82e5-67c23cb5ebd3",
+     "reservation_id": "01a26384-6101-7676-9057-0d6636f8e001",
      "source": {
-      "actor_id": "01a25835-80b8-75e4-9b25-cc5f1727e1ed",
-      "job_id": "01a25835-839f-7c42-badc-e88986e4c793",
+      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
+      "job_id": "01a26384-60fc-7853-811b-9f37b7576d65",
       "kind": "training",
-      "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
-      "run_id": "01a25835-839e-73d0-8bc6-9f992d88092c",
+      "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
+      "run_id": "01a26384-60fa-7747-93ab-d6614af36481",
       "scope": "project"
      },
      "unit": "training_steps",
-     "usage_id": "01a25835-9a39-7097-acf3-6a0e25db0e06"
+     "usage_id": "01a26384-7987-7bac-9ce0-ba5af3d09677"
     }
    ]
   },
   "/api/v1/usage-events/summary/": {
    "active_reservations_count": 0,
-   "observed_at": "2026-12-09T00:30:38.256333Z",
+   "observed_at": "2026-12-11T05:12:36.764670Z",
    "reserved_by_unit": [],
    "scope": {
     "filters": {},
     "policy_scope": "Tenant-wide shared policies; filtered project usage does not change policy allowance.",
-    "project_id": "01a25835-7faa-7742-8b34-03c3a050ca02",
+    "project_id": "01a26384-56d3-7285-928d-92393e7443e2",
     "scope": "project",
     "timezone": "UTC"
    },
-   "tenant_id": "01a25835-7fa4-72b9-9e0e-d17bfc6323e7",
+   "tenant_id": "01a26384-56d0-7b9f-844b-958dec955711",
    "total_policies": 1,
    "total_reserved_amount": "0",
    "usage_by_unit": [
@@ -18761,14 +18833,14 @@ export const recorded = {
       "drain_acknowledged_at": null,
       "drain_requested": false,
       "free_slots": 1,
-      "observed_at": "2026-12-09T00:30:38.121968Z",
+      "observed_at": "2026-12-11T05:12:36.619614Z",
       "ownership_unresolved": false,
       "reason": "Fresh worker and current allocation records."
      },
      "connection_state": "connected",
-     "created_at": "2026-12-09T00:30:31.682721Z",
+     "created_at": "2026-12-11T05:12:29.565170Z",
      "id": 1,
-     "last_heartbeat_at": "2026-12-09T00:30:37.584632Z",
+     "last_heartbeat_at": "2026-12-11T05:12:35.921100Z",
      "name": "This computer (CPU)",
      "pool": 1,
      "pool_name": "Local CPU",
@@ -18782,7 +18854,7 @@ export const recorded = {
    "previous": null,
    "results": [
     {
-     "created_at": "2026-12-09T00:30:31.681221Z",
+     "created_at": "2026-12-11T05:12:29.563672Z",
      "id": 1,
      "name": "Local CPU",
      "queue_name": "cpu-local",
@@ -18793,10 +18865,10 @@ export const recorded = {
   }
  },
  "journey_summary": {
-  "cancelled_run_id": "01a25835-9a9b-76fe-9451-acbddae38018",
-  "elapsed_seconds": 7.2,
-  "evaluation_run_id": "01a25835-9ae9-7add-8999-208a64371ec6",
-  "training_run_id": "01a25835-839e-73d0-8bc6-9f992d88092c"
+  "cancelled_run_id": "01a26384-7a13-719c-90cc-ce2f97338d40",
+  "elapsed_seconds": 8.2,
+  "evaluation_run_id": "01a26384-7a82-7cd8-9605-01462ee3e763",
+  "training_run_id": "01a26384-60fa-7747-93ab-d6614af36481"
  },
  "reports": {
   "arena": {
