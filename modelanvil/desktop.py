@@ -305,6 +305,23 @@ def start_home_training(data_dir: Path) -> None:
         threading.Thread(target=resume, name='home-helper-resume', daemon=True).start()
 
 
+def start_phone_link(data_dir: Path) -> None:
+    """With MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1: start the phone link again if it was left on."""
+    from django.conf import settings
+
+    if not getattr(settings, 'MODELANVIL_EXPERIMENTAL_PHONE_HELPER', False) or not (data_dir / 'phone-link' / 'enabled').exists():
+        return
+    from modelanvil.compute import phone_service
+
+    def resume() -> None:
+        try:
+            phone_service.start_link()
+        except Exception as exc:  # noqa: BLE001 - the Phones panel shows it is off
+            print(f'The phone link did not start: {exc}', file=sys.stderr, flush=True)
+
+    threading.Thread(target=resume, name='phone-link-resume', daemon=True).start()
+
+
 def run_service(name: str, device: str) -> None:
     from django.core.management import call_command
 
@@ -314,6 +331,8 @@ def run_service(name: str, device: str) -> None:
         call_command('run_home_helper')
     elif name == 'home-training':
         call_command('run_home_training')
+    elif name == 'phone-link':
+        call_command('run_phone_link')
     else:
         raise SystemExit(f'Unknown service: {name}')
 
@@ -324,7 +343,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
     parser.add_argument('--threads', type=int, default=8)
     parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
-    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training'], help=argparse.SUPPRESS)
+    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training', 'phone-link'], help=argparse.SUPPRESS)
     parser.add_argument('--device', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
@@ -355,6 +374,7 @@ def main(argv: list[str] | None = None) -> None:
         supervisor.start()
     start_model_builds()
     start_home_training(data_dir)
+    start_phone_link(data_dir)
 
     from waitress import create_server
 

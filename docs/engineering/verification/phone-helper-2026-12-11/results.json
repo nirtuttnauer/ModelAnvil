@@ -1,0 +1,58 @@
+{
+  "model": "tiny-llama",
+  "cases": 6,
+  "max_tokens": 8,
+  "runtime": "modelanvil.phone-evaluation.v1",
+  "reference": {
+    "status": "completed",
+    "seconds": 0.5,
+    "answers": {
+      "c0": " fox fox fox fox fox fox fox fox",
+      "c1": " quick quick quick quick quick quick quick quick",
+      "c2": " dog dog dog dog dog dog dog dog",
+      "c3": "thethethethethethethethe",
+      "c4": " brown brown brown brown brown brown brown brown",
+      "c5": " over over over over over over over over"
+    }
+  },
+  "phone": {
+    "status": "completed",
+    "seconds": 10.9,
+    "answers": {
+      "c0": " fox fox fox fox fox fox fox fox",
+      "c1": " quick quick quick quick quick quick quick quick",
+      "c2": " dog dog dog dog dog dog dog dog",
+      "c3": "thethethethethethethethe",
+      "c4": " brown brown brown brown brown brown brown brown",
+      "c5": " over over over over over over over over"
+    },
+    "device": "phone",
+    "evidence": "Actual phone-browser candidate/baseline inference (greedy, 32-bit) with pinned bytes, suite and fenced case commits; tokenized, decoded and scored on this computer; production qualification unavailable.",
+    "last_state": {
+      "user_agent": "Mozilla/5.0 (Linux; Android 14; Pixel 7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/153.0.8010.12 Mobile Safari/537.36",
+      "charging": true,
+      "battery_percent": 80,
+      "battery_supported": true,
+      "working": false,
+      "reason": "ready",
+      "tokens_per_second": null,
+      "cases_done": 0,
+      "memory_bytes": 17179869184,
+      "runtime_ok": true,
+      "wake_lock": false,
+      "plugged_in_confirmed": false,
+      "model": null,
+      "cooling_until": null
+    }
+  },
+  "identical_answers": true,
+  "unplug": {
+    "stopped": true,
+    "returned": true,
+    "resumed": true,
+    "results": 6,
+    "releases": 1,
+    "errors": []
+  },
+  "browser_exit": 0
+}

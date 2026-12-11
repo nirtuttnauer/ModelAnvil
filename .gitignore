@@ -39,7 +39,12 @@ credentials*
 /storage/
 /checkpoints/
 /runs/
+# Helper mode and the phone link keep their certificate here when the data folder is the checkout
+/home-helper/
+/phone-link/
 *.safetensors
+# Small reference weights for the phone runtime's tests
+!web/tests/fixtures/phone-llama/*/model.safetensors
 *.pt
 *.pth
 *.ckpt
