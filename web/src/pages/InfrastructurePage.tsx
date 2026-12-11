@@ -15,6 +15,7 @@ import { t, tp } from '../i18n';
 import './operations.css';
 import { ExternalCompute } from '../components/ExternalCompute';
 import { HomeComputers } from '../components/HomeComputers';
+import { PhoneHelpers } from '../components/PhoneHelpers';
 
 interface Pool { id: number; name: string; status: string; queue_name: string; result_egress: string }
 interface Worker { id: number; name: string; pool: number; pool_name: string; status: string; slots: number; capabilities: { setup_profile?: string; training_runtime?: string; memory_bytes?: number }; capacity?: { configured_slots: number; allocated_slots: number; free_slots: number | null; active_jobs: number; drain_requested: boolean; drain_acknowledged_at: string | null; ownership_unresolved: boolean; reason: string; observed_at: string }; connection_state?: string; last_heartbeat_at: string | null }
@@ -61,6 +62,7 @@ export function InfrastructurePage({ token, refreshKey }: { token: string; refre
 
   return <div className="ops-page">
     <HomeComputers token={token} refreshKey={refreshKey} onChange={() => setRetry(v => v + 1)} />
+    <PhoneHelpers token={token} refreshKey={refreshKey} />
     <Section title={t('infra.workers')} description={t('infra.workersHint')} actions={<>
       <Field className="ops-search" aria-label={t('infra.search')} placeholder={t('infra.search')} value={query} onChange={e => setQuery(e.target.value)} />
       <Select aria-label={t('infra.filterPool')} value={poolFilter} onChange={e => setPoolFilter(e.target.value)}><option value="all">{t('infra.allPools')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>

@@ -1,0 +1,56 @@
+/* Phone helper page. Colors follow the app's design tokens (web/src/design-system/tokens.css). */
+:root {
+  color-scheme: light dark;
+  --canvas: #f4f5f7; --surface: #ffffff; --surface-subtle: #f8f9fb; --text: #0f1420; --text-secondary: #424b5c;
+  --muted: #5f6878; --border: #e4e7ec; --control-border: #838c9b; --action: #cc4a22; --on-action: #ffffff;
+  --success: #15703a; --success-surface: #ecfaf1; --success-border: #b7e4c7;
+  --caution: #93460b; --caution-surface: #fff8eb; --caution-border: #f5d8a0; --error: #b42318;
+  --radius: 14px; --font: 'Inter Variable', Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --canvas: #0a0c10; --surface: #12151b; --surface-subtle: #181c24; --text: #edf0f5; --text-secondary: #b9c1cf;
+    --muted: #8d97a8; --border: #232833; --control-border: #636c7e; --action: #ff7a4a; --on-action: #1a0d07;
+    --success: #6ee7a0; --success-surface: #0f2a1c; --success-border: #1f5136;
+    --caution: #f5c76b; --caution-surface: #2b2210; --caution-border: #5e4818; --error: #ff9b94;
+  }
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; background: var(--canvas); color: var(--text); font-family: var(--font); font-size: 16px; line-height: 1.45; }
+main { max-inline-size: 520px; margin-inline: auto; padding: max(16px, env(safe-area-inset-top)) 16px max(24px, env(safe-area-inset-bottom)); }
+h1 { font-size: 1.15rem; margin: 0; letter-spacing: -0.01em; }
+h2 { font-size: 1.05rem; margin: 0 0 8px; }
+p { margin: 0 0 8px; }
+.muted { color: var(--muted); }
+.small { font-size: 0.85rem; }
+.top { display: flex; gap: 12px; align-items: flex-start; margin-block-end: 16px; }
+.top img { flex: none; border-radius: 8px; }
+.top p { font-size: 0.9rem; margin: 2px 0 0; }
+.stack { display: grid; gap: 12px; }
+.card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 16px; }
+.status { border-inline-start: 4px solid var(--control-border); }
+.status.working { border-inline-start-color: var(--success); background: var(--success-surface); }
+.status.ready { border-inline-start-color: var(--success); }
+.status.resting { border-inline-start-color: var(--caution); background: var(--caution-surface); }
+.eyebrow { color: var(--muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.06em; margin: 0 0 4px; }
+.state { font-size: 1.5rem; line-height: 1.2; margin: 0 0 6px; }
+.bar { block-size: 6px; border-radius: 999px; background: var(--surface-subtle); overflow: hidden; margin-block-start: 12px; }
+.bar span { display: block; block-size: 100%; background: var(--success); transition: inline-size 0.3s ease; }
+.facts { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 12px; }
+.facts dt { color: var(--muted); font-size: 0.8rem; }
+.facts dd { margin: 2px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+label { display: grid; gap: 6px; font-size: 0.9rem; color: var(--text-secondary); margin-block-end: 12px; }
+label.check { display: flex; align-items: center; gap: 10px; color: var(--text); font-size: 1rem; }
+input:not([type]), input[type='text'], input[name] { font: inherit; padding: 12px; border: 1px solid var(--control-border); border-radius: 10px; background: var(--surface); color: var(--text); min-block-size: 48px; }
+input[name='code'] { font-family: ui-monospace, 'JetBrains Mono Variable', monospace; letter-spacing: 0.12em; text-transform: uppercase; }
+input[type='checkbox'] { inline-size: 24px; block-size: 24px; accent-color: var(--action); }
+button { font: inherit; font-weight: 600; min-block-size: 48px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--control-border); background: var(--surface); color: var(--text); cursor: pointer; }
+button.primary { background: var(--action); border-color: var(--action); color: var(--on-action); }
+button.quiet { border-color: transparent; background: transparent; color: var(--muted); }
+button:disabled { opacity: 0.6; }
+button:focus-visible, input:focus-visible { outline: 3px solid color-mix(in srgb, var(--action) 55%, transparent); outline-offset: 2px; }
+.actions { display: grid; gap: 8px; }
+.form-error { color: var(--error); min-block-size: 1.2em; }
+.night { position: fixed; inset: 0; background: #000; color: #5b6270; display: grid; place-content: center; text-align: center; padding: 24px; z-index: 10; }
+.night p:first-child { font-size: 1.1rem; }
+@media (prefers-reduced-motion: reduce) { .bar span { transition: none; } }

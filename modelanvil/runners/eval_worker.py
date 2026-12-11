@@ -111,9 +111,24 @@ def evaluation_prompt_format(run):
     return 'native_template'
 
 
-def resolve_inputs(run, max_tokens):
+def runs_on_phone(run, pool=None):
+    """Whether this evaluation runs (or will run) on a paired phone's pool (experimental)."""
+    from modelanvil.compute import phone_service
+    pins = (run.protocol_ref or {}).get('pins') if isinstance(run.protocol_ref, dict) else None
+    if pool is None and isinstance(pins, dict) and pins.get('device'):
+        # Already launched: the frozen pins decide, so removing the phone later doesn't change past evidence.
+        return pins.get('device') == 'phone'
+    if pool is None and run.job_id:
+        pool = run.job.pool
+    return pool is not None and phone_service.is_phone_pool(pool)
+
+
+def resolve_inputs(run, max_tokens, pool=None):
     from modelanvil.runners import guided_evaluation as guided
     native = run.protocol_ref.get('profile') == guided.PROFILE
+    phone = runs_on_phone(run, pool)
+    if phone and native:
+        raise ValueError('Guided Apple GPU evaluations cannot run on a phone.')
     if run.suite_version.protected_role != 'protected_eval':
         raise ValueError('Queue a suite version declared as protected evaluation.')
     validate_local_suite(run.suite_version.cases, run.suite_version.scorer_type, run.suite_version.scorer_config)
@@ -129,6 +144,15 @@ def resolve_inputs(run, max_tokens):
         raise ValueError('Use candidate and baseline versions with the same pinned tokenizer.')
     if baseline and baseline['device'] != candidate['device']:
         raise ValueError('Candidate and baseline must evaluate on the same device.')
+    if phone:
+        from modelanvil.compute import phone_eval
+        for version, inputs in ((run.candidate_model_version, candidate), (run.baseline_model_version, baseline)):
+            if inputs is None:
+                continue
+            if inputs['kind'] != 'snapshot':
+                raise ValueError('Phones run Safetensors snapshots, not CPU reference bundles.')
+            phone_eval.check_model(version, run.tenant_id, run.project_id)
+            inputs['device'] = phone_eval.DEVICE
     ceiling = generated_token_ceiling()
     if type(max_tokens) is not int or not 1 <= max_tokens <= ceiling:
         raise ValueError(f'Choose 1–{ceiling} generated tokens per case.')
@@ -171,15 +195,19 @@ def resolve_inputs(run, max_tokens):
                     if encoded_len + max_tokens > limit:
                         raise ValueError('A case prompt and output exceed the selected snapshot context limit.')
     runtime_id = guided.RUNTIME_ID if native else RUNTIME_ID
+    build = BUILD_DIGEST
+    if phone:
+        from modelanvil.compute import phone_eval
+        runtime_id, build = phone_eval.RUNTIME_ID, phone_eval.BUILD_DIGEST
     native_pins = {'template_sha256': template_digest, 'contract_digest': guided.CONTRACT_DIGEST} if native else {}
     return {'candidate': candidate, 'baseline': baseline, 'pins': {
-        'runtime': runtime_id, 'build_digest': BUILD_DIGEST, 'scorer_version': SCORER_VERSION,
+        'runtime': runtime_id, 'build_digest': build, 'scorer_version': SCORER_VERSION,
         'protected_role': run.suite_version.protected_role, 'candidate': candidate['pins'],
         'baseline': baseline['pins'] if baseline else None,
         'suite_digest': digest({'cases': run.suite_version.cases, 'scorer': run.suite_version.scorer_type,
                               'config': run.suite_version.scorer_config}),
         'max_tokens': max_tokens, 'decoding': 'greedy', 'prompt_format': prompt_format, 'device': device, **native_pins,
-        'environment': {'runtime': runtime_id, 'build_digest': BUILD_DIGEST, 'device': device, 'prompt_format': prompt_format,
+        'environment': {'runtime': runtime_id, 'build_digest': build, 'device': device, 'prompt_format': prompt_format,
                         'decoding': 'greedy', **({'template_sha256': template_digest, 'precision': 'fp32', 'adapter': 'rank16', 'seed': 42} if native else {})},
         'training_overlap': check_training_overlap(run)}}
 
@@ -210,7 +238,7 @@ def queue_evaluation(run, *, pool, policy, max_tokens):
         return run
     if run.status != 'pending':
         raise ValueError('Only an unexecuted pending evaluation can be queued.')
-    inputs = resolve_inputs(run, max_tokens)
+    inputs = resolve_inputs(run, max_tokens, pool=pool)
     if pool.tenant_id != run.tenant_id or pool.status != 'active':
         raise ValueError('Select an active evaluation pool in this organization.')
     from modelanvil.jobs.setup import connection_state
@@ -218,11 +246,16 @@ def queue_evaluation(run, *, pool, policy, max_tokens):
     requirements = {'slots': 1, 'evaluation_runtime': guided.CONTRACT_DIGEST if native else CONTRACT_DIGEST, 'evaluation_build': BUILD_DIGEST}
     if native:
         requirements['gpu_device'] = device
+    elif device == 'phone':
+        from modelanvil.compute import phone_eval
+        requirements.update(evaluation_runtime=phone_eval.CONTRACT_DIGEST, evaluation_build=phone_eval.BUILD_DIGEST)
     elif device != 'cpu':
         requirements.update(gpu_backend=device.split(':')[0], gpu_device=device)
     memory = guided.MEMORY_BYTES if native else MEMORY_BYTES
     workers = Worker.all_objects.filter(tenant_id=run.tenant_id, pool=pool, status='available', slots__gte=1)
     if not any(_worker_can_evaluate(w, requirements, memory, connection_state) for w in workers):
+        if device == 'phone':
+            raise ValueError('No paired phone is connected. Open the ModelAnvil page on the phone and plug it in.')
         raise ValueError('Connect an installed evaluation worker with matching runtime, device and sufficient memory.')
     if policy.tenant_id != run.tenant_id or policy.unit != 'evaluation_cases' or policy.currency:
         raise ValueError('Select an enabled evaluation_cases quantity budget.')
@@ -240,6 +273,7 @@ def queue_evaluation(run, *, pool, policy, max_tokens):
         'execution_request': request, 'pins': inputs['pins'],
         'total_cases': len(run.suite_version.cases), 'completed_cases': 0, 'baseline_results': [],
         'execution_evidence': {'level': 'configuration_only', 'source': ('Budgeted native evaluation awaiting actual case outputs.' if native else
+                                                                        'Budgeted phone evaluation awaiting actual case outputs.' if device == 'phone' else
                                                                         'Budgeted CPU evaluation awaiting actual case outputs.')}}
     run.save(update_fields=['job', 'protocol_ref', 'updated_at'])
     return run
@@ -274,6 +308,11 @@ EVAL_PARALLEL_SLOTS = 4
 
 @contextmanager
 def predictor(version, inputs, run, max_tokens, context):
+    if inputs.get('device') == 'phone':
+        from modelanvil.compute import phone_eval
+        with phone_eval.predictor(version, run, max_tokens, context) as predict:
+            yield predict
+        return
     if inputs['kind'] == 'reference':
         from modelanvil.runners.training.registry import generate_completion
         from modelanvil.runners.training import general_runtime
@@ -321,7 +360,7 @@ def evaluation_worker_executor(descriptor, context):
         current.status = 'running'; current.started_at = current.started_at or timezone.now()
         import platform
         current.protocol_ref['environment'] = {'python': platform.python_version(), 'platform': platform.platform(),
-            'device': inputs['pins']['device'], 'runtime': inputs['pins']['runtime'], 'build_digest': BUILD_DIGEST,
+            'device': inputs['pins']['device'], 'runtime': inputs['pins']['runtime'], 'build_digest': (inputs['pins'].get('environment') or {}).get('build_digest', BUILD_DIGEST),
             'scorer_version': SCORER_VERSION}
         current.save(update_fields=['status', 'started_at', 'protocol_ref', 'updated_at'])
     # The guided profile loads the adapter once and scores its exact base by disabling the adapter.
@@ -389,9 +428,13 @@ def record_case(run, context, native, case, output, baseline_output):
                 current.protocol_ref['baseline_results'].append(baseline_result)
             current.protocol_ref['completed_cases'] = current.case_results.count()
             templated = current.protocol_ref.get('pins', {}).get('prompt_format') == 'native_template'
+            on_phone = current.protocol_ref.get('pins', {}).get('device') == 'phone'
             current.protocol_ref['execution_evidence'] = {'level': 'integrated_execution',
                 'source': ('Actual candidate/baseline inference with pinned bytes, template, suite and fenced case commits; production qualification unavailable.'
                            if native else
+                           'Actual phone-browser candidate/baseline inference (greedy, 32-bit) with pinned bytes, suite and fenced case commits; '
+                           'tokenized, decoded and scored on this computer; production qualification unavailable.'
+                           if on_phone else
                            'Actual native-template candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.'
                            if templated else
                            'Actual CPU candidate/baseline inference with pinned bytes, suite and fenced case commits; production qualification unavailable.')}

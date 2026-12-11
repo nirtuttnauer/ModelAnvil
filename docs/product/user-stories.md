@@ -853,6 +853,15 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#infrastructure`, Home computers.
 - **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_HOME_TRAINING` with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING`); one computer per run; not yet measured between two physical computers.
 
+### DT-06 Run evaluations on a phone while it charges (Experimental)
+**As a** model builder, **I want** my phone to answer evaluation cases overnight while it charges **so that** a spare device checks my small model without tying up my computer.
+- Infrastructure > Phones > Add a phone shows an address and a one-time code; the phone opens the address in its browser, the code is filled in, and it pairs. Nothing is installed on the phone.
+- The phone gets a pool (`Phone · name`). An evaluation queued there is answered on the phone and scored on the computer, with the same answers as on the computer.
+- It works only while charging and at 30% battery or more; unplugged, it stops and hands its case back. It rests when it slows from heat or the battery falls while plugged in. Where the browser can't read the battery, I confirm it is plugged in.
+- The phone's row shows its state, battery, speed, cases done and why it is resting. Admins add and remove phones; members can see them.
+- Where: `#infrastructure`, Phones.
+- **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_PHONE_HELPER`); Llama, Mistral and Qwen2 models up to 400M parameters, greedy decoding; a few tokens a second; not yet tried on a physical phone.
+
 ---
 
 ## 18. Settings and privacy

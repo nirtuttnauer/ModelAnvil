@@ -19,7 +19,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
-from modelanvil.compute import home_client, home_helper, home_protocol
+from modelanvil.compute import home_client, home_helper, home_protocol, home_service
 
 GIB = 1024**3
 FAKE_TRAINER = textwrap.dedent('''
@@ -356,6 +356,17 @@ class HomeComputerApiTests(HomeTrainingSetup, TestCase):
         self.assertEqual(self.clients['member'].get('/api/v1/home-computers/helper/').status_code, 403)
         state = self.clients['admin'].get('/api/v1/home-computers/helper/').json()
         self.assertEqual(state, {'enabled': False, 'running': False})
+
+    def test_turning_helper_mode_on_and_off_answers_and_is_audited(self):
+        from modelanvil.core.models import AuditEvent
+        with patch.object(home_service, 'start_helper', return_value={'enabled': True, 'running': True}) as start:
+            response = self.clients['admin'].post('/api/v1/home-computers/helper/', {'enabled': True}, format='json')
+        self.assertEqual((response.status_code, response.json()['running']), (200, True))
+        start.assert_called_once()
+        with patch.object(home_service, 'stop_helper', return_value={'enabled': False, 'running': False}):
+            self.assertEqual(self.clients['admin'].post('/api/v1/home-computers/helper/', {'enabled': False}, format='json').status_code, 200)
+        self.assertCountEqual(AuditEvent.objects.filter(resource_type='home_helper_mode').values_list('input_snapshot', flat=True),
+                              [{'enabled': True}, {'enabled': False}])
 
     def test_helper_mode_is_not_offered_to_one_workspace_on_a_shared_server(self):
         from modelanvil.identity.models import Tenant

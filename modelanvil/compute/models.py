@@ -57,3 +57,29 @@ class HomeComputer(TenantContextModel):
     class Meta:
         constraints = [models.UniqueConstraint(fields=("tenant_id", "helper_id"), name="home_computer_tenant_helper_unique")]
         ordering = ("name", "id")
+
+
+class PhoneHelper(TenantContextModel):
+    """A phone at home that runs evaluation cases in its browser while it charges (experimental).
+
+    The phone keeps a bearer token issued at pairing; only its SHA-256 is stored here.
+    """
+
+    phone_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    name = models.CharField(max_length=80)
+    token_hash = models.CharField(max_length=64, unique=True)
+    worker = models.OneToOneField("jobs.Worker", on_delete=models.PROTECT, related_name="phone_helper")
+    last_state = models.JSONField(default=dict, blank=True)
+    last_seen_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        ordering = ("name", "id")
+
+
+class PhonePairing(TenantContextModel):
+    """A one-time code a phone types to join (experimental). Only the code's SHA-256 is stored."""
+
+    code_hash = models.CharField(max_length=64, unique=True)
+    name = models.CharField(max_length=80, blank=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True, blank=True)
