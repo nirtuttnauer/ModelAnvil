@@ -175,12 +175,21 @@ def staged_snapshot(files, tenant, project):
         raise ValueError(f'Snapshot exceeds the {MAX_BYTES // 1024**3} GiB import limit.')
     if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts) if not n.endswith(('.safetensors', '.gguf'))):
         raise ValueError('Auxiliary model files must fit within 8 MiB.')
+    from modelanvil.runners import disk_space
     with tempfile.TemporaryDirectory(prefix='modelanvil-inference-') as temp:
         directory = Path(temp)
-        for name, ref in files.items():
-            (directory / name).parent.mkdir(exist_ok=True)
-            with (directory / name).open('wb') as target:
-                copy_verified(ref, tenant, project, target)
+        # Every load copies the files here first; on a nearly full disk say so instead of "could not load".
+        needed = sum(a.byte_size for a in artifacts)
+        disk_space.require(needed, temp)
+        try:
+            for name, ref in files.items():
+                (directory / name).parent.mkdir(exist_ok=True)
+                with (directory / name).open('wb') as target:
+                    copy_verified(ref, tenant, project, target)
+        except OSError as exc:
+            if disk_space.is_full(exc):
+                raise ValueError(disk_space.message(needed, temp)) from None
+            raise
         yield directory
 
 

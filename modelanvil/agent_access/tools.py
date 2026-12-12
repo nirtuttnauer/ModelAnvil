@@ -626,9 +626,11 @@ def compare_run_to_base(ctx, args):
     return compact(ctx.ok("POST", f"/training-runs/{uid(args['run_id'], 'run_id')}/comparison/", "Queueing the comparison", body=body))
 
 
-def _chat(ctx, model, messages, max_tokens, temperature):
-    data = ctx.ok("POST", "/inference/chat/completions", "Chatting with the model", body={
-        "model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature})
+def _chat(ctx, model, messages, max_tokens, temperature, seed=None):
+    body = {"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": temperature}
+    if seed is not None:
+        body["seed"] = seed
+    data = ctx.ok("POST", "/inference/chat/completions", "Chatting with the model", body=body)
     choice = (data.get("choices") or [{}])[0]
     return {"model": model, "reply": (choice.get("message") or {}).get("content"), "finish_reason": choice.get("finish_reason"),
             "usage": data.get("usage")}
