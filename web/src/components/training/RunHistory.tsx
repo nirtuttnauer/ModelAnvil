@@ -1,4 +1,4 @@
-import { Badge, Button, Checkbox, Disclosure, RecordTable, StatusBadge } from '../ui';
+import { Badge, Button, Disclosure, RecordTable, StatusBadge } from '../ui';
 import { EmptyState } from '../Feedback';
 import { Identifier } from '../Identifier';
 import { LineChart } from '../Charts';
@@ -7,7 +7,7 @@ import { trainingMethodLabel, type DatasetRevision, type ModelVersion, type Trai
 import { formatDuration } from '../../api/first-run';
 import { VERDICT_TONE, bestRunsByData, loss } from '../run-detail/training-report-data';
 import type { MessageKey } from '../../i18n';
-import { Trophy } from 'lucide-react';
+import { Activity, PanelRight, Trophy } from 'lucide-react';
 import { evidenceTitle } from '../../api/evidence-label';
 import { useFunTitle } from '../delight/useFun';
 import { t } from '../../i18n';
@@ -26,26 +26,33 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
   };
   if (!runs.length) return <EmptyState title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
   return <>
-    <div className="table-scroll" tabIndex={0}>
+    {/* One scannable line per run, like an issue list: compare tick, name over what it trained, then status, verdict, time and steps. Row actions are icon buttons. */}
+    <div className="table-scroll run-history" tabIndex={0}>
       <RecordTable>
-        <thead><tr><th>{t('train.col.run')}</th><th>{t('report.col.trainedOn')}</th><th>{t('train.col.status')}</th><th>{t('report.col.result')}</th><th>{t('report.col.time')}</th><th>{t('train.col.progress')}</th></tr></thead>
-        <tbody>{runs.map(r => <tr key={r.run_id} className={selectedId === r.run_id ? 'training-selected-row' : undefined}>
-          <td>
-            <div className="training-run-cell"><a href={runHref(r)}>{runLabel(r.run_id)}</a> <Identifier value={r.run_id} label={t('train.details.runId')} /></div>
-            <div data-ui="actions"><Button type="button" variant="quiet" size="sm" onClick={() => onInspect(r)}>{t('train.history.inspect')}</Button><Button type="button" variant="quiet" size="sm" onClick={() => onMonitor(r)}>{t('train.history.monitor')}</Button>
-              <Checkbox label={t('train.history.compareThis')} checked={chosen.includes(r.run_id)} onChange={e => onComparisonChange(e.target.checked ? [...chosen.slice(-1), r.run_id].join(',') : chosen.filter(id => id !== r.run_id).join(','))} /></div>
+        <thead><tr><th><span className="sr-only">{t('train.col.compare')}</span></th><th>{t('train.col.run')}</th><th>{t('train.col.status')}</th><th>{t('report.col.result')}</th><th>{t('report.col.time')}</th><th>{t('train.col.progress')}</th><th><span className="sr-only">{t('train.col.actions')}</span></th></tr></thead>
+        <tbody>{runs.map(r => {
+          const name = runLabel(r.run_id);
+          const trainedOn = [modelName(r.base_model_version), trainingMethodLabel(r.recipe_type), dataName(r.dataset_revision)].filter(Boolean).join(' · ');
+          return <tr key={r.run_id} className={selectedId === r.run_id ? 'training-selected-row' : undefined}>
+          <td className="run-history-pick"><input type="checkbox" aria-label={`${t('train.history.compareThis')}: ${name}`} title={t('train.history.compareThis')} checked={chosen.includes(r.run_id)} onChange={e => onComparisonChange(e.target.checked ? [...chosen.slice(-1), r.run_id].join(',') : chosen.filter(id => id !== r.run_id).join(','))} /></td>
+          <td className="run-history-name">
+            <div className="training-run-cell"><a href={runHref(r)}>{name}</a> <Identifier value={r.run_id} label={t('train.details.runId')} /></div>
+            <small className="muted">{trainedOn}</small>
           </td>
-          <td><div className="training-run-cell">{modelName(r.base_model_version) ?? trainingMethodLabel(r.recipe_type)}</div>
-            <small className="muted">{[modelName(r.base_model_version) ? trainingMethodLabel(r.recipe_type) : null, dataName(r.dataset_revision)].filter(Boolean).join(' · ')}</small></td>
-          <td><StatusBadge status={r.status} /><small className="muted" title={r.execution_evidence?.source}>{evidenceTitle(r.execution_evidence?.level)}</small></td>
+          <td><span title={[evidenceTitle(r.execution_evidence?.level), r.execution_evidence?.source].filter(Boolean).join(' · ')}><StatusBadge status={r.status} /></span></td>
           <td><div className="training-result-cell">
             {r.outcome && r.outcome.verdict !== 'in_progress' && <Badge tone={VERDICT_TONE[r.outcome.verdict]}>{t(`report.short.${r.outcome.verdict}` as MessageKey)}</Badge>}
             {best.has(r.run_id) && <Badge tone="success" title={t('report.bestOnDataHint')}><Trophy size={12} aria-hidden="true" />{t('report.bestOnData')}</Badge>}
-          </div>
-            <small className="muted">{typeof r.outcome?.best_validation_loss === 'number' ? t('report.valLossShort', { loss: loss(r.outcome.best_validation_loss) }) : r.latest_loss === null ? t('common.notReported') : t('report.trainLossShort', { loss: loss(r.latest_loss) })}</small></td>
+            <small className="muted">{typeof r.outcome?.best_validation_loss === 'number' ? t('report.valLossShort', { loss: loss(r.outcome.best_validation_loss) }) : r.latest_loss === null ? t('common.notReported') : t('report.trainLossShort', { loss: loss(r.latest_loss) })}</small>
+          </div></td>
           <td className="training-time-cell">{typeof r.outcome?.duration_seconds === 'number' ? formatDuration(r.outcome.duration_seconds * 1000) : '—'}</td>
-          <td><progress value={r.current_step} max={r.total_steps || 1} aria-label={t('train.progressOf', { name: runLabel(r.run_id) })} /> <small>{r.current_step} / {r.total_steps}</small></td>
-        </tr>)}</tbody>
+          <td><div className="run-history-steps"><progress value={r.current_step} max={r.total_steps || 1} aria-label={t('train.progressOf', { name })} /><small>{r.current_step} / {r.total_steps}</small></div></td>
+          <td className="run-history-actions"><div className="run-history-buttons">
+            <Button type="button" variant="quiet" size="sm" icon className="run-history-icon" aria-label={`${t('train.history.inspect')}`} title={t('train.history.inspect')} onClick={() => onInspect(r)}><PanelRight size={16} aria-hidden="true" /></Button>
+            <Button type="button" variant="quiet" size="sm" icon className="run-history-icon" aria-label={`${t('train.history.monitor')}`} title={t('train.history.monitor')} onClick={() => onMonitor(r)}><Activity size={16} aria-hidden="true" /></Button>
+          </div></td>
+        </tr>;
+        })}</tbody>
       </RecordTable>
     </div>
     <Disclosure summary={t('train.history.compareTwo')} variant="card">
