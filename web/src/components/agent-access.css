@@ -51,7 +51,7 @@
 
   /* MCP servers for chat */
   .remote-add-button { margin-inline-start: auto; }
-  .remote-add { display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .remote-add { display: grid; gap: var(--space-16); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
   .remote-add-grid { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: var(--space-12); align-items: start; }
   .remote-add-advanced { display: grid; gap: var(--space-8); padding-top: var(--space-8); }
   .remote-add-advanced p { margin: 0; font-size: var(--type-13); }

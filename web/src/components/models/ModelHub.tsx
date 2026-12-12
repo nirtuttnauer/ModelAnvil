@@ -224,7 +224,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
       <span className="hub-card-actions">
         <Button type="button" size="sm" variant="quiet" onClick={onDetails} aria-label={t('hub.detailsFor', { name: title })}>{t('hub.details')}</Button>
         <LinkButton size="sm" variant="quiet" icon href={`https://huggingface.co/${model.repo_id}`} target="_blank" rel="noreferrer" aria-label={t('hub.openOnHub', { repo: model.repo_id })}><ExternalLink size={14} aria-hidden="true" /></LinkButton>
-        <Button type="button" size="sm" variant={featured ? 'primary' : 'secondary'} disabled={busy} onClick={onDownload} aria-label={t('models.download', { name: title })}><Download size={14} aria-hidden="true" />{busy ? t('hub.preparing') : t('hub.download')}</Button>
+        <Button type="button" size="sm" variant="secondary" disabled={busy} onClick={onDownload} aria-label={t('models.download', { name: title })}><Download size={14} aria-hidden="true" />{busy ? t('hub.preparing') : t('hub.download')}</Button>
       </span>
     </footer>
   </article>;
