@@ -80,8 +80,12 @@ def status(data_dir: Path, *, now: float | None = None) -> dict:
         'checked_at': _number(raw.get('checked_at')),
         'automatic': raw.get('automatic') is not False,
         'available': raw.get('configured') is not False and bool(raw),
-        'requested': (_read(folder / 'request.json') or {}).get('action') if (folder / 'request.json').exists() else None,
+        'requested': None,
     }
+    pending = _read(folder / 'request.json') or {}
+    # A request the shell never picked up (it quit, or is an older build) stops showing after a while.
+    if pending.get('action') in ACTIONS and clock - (_number(pending.get('at')) or 0) <= REQUEST_TTL:
+        result['requested'] = pending['action']
     outcome = _read(folder / 'outcome.json')
     if outcome and outcome.get('result') in ('updated', 'rolled_back', 'rollback_failed'):
         result['outcome'] = {

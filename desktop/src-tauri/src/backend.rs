@@ -15,6 +15,7 @@ use tauri::{AppHandle, Manager};
 const READY_PREFIX: &str = "MODELANVIL_DESKTOP_READY ";
 /// First launch migrates a new database, which can take a while on a slow disk.
 const STARTUP_TIMEOUT: Duration = Duration::from_secs(240);
+const UPDATE_STARTUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 
 #[derive(Clone, Debug, Deserialize)]
 pub struct Ready {
@@ -165,7 +166,9 @@ pub fn start(app: &AppHandle, on_stopped: impl FnOnce(PathBuf) + Send + 'static)
         }
     });
 
-    match receiver.recv_timeout(STARTUP_TIMEOUT) {
+    // The first start after an update may run long database migrations: give it much longer.
+    let timeout = if crate::updater::first_start_after_update(app) { UPDATE_STARTUP_TIMEOUT } else { STARTUP_TIMEOUT };
+    match receiver.recv_timeout(timeout) {
         Ok(ready) => {
             *state.ready.lock().unwrap() = Some(ready.clone());
             Ok(ready)

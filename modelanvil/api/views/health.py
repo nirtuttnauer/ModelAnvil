@@ -29,7 +29,9 @@ def updates(request):
 
     from modelanvil.version import update_status
     force = request.query_params.get('refresh') in ('1', 'true')
-    result = update_status(force=force)
+    # ?cached=1 (the workspace banner) never contacts the release feed itself.
+    cached_only = not force and request.query_params.get('cached') in ('1', 'true')
+    result = update_status(force=force, cached_only=cached_only)
     if getattr(settings, 'MODELANVIL_DESKTOP', False):
         from modelanvil import desktop_updates
         desktop = desktop_updates.status(settings.MODELANVIL_HOME)

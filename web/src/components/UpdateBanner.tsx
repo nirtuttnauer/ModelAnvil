@@ -29,7 +29,7 @@ export function UpdateBanner({ token }: { token: string }) {
     if (!token.trim()) return;
     const controller = new AbortController();
     // Best effort: an older server or an offline install shows nothing.
-    apiRequest<UpdateStatus>('/api/v1/updates/', token, { signal: controller.signal }, 'organization')
+    apiRequest<UpdateStatus>('/api/v1/updates/?cached=1', token, { signal: controller.signal }, 'organization')
       .then(value => { if (!controller.signal.aborted) setStatus(value); })
       .catch(() => undefined);
     return () => controller.abort();

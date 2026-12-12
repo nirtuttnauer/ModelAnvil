@@ -468,6 +468,11 @@ fn pending_for_this_version(app: &AppHandle) -> Option<Pending> {
     (pending.to == current_version(app) && now().saturating_sub(pending.at) < PENDING_TTL).then_some(pending)
 }
 
+/// Whether this run is the first start of a freshly installed update.
+pub fn first_start_after_update(app: &AppHandle) -> bool {
+    configured(app) && pending_for_this_version(app).is_some()
+}
+
 /// The backend started: the update worked.
 pub fn backend_started(app: &AppHandle) {
     let Some(pending) = pending_for_this_version(app) else { return };
@@ -487,8 +492,10 @@ pub fn backend_failed(app: &AppHandle, reason: &str) -> bool {
         return false;
     }
     let Some(pending) = pending_for_this_version(app) else { return false };
-    if let Some(path) = file(app, "pending.json") {
-        let _ = std::fs::remove_file(path);
+    // Running out of time (a long migration, a busy computer) is not proof the new version is broken:
+    // show the error and keep pending.json, so the next start confirms the update or rolls it back.
+    if reason.contains("did not start in time") {
+        return false;
     }
     let mut preferences = load_preferences(app);
     preferences.skipped = Some(pending.to.clone());
@@ -525,19 +532,30 @@ fn restore_database(app: &AppHandle, pending: &Pending) -> Result<(), String> {
     }
     let data = app.path().app_data_dir().map_err(|error| error.to_string())?;
     let folder = data.join("updates").join("rollback");
-    let Some(snapshot) = read_json::<Snapshot>(Some(folder.join("snapshot.json"))) else {
-        return Ok(());
-    };
-    if snapshot.to != pending.to || !folder.join("modelanvil.db").is_file() {
-        return Ok(());
+    let snapshot = read_json::<Snapshot>(Some(folder.join("snapshot.json")));
+    let usable = snapshot.is_some_and(|snapshot| snapshot.to == pending.to) && folder.join("modelanvil.db").is_file();
+    if !usable {
+        // No copy from before this update. That is fine only if the new version never migrated the database.
+        let migrated = std::fs::read_to_string(data.join("updates").join("db-version"))
+            .map(|version| version.trim() == pending.to)
+            .unwrap_or(false);
+        return if migrated {
+            Err(format!("the database was already upgraded for {} and no copy from before the update was saved", pending.to))
+        } else {
+            Ok(())
+        };
     }
     let database = data.join("modelanvil.db");
-    // Keep the newer database too, in case it is needed to recover something.
+    // Keep the newer database too (with its write-ahead log), in case it is needed to recover something.
     if database.is_file() {
         let _ = std::fs::copy(&database, folder.join(format!("modelanvil-{}.db", pending.to)));
     }
     for suffix in ["-wal", "-shm"] {
-        let _ = std::fs::remove_file(data.join(format!("modelanvil.db{suffix}")));
+        let live = data.join(format!("modelanvil.db{suffix}"));
+        if live.is_file() {
+            let _ = std::fs::copy(&live, folder.join(format!("modelanvil-{}.db{suffix}", pending.to)));
+        }
+        let _ = std::fs::remove_file(live);
     }
     std::fs::copy(folder.join("modelanvil.db"), &database).map_err(|error| format!("could not restore the database: {error}"))?;
     let _ = std::fs::write(data.join("updates").join("db-version"), &pending.from);
@@ -551,11 +569,17 @@ async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(
         &format!("Going back to {}. Your projects and models are kept.", pending.from),
     );
     let endpoint = pending.rollback_endpoint.clone().ok_or("this build does not know where the previous release is")?;
-    let endpoint = endpoint.parse().map_err(|_| "the previous release's address is not valid".to_string())?;
+    // Older desktop releases were tagged desktop-vX.Y.Z: try that form too.
+    let mut endpoints = Vec::new();
+    for candidate in [endpoint.clone(), endpoint.replace("/releases/download/v", "/releases/download/desktop-v")] {
+        if !endpoints.iter().any(|known: &url::Url| known.as_str() == candidate) {
+            endpoints.push(candidate.parse::<url::Url>().map_err(|_| "the previous release's address is not valid".to_string())?);
+        }
+    }
     let target = pending.from.clone();
     let updater = app
         .updater_builder()
-        .endpoints(vec![endpoint])
+        .endpoints(endpoints)
         .map_err(|error| error.to_string())?
         .version_comparator(move |_current, remote| remote.version.to_string() == target)
         .build()
@@ -567,6 +591,11 @@ async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(
         .ok_or_else(|| format!("release {} is not available", pending.from))?;
     let bytes = download(app, &update).await?;
     restore_database(app, pending)?;
+    // Only now, with the old release downloaded and the database restored: a failure before this
+    // keeps pending.json so the next start tries the rollback again (for example once back online).
+    if let Some(path) = file(app, "pending.json") {
+        let _ = std::fs::remove_file(path);
+    }
     write_json(
         file(app, "outcome.json"),
         &json!({"result": "rolled_back", "version": pending.from, "failed_version": pending.to,

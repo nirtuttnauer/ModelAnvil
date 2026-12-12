@@ -49,7 +49,9 @@ class HandOffTests(SimpleTestCase):
     def test_requests_are_limited_to_known_actions(self):
         desktop_updates.request(self.data, 'install', now=5)
         self.assertEqual(json.loads((self.folder / 'request.json').read_text()), {'action': 'install', 'at': 5})
-        self.assertEqual(desktop_updates.status(self.data)['requested'], 'install')
+        self.assertEqual(desktop_updates.status(self.data, now=10)['requested'], 'install')
+        # Never picked up by the shell: not shown as installing forever.
+        self.assertIsNone(desktop_updates.status(self.data, now=5 + desktop_updates.REQUEST_TTL + 1)['requested'])
         with self.assertRaises(ValueError):
             desktop_updates.request(self.data, 'run-this')
 

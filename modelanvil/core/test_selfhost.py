@@ -144,7 +144,10 @@ class InstallerBoundaryTests(SimpleTestCase):
                 instance.upgrade(new,backup)
         self.assertEqual(installer.read_json(root/'release/release.json')['version'],'test1')
         self.assertEqual(instance.state['version'],'test1');start.assert_called_once()
-        restore=[c for c in commands if 'pg_restore' in c];self.assertEqual(len(restore),1);self.assertIn('--clean',restore[0])
+        restore=[c for c in commands if 'pg_restore' in c];self.assertEqual(len(restore),1)
+        # The schema is emptied first, so tables the failed release added cannot block or outlive the restore.
+        reset=commands.index(next(c for c in commands if 'psql' in c));self.assertLess(reset,commands.index(restore[0]))
+        self.assertIn('DROP SCHEMA public CASCADE; CREATE SCHEMA public;',commands[reset])
         saved=installer.read_json(root/'instance.json');self.assertEqual(saved['version'],'test1')
         self.assertEqual(saved['failed_upgrades'][0]['version'],'test2')
         self.assertTrue(Path(saved['failed_upgrades'][0]['release_retained']).joinpath('release.json').is_file())
