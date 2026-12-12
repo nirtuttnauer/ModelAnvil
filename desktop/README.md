@@ -103,11 +103,30 @@ xvfb-run -a python3 desktop/scripts/launch_installed.py /usr/bin/modelanvil-desk
 
 The app checks for a new version 90 seconds after it starts and then every
 six hours, downloads it in the background, and asks before restarting
-(restarting stops a training run in progress). The tray menu has
-**Check for updates…** and a **Check for updates automatically** switch;
-the choice is saved in `updates.json` in the app's config folder. Every
-update is checked against the public key built into the app, and one that
-doesn't match is refused.
+(restarting stops a training run in progress). The workspace shows the
+download's progress, then "ModelAnvil X is ready to install" with
+**Restart now**, **Later** and the release notes, and says how many jobs a
+restart would stop. The tray menu has **Check for updates…** and a
+**Check for updates automatically** switch; the choice is saved in
+`updates.json` in the app's config folder. Every update is checked against
+the public key built into the app, and one that doesn't match is refused.
+
+The shell and the workspace talk through small files in `<data folder>/updates/`
+(`state.json`, `request.json`, `pending.json`, `outcome.json`), described in
+`modelanvil/desktop_updates.py`.
+
+**Rollback.** Before a new version migrates the database, the backend copies
+it to `updates/rollback/`. If the first start after an update fails, the app
+puts that copy back, installs the previous release from its own signed
+`latest.json` (`releases/download/vX.Y.Z/latest.json`), restarts, and never
+offers the failed version again; the workspace then says what happened. The
+newer database is kept next to the copy in case something needs recovering.
+
+To try the whole path locally, build two versions with
+`TAURI_CONFIG='{"version":"9.9.9","plugins":{"updater":{"pubkey":"…","endpoints":["http://127.0.0.1:8765/releases/latest/download/latest.json"],"dangerousInsecureTransportProtocol":true}}}' cargo build`,
+sign each binary with `npx tauri signer sign`, and serve a `latest.json`
+with a `linux-x86_64` entry: a plain debug binary updates by replacing
+itself, so no package install is needed.
 
 Updates are turned on for a release once the repository has an update
 signing key:

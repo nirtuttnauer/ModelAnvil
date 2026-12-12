@@ -40,6 +40,16 @@ fn splash_status(app: &AppHandle, status: &str, detail: &str, error: bool) {
     }
 }
 
+/// Progress on the splash window, for example while going back to a previous version.
+pub(crate) fn show_startup_status(app: &AppHandle, status: &str, detail: &str) {
+    let (handle, status, detail) = (app.clone(), status.to_string(), detail.to_string());
+    let _ = app.run_on_main_thread(move || splash_status(&handle, &status, &detail, false));
+}
+
+pub(crate) fn show_startup_error(app: &AppHandle, status: &str, detail: &str) {
+    splash_status(app, status, detail, true);
+}
+
 fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
@@ -130,15 +140,23 @@ fn start_backend(app: AppHandle, visible: bool) {
         let result = backend::start(&app, move |log| backend_stopped(&stopped_handle, log));
         let handle = app.clone();
         let _ = app.run_on_main_thread(move || match result {
-            Ok(ready) => match open_main_window(&handle, &ready, visible) {
-                Ok(()) => {
-                    if let Some(splash) = handle.get_webview_window("splash") {
-                        let _ = splash.hide();
+            Ok(ready) => {
+                updater::backend_started(&handle);
+                match open_main_window(&handle, &ready, visible) {
+                    Ok(()) => {
+                        if let Some(splash) = handle.get_webview_window("splash") {
+                            let _ = splash.hide();
+                        }
                     }
+                    Err(error) => splash_status(&handle, "Could not open the workspace", &error.to_string(), true),
                 }
-                Err(error) => splash_status(&handle, "Could not open the workspace", &error.to_string(), true),
-            },
-            Err(message) => splash_status(&handle, "ModelAnvil could not start", &message, true),
+            }
+            // The first start after an update goes back to the previous version instead.
+            Err(message) => {
+                if !updater::backend_failed(&handle, &message) {
+                    splash_status(&handle, "ModelAnvil could not start", &message, true);
+                }
+            }
         });
     });
 }

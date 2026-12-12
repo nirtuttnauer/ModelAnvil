@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Over-the-air updates you can see: the desktop app shows the update downloading, then "ready to install" with Restart now, Later and the release notes, and how many jobs a restart would stop. If a new version fails to start, the app goes back to the previous one by itself, with the database as it was, and skips that version. Browser tabs left open across a server upgrade offer a reload, server installs show a dismissible "new release" note, and a self-host `upgrade` that fails rolls back its release and database automatically. (282)
 - Canary rollouts and model memory for deployments (both experimental and off by default). `MODELANVIL_EXPERIMENTAL_CANARY=1` lets a new version answer a share of live traffic first: it goes live once it has answered as well as the current version, and is rolled back the moment it answers clearly worse. `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1` records what each version learned and why it went live (fixes, test scores, canary results), shown on the Failure inbox page.
 - The head-to-head benchmark can run the large side through `claude -p` (`--contestant claude-cli`), on a machine signed in to Claude Code, without an API key.
 - Describe the model you want: a sentence becomes an editable model spec (job, labels, language, size, device, latency) and a build plan with the base model, training time and steps. Guessed fields are marked, and "Use this plan" fills in the teacher's examples brief.

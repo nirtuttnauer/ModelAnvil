@@ -337,6 +337,29 @@ def run_service(name: str, device: str) -> None:
         raise SystemExit(f'Unknown service: {name}')
 
 
+def migrate_with_rollback_snapshot(data_dir: Path) -> None:
+    """Migrate, after copying the database if a new version is about to change it.
+
+    The copy lets the shell go back to the previous version if this one fails
+    to start after an update (see modelanvil/desktop_updates.py).
+    """
+    from django.conf import settings
+    from django.core.management import call_command
+
+    from modelanvil import desktop_updates
+    from modelanvil.version import current_version
+
+    version = current_version()
+    database = settings.DATABASES['default']
+    if database['ENGINE'].endswith('sqlite3'):
+        try:
+            desktop_updates.snapshot_before_migrate(data_dir, version, Path(database['NAME']))
+        except Exception as error:  # noqa: BLE001 - a missing snapshot only limits rollback
+            logging.getLogger(__name__).warning('Could not copy the database before migrating: %s', error)
+    call_command('migrate', interactive=False, verbosity=0)
+    desktop_updates.record_migrated(data_dir, version)
+
+
 def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     parser.add_argument('--data-dir', type=Path, required=True, help='Per-user folder for the database, artifacts and models.')
@@ -363,7 +386,7 @@ def main(argv: list[str] | None = None) -> None:
     if args.service:
         run_service(args.service, args.device)
         return
-    call_command('migrate', interactive=False, verbosity=0)
+    migrate_with_rollback_snapshot(data_dir)
     token = ensure_workspace(data_dir)
     application = build_application()
     port = choose_port(data_dir, args.port)
