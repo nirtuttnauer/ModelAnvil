@@ -28,6 +28,7 @@ import { ActiveJobs } from './components/ActiveJobs';
 import { SystemMonitor } from './components/SystemMonitor';
 import { startActivation } from './api/activation';
 import { BuildIdentity } from './components/BuildIdentity';
+import { UpdateBanner } from './components/UpdateBanner';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
 import { CreateProjectModal } from './components/PrerequisiteModals';
 import { allResources } from './api/resources';
@@ -669,6 +670,7 @@ export function App() {
         {/* While the phone navigation covers the page, only the rail and its toggle stay reachable. */}
         <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
           <LiveCanvas live={live} />
+          {token && !organizationLoading && <UpdateBanner key={token} token={token} />}
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}

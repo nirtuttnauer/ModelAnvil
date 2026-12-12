@@ -176,6 +176,7 @@ urlpatterns = [
     path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
     path('updates/', api_health.updates, name='api-updates'),
+    path('updates/desktop/', api_health.desktop_update, name='api-updates-desktop'),
     path("observability/logs/", observability.LogsView.as_view(), name="observability-logs"),
     path("observability/inference/", observability.InferenceMetricsView.as_view(), name="observability-inference"),
     path("observability/timeline/", observability.TimelineView.as_view(), name="observability-timeline"),
