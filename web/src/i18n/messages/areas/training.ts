@@ -245,6 +245,8 @@ export const training = {
   'train.history.emptyHint': ['Runs you start appear here with their method, progress and checkpoints.', 'ריצות שתתחילו יופיעו כאן עם השיטה, ההתקדמות ונקודות השמירה שלהן.', 'Las ejecuciones que inicies aparecen aquí con su método, progreso y puntos de control.', 'Gestartete Läufe erscheinen hier mit Methode, Fortschritt und Checkpoints.'],
   'train.history.inspect': ['Inspect run', 'בדיקת הריצה', 'Inspeccionar', 'Lauf ansehen'],
   'train.history.monitor': ['View monitor', 'מעקב', 'Ver monitor', 'Monitor anzeigen'],
+  'train.col.compare': ['Compare', 'השוואה', 'Comparar', 'Vergleichen'],
+  'train.col.actions': ['Actions', 'פעולות', 'Acciones', 'Aktionen'],
   'train.history.compareThis': ['Compare this run', 'השוואת הריצה הזו', 'Comparar esta ejecución', 'Diesen Lauf vergleichen'],
   'train.history.compareTwo': ['Compare two runs', 'השוואת שתי ריצות', 'Comparar dos ejecuciones', 'Zwei Läufe vergleichen'],
   'train.history.compareHint': ['Tick two runs above. Overlays need the same method, runtime, tokenizer, dataset and validation protocol.', 'סמנו שתי ריצות למעלה. שכבות-על דורשות אותה שיטה, סביבת ריצה, tokenizer, מערך נתונים ופרוטוקול אימות.', 'Marca dos ejecuciones arriba. Para superponerlas deben compartir método, entorno, tokenizador, conjunto de datos y protocolo de validación.', 'Markiere oben zwei Läufe. Für Überlagerungen brauchen sie dieselbe Methode, Laufzeit, denselben Tokenizer, Datensatz und dasselbe Validierungsprotokoll.'],

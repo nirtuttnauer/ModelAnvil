@@ -92,6 +92,19 @@
   .training-time-cell { white-space: nowrap; }
   .training-result-cell { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4); margin-block-end: var(--space-4); }
   .training-selected-row { background: var(--primary-surface); }
+  /* Run history: one dense line per run. */
+  .run-history td { padding-block: var(--space-8); }
+  .run-history-name { min-inline-size: 200px; }
+  .run-history-name small { display: block; margin-block-start: 2px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-inline-size: 36ch; }
+  .run-history .training-result-cell { margin: 0; }
+  .run-history-steps { display: flex; align-items: center; gap: var(--space-8); white-space: nowrap; }
+  .run-history-steps progress { inline-size: 64px; height: 4px; }
+  .run-history-steps small { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+  @media (min-width: 769px) { .run-history-pick, .run-history-actions { inline-size: 1%; white-space: nowrap; } .run-history-pick { padding-inline-end: 0; } }
+  .run-history-buttons { display: flex; gap: 2px; justify-content: flex-end; }
+  @media (max-width: 768px) { .run-history-buttons { justify-content: flex-start; } }
+  .run-history-icon { color: var(--text-muted); }
+  .run-history-icon:hover:not(:disabled) { color: var(--text); background: var(--rail-hover); }
   @media (max-width: 1100px) { .training-config-layout { grid-template-columns: minmax(0, 1fr); } .training-run-preview { position: static; } .training-guide { display: none; } }
   @media (max-width: 768px) { .training-advanced { grid-template-columns: minmax(0, 1fr); padding: var(--space-16); } .training-progress { padding: var(--space-16); } }
   .training-sweep-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-12); margin-block: var(--space-12); }

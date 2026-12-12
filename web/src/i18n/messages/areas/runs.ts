@@ -132,6 +132,7 @@ export const runs = {
   'run.acknowledged': ['Acknowledged', 'אושר', 'Confirmado', 'Bestätigt'],
   'run.requestedPending': ['Requested — not yet acknowledged by the worker', 'התבקש — עדיין לא אושר על ידי ה-worker', 'Solicitado: el worker aún no lo ha confirmado', 'Angefordert – vom Worker noch nicht bestätigt'],
   'run.pending': ['Pending', 'ממתין', 'Pendiente', 'Ausstehend'],
+  'run.properties': ['Properties', 'מאפיינים', 'Propiedades', 'Eigenschaften'],
   'run.detail': ['Run detail', 'פרטי הריצה', 'Detalle de la ejecución', 'Laufdetails'],
   'run.cancelAcknowledged': ['Cancellation acknowledged', 'הביטול אושר', 'Cancelación confirmada', 'Abbruch bestätigt'],
   'run.cancelRequested': ['Cancellation requested', 'התבקש ביטול', 'Cancelación solicitada', 'Abbruch angefordert'],

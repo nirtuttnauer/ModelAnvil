@@ -1,5 +1,5 @@
 import { Identifier } from '../components/Identifier';
-import { Button, Card, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
+import { Button, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
 import { TrainingReport } from '../components/run-detail/TrainingReport';
 import { ModelPassport } from '../components/run-detail/ModelPassport';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
@@ -237,21 +237,24 @@ export function RunDetailPage({
     : t('common.none');
   const freshnessTone = connectionError ? 'error' : live && stale ? 'caution' : undefined;
 
-  const facts = detail && <>
-    <Card as="div" padded className="runs-facts"><KeyValueList columns={2} items={[
-      { label: t('run.observed'), value: `${statusLabel(detail.observed.state)}${detail.observed.job_state && detail.observed.job_state !== detail.observed.state ? ` · ${t('run.jobState', { state: statusLabel(detail.observed.job_state) })}` : ''}` },
-      { label: t('run.desired'), value: desiredAction },
-      { label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
-      { label: t('run.attempts'), value: detail.observed.attempts ?? t('run.noJob') },
-      { label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
-      { label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
-      { label: t('run.executionMode'), value: detail.execution_mode },
-      { label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
-      { label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
-      { label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
-    ]} /></Card>
-    {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
-  </>;
+  const properties = detail && (
+    <aside className="runs-properties" aria-labelledby="run-properties-title">
+      <h2 id="run-properties-title">{t('run.properties')}</h2>
+      <KeyValueList className="runs-properties-list" items={[
+        { key: 'observed', label: t('run.observed'), value: <span className="runs-property-status"><StatusBadge status={detail.observed.state} />{detail.observed.job_state && detail.observed.job_state !== detail.observed.state && <small>{t('run.jobState', { state: statusLabel(detail.observed.job_state) })}</small>}</span> },
+        { key: 'desired', label: t('run.desired'), value: desiredAction },
+        { key: 'progress', label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
+        { key: 'attempts', label: t('run.attempts'), value: detail.observed.attempts ?? t('run.noJob') },
+        { key: 'worker', label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
+        { key: 'lease', label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
+        { key: 'mode', label: t('run.executionMode'), value: detail.execution_mode },
+        { key: 'evidence', label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
+        { key: 'updated', label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
+        { key: 'id', label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
+      ]} />
+      {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
+    </aside>
+  );
 
   return (
     <div className="runs-page">
@@ -296,6 +299,9 @@ export function RunDetailPage({
             </div>
           </header>
 
+          <div className="runs-layout">
+          {properties}
+          <div className="runs-main">
           {actionError && <Notice tone="error" role="alert">{actionError}</Notice>}
           {blockers.length > 0 && detail.observed.state !== 'completed' && <ul className="runs-blockers">{blockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
 
@@ -317,12 +323,8 @@ export function RunDetailPage({
 
           {kind === 'training' && detail.observed.state === 'completed' && detail.report?.output_model && <ModelPassport runId={detail.id} token={token} />}
 
-          {!(kind === 'training' && detail.report) && facts}
-
           <Section title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
           <DisclosureGroup>
-          {kind === 'training' && detail.report && <Disclosure summary={t('report.operations')} variant="card">{facts}</Disclosure>}
-
           {Boolean(detail.links.job) && (
             <Disclosure summary={t(attemptsNext ? 'run.attemptsLoaded' : 'run.attemptsCount', { count: attempts.length })} variant="card">
               <ResourceState error={attemptsError} onRetry={() => void loadAttempts(attemptsPath(kind, runId), false)} />
@@ -405,6 +407,8 @@ export function RunDetailPage({
           </Disclosure>
           </DisclosureGroup>
           </Section>
+          </div>
+          </div>
         </>
       )}
     </div>
