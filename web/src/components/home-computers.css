@@ -26,7 +26,7 @@
   .home-found li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: var(--space-8); align-items: center; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); }
   .home-found li > span { display: grid; min-width: 0; }
   .home-found small { color: var(--text-muted); font-family: var(--font-mono); }
-  .home-pair-form { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--primary-border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
+  .home-pair-form { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
   .home-pair-address { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--space-12); }
   .home-code-input input { font-family: var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
   .home-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); }
