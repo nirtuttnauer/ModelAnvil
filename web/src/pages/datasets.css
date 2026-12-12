@@ -1,5 +1,6 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
+  .datasets-row-end { inline-size: 1%; text-align: end; white-space: nowrap; }
   .datasets-page { display: grid; gap: var(--space-32); min-width: 0; }
   .datasets-versions { margin-block-start: var(--space-20); }
   /* The page grid already spaces its children, so sections only add the difference to 40px. */

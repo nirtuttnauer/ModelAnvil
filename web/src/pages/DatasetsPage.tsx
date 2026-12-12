@@ -1,5 +1,5 @@
 import { TrafficCapture } from '../components/TrafficCapture';
-import { RefreshCw } from 'lucide-react';
+import { PanelRightOpen, RefreshCw } from 'lucide-react';
 import { ContextTip } from '../components/ContextTip';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
@@ -193,11 +193,11 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <div className="table-scroll" role="region" aria-label={t('data.versionsTable')} tabIndex={0}>
             <RecordTable>
               <caption>{visiblePages && (needle || revisions.length) ? t('data.versionsCount', { shown: revisions.length, total: visiblePages.revisions.results.length }) : t('data.versions')}</caption>
-              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col">{t('data.inspect')}</th></tr></thead>
+              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col"><span className="sr-only">{t('data.inspect')}</span></th></tr></thead>
               <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
                 <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
                 <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
-                <td><Button type="button" size="sm" onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })}>{t('data.inspect')}</Button></td>
+                <td className="datasets-row-end"><Button type="button" variant="quiet" size="sm" icon onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })} title={t('data.inspect')}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
               </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')) : emptyMessage}</td></tr>}</tbody>
             </RecordTable>
           </div>
