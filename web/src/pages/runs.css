@@ -1,9 +1,10 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .runs-page { display: grid; gap: var(--space-24); min-width: 0; }
-  .runs-page .runs-states { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-16) var(--space-24); padding: var(--space-24); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }
+  /* The run's own header reads as the top of a document, not another card: title, status line, then a hairline. */
+  .runs-page .runs-states { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: start; gap: var(--space-16) var(--space-24); padding-block-end: var(--space-20); border-block-end: 1px solid var(--border); }
   .runs-head-main h2 { font-size: var(--type-20); }
-  .runs-head-main { display: grid; gap: var(--space-12); min-width: 0; }
+  .runs-head-main { display: grid; gap: var(--space-8); min-width: 0; }
   .runs-head-main h2 { margin: 0; overflow-wrap: anywhere; }
   .runs-progress { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: var(--space-4) var(--space-12); max-width: 520px; font-size: var(--type-13); }
   .runs-progress span { color: var(--text-muted); }

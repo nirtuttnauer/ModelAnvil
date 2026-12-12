@@ -216,6 +216,7 @@ export const he: Messages = {
   'overview.journey': 'מסלול הכוונון',
   'overview.unverified': 'לא ניתן לאמת את ההרצה האחרונה שלכם. נסו שוב לטעון את הנתונים החסרים למטה לפני שתמשיכו.',
   'overview.newRun': 'הרצת אימון חדשה',
+  'overview.quickActions': 'פעולות מהירות', 'overview.action.train': 'אימון מודל', 'overview.action.data': 'הוספת דוגמאות', 'overview.action.evaluate': 'השוואת גרסאות', 'overview.action.chat': 'ניסיון במגרש המשחקים',
   'overview.activeWork': 'עבודה פעילה',
   'overview.allJobs': 'כל המשימות',
   'overview.noActiveWork': 'אין עבודה פעילה',

@@ -197,7 +197,8 @@
   [data-ui="table"] tbody tr:hover { background: var(--surface-subtle); }
   [data-ui="table"] tbody tr:focus-within { background: var(--surface-subtle); }
   [data-ui="table"] tbody tr[aria-selected="true"], [data-ui="table"] tbody tr[aria-selected="true"]:hover { background: var(--primary-surface); }
-  [data-ui="table"] a { font-weight: var(--weight-medium); text-decoration: none; }
+  [data-ui="table"] a { color: var(--text); font-weight: var(--weight-medium); text-decoration: none; }
+  [data-ui="table"] a:hover { color: var(--primary-text); }
   [data-ui="table"] a:hover { text-decoration: underline; }
   [data-ui="table"] progress { max-width: 120px; }
   [data-ui="table"] caption { padding: var(--space-12) var(--space-16); text-align: start; color: var(--text-muted); font-size: var(--type-13); caption-side: top; border-bottom: 1px solid var(--border); }

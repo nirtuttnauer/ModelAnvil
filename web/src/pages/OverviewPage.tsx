@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Disclosure } from '../components/ui';
+import { CheckCheck, Database, Flame, MessageSquare } from 'lucide-react';
 import { TeamAccess } from '../components/TeamAccess';
 import { useCanReview, useReviewOnly } from '../components/Access';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
@@ -51,7 +52,16 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const reviewOnly = useReviewOnly();
   const canReview = useCanReview();
   const [teamOpen, setTeamOpen] = useState(false);
+  const quickActions = [
+    { page: 'Training', label: t('overview.action.train'), icon: Flame },
+    { page: 'Datasets', label: t('overview.action.data'), icon: Database },
+    { page: 'Evaluation', label: t('overview.action.evaluate'), icon: CheckCheck },
+    { page: 'Chat', label: t('overview.action.chat'), icon: MessageSquare },
+  ];
   return <div className="overview-page">
+    {!reviewOnly && <nav className="overview-quick-actions" aria-label={t('overview.quickActions')}>
+      {quickActions.map(({ page, label, icon: Icon }) => <Button key={page} type="button" size="sm" className="overview-quick-action" onClick={() => onNavigate(page)}><Icon size={15} aria-hidden="true" />{label}</Button>)}
+    </nav>}
     {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
     <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>

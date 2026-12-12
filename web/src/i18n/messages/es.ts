@@ -216,6 +216,7 @@ export const es: Messages = {
   'overview.journey': 'Recorrido del ajuste fino',
   'overview.unverified': 'No se pudo verificar tu última ejecución. Vuelve a cargar los datos no disponibles de abajo antes de continuar.',
   'overview.newRun': 'Nueva ejecución de entrenamiento',
+  'overview.quickActions': 'Acciones rápidas', 'overview.action.train': 'Entrenar un modelo', 'overview.action.data': 'Añadir ejemplos', 'overview.action.evaluate': 'Comparar versiones', 'overview.action.chat': 'Probar en el Playground',
   'overview.activeWork': 'Trabajo activo',
   'overview.allJobs': 'Todos los trabajos',
   'overview.noActiveWork': 'No hay trabajo activo',
