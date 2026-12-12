@@ -1,5 +1,5 @@
 import { PanelRightOpen } from 'lucide-react';
-import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
+import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, SegmentedControl, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ObjectFields } from '../components/FormEditors';
 import { objectInput } from '../components/form-data';
@@ -159,16 +159,19 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
   return <div className="ops-page">
     <Section title={t('jobs.title')} description={t('jobs.hint')} actions={<>
       <Field className="ops-search" aria-label={t('jobs.search')} placeholder={t('jobs.search')} value={query} onChange={e => setQuery(e.target.value)} />
-      <Select aria-label={t('jobs.status')} value={status} onChange={e => setStatus(e.target.value)}>
-        <option value="all">{t('jobs.allStates')}</option>{statuses.map(s => <option key={s} value={s}>{statusLabel(s)}</option>)}
-      </Select>
       <Button type="button" variant="primary" disabled={!ready || busy} onClick={() => { setFormError(null); setShowForm(true); }}>{t('jobs.create')}</Button>
     </>}>
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <ResourceState loading={loading && !jobs.length} error={error} onRetry={() => void load()} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && jobs.length > 0 && <p className="ops-count">{t('jobs.count', { shown: String(filtered.length), total: String(jobs.length) })}</p>}
+          {!loading && !error && jobs.length > 0 && <div className="ops-filters">
+            <SegmentedControl label={t('jobs.status')} value={status} onChange={setStatus} options={[
+              { value: 'all', label: <>{t('jobs.allStates')}<span className="ops-filter-count">{jobs.length}</span></> },
+              ...statuses.map(s => ({ value: s, label: <>{statusLabel(s)}<span className="ops-filter-count">{jobs.filter(j => j.status === s).length}</span></> })),
+            ]} />
+            <p className="ops-count">{t('jobs.count', { shown: String(filtered.length), total: String(jobs.length) })}</p>
+          </div>}
           {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? t('jobs.noMatch') : t('jobs.empty')} description={jobs.length ? undefined : t('jobs.emptyHint')} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>{t('jobs.col.job')}</th><th>{t('jobs.col.status')}</th><th>{t('infra.pool')}</th><th>{t('jobs.col.attempts')}</th><th>{t('jobs.col.updated')}</th><th aria-label={t('common.actions')} /></tr></thead>
