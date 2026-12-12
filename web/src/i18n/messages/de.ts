@@ -216,6 +216,7 @@ export const de: Messages = {
   'overview.journey': 'Ablauf der Feinabstimmung',
   'overview.unverified': 'Dein letzter Lauf konnte nicht geprüft werden. Lade die fehlenden Daten unten erneut, bevor du weitermachst.',
   'overview.newRun': 'Neuer Trainingslauf',
+  'overview.quickActions': 'Schnellaktionen', 'overview.action.train': 'Modell trainieren', 'overview.action.data': 'Beispiele hinzufügen', 'overview.action.evaluate': 'Versionen vergleichen', 'overview.action.chat': 'Im Playground ausprobieren',
   'overview.activeWork': 'Laufende Arbeit',
   'overview.allJobs': 'Alle Jobs',
   'overview.noActiveWork': 'Keine laufende Arbeit',

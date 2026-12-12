@@ -1,7 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .chart-panel { min-width: 0; }
-  .chart-panel[data-bordered] { padding: var(--space-20) var(--space-24); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-sm); }
+  .chart-panel[data-bordered] { padding: var(--space-20) var(--space-24); background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-xs); }
   .chart-heading { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8) var(--space-16); margin-bottom: var(--space-12); }
   .chart-heading > div { min-width: 0; flex: 1 1 200px; }
   .chart-heading h3 { margin: 0; font-size: var(--type-16); }
@@ -20,11 +20,11 @@
   .chart-interval { stroke: var(--text-secondary); stroke-width: 1.4; }
   .chart-crosshair { stroke: var(--text-muted); stroke-dasharray: 5 4; pointer-events: none; }
   .chart-marker line { stroke: var(--chart-2); stroke-width: 1.5; stroke-dasharray: 3 3; pointer-events: none; }
-  .chart-marker text { fill: var(--chart-2); font-size: 11px; font-weight: 600; pointer-events: none; }
+  .chart-marker text { fill: var(--chart-2); font-size: 11px; font-weight: var(--weight-strong); pointer-events: none; }
   .chart circle[role="button"] { cursor: crosshair; }
   .chart circle:focus-visible { outline: none; stroke: var(--focus); stroke-width: 3; }
   .chart-legend { display: flex; flex-wrap: wrap; gap: var(--space-6); margin-bottom: var(--space-8); }
-  .chart-legend button { min-height: var(--control-height-sm); padding: 0 var(--space-10); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); box-shadow: none; font-size: var(--type-13); font-weight: 500; color: var(--text-secondary); }
+  .chart-legend button { min-height: var(--control-height-sm); padding: 0 var(--space-10); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); box-shadow: none; font-size: var(--type-13); font-weight: var(--weight-medium); color: var(--text-secondary); }
   .chart-legend button:hover:not(:disabled) { background: var(--surface-subtle); border-color: transparent; }
   .chart-legend button span, .segment-legend i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
   .chart-legend button.series-hidden { opacity: .5; text-decoration: line-through; }
@@ -35,7 +35,7 @@
   .chart-data .table-scroll { max-height: 260px; margin-top: var(--space-8); }
   .chart-empty { min-height: 200px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: var(--space-8); padding: var(--space-24); text-align: center; background: repeating-linear-gradient(0deg, transparent 0 39px, color-mix(in srgb, var(--border) 70%, transparent) 39px 40px), var(--surface-subtle); border: 1px dashed var(--border); border-radius: var(--radius-panel); color: var(--text-muted); }
   .chart-empty svg { color: var(--text-muted); }
-  .chart-empty strong { color: var(--text-secondary); font-size: var(--type-14); font-weight: 500; }
+  .chart-empty strong { color: var(--text-secondary); font-size: var(--type-14); font-weight: var(--weight-medium); }
   .chart-empty p { max-width: 370px; font-size: var(--type-13); margin: 0; }
   .segment-total { display: flex; justify-content: space-between; align-items: baseline; color: var(--text-muted); font-size: var(--type-12); margin: var(--space-8) 0 var(--space-12); }
   .segment-total strong { font: 600 var(--type-20) var(--font-sans); font-variant-numeric: tabular-nums; color: var(--text); }
@@ -53,7 +53,7 @@
   .timeline-dot { position: relative; flex-shrink: 0; width: 11px; height: 11px; border-radius: 50%; margin-top: 5px; background: var(--chart-1); }
   .timeline-dot.state-failed { background: var(--error); }
   .timeline-dot.state-pending, .timeline-dot.state-queued { background: var(--chart-neutral); }
-  .event-timeline strong { font-size: var(--type-14); font-weight: 500; }
+  .event-timeline strong { font-size: var(--type-14); font-weight: var(--weight-medium); }
   .event-timeline small { display: block; color: var(--text-muted); font-size: var(--type-12); margin-top: 2px; overflow-wrap: anywhere; }
   .event-timeline li > div { flex: 1; min-width: 0; }
   @media (max-width: 1100px) { .visualization-grid, .visualization-grid.equal { grid-template-columns: minmax(0, 1fr); } }

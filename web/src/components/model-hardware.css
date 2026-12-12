@@ -9,7 +9,7 @@
 .model-hardware dl { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-16); margin: var(--space-20) 0; }
 .model-hardware dl > div { min-width: 0; }
 .model-hardware dt { font-size: var(--type-12); color: var(--text-secondary); }
-.model-hardware dd { margin: 5px 0 0; font-size: var(--type-14); font-weight: 600; overflow-wrap: anywhere; }
+.model-hardware dd { margin: 5px 0 0; font-size: var(--type-14); font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .model-hardware p { margin: var(--space-12) 0 0; line-height: 1.65; font-size: var(--type-13); }
 .model-hardware .model-hardware-basis { color: var(--text-secondary); font-size: var(--type-12); }
 .model-memory-meter { display: grid; gap: var(--space-8); }

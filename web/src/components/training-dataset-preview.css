@@ -15,7 +15,7 @@
 .training-dataset-validation h4 { margin-top: 0; }
 .training-validation-counts { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-12); }
 .training-validation-counts div { padding: var(--space-12); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-8); }
-.training-validation-counts dd { margin: var(--space-4) 0 0; font-size: 22px; font-weight: 600; }
+.training-validation-counts dd { margin: var(--space-4) 0 0; font-size: 22px; font-weight: var(--weight-strong); }
 .training-dataset-validation [data-ui="notice"] { display: block; margin-top: var(--space-12); }
 .training-dataset-validation ul { padding-inline-start: 24px; }
 @media (max-width: 540px) { .training-column-mapping { grid-template-columns: minmax(0, 1fr); } }
@@ -28,7 +28,7 @@
   .training-sample-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
   .training-sample-table tbody tr { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid var(--border); }
   .training-sample-table :is(td, th[scope="row"]) { display: block; min-width: 0; max-width: none; border: 0; padding: var(--space-10) var(--space-12); text-align: start; }
-  .training-sample-table [data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--space-4); color: var(--text-secondary); font-size: var(--type-12); font-weight: 600; }
+  .training-sample-table [data-label]::before { content: attr(data-label); display: block; margin-bottom: var(--space-4); color: var(--text-secondary); font-size: var(--type-12); font-weight: var(--weight-strong); }
 }
 .dataset-health { margin-top: var(--space-16); padding-top: var(--space-16); border-top: 1px solid var(--border); }
 .dataset-health h4 { margin: 0 0 var(--space-8); }
@@ -36,7 +36,7 @@
 .dataset-health p { margin: var(--space-4) 0; }
 .dataset-health .dataset-health-labels { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-8); }
 .dataset-health-labels li { display: grid; grid-template-columns: minmax(80px, 160px) minmax(0, 1fr) 6.5em; gap: var(--space-12); align-items: center; }
-.dataset-health-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.dataset-health-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: var(--weight-strong); }
 .dataset-health-bar { display: block; block-size: 10px; border-radius: 999px; background: var(--surface-subtle); border: 1px solid var(--border); overflow: hidden; }
 .dataset-health-bar span { display: block; block-size: 100%; background: var(--primary); }
 .dataset-health-count { text-align: end; font-variant-numeric: tabular-nums; color: var(--text-secondary); font-size: var(--type-13); }

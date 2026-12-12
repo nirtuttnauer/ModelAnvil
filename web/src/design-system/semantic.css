@@ -14,6 +14,8 @@
   --text-muted: var(--color-text-muted);
   --border: var(--color-border);
   --control-border: var(--color-control-border);
+  /* Buttons carry their label, so their outline can be softer than a text field's. */
+  --button-border: color-mix(in srgb, var(--color-control-border) 38%, var(--color-border));
   /* Action */
   --primary: var(--color-action);
   --on-primary: var(--color-on-action);
@@ -23,10 +25,10 @@
   --primary-surface: var(--color-accent-surface);
   --primary-border: var(--color-accent-border);
   --focus: var(--color-action);
-  /* Status tones; information uses the primary orange per the design brief */
+  /* Status tones; information keeps the ember text on a neutral surface so tips never compete with the primary action. */
   --info: var(--color-action-text);
-  --info-surface: var(--color-accent-surface);
-  --info-border: var(--color-accent-border);
+  --info-surface: var(--color-surface-subtle);
+  --info-border: var(--color-border);
   --success: var(--color-success);
   --success-surface: var(--color-success-surface);
   --success-border: var(--color-success-border);
@@ -40,29 +42,42 @@
   /* Typography */
   --font-sans: "Inter Variable", "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
   --font-mono: "JetBrains Mono Variable", "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
-  --tracking-display: -0.022em;
-  --tracking-heading: -0.012em;
+  --tracking-display: -0.02em;
+  --tracking-heading: -0.011em;
+  /* Inter Variable weights: firm headings without the heaviness of 600/700. */
+  --weight-medium: 510;
+  --weight-strong: 590;
   --tracking-caps: 0.06em;
   /* Shape, size and elevation */
   --radius-control: var(--radius-8);
-  --radius-panel: var(--radius-12);
+  --radius-panel: var(--radius-10);
   --radius-overlay: 16px;
   --radius-pill: 999px;
-  --control-height: 38px;
-  --control-height-sm: 30px;
-  --shadow-xs: 0 1px 2px rgb(16 24 40 / .05);
-  --shadow-sm: 0 1px 2px rgb(16 24 40 / .04), 0 1px 3px rgb(16 24 40 / .06);
-  --shadow-md: 0 2px 4px -1px rgb(16 24 40 / .05), 0 6px 16px -4px rgb(16 24 40 / .10);
-  --shadow-overlay: 0 24px 48px -12px rgb(16 24 40 / .22), 0 2px 6px rgb(16 24 40 / .06);
+  --control-height: 34px;
+  --control-height-sm: 28px;
+  --shadow-xs: 0 1px 1px rgb(23 23 26 / .04);
+  --shadow-sm: 0 1px 1px rgb(23 23 26 / .03), 0 1px 2px rgb(23 23 26 / .04);
+  --shadow-md: 0 1px 1px rgb(23 23 26 / .04), 0 4px 12px -4px rgb(23 23 26 / .10);
+  --shadow-overlay: 0 16px 40px -12px rgb(23 23 26 / .22), 0 0 0 1px rgb(23 23 26 / .05), 0 2px 4px rgb(23 23 26 / .05);
   --highlight: inset 0 1px 0 rgb(255 255 255 / .7);
   --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 26%, transparent);
   --ring-error: 0 0 0 3px color-mix(in srgb, var(--error) 22%, transparent);
   /* White label text: the gradient only darkens from the action colour, so every point keeps at least 4.6:1. */
-  --primary-gradient: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 90%, black) 100%);
-  --primary-shadow: 0 1px 2px rgb(16 24 40 / .12), inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .08);
+  --primary-gradient: linear-gradient(180deg, var(--primary) 0%, color-mix(in srgb, var(--primary) 94%, black) 100%);
+  --primary-shadow: 0 1px 1px rgb(23 23 26 / .10), inset 0 1px 0 rgb(255 255 255 / .16);
   --backdrop: rgb(10 12 16 / .42);
   --glass: color-mix(in srgb, var(--surface) 82%, transparent);
-  --canvas-glow: radial-gradient(1200px 380px at 70% -120px, color-mix(in srgb, var(--primary) 7%, transparent), transparent 70%);
+  --canvas-glow: none;
+  /* The workspace sheet: the page sits in one rounded window inset from the sidebar and frame. */
+  --sheet: var(--surface);
+  --sheet-border: var(--border);
+  --sheet-shadow: 0 1px 1px rgb(23 23 26 / .03), 0 0 0 .5px rgb(23 23 26 / .02);
+  --frame-gap: 8px;
+  /* Inverse surface for toasts that float over the page in both themes. */
+  --inverse: #18181b;
+  --inverse-text: #f4f4f5;
+  --inverse-secondary: #b6b6bd;
+  --inverse-accent: #ff8a5c;
   /* Motion */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --duration-fast: 120ms;
@@ -72,10 +87,10 @@
   --rail-text: var(--color-rail-text);
   --rail-secondary: var(--color-rail-secondary);
   --rail-muted: var(--color-rail-muted);
-  --rail-hover: rgb(255 255 255 / .05);
-  --rail-active: rgb(255 255 255 / .08);
-  --rail-border: rgb(255 255 255 / .06);
-  --rail-accent: #ff8a5c;
+  --rail-hover: rgb(23 23 26 / .045);
+  --rail-active: rgb(23 23 26 / .07);
+  --rail-border: transparent;
+  --rail-accent: var(--color-action-text);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%2358677c' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   /* Charts */
   --chart-1: var(--color-action);
@@ -95,24 +110,28 @@
   --live-on: #ffffff;
   --chart-grid: var(--color-border);
   /* Layout */
-  --rail-width: 240px;
-  --header-height: 56px;
+  --rail-width: 232px;
+  --header-height: 52px;
   --inspector-width: 360px;
   --content-max: 1440px;
 }
 
 :root[data-theme="dark"] {
   color-scheme: dark;
-  --shadow-xs: 0 1px 2px rgb(0 0 0 / .3);
-  --shadow-sm: 0 1px 2px rgb(0 0 0 / .3), inset 0 1px 0 rgb(255 255 255 / .03);
-  --shadow-md: 0 8px 24px -6px rgb(0 0 0 / .55), inset 0 1px 0 rgb(255 255 255 / .04);
+  --shadow-xs: 0 1px 1px rgb(0 0 0 / .25);
+  --shadow-sm: 0 1px 2px rgb(0 0 0 / .25);
+  --shadow-md: 0 6px 20px -6px rgb(0 0 0 / .5), inset 0 1px 0 rgb(255 255 255 / .03);
   --shadow-overlay: 0 24px 64px -12px rgb(0 0 0 / .7), 0 0 0 1px rgb(255 255 255 / .04);
   --highlight: inset 0 1px 0 rgb(255 255 255 / .04);
   --ring: 0 0 0 3px color-mix(in srgb, var(--primary) 32%, transparent);
   --primary-gradient: linear-gradient(180deg, color-mix(in srgb, var(--primary) 86%, white) 0%, var(--primary) 100%);
-  --primary-shadow: 0 1px 2px rgb(0 0 0 / .4), 0 0 16px -4px color-mix(in srgb, var(--primary) 50%, transparent), inset 0 1px 0 rgb(255 255 255 / .3);
+  --primary-shadow: 0 1px 2px rgb(0 0 0 / .4), inset 0 1px 0 rgb(255 255 255 / .25);
   --backdrop: rgb(0 0 0 / .62);
-  --canvas-glow: radial-gradient(1200px 420px at 70% -140px, color-mix(in srgb, var(--primary) 9%, transparent), transparent 70%);
+  --canvas-glow: none;
+  --sheet: #101012;
+  --sheet-shadow: 0 0 0 1px rgb(255 255 255 / .02);
+  --rail-hover: rgb(255 255 255 / .045);
+  --rail-active: rgb(255 255 255 / .075);
   --select-chevron: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%23a3b2c7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   /* Validated with the dataviz palette checks against the dark surface (OKLCH L 0.48–0.70, CVD ΔE ≥ 11). */
   --chart-1: #f0703f;

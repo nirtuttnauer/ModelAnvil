@@ -1,19 +1,19 @@
 /* Generated from design/figcraft/variables.json. Run npm run tokens:sync. */
 /* Theme · Light */
 :root {
-  --color-canvas: #f4f5f7;
+  --color-canvas: #f3f3f1;
   --color-surface: #ffffff;
-  --color-surface-subtle: #f8f9fb;
-  --color-text-primary: #0f1420;
-  --color-text-secondary: #424b5c;
-  --color-text-muted: #5f6878;
-  --color-border: #e4e7ec;
-  --color-control-border: #838c9b;
+  --color-surface-subtle: #f8f8f6;
+  --color-text-primary: #17171a;
+  --color-text-secondary: #46464d;
+  --color-text-muted: #64646c;
+  --color-border: #e7e7e3;
+  --color-control-border: #8a8a84;
   --color-action: #cc4a22;
   --color-on-action: #ffffff;
   --color-action-text: #b93d1b;
-  --color-accent-surface: #fff3ed;
-  --color-accent-border: #f6c2ad;
+  --color-accent-surface: #fdf1ec;
+  --color-accent-border: #f3c6b4;
   --color-success: #15703a;
   --color-success-surface: #ecfaf1;
   --color-success-border: #b7e4c7;
@@ -23,31 +23,31 @@
   --color-error: #b42318;
   --color-error-surface: #fef3f2;
   --color-error-border: #fecdca;
-  --color-rail: #0d1016;
-  --color-rail-text: #e8ecf3;
-  --color-rail-secondary: #a7b0c0;
-  --color-rail-muted: #7f8a9c;
-  --color-chart-track: #eef0f4;
-  --color-rail-success: #6fd39a;
+  --color-rail: #f3f3f1;
+  --color-rail-text: #17171a;
+  --color-rail-secondary: #46464d;
+  --color-rail-muted: #64646c;
+  --color-chart-track: #efefec;
+  --color-rail-success: #15703a;
   --color-action-hover: #b93f1c;
   --color-action-pressed: #a8381a;
 }
 
 /* Theme · Dark */
 :root[data-theme="dark"] {
-  --color-canvas: #0a0c10;
-  --color-surface: #12151b;
-  --color-surface-subtle: #181c24;
-  --color-text-primary: #edf0f5;
-  --color-text-secondary: #b9c1cf;
-  --color-text-muted: #8d97a8;
-  --color-border: #232833;
-  --color-control-border: #636c7e;
+  --color-canvas: #0b0b0c;
+  --color-surface: #141416;
+  --color-surface-subtle: #1b1b1e;
+  --color-text-primary: #ededef;
+  --color-text-secondary: #b6b6bd;
+  --color-text-muted: #8c8c95;
+  --color-border: #26262a;
+  --color-control-border: #6b6b74;
   --color-action: #ff7a4a;
   --color-on-action: #1a0d07;
   --color-action-text: #ff8a5c;
-  --color-accent-surface: #2a1810;
-  --color-accent-border: #6b3420;
+  --color-accent-surface: #28160f;
+  --color-accent-border: #5f2f1d;
   --color-success: #6ee7a0;
   --color-success-surface: #0f2a1c;
   --color-success-border: #1f5136;
@@ -57,11 +57,11 @@
   --color-error: #ff9b94;
   --color-error-surface: #2d1416;
   --color-error-border: #6b2a2e;
-  --color-rail: #07090c;
-  --color-rail-text: #e8ecf3;
-  --color-rail-secondary: #a7b0c0;
-  --color-rail-muted: #7f8a9c;
-  --color-chart-track: #1d222b;
+  --color-rail: #0b0b0c;
+  --color-rail-text: #ededef;
+  --color-rail-secondary: #b6b6bd;
+  --color-rail-muted: #8c8c95;
+  --color-chart-track: #202023;
   --color-rail-success: #6fd39a;
   --color-action-hover: #ff8c62;
   --color-action-pressed: #f06a3a;

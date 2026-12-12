@@ -30,7 +30,7 @@
   .hub-dataset-repo { display: inline-flex; align-items: center; gap: var(--space-4); font-family: var(--font-mono); font-size: var(--type-12); color: var(--text-muted); }
   .hub-dataset-badges { display: flex; flex-wrap: wrap; gap: var(--space-6); }
   .hub-dataset-files { display: grid; gap: var(--space-8); margin: 0; padding: 0; border: 0; min-width: 0; }
-  .hub-dataset-files legend { padding: 0; margin-bottom: var(--space-8); font-weight: 600; font-size: var(--type-14); }
+  .hub-dataset-files legend { padding: 0; margin-bottom: var(--space-8); font-weight: var(--weight-strong); font-size: var(--type-14); }
   .hub-dataset-file {
     display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16);
     border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); cursor: pointer;

@@ -7,7 +7,7 @@
   .active-jobs-drawer [data-ui="inspector"] { height: 100%; margin: 0; overflow-y: auto; overscroll-behavior: contain; box-shadow: var(--shadow-overlay); background: var(--surface); }
   .active-jobs-drawer [data-ui="inspector"] > header { position: sticky; top: 0; z-index: 1; background: var(--surface); padding: var(--space-16); }
   .active-jobs-summary, .active-job-heading, .active-job-progress { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }
-  .active-jobs-summary p { font-weight: 600; margin: 0; }
+  .active-jobs-summary p { font-weight: var(--weight-strong); margin: 0; }
   .active-jobs-muted { color: var(--text-muted); font-size: var(--type-12); line-height: 1.5; margin: var(--space-4) 0 0; }
   .active-job-list { list-style: none; padding: 0; margin: var(--space-8) 0 0; display: grid; gap: 0; }
   .active-job-list li { padding: var(--space-12) 0; border-top: 1px solid var(--border); }

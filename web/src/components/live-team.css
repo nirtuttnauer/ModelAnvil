@@ -10,7 +10,7 @@
   [data-slot="6"] { --live: var(--live-6); }
   [data-slot="7"] { --live: var(--live-7); }
 
-  .live-avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--live, var(--text-muted)); color: var(--live-on); font-size: var(--type-12); font-weight: 650; letter-spacing: .02em; box-shadow: 0 0 0 2px var(--surface); user-select: none; }
+  .live-avatar { display: inline-grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--live, var(--text-muted)); color: var(--live-on); font-size: var(--type-12); font-weight: var(--weight-strong); letter-spacing: .02em; box-shadow: 0 0 0 2px var(--surface); user-select: none; }
   .live-avatar::before { content: attr(data-initials); }
   .live-avatar[data-size="sm"] { width: 26px; height: 26px; font-size: 11px; }
   .live-more { background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
@@ -26,7 +26,7 @@
   .live-presence[data-status="revoked"] .live-pulse { background: var(--color-error); }
 
   .live-panel { width: 320px; padding: var(--space-12); gap: var(--space-8); }
-  .live-panel-title { margin: 0; font-size: var(--type-12); font-weight: 650; text-transform: uppercase; letter-spacing: .06em; color: var(--text-muted); }
+  .live-panel-title { margin: 0; font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-muted); }
   .live-people { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-4); }
   .live-people li { display: flex; align-items: center; gap: var(--space-10); min-height: 44px; }
   .live-person { display: grid; flex: 1; min-width: 0; line-height: 1.3; }
@@ -46,7 +46,7 @@
   .live-cursor svg { display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .25)); }
   .live-cursor path { fill: var(--live); stroke: var(--live-on); stroke-width: 1.5; stroke-linejoin: round; }
   :root[dir="rtl"] .live-cursor svg { transform: scaleX(-1); }
-  .live-tag { position: absolute; top: 18px; inset-inline-start: 12px; padding: 2px 8px; border-radius: 999px; background: var(--live); color: var(--live-on); font-size: var(--type-12); font-weight: 600; line-height: 18px; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
+  .live-tag { position: absolute; top: 18px; inset-inline-start: 12px; padding: 2px 8px; border-radius: 999px; background: var(--live); color: var(--live-on); font-size: var(--type-12); font-weight: var(--weight-strong); line-height: 18px; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
   .live-field { position: absolute; border: 2px solid var(--live); border-radius: var(--radius-8); box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 18%, transparent); transition: top 120ms ease, left 120ms ease, right 120ms ease, width 120ms ease, height 120ms ease; }
   .live-field > .live-tag { top: auto; bottom: calc(100% + 4px); inset-inline-start: auto; inset-inline-end: -2px; }
   .live-click { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 2px solid var(--live); animation: live-click 800ms var(--ease-out) forwards; }

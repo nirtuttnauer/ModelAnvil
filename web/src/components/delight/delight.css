@@ -1,7 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 /* Fun touches. Every animation here is decoration: it stops under reduced motion and when fun touches are off. */
 @layer pages {
-  .finish-kicker { display: inline-flex; align-items: center; gap: var(--space-6); margin-bottom: 2px; color: var(--primary-text); font-size: var(--type-12); font-weight: 600; letter-spacing: var(--tracking-caps); text-transform: uppercase; }
+  .finish-kicker { display: inline-flex; align-items: center; gap: var(--space-6); margin-bottom: 2px; color: var(--primary-text); font-size: var(--type-12); font-weight: var(--weight-strong); }
   .celebrate-card { position: relative; isolation: isolate; overflow: hidden; }
   .celebrate-card[data-fun-glow] { border-color: var(--primary-border); background: radial-gradient(520px 180px at 12% 0%, color-mix(in srgb, var(--primary) 13%, transparent), transparent 70%), var(--surface); }
   .celebrate-card[data-celebrating]::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit;
@@ -19,7 +19,7 @@
   .loss-reveal dl { display: grid; gap: var(--space-8); margin: 0; }
   .loss-reveal dl > div { display: grid; grid-template-columns: 56px minmax(0, 1fr); align-items: center; gap: var(--space-12); }
   .loss-reveal dt { color: var(--text-muted); font-size: var(--type-13); }
-  .loss-reveal dl > div:last-child dt { color: var(--text); font-weight: 600; }
+  .loss-reveal dl > div:last-child dt { color: var(--text); font-weight: var(--weight-strong); }
   .loss-reveal dd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: var(--space-12); margin: 0; }
   .loss-reveal-bar { display: block; height: 10px; border-radius: var(--radius-pill); background: var(--color-chart-track); overflow: hidden; }
   .loss-reveal-bar i { display: block; height: 100%; border-radius: inherit; background: var(--text-muted); }
@@ -30,7 +30,7 @@
   .loss-reveal[data-improved] .loss-reveal-change strong { color: var(--success); }
   .loss-reveal-change span { color: var(--text-muted); font-size: var(--type-13); }
 
-  .fun-line { display: flex; align-items: center; gap: var(--space-10); margin: 0; color: var(--text-secondary); font-weight: 550; }
+  .fun-line { display: flex; align-items: center; gap: var(--space-10); margin: 0; color: var(--text-secondary); font-weight: var(--weight-medium); }
   .fun-line::before { content: ""; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent); animation: fun-pulse 2.4s ease-in-out infinite; }
 
   .forge-record { position: relative; }
@@ -48,14 +48,14 @@
   .milestone-icon { grid-row: span 3; display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); background: var(--color-chart-track); color: var(--text-muted); }
   .milestones li[data-earned] { background: var(--surface); }
   .milestones li[data-earned] .milestone-icon { background: var(--primary-surface); color: var(--primary-text); box-shadow: inset 0 0 0 1px var(--primary-border); }
-  .milestones li:not([data-earned]) strong { color: var(--text-secondary); font-weight: 550; }
+  .milestones li:not([data-earned]) strong { color: var(--text-secondary); font-weight: var(--weight-medium); }
   .milestone-progress { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .milestone-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
   .milestone-toast { position: absolute; top: var(--space-12); inset-inline-end: var(--space-12); z-index: 1; display: flex; align-items: center; gap: var(--space-8); max-width: calc(100% - 2 * var(--space-12));
-    padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12); border-radius: var(--radius-control); background: var(--rail); color: var(--rail-text); box-shadow: var(--shadow-overlay); font-size: var(--type-13);
+    padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12); border-radius: var(--radius-control); background: var(--inverse); color: var(--inverse-text); box-shadow: var(--shadow-overlay); font-size: var(--type-13);
     animation: toast-in var(--duration) var(--ease-out) 1 both; }
-  .milestone-toast > svg, .milestone-toast strong { color: var(--rail-accent); }
-  .milestone-toast [data-ui="button"] { color: var(--rail-secondary); }
+  .milestone-toast > svg, .milestone-toast strong { color: var(--inverse-accent); }
+  .milestone-toast [data-ui="button"] { color: var(--inverse-secondary); }
 
   @keyframes toast-in { from { opacity: 0; transform: translateY(-6px); } }
   @keyframes forge-glow { 0% { opacity: 0; } 25% { opacity: 1; } 100% { opacity: 0; } }

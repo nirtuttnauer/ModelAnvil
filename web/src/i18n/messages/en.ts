@@ -222,6 +222,7 @@ export const en = {
   'overview.journey': 'Fine-tuning journey',
   'overview.unverified': 'Your latest run could not be verified. Retry the unavailable data below before continuing.',
   'overview.newRun': 'New training run',
+  'overview.quickActions': 'Quick actions', 'overview.action.train': 'Train a model', 'overview.action.data': 'Add examples', 'overview.action.evaluate': 'Compare versions', 'overview.action.chat': 'Try it in Playground',
   'overview.activeWork': 'Active work',
   'overview.allJobs': 'All jobs',
   'overview.noActiveWork': 'No active work',

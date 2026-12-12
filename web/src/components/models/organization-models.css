@@ -7,7 +7,7 @@
 .org-listing-head { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--space-12); }
 .org-listing-id { min-width: 0; }
 .org-listing-id h3 { margin: 0; font-size: var(--type-16); overflow-wrap: anywhere; }
-.org-listing-version { color: var(--text-muted); font-weight: 500; }
+.org-listing-version { color: var(--text-muted); font-weight: var(--weight-medium); }
 .org-listing-from { display: flex; align-items: center; gap: var(--space-4); margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
 .org-listing-summary { margin: 0; color: var(--text-secondary); line-height: 1.5; }
 .org-listing-facts { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-6) var(--space-16); font-size: var(--type-13); }
@@ -25,7 +25,7 @@
 .org-public-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
 .org-public-off .muted, .org-public-title { display: inline-flex; align-items: center; gap: var(--space-6); }
 .org-public-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
-.org-public-title { font-weight: 600; color: var(--text); }
+.org-public-title { font-weight: var(--weight-strong); color: var(--text); }
 .org-public-confirm { margin: 0; color: var(--text-secondary); line-height: 1.5; }
 .org-public-checks { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-6); }
 .org-public-checks li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-4) var(--space-12); min-width: 0; }

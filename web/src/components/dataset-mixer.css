@@ -16,7 +16,7 @@
   .dataset-mixer-plan { max-width: 760px; }
   .dataset-mixer-options { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12) var(--space-16); align-items: start; max-width: 960px; }
   .dataset-mixer-order { display: grid; gap: var(--space-6); }
-  .dataset-mixer-order-label { font-size: var(--type-14); font-weight: 600; color: var(--text); }
+  .dataset-mixer-order-label { font-size: var(--type-14); font-weight: var(--weight-strong); color: var(--text); }
   .dataset-mixer-error { color: var(--error); margin: 0; }
   .dataset-mixer-result { display: grid; gap: var(--space-12); }
   .dataset-mixer-result p { margin: 0; }
