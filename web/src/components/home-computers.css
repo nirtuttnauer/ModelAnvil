@@ -30,7 +30,7 @@
   .home-pair-address { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--space-12); }
   .home-code-input input { font-family: var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
   .home-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); }
-  .home-code output { font-family: var(--font-mono); font-size: var(--type-24); font-weight: 600; letter-spacing: 0.14em; color: var(--text); direction: ltr; }
+  .home-code output { font-family: var(--font-mono); font-size: var(--type-24); font-weight: var(--weight-strong); letter-spacing: 0.14em; color: var(--text); direction: ltr; }
   .home-identity { font-family: var(--font-mono); font-size: var(--type-12); }
   .phone-steps { display: grid; gap: var(--space-12); }
   .phone-steps ol { margin: 0; padding-inline-start: var(--space-20); display: grid; gap: var(--space-12); }

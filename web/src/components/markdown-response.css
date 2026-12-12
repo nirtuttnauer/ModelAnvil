@@ -3,7 +3,7 @@
 .response-content .response-markdown p { margin: var(--space-12) 0; white-space: normal; line-height: 1.75; }
 .response-markdown > :first-child { margin-top: 0; }
 .response-markdown > :last-child { margin-bottom: 0; }
-.response-markdown :is(h1, h2, h3, h4, h5, h6) { margin: var(--space-20) 0 var(--space-10); color: var(--text); line-height: 1.35; font-weight: 650; }
+.response-markdown :is(h1, h2, h3, h4, h5, h6) { margin: var(--space-20) 0 var(--space-10); color: var(--text); line-height: 1.35; font-weight: var(--weight-strong); }
 .response-markdown h1 { font-size: 22px; }
 .response-markdown h2 { font-size: var(--type-20); }
 .response-markdown :is(h3, h4, h5, h6) { font-size: var(--type-16); }

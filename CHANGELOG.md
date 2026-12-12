@@ -38,6 +38,10 @@ Numbers in parentheses are pull requests.
 - The replay regression gate fails when any slice regressed.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.
 
+### Changed
+
+- A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
+
 ## [0.2.1] - 2026-12-09
 
 ### Changed

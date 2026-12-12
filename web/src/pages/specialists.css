@@ -5,6 +5,6 @@
   .specialist-result p { margin: 0; }
   .layout-regions svg { display: block; width: 100%; max-height: 280px; border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
   .layout-regions rect { fill: var(--primary-surface); stroke: var(--primary); stroke-width: 2; fill-opacity: .6; }
-  .layout-regions text { fill: var(--primary-text); font-size: 22px; font-weight: 600; }
+  .layout-regions text { fill: var(--primary-text); font-size: 22px; font-weight: var(--weight-strong); }
   .layout-regions ol { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-8); }
 }

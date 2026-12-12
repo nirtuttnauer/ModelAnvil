@@ -2,7 +2,7 @@
 @layer pages {
   .capture-summary { display: inline-flex; align-items: center; gap: var(--space-8); }
   .capture-models { display: grid; gap: var(--space-8); margin: var(--space-12) 0; padding: 0; border: 0; }
-  .capture-models legend { margin-bottom: var(--space-8); font-weight: 600; }
+  .capture-models legend { margin-bottom: var(--space-8); font-weight: var(--weight-strong); }
   .capture-connect { display: grid; gap: var(--space-8); margin: var(--space-12) 0; }
   .capture-connect p { margin: 0; }
   .capture-connect pre { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--type-12); }

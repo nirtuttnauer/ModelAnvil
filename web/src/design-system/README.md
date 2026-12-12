@@ -10,7 +10,7 @@ The React UI implements the native [FigCraft project](../../../design/figcraft/M
 
 Two text utilities live in `base.css` because every page needs them: `.muted` for secondary lines and `.error-text` for inline errors. Everything else is keyed on `data-ui`.
 
-Type scale: page title `--type-24`, section `--type-20`, subsection `--type-16`, body and controls `--type-14`, labels `--type-13`, captions and badges `--type-12` (the minimum). Weights 400/500/600 only, no letter-spacing, no uppercase. Spacing uses `--space-4/8/12/16/24/32`; controls use `--radius-control` (6 px) and panels `--radius-panel` (8 px); only floating surfaces carry `--shadow-overlay`. A bordered container never holds another bordered box: nested cards, form grids and feedback lose their border inside cards, inspectors, dialogs and card sections.
+Type scale: page title `--type-24`, section `--type-17`, subsection `--type-14`, body `--type-14`, buttons and labels `--type-13`, captions and badges `--type-12` (the minimum). Weights are Inter Variable's 400, `--weight-medium` (510) and `--weight-strong` (590); no uppercase labels. Spacing uses `--space-4/8/12/16/24/32`; controls use `--radius-control` (6 px) and panels `--radius-panel` (8 px); only floating surfaces carry `--shadow-overlay`. A bordered container never holds another bordered box: nested cards, form grids and feedback lose their border inside cards, inspectors, dialogs and card sections.
 
 ## Primitives
 
@@ -48,6 +48,6 @@ New internal UUIDs use `modelanvil.core.ids.uuid7`. Avoid shortened UUID prefixe
 
 ## Shell
 
-The rail is a light surface (dark in the dark theme), 240 px, with the Workspace group always visible and the other groups behind "Advanced workspace", which opens for its own pages and closes when the user returns to the workspace group. The header carries four controls: the project scope, "Go to…" page search (⌘K), Active jobs, and a settings menu holding appearance, organization, refresh, connection/sign-out, API status and build identity. Theme and density preferences persist locally; Light is the default and System follows the OS.
+The rail shares the frame colour (`--rail`, light in the light theme, dark in the dark theme), 232 px, and the page sits beside it in one rounded sheet (`--sheet`, inset by `--frame-gap`; full-bleed under 1024 px). Tabs are pill filters; buttons use the softer `--button-border`, while text fields keep the 3:1 `--control-border`. The rail with the Workspace group always visible and the other groups behind "Advanced workspace", which opens for its own pages and closes when the user returns to the workspace group. The header carries four controls: the project scope, "Go to…" page search (⌘K), Active jobs, and a settings menu holding appearance, organization, refresh, connection/sign-out, API status and build identity. Theme and density preferences persist locally; Light is the default and System follows the OS.
 
 Preview every variant in Storybook under **ModelAnvil → Components → FigCraft** (light and dark). Screen and action stories exercise the integrated components with synthetic API data.

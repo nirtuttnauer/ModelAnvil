@@ -4,7 +4,7 @@
   .stress-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12); margin-bottom: var(--space-12); }
   .stress-progress { display: flex; align-items: center; gap: var(--space-8); color: var(--text-secondary); }
   .stress-breakdowns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-16); margin-block: var(--space-16); }
-  .stress-breakdowns caption { text-align: start; font-weight: 600; padding-bottom: var(--space-8); }
+  .stress-breakdowns caption { text-align: start; font-weight: var(--weight-strong); padding-bottom: var(--space-8); }
   .stress-breakdowns meter { width: 72px; vertical-align: middle; }
   .stress-results { display: grid; gap: var(--space-12); }
   .stress-results header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }

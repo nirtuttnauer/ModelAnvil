@@ -16,7 +16,7 @@
     border: 1px solid var(--border); border-radius: var(--radius-panel); box-shadow: var(--shadow-overlay);
     background: var(--surface); color: var(--text); font-size: var(--type-12); line-height: 1.5; user-select: text; overflow-wrap: anywhere;
   }
-  .identifier-tooltip > span { display: block; color: var(--text-secondary); font-weight: 600; margin-bottom: 4px; }
+  .identifier-tooltip > span { display: block; color: var(--text-secondary); font-weight: var(--weight-strong); margin-bottom: 4px; }
   .identifier-tooltip > code { display: block; white-space: pre-wrap; color: var(--text); font-size: var(--type-12); }
   .identifier-tooltip > small { display: block; color: var(--text-muted); margin-top: var(--space-6); }
   .identifier-status { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }

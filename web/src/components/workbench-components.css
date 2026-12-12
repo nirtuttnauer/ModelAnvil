@@ -9,7 +9,7 @@
 .wb-empty { padding: var(--space-18); background: var(--surface-subtle); border-radius: var(--radius-6); color: var(--text-muted); }
 .wb-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 .resource-picker { display: grid; gap: var(--space-10); min-width: 0; align-content: start; }
-.resource-picker > label { font-weight: 550; }
+.resource-picker > label { font-weight: var(--weight-medium); }
 .resource-picker p { margin: 0; overflow-wrap: anywhere; }
 .resource-picker .wb-search { display: flex; align-items: center; gap: var(--space-8); }
 .resource-picker .wb-search input { width: 100%; min-width: 0; }
@@ -23,7 +23,7 @@
 .version-chip details button { min-height: 44px; margin-inline-end: var(--space-12); }
 .metric-comparison { min-width: 0; }
 .metric-comparison table th, .metric-comparison table td { vertical-align: top; font-variant-numeric: tabular-nums; }
-.metric-comparison table tbody th { min-width: 130px; text-align: start; font-weight: 500; white-space: normal; }
+.metric-comparison table tbody th { min-width: 130px; text-align: start; font-weight: var(--weight-medium); white-space: normal; }
 .metric-comparison table small { display: block; color: var(--text-muted); font-size: var(--type-12); font-weight: 400; }
 .wb-baseline-interval { margin-top: var(--space-10); padding-top: var(--space-10); border-top: 1px solid var(--border); }
 .wb-checklist { list-style: none; padding: 0; margin: 14px 0; display: grid; gap: var(--space-12); }
@@ -48,7 +48,7 @@
 .preflight-samples > li { padding: var(--space-12) 0; }
 .wb-token-ids { display: flex; flex-wrap: wrap; gap: var(--space-6); }
 .wb-token-ids code { padding: 3px var(--space-6); background: var(--code-surface); border: 1px solid var(--border); border-radius: 4px; }
-.wb-token-ids code.wb-token-learned { background: var(--primary-surface); border-color: var(--primary-border); color: var(--text); font-weight: 600; }
+.wb-token-ids code.wb-token-learned { background: var(--primary-surface); border-color: var(--primary-border); color: var(--text); font-weight: var(--weight-strong); }
 .wb-token-legend { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6); margin-block-start: var(--space-8); color: var(--text-muted); font-size: var(--type-12); }
 .wb-token-legend span { display: inline-block; inline-size: 12px; block-size: 12px; border-radius: 3px; background: var(--code-surface); border: 1px solid var(--border); }
 .wb-token-legend span:not(:first-child) { margin-inline-start: var(--space-8); }
@@ -61,7 +61,7 @@
 .lineage-node > .wb-muted { display: block; margin-bottom: var(--space-8); }
 .lineage-arrow { flex: 0 0 auto; color: var(--text-muted); }
 .context-block-editor { margin: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-8); min-width: 0; }
-.context-block-editor legend { font-size: 15px; font-weight: 650; padding: 0 var(--space-6); }
+.context-block-editor legend { font-size: 15px; font-weight: var(--weight-strong); padding: 0 var(--space-6); }
 .context-editor-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 240px), 1fr)); gap: 14px; }
 .context-editor-card { padding: var(--space-16); background: var(--surface-subtle); border: 1px solid var(--border); border-radius: var(--radius-7); min-width: 0; overflow-wrap: anywhere; }
 .context-editor-card label { display: block; font-size: var(--type-13); margin-bottom: var(--space-8); }

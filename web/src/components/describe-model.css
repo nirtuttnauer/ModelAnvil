@@ -20,7 +20,7 @@
   .describe-label { display: inline-flex; align-items: center; gap: var(--space-8); }
   .describe-guessed { font-size: var(--type-12); }
   .describe-device { display: grid; gap: var(--space-8); }
-  .describe-device .describe-label { font-weight: 600; font-size: var(--type-13); }
+  .describe-device .describe-label { font-weight: var(--weight-strong); font-size: var(--type-13); }
   .describe-metric { margin: 0; font-size: var(--type-13); }
   .describe-base { display: grid; gap: var(--space-4); margin: 0; }
   .describe-status { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--type-13); }
@@ -29,7 +29,7 @@
   .describe-steps li p { margin: var(--space-4) 0 0; font-size: var(--type-13); color: var(--text-secondary); }
   .describe-step-number { display: inline-grid; place-items: center; width: 28px; height: 28px; border-radius: 999px; border: 1px solid var(--border); font-size: var(--type-13); font-variant-numeric: tabular-nums; color: var(--text-secondary); }
   .describe-steps li[data-human] .describe-step-number { border-color: var(--primary-border); background: var(--primary-surface); color: var(--primary); }
-  .describe-step-title { font-weight: 600; margin-inline-end: var(--space-8); }
+  .describe-step-title { font-weight: var(--weight-strong); margin-inline-end: var(--space-8); }
   .describe-today { margin: 0; font-size: var(--type-13); }
   .describe-applied { display: flex; align-items: center; gap: var(--space-8); }
   .describe-spin { animation: describe-spin 1s linear infinite; }
