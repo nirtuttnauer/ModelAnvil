@@ -28,11 +28,26 @@ function kindLabel(kind: string): string {
 
 interface Batch { batch_id: string; cycle_no: number; status: string; sample_count: number; reviewed_count: number; approved_count: number; drafting_model_id: string | null }
 interface Snapshot { dataset_revision_id?: string | null; snapshot_id: string; cycle_no: number; item_count: number; manifest_digest: string }
+interface LabelForecast {
+  state: 'reached' | 'needs_cycles' | 'not_improving' | 'unsteady' | 'out_of_reach' | 'forecast';
+  target_accuracy: number; current_labels: number; cycles_used: number[];
+  cycles_short?: number; max_growth?: number; more_labels?: number; range?: [number, number];
+}
+function forecastText(f: LabelForecast): string {
+  const goal = `${Math.round(f.target_accuracy * 100)}%`;
+  if (f.state === 'forecast' && f.range && f.more_labels !== undefined) {
+    const low = f.range[0] - f.current_labels, high = f.range[1] - f.current_labels;
+    return t(low === high ? 'ann.forecastExact' : 'ann.forecastRange', { more: f.more_labels, low, high, goal, cycles: f.cycles_used.length });
+  }
+  if (f.state === 'needs_cycles') return t('ann.forecastNeedsCycles', { n: f.cycles_short || 1, goal });
+  if (f.state === 'out_of_reach') return t('ann.forecastOutOfReach', { goal, times: f.max_growth || 20, count: f.current_labels });
+  return t(f.state === 'reached' ? 'ann.forecastReached' : f.state === 'unsteady' ? 'ann.forecastUnsteady' : 'ann.forecastNotImproving', { goal });
+}
 interface Campaign {
   configuration?: { source_revision?: string; protected_source_groups?: string[]; audit_sample_refs?: string[] }; campaign_id: string; name: string; status: string; seed_mode: string; current_cycle: number; max_cycles: number;
   budget_limit_dollars: number; accumulated_cost_dollars: number; active_model_id: string | null;
   label_schema: { kind: string; classes: string[] }; rubric: { guidelines_text: string } | null;
-  batches: Batch[]; snapshots: Snapshot[];
+  batches: Batch[]; snapshots: Snapshot[]; label_forecast?: LabelForecast | null;
 }
 function spanRows(raw: string): boolean {
   try { return readRecords(raw).every(row => Object.keys(row).every(key => ['start', 'end', 'label'].includes(key))); }
@@ -363,6 +378,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       </>}
     </Section>
     {campaign && <Section title={t('ann.snapshots')} description={t('ann.snapshotsDesc')}>
+      {campaign.label_forecast && <Notice as="p" tone={campaign.label_forecast.state === 'forecast' || campaign.label_forecast.state === 'reached' ? 'info' : 'neutral'} role="status"><strong>{t('ann.forecast')}</strong> {forecastText(campaign.label_forecast)}</Notice>}
       {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
     </Section>}
     {campaign && batch && <Disclosure summary={t('ann.insights')} variant="card"><div className="ml-charts">

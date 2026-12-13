@@ -64,6 +64,15 @@ Task metrics depend on labels: classification can use accuracy and per-class pre
 
 Maintain separate states for predicted, human-authored, model-origin accepted, human-corrected, rejected, skipped, and adjudicated records. Review state and provenance are separate fields. Export filters can choose approved human-only origins or approved model-assisted labels while retaining lineage. Unreviewed pseudo-label training is outside the default loop.
 
+### Label forecast
+
+A campaign that trains and scores real cycles shows how many more reviewed labels it probably needs to reach its cycle accuracy goal (`min_accuracy`, 70% by default). It also comes back as `label_forecast` on the campaign in the API.
+
+- **How:** each closed cycle that recorded a finite accuracy on the protected suite gives one point (cumulative labels, accuracy). The error is fitted as a power of the label count, `error = a * labels ** -b`, a straight line in log-log space, and solved for the goal.
+- **Range:** the fit is redone leaving out each cycle in turn. The answer shows the lowest and highest of those, rounded up to two significant figures.
+- **When it says no number:** fewer than three scored cycles with different label counts (`needs_cycles`), accuracy not rising (`not_improving`), a trend that flips when one cycle is left out (`unsteady`), or an answer more than 20 times the labels so far (`out_of_reach`). `reached` means the latest cycle already met the goal.
+- **Limit:** each cycle also trains for more steps and may start from the previous candidate, so the curve mixes more data with more training. Read the number as a guide for planning review effort, not as a promise.
+
 ## Versions and recovery
 
 The lineage chain is campaign → cycle → batch/source IDs → original draft revision → human review revisions → approved dataset snapshot → training run → labeling model version → qualification report → next-batch assignment. Include schema, rubric, prompt/context recipe, model, tokenizer/processor, environment, and recipe versions. Model training and prediction remain separately metered jobs.

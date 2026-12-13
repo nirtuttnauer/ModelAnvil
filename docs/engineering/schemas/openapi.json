@@ -11374,6 +11374,13 @@
             "items": {
               "$ref": "#/components/schemas/AnnotationSnapshot"
             }
+          },
+          "label_forecast": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "description": "For campaigns that train and score real cycles: how many more reviewed labels are likely needed to reach the cycle accuracy goal, fitted from each closed cycle's accuracy. state is reached, needs_cycles, not_improving, unsteady, out_of_reach or forecast; forecast adds labels_needed, more_labels and range. Null when the campaign scores no cycles."
           }
         }
       },
