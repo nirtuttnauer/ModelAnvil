@@ -7,6 +7,12 @@ export interface TrainingSourceInspection {
   columns: string[]; row_count: number; sample_rows: Record<string, string>[];
   source_digest: string; recommended_mapping: TrainingColumnMapping; limits: string;
   validation: TrainingDatasetValidation;
+  /** Set when the file was a Label Studio or Argilla export, converted to prompt/response rows. */
+  labeling_export?: LabelingExportSummary | null;
+}
+export interface LabelingExportSummary {
+  tool: 'label_studio' | 'argilla'; tool_name: string; question: string; tasks: number; imported: number;
+  left_out_unlabeled: number; left_out_disagreement: number; left_out_no_text: number; other_questions: string[]; message: string;
 }
 export interface TrainingDatasetValidation {
   checked_rows: number; invalid_rows: number; missing_value_rows: number; duplicate_rows: number; formatting_error_rows: number;

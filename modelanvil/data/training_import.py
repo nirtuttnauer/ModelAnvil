@@ -14,6 +14,12 @@ ROLE_PREFIX_TEMPLATE = "{% for message in messages %}{{ message['role'] | capita
 
 
 def source_records(raw):
+    return read_source(raw)[0]
+
+
+def read_source(raw):
+    """Parse a training file. Returns (records, summary); summary describes a converted labeling-tool export, else None."""
+    from modelanvil.data import labeling_exports
     if not isinstance(raw, bytes) or not 0 < len(raw) <= 16 * 1024**2:
         raise SourceImportError('Choose a nonempty training file of at most 16 MiB.')
     try:
@@ -27,7 +33,7 @@ def source_records(raw):
                 raise ValueError()
         elif text.lstrip().startswith('{'):
             records = [json.loads(line, object_pairs_hook=_object, parse_constant=_constant)
-                       for line in islice((line for line in text.splitlines() if line.strip()), 1001)]
+                       for line in islice((line for line in text.splitlines() if line.strip()), labeling_exports.MAX_TASKS + 1)]
         else:
             reader = csv.DictReader(io.StringIO(text, newline=''), strict=True)
             headers = [h.strip().lower() for h in reader.fieldnames] if reader.fieldnames else []
@@ -37,6 +43,13 @@ def source_records(raw):
             records = list(islice(reader, 1001))
     except (ValueError, TypeError, RecursionError, csv.Error):
         raise SourceImportError('The file is malformed. Use one JSON object per line, a JSON array, or a CSV with unique column names.') from None
+    summary = None
+    tool = labeling_exports.detect(records) if isinstance(records, list) else None
+    if tool:
+        try:
+            records, summary = labeling_exports.convert(records, tool)
+        except labeling_exports.ExportError as exc:
+            raise SourceImportError(str(exc)) from None
     if not records or len(records) > 1000:
         raise SourceImportError('Use between 1 and 1,000 training examples.')
     for number, record in enumerate(records, 1):
@@ -44,7 +57,7 @@ def source_records(raw):
             raise SourceImportError(f'Example {number}: expected an object with named columns.')
         if len(record) > 64 or any(not isinstance(key, str) or not key or len(key) > 128 for key in record):
             raise SourceImportError(f'Example {number}: use at most 64 columns with nonempty names of at most 128 characters.')
-    return records
+    return records, summary
 
 
 def drop_source_rows(raw, rows):
@@ -54,10 +67,14 @@ def drop_source_rows(raw, rows):
     """
     if not isinstance(rows, list) or not rows or len(rows) > 1000 or not all(isinstance(n, int) and not isinstance(n, bool) and n > 0 for n in rows):
         raise SourceImportError('Choose between 1 and 1,000 row numbers to remove.')
-    records = source_records(raw)  # Same parsing and limits as validation.
+    records, summary = read_source(raw)  # Same parsing and limits as validation.
     drop = set(rows)
     if max(drop) > len(records):
         raise SourceImportError('A row to remove is past the end of the file.')
+    if summary:
+        # Row numbers count the converted examples, so the cleaned file is those examples.
+        kept = [record for number, record in enumerate(records, 1) if number not in drop]
+        return json.dumps(kept, ensure_ascii=False, indent=1) + '\n', 'application/json'
     text = raw.decode('utf-8-sig')
     if text.lstrip().startswith('['):
         kept = [record for number, record in enumerate(json.loads(text), 1) if number not in drop]
@@ -144,7 +161,7 @@ def mapped_record(record, mapping, number):
 
 
 def inspect_training_source(raw, source_mapping=None):
-    records = source_records(raw)
+    records, summary = read_source(raw)
     columns = list(dict.fromkeys(key for record in records for key in record))
     if len(columns) > 64:
         raise SourceImportError('Use at most 64 different source columns across the file.')
@@ -171,7 +188,8 @@ def inspect_training_source(raw, source_mapping=None):
         samples.append(cells)
     return {'row_count': len(records), 'columns': columns, 'sample_rows': samples, 'recommended_mapping': recommended,
             'validation': validate_training_source(records, hashlib.sha256(raw).hexdigest(), recommended if source_mapping is None else source_mapping),
-            'source_digest': hashlib.sha256(raw).hexdigest(), 'limits': 'First 5 source rows; cells longer than 300 characters are abbreviated. Full values are used for validation and training.'}
+            'source_digest': hashlib.sha256(raw).hexdigest(), 'limits': 'First 5 source rows; cells longer than 300 characters are abbreviated. Full values are used for validation and training.',
+            'labeling_export': summary}
 
 
 def validate_training_source(records, source, source_mapping=None):
