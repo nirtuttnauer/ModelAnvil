@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Over-the-air updates you can see: the desktop app shows the update downloading, then "ready to install" with Restart now, Later and the release notes, and how many jobs a restart would stop. If a new version fails to start, the app goes back to the previous one by itself, with the database as it was, and skips that version. Browser tabs left open across a server upgrade offer a reload, server installs show a dismissible "new release" note, and a self-host `upgrade` that fails rolls back its release and database automatically. (282)
 - Canary rollouts and model memory for deployments (both experimental and off by default). `MODELANVIL_EXPERIMENTAL_CANARY=1` lets a new version answer a share of live traffic first: it goes live once it has answered as well as the current version, and is rolled back the moment it answers clearly worse. `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1` records what each version learned and why it went live (fixes, test scores, canary results), shown on the Failure inbox page.
 - The head-to-head benchmark can run the large side through `claude -p` (`--contestant claude-cli`), on a machine signed in to Claude Code, without an API key.
 - Describe the model you want: a sentence becomes an editable model spec (job, labels, language, size, device, latency) and a build plan with the base model, training time and steps. Guessed fields are marked, and "Use this plan" fills in the teacher's examples brief.
@@ -33,12 +34,18 @@ Numbers in parentheses are pull requests.
 ### Fixed
 
 - Turning home-computer helper mode on or off no longer fails with a server error while recording it in the audit log.
+- Model builds, from the first real run on a laptop: the teacher's answer is read even when split over several JSON arrays; sampled teacher calls get fresh seeds so rewrites are not word-for-word repeats; the teacher must write the user's own words, and messages that describe themselves or name their label are rewritten and kept out of the blind test; the strongest available chat model is the teacher (with a warning when it is the model being trained); the blind test scores a sorting answer only when it is the label, not a reply that mentions it, and the base model is given the job's instructions; a failed model call shows its real reason instead of "internal error".
+- Loading a model for training or chat on a nearly full disk now says it needs free space (and how much) instead of "Model artifact bytes are unavailable" or "Model could not load or generate".
 - Two imported-model fine-tunes finished within about a minute of each other no longer fail to publish with a duplicate model name.
 - An accepted candidate counts as an improvement only on a decisive win, not on higher accuracy from a few cases.
 - The replay regression gate fails when any slice regressed.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.
 
 ### Changed
+- Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
+- Data Lab: each dataset version opens with a quiet panel icon at the end of its row, the same as Workflows and run history, instead of an "Inspect" button.
+- Evaluate: the verdict card is a neutral card again; the verdict colour lives only in its icon tile, so a good result no longer floods the page with green.
+- Calmer surfaces: icon-only row actions stay neutral until hovered, model hub staff picks use neutral borders with a secondary Download (the hub's Search stays the one primary action), and helper strips and forms (recipe plugins, context tips, pairing and server forms, recovery review) drop accent borders and tints.
 - Run details: the run's properties (state, progress, worker, lease, evidence, run ID) now sit in a quiet side panel beside the report on wide screens, and in a compact two-column list on phones, instead of a card or a collapsed "Run operations" section.
 
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.

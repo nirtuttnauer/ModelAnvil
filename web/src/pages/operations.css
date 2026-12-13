@@ -6,6 +6,8 @@
   .ops-page > p { margin: 0; }
   .ops-main { display: grid; gap: var(--space-12); min-width: 0; }
   .ops-search { width: 240px; max-width: 100%; }
+  .ops-filters { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8) var(--space-16); min-width: 0; }
+  .ops-filter-count { margin-inline-start: var(--space-6); color: var(--text-muted); font-variant-numeric: tabular-nums; }
   .ops-count { margin: 0; font-size: var(--type-13); color: var(--text-muted); }
   .ops-row-end { width: 1%; text-align: end; white-space: nowrap; }
   .ops-page td small { display: block; color: var(--text-muted); }

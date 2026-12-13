@@ -62,7 +62,7 @@ python3 modelanvil.py upgrade --directory "$HOME/ModelAnvil" \
   --release /path/to/new-verified-release --backup /private/new-upgrade-backup
 ```
 
-Upgrade verifies and stages the new release, retains the previous images/package, creates the paired backup while writes are stopped, then migrates and restarts. Keep the same instance directory and Docker project so user data stays attached. A failed schema upgrade requires diagnosis or an isolated restore using the matching old release; code rollback does not reverse database migrations automatically. Qualification of future schema changes remains a release-specific gate.
+Upgrade verifies and stages the new release, retains the previous images/package, creates the paired backup while writes are stopped, then migrates and restarts. Keep the same instance directory and Docker project so user data stays attached. If migrations or the restart fail, the upgrade rolls itself back: it puts the previous release back, restores the database from the paired backup it just took (which also undoes any migrations the new release ran), restarts, and records the failed attempt in `instance.json`. The failed release stays in `release-history/` for diagnosis. If the rollback itself fails, the error names the backup and retained release to restore by hand. Qualification of future schema changes remains a release-specific gate.
 
 ```sh
 python3 modelanvil.py uninstall --directory "$HOME/ModelAnvil"

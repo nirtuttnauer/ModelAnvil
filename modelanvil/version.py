@@ -91,8 +91,12 @@ def _summarize(payload: dict) -> dict:
             'published_at': payload.get('published_at') or payload.get('pub_date'), 'notes': notes[:4000]}
 
 
-def update_status(*, force: bool = False, fetch=None, now=None) -> dict:
-    """What version is running and whether a newer release is out."""
+def update_status(*, force: bool = False, fetch=None, now=None, cached_only: bool = False) -> dict:
+    """What version is running and whether a newer release is out.
+
+    ``cached_only`` answers from the last check without contacting the feed (for the workspace banner,
+    which loads on every page: the feed is only asked when someone checks).
+    """
     current = current_version()
     base = {'current': current, 'releases_url': RELEASES_PAGE}
     enabled, reason = _enabled()
@@ -105,8 +109,10 @@ def update_status(*, force: bool = False, fetch=None, now=None) -> dict:
     clock = now or time.time
     with _lock:
         cached = _cache.get(feed)
-        if cached and not force and clock() < cached['expires']:
+        if cached and not force and (cached_only or clock() < cached['expires']):
             result = dict(cached['result'])
+        elif cached_only:
+            result = {'checked': False, 'reason': 'not_checked', 'latest': None}
         else:
             try:
                 summary = _summarize((fetch or _fetch)(feed, 5.0))

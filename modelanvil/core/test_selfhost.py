@@ -122,6 +122,37 @@ class InstallerBoundaryTests(SimpleTestCase):
             with self.assertRaises(installer.InstallError):instance.backup(self.root/'backup',restart=False)
             restart.assert_called_once()
 
+    def test_failed_upgrade_rolls_back_release_and_database_then_restarts_the_previous_version(self):
+        import shutil
+        old,_=self.package();root=self.root/'instance';root.mkdir();shutil.copytree(old,root/'release')
+        instance=self.instance(root);instance.state.update(host='localhost',bind='127.0.0.1',http_port=18080,https_port=18443,version='test1')
+        installer.write_json(root/'instance.json',instance.state)
+        (root/'.env').write_text('DJANGO_SECRET_KEY='+'k'*40+'\nPOSTGRES_PASSWORD='+'p'*40+'\n')
+        new=self.root/'new';shutil.copytree(old,new);manifest=installer.read_json(new/'release.json');manifest['version']='test2'
+        installer.write_json(new/'release.json',manifest)
+        backup=self.root/'backup'
+        def fake_backup(destination,restart=True):
+            destination.mkdir();(destination/'database.dump').write_bytes(b'paired dump')
+        commands=[]
+        def compose(*args,**kwargs):
+            commands.append(args)
+            if args[:4]==('run','--rm','-T','migrate') and len(args)==4:raise installer.InstallError('Docker operation failed: compose.')
+            return b''
+        with patch.object(instance,'load_images'),patch.object(instance,'backup',side_effect=fake_backup),\
+                patch.object(instance,'compose',side_effect=compose),patch.object(instance,'start') as start:
+            with self.assertRaisesRegex(installer.InstallError,'test2 failed .*previous release test1 and its data were restored'):
+                instance.upgrade(new,backup)
+        self.assertEqual(installer.read_json(root/'release/release.json')['version'],'test1')
+        self.assertEqual(instance.state['version'],'test1');start.assert_called_once()
+        restore=[c for c in commands if 'pg_restore' in c];self.assertEqual(len(restore),1)
+        # The schema is emptied first, so tables the failed release added cannot block or outlive the restore.
+        reset=commands.index(next(c for c in commands if 'psql' in c));self.assertLess(reset,commands.index(restore[0]))
+        self.assertIn('DROP SCHEMA public CASCADE; CREATE SCHEMA public;',commands[reset])
+        saved=installer.read_json(root/'instance.json');self.assertEqual(saved['version'],'test1')
+        self.assertEqual(saved['failed_upgrades'][0]['version'],'test2')
+        self.assertTrue(Path(saved['failed_upgrades'][0]['release_retained']).joinpath('release.json').is_file())
+        self.assertIn('MODELANVIL_API_IMAGE',(root/'.env').read_text())
+
     def test_compose_plugin_is_exposed_without_forwarding_host_docker_credentials(self):
         import os
         import stat

@@ -1,16 +1,30 @@
-//! Updates from signed GitHub releases.
+//! Updates from signed GitHub releases, with a rollback if a new version fails to start.
 //!
 //! Release builds get an updater configuration (public key and endpoint) from
 //! CI only when the repository has an update signing key. Builds without one,
 //! such as local and pull request builds, keep the tray item but it opens the
 //! releases page instead, so nothing here needs a key to compile or run.
+//!
+//! The shell shares what it is doing with the backend through small JSON files
+//! in `<data folder>/updates/` (see modelanvil/desktop_updates.py), so the web
+//! app can show the update in the workspace and ask for the restart:
+//!
+//! - `state.json` (written here): idle, checking, downloading, ready, installing, error.
+//! - `request.json` (written by the backend): "install" or "check"; polled and removed here.
+//! - `pending.json` (written here just before installing): the version being left.
+//! - `outcome.json` (written here on the first start after an update): updated or rolled back.
+//!
+//! Rollback: if the first start after an update fails, the shell restores the
+//! database copy the backend took before migrating, installs the previous
+//! release (its own signed latest.json), and skips the failed version.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, SystemTime, UNIX_EPOCH};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde::{Deserialize, Serialize};
+use serde_json::json;
 use tauri::menu::{CheckMenuItem, MenuItem};
 use tauri::{AppHandle, Manager, Wry};
 use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
@@ -24,6 +38,11 @@ const RELEASES_URL: &str = "https://github.com/nirtuttnauer/ModelAnvil/releases"
 /// Leave the first minutes after launch to the backend and the person.
 const FIRST_CHECK_DELAY: Duration = Duration::from_secs(90);
 const CHECK_INTERVAL: Duration = Duration::from_secs(6 * 60 * 60);
+const REQUEST_POLL: Duration = Duration::from_secs(2);
+/// A restart request older than this was not meant for this run.
+const REQUEST_TTL: u64 = 10 * 60;
+/// How long after installing an update its first start still counts as "just updated".
+const PENDING_TTL: u64 = 7 * 24 * 60 * 60;
 
 #[derive(Serialize, Deserialize)]
 struct Preferences {
@@ -31,10 +50,32 @@ struct Preferences {
     automatic: bool,
     #[serde(default)]
     last_check: u64,
+    /// A version that failed to start and was rolled back: never offered again.
+    #[serde(default)]
+    skipped: Option<String>,
 }
 
 fn enabled() -> bool {
     true
+}
+
+impl Default for Preferences {
+    fn default() -> Self {
+        Preferences { automatic: true, last_check: 0, skipped: None }
+    }
+}
+
+/// Written just before an update is installed.
+#[derive(Serialize, Deserialize, Clone)]
+struct Pending {
+    from: String,
+    to: String,
+    at: u64,
+    /// The previous release's own update manifest, for a rollback.
+    #[serde(default)]
+    rollback_endpoint: Option<String>,
+    #[serde(default)]
+    notes: Option<String>,
 }
 
 /// An update that has been downloaded and verified, waiting for a restart.
@@ -64,31 +105,77 @@ pub fn init(app: &AppHandle) -> tauri::Result<()> {
     Ok(())
 }
 
+fn now() -> u64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs()).unwrap_or(0)
+}
+
+fn current_version(app: &AppHandle) -> String {
+    app.package_info().version.to_string()
+}
+
+// ---- files ---------------------------------------------------------------
+
 fn preferences_path(app: &AppHandle) -> Option<PathBuf> {
     app.path().app_config_dir().ok().map(|dir| dir.join("updates.json"))
 }
 
-fn load_preferences(app: &AppHandle) -> Preferences {
-    preferences_path(app)
-        .and_then(|path| std::fs::read(path).ok())
-        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
-        .unwrap_or(Preferences { automatic: true, last_check: 0 })
+/// The same folder the backend gets as --data-dir.
+fn updates_dir(app: &AppHandle) -> Option<PathBuf> {
+    app.path().app_data_dir().ok().map(|dir| dir.join("updates"))
 }
 
-fn save_preferences(app: &AppHandle, preferences: &Preferences) {
-    if let Some(path) = preferences_path(app) {
-        if let Some(parent) = path.parent() {
-            let _ = std::fs::create_dir_all(parent);
-        }
-        if let Ok(bytes) = serde_json::to_vec_pretty(preferences) {
-            let _ = std::fs::write(path, bytes);
+fn read_json<T: for<'de> Deserialize<'de>>(path: Option<PathBuf>) -> Option<T> {
+    path.and_then(|path| std::fs::read(path).ok()).and_then(|bytes| serde_json::from_slice(&bytes).ok())
+}
+
+/// Write through a temporary file so the backend never reads half a file.
+fn write_json<T: Serialize>(path: Option<PathBuf>, value: &T) {
+    let Some(path) = path else { return };
+    if let Some(parent) = path.parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
+    if let Ok(bytes) = serde_json::to_vec_pretty(value) {
+        let temporary = path.with_extension("json.tmp");
+        if std::fs::write(&temporary, bytes).is_ok() {
+            let _ = std::fs::rename(&temporary, &path);
         }
     }
 }
 
-fn now() -> u64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map(|elapsed| elapsed.as_secs()).unwrap_or(0)
+fn file(app: &AppHandle, name: &str) -> Option<PathBuf> {
+    updates_dir(app).map(|dir| dir.join(name))
 }
+
+fn load_preferences(app: &AppHandle) -> Preferences {
+    read_json(preferences_path(app)).unwrap_or_default()
+}
+
+fn save_preferences(app: &AppHandle, preferences: &Preferences) {
+    write_json(preferences_path(app), preferences);
+}
+
+/// Tell the web app what the updater is doing.
+fn publish(app: &AppHandle, state: &str, version: Option<&str>, notes: Option<&str>, progress: Option<(u64, Option<u64>)>, error: Option<&str>) {
+    let preferences = load_preferences(app);
+    write_json(
+        file(app, "state.json"),
+        &json!({
+            "state": state,
+            "current": current_version(app),
+            "version": version,
+            "notes": notes,
+            "downloaded": progress.map(|(done, _)| done),
+            "total": progress.and_then(|(_, total)| total),
+            "error": error,
+            "checked_at": preferences.last_check,
+            "automatic": preferences.automatic,
+            "configured": configured(app),
+            "updated_at": now(),
+        }),
+    );
+}
+
+// ---- tray ----------------------------------------------------------------
 
 pub fn automatic(app: &AppHandle) -> bool {
     configured(app) && load_preferences(app).automatic
@@ -117,11 +204,23 @@ fn message(app: &AppHandle, title: &str, text: &str, kind: MessageDialogKind) {
     app.dialog().message(text).title(title).kind(kind).buttons(MessageDialogButtons::Ok).show(|_| {});
 }
 
-/// Checks every few hours while automatic checks are on.
+/// Checks every few hours while automatic checks are on, and answers the
+/// web app's "Restart now" and "Check now" buttons.
 pub fn start_background_checks(app: AppHandle) {
     if !configured(&app) {
+        publish(&app, "idle", None, None, None, None);
         return;
     }
+    if app.state::<UpdateState>().ready.lock().unwrap().is_none() {
+        publish(&app, "idle", None, None, None, None);
+    }
+    let requests = app.clone();
+    tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(REQUEST_POLL).await;
+            take_request(&requests);
+        }
+    });
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(FIRST_CHECK_DELAY).await;
         loop {
@@ -133,6 +232,35 @@ pub fn start_background_checks(app: AppHandle) {
             tokio::time::sleep(Duration::from_secs(15 * 60)).await;
         }
     });
+}
+
+#[derive(Deserialize)]
+struct Request {
+    action: String,
+    #[serde(default)]
+    at: u64,
+}
+
+fn take_request(app: &AppHandle) {
+    let path = file(app, "request.json");
+    let Some(request) = read_json::<Request>(path.clone()) else { return };
+    if let Some(path) = path {
+        let _ = std::fs::remove_file(path);
+    }
+    if now().saturating_sub(request.at) > REQUEST_TTL {
+        return;
+    }
+    match request.action.as_str() {
+        "install" => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || install(&handle));
+        }
+        "check" => {
+            let handle = app.clone();
+            tauri::async_runtime::spawn(async move { check(handle, false).await });
+        }
+        _ => {}
+    }
 }
 
 /// The tray item: install a downloaded update, or check now.
@@ -149,34 +277,42 @@ pub fn menu_clicked(app: &AppHandle) {
     tauri::async_runtime::spawn(async move { check(app, true).await });
 }
 
+// ---- checking and downloading --------------------------------------------
+
 /// Check, and download the update in the background if there is one.
-/// `interactive` checks also report "up to date" and errors.
+/// `interactive` checks (from the tray) also report "up to date" and errors.
 async fn check(app: AppHandle, interactive: bool) {
     let state = app.state::<UpdateState>();
-    if state.busy.swap(true, Ordering::SeqCst) {
+    if state.ready.lock().unwrap().is_some() || state.busy.swap(true, Ordering::SeqCst) {
         return;
     }
     if interactive {
         set_label(&app, "Checking for updates…");
     }
+    publish(&app, "checking", None, None, None, None);
     let result = find_and_download(&app).await;
     let mut preferences = load_preferences(&app);
     preferences.last_check = now();
     save_preferences(&app, &preferences);
     state.busy.store(false, Ordering::SeqCst);
     match result {
-        Ok(Some(version)) => {
+        Ok(Some((version, notes))) => {
             set_label(&app, &format!("Restart to update to {version}"));
-            confirm_restart(&app);
+            publish(&app, "ready", Some(&version), notes.as_deref(), None, None);
+            // The workspace shows its own "Restart now" prompt (and the tray
+            // item says so); a dialog only answers a check from the tray.
+            if interactive {
+                confirm_restart(&app);
+            }
         }
         Ok(None) => {
             set_label(&app, CHECK_LABEL);
+            publish(&app, "idle", None, None, None, None);
             if interactive {
-                let current = app.package_info().version.to_string();
                 message(
                     &app,
                     "ModelAnvil is up to date",
-                    &format!("You have the latest version, {current}."),
+                    &format!("You have the latest version, {}.", current_version(&app)),
                     MessageDialogKind::Info,
                 );
             }
@@ -184,6 +320,7 @@ async fn check(app: AppHandle, interactive: bool) {
         Err(error) => {
             eprintln!("[updates] check failed: {error}");
             set_label(&app, CHECK_LABEL);
+            publish(&app, "error", None, None, None, Some(&error));
             if interactive {
                 message(
                     &app,
@@ -196,17 +333,48 @@ async fn check(app: AppHandle, interactive: bool) {
     }
 }
 
-async fn find_and_download(app: &AppHandle) -> Result<Option<String>, String> {
-    let updater = app.updater().map_err(|error| error.to_string())?;
+async fn find_and_download(app: &AppHandle) -> Result<Option<(String, Option<String>)>, String> {
+    let skipped = load_preferences(app).skipped;
+    let updater = app
+        .updater_builder()
+        .version_comparator(move |current, remote| {
+            remote.version > current && skipped.as_deref() != Some(remote.version.to_string().as_str())
+        })
+        .build()
+        .map_err(|error| error.to_string())?;
     let Some(update) = updater.check().await.map_err(|error| error.to_string())? else {
         return Ok(None);
     };
     let version = update.version.clone();
+    let notes = update.body.clone();
     set_label(app, &format!("Downloading {version}…"));
-    // download() verifies the signature against the bundled public key.
-    let bytes = update.download(|_, _| {}, || {}).await.map_err(|error| error.to_string())?;
+    let bytes = download(app, &update).await?;
     *app.state::<UpdateState>().ready.lock().unwrap() = Some(Ready { update, bytes });
-    Ok(Some(version))
+    Ok(Some((version, notes)))
+}
+
+/// Download with progress for the workspace. download() verifies the
+/// signature against the bundled public key before returning the bytes.
+async fn download(app: &AppHandle, update: &Update) -> Result<Vec<u8>, String> {
+    let version = update.version.clone();
+    let notes = update.body.clone();
+    publish(app, "downloading", Some(&version), notes.as_deref(), Some((0, None)), None);
+    let progress = app.clone();
+    let mut done: u64 = 0;
+    let mut last = Instant::now();
+    update
+        .download(
+            move |chunk, total| {
+                done += chunk as u64;
+                if last.elapsed() >= Duration::from_millis(750) {
+                    last = Instant::now();
+                    publish(&progress, "downloading", Some(&version), notes.as_deref(), Some((done, total)), None);
+                }
+            },
+            || {},
+        )
+        .await
+        .map_err(|error| error.to_string())
 }
 
 fn confirm_restart(app: &AppHandle) {
@@ -219,7 +387,7 @@ fn confirm_restart(app: &AppHandle) {
         .message(format!(
             "ModelAnvil {version} is downloaded and ready. Restarting stops any training that is running; \
              your projects, models and settings stay as they are.\n\n\
-             You can also restart later from the tray icon."
+             You can also restart later from the tray icon or the workspace."
         ))
         .title("Update ready")
         .kind(MessageDialogKind::Info)
@@ -231,11 +399,43 @@ fn confirm_restart(app: &AppHandle) {
         });
 }
 
+// ---- installing -----------------------------------------------------------
+
+/// The previous release's own manifest, so a rollback installs exactly that version.
+fn rollback_endpoint(app: &AppHandle, version: &str) -> Option<String> {
+    let endpoint = app
+        .config()
+        .plugins
+        .0
+        .get("updater")?
+        .get("endpoints")?
+        .as_array()?
+        .first()?
+        .as_str()?
+        .to_string();
+    endpoint
+        .contains("/releases/latest/download/")
+        .then(|| endpoint.replace("/releases/latest/download/", &format!("/releases/download/v{version}/")))
+}
+
 /// Stop the backend so its files are free, install, and start the new version.
 fn install(app: &AppHandle) {
     let Some(ready) = app.state::<UpdateState>().ready.lock().unwrap().take() else {
         return;
     };
+    let from = current_version(app);
+    let to = ready.update.version.clone();
+    publish(app, "installing", Some(&to), ready.update.body.as_deref(), None, None);
+    write_json(
+        file(app, "pending.json"),
+        &Pending {
+            from: from.clone(),
+            to: to.clone(),
+            at: now(),
+            rollback_endpoint: rollback_endpoint(app, &from),
+            notes: ready.update.body.clone(),
+        },
+    );
     crate::QUITTING.store(true, Ordering::SeqCst);
     app.state::<BackendState>().stop();
     // On Windows install() hands over to the installer, which exits this
@@ -243,15 +443,171 @@ fn install(app: &AppHandle) {
     match ready.update.install(&ready.bytes) {
         Ok(()) => app.restart(),
         Err(error) => {
+            if let Some(path) = file(app, "pending.json") {
+                let _ = std::fs::remove_file(path);
+            }
             crate::QUITTING.store(false, Ordering::SeqCst);
             set_label(app, CHECK_LABEL);
+            publish(app, "error", Some(&to), None, None, Some(&error.to_string()));
             message(
                 app,
                 "The update could not be installed",
-                &format!("{error}\n\nModelAnvil will keep running the current version. Open it again from the tray icon."),
+                &format!("{error}\n\nModelAnvil will keep running the current version."),
                 MessageDialogKind::Error,
             );
             crate::restart_backend(app);
+        }
+    }
+}
+
+// ---- after an update: confirm it, or roll back ----------------------------
+
+/// The update this run is the first start of, if any.
+fn pending_for_this_version(app: &AppHandle) -> Option<Pending> {
+    let pending: Pending = read_json(file(app, "pending.json"))?;
+    (pending.to == current_version(app) && now().saturating_sub(pending.at) < PENDING_TTL).then_some(pending)
+}
+
+/// Whether this run is the first start of a freshly installed update.
+pub fn first_start_after_update(app: &AppHandle) -> bool {
+    configured(app) && pending_for_this_version(app).is_some()
+}
+
+/// The backend started: the update worked.
+pub fn backend_started(app: &AppHandle) {
+    let Some(pending) = pending_for_this_version(app) else { return };
+    write_json(
+        file(app, "outcome.json"),
+        &json!({"result": "updated", "version": pending.to, "from": pending.from, "notes": pending.notes, "at": now()}),
+    );
+    if let Some(path) = file(app, "pending.json") {
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+/// True when a failed start was the first after an update, so the shell is
+/// going back to the previous version instead of showing the error.
+pub fn backend_failed(app: &AppHandle, reason: &str) -> bool {
+    if !configured(app) {
+        return false;
+    }
+    let Some(pending) = pending_for_this_version(app) else { return false };
+    // Running out of time (a long migration, a busy computer) is not proof the new version is broken:
+    // show the error and keep pending.json, so the next start confirms the update or rolls it back.
+    if reason.contains("did not start in time") {
+        return false;
+    }
+    let mut preferences = load_preferences(app);
+    preferences.skipped = Some(pending.to.clone());
+    save_preferences(app, &preferences);
+    let handle = app.clone();
+    let reason = reason.to_string();
+    tauri::async_runtime::spawn(async move {
+        if let Err(error) = roll_back(&handle, &pending, &reason).await {
+            eprintln!("[updates] rollback failed: {error}");
+            write_json(
+                file(&handle, "outcome.json"),
+                &json!({"result": "rollback_failed", "version": pending.to, "failed_version": pending.to,
+                        "from": pending.from, "reason": error, "at": now()}),
+            );
+            let detail = format!(
+                "{reason}\n\nGoing back to {} did not work either ({error}). Install {} from {RELEASES_URL}; your data is kept.",
+                pending.from, pending.from
+            );
+            let main = handle.clone();
+            let _ = handle.run_on_main_thread(move || {
+                crate::show_startup_error(&main, "ModelAnvil could not start after updating", &detail)
+            });
+        }
+    });
+    true
+}
+
+/// Put back the database copy the backend took before migrating, when it was
+/// taken for this update, so the previous version can read it again.
+fn restore_database(app: &AppHandle, pending: &Pending) -> Result<(), String> {
+    #[derive(Deserialize)]
+    struct Snapshot {
+        to: String,
+    }
+    let data = app.path().app_data_dir().map_err(|error| error.to_string())?;
+    let folder = data.join("updates").join("rollback");
+    let snapshot = read_json::<Snapshot>(Some(folder.join("snapshot.json")));
+    let usable = snapshot.is_some_and(|snapshot| snapshot.to == pending.to) && folder.join("modelanvil.db").is_file();
+    if !usable {
+        // No copy from before this update. That is fine only if the new version never migrated the database.
+        let migrated = std::fs::read_to_string(data.join("updates").join("db-version"))
+            .map(|version| version.trim() == pending.to)
+            .unwrap_or(false);
+        return if migrated {
+            Err(format!("the database was already upgraded for {} and no copy from before the update was saved", pending.to))
+        } else {
+            Ok(())
+        };
+    }
+    let database = data.join("modelanvil.db");
+    // Keep the newer database too (with its write-ahead log), in case it is needed to recover something.
+    if database.is_file() {
+        let _ = std::fs::copy(&database, folder.join(format!("modelanvil-{}.db", pending.to)));
+    }
+    for suffix in ["-wal", "-shm"] {
+        let live = data.join(format!("modelanvil.db{suffix}"));
+        if live.is_file() {
+            let _ = std::fs::copy(&live, folder.join(format!("modelanvil-{}.db{suffix}", pending.to)));
+        }
+        let _ = std::fs::remove_file(live);
+    }
+    std::fs::copy(folder.join("modelanvil.db"), &database).map_err(|error| format!("could not restore the database: {error}"))?;
+    let _ = std::fs::write(data.join("updates").join("db-version"), &pending.from);
+    Ok(())
+}
+
+async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(), String> {
+    crate::show_startup_status(
+        app,
+        &format!("ModelAnvil {} didn't start", pending.to),
+        &format!("Going back to {}. Your projects and models are kept.", pending.from),
+    );
+    let endpoint = pending.rollback_endpoint.clone().ok_or("this build does not know where the previous release is")?;
+    // Older desktop releases were tagged desktop-vX.Y.Z: try that form too.
+    let mut endpoints = Vec::new();
+    for candidate in [endpoint.clone(), endpoint.replace("/releases/download/v", "/releases/download/desktop-v")] {
+        if !endpoints.iter().any(|known: &url::Url| known.as_str() == candidate) {
+            endpoints.push(candidate.parse::<url::Url>().map_err(|_| "the previous release's address is not valid".to_string())?);
+        }
+    }
+    let target = pending.from.clone();
+    let updater = app
+        .updater_builder()
+        .endpoints(endpoints)
+        .map_err(|error| error.to_string())?
+        .version_comparator(move |_current, remote| remote.version.to_string() == target)
+        .build()
+        .map_err(|error| error.to_string())?;
+    let update = updater
+        .check()
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or_else(|| format!("release {} is not available", pending.from))?;
+    let bytes = download(app, &update).await?;
+    restore_database(app, pending)?;
+    // Only now, with the old release downloaded and the database restored: a failure before this
+    // keeps pending.json so the next start tries the rollback again (for example once back online).
+    if let Some(path) = file(app, "pending.json") {
+        let _ = std::fs::remove_file(path);
+    }
+    write_json(
+        file(app, "outcome.json"),
+        &json!({"result": "rolled_back", "version": pending.from, "failed_version": pending.to,
+                "reason": reason, "at": now()}),
+    );
+    crate::QUITTING.store(true, Ordering::SeqCst);
+    app.state::<BackendState>().stop();
+    match update.install(&bytes) {
+        Ok(()) => app.restart(),
+        Err(error) => {
+            crate::QUITTING.store(false, Ordering::SeqCst);
+            Err(error.to_string())
         }
     }
 }

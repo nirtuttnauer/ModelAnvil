@@ -24,7 +24,7 @@ def fake_chat(trained=True):
         system, user = messages[0]['content'], messages[-1]['content']
         if 'diverse test data' in system:
             return json.dumps([{'name': 'tone', 'values': ['angry', 'calm']}, {'name': 'channel', 'values': ['email', 'chat']}])
-        if 'one realistic user message' in system:
+        if 'write the one message they send' in system:
             label = re.search(r'correct label is "([^"]+)"', user)
             n = next(WORDS)
             return f'[{label.group(1) if label else "help"}] case{n} alpha{n} beta{n} gamma{n}'
@@ -117,8 +117,8 @@ class BuildFlowTests(TestCase):
         self.assertIsNotNone(key.expires_at)
         runs = iter([{'status': 'running', 'current_step': 3, 'total_steps': 30}, {'status': 'completed', 'total_steps': 30, 'latest_loss': 0.4}])
         chats = {'teacher': fake_chat(), 'trained': fake_chat(), 'base': fake_chat(trained=False)}
-        with patch.object(pipeline, 'pick_teacher', return_value='teacher'), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model: chats[model]), \
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
              patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}) as upload, \
              patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}) as start, \
@@ -148,8 +148,8 @@ class BuildFlowTests(TestCase):
         from modelanvil.agent_access import tools
         data = self.start(review='skip')
         chats = {'teacher': fake_chat(), 'trained': fake_chat(trained=False), 'base': fake_chat(trained=False)}
-        with patch.object(pipeline, 'pick_teacher', return_value='teacher'), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model: chats[model]), \
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
              patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
              patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
@@ -164,7 +164,7 @@ class BuildFlowTests(TestCase):
     def test_a_failed_step_fails_the_build_with_its_reason(self):
         from modelanvil.agent_access import tools
         data = self.start(review='skip')
-        with patch.object(pipeline, 'pick_teacher', return_value='teacher'), \
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
              patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
              patch.object(tools, 'start_fine_tune', side_effect=tools.ToolError('Compute is not available for fine-tuning right now.')):
@@ -222,3 +222,101 @@ class BuildFlowTests(TestCase):
         self.assertEqual(viewer.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 403)
         self.assertEqual(viewer.get('/api/v1/model-builds/').status_code, 200)
         self.assertEqual(self.client.get('/api/v1/model-builds/00000000-0000-0000-0000-000000000000/').status_code, 404)
+
+    def test_a_refused_model_call_shows_its_reason_not_internal_error(self):
+        from modelanvil.agent_access import tools
+        data = self.start(review='skip')
+        base_prompts = []
+
+        def base(messages, max_tokens, temperature):
+            base_prompts.append(messages[0])
+            return 'access'
+
+        def broken(messages, max_tokens, temperature):
+            raise tools.ToolError('Chatting with the model failed (HTTP 400): Not enough free disk space to load the model.')
+        chats = {'teacher': fake_chat(), 'trained': broken, 'base': base}
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
+             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
+             patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
+             patch.object(tools, 'get_training_run', return_value={'status': 'completed', 'total_steps': 30}):
+            build = self.run_until(data['build_id'], status='failed')
+        self.assertEqual(build.step, 'evaluate')
+        self.assertIn('Not enough free disk space', build.error)
+        self.assertNotIn('internal error', build.error)
+        self.assertEqual(base_prompts[0]['role'], 'system')
+
+
+class RealRunFindingsTests(SimpleTestCase):
+    """Problems found running a build for real on a laptop with a 1.7B teacher."""
+    brief = {'mode': 'label', 'task': 'Sort support tickets', 'rules': '', 'labels': ['billing', 'access', 'technical'],
+             'language': 'English', 'count': 6}
+
+    def test_dimensions_split_over_several_arrays_are_all_read(self):
+        text = ('[{"name": "topic", "values": ["refund", "login"]}]\n[{"name": "tone", "values": ["calm", "angry"]}]\n'
+                'Also: {"name": "length", "values": ["short", "long"]}')
+        self.assertEqual([d['name'] for d in teacher.parse_dimensions(text)], ['topic', 'tone', 'length'])
+
+    def test_messages_that_describe_themselves_are_caught(self):
+        leaks = ('The customer support representative assigned this support ticket to the access team.',
+                 'Selected label: access', 'The technician is addressing the support ticket from a user\'s perspective.',
+                 'Please route this to the access team, I cannot log in.')
+        for message in leaks:
+            with self.subTest(message=message):
+                self.assertTrue(teacher.gives_away(message, self.brief, 'access'))
+        for message in ('I was charged twice this month.', 'I am a new user and cannot log in.', 'The user portal crashes when I upload.'):
+            with self.subTest(message=message):
+                self.assertEqual(teacher.gives_away(message, self.brief, 'access'), '')
+        self.assertEqual(teacher.gives_away('Selected label: x', {**self.brief, 'mode': 'assistant'}, 'help'), '')
+
+    def test_a_describing_message_is_rewritten_and_never_kept(self):
+        def chat(messages, max_tokens, temperature):
+            system, user = messages[0]['content'], messages[-1]['content']
+            if 'write the one message they send' in system:
+                target = re.search(r'correct label is "([^"]+)"', user).group(1)
+                if 'Reviewers objected' in user:
+                    return f'[{target}] my own words {next(WORDS)} here {next(WORDS)}'
+                return f'The customer assigned this ticket to the {target} team.'
+            return fake_chat()(messages, max_tokens, temperature)
+        examples = teacher.write_examples(self.brief, chat)['examples']
+        self.assertTrue(all(e['status'] == 'verified' and e['rewritten'] for e in examples))
+        self.assertFalse(any('customer' in e['input'] for e in examples))
+
+    def test_blind_test_prefers_messages_that_do_not_spell_out_their_label(self):
+        examples = [{'input': f'{"billing problem" if i % 2 else "I was charged"} {i}', 'target': 'billing', 'status': 'verified'} for i in range(10)]
+        examples += [{'input': f'cannot sign in {i}', 'target': 'access', 'status': 'verified'} for i in range(10)]
+        _, test = teacher.hold_out(examples)
+        self.assertFalse(any('billing' in e['input'] for e in test))
+
+    def test_sampled_teacher_calls_get_new_seeds_and_greedy_calls_none(self):
+        from modelanvil.agent_access import tools
+        seen = []
+        with patch.object(tools, '_chat', side_effect=lambda *a, seed=None: seen.append(seed) or {'reply': 'x'}):
+            chat = pipeline.chat_with(object(), 'teacher', seed=100)
+            chat([], 10, 0.9); chat([], 10, 0.9); chat([], 10, 0.0)
+            pipeline.chat_with(object(), 'model')([], 10, 0.9)
+        self.assertEqual(seen, [100, 101, None, None])
+
+    def test_teacher_is_the_strongest_model_and_warns_when_it_is_the_trained_one(self):
+        build = ModelBuild(plan={'base_model': {'name': 'SmolLM2-1.7B-Instruct'}}, teacher_model='')
+        listing = lambda models: type('Ctx', (), {'ok': lambda self, *a, **k: {'data': models}})()  # noqa: E731
+        local = [{'id': 'small', 'name': 'SmolLM2-360M-Instruct'}, {'id': 'big', 'name': 'SmolLM2-1.7B-Instruct'},
+                 {'id': 'mine', 'name': 'triage', 'training_run_id': 'r1'}, {'id': 'triage', 'name': 'triage', 'deployment': {}}]
+        model, note = pipeline.pick_teacher(listing(local), build)
+        self.assertEqual(model, 'big')
+        self.assertIn('same model being trained', note)
+        model, note = pipeline.pick_teacher(listing([*local, {'id': 'qwen', 'name': 'qwen', 'owned_by': 'external-provider'}]), build)
+        self.assertEqual((model, note), ('qwen', ''))
+        self.assertEqual(pipeline.size_in_name('Qwen2.5-0.5B'), 0.5e9)
+
+    def test_strict_label_scoring_fails_replies_that_only_mention_the_label(self):
+        from modelanvil.runners.task_metrics import score
+        config = pipeline.scorer_config({'metric': 'label', 'labels': ['billing', 'access', 'technical']})
+        self.assertFalse(score('Dear user, I understand you have trouble with your account access.', 'access', 'label', config)[1])
+        self.assertTrue(score('Access.', 'access', 'label', config)[1])
+
+    def test_base_model_is_told_the_job(self):
+        spec = model_spec.draft('Sort support tickets into billing, access and technical, in English.')['spec']
+        self.assertIn('billing, access, technical', pipeline.base_instructions(spec))
+        self.assertIn('label only', pipeline.base_instructions(spec))

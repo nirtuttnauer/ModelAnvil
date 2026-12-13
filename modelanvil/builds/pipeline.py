@@ -9,8 +9,11 @@ reading a build also advances the cheap polling steps, so a build moves while so
 """
 from __future__ import annotations
 
+import itertools
 import logging
 import math
+import re
+import zlib
 from datetime import timedelta
 
 from django.db import transaction
@@ -46,7 +49,9 @@ def brief_for(spec):
 
 def scorer_config(spec):
     if spec['metric'] == 'label':
-        return {'labels': list(spec['labels'])}
+        # Strict: the answer must BE the label (or start with it). A long reply that merely mentions the word fails,
+        # because a sorter that rambles is not doing the job.
+        return {'labels': list(spec['labels']), 'strict': True}
     return {'threshold': 1.0 if spec['metric'] == 'json_match' else 0.5}
 
 
@@ -97,11 +102,19 @@ def context_for(build):
     return Context(dispatcher=dispatcher, project_id=str(build.project_id))
 
 
-def chat_with(ctx, model):
+def chat_with(ctx, model, seed=None):
+    """A ``chat(messages, max_tokens, temperature)`` for the teacher and the blind test.
+
+    Local models sample with a fixed seed unless told otherwise, so the same prompt at temperature 0.7 returns the
+    same text every time and a rewrite repeats the rejected message. With ``seed`` set, every sampled call gets the
+    next seed (still reproducible for a build); greedy calls (temperature 0) need none.
+    """
     from modelanvil.agent_access.tools import _chat
+    calls = itertools.count()
 
     def chat(messages, max_tokens, temperature):
-        return _chat(ctx, model, messages, max_tokens, temperature).get('reply') or ''
+        sample_seed = (seed + next(calls)) % 2147483647 if seed is not None and temperature > 0 else None
+        return _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed).get('reply') or ''
     return chat
 
 
@@ -147,20 +160,44 @@ def _finish(build, status, error=''):
     revoke_key(build)
 
 
+SIZE_IN_NAME = re.compile(r'(?<![\d.])(\d+(?:\.\d+)?)\s?([mb])\b', re.IGNORECASE)
+
+
+def size_in_name(name):
+    """Parameters read from a model name ("SmolLM2-1.7B-Instruct" -> 1.7e9), or 0 when the name does not say."""
+    found = SIZE_IN_NAME.findall(name or '')
+    return max((float(n) * (1e9 if unit.lower() == 'b' else 1e6) for n, unit in found), default=0)
+
+
+def rank_teacher(model):
+    """Connected providers first (usually far larger than anything local), then the largest local model."""
+    return (model.get('owned_by') == 'external-provider', size_in_name(model.get('name') or str(model.get('id'))))
+
+
 def pick_teacher(ctx, build):
+    """``(model id, note)``. The teacher writes and reviews every example, so the strongest available model is used."""
     if build.teacher_model:
-        return build.teacher_model
+        return build.teacher_model, ''
     from modelanvil.agent_access.tools import rows
-    models = rows(ctx.ok('GET', '/inference/models/', 'Listing chat models'))
-    choice = next((m for m in models if not m.get('training_run_id')), None) or (models[0] if models else None)
-    if not choice:
+    models = [m for m in rows(ctx.ok('GET', '/inference/models/', 'Listing chat models'))
+              if not m.get('training_run_id') and not m.get('deployment')]
+    if not models:
         raise StepError('No chat model is available to write examples. Download a model in Models first.')
-    return str(choice['id'])
+    choice = max(models, key=rank_teacher)
+    trained = (build.plan.get('base_model') or {}).get('name') or ''
+    note = ''
+    if trained and trained.lower() in str(choice.get('name') or '').lower():
+        note = (f'The only teacher available is {choice.get("name")}, the same model being trained, so examples and reviews '
+                'may be weaker. Connect a larger chat model for better results.')
+    return str(choice['id']), note
 
 
 def step_write(build, ctx):
-    model = pick_teacher(ctx, build)
+    model, warning = pick_teacher(ctx, build)
     build.teacher_model = model
+    if warning:
+        build.result = {**build.result, 'teacher_warning': warning}
+        build.save(update_fields=['result', 'updated_at'])
     _mark(build, 'write', 'running', 'The teacher model is planning how requests vary.')
     build.save(update_fields=['teacher_model', 'steps', 'updated_at'])
 
@@ -174,14 +211,16 @@ def step_write(build, ctx):
         return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
     try:
-        written = teacher.write_examples(brief_for(build.spec), chat_with(ctx, model), progress=progress, cancelled=cancelled)
+        written = teacher.write_examples(brief_for(build.spec), chat_with(ctx, model, seed=build_seed(build)), progress=progress,
+                                         cancelled=cancelled)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
     build.examples = written['examples']
     kept = [e for e in build.examples if e['status'] == 'verified']
     if len(kept) < 8:
         raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
-    _next(build, 'write', note=f'{len(kept)} of {len(build.examples)} examples passed both reviewers.')
+    note = f'{len(kept)} of {len(build.examples)} examples passed both reviewers.'
+    _next(build, 'write', note=f'{note} {warning}'.strip())
 
 
 def step_hold_out(build, ctx):
@@ -261,6 +300,23 @@ def answer_tokens(cases):
     return min(512, max(64, 2 * math.ceil(longest / 3)))
 
 
+def build_seed(build):
+    return zlib.crc32(str(build.build_id).encode())
+
+
+def base_instructions(spec):
+    """What the base model is told on the blind test. The trained model gets the bare message, as it will in use;
+    the base model gets the job spelled out, so the verdict answers "is training worth it over prompting?"."""
+    brief = brief_for(spec)
+    if brief['mode'] == 'label':
+        return (f'Sort the user\'s message into exactly one of these labels: {", ".join(brief["labels"])}. '
+                'Reply with the label only, nothing else.')
+    parts = [f'You are an assistant with this job: {brief["task"].strip()}']
+    if brief.get('rules', '').strip():
+        parts.append(f'Follow these rules exactly:\n{brief["rules"].strip()}')
+    return '\n\n'.join(parts)
+
+
 def step_evaluate(build, ctx):
     from modelanvil.runners.task_metrics import score
     trained, base = build.result.get('trained_model'), build.result.get('base_model')
@@ -269,19 +325,22 @@ def step_evaluate(build, ctx):
     config, cases = scorer_config(build.spec), []
     ask_trained, ask_base = chat_with(ctx, trained), chat_with(ctx, base)
     limit = answer_tokens(build.test_cases)
+    instructions = base_instructions(build.spec)
     for case in build.test_cases:
         messages = [{'role': 'user', 'content': case['input']}]
-        base_answer, trained_answer = ask_base(messages, limit, 0.0), ask_trained(messages, limit, 0.0)
+        base_answer = ask_base([{'role': 'system', 'content': instructions}, *messages], limit, 0.0)
+        trained_answer = ask_trained(messages, limit, 0.0)
         base_score, base_passed = score(base_answer, case['expected'], build.spec['metric'], config)
         trained_score, trained_passed = score(trained_answer, case['expected'], build.spec['metric'], config)
         cases.append({**case, 'base_answer': base_answer, 'trained_answer': trained_answer, 'base_passed': bool(base_passed),
                       'trained_passed': bool(trained_passed), 'base_score': base_score, 'trained_score': trained_score})
         _mark(build, 'evaluate', 'running', f'{len(cases)} of {len(build.test_cases)} test cases scored.')
         build.save(update_fields=['steps', 'updated_at'])
-    summary = verdict(cases)
+    summary = {**verdict(cases), 'base_instructions': instructions}
     build.result = {**build.result, 'evaluation': summary, 'cases': cases}
     words = {'better': 'Training clearly helped', 'worse': 'Training made it worse', 'unclear': 'No clear difference'}[summary['outcome']]
-    _next(build, 'evaluate', note=f'{words}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]}.')
+    _next(build, 'evaluate', note=f'{words}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]} '
+                                  '(the base model was given the instructions; yours got the bare message).')
 
 
 def step_package(build, ctx):
@@ -333,6 +392,7 @@ def claim(build_pk, *, heavy=True):
 
 def advance(build_pk, *, heavy=True):
     """Run one unit of work on a build. Returns the build after it, or None when nothing was done."""
+    from modelanvil.agent_access.tools import ToolError
     build = claim(build_pk, heavy=heavy)
     if build is None:
         return None
@@ -347,11 +407,13 @@ def advance(build_pk, *, heavy=True):
         build.status = 'running'
         extend_key(build)
         RUN[build.step](build, context_for(build))
-    except StepError as exc:
+    except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
+        # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
+        message = str(exc) if isinstance(exc, StepError) else f'{TITLES[build.step]} failed: {exc.message}'
         if not cancelled():
-            _mark(build, build.step, 'failed', str(exc))
-            _finish(build, 'failed', str(exc))
+            _mark(build, build.step, 'failed', message)
+            _finish(build, 'failed', message)
     except Exception:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
         if not cancelled():
             log.exception('model build %s failed on %s', build.build_id, build.step)

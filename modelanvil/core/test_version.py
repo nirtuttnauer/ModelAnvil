@@ -90,6 +90,14 @@ class UpdateStatusTests(SimpleTestCase):
         version.update_status(fetch=fetch, force=True, now=lambda: 1000 + version.CACHE_SECONDS + 2)
         self.assertEqual(len(fetch.calls), 3)
 
+    def test_the_banner_answers_from_the_last_check_without_contacting_the_feed(self):
+        fetch = feed('v99.0.0')
+        status = version.update_status(fetch=fetch, cached_only=True)
+        self.assertEqual((status['checked'], status['reason'], fetch.calls), (False, 'not_checked', []))
+        version.update_status(fetch=fetch, now=lambda: 1000)
+        status = version.update_status(fetch=fetch, cached_only=True, now=lambda: 1000 + version.CACHE_SECONDS * 10)
+        self.assertEqual((status['latest'], status['update_available'], len(fetch.calls)), ('99.0.0', True, 1))
+
     def test_same_or_older_release_is_not_an_update(self):
         status = version.update_status(fetch=feed('v' + version.current_version()), force=True)
         self.assertFalse(status['update_available'])

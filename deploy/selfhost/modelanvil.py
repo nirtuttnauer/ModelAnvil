@@ -218,9 +218,47 @@ class Instance:
         previous=self.root/'release-history'/(self.state['version']+'-'+uuid.uuid4().hex[:8]);previous.parent.mkdir(exist_ok=True)
         private=self.private_secrets(self.root/'.env');options={k:self.state[k] for k in ('host','bind','http_port','https_port')}
         shutil.move(str(self.root/'release'),str(previous));shutil.move(str(staged),str(self.root/'release'))
-        self.environment(manifest,**options,secrets_from=private)
-        self.compose('run','--rm','-T','migrate');result=self.start();result['previous_release_retained']=str(previous);result['backup']=str(backup)
+        try:
+            self.environment(manifest,**options,secrets_from=private)
+            self.compose('run','--rm','-T','migrate');result=self.start()
+        except Exception as error:
+            reason=str(error) if isinstance(error,InstallError) else type(error).__name__
+            progress={'old_release':str(previous)}
+            try:self.roll_back(previous,backup,private,options,manifest['version'],progress)
+            except Exception as second:
+                detail=str(second) if isinstance(second,InstallError) else type(second).__name__
+                # Name where the releases are now: the rollback may already have moved them.
+                raise InstallError(f'Upgrade to {manifest["version"]} failed ({reason}) and the automatic rollback also failed ({detail}). '
+                    f'Restore the backup in {backup} with the release now in {progress["old_release"]}'
+                    +(f' (the failed release is in {progress["failed_release"]}).' if progress.get('failed_release') else '.')) from None
+            raise InstallError(f'Upgrade to {manifest["version"]} failed ({reason}). The previous release {self.state["version"]} and its data were restored and restarted.') from None
+        result['previous_release_retained']=str(previous);result['backup']=str(backup)
         return result
+
+    def roll_back(self,previous,backup,private,options,failed_version,progress=None):
+        """Put back the release and database from just before a failed upgrade.
+
+        The paired backup was taken with writes stopped, so restoring it also
+        undoes any migrations the new release ran before it failed.
+        """
+        try:self.compose('stop','web','api','worker','reconciler')
+        except InstallError:pass
+        failed=self.root/'release-history'/('failed-'+failed_version+'-'+uuid.uuid4().hex[:8])
+        progress=progress if progress is not None else {}
+        shutil.move(str(self.root/'release'),str(failed));progress['failed_release']=str(failed)
+        shutil.move(str(previous),str(self.root/'release'));progress['old_release']=str(self.root/'release')
+        old=read_json(self.root/'release/release.json')
+        self.environment(old,**options,secrets_from=private)
+        self.compose('up','-d','--wait','--wait-timeout','60','db')
+        # Start from an empty schema: --clean only drops what is in the dump, so tables the failed release's
+        # migrations added would stay behind (and their foreign keys would block dropping the old ones).
+        self.compose('exec','-T','db','psql','-U','modelanvil','-d','modelanvil','-v','ON_ERROR_STOP=1','-c',
+                     'DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
+        with (backup/'database.dump').open('rb') as stream:
+            self.compose('exec','-T','db','pg_restore','-U','modelanvil','-d','modelanvil','--exit-on-error','--no-owner',input_file=stream,timeout=3600)
+        self.start()
+        history=self.state.setdefault('failed_upgrades',[]);history.append({'version':failed_version,'release_retained':str(failed),'at':int(time.time())})
+        write_json(self.root/'instance.json',self.state)
 
     def restore(self,backup,source,options):
         if self.root.exists():raise InstallError('Restore requires a new directory and isolated Docker project; live data is never overwritten.')
