@@ -13,7 +13,7 @@ import { allResources, downloadJson, type RegisteredModel } from '../api/resourc
 import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/Charts';
-import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, validLabel, validateSamples, type AnnotationTask as Task, type Review } from '../api/annotation';
+import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
 import './ml-pages.css';
 import './annotation.css';
 import { ApplicationFeedback } from '../components/ApplicationFeedback';
@@ -57,12 +57,13 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const campaignFormId = useId(), batchFormId = useId();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [models, setModels] = useState<RegisteredModel[]>([]);
-  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean, autoAdvance: true as boolean });
+  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean });
   const [campaignId, setCampaignId] = selectionDraft.field('campaignId');
   const [batchId, setBatchId] = selectionDraft.field('batchId');
   const [queue, setQueue] = useState<{ key: string; tasks: Task[] }>({ key: '', tasks: [] });
   const [blindReview, setBlindReview] = selectionDraft.field('blindReview');
-  const [autoAdvance, setAutoAdvance] = selectionDraft.field('autoAdvance');
+  const [autoAdvance, setAutoAdvanceState] = useState<boolean>(() => readAutoAdvance());
+  function setAutoAdvance(enabled: boolean) { setAutoAdvanceState(enabled); writeAutoAdvance(enabled); }
   const queueKey = `${batchId}:${blindReview}`;
   const tasks = queue.key === queueKey ? queue.tasks : [];
   function setTasks(update: (current: Task[]) => Task[]) { setQueue(current => current.key === queueKey ? { ...current, tasks: update(current.tasks) } : current); }
