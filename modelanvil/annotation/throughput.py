@@ -17,19 +17,20 @@ APPROVED_DECISIONS = {
 
 
 def _active_durations(records: list[AnnotationRecord]) -> list[float]:
-    """Return active per-review durations in seconds, excluding idle gaps > IDLE_GAP_CAP_SECONDS."""
+    """Return active per-approved-review durations in seconds, excluding idle gaps > IDLE_GAP_CAP_SECONDS."""
     durations: list[float] = []
     last_by_reviewer: dict[str, Any] = {}
     for rec in records:
-        if rec.time_spent_seconds and rec.time_spent_seconds > 0:
-            if rec.time_spent_seconds <= IDLE_GAP_CAP_SECONDS:
-                durations.append(float(rec.time_spent_seconds))
-        else:
-            prev = last_by_reviewer.get(rec.reviewer_id)
-            if prev is not None and rec.created_at and prev.created_at:
-                gap = (rec.created_at - prev.created_at).total_seconds()
-                if 0 < gap <= IDLE_GAP_CAP_SECONDS:
-                    durations.append(gap)
+        if rec.decision in APPROVED_DECISIONS:
+            if rec.time_spent_seconds and rec.time_spent_seconds > 0:
+                if rec.time_spent_seconds <= IDLE_GAP_CAP_SECONDS:
+                    durations.append(float(rec.time_spent_seconds))
+            else:
+                prev = last_by_reviewer.get(rec.reviewer_id)
+                if prev is not None and rec.created_at and prev.created_at:
+                    gap = (rec.created_at - prev.created_at).total_seconds()
+                    if 0 < gap <= IDLE_GAP_CAP_SECONDS:
+                        durations.append(gap)
         last_by_reviewer[rec.reviewer_id] = rec
     return durations
 
@@ -40,7 +41,7 @@ def _summarize(records: list[AnnotationRecord]) -> dict[str, Any]:
     approved_count = len(approved)
     accepted_rate = round(accepted / approved_count, 4) if approved_count else None
 
-    durations = _active_durations(approved)
+    durations = _active_durations(records)
     median_seconds = round(median(durations), 2) if durations else None
     total_active_seconds = sum(durations)
     labels_per_hour = round(len(durations) / (total_active_seconds / 3600.0), 1) if total_active_seconds > 0 else None

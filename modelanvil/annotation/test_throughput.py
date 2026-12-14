@@ -80,3 +80,44 @@ class ReviewThroughputTests(TestCase):
         self.assertEqual(len(summary["cycles"]), 1)
         self.assertEqual(summary["cycles"][0]["cycle_no"], 1)
         self.assertEqual(summary["cycles"][0]["labels_per_hour"], 360.0)
+
+    def test_intervening_skipped_or_rejected_reviews_do_not_inflate_approved_gaps(self):
+        campaign = self._make_campaign()
+        batch = CampaignBatch.objects.create(
+            tenant_id=campaign.tenant_id,
+            campaign=campaign,
+            cycle_no=1,
+            sample_count=3,
+            approved_count=2,
+        )
+        t0 = timezone.now() - timedelta(minutes=10)
+        specs = [
+            ("s-1", AnnotationRecord.Decision.ACCEPTED_WITHOUT_EDIT, t0),
+            ("s-2", AnnotationRecord.Decision.SKIPPED, t0 + timedelta(seconds=15)),
+            ("s-3", AnnotationRecord.Decision.CORRECTED, t0 + timedelta(seconds=30)),
+        ]
+        for ref, decision, ts in specs:
+            task = AnnotationTask.objects.create(
+                tenant_id=campaign.tenant_id,
+                campaign=campaign,
+                batch=batch,
+                sample_ref=ref,
+                content={"text": ref},
+            )
+            rec = AnnotationRecord.objects.create(
+                tenant_id=campaign.tenant_id,
+                task=task,
+                revision_no=1,
+                reviewer_id="rev-1",
+                human_label={"label": "positive"},
+                decision=decision,
+                time_spent_seconds=0.0,
+            )
+            AnnotationRecord.objects.filter(pk=rec.pk).update(created_at=ts)
+
+        summary = campaign_throughput(campaign)
+        self.assertEqual(summary["reviewed_count"], 3)
+        self.assertEqual(summary["approved_count"], 2)
+        # Gap for s-3 is measured from s-2 (15s), not s-1 (30s)
+        self.assertEqual(summary["median_seconds_per_approved_label"], 15.0)
+        self.assertEqual(summary["labels_per_hour"], 240.0)
