@@ -1,58 +1,36 @@
-import { announce, Button, Disclosure, Field, LinkButton, Menu, MenuSection, MultilineField, SegmentedControl, Select, TextControl } from '../components/ui';
+import { announce, Button, Field, LinkButton, Menu, MenuSection, SegmentedControl, Select } from '../components/ui';
 import { EmptyState } from '../components/Feedback';
 import { ContextTip } from '../components/ContextTip';
 import { ConversationDialogs } from '../components/chat/ConversationDialogs';
 import { ToolsChat } from './ToolsChat';
 import { ResearchChat } from './ResearchChat';
-import { SavedConversations } from '../components/chat/SavedConversations';
-import { AttachmentTray, UserMessageContent, extractDocument, questionText } from '../components/chat/ChatAttachments';
-import { ATTACHMENT_ACCEPT, CONVERSATION_CHARACTER_LIMIT, ChatAttachment, composeMessage, estimateTokens, fitAttachments, formatCount } from '../api/chat-attachments';
-import { VersionSwitcher } from '../components/chat/VersionSwitcher';
-import { BranchState, addVersion, chooseVersion, readBranches, variantsAt } from '../api/chat-branches';
+import { extractDocument, questionText } from '../components/chat/ChatAttachments';
+import { CONVERSATION_CHARACTER_LIMIT, ChatAttachment, composeMessage, estimateTokens, fitAttachments, formatCount } from '../api/chat-attachments';
+import { addVersion, chooseVersion, readBranches } from '../api/chat-branches';
 import { ChatPresets } from '../components/chat/ChatPresets';
 import { fitPreset } from '../api/chat-presets';
-import { ExampleDraft, SaveExampleButton, SaveExampleDialog } from '../components/chat/SaveExample';
-import { type FailureDraft, ReportFailureButton, ReportFailureDialog } from '../components/chat/ReportFailure';
-import { SpeedStats } from '../components/chat/SpeedStats';
-import { Timing, newTiming, recordChunk } from '../api/generation-stats';
+import { ExampleDraft, SaveExampleDialog } from '../components/chat/SaveExample';
+import { type FailureDraft, ReportFailureDialog } from '../components/chat/ReportFailure';
+import { newTiming, recordChunk } from '../api/generation-stats';
 import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
 import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/ResourceHandoff';
-import { TextContent } from '../components/DataInspector';
-import { ChatResponseContent, CopyResponseButton } from '../components/MarkdownResponse';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Square, Download, RotateCcw, ArrowUp, Bot, User, Plus, SlidersHorizontal, MoreHorizontal, Pencil, Trash2, Paperclip, Check, X } from 'lucide-react';
+import { Plus, Download, Pencil, Trash2, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { retireFirstRun } from '../api/first-run';
-import { ChatMessage, LocalModel, streamCompletion, TokenUsage, versionModels } from '../api/inference';
+import { ChatMessage, LocalModel, streamCompletion, versionModels } from '../api/inference';
 import { t, useLocale } from '../i18n';
 import './chat-page.css';
 import { useFunTitle } from '../components/delight/useFun';
-
-interface Conversation { conversation_id: string; title: string; revision_no: number; messages: ChatMessage[]; configuration: Record<string, unknown> }
-interface Answer { model: string; text: string; usage: TokenUsage | null; seconds: number; status: string; timing?: Timing; requestId?: string; error?: string; role?: 'base' | 'trained'; name?: string }
-interface Comparison { review_campaign_id?: string | null; comparison_id: string; conversation_id: string; messages: ChatMessage[]; vote: string; created_at: string;
-  sides: { label: string; text: string; model?: string; role?: 'base' | 'trained'; name?: string; usage?: TokenUsage; elapsed_seconds?: number; configuration?: Record<string, unknown> }[] }
-
-const DEVICE_LABELS: Record<string, string> = { cpu: 'CPU', 'mps:0': 'Apple Silicon GPU (PyTorch)', 'mlx:0': 'Apple Silicon GPU (MLX)' };
-const UNSAVED = ['unsaved', 'expired', 'unavailable'];
-
-function answerText(answer: Answer, idle: string): string {
-  return answer.text || (answer.status === 'idle' ? idle : answer.status === 'completed' ? 'The model stopped without generating text.'
-    : answer.status === 'failed' || answer.status === 'stopped' ? 'No completed response.' : answer.status === 'pending' ? 'Waiting for the local runtime…' : 'Generating…');
-}
-function answerMeta(answer: Answer): string {
-  return `${answer.status}${answer.seconds ? ` · ${answer.seconds.toFixed(2)} seconds including model load` : ''}${answer.usage ? ` · ${answer.usage.prompt_tokens} input / ${answer.usage.completion_tokens} output tokens` : ''}`;
-}
-
-/** Who a finished reply is from, as read to screen readers. Blind comparisons stay anonymous. */
-function replyLabel(answer: Answer, count: number): string {
-  if (answer.role === 'base') return t('chat.replied.base');
-  if (answer.role === 'trained') return t('chat.replied.trained');
-  return count > 1 ? t('chat.replied.anonymous') : t('chat.replied.assistant');
-}
+import { BaseTrainedComparison, BlindComparisonArena, SavedComparisonPanel } from './chat/ChatComparison';
+import { ChatComposer } from './chat/ChatComposer';
+import { ChatOptionsPanel } from './chat/ChatOptionsPanel';
+import { ChatTranscript } from './chat/ChatTranscript';
+import { UNSAVED, replyLabel } from './chat/format';
+import type { Answer, Comparison, Conversation } from './chat/types';
 
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -102,8 +80,6 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [handoffModel, setHandoffModel] = useState<{ id: string; hasTemplate: boolean; compareBase: boolean } | null>(null);
   const [attachments, setAttachments] = useState<ChatAttachment[]>([]);
   const [attaching, setAttaching] = useState(false);
-  const [dragging, setDragging] = useState(false);
-  const fileInput = useRef<HTMLInputElement>(null);
   const [branches, setBranches] = useState<ChatMessage[][]>([]);
   const [branchSlot, setBranchSlot] = useState(0);
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
@@ -180,7 +156,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     setSystem(String(config.system_prompt || '')); setTemperature(Number(config.temperature || 0)); setMaxTokens(Number(config.max_tokens || 128)); setSeed(Number(config.seed ?? 42)); setPromptFormat(String(config.prompt_format || 'model'));
   }, [conversation?.conversation_id]);
 
-  async function run(history: ChatMessage[], fork?: BranchState) {
+  async function run(history: ChatMessage[], fork?: { messages: ChatMessage[]; branches: ChatMessage[][]; slot: number }) {
     if (controller.current || baseComparison && !pairReady) return;
     const generationHistory = comparisonInput(history, baseComparison);
     const inputMessages = system.trim() ? [{ role: 'system', content: system }, ...generationHistory] : generationHistory;
@@ -368,6 +344,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     if (id === compare) setCompare('');
     setDevice(defaults.device);
   }
+  function changeCompare(value: string) {
+    setCompare(value);
+    setCompareDevice(modelDefaults(models.find(m => m.id === value)).device);
+  }
   const savedNamed = comparison?.sides.some(side => side.role) ? comparison : namedComparisons.filter(pair => pair.conversation_id === conversationId).sort((a, b) => Date.parse(b.created_at) - Date.parse(a.created_at))[0];
   const namedAnswers: Answer[] = answers.length ? answers : (savedNamed?.sides || []).filter(side => side.role && side.model).sort((a, b) => a.role === b.role ? 0 : a.role === 'base' ? -1 : 1).map(side => ({ model: side.model!, name: side.name, role: side.role, text: side.text, usage: side.usage || null, seconds: side.elapsed_seconds || 0, status: 'completed' }));
   const comparisonAnswers: Answer[] = namedAnswers.length ? namedAnswers : [
@@ -387,7 +367,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const attachedCharacters = fittedAttachments.reduce((total, attachment) => total + attachment.text.length, 0);
   const contextWarning = attachments.length && selectedModel?.context_limit && estimateTokens(attachedCharacters + prompt.length) > selectedModel.context_limit
     ? `About ${formatCount(estimateTokens(attachedCharacters + prompt.length))} tokens, but ${modelDisplayName(selectedModel.name)} reads ${formatCount(selectedModel.context_limit)}. Generation may refuse it or cut it off.` : '';
-  const deviceOptions = (values: string[]) => values.map(value => ({ value, label: DEVICE_LABELS[value] || value }));
+  const maxOutputTokens = baseComparison ? sharedOutputLimit(selectedModel, pairedBase) : selectedModel?.max_tokens || 256;
+  const settings = { compare, device, compareDevice, promptFormat, maxTokens, temperature, seed, system };
 
   return <div className={`chat-page${baseComparison ? ' chat-page-comparison' : ''}`} data-options-open={showOptions}>
     <div className="chat-toolbar">
@@ -415,30 +396,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       </div>
     </div>
     {workspace === 'tools' ? <ToolsChat key={`tools-${token}`} token={token} refreshKey={refreshKey} /> : workspace === 'research' ? <ResearchChat key={`research-${token}`} token={token} refreshKey={refreshKey} /> : <>
-    <div className="chat-options" id={optionsId}>
-      <SavedConversations conversations={conversations} selectedId={conversation?.conversation_id || ''} locked={locked} open={historyOpen} onToggle={setHistoryOpen}
-        onSelect={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }} />
-      <Disclosure summary={t('chat.generationSettings')} variant="quiet">
-        <div data-ui="field-grid" className="chat-settings-grid">
-          {!baseComparison && <Select label="Compare with" value={compare} disabled={busy} onChange={event => { setCompare(event.target.value); setCompareDevice(modelDefaults(models.find(m => m.id === event.target.value)).device); }}>
-            <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
-          </Select>}
-          <Select label="Device" value={device} disabled={busy} onChange={event => setDevice(event.target.value)} options={deviceOptions(devices)} />
-          {compare && <Select label="Comparison device" value={compareDevice} disabled={busy} onChange={event => setCompareDevice(event.target.value)} options={deviceOptions(comparisonDevices)} />}
-          <Select label="Prompt formatting" value={promptFormat} disabled={busy} onChange={event => setPromptFormat(event.target.value)}
-            options={[{ value: 'model', label: 'Imported model template' }, { value: 'plain', label: 'Plain text (one user prompt)' }, { value: 'chatml', label: 'ChatML override' }]} />
-          <TextControl label="Output tokens" type="number" value={maxTokens} min={1} max={baseComparison ? sharedOutputLimit(selectedModel, pairedBase) : selectedModel?.max_tokens || 256} disabled={busy} onChange={event => setMaxTokens(Number(event.target.value))} />
-          <TextControl label="Temperature" type="number" value={temperature} min={0} max={2} step={0.1} disabled={busy} onChange={event => setTemperature(Number(event.target.value))} />
-          <TextControl label="Seed" type="number" value={seed} min={0} max={2147483647} disabled={busy} onChange={event => setSeed(Number(event.target.value))} />
-          <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={systemId}>System prompt</label><MultilineField id={systemId} rows={2} value={system} maxLength={8000} disabled={busy} onChange={event => setSystem(event.target.value)} placeholder="Requires a model with a chat template" /></div>
-        </div>
-        {selectedModel && <p className="muted">Context {selectedModel.context_limit?.toLocaleString() ?? 'not reported'} · output ≤{selectedModel.max_tokens ?? 256} tokens.</p>}
-        <Disclosure summary="Model details" variant="quiet">
-          <div data-ui="control"><label data-ui="control-label" htmlFor={templateId}>Chat template</label><MultilineField id={templateId} readOnly rows={3} value={selectedModel?.chat_template || 'No chat template in this model.'} /></div>
-          <p className="muted">Base models without a chat template accept one user prompt. Comparisons use the same input and settings.</p>
-        </Disclosure>
-      </Disclosure>
-    </div>
+    <ChatOptionsPanel id={optionsId} systemId={systemId} templateId={templateId} conversations={conversations} conversation={conversation} historyOpen={historyOpen}
+      onToggleHistory={setHistoryOpen} onSelectConversation={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }}
+      locked={locked} busy={busy} baseComparison={baseComparison} model={model} models={models} selectedModel={selectedModel}
+      devices={devices} comparisonDevices={comparisonDevices} settings={settings} maxOutputTokens={maxOutputTokens}
+      onChange={{ compare: changeCompare, device: setDevice, compareDevice: setCompareDevice, promptFormat: setPromptFormat, maxTokens: setMaxTokens, temperature: setTemperature, seed: setSeed, system: setSystem }} />
     {handoffError && <p className="error-text" role="alert">{handoffError}</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
@@ -448,96 +410,24 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {!loading && !models.length && <EmptyState title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
-      {!baseComparison && <div className="chat-transcript" role="log" aria-label={t('chat.conversation')} aria-live="off" aria-busy={busy}>
-        {!messages.length && !answers.length && (loading || models.length > 0) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2><p>{model ? t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p></div>}
-        {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
-          const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
-          const isEditing = editing?.index === index;
-          return <article key={index} className={`chat-message chat-${message.role}`} data-editing={isEditing || undefined}>
-          <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? t('chat.you') : message.role === 'assistant' ? t('chat.assistant') : t('chat.system')}</strong>
-            <span className="chat-message-tools">
-              {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label={message.role === 'user' ? 'message' : 'response'}
-                onChange={position => void switchVersion(variants.targets[position])} />}
-              {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => saveExample(index, message.content)} />}
-              {message.role === 'assistant' && <ReportFailureButton disabled={locked} onClick={() => reportBad(index, message.content)} />}
-              {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !model} onClick={() => setEditing({ index, text: message.content })}><Pencil size={14} aria-hidden="true" /></Button>}
-            </span></header>
-          {isEditing ? <form className="chat-edit-form" onSubmit={submitEdit}>
-            <MultilineField aria-label={t('chat.edit')} dir="auto" autoFocus rows={3} maxLength={16000} value={editing.text} onChange={event => setEditing({ index, text: event.target.value })}
-              onKeyDown={event => { if (event.key === 'Escape') setEditing(null); if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} />
-            <div data-ui="actions"><Button type="button" size="sm" onClick={() => setEditing(null)}><X size={14} aria-hidden="true" />{t('chat.cancel')}</Button>
-              <Button type="submit" size="sm" variant="primary" disabled={!editing.text.trim()}><Check size={14} aria-hidden="true" />{t('chat.saveResend')}</Button></div>
-            <p className="muted">{t('chat.editKept')}</p>
-          </form> : message.role === 'assistant' ? <ChatResponseContent text={message.content} /> : message.role === 'user' ? <UserMessageContent content={message.content} /> : <TextContent text={message.content} />}
-        </article>; })}
-        {singleAnswer && <article className="chat-message chat-assistant" aria-label={t('chat.assistantResponse')}>
-          <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{modelDisplayName(selectedModel?.name || singleAnswer.model)}</span>
-            {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
-              return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversation} label="response" onChange={position => void switchVersion(variants.targets[position])} /></span> : null; })()}
-            {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => saveExample(messages.length - 1, singleAnswer.text)} /><ReportFailureButton disabled={locked} onClick={() => reportBad(messages.length - 1, singleAnswer.text)} /></span>}</header>
-          <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
-          <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
-          <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
-          {singleAnswer.seconds > 0 && <Disclosure summary={t('chat.responseDetails')} variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
-        </article>}
-      </div>}
-      {baseComparison && <section className="chat-model-comparison" aria-label="Base and trained model responses">
-        <div className="chat-comparison-heading"><h2>Base vs trained responses</h2><p>Same prompt and settings in a fresh context. Answers generate one at a time.</p></div>
-        {comparisonInputMessages.length > 0 && <Disclosure className="chat-comparison-input" variant="quiet" summary={<span>Prompt: {questionText(comparisonInputMessages.filter(message => message.role === 'user').at(-1)?.content || '')}</span>}>
-          <div role="group" aria-label="Shared comparison input">{comparisonInputMessages.map((message, index) => <article className="chat-message chat-user" key={index}><strong>{message.role === 'system' ? 'System instructions' : 'Shared prompt'}</strong>{message.role === 'user' ? <UserMessageContent content={message.content} /> : <TextContent text={message.content} />}</article>)}</div>
-          {!answers.length && savedNamed && <Select label="Saved prompt comparison" value={savedNamed.comparison_id} disabled={busy} onChange={event => setComparison(namedComparisons.find(pair => pair.comparison_id === event.target.value) || null)}
-            options={namedComparisons.filter(pair => pair.conversation_id === conversationId && pair.sides.some(side => side.role)).map(pair => ({ value: pair.comparison_id, label: new Date(pair.created_at).toLocaleString() }))} />}
-        </Disclosure>}
-        <div className="chat-comparison-columns" role="region" aria-label="Model responses"><div className="chat-arena chat-arena-pair">{comparisonAnswers.map(answer => <article className={`chat-message chat-comparison-card chat-comparison-${answer.role}`} key={answer.model} aria-label={answer.role === 'base' ? 'Base model response' : 'Trained model response'}>
-          <header><div><p data-ui="kicker">{answer.role === 'base' ? 'Base model' : 'Trained model'}</p><h3>{modelDisplayName(answer.name || models.find(value => value.id === answer.model)?.name || answer.model)}</h3></div>{answer.text && <CopyResponseButton text={answer.text} />}</header>
-          <div className="chat-comparison-text" role="region" aria-label={`${answer.role === 'base' ? 'Base' : 'Trained'} answer text`} tabIndex={0}><ChatResponseContent copyable={false} text={answerText(answer, 'Send a message below. The response will appear here.')} /></div>
-          {answer.error && <p role="alert" className="error-text">{answer.error}</p>}
-          <SpeedStats timing={answer.timing} completionTokens={answer.usage?.completion_tokens} totalSeconds={answer.seconds} live={answer.status === 'generating'} />
-          {answer.status !== 'idle' && <p className={`muted chat-comparison-status chat-comparison-status-${answer.status}`} role="status">{answerMeta(answer)}</p>}
-        </article>)}</div></div>
-      </section>}
-      {comparison && !baseComparison && <section className="chat-saved-comparison" aria-label="Saved model comparison">
-        <div className="chat-saved-comparison-head">
-          <Select label="Saved comparison" value={comparison.comparison_id} disabled={locked} onChange={event => setComparison(comparisons.find(c => c.comparison_id === event.target.value) || null)}
-            options={comparisons.filter(c => c.conversation_id === conversation?.conversation_id).map(c => ({ value: c.comparison_id, label: `${new Date(c.created_at).toLocaleString()} · ${c.vote || 'Not voted'}` }))} />
-          <Button type="button" disabled={locked} onClick={() => void sendToReview()}>{comparison.review_campaign_id ? 'Open independent review batch' : 'Send comparison to independent review'}</Button>
-        </div>
-        <Disclosure summary="Comparison input" variant="quiet">{comparison.messages.map((message, index) => <p key={index}><strong>{message.role}</strong>: {message.content}</p>)}</Disclosure>
-        <div className="chat-arena chat-arena-pair">{comparison.sides.map(side => <article className="chat-message chat-comparison-card" key={side.label}><h2>Response {side.label}{side.name ? ` · ${side.name}` : ''}</h2><ChatResponseContent text={side.text} />{side.usage && <p className="muted">{side.usage.prompt_tokens} input / {side.usage.completion_tokens} output tokens</p>}</article>)}</div>
-        <fieldset className="chat-vote"><legend>Which response do you prefer?</legend>
-          <div data-ui="actions">{[['A', 'Prefer A'], ['B', 'Prefer B'], ['tie', 'Tie'], ['neither', 'Neither']].map(([vote, label]) => <Button type="button" key={vote} disabled={locked || !!comparison.vote} onClick={() => void recordVote(vote)}>{label}</Button>)}</div>
-          {comparison.vote && <p role="status">Recorded preference: {comparison.vote}. Model identities are revealed above. <a href="#evaluation">See the leaderboard</a></p>}
-          <p className="muted">This comparison is informal. An arena vote does not become qualified human feedback.</p>
-        </fieldset>
-      </section>}
-      {!comparison && !baseComparison && answers.length > 1 && <div className="chat-arena chat-arena-pair">{answers.map((answer, index) => <article className="chat-message chat-comparison-card" key={answer.model}><h2>Response {index + 1}</h2><ChatResponseContent copyable={!!answer.text} text={answerText(answer, '')} /><SpeedStats timing={answer.timing} completionTokens={answer.usage?.completion_tokens} totalSeconds={answer.seconds} live={answer.status === 'generating'} /><p className="muted" role="status">{answerMeta(answer)}</p></article>)}</div>}
+      {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
+        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} singleAnswer={singleAnswer}
+        onSwitchVersion={switchVersion} onSaveExample={saveExample} onReport={reportBad}
+        onStartEdit={(index, text) => setEditing({ index, text })} onChangeEdit={(index, text) => setEditing({ index, text })}
+        onCancelEdit={() => setEditing(null)} onSubmitEdit={submitEdit} />}
+      {baseComparison && <BaseTrainedComparison comparisonInputMessages={comparisonInputMessages} savedNamed={savedNamed} namedComparisons={namedComparisons}
+        conversationId={conversationId} comparisonAnswers={comparisonAnswers} models={models} busy={busy} hasAnswers={answers.length > 0}
+        onSelectSaved={id => setComparison(namedComparisons.find(pair => pair.comparison_id === id) || null)} />}
+      {comparison && !baseComparison && <SavedComparisonPanel comparison={comparison} comparisons={comparisons} conversationId={conversation?.conversation_id || ''} locked={locked}
+        onSelect={id => setComparison(comparisons.find(c => c.comparison_id === id) || null)}
+        onSendToReview={() => void sendToReview()} onVote={vote => void recordVote(vote)} />}
+      {!comparison && !baseComparison && answers.length > 1 && <BlindComparisonArena answers={answers} />}
     </div>
-    <form className="chat-composer" onSubmit={send} data-dragging={dragging || undefined}
-      onDragOver={event => { if (event.dataTransfer.types.includes('Files') && !locked) { event.preventDefault(); setDragging(true); } }}
-      onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
-      onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); void attachFiles(event.dataTransfer.files); }}>
-      <AttachmentTray attachments={attachments} fitted={fittedAttachments} disabled={locked || attaching} onRemove={index => setAttachments(prior => prior.filter((_, i) => i !== index))} />
-      {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
-      {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />{t('chat.dropToAttach')}</div>}
-      <div className="chat-composer-frame">
-      <label className="chat-composer-box"><span className="chat-visually-hidden">{t('chat.message')}</span>
-        <MultilineField ref={composer} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : t('chat.placeholder')} value={prompt} onChange={event => setPrompt(event.target.value)}
-          onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
-      </label>
-      <div className="chat-composer-footer">
-        <div className="chat-composer-tools">
-          <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void attachFiles(files); }} />
-          <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
-          <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
-        </div>
-        <div data-ui="actions">
-          {busy ? <Button type="button" onClick={() => controller.current?.abort()}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>
-            : messages.length > 0 && <Button type="button" variant="quiet" title={t('chat.regenerate')} disabled={voteBusy || !model || baseComparison && !pairReady} onClick={regenerate}><RotateCcw size={16} aria-hidden="true" />{t('chat.regenerate')}</Button>}
-          <Button variant="primary" aria-label={t('chat.sendMessage')} disabled={locked || attaching || !model || !prompt.trim() || baseComparison && !pairReady}>{t('chat.send')}<ArrowUp size={17} aria-hidden="true" /></Button>
-        </div>
-      </div>
-      </div>
-    </form>
+    <ChatComposer prompt={prompt} onPromptChange={setPrompt} busy={busy} locked={locked} voteBusy={voteBusy} attaching={attaching}
+      attachments={attachments} fitted={fittedAttachments} contextWarning={contextWarning} baseComparison={baseComparison} pairReady={pairReady}
+      modelReady={!!model} canRegenerate={messages.length > 0} composerRef={composer} onAttach={attachFiles}
+      onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
+      onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
     </>}
     <ReportFailureDialog token={token} draft={failureDraft} onClose={() => setFailureDraft(null)}
