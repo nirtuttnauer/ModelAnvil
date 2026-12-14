@@ -113,6 +113,109 @@ def _normalize_protected(protected):
         raise ValueError("protected must be a protected set object or an iterable of envelopes.") from None
 
 
+def _build_preparation_recipe(
+    split_seed, validation_percent, test_percent,
+    *, detect, detect_privacy, detect_quality, detect_min_chars,
+    dedup, dedup_exact, dedup_near, near_threshold, protected_set,
+):
+    recipe = {
+        "algorithm": "source_group_sha256_v1",
+        "seed": split_seed,
+        "validation_percent": validation_percent,
+        "test_percent": test_percent,
+    }
+    if detect is not None:
+        recipe["detect"] = {
+            "privacy": detect_privacy,
+            "quality": detect_quality,
+            "min_text_chars": detect_min_chars,
+        }
+    if dedup is not None:
+        recipe["dedup"] = {
+            "exact": dedup_exact,
+            "near": dedup_near,
+            "near_threshold": near_threshold,
+        }
+    if protected_set is not None:
+        # Counts only: protected evaluation content must never enter the recipe.
+        recipe["protected"] = {
+            "exact_count": len(protected_set["digests"]),
+            "near_count": len(protected_set["simhashes"]),
+            "near_threshold": near_threshold,
+        }
+    try:
+        recipe_digest = hashlib.sha256(
+            json.dumps(
+                recipe, sort_keys=True, separators=(",", ":"),
+                ensure_ascii=False, allow_nan=False,
+            ).encode("utf-8")
+        ).hexdigest()
+    except Exception:
+        raise ValueError("Preparation recipe is not valid UTF-8 JSON.") from None
+    return recipe, recipe_digest
+
+
+def _parse_and_validate_row(document):
+    try:
+        _check_json(document)
+        serialized = json.dumps(document, ensure_ascii=False, allow_nan=False)
+        serialized.encode("utf-8")
+        row = json.loads(serialized)
+        validate_envelope(row)
+        sample_id = row["sample_id"]
+        if str(uuid.UUID(sample_id)) != sample_id:
+            raise ValueError("Noncanonical sample ID.")
+    except Exception:
+        # Schema details, source values and chained exceptions are private.
+        raise ValueError("Envelope is invalid or is not finite JSON.") from None
+    return row, sample_id
+
+
+def _evaluate_row_filters(
+    row,
+    *, detect_privacy, detect_quality, detect_min_chars,
+    protected_set, dedup_exact, dedup_near, near_threshold,
+    seen_digests, kept_fingerprints,
+):
+    reasons = []
+    text = None
+    if detect_privacy or detect_quality:
+        text = sample_text(row)
+        if detect_privacy:
+            reasons.extend(privacy_flags(text))
+        if detect_quality:
+            reasons.extend(quality_flags(row, min_text_chars=detect_min_chars))
+    if protected_set is not None:
+        reasons.extend(protected_overlap(row, protected_set, near_threshold=near_threshold))
+    digest = None
+    fingerprint = None
+    if dedup_exact or dedup_near:
+        digest = content_digest(row)
+        if dedup_exact and digest in seen_digests:
+            reasons.append("duplicate.exact")
+        if dedup_near and not reasons:
+            if text is None:
+                text = sample_text(row)
+            fingerprint = simhash(text)
+            if any(hamming_distance(fingerprint, kept) <= near_threshold for kept in kept_fingerprints):
+                reasons.append("duplicate.near")
+    return reasons, digest, fingerprint
+
+
+def _assign_group_split(group, groups, *, split_seed, test_percent, validation_percent):
+    if group not in groups:
+        payload = json.dumps(
+            [split_seed, group], ensure_ascii=False, separators=(",", ":"), allow_nan=False,
+        ).encode("utf-8")
+        bucket = int.from_bytes(hashlib.sha256(payload).digest()[:8], "big") % 100
+        groups[group] = (
+            "test" if bucket < test_percent
+            else "validation" if bucket < test_percent + validation_percent
+            else "train"
+        )
+    return groups[group]
+
+
 def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
                       test_percent=10, max_rows=10000,
                       detect=None, dedup=None, protected=None,
@@ -124,22 +227,6 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
     sample IDs, and assign each source group to one split via a seeded
     SHA-256 bucket. ``max_rows`` bounds input consumption: the (max_rows+1)th
     item is consumed only to detect overflow and raises.
-
-    Optional features (all default off, preserving the historical result):
-    - ``detect``: True/False or {"privacy": bool, "quality": bool,
-      "min_text_chars": int}. Flagged samples are dropped with their reasons.
-    - ``dedup``: True/False or {"exact": bool, "near": bool}. Exact
-      duplicates (same content digest) and near duplicates (simhash within
-      ``near_threshold`` Hamming distance of a kept row) are dropped; the
-      first occurrence in input order is kept.
-    - ``protected``: a set from :func:`modelanvil.data.detection.
-      build_protected_set` or an iterable of protected envelopes. Samples
-      overlapping the protected evaluation set are dropped.
-
-    Dropped samples never enter the split manifest and never serve as
-    duplicate references. When any feature is enabled, the result adds
-    ``dropped`` (sample_id + reasons) and ``report`` (counts), and the recipe
-    records the enabled settings (protected content is never embedded).
     """
     if not isinstance(split_seed, str):
         raise ValueError("split_seed must be a string.")
@@ -161,44 +248,23 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
     protected_set = _normalize_protected(protected)
     features_enabled = detect_privacy or detect_quality or dedup_exact or dedup_near or protected_set is not None
 
-    recipe = {
-        "algorithm": "source_group_sha256_v1",
-        "seed": split_seed,
-        "validation_percent": validation_percent,
-        "test_percent": test_percent,
-    }
-    if detect is not None:
-        recipe["detect"] = {"privacy": detect_privacy, "quality": detect_quality,
-                            "min_text_chars": detect_min_chars}
-    if dedup is not None:
-        recipe["dedup"] = {"exact": dedup_exact, "near": dedup_near,
-                           "near_threshold": near_threshold}
-    if protected_set is not None:
-        # Counts only: protected evaluation content must never enter the recipe.
-        recipe["protected"] = {"exact_count": len(protected_set["digests"]),
-                               "near_count": len(protected_set["simhashes"]),
-                               "near_threshold": near_threshold}
-    try:
-        recipe_digest = hashlib.sha256(json.dumps(
-            recipe, sort_keys=True, separators=(",", ":"), ensure_ascii=False,
-            allow_nan=False,
-        ).encode("utf-8")).hexdigest()
-    except Exception:
-        raise ValueError("Preparation recipe is not valid UTF-8 JSON.") from None
+    recipe, recipe_digest = _build_preparation_recipe(
+        split_seed, validation_percent, test_percent,
+        detect=detect, detect_privacy=detect_privacy, detect_quality=detect_quality,
+        detect_min_chars=detect_min_chars, dedup=dedup, dedup_exact=dedup_exact,
+        dedup_near=dedup_near, near_threshold=near_threshold, protected_set=protected_set,
+    )
 
-    rows = []
-    dropped = []
-    sample_ids = set()
-    seen_digests = set()
-    kept_fingerprints = []
-    groups = {}
+    rows, dropped, kept_fingerprints = [], [], []
+    sample_ids, seen_digests = set(), set()
+    groups, drop_reason_counts = {}, {}
     manifest = {"train": [], "validation": [], "test": []}
-    drop_reason_counts = {}
     consumed = 0
     try:
         iterator = iter(documents)
     except Exception:
         raise ValueError("Envelope input must be iterable.") from None
+
     while True:
         try:
             document = next(iterator)
@@ -209,45 +275,18 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
         consumed += 1
         if consumed > max_rows:
             raise ValueError("Envelope row limit exceeded.")
-        try:
-            _check_json(document)
-            serialized = json.dumps(document, ensure_ascii=False, allow_nan=False)
-            serialized.encode("utf-8")
-            row = json.loads(serialized)
-            validate_envelope(row)
-            sample_id = row["sample_id"]
-            if str(uuid.UUID(sample_id)) != sample_id:
-                raise ValueError("Noncanonical sample ID.")
-        except Exception:
-            # Schema details, source values and chained exceptions are private.
-            raise ValueError("Envelope is invalid or is not finite JSON.") from None
+        row, sample_id = _parse_and_validate_row(document)
         if sample_id in sample_ids:
             raise ValueError("Duplicate sample IDs are not allowed.")
         sample_ids.add(sample_id)
 
-        reasons = []
-        text = None
-        if detect_privacy or detect_quality:
-            text = sample_text(row)
-            if detect_privacy:
-                reasons.extend(privacy_flags(text))
-            if detect_quality:
-                reasons.extend(quality_flags(row, min_text_chars=detect_min_chars))
-        if protected_set is not None:
-            reasons.extend(protected_overlap(row, protected_set, near_threshold=near_threshold))
-        digest = None
-        fingerprint = None
-        if dedup_exact or dedup_near:
-            digest = content_digest(row)
-            if dedup_exact and digest in seen_digests:
-                reasons.append("duplicate.exact")
-            if dedup_near and not reasons:
-                if text is None:
-                    text = sample_text(row)
-                fingerprint = simhash(text)
-                if any(hamming_distance(fingerprint, kept) <= near_threshold
-                       for kept in kept_fingerprints):
-                    reasons.append("duplicate.near")
+        reasons, digest, fingerprint = _evaluate_row_filters(
+            row,
+            detect_privacy=detect_privacy, detect_quality=detect_quality,
+            detect_min_chars=detect_min_chars, protected_set=protected_set,
+            dedup_exact=dedup_exact, dedup_near=dedup_near, near_threshold=near_threshold,
+            seen_digests=seen_digests, kept_fingerprints=kept_fingerprints,
+        )
         if reasons:
             unique_reasons = sorted(set(reasons))
             dropped.append({"sample_id": sample_id, "reasons": unique_reasons})
@@ -255,15 +294,11 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
                 drop_reason_counts[reason] = drop_reason_counts.get(reason, 0) + 1
             continue
 
-        group = row["source_group_id"]
-        if group not in groups:
-            payload = json.dumps([split_seed, group], ensure_ascii=False,
-                                 separators=(",", ":"), allow_nan=False).encode("utf-8")
-            bucket = int.from_bytes(hashlib.sha256(payload).digest()[:8], "big") % 100
-            groups[group] = ("test" if bucket < test_percent else
-                             "validation" if bucket < test_percent + validation_percent
-                             else "train")
-        manifest[groups[group]].append(row["sample_id"])
+        split = _assign_group_split(
+            row["source_group_id"], groups,
+            split_seed=split_seed, test_percent=test_percent, validation_percent=validation_percent,
+        )
+        manifest[split].append(sample_id)
         rows.append(row)
         if dedup_exact:
             seen_digests.add(digest)
@@ -271,6 +306,7 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
             if fingerprint is None:
                 fingerprint = simhash(sample_text(row))
             kept_fingerprints.append(fingerprint)
+
     if not rows and not dropped:
         raise ValueError("At least one envelope is required.")
 

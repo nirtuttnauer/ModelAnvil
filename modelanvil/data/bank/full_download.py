@@ -166,215 +166,135 @@ def preflight(
     }
 
 
-def execute(descriptor, context, source, snapshot):
-    from modelanvil.data.bank.acquisition import (
-        AcquisitionCancelled,
-        AcquisitionLeaseLost,
-        UpstreamError,
-        _checkpoint,
-        _settle_budget,
-        https_transport,
-    )
-    from modelanvil.data.models import SourceSnapshot
+_FULL_FILE_MEDIA_TYPES = {
+    "parquet": "application/vnd.apache.parquet",
+    "json": "application/json",
+    "zip": "application/zip",
+    "tar.gz": "application/gzip",
+}
 
-    manifest = load_manifest(source)
-    notices = verify_notices(manifest)
-    backend = artifact_storage_backend()
-    detail = dict(snapshot.detail)
-    plan = dict(detail["acquisition"])
-    verified = dict(plan.get("verified") or {})
-    total = sum(file["size"] for file in manifest["files"])
-    resumed = int(descriptor["payload"].get("resumed_from_records") or 0)
 
-    last_heartbeat = 0.0
+def _verify_cached_artifact(backend, tenant_id, artifact, heartbeat):
+    from modelanvil.data.bank.acquisition import UpstreamError
 
-    def heartbeat(progress, force=False):
-        nonlocal last_heartbeat
-        if not force and time.monotonic() - last_heartbeat < 2:
-            return
-        last_heartbeat = time.monotonic()
-        if not context.heartbeat(min(0.99, progress)):
-            if getattr(context, "lease_lost", False):
-                raise AcquisitionLeaseLost("Full download lost its worker lease.")
-            raise AcquisitionCancelled(
-                "Full download was cancelled before publication."
-            )
+    sha256 = hashlib.sha256()
+    size = 0
+    with backend.open(tenant_id, artifact.object_key) as stream:
+        while raw := stream.read(1024 * 1024):
+            heartbeat(0.99)
+            sha256.update(raw)
+            size += len(raw)
+    if sha256.hexdigest() != artifact.sha256 or size != artifact.byte_size:
+        raise UpstreamError("Cached complete-release file failed its qualified digest.")
 
-    def verify_cached(artifact):
-        sha256 = hashlib.sha256()
-        size = 0
-        with backend.open(snapshot.tenant_id, artifact.object_key) as stream:
-            while raw := stream.read(1024 * 1024):
-                heartbeat(0.99)
-                sha256.update(raw)
-                size += len(raw)
-        if sha256.hexdigest() != artifact.sha256 or size != artifact.byte_size:
-            raise UpstreamError(
-                "Cached complete-release file failed its qualified digest."
-            )
 
-    for file in manifest["files"]:
-        heartbeat(sum(entry["size"] for entry in verified.values()) / total, force=True)
-        entry = verified.get(file["path"])
-        artifact = (
-            Artifact.all_objects.filter(
-                artifact_id=entry.get("artifact_id"),
-                tenant_id=snapshot.tenant_id,
-                project_id=snapshot.project_id,
-                state=Artifact.State.COMMITTED,
-            ).first()
-            if entry
-            else None
-        )
-        if (
-            artifact
-            and artifact.sha256 == file["sha256"]
-            and artifact.byte_size == file["size"]
-        ):
-            verify_cached(artifact)
-            continue
-        artifact, _ = Artifact.all_objects.get_or_create(
-            tenant_id=snapshot.tenant_id,
-            storage_location_id="local",
-            object_key=f"bank/{source.id}/{snapshot.snapshot_id}/full/{file['path']}",
-            defaults={
-                "project_id": snapshot.project_id,
-                "sha256": file["sha256"],
-                "byte_size": file["size"],
-                "media_type": {
-                    "parquet": "application/vnd.apache.parquet",
-                    "json": "application/json",
-                    "zip": "application/zip",
-                    "tar.gz": "application/gzip",
-                }[file["format"]],
-                "metadata": {
-                    "kind": "dataset_bank_full_file",
-                    "source_id": source.id,
-                    "source_revision": source.acquisition.pinned_revision,
-                    "source_path": file["path"],
-                },
-            },
-        )
-        if (
-            artifact.project_id != snapshot.project_id
-            or artifact.sha256 != file["sha256"]
-            or artifact.byte_size != file["size"]
-        ):
-            raise UpstreamError(
-                "Full-download artifact differs from its qualified file or project."
-            )
-        if artifact.state == Artifact.State.COMMITTED:
-            verify_cached(artifact)
-        else:
-            transfer, _ = TransferSession.all_objects.get_or_create(
-                tenant_id=snapshot.tenant_id,
-                artifact=artifact,
-                defaults={
-                    "staging_prefix": f"bank/{source.id}/{snapshot.snapshot_id}/parts/{artifact.artifact_id}",
-                    "source_ref": file["url"],
-                },
-            )
-            if transfer.state in (
-                TransferSession.State.OPEN,
-                TransferSession.State.EXPIRED,
-            ):
-                transfer.state = TransferSession.State.OPEN
-                transfer.expires_at = timezone.now() + timedelta(days=1)
-                transfer.save(update_fields=["state", "expires_at", "updated_at"])
-            else:
-                raise UpstreamError("Full-download transfer session is closed.")
-            for number, chunk in enumerate(file["chunks"], 1):
-                heartbeat(
-                    (
-                        sum(e["size"] for e in verified.values())
-                        + transfer.bytes_verified
-                    )
-                    / total,
-                    force=True,
-                )
-                known = transfer.part_manifest.get(str(number))
-                if known:
-                    # Re-verify cached bytes on retry through the existing transfer contract.
-                    try:
-                        with backend.open(
-                            snapshot.tenant_id, known["object_key"]
-                        ) as stored:
-                            transfer = add_transfer_part(
-                                transfer,
-                                number,
-                                stored,
-                                expected_sha256=chunk["sha256"],
-                                expected_size=chunk["length"],
-                                backend=backend,
-                            )
-                        continue
-                    except FileNotFoundError:
-                        pass
-                urls = [*file.get("mirrors", []), file["url"]]
-                for index, url in enumerate(urls):
-                    try:
-                        raw = fetch_range(
-                            url,
-                            file["size"],
-                            chunk["start"],
-                            chunk["length"],
-                            https_transport,
-                        )
-                        break
-                    except UpstreamError:
-                        if index == len(urls) - 1:
-                            raise
-                if digest(raw) != chunk["sha256"]:
-                    raise UpstreamError(
-                        "Full-release download failed its qualified chunk digest."
-                    )
-                transfer = add_transfer_part(
-                    transfer,
-                    number,
-                    io.BytesIO(raw),
-                    expected_sha256=chunk["sha256"],
-                    expected_size=chunk["length"],
-                    backend=backend,
-                )
-                plan["partial_bytes"] = transfer.bytes_verified
-                detail["acquisition"] = plan
-                _checkpoint(snapshot, detail)
-            heartbeat(
-                (sum(e["size"] for e in verified.values()) + file["size"]) / total
-            )
-            complete_transfer(
-                transfer, backend=backend, heartbeat=lambda: heartbeat(0.99)
-            )
-            artifact.refresh_from_db()
-        verified[file["path"]] = {
-            "size": file["size"],
+def _fetch_verified_chunk(file, chunk, transport):
+    from modelanvil.data.bank.acquisition import UpstreamError
+
+    urls = [*file.get("mirrors", []), file["url"]]
+    for index, url in enumerate(urls):
+        try:
+            raw = fetch_range(url, file["size"], chunk["start"], chunk["length"], transport)
+            break
+        except UpstreamError:
+            if index == len(urls) - 1:
+                raise
+    if digest(raw) != chunk["sha256"]:
+        raise UpstreamError("Full-release download failed its qualified chunk digest.")
+    return raw
+
+
+def _download_full_file(source, snapshot, file, detail, plan, verified, total, backend, heartbeat):
+    from modelanvil.data.bank.acquisition import UpstreamError, _checkpoint, https_transport
+
+    artifact, _ = Artifact.all_objects.get_or_create(
+        tenant_id=snapshot.tenant_id,
+        storage_location_id="local",
+        object_key=f"bank/{source.id}/{snapshot.snapshot_id}/full/{file['path']}",
+        defaults={
+            "project_id": snapshot.project_id,
             "sha256": file["sha256"],
-            "artifact_id": str(artifact.artifact_id),
-        }
-        plan["verified"] = verified
-        plan["partial_bytes"] = 0
+            "byte_size": file["size"],
+            "media_type": _FULL_FILE_MEDIA_TYPES[file["format"]],
+            "metadata": {
+                "kind": "dataset_bank_full_file",
+                "source_id": source.id,
+                "source_revision": source.acquisition.pinned_revision,
+                "source_path": file["path"],
+            },
+        },
+    )
+    if (
+        artifact.project_id != snapshot.project_id
+        or artifact.sha256 != file["sha256"]
+        or artifact.byte_size != file["size"]
+    ):
+        raise UpstreamError("Full-download artifact differs from its qualified file or project.")
+    if artifact.state == Artifact.State.COMMITTED:
+        _verify_cached_artifact(backend, snapshot.tenant_id, artifact, heartbeat)
+        return artifact
+
+    transfer, _ = TransferSession.all_objects.get_or_create(
+        tenant_id=snapshot.tenant_id,
+        artifact=artifact,
+        defaults={
+            "staging_prefix": f"bank/{source.id}/{snapshot.snapshot_id}/parts/{artifact.artifact_id}",
+            "source_ref": file["url"],
+        },
+    )
+    if transfer.state in (TransferSession.State.OPEN, TransferSession.State.EXPIRED):
+        transfer.state = TransferSession.State.OPEN
+        transfer.expires_at = timezone.now() + timedelta(days=1)
+        transfer.save(update_fields=["state", "expires_at", "updated_at"])
+    else:
+        raise UpstreamError("Full-download transfer session is closed.")
+
+    completed_bytes = sum(e["size"] for e in verified.values())
+    for number, chunk in enumerate(file["chunks"], 1):
+        heartbeat((completed_bytes + transfer.bytes_verified) / total, force=True)
+        known = transfer.part_manifest.get(str(number))
+        if known:
+            # Re-verify cached bytes on retry through the existing transfer contract.
+            try:
+                with backend.open(snapshot.tenant_id, known["object_key"]) as stored:
+                    transfer = add_transfer_part(
+                        transfer, number, stored,
+                        expected_sha256=chunk["sha256"], expected_size=chunk["length"], backend=backend,
+                    )
+                continue
+            except FileNotFoundError:
+                pass
+        raw = _fetch_verified_chunk(file, chunk, https_transport)
+        transfer = add_transfer_part(
+            transfer, number, io.BytesIO(raw),
+            expected_sha256=chunk["sha256"], expected_size=chunk["length"], backend=backend,
+        )
+        plan["partial_bytes"] = transfer.bytes_verified
         detail["acquisition"] = plan
         _checkpoint(snapshot, detail)
-    heartbeat(0.99, force=True)
-    body = canonical_json(
-        {
-            "schema_version": "1.0",
-            "source_id": source.id,
-            "source_revision": source.acquisition.pinned_revision,
-            "download_scope": "full",
-            "files": [
-                {
-                    "path": f["path"],
-                    **verified[f["path"]],
-                    "validation": f["validation"],
-                }
-                for f in manifest["files"]
-            ],
-            "license": source.license_expression,
-            "publisher_notices": notices,
-            "training_recipe_qualified": False,
-        }
-    )
+
+    heartbeat((completed_bytes + file["size"]) / total)
+    complete_transfer(transfer, backend=backend, heartbeat=lambda: heartbeat(0.99))
+    artifact.refresh_from_db()
+    return artifact
+
+
+def _commit_full_release_receipt(source, snapshot, manifest, verified, notices, backend):
+    from modelanvil.data.bank.acquisition import UpstreamError
+
+    body = canonical_json({
+        "schema_version": "1.0",
+        "source_id": source.id,
+        "source_revision": source.acquisition.pinned_revision,
+        "download_scope": "full",
+        "files": [
+            {"path": f["path"], **verified[f["path"]], "validation": f["validation"]}
+            for f in manifest["files"]
+        ],
+        "license": source.license_expression,
+        "publisher_notices": notices,
+        "training_recipe_qualified": False,
+    })
     receipt, _ = Artifact.all_objects.get_or_create(
         tenant_id=snapshot.tenant_id,
         storage_location_id="local",
@@ -392,14 +312,75 @@ def execute(descriptor, context, source, snapshot):
         or receipt.sha256 != digest(body)
         or receipt.byte_size != len(body)
     ):
-        raise UpstreamError(
-            "Full-release receipt differs from its verified files or project."
-        )
+        raise UpstreamError("Full-release receipt differs from its verified files or project.")
     if receipt.state != Artifact.State.COMMITTED:
         upload_staged_artifact(receipt, io.BytesIO(body), backend=backend)
+    return receipt
+
+
+def execute(descriptor, context, source, snapshot):
+    from modelanvil.data.bank.acquisition import (
+        AcquisitionCancelled,
+        AcquisitionLeaseLost,
+        _checkpoint,
+        _settle_budget,
+    )
+    from modelanvil.data.models import SourceSnapshot
+
+    manifest = load_manifest(source)
+    notices = verify_notices(manifest)
+    backend = artifact_storage_backend()
+    detail = dict(snapshot.detail)
+    plan = dict(detail["acquisition"])
+    verified = dict(plan.get("verified") or {})
+    total = sum(file["size"] for file in manifest["files"])
+    resumed = int(descriptor["payload"].get("resumed_from_records") or 0)
+    last_heartbeat = 0.0
+
+    def heartbeat(progress, force=False):
+        nonlocal last_heartbeat
+        if not force and time.monotonic() - last_heartbeat < 2:
+            return
+        last_heartbeat = time.monotonic()
+        if not context.heartbeat(min(0.99, progress)):
+            if getattr(context, "lease_lost", False):
+                raise AcquisitionLeaseLost("Full download lost its worker lease.")
+            raise AcquisitionCancelled("Full download was cancelled before publication.")
+
+    for file in manifest["files"]:
+        heartbeat(sum(entry["size"] for entry in verified.values()) / total, force=True)
+        entry = verified.get(file["path"])
+        cached = (
+            Artifact.all_objects.filter(
+                artifact_id=entry.get("artifact_id"),
+                tenant_id=snapshot.tenant_id,
+                project_id=snapshot.project_id,
+                state=Artifact.State.COMMITTED,
+            ).first()
+            if entry
+            else None
+        )
+        if cached and cached.sha256 == file["sha256"] and cached.byte_size == file["size"]:
+            _verify_cached_artifact(backend, snapshot.tenant_id, cached, heartbeat)
+            continue
+        artifact = _download_full_file(
+            source, snapshot, file, detail, plan, verified, total, backend, heartbeat,
+        )
+        verified[file["path"]] = {
+            "size": file["size"],
+            "sha256": file["sha256"],
+            "artifact_id": str(artifact.artifact_id),
+        }
+        plan["verified"] = verified
+        plan["partial_bytes"] = 0
+        detail["acquisition"] = plan
+        _checkpoint(snapshot, detail)
+
+    heartbeat(0.99, force=True)
+    receipt = _commit_full_release_receipt(source, snapshot, manifest, verified, notices, backend)
     with transaction.atomic():
         locked = SourceSnapshot.all_objects.select_for_update().get(
-            pk=snapshot.pk, tenant_id=snapshot.tenant_id
+            pk=snapshot.pk, tenant_id=snapshot.tenant_id,
         )
         if locked.state != SourceSnapshot.State.INGESTING:
             raise AcquisitionCancelled("Full download was cancelled before completion.")

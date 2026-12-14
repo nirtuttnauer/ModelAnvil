@@ -50,7 +50,10 @@ test('placeholders and plurals follow the active language', () => {
 });
 
 test('the shell reads page names from the catalog, not hard-coded text', () => {
-  const main = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const main = [
+    readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/app/navigation.ts', import.meta.url), 'utf8'),
+  ].join('\n');
   assert.doesNotMatch(main, /const descriptions: Record<Page, string>/);
   assert.match(main, /t\(`nav\.\$\{slugFor\(name\)\}`/);
 });

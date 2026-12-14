@@ -427,6 +427,125 @@ def gguf_gpu_devices():
     return gpu_backends()
 
 
+def _load_gguf_session(plan, directory, *, device, engine_gpus, lease, descriptor, allow_cpu_fallback, gguf_tuning, session):
+    if device not in ('cpu', 'vulkan:0') and device not in engine_gpus:
+        raise ValueError(GGUF_DEVICE_ERROR)
+    from modelanvil.runners.gguf_runtime import GGUFSession
+    weights = [n for n in plan['files'] if n.endswith('.gguf')]
+    if len(weights) != 1:
+        raise ValueError('Import exactly one GGUF file.')
+    actual = device
+    if device == 'vulkan:0':
+        from modelanvil.runners import vulkan_runtime
+        try:
+            # The server child inherits the lease, so an orphan cannot overlap another GPU user.
+            model = vulkan_runtime.VulkanGGUFSession(directory / weights[0], lease_descriptor=descriptor)
+        except vulkan_runtime.VulkanUnavailable as exc:
+            if not (allow_cpu_fallback and vulkan_runtime.cpu_fallback_opted_in()):
+                raise ValueError(f'{exc} CPU fallback is disabled; select cpu explicitly.') from None
+            # Operator opt-in only: release the GPU lease and admit CPU work like an explicit CPU request.
+            lease.close()
+            lease.enter_context(device_lease('cpu'))
+            model = GGUFSession(directory / weights[0])
+            actual = 'cpu'
+            session['fallback'] = {
+                'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
+                'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu',
+            }
+    else:
+        model = GGUFSession(directory / weights[0], tuning=gguf_tuning, device=device)
+    session.update(format='gguf', model=model, device=actual)
+    return model
+
+
+def _load_mlx_session(plan, directory, *, device, tenant, project, session):
+    if device != 'mlx:0':
+        raise ValueError('Select mlx:0 explicitly for MLX snapshots.')
+    try:
+        import mlx.core as mx
+        from mlx_lm import load
+    except ImportError:
+        raise ValueError('Install the optional MLX runtime in a process with Metal access.') from None
+    if not mx.metal.is_available() or mx.default_device() != mx.gpu:
+        raise ValueError('MLX Metal must be available and selected; CPU fallback is disabled.')
+    config = json.loads((directory / 'config.json').read_text())
+    weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
+    validate_mlx_profile(config, weight_bytes, native_adapter=bool(plan.get('trained') and plan.get('recipe') == 'qlora_adapter'))
+    allowance = mx.device_info().get('max_recommended_working_set_size')
+    if type(allowance) is not int or allowance - mx.get_active_memory() < 2 * weight_bytes + 256 * 1024**2:
+        raise ValueError('MLX recommended process memory headroom is unknown or insufficient.')
+    mx.reset_peak_memory()
+    if 'adapters.safetensors' in plan['files']:
+        if not plan.get('trained') or plan.get('recipe') != 'qlora_adapter':
+            raise ValueError('Native adapter inference requires a completed verified QLoRA candidate.')
+        from scripts.mlx_candidate_infer import load_candidate
+        model, tokenizer, config, _ = load_candidate(directory)
+    else:
+        model, tokenizer = load(str(directory), tokenizer_config={'local_files_only': True, 'trust_remote_code': False})
+    session.update(format='mlx', model=model, tokenizer=tokenizer, device=device, config=config)
+    return model, mx
+
+
+def _load_safetensors_session(plan, directory, *, device, tenant, project, session):
+    import os
+    import torch
+    from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
+    from modelanvil.accelerators import inventory, select_device
+
+    observed = {'backend': 'cpu', 'torch_device': 'cpu'} if device == 'cpu' else select_device(inventory(), device)
+    if observed['backend'] == 'mps' and os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK') == '1':
+        raise ValueError('Disable MPS CPU fallback before GPU inference.')
+    weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
+    limits = safetensors_limits(plan)
+    if weight_bytes > limits['weight_bytes']:
+        raise ValueError('Snapshot weights exceed the verified local runtime limit.')
+    required = 4 * weight_bytes + 256 * 1024**2
+    if observed['backend'] == 'mps':
+        from modelanvil.runners.training.hf_runtime import mps_memory
+        if mps_memory()['process_headroom_bytes'] < required:
+            raise ValueError('MPS process memory headroom is insufficient for this snapshot.')
+    elif observed['backend'] != 'cpu' and (observed.get('total_memory_bytes') or 0) < required:
+        raise ValueError('Device memory is unknown or insufficient for this snapshot.')
+
+    config = AutoConfig.from_pretrained(str(directory), local_files_only=True, trust_remote_code=False)
+    if getattr(config, 'quantization_config', None):
+        raise ValueError('Quantized snapshots need their own qualified runtime.')
+    if config.model_type not in {'llama', 'qwen2', 'mistral', 'gemma', 'gemma2', 'gpt2'}:
+        raise ValueError('This text runtime supports Llama, Qwen2, Mistral, Gemma and GPT-2 architectures.')
+    dimensions = [
+        (getattr(config, 'num_hidden_layers', 0), 64),
+        (getattr(config, 'hidden_size', 0), 8192),
+        (getattr(config, 'vocab_size', 0), 256000),
+    ]
+    if any(type(n) is not int or not 1 <= n <= maximum for n, maximum in dimensions):
+        raise ValueError('Model configuration dimensions exceed this bounded runtime.')
+    with torch.device('meta'):
+        shape_model = AutoModelForCausalLM.from_config(config, trust_remote_code=False)
+    if sum(p.numel() for p in shape_model.parameters()) > limits['parameters']:
+        raise ValueError('This snapshot exceeds the verified local runtime parameter limit.')
+    del shape_model
+
+    tokenizer = AutoTokenizer.from_pretrained(str(directory), local_files_only=True, trust_remote_code=False)
+    if 'adapter_config.json' in plan['files']:
+        if not plan.get('trained') or plan.get('recipe') != 'lora_adapter':
+            raise ValueError('Adapter inference requires a completed verified ModelAnvil LoRA candidate and pinned local base.')
+        from modelanvil.runners.training.hf_runtime import _recipe_model
+        model = _recipe_model(directory, 'lora_adapter', source=plan.get('source'), adapter=plan.get('adapter'))
+        info = {key: [] for key in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']}
+    else:
+        model, info = AutoModelForCausalLM.from_pretrained(
+            str(directory), local_files_only=True, trust_remote_code=False,
+            use_safetensors=True, dtype=torch.float32, attn_implementation='eager', output_loading_info=True,
+        )
+    if any(info[k] for k in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']):
+        raise ValueError('Snapshot weights do not completely match its architecture.')
+    if any(p.is_meta or not torch.isfinite(p).all().item() for p in model.parameters()):
+        raise ValueError('Snapshot contains missing or non-finite weights.')
+    model.eval().to(observed['torch_device'])
+    session.update(format='safetensors', model=model, tokenizer=tokenizer, device=observed['torch_device'], config=config)
+    return model, torch
+
+
 @contextmanager
 def local_session(version, *, tenant, project, device='cpu', image_id=None, allow_cpu_fallback=False, keep_warm=False,
                   gguf_tuning=None):
@@ -444,7 +563,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
     example parallel slots for batch evaluation; other formats ignore it.
     """
-    from modelanvil.runners.training import runtime, general_runtime
+    from modelanvil.runners.training import general_runtime, runtime
     if version.state in ('archived', 'rejected'):
         raise ValueError('This model version is archived or rejected.')
     if version.architecture_ref in (runtime.RUNTIME_ID, general_runtime.RUNTIME_ID):
@@ -461,6 +580,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         finally:
             _allocation.release()
         return
+
     plan = snapshot(version, tenant, project)
     if plan['format'] == 'tools':
         raise ValueError('Use the Tools workspace or native tool-completion fields for this model.')
@@ -468,22 +588,31 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         raise ValueError('Speech models require the typed queued audio API.')
     if plan['format'] == 'vision':
         from modelanvil.runners.vlm_inference import session as vision_session
-        if not _allocation.acquire(blocking=False): raise ValueError('Local inference is busy.')
+        if not _allocation.acquire(blocking=False):
+            raise ValueError('Local inference is busy.')
         try:
             _evict()
             with vision_session(plan, image_id=image_id, tenant=tenant, project=project, device=device) as session:
                 yield session
-        finally: _allocation.release()
+        finally:
+            _allocation.release()
         return
-    if image_id is not None: raise ValueError('Image input requires a supported vision model.')
+    if image_id is not None:
+        raise ValueError('Image input requires a supported vision model.')
     if not _allocation.acquire(blocking=False):
         raise ValueError('Local inference is busy; retry after the current request finishes.')
+
     model, session, admission = None, {}, ExitStack()
+    mx_mod = torch_mod = None
     try:
         engine_gpus = gguf_gpu_devices() if plan['format'] == 'gguf' else {}
         # In-process sessions (CPU, Apple GPU) can stay loaded; the Vulkan server process holds its lease while it runs.
-        warm = (keep_warm and plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
-                and keep_alive_seconds() > 0)
+        warm = (
+            keep_warm
+            and plan['format'] == 'gguf'
+            and (device == 'cpu' or device in engine_gpus)
+            and keep_alive_seconds() > 0
+        )
         key = _warm_key(plan, tenant, project, device) if warm else None
         _evict(key)
         lease = admission.enter_context(ExitStack())
@@ -493,112 +622,20 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
             return
         with staged_snapshot(plan['files'], tenant, project) as directory:
             if plan['format'] == 'gguf':
-                if device not in ('cpu', 'vulkan:0') and device not in engine_gpus:
-                    raise ValueError(GGUF_DEVICE_ERROR)
-                from modelanvil.runners.gguf_runtime import GGUFSession
-                weights = [n for n in plan['files'] if n.endswith('.gguf')]
-                if len(weights) != 1:
-                    raise ValueError('Import exactly one GGUF file.')
-                actual = device
-                if device == 'vulkan:0':
-                    from modelanvil.runners import vulkan_runtime
-                    try:
-                        # The server child inherits the lease, so an orphan cannot overlap another GPU user.
-                        model = vulkan_runtime.VulkanGGUFSession(directory / weights[0], lease_descriptor=descriptor)
-                    except vulkan_runtime.VulkanUnavailable as exc:
-                        if not (allow_cpu_fallback and vulkan_runtime.cpu_fallback_opted_in()):
-                            raise ValueError(f'{exc} CPU fallback is disabled; select cpu explicitly.') from None
-                        # Operator opt-in only: release the GPU lease and admit CPU work like an explicit CPU request.
-                        lease.close()
-                        lease.enter_context(device_lease('cpu'))
-                        model = GGUFSession(directory / weights[0])
-                        actual = 'cpu'
-                        session['fallback'] = {'requested_device': device, 'actual_device': 'cpu', 'reason': str(exc),
-                                               'operator_opt_in': True, 'gpu_execution': False, 'billing_device': 'cpu'}
-                else:
-                    model = GGUFSession(directory / weights[0], tuning=gguf_tuning, device=device)
-                session.update(format='gguf', model=model, device=actual)
-                yield session
+                model = _load_gguf_session(
+                    plan, directory, device=device, engine_gpus=engine_gpus, lease=lease,
+                    descriptor=descriptor, allow_cpu_fallback=allow_cpu_fallback,
+                    gguf_tuning=gguf_tuning, session=session,
+                )
             elif plan['format'] == 'mlx':
-                if device != 'mlx:0':
-                    raise ValueError('Select mlx:0 explicitly for MLX snapshots.')
-                try:
-                    import mlx.core as mx
-                    from mlx_lm import load
-                except ImportError:
-                    raise ValueError('Install the optional MLX runtime in a process with Metal access.') from None
-                if not mx.metal.is_available() or mx.default_device() != mx.gpu:
-                    raise ValueError('MLX Metal must be available and selected; CPU fallback is disabled.')
-                config = json.loads((directory / 'config.json').read_text())
-                weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
-                validate_mlx_profile(config, weight_bytes, native_adapter=bool(plan.get('trained') and plan.get('recipe') == 'qlora_adapter'))
-                allowance = mx.device_info().get('max_recommended_working_set_size')
-                if type(allowance) is not int or allowance - mx.get_active_memory() < 2 * weight_bytes + 256 * 1024**2:
-                    raise ValueError('MLX recommended process memory headroom is unknown or insufficient.')
-                mx.reset_peak_memory()
-                if 'adapters.safetensors' in plan['files']:
-                    if not plan.get('trained') or plan.get('recipe') != 'qlora_adapter':
-                        raise ValueError('Native adapter inference requires a completed verified QLoRA candidate.')
-                    from scripts.mlx_candidate_infer import load_candidate
-                    model, tokenizer, config, _ = load_candidate(directory)
-                else:
-                    model, tokenizer = load(str(directory), tokenizer_config={'local_files_only': True, 'trust_remote_code': False})
-                session.update(format='mlx', model=model, tokenizer=tokenizer, device=device, config=config)
-                yield session
+                model, mx_mod = _load_mlx_session(
+                    plan, directory, device=device, tenant=tenant, project=project, session=session,
+                )
             else:
-                import torch
-                from transformers import AutoConfig, AutoModelForCausalLM, AutoTokenizer
-                from modelanvil.accelerators import inventory, select_device
-                observed = {'backend': 'cpu', 'torch_device': 'cpu'} if device == 'cpu' else select_device(inventory(), device)
-                if observed['backend'] == 'mps':
-                    import os
-                    if os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK') == '1':
-                        raise ValueError('Disable MPS CPU fallback before GPU inference.')
-                weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size for n, ref in plan['files'].items() if n.endswith('.safetensors'))
-                limits = safetensors_limits(plan)
-                if weight_bytes > limits['weight_bytes']:
-                    raise ValueError('Snapshot weights exceed the verified local runtime limit.')
-                required = 4 * weight_bytes + 256 * 1024**2
-                if observed['backend'] == 'mps':
-                    from modelanvil.runners.training.hf_runtime import mps_memory
-                    if mps_memory()['process_headroom_bytes'] < required:
-                        raise ValueError('MPS process memory headroom is insufficient for this snapshot.')
-                elif observed['backend'] != 'cpu' and (observed.get('total_memory_bytes') or 0) < required:
-                    raise ValueError('Device memory is unknown or insufficient for this snapshot.')
-                config = AutoConfig.from_pretrained(str(directory), local_files_only=True, trust_remote_code=False)
-                if getattr(config, 'quantization_config', None):
-                    raise ValueError('Quantized snapshots need their own qualified runtime.')
-                if config.model_type not in {'llama', 'qwen2', 'mistral', 'gemma', 'gemma2', 'gpt2'}:
-                    raise ValueError('This text runtime supports Llama, Qwen2, Mistral, Gemma and GPT-2 architectures.')
-                dimensions = [(getattr(config, 'num_hidden_layers', 0), 64), (getattr(config, 'hidden_size', 0), 8192),
-                              (getattr(config, 'vocab_size', 0), 256000)]
-                if any(type(n) is not int or not 1 <= n <= maximum for n, maximum in dimensions):
-                    raise ValueError('Model configuration dimensions exceed this bounded runtime.')
-                with torch.device('meta'):
-                    shape_model = AutoModelForCausalLM.from_config(config, trust_remote_code=False)
-                maximum_parameters = limits['parameters']
-                if sum(p.numel() for p in shape_model.parameters()) > maximum_parameters:
-                    raise ValueError('This snapshot exceeds the verified local runtime parameter limit.')
-                del shape_model
-                tokenizer = AutoTokenizer.from_pretrained(str(directory), local_files_only=True, trust_remote_code=False)
-                if 'adapter_config.json' in plan['files']:
-                    if not plan.get('trained') or plan.get('recipe') != 'lora_adapter':
-                        raise ValueError('Adapter inference requires a completed verified ModelAnvil LoRA candidate and pinned local base.')
-                    from modelanvil.runners.training.hf_runtime import _recipe_model
-                    model = _recipe_model(directory, 'lora_adapter', source=plan.get('source'), adapter=plan.get('adapter'))
-                    info = {key: [] for key in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']}
-                else:
-                    model, info = AutoModelForCausalLM.from_pretrained(str(directory), local_files_only=True,
-                        trust_remote_code=False, use_safetensors=True, dtype=torch.float32,
-                        attn_implementation='eager', output_loading_info=True)
-                if any(info[k] for k in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']):
-                    raise ValueError('Snapshot weights do not completely match its architecture.')
-                if any(p.is_meta or not torch.isfinite(p).all().item() for p in model.parameters()):
-                    raise ValueError('Snapshot contains missing or non-finite weights.')
-                model.eval().to(observed['torch_device'])
-                session.update(format='safetensors', model=model, tokenizer=tokenizer,
-                               device=observed['torch_device'], config=config)
-                yield session
+                model, torch_mod = _load_safetensors_session(
+                    plan, directory, device=device, tenant=tenant, project=project, session=session,
+                )
+            yield session
     finally:
         session.clear()
         try:
@@ -607,10 +644,10 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                     model.close()
                 del model
             gc.collect()
-            if plan['format'] == 'mlx' and 'mx' in locals():
-                mx.clear_cache()
-            elif plan['format'] == 'safetensors' and 'torch' in locals() and device != 'cpu':
-                api = getattr(torch, 'cuda' if device.startswith('rocm:') else device.split(':')[0], None)
+            if plan['format'] == 'mlx' and mx_mod is not None:
+                mx_mod.clear_cache()
+            elif plan['format'] == 'safetensors' and torch_mod is not None and device != 'cpu':
+                api = getattr(torch_mod, 'cuda' if device.startswith('rocm:') else device.split(':')[0], None)
                 if api is not None and hasattr(api, 'empty_cache'):
                     api.empty_cache()
         finally:

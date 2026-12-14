@@ -38,8 +38,12 @@ test('run detail and attempts paths stay under the read-only projection', () => 
 });
 
 test('the shell mounts the run view and keeps it on the address for reload and back', () => {
-  const source = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-  assert.match(source, /import\(['"]\.\/pages\/RunDetailPage['"]\)/);
+  const source = [
+    readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/app/navigation.ts', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/app/PageRouter.tsx', import.meta.url), 'utf8'),
+  ].join('\n');
+  assert.match(source, /import\(['"]\.\.?\/pages\/RunDetailPage['"]\)/);
   assert.match(source, /<RunDetailPage[\s\S]*?refreshKey=\{pageRefreshKey\}/);
   assert.match(source, /setRunRoute\(parseRunRoute\(window\.location\.hash\)\)/);
   assert.match(source, /onHashChange/);
