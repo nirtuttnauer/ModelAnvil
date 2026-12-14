@@ -46,10 +46,12 @@ function forecastText(f: LabelForecast): string {
 interface ThroughputCycle {
   cycle_no: number; reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
   accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+  total_active_seconds: number; timed_review_count: number;
 }
 interface ReviewThroughput {
   reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
   accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+  total_active_seconds: number; timed_review_count: number;
   idle_gap_cap_seconds: number; policy: string; cycles: ThroughputCycle[];
 }
 interface Campaign {
@@ -398,6 +400,19 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
           <div><strong>Accepted without edit</strong><span>{campaign.review_throughput.accepted_without_edit_rate !== null ? `${Math.round(campaign.review_throughput.accepted_without_edit_rate * 100)}% (${campaign.review_throughput.accepted_without_edit_count}/${campaign.review_throughput.approved_count})` : '—'}</span></div>
         </div>
         {campaign.review_throughput.cycles.some(c => c.labels_per_hour !== null) && <ChartPanel title="Throughput across cycles" description="Labels/hour per batch cycle (idle gaps excluded)"><LineChart series={[{ name: 'Labels / hour', points: campaign.review_throughput.cycles.filter(c => c.labels_per_hour !== null).map(c => ({ x: c.cycle_no, y: c.labels_per_hour as number })) }]} xLabel="Cycle" yLabel="Labels / hr" /></ChartPanel>}
+        {!!campaign.review_throughput.cycles.length && <div className="annotation-throughput-table">
+          <table>
+            <caption>Per-batch review quality and effort</caption>
+            <thead><tr><th scope="col">Cycle</th><th scope="col">Labels / hour</th><th scope="col">Median / approved</th><th scope="col">Accepted without edit</th><th scope="col">Timed reviews</th></tr></thead>
+            <tbody>{campaign.review_throughput.cycles.map(cycle => <tr key={cycle.cycle_no}>
+              <th scope="row">{cycle.cycle_no}</th>
+              <td>{cycle.labels_per_hour !== null ? `${cycle.labels_per_hour}/hr` : '—'}</td>
+              <td>{cycle.median_seconds_per_approved_label !== null ? `${cycle.median_seconds_per_approved_label}s` : '—'}</td>
+              <td>{cycle.accepted_without_edit_rate !== null ? `${Math.round(cycle.accepted_without_edit_rate * 100)}% (${cycle.accepted_without_edit_count}/${cycle.approved_count})` : '—'}</td>
+              <td>{cycle.timed_review_count}/{cycle.reviewed_count}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
       </div>
     </Section>}
     {campaign && batch && <Disclosure summary={t('ann.insights')} variant="card"><div className="ml-charts">
