@@ -26,7 +26,7 @@ function kindLabel(kind: string): string {
   return known.includes(kind) ? t(`ann.kind.${kind}` as 'ann.kind.classification') : kind.replaceAll('_', ' ');
 }
 
-interface Batch { batch_id: string; cycle_no: number; status: string; sample_count: number; reviewed_count: number; approved_count: number; drafting_model_id: string | null }
+interface Batch { batch_id: string; cycle_no: number; status: string; sample_count: number; reviewed_count: number; approved_count: number; drafting_model_id: string | null; selection_policy?: string; accepted_without_edit_rate?: number | null }
 interface Snapshot { dataset_revision_id?: string | null; snapshot_id: string; cycle_no: number; item_count: number; manifest_digest: string }
 interface LabelForecast {
   state: 'reached' | 'needs_cycles' | 'not_improving' | 'unsteady' | 'out_of_reach' | 'forecast';
@@ -92,8 +92,9 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const [cycles, setCycles] = draft.field('cycles');
   const [budget, setBudget] = draft.field('budget');
   const [auditRefs, setAuditRefs] = draft.field('auditRefs');
-  const batchDraft = useDraft('annotation-batch', { samples: '', importOpen: false as boolean }, campaignId);
+  const batchDraft = useDraft('annotation-batch', { samples: '', importOpen: false as boolean, selectionPolicy: 'manual' }, campaignId);
   const [samples, setSamples] = batchDraft.field('samples');
+  const [selectionPolicy, setSelectionPolicy] = batchDraft.field('selectionPolicy');
   const [sourceRevision, setSourceRevision] = draft.field('sourceRevision');
   const [revisions, setRevisions] = useState<{ revision_id: string; dataset_name: string; revision_no: number; state: string }[]>([]);
   const [batchLimit, setBatchLimit] = useState('100');
@@ -178,7 +179,10 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     let parsed: unknown;
     if (!campaign.configuration?.source_revision) try { parsed = recordsInput(samples, sourceFields, 500, 'id'); validateSamples(parsed as Record<string, unknown>[], campaign.label_schema, campaign.active_model_id, campaign.configuration?.audit_sample_refs); }
     catch (e) { setError(errorMessage(e)); return; }
-    await mutate<Batch>(`/api/v1/labeling-campaigns/${campaign.campaign_id}/batches/`, campaign.configuration?.source_revision ? { limit: Number(batchLimit) } : { samples: parsed }, b => {
+    await mutate<Batch>(`/api/v1/labeling-campaigns/${campaign.campaign_id}/batches/`, {
+      ...(campaign.configuration?.source_revision ? { limit: Number(batchLimit) } : { samples: parsed }),
+      selection_policy: selectionPolicy, selection_seed: 0,
+    }, b => {
       batchDraft.discard(); updateCampaign({ ...campaign, batches: [...campaign.batches, b] }); setBatchId(b.batch_id); setSamples(''); setImportOpen(false); setNotice(t('ann.cycleOpened', { cycle: String(b.cycle_no), count: String(b.sample_count) }));
     });
   }
@@ -324,6 +328,11 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
           <StatusBadge status={batch.status} />
           {batch.status !== 'closed' && <Button type="button" variant="primary" disabled={busy || !online || campaign.status !== 'active' || !batchReady} onClick={() => void closeBatch()}>{t('ann.closeBatch')}</Button>}
         </div>
+        <p className="muted">{t('ann.batchEffect', {
+          policy: batch.selection_policy === 'uncertainty' ? t('ann.selectionUncertainty') : t('ann.selectionManual'),
+          accepted: batch.accepted_without_edit_rate !== null && batch.accepted_without_edit_rate !== undefined
+            ? `${Math.round(batch.accepted_without_edit_rate * 100)}%` : '—',
+        })}</p>
         {flaggedCount > 0 && <p className="muted">{t('ann.flagged', { count: String(flaggedCount) })}</p>}
         <ResourceState loading={queueLoading} />
         {batchReady && <Notice tone="success">{t('ann.ready')}</Notice>}
@@ -418,6 +427,10 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       {campaign && <form id={batchFormId} data-ui="form" onSubmit={importBatch}>
         <DraftIndicator draft={batchDraft} disabled={busy} />
         {importOpen && errorNotice}
+        <Select label={t('ann.selectionPolicy')} hint={t('ann.selectionHint')} value={selectionPolicy} onChange={e => setSelectionPolicy(e.target.value)} options={[
+          { value: 'manual', label: t('ann.selectionManual') },
+          { value: 'uncertainty', label: t('ann.selectionUncertainty') },
+        ]} />
         {campaign.configuration?.source_revision ? <>
           <TextControl label={t('ann.eligible')} hint={t('ann.eligibleHint')} type="number" required min="1" max="500" value={batchLimit} onChange={e => setBatchLimit(e.target.value)} />
           <div data-ui="actions"><LinkButton size="sm" href={resourceHash('dataset-revision', campaign.configuration.source_revision)}>{t('ann.openSource')}</LinkButton></div>
