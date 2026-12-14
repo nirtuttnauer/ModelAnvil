@@ -182,6 +182,80 @@ class TrainingSupervisorTests(TestCase):
         start.assert_called_once()
 
 
+class DesktopWorkerTests(TestCase):
+    """The desktop app owns recipe/specialist worker lifecycle and exposes failures."""
+
+    def setUp(self):
+        from modelanvil.core.tenancy import reset_context
+        from modelanvil.identity.models import generate_api_key
+        reset_context()
+        self.home = Path(tempfile.mkdtemp())
+        self.tenant = Tenant.objects.create(name='Desktop workers', slug='desktop')
+        self.clients = {}
+        for role in (Role.OWNER, Role.VIEWER):
+            secret, hashed = generate_api_key()
+            ApiKey.objects.create(tenant=self.tenant, name=role, role=role, secret_hash=hashed)
+            client = APIClient()
+            client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+            self.clients[role] = client
+
+    def desktop(self):
+        return override_settings(MODELANVIL_DESKTOP=True, MODELANVIL_HOME=self.home, ALLOWED_HOSTS=['testserver'])
+
+    def test_default_pools_and_attempt_budgets_are_idempotent(self):
+        from modelanvil.budgets.models import BudgetPolicy
+        from modelanvil.jobs.models import WorkerPool
+        first = desktop.ensure_desktop_worker_pools()
+        second = desktop.ensure_desktop_worker_pools()
+        self.assertEqual(first, second)
+        self.assertEqual(WorkerPool.all_objects.filter(tenant_id=self.tenant.pk).count(), 2)
+        self.assertEqual(BudgetPolicy.all_objects.filter(tenant_id=self.tenant.pk).count(), 2)
+        self.assertTrue(all(pool.result_egress == 'envelope' and pool.status == 'active'
+                            for pool in WorkerPool.all_objects.filter(tenant_id=self.tenant.pk)))
+
+    def test_worker_supervisor_command_exits_with_the_backend(self):
+        supervisor = desktop.WorkerSupervisor(self.home, 'recipes', 'Recipe worker',
+            ['--pool-id', '7', '--worker-name', 'Desktop recipe worker'], 'recipes.log')
+        command = supervisor.command()
+        self.assertEqual(command[1:4], ['-s', '-m', 'modelanvil.desktop'])
+        self.assertEqual(command[-6:], ['--service', 'recipes', '--pool-id', '7', '--worker-name',
+                                        'Desktop recipe worker'])
+        self.assertNotIn('--no-stdin-watch', command)
+
+    def test_status_files_surface_startup_errors_and_log_paths(self):
+        supervisor = desktop.WorkerSupervisor(self.home, 'recipes', 'Recipe worker', [], 'recipes.log')
+        supervisor.write_status('error', exit_code=2, error='Runtime missing.')
+        statuses = desktop.desktop_worker_status(self.home)
+        recipe = next(item for item in statuses if item['worker'] == 'recipes')
+        self.assertEqual((recipe['state'], recipe['exit_code'], recipe['error']), ('error', 2, 'Runtime missing.'))
+        self.assertEqual(recipe['log_path'], str(self.home / 'logs' / 'recipes.log'))
+
+    def test_recipe_worker_starts_without_a_specialist_runtime(self):
+        with self.desktop(), mock.patch.dict(os.environ, {'MODELANVIL_SPECIALIST_PYTHON': ''}), \
+                mock.patch.object(desktop.WorkerSupervisor, 'start') as start:
+            desktop.start_desktop_workers(self.home)
+        start.assert_called_once()
+        statuses = {item['worker']: item for item in desktop.desktop_worker_status(self.home)}
+        self.assertEqual(statuses['specialist-cpu']['state'], 'unavailable')
+        self.assertIn('specialist runtime', statuses['specialist-cpu']['error'])
+
+    def test_server_installs_do_not_expose_worker_status(self):
+        with override_settings(MODELANVIL_DESKTOP=False, ALLOWED_HOSTS=['testserver']):
+            self.assertEqual(self.clients[Role.VIEWER].get('/api/v1/desktop/workers/').status_code, 404)
+
+    def test_viewers_can_read_worker_health(self):
+        with self.desktop():
+            response = self.clients[Role.VIEWER].get('/api/v1/desktop/workers/')
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual({item['worker'] for item in response.data['workers']},
+                         {'recipes', 'specialist-cpu', 'specialist-mlx'})
+
+    def test_recipe_service_uses_the_managed_pool_and_identity(self):
+        with mock.patch('django.core.management.call_command') as call:
+            desktop.run_service('recipes', pool_id=7, worker_name='Desktop recipe worker')
+        call.assert_called_once_with('run_recipes', pool_id=7, name='Desktop recipe worker', device='cpu')
+
+
 class WindowsTrainingTests(TestCase):
     """Windows trains on NVIDIA GPUs with PyTorch's own CUDA builds."""
 

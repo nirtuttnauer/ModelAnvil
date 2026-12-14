@@ -105,7 +105,7 @@ For the installation owner, start the API and managed training service together 
 
 ## Local development
 
-Use Python 3.12, Node.js 24 and npm to match CI. `.nvmrc` pins Node 24, so `nvm use` picks it up; Node 22's npm rejects the lockfile. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
+Use Python 3.12, Node.js 24 and npm to match CI. `.nvmrc` pins Node 24, so `nvm use` picks it up; Node 22's npm rejects the lockfile. `make setup` checks both versions before installing anything and reports an actionable error if either is wrong. It also finds an existing uv-managed Python 3.12 installation; `.python-version` lets uv and pyenv select the same interpreter automatically. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
 
 From a new checkout:
 
@@ -118,8 +118,9 @@ make setup
 `make setup` runs these steps, which you can also run by hand:
 
 ```sh
+make doctor
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt -r requirements.dev.txt
 make migrate
 .venv/bin/python manage.py bootstrap_dev
 make check
@@ -131,13 +132,13 @@ npm --prefix web ci
 Start the API in one terminal, from the repository root:
 
 ```sh
-.venv/bin/python manage.py runserver 127.0.0.1:8000
+make run-api
 ```
 
 In another terminal, also from the repository root:
 
 ```sh
-npm --prefix web run dev -- --host 127.0.0.1
+make run-web
 ```
 
 Open [localhost:5173](http://localhost:5173) and create an account, or sign in as the bootstrap admin. Vite proxies `/api` to the local Django server. The unauthenticated health endpoint is available while the API is running:
@@ -148,8 +149,9 @@ curl --fail http://127.0.0.1:8000/api/v1/health/
 
 ### Troubleshooting
 
-- **`python3.12: command not found`**: install Python 3.12 (for example `brew install python@3.12`, `apt install python3.12-venv`, or `uv python install 3.12`), or run `make setup PYTHON3=/path/to/python3.12`.
-- **`npm ci` says the lockfile is out of sync, or warns `EBADENGINE`**: you are on an older Node. Run `nvm use` or install Node.js 24.
+- **Python 3.12 is missing**: run `uv python install 3.12` when uv is available, or install it with `brew install python@3.12` / `apt install python3.12-venv`. `make setup` discovers uv-managed interpreters; an explicit path also works with `make setup PYTHON3=/path/to/python3.12`.
+- **Node.js 24 is missing**: run `nvm use` from the repository root, or install Node.js 24. `make setup` stops before dependency installation when the major version is wrong.
+- **`npm ci` says the lockfile is out of sync, or warns `EBADENGINE`**: run `make doctor` to confirm both runtime versions, then retry `make setup`.
 - **Port 8000 or 5173 is busy**: pass another port to `runserver`. Vite picks the next free port and prints it. The Vite proxy sends `/api` to `http://127.0.0.1:8000` unless you set `VITE_API_URL` to the API's address.
 - **Start over with an empty database**: stop the API, delete `modelanvil.db` and `storage/artifacts/`, then run `make migrate` and `bootstrap_dev` again.
 
