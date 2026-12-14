@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
-import './research-chat.css';
+import './styles/research-chat.css';
 import { Button, Disclosure, FileInput, MultilineControl, Notice, Section, Select, TextControl } from '../components/ui';
-import { EmptyState, Feedback } from '../components/Feedback';
-import { DataInspector, TextContent } from '../components/DataInspector';
-import { ChatResponseContent } from '../components/MarkdownResponse';
+import { EmptyState, Feedback } from '../components/shared/Feedback';
+import { DataInspector, TextContent } from '../components/shared/DataInspector';
+import { ChatResponseContent } from '../components/shared/MarkdownResponse';
 import { apiRequest, errorMessage } from '../api/client';
 import { latestSearch, type WebSearchState } from '../api/research';
 import { t } from '../i18n';

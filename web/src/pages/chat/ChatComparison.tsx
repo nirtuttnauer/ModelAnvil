@@ -1,9 +1,9 @@
 import type { ChatMessage, LocalModel } from '../../api/inference';
 import { modelDisplayName } from '../../api/chat-input';
-import { ChatResponseContent, CopyResponseButton } from '../../components/MarkdownResponse';
+import { ChatResponseContent, CopyResponseButton } from '../../components/shared/MarkdownResponse';
 import { UserMessageContent, questionText } from '../../components/chat/ChatAttachments';
 import { SpeedStats } from '../../components/chat/SpeedStats';
-import { TextContent } from '../../components/DataInspector';
+import { TextContent } from '../../components/shared/DataInspector';
 import { Button, Disclosure, Select } from '../../components/ui';
 import { answerMeta, answerText } from './format';
 import type { Answer, Comparison } from './types';

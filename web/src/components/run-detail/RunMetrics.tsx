@@ -1,6 +1,6 @@
 import { Button, Disclosure, RecordTable } from '../ui';
-import { DataInspector, DataValue } from '../DataInspector';
-import { BarChart, ChartPanel, LineChart } from '../Charts';
+import { DataInspector, DataValue } from '../shared/DataInspector';
+import { BarChart, ChartPanel, LineChart } from '../shared/Charts';
 import type { RunKind } from '../../api/runs';
 import type { RunDetail } from '../../api/run-detail';
 import { t } from '../../i18n';

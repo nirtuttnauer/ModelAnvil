@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { CheckedAnswers } from '../components/alignment/CheckedAnswers';
 import '../design-system/index.css';
-import '../pages/ml-pages.css';
+import '../pages/styles/ml-pages.css';
 import './workbench-stories.css';
 
 const passRates = [0.25, 0.25, 0.5, 0.25, 0.5, 0.75, 0.5, 0.75, 0.75, 1];

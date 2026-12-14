@@ -1,14 +1,14 @@
 import { Button, Disclosure, LinkButton, Section, StatusBadge, TextControl } from '../components/ui';
-import { LineagePanel, type LineagePath } from '../components/LineagePanel';
-import { VersionChip } from '../components/ResourcePicker';
+import { LineagePanel, type LineagePath } from '../components/shared/LineagePanel';
+import { VersionChip } from '../components/shared/ResourcePicker';
 import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
 import { handoffHash, resourceHash, type ResourceKind } from '../api/resource-routes';
 import { runHash } from '../api/runs';
-import { DataInspector } from '../components/DataInspector';
-import { ResourceState } from '../components/ResourceState';
+import { DataInspector } from '../components/shared/DataInspector';
+import { ResourceState } from '../components/shared/ResourceState';
 import { t } from '../i18n';
-import './ml-pages.css';
+import './styles/ml-pages.css';
 
 interface Lineage {
   training_runs: { run_id: string; recipe: string; status?: string; output_model_version?: string | null; dataset_revision: string | null; base_model_version: string | null; recovery_parent: string | null }[];

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { compareMetrics, highlightTerms } from '../src/components/workbench-data.ts';
+import { compareMetrics, highlightTerms } from '../src/components/shared/workbench-data.ts';
 
 test('comparison matches exact metric and slice, keeps baseline-only evidence, zeros and missing values', () => {
   const metric = (key, slice_name, value, sample_count = 0) => ({ key, slice_name, value, sample_count });

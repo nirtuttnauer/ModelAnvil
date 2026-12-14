@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { filterProjects } from '../src/components/project-switcher-data.ts';
+import { filterProjects } from '../src/components/shell/project-switcher-data.ts';
 
 const projects = [
   { id: '1', name: 'Support bot', description: 'Tickets' },

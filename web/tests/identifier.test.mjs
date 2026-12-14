@@ -8,7 +8,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const bundle = await build({
-  input: fileURLToPath(new URL('../src/components/Identifier.tsx', import.meta.url)), platform: 'node',
+  input: fileURLToPath(new URL('../src/components/shared/Identifier.tsx', import.meta.url)), platform: 'node',
   external: id => ['react', 'react-dom', 'react/jsx-runtime', 'lucide-react'].includes(id) || id.endsWith('.css'),
   output: { format: 'cjs' }, write: false,
 });

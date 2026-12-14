@@ -1,14 +1,14 @@
-import { Identifier } from '../components/Identifier';
+import { Identifier } from '../components/shared/Identifier';
 import { Button, Checkbox, Dialog, Disclosure, FileInput, MultilineControl, Notice, Section, SegmentedControl, Select } from '../components/ui';
-import { Feedback } from '../components/Feedback';
-import { DataInspector, TextContent } from '../components/DataInspector';
+import { Feedback } from '../components/shared/Feedback';
+import { DataInspector, TextContent } from '../components/shared/DataInspector';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
 import { questionInput, queueSpecialist, uploadOcrImage, type SpecialistCatalog, type SpecialistKind, type SpecialistResult } from '../api/specialists';
-import { LayoutRegions, SpecialistJobs } from '../components/SpecialistJobs';
+import { LayoutRegions, SpecialistJobs } from '../components/specialists/SpecialistJobs';
 import { t } from '../i18n';
-import './ml-pages.css';
-import './specialists.css';
+import './styles/ml-pages.css';
+import './styles/specialists.css';
 
 export function SpecialistsPage({ token, refreshKey }: { token: string; refreshKey?: number }) {
   const acquireFormId = useId();

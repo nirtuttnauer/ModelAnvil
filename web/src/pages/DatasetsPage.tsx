@@ -1,12 +1,12 @@
-import { TrafficCapture } from '../components/TrafficCapture';
+import { TrafficCapture } from '../components/operations/TrafficCapture';
 import { PanelRightOpen, RefreshCw } from 'lucide-react';
-import { ContextTip } from '../components/ContextTip';
+import { ContextTip } from '../components/shared/ContextTip';
 import { Button, Checkbox, Disclosure, Field, FileInput, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
 import { apiRequest, apiPage, nextPagePath, errorMessage } from '../api/client';
 import { resourceHash } from '../api/resource-routes';
-import { useDraft, DraftIndicator } from '../components/Draft';
-import { DataInspector } from '../components/DataInspector';
-import { SegmentBar } from '../components/Charts';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
+import { DataInspector } from '../components/shared/DataInspector';
+import { SegmentBar } from '../components/shared/Charts';
 import { DatasetVersionInspector } from '../components/datasets/DatasetVersionInspector';
 import { DatasetMixer } from '../components/datasets/DatasetMixer';
 import { HubDatasetImport } from '../components/datasets/HubDatasetImport';
@@ -15,7 +15,7 @@ import type { FormEvent } from 'react';
 import { DatasetClientError, loadDatasetFirstPages, prepareUploadedDataset } from '../api/datasets';
 import type { PrepareUploadedDatasetOptions, Dataset, DatasetFirstPages, DatasetRevision, PreparedDataset, DatasetSourceFormat } from '../api/datasets';
 import { t, tp } from '../i18n';
-import './datasets.css';
+import './styles/datasets.css';
 
 export interface DatasetsPageProps {
   token: string;

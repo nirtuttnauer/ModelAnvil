@@ -1,9 +1,9 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { Button, Checkbox, FileInput, KeyValueList, SegmentedControl, Select, TextControl } from '../ui';
-import { useDraft, DraftIndicator } from '../Draft';
-import { Identifier } from '../Identifier';
-import { ModelHardwareFit } from '../ModelHardwareFit';
-import { useHardwareInventory } from '../useHardwareInventory';
+import { useDraft, DraftIndicator } from '../shared/Draft';
+import { Identifier } from '../shared/Identifier';
+import { ModelHardwareFit } from './ModelHardwareFit';
+import { useHardwareInventory } from '../training/useHardwareInventory';
 import { savedModelFiles, validateModelFiles, type ModelFileRef } from '../../api/model-files';
 import { workerHardware, type ModelMemory } from '../../api/model-hardware';
 import { apiRequest, errorMessage, getActiveProjectId } from '../../api/client';

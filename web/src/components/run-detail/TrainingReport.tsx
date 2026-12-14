@@ -1,6 +1,6 @@
 import { Cpu, Database, Layers, Package, SlidersHorizontal, ChevronRight, AlertTriangle, CheckCircle2, Hourglass, MessageSquare, Rocket, RotateCcw, Scissors, TrendingDown, TrendingUp, ClipboardCheck, XCircle, ArrowRight, type LucideIcon } from 'lucide-react';
 import { Card, LinkButton, Section, Stat, StatRow } from '../ui';
-import { LineChart } from '../Charts';
+import { LineChart } from '../shared/Charts';
 import { formatDuration } from '../../api/first-run';
 import { resourceHash } from '../../api/resource-routes';
 import { retrainHash } from '../../api/retrain';

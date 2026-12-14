@@ -2,11 +2,11 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiPage, apiRequest, authHeaders, errorMessage, getActiveProjectId } from '../api/client';
 import { statusLabel } from '../api/status';
 import { Button, Checkbox, Disclosure, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { Feedback } from '../components/Feedback';
-import { DataInspector } from '../components/DataInspector';
-import { ChatResponseContent } from '../components/MarkdownResponse';
+import { Feedback } from '../components/shared/Feedback';
+import { DataInspector } from '../components/shared/DataInspector';
+import { ChatResponseContent } from '../components/shared/MarkdownResponse';
 import { answerToolCall, describeCall, loadApprovalRules, removeApprovalRule, ruleLabel, type ApprovalDecision, type ApprovalRule, type AwaitingApproval } from '../api/tool-approvals';
-import './tools-chat.css';
+import './styles/tools-chat.css';
 import { t, tp } from '../i18n';
 
 type Target = { id: string; name: string; kind: string; available: boolean; allowed_tools: string[]; endpoint?: string; reason?: string };
