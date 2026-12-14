@@ -13,7 +13,7 @@ async function load(file) {
   vm.runInNewContext(bundle.output.find(chunk => chunk.type === 'chunk').code, { module, exports: module.exports, require: createRequire(import.meta.url) });
   return module.exports;
 }
-const [{ Feedback }, { ResourceState }] = await Promise.all([load('Feedback'), load('ResourceState')]);
+const [{ Feedback }, { ResourceState }] = await Promise.all([load('shared/Feedback'), load('shared/ResourceState')]);
 
 test('loading announces its text while decorative icons stay hidden from assistive technology', () => {
   const html = renderToStaticMarkup(h(ResourceState, { loading: true }));

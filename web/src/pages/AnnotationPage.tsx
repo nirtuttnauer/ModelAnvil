@@ -1,24 +1,24 @@
-import { Identifier, isOpaqueIdentifier } from '../components/Identifier';
+import { Identifier, isOpaqueIdentifier } from '../components/shared/Identifier';
 import { Badge, Button, Checkbox, Dialog, Disclosure, FileInput, LinkButton, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { ObjectFields, RecordListEditor } from '../components/FormEditors';
-import { readRecords, recordsInput, sampleFields, spanFields, structuredInput } from '../components/form-data';
+import { EmptyState } from '../components/shared/Feedback';
+import { ObjectFields, RecordListEditor } from '../components/shared/FormEditors';
+import { readRecords, recordsInput, sampleFields, spanFields, structuredInput } from '../components/shared/form-data';
 import { resourceHash, handoffHash } from '../api/resource-routes';
-import { useResourceHandoff } from '../components/ResourceHandoff';
-import { DataInspector } from '../components/DataInspector';
-import { useDraft, DraftIndicator } from '../components/Draft';
+import { useResourceHandoff } from '../components/shared/ResourceHandoff';
+import { DataInspector } from '../components/shared/DataInspector';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiRequestError, apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { allResources, downloadJson, type RegisteredModel } from '../api/resources';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/Charts';
+import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/shared/Charts';
 import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, validLabel, validateSamples, type AnnotationTask as Task, type Review } from '../api/annotation';
-import './ml-pages.css';
-import './annotation.css';
-import { ApplicationFeedback } from '../components/ApplicationFeedback';
-import { CampaignCycleSetup, emptyCycle, type CampaignCycleConfig } from '../components/CampaignCycleSetup';
-import { useReviewOnly } from '../components/Access';
+import './styles/ml-pages.css';
+import './styles/annotation.css';
+import { ApplicationFeedback } from '../components/annotation/ApplicationFeedback';
+import { CampaignCycleSetup, emptyCycle, type CampaignCycleConfig } from '../components/annotation/CampaignCycleSetup';
+import { useReviewOnly } from '../components/access/Access';
 import { t } from '../i18n';
 
 function kindLabel(kind: string): string {

@@ -103,7 +103,7 @@ test('the job list keeps its filters in the address across back/forward navigati
 });
 
 test('the run view stays usable at narrow widths and exposes attempt history', () => {
-  const css = readFileSync(new URL('../src/pages/runs.css', import.meta.url), 'utf8');
+  const css = readFileSync(new URL('../src/pages/styles/runs.css', import.meta.url), 'utf8');
   assert.match(css, /@media \(max-width: 900px\)/);
   assert.match(css, /\.runs-page \.runs-states,[\s\S]*?grid-template-columns: minmax\(0, 1fr\)/);
   const source = readFileSync(new URL('../src/pages/RunDetailPage.tsx', import.meta.url), 'utf8');

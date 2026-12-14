@@ -9,8 +9,8 @@ import {
 } from '../components/ui';
 import { JourneySteps } from '../components/primitives/Journey';
 import { FINE_TUNE_STAGES } from '../api/journey';
-import { ThemeControl } from '../components/ThemeControl';
-import { EmptyState, Feedback } from '../components/Feedback';
+import { ThemeControl } from '../components/shell/ThemeControl';
+import { EmptyState, Feedback } from '../components/shared/Feedback';
 
 function Components() {
   const [saved, setSaved] = useState(0);

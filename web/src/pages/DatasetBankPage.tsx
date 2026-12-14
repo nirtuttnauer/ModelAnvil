@@ -1,17 +1,17 @@
-import { Identifier } from '../components/Identifier';
+import { Identifier } from '../components/shared/Identifier';
 import { Badge, Button, Checkbox, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { useDraft, DraftIndicator } from '../components/Draft';
+import { EmptyState } from '../components/shared/Feedback';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
-import { DataInspector } from '../components/DataInspector';
+import { DataInspector } from '../components/shared/DataInspector';
 import React from 'react';
 import { apiRequest, errorMessage, saveArtifact } from '../api/client';
 import { allResources } from '../api/resources';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { t } from '../i18n';
-import './ml-pages.css';
+import './styles/ml-pages.css';
 
 interface DatasetBankPageProps { token?: string; refreshKey?: number; onImportSuccess?: () => void }
 interface BankSource {

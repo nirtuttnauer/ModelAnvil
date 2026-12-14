@@ -1,16 +1,16 @@
 import { Button, Disclosure, KeyValueList, RecordTable, Section, Select, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { useDraft } from '../components/Draft';
-import { BudgetLedger } from '../components/BudgetLedger';
-import { DataInspector } from '../components/DataInspector';
+import { EmptyState } from '../components/shared/Feedback';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { useDraft } from '../components/shared/Draft';
+import { BudgetLedger } from '../components/operations/BudgetLedger';
+import { DataInspector } from '../components/shared/DataInspector';
 import { useState, useEffect } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
-import { ResourceState } from '../components/ResourceState';
-import { ChartPanel, ChartEmpty, BarChart } from '../components/Charts';
-import { BudgetPolicyEditor } from '../components/BudgetPolicyEditor';
+import { ResourceState } from '../components/shared/ResourceState';
+import { ChartPanel, ChartEmpty, BarChart } from '../components/shared/Charts';
+import { BudgetPolicyEditor } from '../components/operations/BudgetPolicyEditor';
 import { t, tp } from '../i18n';
-import './operations.css';
+import './styles/operations.css';
 
 export interface UsageSummaryItem {
   unit: string;

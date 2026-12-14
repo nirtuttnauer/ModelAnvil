@@ -236,6 +236,8 @@ The database owns workflow state. Broker notifications can be delivered more tha
 | `modelanvil/runners/` | Runtime contracts, training, evaluation and inference |
 | `modelanvil/jobs/`, `modelanvil/artifacts/`, `modelanvil/budgets/` | Durable execution, stored artifacts and accounting |
 | `web/` | React app, API clients, Storybook and frontend tests |
+| `web/src/components/` | UI components grouped by product area (see [component layout](web/src/components/README.md)); `shared/`, `shell/` and `primitives/` hold cross-feature building blocks |
+| `web/src/pages/` | Route pages, page-local subcomponents (`chat/`) and page stylesheets (`styles/`) |
 | `contracts/`, `docs/engineering/` | Schemas, implementation guides and dated evidence |
 
 The [HTTP API reference](docs/api.md) covers authentication, pagination, the error envelope and an index of every route.

@@ -1,20 +1,20 @@
-import { Identifier } from '../components/Identifier';
+import { Identifier } from '../components/shared/Identifier';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { RetrievalEvidenceCard } from '../components/RetrievalEvidenceCard';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { useDraft, DraftIndicator } from '../components/Draft';
-import { DataInspector } from '../components/DataInspector';
+import { EmptyState } from '../components/shared/Feedback';
+import { RetrievalEvidenceCard } from '../components/context/RetrievalEvidenceCard';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
+import { DataInspector } from '../components/shared/DataInspector';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { BarChart, ChartPanel } from '../components/Charts';
-import './ml-pages.css';
-import { EmbeddingIndexBuild } from '../components/EmbeddingIndexBuild';
-import { RAGAnswers } from '../components/RAGAnswers';
-import { RetrievalComparison } from '../components/RetrievalComparison';
-import { FolderSync } from '../components/FolderSync';
+import { BarChart, ChartPanel } from '../components/shared/Charts';
+import './styles/ml-pages.css';
+import { EmbeddingIndexBuild } from '../components/context/EmbeddingIndexBuild';
+import { RAGAnswers } from '../components/context/RAGAnswers';
+import { RetrievalComparison } from '../components/context/RetrievalComparison';
+import { FolderSync } from '../components/context/FolderSync';
 import { t } from '../i18n';
 
 interface KB { id?: number; knowledge_base_id: string; name: string; description: string }

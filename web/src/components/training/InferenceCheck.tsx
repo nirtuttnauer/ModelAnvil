@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Play, RefreshCw } from 'lucide-react';
 import { Button, Field, KeyValueList, Notice, StatusBadge } from '../ui';
-import { Identifier } from '../Identifier';
+import { Identifier } from '../shared/Identifier';
 import { apiRequest, errorMessage } from '../../api/client';
 import type { InferResult } from '../../api/training';
 import { t } from '../../i18n';

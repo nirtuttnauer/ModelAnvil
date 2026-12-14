@@ -1,4 +1,4 @@
-import { Identifier } from '../components/Identifier';
+import { Identifier } from '../components/shared/Identifier';
 import { Button, Checkbox, Disclosure, FileInput, KeyValueList, LinkButton, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
@@ -6,12 +6,12 @@ import { allResources } from '../api/resources';
 import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
 import { pluginContributions, type Contributions } from '../api/plugins';
-import { PluginPanels } from '../components/PluginPanels';
+import { PluginPanels } from '../components/plugins/PluginPanels';
 import { DesktopWorkerStatus } from '../components/DesktopWorkerStatus';
 import { documentQaRecipe, graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
 import { t } from '../i18n';
-import './ml-pages.css';
-import './recipes.css';
+import './styles/ml-pages.css';
+import './styles/recipes.css';
 
 const STEP_KINDS: RecipeKind[] = ['source', 'sample', 'chunk', 'expression', 'template', 'generate', 'validate', 'merge'];
 

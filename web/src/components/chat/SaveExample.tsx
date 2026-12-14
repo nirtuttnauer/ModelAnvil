@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { GraduationCap } from 'lucide-react';
 import { Button, Dialog, MultilineControl } from '../ui';
-import { TextContent } from '../DataInspector';
+import { TextContent } from '../shared/DataInspector';
 import { apiRequest, errorMessage } from '../../api/client';
 import type { ChatMessage } from '../../api/inference';
 

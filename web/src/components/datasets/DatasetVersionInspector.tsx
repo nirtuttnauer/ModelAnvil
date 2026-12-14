@@ -1,9 +1,9 @@
 import { Disclosure, KeyValueList, LinkButton, StatusBadge } from '../ui';
-import { InspectorPanel } from '../InspectorPanel';
-import { Identifier } from '../Identifier';
-import { DataInspector } from '../DataInspector';
-import { SegmentBar } from '../Charts';
-import { numericEntries } from '../chart-data';
+import { InspectorPanel } from '../shared/InspectorPanel';
+import { Identifier } from '../shared/Identifier';
+import { DataInspector } from '../shared/DataInspector';
+import { SegmentBar } from '../shared/Charts';
+import { numericEntries } from '../shared/chart-data';
 import { resourceHash } from '../../api/resource-routes';
 import type { DatasetRevision } from '../../api/datasets';
 import { t } from '../../i18n';

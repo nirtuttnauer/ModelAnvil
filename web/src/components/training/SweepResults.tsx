@@ -1,6 +1,6 @@
 import { Badge, Button, Card, RecordTable, Stat, StatRow, StatusBadge } from '../ui';
-import { EmptyState } from '../Feedback';
-import { LineChart } from '../Charts';
+import { EmptyState } from '../shared/Feedback';
+import { LineChart } from '../shared/Charts';
 import { bestTrial, groupSweeps, sweepProgress, sweepTitle, trialScore } from '../../api/training-sweeps';
 import type { TrainingRun } from '../../api/training';
 import { t } from '../../i18n';

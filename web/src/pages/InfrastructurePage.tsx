@@ -1,21 +1,21 @@
 import { Button, Disclosure, Field, KeyValueList, RecordTable, Section, Select, StatusBadge } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { Identifier } from '../components/Identifier';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { DataInspector } from '../components/DataInspector';
+import { EmptyState } from '../components/shared/Feedback';
+import { Identifier } from '../components/shared/Identifier';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { DataInspector } from '../components/shared/DataInspector';
 import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
-import { ComputeSetup } from '../components/ComputeSetup';
+import { ComputeSetup } from '../components/operations/ComputeSetup';
 import { computeReadiness } from '../api/compute';
 import { allResources } from '../api/resources';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { ChartPanel, BarChart } from '../components/Charts';
+import { ChartPanel, BarChart } from '../components/shared/Charts';
 import { t, tp } from '../i18n';
-import './operations.css';
-import { ExternalCompute } from '../components/ExternalCompute';
-import { HomeComputers } from '../components/HomeComputers';
-import { PhoneHelpers } from '../components/PhoneHelpers';
+import './styles/operations.css';
+import { ExternalCompute } from '../components/operations/ExternalCompute';
+import { HomeComputers } from '../components/operations/HomeComputers';
+import { PhoneHelpers } from '../components/operations/PhoneHelpers';
 
 interface Pool { id: number; name: string; status: string; queue_name: string; result_egress: string }
 interface Worker { id: number; name: string; pool: number; pool_name: string; status: string; slots: number; capabilities: { setup_profile?: string; training_runtime?: string; memory_bytes?: number }; capacity?: { configured_slots: number; allocated_slots: number; free_slots: number | null; active_jobs: number; drain_requested: boolean; drain_acknowledged_at: string | null; ownership_unresolved: boolean; reason: string; observed_at: string }; connection_state?: string; last_heartbeat_at: string | null }
