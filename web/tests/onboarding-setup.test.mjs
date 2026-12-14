@@ -204,16 +204,16 @@ test('overview page mounts onboarding checklist with derived readiness and actio
   );
   assert.match(
     overviewSource,
-    /import\s+\{\s*OnboardingChecklist\s*\}\s+from\s+['"]\.\.\/components\/OnboardingChecklist['"]/
+    /import\s+\{\s*OnboardingChecklist\s*\}\s+from\s+['"]\.\.\/components\/overview\/OnboardingChecklist['"]/
   );
   assert.match(overviewSource, /<OnboardingChecklist/);
 
   const checklistSource = readFileSync(
-    new URL('../src/components/OnboardingChecklist.tsx', import.meta.url),
+    new URL('../src/components/overview/OnboardingChecklist.tsx', import.meta.url),
     'utf8'
   );
   const readinessSource = readFileSync(
-    new URL('../src/components/useSetupReadiness.ts', import.meta.url),
+    new URL('../src/components/overview/useSetupReadiness.ts', import.meta.url),
     'utf8'
   );
 

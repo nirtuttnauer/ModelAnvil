@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { structuredResponse } from '../src/api/response-content.ts';
 
 const bundle = await build({
-  input: fileURLToPath(new URL('../src/components/MarkdownResponse.tsx', import.meta.url)),
+  input: fileURLToPath(new URL('../src/components/shared/MarkdownResponse.tsx', import.meta.url)),
   platform: 'node', external: id => ['react', 'react-dom', 'react/jsx-runtime'].includes(id) || id.endsWith('.css'), output: { format: 'cjs' }, write: false,
 });
 const module = { exports: {} };

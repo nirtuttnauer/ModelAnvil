@@ -1,17 +1,17 @@
 import { Button, Disclosure, Field, KeyValueList, LinkButton, RecordTable, Section, Select, StatusBadge, TextControl, Toolbar, When } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { Identifier } from '../components/Identifier';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { useDraft } from '../components/Draft';
+import { EmptyState } from '../components/shared/Feedback';
+import { Identifier } from '../components/shared/Identifier';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { useDraft } from '../components/shared/Draft';
 import { auditResourceHash } from '../api/resource-routes';
-import { DataInspector } from '../components/DataInspector';
+import { DataInspector } from '../components/shared/DataInspector';
 import { useEffect, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { ChartPanel, ChartEmpty, BarChart, SegmentBar, EventTimeline } from '../components/Charts';
+import { ChartPanel, ChartEmpty, BarChart, SegmentBar, EventTimeline } from '../components/shared/Charts';
 import { t } from '../i18n';
-import './operations.css';
+import './styles/operations.css';
 
 interface Event { event_id: string; actor_id: string | null; actor_kind: string; action: string; resource_type: string; resource_id: string | null; result: string; created_at: string; input_snapshot: Record<string, unknown> }
 const endpoint = '/api/v1/audit/';

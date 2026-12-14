@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { http, HttpResponse } from 'msw';
 import { expect, userEvent, within, waitFor } from 'storybook/test';
-import { DeployModel } from '../components/DeployModel';
+import { DeployModel } from '../components/deploy/DeployModel';
 import { setActiveProjectId } from '../api/client';
 import type { Deployment } from '../api/deployments';
 import '../design-system/index.css';

@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { DataInspector, EvaluationCase, ResponseContent, TextContent } from '../components/DataInspector';
+import { DataInspector, EvaluationCase, ResponseContent, TextContent } from '../components/shared/DataInspector';
 import { dataResponses } from './data-fixtures';
 import '../design-system/index.css';
 import './data-inspector-stories.css';

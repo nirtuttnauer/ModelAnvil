@@ -1,6 +1,6 @@
 import { FileText, X } from 'lucide-react';
 import { Button, Disclosure } from '../ui';
-import { TextContent } from '../DataInspector';
+import { TextContent } from '../shared/DataInspector';
 import { ChatAttachment, formatCount, messageParts } from '../../api/chat-attachments';
 import { apiRequest } from '../../api/client';
 

@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, rankCommands } from '../src/components/command-palette.ts';
+import { matchScore, rankCommands } from '../src/components/shell/command-palette.ts';
 
 const command = (group, label, extra = {}) => ({ id: `${group}:${label}`, group, label, run() {}, ...extra });
 

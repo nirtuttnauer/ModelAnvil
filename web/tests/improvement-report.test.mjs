@@ -7,7 +7,7 @@ import { createElement as h } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { build } from 'rolldown';
 
-const bundle = await build({ input: fileURLToPath(new URL('../src/components/ImprovementReport.tsx', import.meta.url)), external: id => ['react', 'react/jsx-runtime'].includes(id) || id.endsWith('.css'), output: { format: 'cjs' }, write: false });
+const bundle = await build({ input: fileURLToPath(new URL('../src/components/evaluation/ImprovementReport.tsx', import.meta.url)), external: id => ['react', 'react/jsx-runtime'].includes(id) || id.endsWith('.css'), output: { format: 'cjs' }, write: false });
 const module = { exports: {} };
 vm.runInNewContext(bundle.output.find(chunk => chunk.type === 'chunk').code, { module, exports: module.exports, require: id => id.endsWith('.css') ? {} : createRequire(import.meta.url)(id) });
 const { ImprovementReport } = module.exports;

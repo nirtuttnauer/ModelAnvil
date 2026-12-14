@@ -1,21 +1,21 @@
 import { PanelRightOpen } from 'lucide-react';
 import { Button, Dialog, Disclosure, Field, KeyValueList, LinkButton, Notice, RecordTable, Section, SegmentedControl, Select, StatusBadge, TextControl, When } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { ObjectFields } from '../components/FormEditors';
-import { objectInput } from '../components/form-data';
-import { useDraft, DraftIndicator } from '../components/Draft';
-import { DataInspector } from '../components/DataInspector';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { Identifier } from '../components/Identifier';
+import { EmptyState } from '../components/shared/Feedback';
+import { ObjectFields } from '../components/shared/FormEditors';
+import { objectInput } from '../components/shared/form-data';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
+import { DataInspector } from '../components/shared/DataInspector';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { Identifier } from '../components/shared/Identifier';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { allResources } from '../api/resources';
 import { runHash } from '../api/runs';
 import { statusLabel } from '../api/status';
-import { ChartPanel, ChartEmpty, SegmentBar, EventTimeline } from '../components/Charts';
+import { ChartPanel, ChartEmpty, SegmentBar, EventTimeline } from '../components/shared/Charts';
 import { t } from '../i18n';
-import './operations.css';
+import './styles/operations.css';
 
 interface DurableJob {
   job_id: string; name: string; pool: number; status: string; desired_action: string;

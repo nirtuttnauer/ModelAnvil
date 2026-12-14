@@ -1,6 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { PreflightChecklist, type PreflightReport } from '../components/PreflightChecklist';
+import { PreflightChecklist, type PreflightReport } from '../components/training/PreflightChecklist';
 import '../design-system/index.css';
 import './workbench-stories.css';
 
