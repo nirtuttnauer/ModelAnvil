@@ -98,8 +98,10 @@ def export_label_studio(snapshot: CumulativeSnapshot) -> list[dict[str, Any]]:
         content = item.get("content") if isinstance(item.get("content"), dict) else {}
         data = {k: v for k, v in content.items() if k != "draft_prediction"}
         data["sample_ref"] = item.get("sample_ref", f"sample-{idx}")
-        if kind != "preference_ranking" and "text" not in data:
-            data["text"] = _source_text(content)
+        # Every Label Studio result targets ``text``, including preference choices.
+        # Keep an existing source field, otherwise mirror the prompt/input used by
+        # the other exporters so imported tasks always have a valid target.
+        data.setdefault("text", _source_text(content))
 
         human_label = (item.get("human_label") or {}).get("label")
         provenance = provenance_state(item)

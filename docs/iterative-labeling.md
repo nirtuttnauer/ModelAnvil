@@ -71,6 +71,16 @@ Approved snapshots can be exported via `GET /api/v1/annotation-snapshots/<snapsh
 - **Maps cleanly:** sample text/prompt/preference candidates, approved labels (choices, text responses, NER spans, chosen/rejected preference pairs), model draft predictions (`predictions` in Label Studio), and per-item provenance (`modelanvil_provenance` / `provenance`).
 - **ModelAnvil-only (not represented natively in external tools):** campaign qualification gates, protected audit splits, cycle rollback history, and budget accounting remain in ModelAnvil's native snapshot and campaign records.
 
+`hf_datasets` returns a JSON metadata wrapper containing `rows` and `jsonl`; it is not itself a Hugging Face dataset file. The **HF datasets** workspace action downloads `hf_jsonl` instead: raw UTF-8 NDJSON with one approved row per line and a `.jsonl` filename. Load the downloaded file directly:
+
+```python
+from datasets import load_dataset
+
+dataset = load_dataset("json", data_files="labels-cycle-1-hf_datasets.jsonl", split="train")
+```
+
+Every row includes `id`, `provenance`, and integer `cycle_approved`. Classification rows add `text` and string `label`; text-generation rows add `prompt` and string `response`; preference rows add `prompt`, `candidate_a`, `candidate_b`, `preference`, `chosen`, and `rejected`. The automated interchange tests assert these exact JSONL schemas for all three kinds. When the optional `datasets` package is installed, they also load each exported file through `load_dataset("json", ...)` and compare every row. `datasets` is not a ModelAnvil dependency, so environments without it run the exact-schema tests and skip only the loader integration test.
+
 ### Label forecast
 
 A campaign that trains and scores real cycles shows how many more reviewed labels it probably needs to reach its cycle accuracy goal (`min_accuracy`, 70% by default). It also comes back as `label_forecast` on the campaign in the API.

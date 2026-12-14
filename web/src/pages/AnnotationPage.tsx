@@ -9,7 +9,7 @@ import { DataInspector } from '../components/DataInspector';
 import { useDraft, DraftIndicator } from '../components/Draft';
 import { useEffect, useId, useRef, useState } from 'react';
 import { ApiRequestError, apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
-import { allResources, downloadJson, type RegisteredModel } from '../api/resources';
+import { allResources, downloadAnnotationSnapshot, type RegisteredModel, type SnapshotExportFormat } from '../api/resources';
 import { ResourceState } from '../components/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/Charts';
@@ -264,11 +264,9 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       setHistory(current => more ? [...current || [], ...page.results] : page.results); setHistoryNext(page.next || null);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  async function exportSnapshot(snapshot: Snapshot, exportFormat: 'modelanvil' | 'label_studio' | 'hf_datasets' = 'modelanvil') {
+  async function exportSnapshot(snapshot: Snapshot, exportFormat: SnapshotExportFormat = 'modelanvil') {
     setBusy(true); setError(null);
-    const suffix = exportFormat === 'modelanvil' ? '' : `-${exportFormat}`;
-    const query = exportFormat === 'modelanvil' ? '' : `?export_format=${exportFormat}`;
-    try { await downloadJson(`/api/v1/annotation-snapshots/${snapshot.snapshot_id}/export/${query}`, token, `labels-cycle-${snapshot.cycle_no}${suffix}.json`); }
+    try { await downloadAnnotationSnapshot(snapshot, token, exportFormat); }
     catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   function sampleName(item: Task) { return isOpaqueIdentifier(item.sample_ref) ? t('ann.sampleN', { n: String(tasks.findIndex(row => row.task_id === item.task_id) + 1) }) : item.sample_ref; }
@@ -381,7 +379,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     </Section>
     {campaign && <Section title={t('ann.snapshots')} description={t('ann.snapshotsDesc')}>
       {campaign.label_forecast && <Notice as="p" tone={campaign.label_forecast.state === 'forecast' || campaign.label_forecast.state === 'reached' ? 'info' : 'neutral'} role="status"><strong>{t('ann.forecast')}</strong> {forecastText(campaign.label_forecast)}</Notice>}
-      {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'label_studio')}>Label Studio</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'hf_datasets')}>HF datasets</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
+      {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'label_studio')}>Label Studio</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'hf_jsonl')}>HF datasets</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
     </Section>}
     {campaign && batch && <Disclosure summary={t('ann.insights')} variant="card"><div className="ml-charts">
       <ChartPanel title={t('ann.batchProgress')} description={t('ann.batchProgressDesc', { cycle: String(batch.cycle_no) })}><SegmentBar data={[{ label: t('ann.reviewed'), value: batch.reviewed_count }, { label: t('ann.awaiting'), value: Math.max(0, batch.sample_count - batch.reviewed_count), color: 4 }]} unit={t('ann.unitSamples')} /></ChartPanel>

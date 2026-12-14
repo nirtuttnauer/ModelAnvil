@@ -91,14 +91,29 @@ export function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : 'The request failed. Please try again.';
 }
 
-export async function apiDownload(path: string, token: string): Promise<Blob> {
+async function apiDownloadResponse(path: string, token: string, contentType: string, formatName: string): Promise<Blob> {
   if (!token.trim()) throw new Error('Connect to your workspace before downloading.');
   const headers = authHeaders(token);
   if (activeProjectId) headers.set('X-Project-ID', activeProjectId);
-  const response = await fetch(apiPath(path), { headers, redirect: 'error' });
+  const safePath = apiPath(path);
+  let response: Response;
+  try {
+    response = await fetch(safePath, { headers, redirect: 'error' });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') throw error;
+    throw new Error(token === 'session' ? 'Could not reach ModelAnvil. Try again when the app is available.' : 'Could not reach the API. Check the Docker stack and try Refresh.');
+  }
   if (!response.ok) throw new ApiRequestError(`Download failed (HTTP ${response.status}).`, response.status);
-  if (!response.headers.get('Content-Type')?.startsWith('application/zip')) throw new Error('The API did not return a model archive.');
+  if (!response.headers.get('Content-Type')?.toLowerCase().startsWith(contentType)) throw new Error(`The API did not return a ${formatName}.`);
   return response.blob();
+}
+
+export async function apiDownload(path: string, token: string): Promise<Blob> {
+  return apiDownloadResponse(path, token, 'application/zip', 'model archive');
+}
+
+export async function apiDownloadJsonl(path: string, token: string): Promise<Blob> {
+  return apiDownloadResponse(path, token, 'application/x-ndjson', 'JSONL file');
 }
 
 /** Stream large artifacts directly to disk with the workspace's current authorization. */
