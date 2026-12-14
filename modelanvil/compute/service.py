@@ -1,6 +1,7 @@
 """Durable allocation intents with conservative recovery and verified cleanup."""
 import re
 import json
+import math
 from datetime import timedelta
 from decimal import Decimal
 from urllib.parse import urlsplit
@@ -8,13 +9,14 @@ from urllib.parse import urlsplit
 from django.db import transaction
 from django.utils import timezone
 
-from modelanvil.budgets.models import BudgetPolicy, BudgetReservation
+from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 from modelanvil.compute.models import ComputeAllocation as Allocation
 from modelanvil.compute.plugins import PluginError, ProviderError, compute_provider, definition, validate_configuration
+from modelanvil.compute.remote_gpu import RemoteGPUConfig, RemoteGPUError, validate_cold_pull_estimate
 from modelanvil.core.models import record_audit
 from modelanvil.core.ids import uuid7
 from modelanvil.identity.models import Tenant
-from modelanvil.jobs.models import Worker, WorkerCredential, generate_worker_credential
+from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerCredential, generate_worker_credential
 
 
 def allocation_name(allocation):
@@ -40,12 +42,21 @@ def _validate_bootstrap(entry):
     profile = entry.get("worker_profile", "")
     if profile and (mode != "database" or not re.fullmatch(r"[a-z0-9-]{1,40}", profile)):
         raise PluginError("A worker profile needs worker_mode database.")
+    remote_gpu = None
+    if "remote_gpu" in entry:
+        if mode != "agent":
+            raise PluginError("The remote GPU adapter currently requires the outbound agent worker mode.")
+        try:
+            remote_gpu = RemoteGPUConfig.from_mapping(entry["remote_gpu"])
+        except RemoteGPUError as exc:
+            raise PluginError("Invalid remote GPU adapter configuration.") from exc
+    return remote_gpu
 
 
 def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, policy_id, actor_id=None, actor_kind="system"):
     entry, digest = definition(plugin_id, tenant_id, "compute")
     validate_configuration(entry["configuration_schema"], spec)
-    _validate_bootstrap(entry)
+    remote_gpu = _validate_bootstrap(entry)
     task_entry, task_digest = None, None
     if entry.get("task_plugin"):
         task_entry, task_digest = definition(entry["task_plugin"], tenant_id, "task")
@@ -69,6 +80,8 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
             raise PluginError("An allocation_seconds budget policy in this tenant is required.")
         now = timezone.now()
         capabilities = dict(entry.get("worker_capabilities", {}))
+        if remote_gpu is not None:
+            capabilities.update(remote_gpu=True, remote_gpu_plugin_digest=digest)
         if task_entry:
             capabilities.update(task_plugin=entry["task_plugin"], task_plugin_digest=task_digest)
         worker = Worker.all_objects.create(tenant_id=tenant_id, pool=pool, name="external-" + str(request_id),
@@ -95,6 +108,8 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
     }}
     if entry.get("worker_profile"):
         bootstrap["env"]["MODELANVIL_WORKER_PROFILE"] = entry["worker_profile"]
+    if remote_gpu is not None:
+        bootstrap["env"]["MODELANVIL_REMOTE_GPU"] = remote_gpu.to_json()
     if task_entry:
         bootstrap["env"].update(MODELANVIL_TASK_PLUGIN=entry["task_plugin"],
             MODELANVIL_PLUGINS=json.dumps({entry["task_plugin"]: task_entry}))
@@ -124,6 +139,80 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
     if allocation.release_requested or allocation.expires_at <= timezone.now():
         return reconcile(allocation, release=True)
     return allocation
+
+
+@transaction.atomic
+def _locked_remote_attempt(*, tenant_id, attempt_id, worker_id, fencing_token, allow_cancel=False):
+    """Lock in the same attempt -> job -> worker order as artifact access."""
+    attempt = JobAttempt.all_objects.select_for_update().filter(
+        tenant_id=tenant_id, attempt_id=attempt_id, worker_id=worker_id,
+    ).first()
+    if attempt is None:
+        raise RemoteGPUError("stale_fence_token")
+    job = Job.all_objects.select_for_update().filter(pk=attempt.job_id, tenant_id=tenant_id).first()
+    worker = Worker.all_objects.select_for_update().filter(pk=worker_id, tenant_id=tenant_id).first()
+    now = timezone.now()
+    if (job is None or worker is None or worker.pool_id != job.pool_id
+            or attempt.status != JobAttempt.Status.RUNNING
+            or attempt.fencing_token != fencing_token
+            or attempt.lease_expires_at is None or attempt.lease_expires_at <= now
+            or job.status != Job.Status.RUNNING or job.fencing_token != fencing_token
+            or job.claimed_by_id != worker_id
+            or (not allow_cancel and job.desired_action != Job.DesiredAction.RUN)):
+        raise RemoteGPUError("stale_fence_token")
+    allocation = Allocation.all_objects.select_for_update().filter(
+        tenant_id=tenant_id, worker_id=worker_id,
+    ).first()
+    if (allocation is None or allocation.state != Allocation.State.ACTIVE
+            or allocation.release_requested or allocation.expires_at <= now
+            or allocation.reservation.state != BudgetReservation.State.RESERVED):
+        raise RemoteGPUError("cold_pull_allocation_inactive")
+    entry, digest = definition(allocation.plugin_id, tenant_id, "compute")
+    if digest != allocation.plugin_digest or "remote_gpu" not in entry:
+        raise RemoteGPUError("remote_gpu_config_invalid")
+    try:
+        config = RemoteGPUConfig.from_mapping(entry["remote_gpu"])
+    except RemoteGPUError:
+        raise RemoteGPUError("remote_gpu_config_invalid") from None
+    return attempt, allocation, config
+
+
+@transaction.atomic
+def authorize_cold_pull(*, tenant_id, attempt_id, worker_id, fencing_token, estimated_seconds, estimated_bytes):
+    attempt, allocation, config = _locked_remote_attempt(
+        tenant_id=tenant_id, attempt_id=attempt_id, worker_id=worker_id, fencing_token=fencing_token,
+    )
+    validate_cold_pull_estimate(config, estimated_seconds, estimated_bytes)
+    if timezone.now() + timedelta(seconds=estimated_seconds) > allocation.expires_at:
+        raise RemoteGPUError("cold_pull_budget_exceeded")
+    return {"ok": True, "attempt_id": str(attempt.attempt_id), "allocation_id": str(allocation.allocation_id)}
+
+
+@transaction.atomic
+def record_cold_pull(*, tenant_id, attempt_id, worker_id, fencing_token, actual_seconds, bytes_transferred):
+    attempt, allocation, config = _locked_remote_attempt(
+        tenant_id=tenant_id, attempt_id=attempt_id, worker_id=worker_id, fencing_token=fencing_token,
+        allow_cancel=True,
+    )
+    if (isinstance(actual_seconds, bool) or not isinstance(actual_seconds, (int, float))
+            or not math.isfinite(actual_seconds) or actual_seconds < 0
+            or isinstance(bytes_transferred, bool) or not isinstance(bytes_transferred, int)
+            or not 0 <= bytes_transferred <= 1024 ** 4):
+        raise RemoteGPUError("cold_pull_usage_invalid")
+    event = UsageEvent.record(
+        tenant_id=tenant_id,
+        provider_event_key=f"cold-pull:{allocation.allocation_id}:{attempt.attempt_id}",
+        quantity=actual_seconds, unit=allocation.reservation.policy.unit,
+        reservation=allocation.reservation,
+        detail={
+            "allocation_id": str(allocation.allocation_id), "attempt_id": str(attempt.attempt_id),
+            "bytes_transferred": bytes_transferred,
+            "over_configured_cap": actual_seconds > config.cold_pull_max_seconds
+            or bytes_transferred > config.cold_pull_max_bytes,
+        },
+    )
+    return {"ok": True, "usage_id": str(event.usage_id),
+            "over_configured_cap": event.detail["over_configured_cap"]}
 
 
 def _check_resource(allocation, resource):

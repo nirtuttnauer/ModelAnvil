@@ -13,11 +13,20 @@ import ssl
 import sys
 import threading
 import time
+from contextlib import contextmanager
 from datetime import datetime, timezone
 from http.client import HTTPException
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
+
+from modelanvil.compute.remote_gpu import (
+    ColdPullScope,
+    RemoteGPUAdapter,
+    RemoteGPUConfig,
+    RemoteGPUError,
+    validate_cold_pull_estimate,
+)
 
 
 class WorkerProtocolError(RuntimeError):
@@ -43,6 +52,7 @@ class RemoteExecutionContext:
         self.cancel_requested = False
         self._lock = threading.Lock()
         self.result_egress = descriptor.get("result_egress", "envelope")
+        self.remote_gpu_evidence = None
         if self.result_egress not in {"envelope", "metadata_only"}:
             raise WorkerProtocolError("Unknown result-egress policy.")
         if agent.result_egress == "metadata_only":
@@ -84,6 +94,41 @@ class RemoteExecutionContext:
         except (KeyError, TypeError, ValueError):
             self.lease_lost = True
             return 0
+
+    @contextmanager
+    def cold_pull(self, *, estimated_seconds: int, estimated_bytes: int):
+        """Authorize before heavy sync and append one idempotent usage measurement."""
+        if self.agent.remote_gpu is None:
+            raise WorkerProtocolError("Cold-pull accounting requires a remote GPU allocation.")
+        try:
+            validate_cold_pull_estimate(self.agent.remote_gpu, estimated_seconds, estimated_bytes)
+        except RemoteGPUError:
+            raise WorkerProtocolError("Cold-pull estimate exceeds the configured budget.") from None
+        if self.cancel_requested or self.lease_lost or self.remaining_lease() <= 0:
+            raise WorkerProtocolError("Cold-pull access is no longer active.")
+        response = self.agent._post("cold-pull/", {
+            **self.identity(), "phase": "authorize",
+            "estimated_seconds": estimated_seconds, "estimated_bytes": estimated_bytes,
+        })
+        if response.get("ok") is not True:
+            raise WorkerProtocolError("Cold-pull authorization was not acknowledged.")
+        scope = ColdPullScope(estimated_seconds=estimated_seconds, estimated_bytes=estimated_bytes,
+                              started_at=time.monotonic())
+        try:
+            yield scope
+        finally:
+            actual_seconds = round(max(0.0, time.monotonic() - scope.started_at), 6)
+            try:
+                response = self.agent._post("cold-pull/", {
+                    **self.identity(), "phase": "record", "actual_seconds": actual_seconds,
+                    "bytes_transferred": scope.bytes_transferred,
+                })
+            except WorkerProtocolError:
+                # Never silently treat an unrecorded cold pull as free.  The
+                # executor fails closed and the durable job is not rerun here.
+                raise
+            if response.get("ok") is not True:
+                raise WorkerProtocolError("Cold-pull usage was not acknowledged.")
 
     def download_artifact(self, grant_id, *, sha256, byte_size):
         """Return verified input bytes, never a partial or unverified stream."""
@@ -135,7 +180,8 @@ class RemoteExecutionContext:
 class RemoteWorkerAgent:
     def __init__(self, *, endpoint_url, worker_token, worker_id, pool,
                  timeout=10.0, heartbeat_interval=10.0, allow_loopback_http=False,
-                 result_egress="envelope", artifact_max_bytes=16 * 1024 * 1024):
+                 result_egress="envelope", artifact_max_bytes=16 * 1024 * 1024,
+                 remote_gpu=None, gpu_probe=None, metadata_probe=None):
         try:
             parsed = urlsplit(endpoint_url)
             parsed.port  # Validate a supplied port without including its value in errors.
@@ -176,11 +222,21 @@ class RemoteWorkerAgent:
                 or not 0 < artifact_max_bytes <= 64 * 1024 * 1024):
             raise ValueError("Artifact byte cap must be an integer from 1 through 64 MiB.")
         self.artifact_max_bytes = artifact_max_bytes
+        if isinstance(remote_gpu, RemoteGPUConfig):
+            self.remote_gpu = remote_gpu
+        elif isinstance(remote_gpu, str):
+            self.remote_gpu = RemoteGPUConfig.from_json(remote_gpu)
+        elif remote_gpu is None:
+            self.remote_gpu = None
+        else:
+            self.remote_gpu = RemoteGPUConfig.from_mapping(remote_gpu)
+        self.gpu_probe = gpu_probe
+        self.metadata_probe = metadata_probe
         self._opener = build_opener(ProxyHandler({}), _NoRedirect(),
                                     HTTPSHandler(context=ssl.create_default_context()))
 
     def _post(self, operation, payload):
-        if operation not in {"claim/", "heartbeat/", "result/", "artifact-grants/discover/"}:
+        if operation not in {"claim/", "heartbeat/", "result/", "cold-pull/", "artifact-grants/discover/"}:
             raise WorkerProtocolError("Unknown worker operation.")
         try:
             body = json.dumps(payload, allow_nan=False).encode()
@@ -283,13 +339,19 @@ class RemoteWorkerAgent:
         if context.remaining_lease() > 0 and context.heartbeat():
             keep_alive.start()
             try:
+                if self.remote_gpu is not None:
+                    executor = RemoteGPUAdapter(
+                        executor, self.remote_gpu, nvidia_smi=self.gpu_probe, metadata=self.metadata_probe,
+                    )
                 # Pass a copy so executor code cannot accidentally mutate fencing identity.
                 result = executor(dict(descriptor), context)
                 if result is not None:
                     from contracts import validate_envelope
                     validate_envelope(result)
-            except Exception:
-                result, error, status = None, "Remote executor failed or returned an invalid envelope.", "failed"
+            except Exception as exc:
+                result = None
+                error = exc.code if isinstance(exc, RemoteGPUError) else "Remote executor failed or returned an invalid envelope."
+                status = "failed"
             finally:
                 stop.set()
                 keep_alive.join(self.timeout + 1)
@@ -355,12 +417,14 @@ def main(argv=None):
         if not math.isfinite(args.poll_seconds) or args.poll_seconds <= 0:
             raise ValueError("Polling delay must be positive and finite.")
         executor = load_executor(args.executor)
+        remote_gpu = os.environ.get("MODELANVIL_REMOTE_GPU", "")
         agent = RemoteWorkerAgent(
             endpoint_url=args.endpoint, worker_token=os.environ.get("MODELANVIL_WORKER_TOKEN", ""),
             worker_id=args.worker_id, pool=args.pool, timeout=args.request_timeout,
             heartbeat_interval=args.heartbeat_seconds, allow_loopback_http=args.allow_loopback_http,
             result_egress=args.result_egress,
             artifact_max_bytes=args.artifact_max_bytes,
+            remote_gpu=RemoteGPUConfig.from_json(remote_gpu) if remote_gpu else None,
         )
     except ValueError as exc:
         parser.error(str(exc))
