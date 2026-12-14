@@ -1,35 +1,38 @@
 services:
   runner:
+    profiles: [cpu]
     image: ${MODELANVIL_RUNNER_IMAGE:-ghcr.io/nirtuttnauer/modelanvil-runner:latest}
+    pull_policy: ${MODELANVIL_RUNNER_PULL_POLICY:-always}
     restart: unless-stopped
     environment:
       MODELANVIL_URL: ${MODELANVIL_URL:?Set MODELANVIL_URL to your ModelAnvil server URL}
-      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_WORKER_TOKEN:?Set MODELANVIL_WORKER_TOKEN from the worker pool}
-      MODELANVIL_WORKER_ID: ${MODELANVIL_WORKER_ID:?Set MODELANVIL_WORKER_ID}
+      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_WORKER_TOKEN:?Set MODELANVIL_WORKER_TOKEN from CPU worker enrollment}
+      MODELANVIL_WORKER_ID: ${MODELANVIL_WORKER_ID:?Set the enrolled CPU MODELANVIL_WORKER_ID}
       MODELANVIL_POOL: ${MODELANVIL_POOL:-default}
-      MODELANVIL_EXECUTOR: ${MODELANVIL_EXECUTOR:-modelanvil.runners.training.executor:training_worker_executor}
+      MODELANVIL_EXECUTOR: ${MODELANVIL_EXECUTOR:?Set trusted installed Python code as module:callable}
       MODELANVIL_RESULT_EGRESS: ${MODELANVIL_RESULT_EGRESS:-envelope}
       MODELANVIL_POLL_SECONDS: ${MODELANVIL_POLL_SECONDS:-2.0}
       MODELANVIL_HEARTBEAT_SECONDS: ${MODELANVIL_HEARTBEAT_SECONDS:-10.0}
     volumes:
-      - runner_cache:/app/storage
+      - runner_cpu_cache:/app/storage
     security_opt: [no-new-privileges:true]
 
   runner-gpu:
     profiles: [gpu]
     image: ${MODELANVIL_RUNNER_GPU_IMAGE:-ghcr.io/nirtuttnauer/modelanvil-runner-gpu:latest}
+    pull_policy: ${MODELANVIL_RUNNER_GPU_PULL_POLICY:-always}
     restart: unless-stopped
     environment:
-      MODELANVIL_URL: ${MODELANVIL_URL:?Set MODELANVIL_URL to your ModelAnvil server URL}
-      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_WORKER_TOKEN:?Set MODELANVIL_WORKER_TOKEN from the worker pool}
-      MODELANVIL_WORKER_ID: ${MODELANVIL_WORKER_ID:?Set MODELANVIL_WORKER_ID}
-      MODELANVIL_POOL: ${MODELANVIL_POOL:-gpu}
-      MODELANVIL_EXECUTOR: ${MODELANVIL_EXECUTOR:-modelanvil.runners.training.executor:training_worker_executor}
-      MODELANVIL_RESULT_EGRESS: ${MODELANVIL_RESULT_EGRESS:-envelope}
-      MODELANVIL_POLL_SECONDS: ${MODELANVIL_POLL_SECONDS:-2.0}
-      MODELANVIL_HEARTBEAT_SECONDS: ${MODELANVIL_HEARTBEAT_SECONDS:-10.0}
+      MODELANVIL_URL: ${MODELANVIL_GPU_URL:-${MODELANVIL_URL:?Set MODELANVIL_URL to your ModelAnvil server URL}}
+      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_GPU_WORKER_TOKEN:?Set MODELANVIL_GPU_WORKER_TOKEN from GPU worker enrollment}
+      MODELANVIL_WORKER_ID: ${MODELANVIL_GPU_WORKER_ID:?Set the enrolled GPU MODELANVIL_GPU_WORKER_ID}
+      MODELANVIL_POOL: ${MODELANVIL_GPU_POOL:-gpu}
+      MODELANVIL_EXECUTOR: ${MODELANVIL_GPU_EXECUTOR:?Set trusted installed GPU Python code as module:callable}
+      MODELANVIL_RESULT_EGRESS: ${MODELANVIL_GPU_RESULT_EGRESS:-envelope}
+      MODELANVIL_POLL_SECONDS: ${MODELANVIL_GPU_POLL_SECONDS:-2.0}
+      MODELANVIL_HEARTBEAT_SECONDS: ${MODELANVIL_GPU_HEARTBEAT_SECONDS:-10.0}
     volumes:
-      - runner_cache:/app/storage
+      - runner_gpu_cache:/app/storage
     deploy:
       resources:
         reservations:
@@ -40,4 +43,5 @@ services:
     security_opt: [no-new-privileges:true]
 
 volumes:
-  runner_cache:
+  runner_cpu_cache:
+  runner_gpu_cache:

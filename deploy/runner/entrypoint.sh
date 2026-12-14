@@ -23,10 +23,15 @@ case "$endpoint" in
     *) endpoint="${endpoint}/api/v1/workers/" ;;
 esac
 
+if [ -z "${MODELANVIL_EXECUTOR:-}" ]; then
+    echo "ERROR: Set MODELANVIL_EXECUTOR to trusted installed Python code (module:callable). No executor is installed by default." >&2
+    exit 2
+fi
 export MODELANVIL_ENDPOINT="$endpoint"
-export MODELANVIL_EXECUTOR="${MODELANVIL_EXECUTOR:-modelanvil.runners.training.executor:training_worker_executor}"
+export MODELANVIL_EXECUTOR
 
 echo "ModelAnvil runner starting (pool=${MODELANVIL_POOL:-unset}, worker_id=${MODELANVIL_WORKER_ID:-unset})"
-python -m modelanvil.worker_agent --detect-hardware || true
+echo "Diagnostic hardware inventory (not schedulable capacity or automatic registration):" >&2
+python -m modelanvil.worker_agent --detect-hardware >&2 || true
 
 exec python -m modelanvil.worker_agent

@@ -1,4 +1,10 @@
 {{- if .Values.worker.enabled }}
+{{- if not (hasPrefix "https://" .Values.worker.endpoint) }}
+{{- fail "worker.endpoint is required and must use HTTPS (HTTP loopback is not permitted in Helm)." }}
+{{- end }}
+{{- if not .Values.worker.executor }}
+{{- fail "worker.executor is required and must name trusted installed module:callable; no default executor is usable in the runner image." }}
+{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -24,7 +30,7 @@ spec:
           imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
           env:
             - name: MODELANVIL_ENDPOINT
-              value: {{ .Values.worker.endpoint | default (printf "http://%s-api:%v/api/v1/workers/" .Release.Name .Values.service.port) | quote }}
+              value: {{ .Values.worker.endpoint | quote }}
             - name: MODELANVIL_POOL
               value: {{ .Values.worker.pool | quote }}
             - name: MODELANVIL_WORKER_ID
