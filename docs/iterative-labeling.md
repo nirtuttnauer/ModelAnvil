@@ -64,6 +64,13 @@ Task metrics depend on labels: classification can use accuracy and per-class pre
 
 Maintain separate states for predicted, human-authored, model-origin accepted, human-corrected, rejected, skipped, and adjudicated records. Review state and provenance are separate fields. Export filters can choose approved human-only origins or approved model-assisted labels while retaining lineage. Unreviewed pseudo-label training is outside the default loop.
 
+### Interchange exports (Label Studio JSON & Hugging Face `datasets`)
+
+Approved snapshots can be exported via `GET /api/v1/annotation-snapshots/<snapshot_id>/export/` with `export_format=modelanvil` (default), `label_studio`, `hf_datasets`, or `hf_jsonl`:
+
+- **Maps cleanly:** sample text/prompt/preference candidates, approved labels (choices, text responses, NER spans, chosen/rejected preference pairs), model draft predictions (`predictions` in Label Studio), and per-item provenance (`modelanvil_provenance` / `provenance`).
+- **ModelAnvil-only (not represented natively in external tools):** campaign qualification gates, protected audit splits, cycle rollback history, and budget accounting remain in ModelAnvil's native snapshot and campaign records.
+
 ### Label forecast
 
 A campaign that trains and scores real cycles shows how many more reviewed labels it probably needs to reach its cycle accuracy goal (`min_accuracy`, 70% by default). It also comes back as `label_forecast` on the campaign in the API.
