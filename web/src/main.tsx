@@ -13,13 +13,13 @@ import { SettingsMenu } from './components/SettingsMenu';
 import { ConnectApps } from './components/ConnectApps';
 import { KeyboardShortcuts } from './components/KeyboardShortcuts';
 import { announce } from './components/primitives';
-import { applyLocale, t, useLocale, type MessageKey } from './i18n';
+import { applyLocale, t, useLocale } from './i18n';
 import { ConnectAgentsPanel, type ConnectTab } from './components/AgentConnections';
 import { AgentConsent } from './components/AgentConsent';
 import { PENDING_KEY, agentRequestFromHash, remoteServerReturn } from './api/agent-access';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
-import { Activity, BookOpen, CheckCheck, CircleDollarSign, Compass, Database, FileCode, Flame, Inbox as InboxIcon, Layers3, Library, Menu as MenuIcon, MessageSquare, Package, Puzzle, Rocket, Scale, ScanText, ScrollText, Server, Tags, Workflow, X, Mic, Sparkles, Moon, Sun, Rows3 } from 'lucide-react';
+import { Menu as MenuIcon, X } from 'lucide-react';
 import './design-system/index.css';
 import './app.css';
 import { WorkspaceSearch } from './components/WorkspaceSearch';
@@ -36,163 +36,21 @@ import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
 import { firstRunFinished } from './api/first-run';
 import { LiveCanvas, LiveChanges, LivePresence, useLiveTeam } from './components/LiveTeam';
-
-const ResourceDetailPage = React.lazy(() => import('./pages/ResourceDetailPage').then(module => ({ default: module.ResourceDetailPage })));
-const DatasetsPage = React.lazy(() => import('./pages/DatasetsPage').then(module => ({ default: module.DatasetsPage })));
-const DatasetBankPage = React.lazy(() => import('./pages/DatasetBankPage').then(module => ({ default: module.DatasetBankPage })));
-const WorkflowsPage = React.lazy(() => import('./pages/WorkflowsPage').then(module => ({ default: module.WorkflowsPage })));
-const BudgetsPage = React.lazy(() => import('./pages/BudgetsPage').then(module => ({ default: module.BudgetsPage })));
-const ModelsPage = React.lazy(() => import('./pages/ModelsPage').then(module => ({ default: module.ModelsPage })));
-const ChatPage = React.lazy(() => import('./pages/ChatPage').then(module => ({ default: module.ChatPage })));
-const SpecialistsPage = React.lazy(() => import('./pages/SpecialistsPage').then(module => ({ default: module.SpecialistsPage })));
-const AudioPage = React.lazy(() => import('./pages/AudioPage').then(module => ({ default: module.AudioPage })));
-const RecipesPage = React.lazy(() => import('./pages/RecipesPage').then(module => ({ default: module.RecipesPage })));
-const TrainingPage = React.lazy(() => import('./pages/TrainingPage').then(module => ({ default: module.TrainingPage })));
-const ClusterExplorerPage = React.lazy(() => import('./pages/ClusterExplorerPage').then(module => ({ default: module.ClusterExplorerPage })));
-const ContextLabPage = React.lazy(() => import('./pages/ContextLabPage').then(module => ({ default: module.ContextLabPage })));
-const ReleasesPage = React.lazy(() => import('./pages/ReleasesPage').then(module => ({ default: module.ReleasesPage })));
-const GetStartedPage = React.lazy(() => import('./pages/GetStartedPage').then(module => ({ default: module.GetStartedPage })));
-const OverviewPage = React.lazy(() => import('./pages/OverviewPage').then(module => ({ default: module.OverviewPage })));
-const AuditPage = React.lazy(() => import('./pages/AuditPage').then(module => ({ default: module.AuditPage })));
-const AnnotationPage = React.lazy(() => import('./pages/AnnotationPage').then(module => ({ default: module.AnnotationPage })));
-const EvaluationPage = React.lazy(() => import('./pages/EvaluationPage').then(module => ({ default: module.EvaluationPage })));
-const AlignmentPage = React.lazy(() => import('./pages/AlignmentPage').then(module => ({ default: module.AlignmentPage })));
-const InfrastructurePage = React.lazy(() => import('./pages/InfrastructurePage').then(module => ({ default: module.InfrastructurePage })));
-const PluginsPage = React.lazy(() => import('./pages/PluginsPage').then(module => ({ default: module.PluginsPage })));
-const ObservabilityPage = React.lazy(() => import('./pages/ObservabilityPage').then(module => ({ default: module.ObservabilityPage })));
-const InboxPage = React.lazy(() => import('./pages/InboxPage').then(module => ({ default: module.InboxPage })));
-const RunDetailPage = React.lazy(() => import('./pages/RunDetailPage').then(module => ({ default: module.RunDetailPage })));
-
-
-
-type Page =
-  | 'Overview'
-  | 'Get Started'
-  | 'Dataset Bank'
-  | 'Datasets'
-  | 'Annotation'
-  | 'Evaluation'
-  | 'Inbox'
-  | 'Alignment'
-  | 'Infrastructure'
-  | 'Models'
-  | 'Chat'
-  | 'Specialists'
-  | 'Audio'
-  | 'Recipes'
-  | 'Training'
-  | 'Workflows'
-  | 'RAG'
-  | 'Context Lab'
-  | 'Releases'
-  | 'Budgets'
-  | 'Plugins'
-  | 'Audit'
-  | 'Observability'
-  | 'Run Detail'
-  | 'Resource Detail';
-
-const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: string }[] = [
-  { name: 'Overview', icon: Activity, endpoint: '/api/v1/health/' },
-  { name: 'Get Started', icon: Sparkles, endpoint: '/api/v1/health/' },
-  { name: 'Dataset Bank', icon: Library, endpoint: '/api/v1/dataset-bank/sources/' },
-  { name: 'Datasets', icon: Database, endpoint: '/api/v1/datasets/' },
-  { name: 'Annotation', icon: Tags, endpoint: '/api/v1/labeling-campaigns/' },
-  { name: 'Models', icon: Package, endpoint: '/api/v1/models/' },
-  { name: 'Chat', icon: MessageSquare, endpoint: '/api/v1/inference/models/' },
-  { name: 'Specialists', icon: ScanText, endpoint: '/api/v1/specialists/' },
-  { name: 'Audio', icon: Mic, endpoint: '/api/v1/audio/' },
-  { name: 'Recipes', icon: BookOpen, endpoint: '/api/v1/recipes/' },
-  { name: 'Training', icon: Flame, endpoint: '/api/v1/training-runs/' },
-  { name: 'Alignment', icon: Scale, endpoint: '/api/v1/alignment-runs/' },
-  { name: 'Evaluation', icon: CheckCheck, endpoint: '/api/v1/evaluation-runs/' },
-  { name: 'Inbox', icon: InboxIcon, endpoint: '/api/v1/failures/summary/' },
-  { name: 'Workflows', icon: Workflow, endpoint: '/api/v1/jobs/' },
-  { name: 'RAG', icon: Compass, endpoint: '/api/v1/knowledge-bases/' },
-  { name: 'Context Lab', icon: FileCode, endpoint: '/api/v1/context-recipes/' },
-  { name: 'Releases', icon: Rocket, endpoint: '/api/v1/serving-endpoints/' },
-  { name: 'Infrastructure', icon: Server, endpoint: '/api/v1/worker-pools/' },
-  { name: 'Budgets', icon: CircleDollarSign, endpoint: '/api/v1/budget-policies/' },
-  { name: 'Plugins', icon: Puzzle, endpoint: '/api/v1/plugins/' },
-  { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
-  { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
-  // Reached only through a run deep link; it renders in no navigation group.
-  { name: 'Resource Detail', icon: Database, endpoint: '/api/v1/model-versions/', slug: 'resources' },
-  { name: 'Run Detail', icon: Workflow, endpoint: '/api/v1/jobs/', slug: 'runs' },
-];
-
-function slugFor(name: Page): string {
-  return pages.find((page) => page.name === name)?.slug ?? name.toLowerCase().replaceAll(' ', '-');
-}
-
-/** Rail and title text come from the translation catalog, keyed by slug. Page names and #slugs stay English so deep links keep working. */
-function navigationLabel(name: Page): string {
-  return t(`nav.${slugFor(name)}` as MessageKey);
-}
-
-function pageTitle(name: Page): string {
-  if (name === 'Overview') return t('title.overview');
-  if (name === 'RAG') return t('title.rag');
-  return navigationLabel(name);
-}
-
-function pageDescription(name: Page): string {
-  return t(`desc.${slugFor(name)}` as MessageKey);
-}
-
-const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Inbox', 'Releases', 'Audit', 'Chat'] },
-  { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
-  { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
-  { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Plugins'] },
-];
-
-/** The main small-model journey, in order. Each page shows it under its title with a link to the next step. */
-const journeySteps: { page: Page; key: MessageKey }[] = [
-  { page: 'Models', key: 'journey.model' },
-  { page: 'Datasets', key: 'journey.data' },
-  { page: 'Training', key: 'journey.fineTune' },
-  { page: 'Evaluation', key: 'journey.evaluate' },
-  { page: 'Releases', key: 'journey.release' },
-];
-
-const reviewNavigation: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Annotation', 'Evaluation', 'Releases'] },
-];
-
-
-/** Command palette actions: the common next steps of the model journey, plus display settings. Only pages this person can open appear. */
-function paletteActions(visible: Page[], go: (page: Page) => void) {
-  const dark = document.documentElement.dataset.theme === 'dark';
-  const comfortable = document.documentElement.dataset.density === 'comfortable';
-  const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page }[] = [
-    { id: 'action:fine-tune', label: t('action.fineTune'), description: t('action.fineTune.desc'), keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
-    { id: 'action:dataset', label: t('action.dataset'), description: t('action.dataset.desc'), keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
-    { id: 'action:model', label: t('action.model'), description: t('action.model.desc'), keywords: 'download import register weights', icon: Package, page: 'Models' },
-    { id: 'action:chat', label: t('action.chat'), description: t('action.chat.desc'), keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
-    { id: 'action:evaluate', label: t('action.evaluate'), description: t('action.evaluate.desc'), keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
-    { id: 'action:release', label: t('action.release'), description: t('action.release.desc'), keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
-  ];
-  const set = (key: string, value: string, event: string) => { localStorage.setItem(key, value); window.dispatchEvent(new CustomEvent(event, { detail: value })); };
-  return [
-    ...journey.filter((item) => visible.includes(item.page)).map(({ page, ...item }) => ({ ...item, run: () => go(page) })),
-    { id: 'action:theme', label: t(dark ? 'action.themeLight' : 'action.themeDark'), description: t('action.theme.desc'), keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
-    { id: 'action:density', label: t(comfortable ? 'action.densityCompact' : 'action.densityComfortable'), description: t('action.density.desc'), keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
-  ];
-}
-
-/** The rail item that represents a route, including the URL-only detail routes. */
-function navigationTarget(active: Page, runRoute: ReturnType<typeof parseRunRoute>, resourceRoute: ReturnType<typeof parseResourceRoute>): Page {
-  if (active === 'Resource Detail') return resourceRoute?.kind === 'model-version' ? 'Models' : 'Datasets';
-  if (active === 'Run Detail') return runRoute?.kind === 'training' ? 'Training' : runRoute?.kind === 'evaluation' ? 'Evaluation' : 'Workflows';
-  return active;
-}
-
-function currentPage(): Page {
-  const slug = window.location.hash.slice(1).split('?')[0].split('/')[0];
-  return pages.find((p) => (p.slug ?? p.name.toLowerCase().replaceAll(' ', '-')) === slug)?.name || 'Overview';
-}
+import {
+  currentPage,
+  journeySteps,
+  navigationGroups,
+  navigationLabel,
+  navigationTarget,
+  pageDescription,
+  pages,
+  pageTitle,
+  paletteActions,
+  reviewNavigation,
+  slugFor,
+  type Page,
+} from './app/navigation';
+import { PageRouter } from './app/PageRouter';
 
 interface Organization {
   tenant_id: string;
@@ -685,134 +543,27 @@ export function App() {
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
           <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
-          {projectLoading || organizationLoading ? (<p role="status">{t('shell.loadingScope')}</p>) : active === 'Resource Detail' ? (resourceRoute ? <ResourceDetailPage key={`${token}-${activeProjectId}-${resourceRoute.kind}-${resourceRoute.id}`} token={token} kind={resourceRoute.kind} id={resourceRoute.id} refreshKey={pageRefreshKey} /> : <p role="alert">{t('shell.invalidResource')}</p>) : active === 'Run Detail' ? (
-            runRoute ? (
-              <RunDetailPage
-                key={`${token}-${activeProjectId}-${runRoute.kind}-${runRoute.id}`}
-                token={token}
-                refreshKey={pageRefreshKey}
-                kind={runRoute.kind}
-                runId={runRoute.id}
-              />
-            ) : (
-              <Notice className="notice">
-                <span>{t('shell.noRunId')}</span>
-                <Button onClick={() => load('Workflows')}>{t('shell.goToWorkflows')}</Button>
-              </Notice>
-            )
-          ) : active === 'Dataset Bank' ? (
-            <DatasetBankPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-              onImportSuccess={() => setDatasetRefreshKey((v) => v + 1)}
-            />
-          ) : active === 'Datasets' ? (
-            <DatasetsPage
-              token={token}
-              refreshKey={datasetRefreshKey + liveTick}
-              key={`${token}-${activeProjectId}`}
-            />
-          ) : active === 'Annotation' ? (
-            <AnnotationPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Evaluation' ? (
-            <EvaluationPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Inbox' ? (
-            <InboxPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Alignment' ? (
-            <AlignmentPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Infrastructure' ? (
-            <InfrastructurePage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Workflows' ? (
-            <WorkflowsPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Budgets' ? (
-            <BudgetsPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Models' ? (
-            <ModelsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Chat' ? (
-            <ChatPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Recipes' ? (
-            <RecipesPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Specialists' ? (
-            <SpecialistsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Audio' ? (
-            <AudioPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Training' ? (
-            <TrainingPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'RAG' ? (
-            <ClusterExplorerPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Context Lab' ? (
-            <ContextLabPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Releases' ? (
-            <ReleasesPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-            />
-          ) : active === 'Get Started' ? (
-            <GetStartedPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} onNavigate={(page) => load(page as Page)} />
-          ) : active === 'Plugins' ? (
-            <PluginsPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Audit' ? (
-            <AuditPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : active === 'Observability' ? (
-            <ObservabilityPage key={`${token}-${activeProjectId}`} token={token} refreshKey={pageRefreshKey} />
-          ) : (
-            <OverviewPage
-              key={`${token}-${activeProjectId}`}
-              token={token}
-              refreshKey={pageRefreshKey}
-              activeProject={activeProject}
-              onNavigate={(page) => load(page as Page)}
-              onOpenConnection={() => openConnection()}
-              onProjectCreated={(p) => {
-                setProjects((curr) => [p, ...curr]);
-                selectProject(p.id);
-              }}
-              onPrerequisiteAdded={() => refresh()}
-              onCreateProject={() => setShowCreateProjectModal(true)}
-            />
-          )}
+          <PageRouter
+            active={active}
+            token={token}
+            activeProjectId={activeProjectId}
+            activeProject={activeProject}
+            loadingScope={projectLoading || organizationLoading}
+            pageRefreshKey={pageRefreshKey}
+            datasetRefreshKey={datasetRefreshKey}
+            liveTick={liveTick}
+            resourceRoute={resourceRoute}
+            runRoute={runRoute}
+            onNavigate={load}
+            onDatasetImportSuccess={() => setDatasetRefreshKey((v) => v + 1)}
+            onOpenConnection={() => openConnection()}
+            onProjectCreated={(p) => {
+              setProjects((curr) => [p, ...curr]);
+              selectProject(p.id);
+            }}
+            onPrerequisiteAdded={() => refresh()}
+            onCreateProject={() => setShowCreateProjectModal(true)}
+          />
 
           </ScreenBoundary></ReviewAccess.Provider>
           </DraftScope.Provider>

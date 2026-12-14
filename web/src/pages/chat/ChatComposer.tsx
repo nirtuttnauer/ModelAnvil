@@ -1,0 +1,47 @@
+import { ArrowUp, Paperclip, RotateCcw, Square } from 'lucide-react';
+import { useRef, useState, type FormEvent, type RefObject } from 'react';
+import { ATTACHMENT_ACCEPT, type ChatAttachment } from '../../api/chat-attachments';
+import { t } from '../../i18n';
+import { AttachmentTray } from '../../components/chat/ChatAttachments';
+import { Button, MultilineField } from '../../components/ui';
+
+/** The message box with attachments, drag-and-drop, stop and regenerate controls. */
+export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, pairReady, modelReady, canRegenerate,
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate }: {
+  prompt: string; onPromptChange(value: string): void;
+  busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
+  attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
+  baseComparison: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean;
+  composerRef: RefObject<HTMLTextAreaElement | null>;
+  onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
+  onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const fileInput = useRef<HTMLInputElement>(null);
+  return <form className="chat-composer" onSubmit={onSubmit} data-dragging={dragging || undefined}
+    onDragOver={event => { if (event.dataTransfer.types.includes('Files') && !locked) { event.preventDefault(); setDragging(true); } }}
+    onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragging(false); }}
+    onDrop={event => { if (!event.dataTransfer.files.length) return; event.preventDefault(); setDragging(false); void onAttach(event.dataTransfer.files); }}>
+    <AttachmentTray attachments={attachments} fitted={fitted} disabled={locked || attaching} onRemove={onRemoveAttachment} />
+    {contextWarning && <p className="chat-attachment-warning" role="status">{contextWarning}</p>}
+    {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />{t('chat.dropToAttach')}</div>}
+    <div className="chat-composer-frame">
+    <label className="chat-composer-box"><span className="chat-visually-hidden">{t('chat.message')}</span>
+      <MultilineField ref={composerRef} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : t('chat.placeholder')} value={prompt} onChange={event => onPromptChange(event.target.value)}
+        onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
+    </label>
+    <div className="chat-composer-footer">
+      <div className="chat-composer-tools">
+        <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void onAttach(files); }} />
+        <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
+        <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
+      </div>
+      <div data-ui="actions">
+        {busy ? <Button type="button" onClick={onStop}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>
+          : canRegenerate && <Button type="button" variant="quiet" title={t('chat.regenerate')} disabled={voteBusy || !modelReady || baseComparison && !pairReady} onClick={onRegenerate}><RotateCcw size={16} aria-hidden="true" />{t('chat.regenerate')}</Button>}
+        <Button variant="primary" aria-label={t('chat.sendMessage')} disabled={locked || attaching || !modelReady || !prompt.trim() || baseComparison && !pairReady}>{t('chat.send')}<ArrowUp size={17} aria-hidden="true" /></Button>
+      </div>
+    </div>
+    </div>
+  </form>;
+}

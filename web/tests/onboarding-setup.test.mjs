@@ -174,7 +174,10 @@ test('model version registration endpoint accepts model, tokenizer, and architec
 });
 
 test('workspace topbar includes persistent project selector and scopes views', () => {
-  const mainSource = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
+  const mainSource = [
+    readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/app/PageRouter.tsx', import.meta.url), 'utf8'),
+  ].join('\n');
 
   // Top-bar project switcher
   assert.match(mainSource, /<ProjectSwitcher[^>]*onSelect=\{selectProject\}/);

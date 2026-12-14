@@ -690,12 +690,157 @@ def training_sample_index(step, count, pins):
     return order[offset]
 
 
-def _execute_updates(run, context, inputs, device, recovery, files, latest):
+def _run_update_step(model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step):
     import torch
+
+    ids = torch.tensor([sample['token_ids']], device=device, dtype=torch.long)
+    api = getattr(torch, 'cuda' if backend == 'rocm' else backend)
+    if backend not in {'cpu', 'mps'}:
+        api.reset_peak_memory_stats(device)
+    cpu_started, wall_started = time.process_time(), time.perf_counter()
+    optimizer.zero_grad()
+    labels = torch.tensor([sample.get('labels', sample['token_ids'])], device=device, dtype=torch.long)
+    parts = None
+    if teacher is not None:
+        with torch.no_grad():
+            teacher_logits = teacher(input_ids=ids).logits
+        parts = distillation_rules.kd_loss(
+            model(input_ids=ids).logits, teacher_logits, labels,
+            temperature=distill['temperature'], alpha=distill['alpha'],
+        )
+        loss = parts['loss']
+    else:
+        loss = model(input_ids=ids, labels=labels).loss
+    loss.backward()
+    if loss.device != device or not torch.isfinite(loss).item() or any(
+        p.device != device or p.grad is None or not torch.isfinite(p.grad).all().item() for p in trainable
+    ):
+        raise ValueError('Training gradients are non-finite or left the selected device.')
+    if any(p.grad is not None for p in model.parameters() if not p.requires_grad):
+        raise ValueError('Frozen base parameters unexpectedly acquired gradients.')
+    grad_norm = torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(p.grad.detach()) for p in trainable])).item()
+    torch.nn.utils.clip_grad_norm_(trainable, 1.0)
+    optimizer.step()
+    with torch.no_grad():
+        post_loss = model(input_ids=ids, labels=labels).loss.item()
+    if not torch.isfinite(torch.tensor(post_loss)).item():
+        raise ValueError('Training update produced non-finite loss.')
+    if backend != 'cpu':
+        api.synchronize() if backend == 'mps' else api.synchronize(device)
+
+    metrics = {
+        'step': step,
+        'loss': parts['ce'].item() if parts else loss.item(),
+        'post_update_loss': post_loss,
+        'sample_id': sample['sample_id'],
+        'training_pairs': sum(label != -100 for label in sample.get('labels', sample['token_ids'])[1:]),
+        'cpu_seconds': time.process_time() - cpu_started,
+        'engine_wall_seconds': time.perf_counter() - wall_started,
+        'gpu_backend': backend,
+        'gpu_device': str(device),
+        'device_residency_checked': True,
+        'gradient_norm': grad_norm,
+        'trainable_parameters': sum(p.numel() for p in trainable),
+        'total_parameters': sum(p.numel() for p in model.parameters()),
+        'measured_at': timezone.now().isoformat(),
+        'peak_allocated_bytes': None if backend in {'cpu', 'mps'} else api.max_memory_allocated(device),
+        'peak_reserved_bytes': None if backend in {'cpu', 'mps'} else api.max_memory_reserved(device),
+        'gpu_allocated_bytes': (
+            None if backend == 'cpu'
+            else api.current_allocated_memory() if backend == 'mps'
+            else api.memory_allocated(device)
+        ),
+    }
+    if run.recipe_type == 'continued_pretraining':
+        metrics.update(
+            corpus_revision_id=pins['dataset_id'],
+            source_revision_id=sample.get('source_revision', pins['dataset_id']),
+            corpus_recipe_digest=pins['corpus'].get('recipe_digest'),
+            data_cursor=continued_cursor(step, pins),
+        )
+    if parts:
+        # 'loss' stays the plain next-token loss so runs with and without a teacher compare directly.
+        metrics.update(distillation_loss=loss.item(), distillation_kl=parts['kd'].item())
+    metrics['tokens_per_second'] = metrics['training_pairs'] / metrics['engine_wall_seconds']
+    metrics['gpu_utilization_percent'] = None  # No portable utilization measurement is available in this runtime.
+    if backend == 'mps':
+        metrics['unified_memory'] = mps_memory()
+    return metrics
+
+
+def _save_and_record_checkpoint(
+    *, run, context, directory, model, optimizer, inputs, files, pins, optimizer_spec, metrics, step, latest,
+):
     from safetensors.torch import save_file
     from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
+
+    # Hugging Face preserves its expected tied embedding key; generic save_model does not.
+    model.save_pretrained(
+        str(directory), safe_serialization=True,
+        **({'save_embedding_layers': False} if run.recipe_type == 'lora_adapter' else {}),
+    )
+    if pins.get('chat_sft') and pins.get('source') not in (GUIDED_SOURCE, LARGE_GUIDED_SOURCE):
+        from modelanvil.data.training_import import ROLE_PREFIX_TEMPLATE
+        candidate_tokenizer = _tokenizer(directory)
+        candidate_tokenizer.chat_template = ROLE_PREFIX_TEMPLATE
+        candidate_tokenizer.save_pretrained(str(directory), save_jinja_files=False)
+    save_file(_optimizer_state(model, optimizer), str(directory / 'optimizer.safetensors'))
+    if not context.heartbeat(progress=(step - 1) / run.total_steps):
+        return latest, True
+    with transaction.atomic():
+        locked = _locked_live_run(context, run.run_id)
+        if locked.current_step != (latest.step if latest else run.current_step):
+            raise ValueError('GPU training cursor changed; publication refused.')
+        if run.recipe_type == 'lora_adapter':
+            saved_files = {
+                **files,
+                **{n: _store_file(directory / n, run, context, step) for n in ['adapter_model.safetensors', 'adapter_config.json']},
+            }
+        else:
+            saved_files = {**files, 'model.safetensors': _store_file(directory / 'model.safetensors', run, context, step)}
+        if pins.get('chat_sft'):
+            saved_files.update({n: _store_file(directory / n, run, context, step) for n in FILE_HASHES if n != 'model.safetensors'})
+        adam_ref = _store_file(directory / 'optimizer.safetensors', run, context, step)
+        _locked_live_run(context, run.run_id)  # Recheck expiry/cancellation after bounded storage writes.
+        state = {
+            'run_id': str(run.run_id), 'step': step, 'pins': pins,
+            'files': saved_files, 'adam': adam_ref,
+            'optimizer': {**optimizer_spec, 'updates': step}, 'tokenizer': inputs['tokenizer'], 'metrics': metrics,
+            'attempt_id': str(context.attempt.attempt_id), 'fencing_token': context.fencing_token,
+        }
+        if run.recipe_type == 'continued_pretraining':
+            _check_corpus(run)
+            state['data_cursor'] = continued_cursor(step, pins)
+        latest = TrainingCheckpoint.all_objects.create(
+            tenant_id=run.tenant_id, training_run=locked,
+            step=step, state_digest=digest(state), weights_manifest=state, metrics=metrics,
+        )
+        locked.current_step, locked.latest_loss = step, metrics['loss']
+        locked.metrics_log = [*locked.metrics_log, metrics]
+        locked.status = TrainingRun.Status.RUNNING
+        locked.started_at = locked.started_at or timezone.now()
+        stop = (
+            stopping.stop_record(
+                [(c.step, c.metrics.get('validation_loss')) for c in locked.checkpoints.order_by('step')],
+                pins.get('early_stopping'), run.total_steps,
+            )
+            if pins.get('early_stopping')
+            else None
+        )
+        if stop:
+            locked.hardware_config = {**locked.hardware_config, 'early_stop': stop}
+        locked.save(update_fields=[
+            'current_step', 'latest_loss', 'metrics_log', 'status', 'started_at', 'updated_at', 'hardware_config',
+        ])
+    return latest, bool(stop)
+
+
+def _execute_updates(run, context, inputs, device, recovery, files, latest):
+    import torch
+    from modelanvil.runners.models import TrainingRun
+
     pins = run.hardware_config['pins']
-    model = optimizer = loss = ids = teacher = None
+    model = optimizer = teacher = None
     trainable = []
     distill = pins.get('distillation')
     teacher_stage = contextlib.ExitStack()
@@ -703,80 +848,46 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
         with transaction.atomic():
             locked = _locked_live_run(context, run.run_id)
             if locked.started_at is None:
-                locked.started_at = timezone.now(); locked.status = TrainingRun.Status.RUNNING
+                locked.started_at = timezone.now()
+                locked.status = TrainingRun.Status.RUNNING
                 locked.save(update_fields=['started_at', 'status', 'updated_at'])
         with staged_files(recovery, run.tenant_id, run.project_id) as directory:
-            model = _recipe_model(directory, run.recipe_type, run.initialization_seed, training=True, source=pins.get('source'), adapter=pins.get('adapter')).to(device)
+            model = _recipe_model(
+                directory, run.recipe_type, run.initialization_seed,
+                training=True, source=pins.get('source'), adapter=pins.get('adapter'),
+            ).to(device)
             trainable = [p for p in model.parameters() if p.requires_grad]
             if distill:
-                teacher_directory = teacher_stage.enter_context(staged_files(inputs['teacher_bundle']['files'], run.tenant_id, run.project_id))
+                teacher_directory = teacher_stage.enter_context(
+                    staged_files(inputs['teacher_bundle']['files'], run.tenant_id, run.project_id)
+                )
                 teacher = distillation_rules.load_teacher(teacher_directory, device)
             optimizer_spec = pins['optimizer']
-            optimizer = torch.optim.AdamW(trainable, lr=optimizer_spec['learning_rate'],
-                betas=(optimizer_spec['beta1'], optimizer_spec['beta2']), eps=optimizer_spec['epsilon'], weight_decay=optimizer_spec['weight_decay'], foreach=False)
+            optimizer = torch.optim.AdamW(
+                trainable, lr=optimizer_spec['learning_rate'],
+                betas=(optimizer_spec['beta1'], optimizer_spec['beta2']),
+                eps=optimizer_spec['epsilon'], weight_decay=optimizer_spec['weight_decay'], foreach=False,
+            )
             if latest:
                 _restore_optimizer(model, optimizer, directory, latest.step)
-            validation_heartbeat=context.heartbeat if run.recipe_type=='continued_pretraining' else None
-            validation_before = _validation_loss(model, inputs['validation_samples'], device,validation_heartbeat) if inputs['validation_samples'] else None
-            validation_baseline = ({'loss': latest.metrics['validation_loss_before_training']}
-                if latest and latest.metrics.get('validation_loss_before_training') is not None else validation_before)
+            validation_heartbeat = context.heartbeat if run.recipe_type == 'continued_pretraining' else None
+            validation_before = _validation_loss(model, inputs['validation_samples'], device, validation_heartbeat) if inputs['validation_samples'] else None
+            validation_baseline = (
+                {'loss': latest.metrics['validation_loss_before_training']}
+                if latest and latest.metrics.get('validation_loss_before_training') is not None
+                else validation_before
+            )
             window = {'training_pairs': 0, 'cpu_seconds': 0.0, 'engine_wall_seconds': 0.0, 'updates': 0}
+            backend = pins['accelerator']['device']['backend']
             for step in range(run.current_step + 1, run.total_steps + 1):
                 if not context.heartbeat(progress=(step - 1) / run.total_steps):
                     return
-                if run.recipe_type == 'continued_pretraining':_check_corpus(run)
-                sample = inputs['samples'][training_sample_index(step, len(inputs['samples']), pins)]
-                ids = torch.tensor([sample['token_ids']], device=device, dtype=torch.long)
-                backend = pins['accelerator']['device']['backend']
-                api = getattr(torch, 'cuda' if backend == 'rocm' else backend)
-                if backend not in {'cpu', 'mps'}:
-                    api.reset_peak_memory_stats(device)
-                cpu_started, wall_started = time.process_time(), time.perf_counter()
-                optimizer.zero_grad()
-                labels = torch.tensor([sample.get('labels', sample['token_ids'])], device=device, dtype=torch.long)
-                parts = None
-                if teacher is not None:
-                    with torch.no_grad():
-                        teacher_logits = teacher(input_ids=ids).logits
-                    parts = distillation_rules.kd_loss(model(input_ids=ids).logits, teacher_logits, labels,
-                        temperature=distill['temperature'], alpha=distill['alpha'])
-                    loss = parts['loss']
-                else:
-                    loss = model(input_ids=ids, labels=labels).loss
-                loss.backward()
-                if loss.device != device or not torch.isfinite(loss).item() or any(
-                        p.device != device or p.grad is None or not torch.isfinite(p.grad).all().item() for p in trainable):
-                    raise ValueError('Training gradients are non-finite or left the selected device.')
-                if any(p.grad is not None for p in model.parameters() if not p.requires_grad):
-                    raise ValueError('Frozen base parameters unexpectedly acquired gradients.')
-                grad_norm = torch.linalg.vector_norm(torch.stack([torch.linalg.vector_norm(p.grad.detach()) for p in trainable])).item()
-                torch.nn.utils.clip_grad_norm_(trainable, 1.0)
-                optimizer.step()
-                with torch.no_grad():
-                    post_loss = model(input_ids=ids, labels=torch.tensor([sample.get('labels', sample['token_ids'])], device=device, dtype=torch.long)).loss.item()
-                if not torch.isfinite(torch.tensor(post_loss)).item():
-                    raise ValueError('Training update produced non-finite loss.')
-                if backend != 'cpu':
-                    api.synchronize() if backend == 'mps' else api.synchronize(device)
-                metrics = {'step': step, 'loss': parts['ce'].item() if parts else loss.item(), 'post_update_loss': post_loss, 'sample_id': sample['sample_id'],
-                           'training_pairs': sum(label != -100 for label in sample.get('labels', sample['token_ids'])[1:]), 'cpu_seconds': time.process_time() - cpu_started,
-                           'engine_wall_seconds': time.perf_counter() - wall_started, 'gpu_backend': backend,
-                           'gpu_device': str(device), 'device_residency_checked': True,
-                           'gradient_norm': grad_norm, 'trainable_parameters': sum(p.numel() for p in trainable),
-                           'total_parameters': sum(p.numel() for p in model.parameters()), 'measured_at': timezone.now().isoformat(),
-                           'peak_allocated_bytes': None if backend in {'cpu', 'mps'} else api.max_memory_allocated(device),
-                           'peak_reserved_bytes': None if backend in {'cpu', 'mps'} else api.max_memory_reserved(device),
-                           'gpu_allocated_bytes': None if backend == 'cpu' else api.current_allocated_memory() if backend == 'mps' else api.memory_allocated(device)}
                 if run.recipe_type == 'continued_pretraining':
-                    metrics.update(corpus_revision_id=pins['dataset_id'],source_revision_id=sample.get('source_revision',pins['dataset_id']),
-                        corpus_recipe_digest=pins['corpus'].get('recipe_digest'),data_cursor=continued_cursor(step,pins))
-                if parts:
-                    # 'loss' stays the plain next-token loss so runs with and without a teacher compare directly.
-                    metrics.update(distillation_loss=loss.item(), distillation_kl=parts['kd'].item())
-                metrics['tokens_per_second'] = metrics['training_pairs'] / metrics['engine_wall_seconds']
-                metrics['gpu_utilization_percent'] = None  # No portable utilization measurement is available in this runtime.
-                if backend == 'mps':
-                    metrics['unified_memory'] = mps_memory()
+                    _check_corpus(run)
+                sample = inputs['samples'][training_sample_index(step, len(inputs['samples']), pins)]
+                metrics = _run_update_step(
+                    model, optimizer, trainable, sample, device, backend, teacher, distill, run, pins, step,
+                )
                 for key in ('training_pairs', 'cpu_seconds', 'engine_wall_seconds'):
                     window[key] += metrics[key]
                 window['updates'] += 1
@@ -787,56 +898,32 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
                 window = {'training_pairs': 0, 'cpu_seconds': 0.0, 'engine_wall_seconds': 0.0, 'updates': 0}
                 if validation_before is not None:
                     validation_started = time.perf_counter()
-                    after = _validation_loss(model, inputs['validation_samples'], device,validation_heartbeat)
-                    metrics.update(validation_loss_before_update=validation_before['loss'], validation_loss_before_training=validation_baseline['loss'], validation_loss=after['loss'],
-                        validation_prediction_tokens=after['prediction_tokens'], validation_samples=after['samples'],
+                    after = _validation_loss(model, inputs['validation_samples'], device, validation_heartbeat)
+                    metrics.update(
+                        validation_loss_before_update=validation_before['loss'],
+                        validation_loss_before_training=validation_baseline['loss'],
+                        validation_loss=after['loss'],
+                        validation_prediction_tokens=after['prediction_tokens'],
+                        validation_samples=after['samples'],
                         validation_wall_seconds=time.perf_counter() - validation_started,
-                        cumulative_training_prediction_tokens=sum(sum(label != -100 for label in inputs['samples'][training_sample_index(i + 1, len(inputs['samples']), pins)].get('labels', inputs['samples'][training_sample_index(i + 1, len(inputs['samples']), pins)]['token_ids'])[1:]) for i in range(step)))
+                        cumulative_training_prediction_tokens=sum(
+                            sum(
+                                label != -100
+                                for label in inputs['samples'][training_sample_index(i + 1, len(inputs['samples']), pins)].get(
+                                    'labels', inputs['samples'][training_sample_index(i + 1, len(inputs['samples']), pins)]['token_ids'],
+                                )[1:]
+                            )
+                            for i in range(step)
+                        ),
+                    )
                     validation_before = after
-                # Hugging Face preserves its expected tied embedding key; generic save_model does not.
-                model.save_pretrained(str(directory), safe_serialization=True,
-                    **({'save_embedding_layers': False} if run.recipe_type == 'lora_adapter' else {}))
-                if pins.get('chat_sft') and pins.get('source') not in (GUIDED_SOURCE, LARGE_GUIDED_SOURCE):
-                    from modelanvil.data.training_import import ROLE_PREFIX_TEMPLATE
-                    candidate_tokenizer = _tokenizer(directory)
-                    candidate_tokenizer.chat_template = ROLE_PREFIX_TEMPLATE
-                    candidate_tokenizer.save_pretrained(str(directory), save_jinja_files=False)
-                save_file(_optimizer_state(model, optimizer), str(directory / 'optimizer.safetensors'))
-                if not context.heartbeat(progress=(step - 1) / run.total_steps):
+                latest, should_stop = _save_and_record_checkpoint(
+                    run=run, context=context, directory=directory, model=model, optimizer=optimizer,
+                    inputs=inputs, files=files, pins=pins, optimizer_spec=optimizer_spec,
+                    metrics=metrics, step=step, latest=latest,
+                )
+                if should_stop:
                     return
-                with transaction.atomic():
-                    locked = _locked_live_run(context, run.run_id)
-                    if locked.current_step != (latest.step if latest else run.current_step):
-                        raise ValueError('GPU training cursor changed; publication refused.')
-                    if run.recipe_type == 'lora_adapter':
-                        saved_files = {**files, **{n: _store_file(directory / n, run, context, step)
-                            for n in ['adapter_model.safetensors', 'adapter_config.json']}}
-                    else:
-                        saved_files = {**files, 'model.safetensors': _store_file(directory / 'model.safetensors', run, context, step)}
-                    if pins.get('chat_sft'):
-                        saved_files.update({n: _store_file(directory / n, run, context, step) for n in FILE_HASHES if n != 'model.safetensors'})
-                    adam_ref = _store_file(directory / 'optimizer.safetensors', run, context, step)
-                    _locked_live_run(context, run.run_id)  # Recheck expiry/cancellation after bounded storage writes.
-                    state = {'run_id': str(run.run_id), 'step': step, 'pins': pins,
-                        'files': saved_files, 'adam': adam_ref,
-                        'optimizer': {**optimizer_spec, 'updates': step}, 'tokenizer': inputs['tokenizer'], 'metrics': metrics,
-                        'attempt_id': str(context.attempt.attempt_id), 'fencing_token': context.fencing_token}
-                    if run.recipe_type == 'continued_pretraining':
-                        _check_corpus(run)
-                        state['data_cursor']=continued_cursor(step,pins)
-                    latest = TrainingCheckpoint.all_objects.create(tenant_id=run.tenant_id, training_run=locked,
-                        step=step, state_digest=digest(state), weights_manifest=state, metrics=metrics)
-                    locked.current_step, locked.latest_loss = step, metrics['loss']
-                    locked.metrics_log = [*locked.metrics_log, metrics]; locked.status = TrainingRun.Status.RUNNING
-                    locked.started_at = locked.started_at or timezone.now()
-                    stop = stopping.stop_record([(c.step, c.metrics.get('validation_loss')) for c in locked.checkpoints.order_by('step')],
-                        pins.get('early_stopping'), run.total_steps) if pins.get('early_stopping') else None
-                    if stop:
-                        locked.hardware_config = {**locked.hardware_config, 'early_stop': stop}
-                    locked.save(update_fields=['current_step', 'latest_loss', 'metrics_log', 'status', 'started_at', 'updated_at', 'hardware_config'])
-                if stop:
-                    return
-
     except Exception as exc:
         import traceback
         traceback.clear_frames(exc.__traceback__)
@@ -846,7 +933,7 @@ def _execute_updates(run, context, inputs, device, recovery, files, latest):
             optimizer.state.clear()
             optimizer.param_groups.clear()
         trainable.clear()
-        model = optimizer = loss = ids = teacher = None
+        model = optimizer = teacher = None
         teacher_stage.close()
 
 

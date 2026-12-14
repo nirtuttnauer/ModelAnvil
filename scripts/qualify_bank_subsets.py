@@ -152,373 +152,240 @@ def group_for(source_id, row):
     return source_id + ":" + digest(canonical_json(row))
 
 
-def qualify(source, date):
+def _qualify_hf_source(source, manifest, add_file, add_sample, archive_notice):
     source_id = source["id"]
-    started = time.monotonic()
-    measured_transport = cached_transport(transport)
-    manifest = {
-        "schema_version": "1.0",
-        "source_id": source_id,
-        "upstream": {},
-        "containers": {},
-        "records": [],
-        "licenses": [],
+    repo, prefix = HF_SOURCES[source_id]
+    info = json.loads(get("https://huggingface.co/api/datasets/" + repo + "/revision/main"))
+    revision = info["sha"]
+    listing = json.loads(
+        get(f"https://huggingface.co/api/datasets/{repo}/tree/{revision}?recursive=true&limit=1000")
+    )
+    entry = next(e for e in listing if e["path"].startswith(prefix) and e["type"] == "file")
+    url = f"https://huggingface.co/datasets/{repo}/resolve/{revision}/{entry['path']}"
+    stream = add_file("data", url, entry["size"])
+    manifest["upstream"] = {
+        "repository": repo,
+        "commit": revision,
+        "file": entry["path"],
+        "file_size": entry["size"],
+        "publisher_lfs_sha256": entry.get("lfs", {}).get("oid"),
+        "full_file_checksum_verified": False,
     }
-    files = {}
-    notice_payloads = {}
+    readme_url = f"https://huggingface.co/datasets/{repo}/resolve/{revision}/README.md"
+    manifest["licenses"].append(archive_notice(source_id, "publisher-card", get(readme_url), readme_url))
 
-    def archive_notice(source_id, name, raw, url):
-        archive_name = source_id + "-" + name + ".txt"
-        notice_payloads[archive_name] = raw
-        return {
-            "path": "notice/" + name,
-            "archive_name": archive_name,
-            "upstream_url": url,
-            "size": len(raw),
-            "sha256": digest(raw),
-            "blob_sha1": blob_sha1(raw),
-        }
-
-    def add_file(key, url, size):
-        container = {"url": url, "size": size}
-        manifest["containers"][key] = container
-        files[key] = RangeFile(container, measured_transport, capture=True)
-        return files[key]
-
-    def add_sample(path, reader, group, metadata):
-        record = {"path": path, "reader": reader, "source_group_id": group, "metadata": metadata}
-        raw = decode_record(record, files)
-        if len(raw) > 1024 * 1024:
-            raise ValueError("Selected sample exceeds 1 MiB.")
-        validate_sample(source_id, raw)
-        record.update(size=len(raw), sha256=digest(raw), blob_sha1=blob_sha1(raw))
-        manifest["records"].append(record)
-
-    if source_id in HF_SOURCES:
-        repo, prefix = HF_SOURCES[source_id]
-        info = json.loads(get("https://huggingface.co/api/datasets/" + repo + "/revision/main"))
-        revision = info["sha"]
-        listing = json.loads(
-            get(
-                f"https://huggingface.co/api/datasets/{repo}/tree/{revision}?recursive=true&limit=1000"
+    if entry["path"].endswith(".jsonl"):
+        # Only complete lines in this bounded prefix are admitted.
+        raw = stream.read(min(256 * 1024, entry["size"]))
+        start = 0
+        for index, line in enumerate(raw.splitlines(keepends=True)[:20]):
+            if not line.endswith(b"\n"):
+                raise ValueError("Selected JSONL row is incomplete within the prefix.")
+            row = json.loads(line)
+            add_sample(
+                f"{entry['path']}#row={index}",
+                {"kind": "json_slice", "container": "data", "start": start, "length": len(line)},
+                group_for(source_id, row),
+                {"upstream_split": "train", "configuration": source["fetch"].get("configuration")},
             )
-        )
-        entry = next(e for e in listing if e["path"].startswith(prefix) and e["type"] == "file")
-        url = f"https://huggingface.co/datasets/{repo}/resolve/{revision}/{entry['path']}"
-        stream = add_file("data", url, entry["size"])
-        manifest["upstream"] = {
-            "repository": repo,
-            "commit": revision,
-            "file": entry["path"],
-            "file_size": entry["size"],
-            "publisher_lfs_sha256": entry.get("lfs", {}).get("oid"),
-            "full_file_checksum_verified": False,
-        }
-        readme_url = f"https://huggingface.co/datasets/{repo}/resolve/{revision}/README.md"
-        manifest["licenses"].append(
-            archive_notice(source_id, "publisher-card", get(readme_url), readme_url)
-        )
-        if entry["path"].endswith(".jsonl"):
-            # Only complete lines in this bounded prefix are admitted.
-            raw = stream.read(min(256 * 1024, entry["size"]))
-            start = 0
-            for index, line in enumerate(raw.splitlines(keepends=True)[:20]):
-                if not line.endswith(b"\n"):
-                    raise ValueError("Selected JSONL row is incomplete within the prefix.")
-                row = json.loads(line)
-                add_sample(
-                    f"{entry['path']}#row={index}",
-                    {"kind": "json_slice", "container": "data", "start": start, "length": len(line)},
-                    group_for(source_id, row),
-                    {"upstream_split": "train", "configuration": source["fetch"].get("configuration")},
-                )
-                start += len(line)
-        elif entry["path"].endswith(".parquet"):
-            import pyarrow.parquet as pq
+            start += len(line)
+    elif entry["path"].endswith(".parquet"):
+        import pyarrow.parquet as pq
 
-            parquet = pq.ParquetFile(stream)
-            groups = sorted(set(int(i * (parquet.num_row_groups - 1) / 3) for i in range(4)))
-            for group in groups:
-                count = parquet.metadata.row_group(group).num_rows
-                rows = parquet.read_row_group(group)
-                samples = 20 if source_id in ("math-gsm8k", "code-mbpp") else 5
-                for index in sorted(set(int(i * (count - 1) / (samples - 1)) for i in range(samples))):
-                    row = rows.slice(index, 1).to_pylist()[0]
-                    reader = {
-                        "kind": "parquet_row",
-                        "container": "data",
-                        "row_group": group,
-                        "row_index": index,
-                    }
-                    add_sample(
-                        f"{entry['path']}#group={group}&row={index}",
-                        reader,
-                        group_for(source_id, row),
-                        {
-                            "upstream_split": "train_prefs"
-                            if "preference-" in source_id
-                            else "train_sft"
-                            if "ultrachat" in source_id
-                            else "train",
-                            "configuration": source["fetch"].get("configuration"),
-                        },
-                    )
-        else:
-            stream.seek(0)
-            raw = stream.read(256 * 1024)
-            text = raw.decode("utf-8")
-            decoder = json.JSONDecoder()
-            position = text.index("[") + 1
-            for index in range(20):
-                position += len(text[position:]) - len(text[position:].lstrip(" \t\r\n,"))
-                row, end = decoder.raw_decode(text, position)
-                start = len(text[:position].encode("utf-8"))
-                length = len(text[position:end].encode("utf-8"))
-                reader = {
-                    "kind": "json_slice",
-                    "container": "data",
-                    "start": start,
-                    "length": length,
-                }
+        parquet = pq.ParquetFile(stream)
+        groups = sorted(set(int(i * (parquet.num_row_groups - 1) / 3) for i in range(4)))
+        split_name = (
+            "train_prefs" if "preference-" in source_id
+            else "train_sft" if "ultrachat" in source_id
+            else "train"
+        )
+        for group in groups:
+            count = parquet.metadata.row_group(group).num_rows
+            rows = parquet.read_row_group(group)
+            samples = 20 if source_id in ("math-gsm8k", "code-mbpp") else 5
+            for index in sorted(set(int(i * (count - 1) / (samples - 1)) for i in range(samples))):
+                row = rows.slice(index, 1).to_pylist()[0]
+                reader = {"kind": "parquet_row", "container": "data", "row_group": group, "row_index": index}
                 add_sample(
-                    f"{entry['path']}#row={index}",
+                    f"{entry['path']}#group={group}&row={index}",
                     reader,
                     group_for(source_id, row),
-                    {"upstream_split": "train"},
+                    {"upstream_split": split_name, "configuration": source["fetch"].get("configuration")},
                 )
-                position = end
     else:
-        url = ARCHIVES[source_id]
-        size, headers = size_at(url)
-        stream = add_file("data", url, size)
-        if headers.get("transfer_mode") == "whole_file":
-            stream.container["transfer_mode"] = "whole_file"
-        manifest["upstream"] = {
-            "release_url": url,
-            "archive_size": size,
-            "archive_etag": next((v for k, v in headers.items() if k.lower() == "etag"), None),
-            "full_archive_checksum_verified": False,
+        stream.seek(0)
+        raw = stream.read(256 * 1024)
+        text = raw.decode("utf-8")
+        decoder = json.JSONDecoder()
+        position = text.index("[") + 1
+        for index in range(20):
+            position += len(text[position:]) - len(text[position:].lstrip(" \t\r\n,"))
+            row, end = decoder.raw_decode(text, position)
+            start = len(text[:position].encode("utf-8"))
+            length = len(text[position:end].encode("utf-8"))
+            add_sample(
+                f"{entry['path']}#row={index}",
+                {"kind": "json_slice", "container": "data", "start": start, "length": length},
+                group_for(source_id, row),
+                {"upstream_split": "train"},
+            )
+            position = end
+
+
+def _qualify_clevr_zip(source_id, url, archive, manifest, add_sample, archive_notice):
+    questions = "CLEVR_v1.0/questions/CLEVR_train_questions.json"
+    with archive.open(questions) as q:
+        rows = json_prefix_rows(q.read(2 * 1024 * 1024), "questions")
+    indexes = list(dict.fromkeys(row["image_index"] for row in rows))[:10]
+    for index in indexes:
+        image = f"CLEVR_v1.0/images/train/CLEVR_train_{index:06d}.png"
+        reader = {
+            "kind": "zip_bundle",
+            "container": "data",
+            "members": [
+                {"name": image, "field": "image_hex", "encoding": "hex"},
+                {
+                    "name": questions,
+                    "field": "questions",
+                    "encoding": "json_prefix_filter",
+                    "prefix_bytes": 2 * 1024 * 1024,
+                    "selection": {"key": "questions", "match_field": "image_index", "match_value": index},
+                },
+            ],
         }
-        if source_id != "audio-libritts-r":
-            with zipfile.ZipFile(stream) as archive:
-                names = archive.namelist()
-                if source_id == "image-clevr":
-                    questions = "CLEVR_v1.0/questions/CLEVR_train_questions.json"
-                    with archive.open(questions) as q:
-                        rows = json_prefix_rows(q.read(2 * 1024 * 1024), "questions")
-                    indexes = list(dict.fromkeys(row["image_index"] for row in rows))[:10]
-                    for index in indexes:
-                        image = f"CLEVR_v1.0/images/train/CLEVR_train_{index:06d}.png"
-                        reader = {
-                            "kind": "zip_bundle",
-                            "container": "data",
-                            "members": [
-                                {"name": image, "field": "image_hex", "encoding": "hex"},
-                                {
-                                    "name": questions,
-                                    "field": "questions",
-                                    "encoding": "json_prefix_filter",
-                                    "prefix_bytes": 2 * 1024 * 1024,
-                                    "selection": {
-                                        "key": "questions",
-                                        "match_field": "image_index",
-                                        "match_value": index,
-                                    },
-                                },
-                            ],
-                        }
-                        add_sample(
-                            image,
-                            reader,
-                            "clevr:train:" + str(index),
-                            {
-                                "upstream_split": "train",
-                                "question_selection": "complete questions present in the first 2 MiB of the question member",
-                            },
-                        )
-                    for name in ["LICENSE.txt", "COPYRIGHT.txt", "README.txt"]:
-                        member = "CLEVR_v1.0/" + name
-                        manifest["licenses"].append(
-                            archive_notice(
-                                source_id,
-                                name.replace(".txt", "").lower(),
-                                archive.read(member),
-                                url + "#" + member,
-                            )
-                        )
-                elif source_id == "audio-vctk":
-                    speakers = sorted(
-                        set(
-                            name.split("/")[1]
-                            for name in names
-                            if name.endswith("_mic1.flac")
-                            and name.startswith("wav48_silence_trimmed/")
-                            and not "/p315/" in name
-                        )
-                    )
-                    for speaker in speakers[:10]:
-                        audio_names = sorted(
-                            name
-                            for name in names
-                            if name.startswith("wav48_silence_trimmed/" + speaker + "/")
-                            and name.endswith("_mic1.flac")
-                        )
-                        for name in audio_names[:2]:
-                            utterance = name.rsplit("/", 1)[1].removesuffix("_mic1.flac")
-                            text_name = f"txt/{speaker}/{utterance}.txt"
-                            reader = {
-                                "kind": "zip_bundle",
-                                "container": "data",
-                                "members": [
-                                    {"name": name, "field": "audio_hex", "encoding": "hex"},
-                                    {"name": text_name, "field": "text", "encoding": "text"},
-                                ],
-                            }
-                            add_sample(
-                                utterance,
-                                reader,
-                                "vctk:speaker:" + speaker,
-                                {
-                                    "speaker_id": speaker,
-                                    "utterance_id": utterance,
-                                    "microphone": "mic1",
-                                    "upstream_split": None,
-                                },
-                            )
-                    notice_url = source["license"]["evidence_urls"][0]
-                    manifest["licenses"].append(
-                        archive_notice(
-                            source_id, "publisher-declaration", get(notice_url), notice_url
-                        )
-                    )
-                else:
-                    members = (
-                        ["iris.data"]
-                        if source_id == "numeric-iris"
-                        else ["winequality-red.csv", "winequality-white.csv"]
-                    )
-                    for member in members:
-                        import csv
+        add_sample(
+            image, reader, "clevr:train:" + str(index),
+            {
+                "upstream_split": "train",
+                "question_selection": "complete questions present in the first 2 MiB of the question member",
+            },
+        )
+    for name in ["LICENSE.txt", "COPYRIGHT.txt", "README.txt"]:
+        member = "CLEVR_v1.0/" + name
+        manifest["licenses"].append(
+            archive_notice(source_id, name.replace(".txt", "").lower(), archive.read(member), url + "#" + member)
+        )
 
-                        rows = list(
-                            csv.reader(
-                                io.StringIO(archive.read(member).decode()),
-                                delimiter="," if source_id == "numeric-iris" else ";",
-                            )
-                        )
-                        rows = [row for row in rows if row]
-                        fields = (
-                            [
-                                "sepal_length",
-                                "sepal_width",
-                                "petal_length",
-                                "petal_width",
-                                "species",
-                            ]
-                            if source_id == "numeric-iris"
-                            else None
-                        )
-                        numeric = fields[:4] if fields else rows[0]
-                        count = len(rows) if fields else len(rows) - 1
-                        for index in sorted(set(int(i * (count - 1) / 19) for i in range(20))):
-                            reader = {
-                                "kind": "zip_csv_row",
-                                "container": "data",
-                                "member": member,
-                                "delimiter": "," if fields else ";",
-                                "fieldnames": fields,
-                                "numeric_fields": numeric,
-                                "row_index": index,
-                            }
-                            record = {"reader": reader}
-                            row = json.loads(decode_record(record, files))
-                            group = (
-                                source_id
-                                + ":features:"
-                                + digest(
-                                    canonical_json(
-                                        {
-                                            k: v
-                                            for k, v in row.items()
-                                            if k not in ("species", "quality")
-                                        }
-                                    )
-                                )
-                            )
-                            add_sample(
-                                member + "#row=" + str(index),
-                                reader,
-                                group,
-                                {"wine_type": member.split("-")[1].split(".")[0]}
-                                if not fields
-                                else {"feature_units": "cm"},
-                            )
-                    notice_url = source["source_url"]
-                    manifest["licenses"].append(
-                        archive_notice(
-                            source_id, "publisher-declaration",
-                            uci_license_notice(source_id, get(notice_url), notice_url), notice_url
-                        )
-                    )
-        else:
-            prefix_bytes = 8 * 1024 * 1024
-            stream.seek(0)
-            compressed = stream.read(prefix_bytes)
-            expanded = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(
-                compressed, 64 * 1024 * 1024 + 1
-            )
-            if len(expanded) > 64 * 1024 * 1024:
-                raise ValueError("Archive prefix expansion exceeds bound.")
-            available = {}
-            with tarfile.open(fileobj=io.BytesIO(expanded), mode="r|") as archive:
-                try:
-                    for item in archive:
-                        if item.isfile() and item.size <= 1024 * 1024:
-                            available[item.name] = archive.extractfile(item).read()
-                except tarfile.ReadError:
-                    pass
-            audio = sorted(name for name in available if name.endswith(".wav"))
-            for name in audio:
-                base = name.removesuffix(".wav")
-                if base + ".normalized.txt" not in available:
-                    continue
-                # Canonical media is hex encoded; keep the paired sample within 1 MiB.
-                if (
-                    2 * len(available[name]) + len(available[base + ".normalized.txt"]) + 128
-                    > 1024 * 1024
-                ):
-                    continue
-                utterance = base.rsplit("/", 1)[1]
-                speaker = utterance.split("_")[0]
-                reader = {
-                    "kind": "tar_bundle",
-                    "container": "data",
-                    "prefix_bytes": prefix_bytes,
-                    "members": [
-                        {"name": name, "field": "audio_hex", "encoding": "hex"},
-                        {"name": base + ".normalized.txt", "field": "text", "encoding": "text"},
-                    ],
-                }
-                add_sample(
-                    utterance,
-                    reader,
-                    "libri:speaker:" + speaker,
-                    {
-                        "speaker_id": speaker,
-                        "utterance_id": utterance,
-                        "upstream_split": "train-clean-100",
-                        "restored_audio": True,
-                    },
-                )
-                if len(manifest["records"]) == 10:
-                    break
-            if not manifest["records"]:
-                raise ValueError("No paired speech examples found in bounded prefix.")
-            notice_url = "https://www.openslr.org/141/"
-            manifest["licenses"].append(
-                archive_notice(source_id, "publisher-declaration", get(notice_url), notice_url)
-            )
 
+def _qualify_vctk_zip(source, names, manifest, add_sample, archive_notice):
+    source_id = source["id"]
+    speakers = sorted({
+        name.split("/")[1]
+        for name in names
+        if name.endswith("_mic1.flac") and name.startswith("wav48_silence_trimmed/") and "/p315/" not in name
+    })
+    for speaker in speakers[:10]:
+        audio_names = sorted(
+            name for name in names
+            if name.startswith("wav48_silence_trimmed/" + speaker + "/") and name.endswith("_mic1.flac")
+        )
+        for name in audio_names[:2]:
+            utterance = name.rsplit("/", 1)[1].removesuffix("_mic1.flac")
+            text_name = f"txt/{speaker}/{utterance}.txt"
+            reader = {
+                "kind": "zip_bundle",
+                "container": "data",
+                "members": [
+                    {"name": name, "field": "audio_hex", "encoding": "hex"},
+                    {"name": text_name, "field": "text", "encoding": "text"},
+                ],
+            }
+            add_sample(
+                utterance, reader, "vctk:speaker:" + speaker,
+                {"speaker_id": speaker, "utterance_id": utterance, "microphone": "mic1", "upstream_split": None},
+            )
+    notice_url = source["license"]["evidence_urls"][0]
+    manifest["licenses"].append(archive_notice(source_id, "publisher-declaration", get(notice_url), notice_url))
+
+
+def _qualify_uci_csv_zip(source, archive, files, manifest, add_sample, archive_notice):
+    import csv
+
+    source_id = source["id"]
+    members = ["iris.data"] if source_id == "numeric-iris" else ["winequality-red.csv", "winequality-white.csv"]
+    for member in members:
+        rows = list(csv.reader(
+            io.StringIO(archive.read(member).decode()),
+            delimiter="," if source_id == "numeric-iris" else ";",
+        ))
+        rows = [row for row in rows if row]
+        fields = (
+            ["sepal_length", "sepal_width", "petal_length", "petal_width", "species"]
+            if source_id == "numeric-iris"
+            else None
+        )
+        numeric = fields[:4] if fields else rows[0]
+        count = len(rows) if fields else len(rows) - 1
+        for index in sorted(set(int(i * (count - 1) / 19) for i in range(20))):
+            reader = {
+                "kind": "zip_csv_row",
+                "container": "data",
+                "member": member,
+                "delimiter": "," if fields else ";",
+                "fieldnames": fields,
+                "numeric_fields": numeric,
+                "row_index": index,
+            }
+            row = json.loads(decode_record({"reader": reader}, files))
+            features = {k: v for k, v in row.items() if k not in ("species", "quality")}
+            group = source_id + ":features:" + digest(canonical_json(features))
+            add_sample(
+                member + "#row=" + str(index), reader, group,
+                {"wine_type": member.split("-")[1].split(".")[0]} if not fields else {"feature_units": "cm"},
+            )
+    notice_url = source["source_url"]
+    manifest["licenses"].append(
+        archive_notice(source_id, "publisher-declaration", uci_license_notice(source_id, get(notice_url), notice_url), notice_url)
+    )
+
+
+def _qualify_libritts_tar(source_id, stream, manifest, add_sample, archive_notice):
+    prefix_bytes = 8 * 1024 * 1024
+    stream.seek(0)
+    compressed = stream.read(prefix_bytes)
+    expanded = zlib.decompressobj(16 + zlib.MAX_WBITS).decompress(compressed, 64 * 1024 * 1024 + 1)
+    if len(expanded) > 64 * 1024 * 1024:
+        raise ValueError("Archive prefix expansion exceeds bound.")
+    available = {}
+    with tarfile.open(fileobj=io.BytesIO(expanded), mode="r|") as archive:
+        try:
+            for item in archive:
+                if item.isfile() and item.size <= 1024 * 1024:
+                    available[item.name] = archive.extractfile(item).read()
+        except tarfile.ReadError:
+            pass
+    for name in sorted(name for name in available if name.endswith(".wav")):
+        base = name.removesuffix(".wav")
+        if base + ".normalized.txt" not in available:
+            continue
+        # Canonical media is hex encoded; keep the paired sample within 1 MiB.
+        if 2 * len(available[name]) + len(available[base + ".normalized.txt"]) + 128 > 1024 * 1024:
+            continue
+        utterance = base.rsplit("/", 1)[1]
+        speaker = utterance.split("_")[0]
+        reader = {
+            "kind": "tar_bundle",
+            "container": "data",
+            "prefix_bytes": prefix_bytes,
+            "members": [
+                {"name": name, "field": "audio_hex", "encoding": "hex"},
+                {"name": base + ".normalized.txt", "field": "text", "encoding": "text"},
+            ],
+        }
+        add_sample(
+            utterance, reader, "libri:speaker:" + speaker,
+            {"speaker_id": speaker, "utterance_id": utterance, "upstream_split": "train-clean-100", "restored_audio": True},
+        )
+        if len(manifest["records"]) == 10:
+            break
+    if not manifest["records"]:
+        raise ValueError("No paired speech examples found in bounded prefix.")
+    notice_url = "https://www.openslr.org/141/"
+    manifest["licenses"].append(archive_notice(source_id, "publisher-declaration", get(notice_url), notice_url))
+
+
+def _finalize_qualification(source, manifest, files, notice_payloads, date, started):
+    source_id = source["id"]
     for key, stream in files.items():
         manifest["containers"][key]["segments"] = list(stream.segments.values())
     validate_manifest(manifest)
@@ -527,18 +394,14 @@ def qualify(source, date):
     # Independently refetch before replacing any existing qualification evidence.
     refetch = cached_transport(transport)
     for record in manifest["records"]:
-        pinned = {
-            key: RangeFile(container, refetch) for key, container in manifest["containers"].items()
-        }
+        pinned = {key: RangeFile(container, refetch) for key, container in manifest["containers"].items()}
         raw = decode_record(record, pinned)
         assert digest(raw) == record["sha256"] and len(raw) == record["size"]
     (CATALOG_ROOT / "notices").mkdir(parents=True, exist_ok=True)
     for name, raw in notice_payloads.items():
         (CATALOG_ROOT / "notices" / name).write_bytes(raw)
     (CATALOG_ROOT / (source_id + ".json")).write_text(json.dumps(manifest, indent=2) + "\n")
-    transfer_bytes = sum(
-        s["length"] for c in manifest["containers"].values() for s in c["segments"]
-    )
+    transfer_bytes = sum(s["length"] for c in manifest["containers"].values() for s in c["segments"])
     sample_bytes = sum(r["size"] for r in manifest["records"])
     source["license"]["reviewed_revision"] = revision
     source["license"]["upstream_declaration_checked_on"] = date
@@ -591,6 +454,76 @@ def qualify(source, date):
         "download_range_bytes": transfer_bytes,
         "elapsed_seconds": round(time.monotonic() - started, 3),
     }
+
+
+def qualify(source, date):
+    source_id = source["id"]
+    started = time.monotonic()
+    measured_transport = cached_transport(transport)
+    manifest = {
+        "schema_version": "1.0",
+        "source_id": source_id,
+        "upstream": {},
+        "containers": {},
+        "records": [],
+        "licenses": [],
+    }
+    files = {}
+    notice_payloads = {}
+
+    def archive_notice(src_id, name, raw, url):
+        archive_name = src_id + "-" + name + ".txt"
+        notice_payloads[archive_name] = raw
+        return {
+            "path": "notice/" + name,
+            "archive_name": archive_name,
+            "upstream_url": url,
+            "size": len(raw),
+            "sha256": digest(raw),
+            "blob_sha1": blob_sha1(raw),
+        }
+
+    def add_file(key, url, size):
+        container = {"url": url, "size": size}
+        manifest["containers"][key] = container
+        files[key] = RangeFile(container, measured_transport, capture=True)
+        return files[key]
+
+    def add_sample(path, reader, group, metadata):
+        record = {"path": path, "reader": reader, "source_group_id": group, "metadata": metadata}
+        raw = decode_record(record, files)
+        if len(raw) > 1024 * 1024:
+            raise ValueError("Selected sample exceeds 1 MiB.")
+        validate_sample(source_id, raw)
+        record.update(size=len(raw), sha256=digest(raw), blob_sha1=blob_sha1(raw))
+        manifest["records"].append(record)
+
+    if source_id in HF_SOURCES:
+        _qualify_hf_source(source, manifest, add_file, add_sample, archive_notice)
+    else:
+        url = ARCHIVES[source_id]
+        size, headers = size_at(url)
+        stream = add_file("data", url, size)
+        if headers.get("transfer_mode") == "whole_file":
+            stream.container["transfer_mode"] = "whole_file"
+        manifest["upstream"] = {
+            "release_url": url,
+            "archive_size": size,
+            "archive_etag": next((v for k, v in headers.items() if k.lower() == "etag"), None),
+            "full_archive_checksum_verified": False,
+        }
+        if source_id == "audio-libritts-r":
+            _qualify_libritts_tar(source_id, stream, manifest, add_sample, archive_notice)
+        else:
+            with zipfile.ZipFile(stream) as archive:
+                if source_id == "image-clevr":
+                    _qualify_clevr_zip(source_id, url, archive, manifest, add_sample, archive_notice)
+                elif source_id == "audio-vctk":
+                    _qualify_vctk_zip(source, archive.namelist(), manifest, add_sample, archive_notice)
+                else:
+                    _qualify_uci_csv_zip(source, archive, files, manifest, add_sample, archive_notice)
+
+    return _finalize_qualification(source, manifest, files, notice_payloads, date, started)
 
 
 def main():

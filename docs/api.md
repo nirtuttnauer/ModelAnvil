@@ -109,14 +109,14 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/alignment-runs/` | GET, POST | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/preference-artifacts/` | GET | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/register-preferences/` | POST | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/{run_id}/` | GET, PUT, PATCH, DELETE |  | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/{run_id}/cancel/` | POST | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/{run_id}/download/` | GET | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/{run_id}/execute/` | POST | ✓ | `api.views.training_views.AlignmentRunViewSet` |
-| `/api/v1/alignment-runs/{run_id}/resume/` | POST | ✓ | `api.views.training_views.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/` | GET, POST | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/preference-artifacts/` | GET | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/register-preferences/` | POST | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/{run_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/{run_id}/cancel/` | POST | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/{run_id}/download/` | GET | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/{run_id}/execute/` | POST | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
+| `/api/v1/alignment-runs/{run_id}/resume/` | POST | ✓ | `api.views._training.alignment.AlignmentRunViewSet` |
 
 ### `annotation-snapshots`
 
@@ -142,8 +142,8 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/api-keys/` | GET, POST | ✓ | `api.views.identity.ApiKeyViewSet` |
-| `/api/v1/api-keys/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.ApiKeyViewSet` |
+| `/api/v1/api-keys/` | GET, POST | ✓ | `api.views._identity.accounts.ApiKeyViewSet` |
+| `/api/v1/api-keys/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.accounts.ApiKeyViewSet` |
 
 ### `application-feedback`
 
@@ -220,44 +220,44 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/captured-exchanges/` | GET, POST |  | `api.views.model_workspace.CapturedExchangeViewSet` |
-| `/api/v1/captured-exchanges/clear/` | POST |  | `api.views.model_workspace.CapturedExchangeViewSet` |
-| `/api/v1/captured-exchanges/settings/` | GET, PUT |  | `api.views.model_workspace.CapturedExchangeViewSet` |
-| `/api/v1/captured-exchanges/{exchange_id}/` | GET, PUT, PATCH, DELETE |  | `api.views.model_workspace.CapturedExchangeViewSet` |
-| `/api/v1/captured-exchanges/{exchange_id}/dismiss/` | POST |  | `api.views.model_workspace.CapturedExchangeViewSet` |
-| `/api/v1/captured-exchanges/{exchange_id}/keep/` | POST |  | `api.views.model_workspace.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/` | GET, POST |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/clear/` | POST |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/settings/` | GET, PUT |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/{exchange_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/{exchange_id}/dismiss/` | POST |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
+| `/api/v1/captured-exchanges/{exchange_id}/keep/` | POST |  | `api.views._workspace.examples.CapturedExchangeViewSet` |
 
 ### `chat-comparisons`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/chat-comparisons/` | GET, POST | ✓ | `api.views.model_workspace.ComparisonViewSet` |
-| `/api/v1/chat-comparisons/leaderboard/` | GET |  | `api.views.model_workspace.ComparisonViewSet` |
-| `/api/v1/chat-comparisons/{comparison_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.model_workspace.ComparisonViewSet` |
-| `/api/v1/chat-comparisons/{comparison_id}/review-batch/` | POST |  | `api.views.model_workspace.ComparisonViewSet` |
-| `/api/v1/chat-comparisons/{comparison_id}/vote/` | POST | ✓ | `api.views.model_workspace.ComparisonViewSet` |
+| `/api/v1/chat-comparisons/` | GET, POST | ✓ | `api.views._workspace.comparisons.ComparisonViewSet` |
+| `/api/v1/chat-comparisons/leaderboard/` | GET |  | `api.views._workspace.comparisons.ComparisonViewSet` |
+| `/api/v1/chat-comparisons/{comparison_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._workspace.comparisons.ComparisonViewSet` |
+| `/api/v1/chat-comparisons/{comparison_id}/review-batch/` | POST |  | `api.views._workspace.comparisons.ComparisonViewSet` |
+| `/api/v1/chat-comparisons/{comparison_id}/vote/` | POST | ✓ | `api.views._workspace.comparisons.ComparisonViewSet` |
 
 ### `chat-conversations`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/chat-conversations/` | GET, POST | ✓ | `api.views.model_workspace.ConversationViewSet` |
-| `/api/v1/chat-conversations/{conversation_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.model_workspace.ConversationViewSet` |
+| `/api/v1/chat-conversations/` | GET, POST | ✓ | `api.views._workspace.conversations.ConversationViewSet` |
+| `/api/v1/chat-conversations/{conversation_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._workspace.conversations.ConversationViewSet` |
 
 ### `chat-examples`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/chat-examples/` | GET, POST |  | `api.views.model_workspace.ExampleViewSet` |
-| `/api/v1/chat-examples/export/` | GET |  | `api.views.model_workspace.ExampleViewSet` |
-| `/api/v1/chat-examples/{example_id}/` | GET, PUT, PATCH, DELETE |  | `api.views.model_workspace.ExampleViewSet` |
+| `/api/v1/chat-examples/` | GET, POST |  | `api.views._workspace.examples.ExampleViewSet` |
+| `/api/v1/chat-examples/export/` | GET |  | `api.views._workspace.examples.ExampleViewSet` |
+| `/api/v1/chat-examples/{example_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.examples.ExampleViewSet` |
 
 ### `chat-presets`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/chat-presets/` | GET, POST |  | `api.views.model_workspace.PresetViewSet` |
-| `/api/v1/chat-presets/{preset_id}/` | GET, PUT, PATCH, DELETE |  | `api.views.model_workspace.PresetViewSet` |
+| `/api/v1/chat-presets/` | GET, POST |  | `api.views._workspace.conversations.PresetViewSet` |
+| `/api/v1/chat-presets/{preset_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.conversations.PresetViewSet` |
 
 ### `compute-allocations`
 
@@ -280,7 +280,7 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/compute-prices/` | GET, POST |  | `api.views.training_views.ComputePriceViewSet` |
+| `/api/v1/compute-prices/` | GET, POST |  | `api.views._training.alignment.ComputePriceViewSet` |
 
 ### `compute-support`
 
@@ -316,9 +316,9 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/conversation-test-sets/` | GET, POST |  | `api.views.model_workspace.TestSetViewSet` |
-| `/api/v1/conversation-test-sets/{set_id}/` | GET, PUT, PATCH, DELETE |  | `api.views.model_workspace.TestSetViewSet` |
-| `/api/v1/conversation-test-sets/{set_id}/runs/` | POST |  | `api.views.model_workspace.TestSetViewSet` |
+| `/api/v1/conversation-test-sets/` | GET, POST |  | `api.views._workspace.conversations.TestSetViewSet` |
+| `/api/v1/conversation-test-sets/{set_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.conversations.TestSetViewSet` |
+| `/api/v1/conversation-test-sets/{set_id}/runs/` | POST |  | `api.views._workspace.conversations.TestSetViewSet` |
 
 ### `data-sources`
 
@@ -373,16 +373,16 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/deployments/` | GET, POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/` | GET, PUT, PATCH, DELETE |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/canary/` | GET, POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/canary/promote/` | POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/canary/rollback/` | POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/catch-failures/` | POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/memory/` | GET |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/rollback/` | POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/self-improvement/` | GET, POST |  | `api.views.model_workspace.DeploymentViewSet` |
-| `/api/v1/deployments/{name}/self-improvement/run/` | POST |  | `api.views.model_workspace.DeploymentViewSet` |
+| `/api/v1/deployments/` | GET, POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/canary/` | GET, POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/canary/promote/` | POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/canary/rollback/` | POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/catch-failures/` | POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/memory/` | GET |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/rollback/` | POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/self-improvement/` | GET, POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
+| `/api/v1/deployments/{name}/self-improvement/run/` | POST |  | `api.views._workspace.deployments.DeploymentViewSet` |
 
 ### `desktop`
 
@@ -593,8 +593,8 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/memberships/` | GET, POST | ✓ | `api.views.identity.MembershipViewSet` |
-| `/api/v1/memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.MembershipViewSet` |
+| `/api/v1/memberships/` | GET, POST | ✓ | `api.views._identity.accounts.MembershipViewSet` |
+| `/api/v1/memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.accounts.MembershipViewSet` |
 
 ### `model-builds`
 
@@ -609,17 +609,17 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/model-imports/` | GET, POST | ✓ | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/card/` | GET |  | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/clear-partials/` | POST |  | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/inspect/` | POST | ✓ | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/search/` | GET | ✓ | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/staff-picks/` | GET |  | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/storage/` | GET |  | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/upload-file/` | POST | ✓ | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/{import_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/{import_id}/cancel/` | POST |  | `api.views.model_workspace.ModelImportViewSet` |
-| `/api/v1/model-imports/{import_id}/resume/` | POST |  | `api.views.model_workspace.ModelImportViewSet` |
+| `/api/v1/model-imports/` | GET, POST | ✓ | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/card/` | GET |  | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/clear-partials/` | POST |  | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/inspect/` | POST | ✓ | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/search/` | GET | ✓ | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/staff-picks/` | GET |  | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/storage/` | GET |  | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/upload-file/` | POST | ✓ | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/{import_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/{import_id}/cancel/` | POST |  | `api.views._workspace.imports.ModelImportViewSet` |
+| `/api/v1/model-imports/{import_id}/resume/` | POST |  | `api.views._workspace.imports.ModelImportViewSet` |
 
 ### `model-specs`
 
@@ -697,29 +697,29 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/project-configs/` | GET, POST | ✓ | `api.views.identity.ProjectConfigViewSet` |
-| `/api/v1/project-configs/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.ProjectConfigViewSet` |
+| `/api/v1/project-configs/` | GET, POST | ✓ | `api.views._identity.projects.ProjectConfigViewSet` |
+| `/api/v1/project-configs/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.projects.ProjectConfigViewSet` |
 
 ### `project-grants`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/project-grants/` | GET, POST |  | `api.views.identity.ProjectGrantViewSet` |
-| `/api/v1/project-grants/{id}/` | GET, PUT, PATCH, DELETE |  | `api.views.identity.ProjectGrantViewSet` |
+| `/api/v1/project-grants/` | GET, POST |  | `api.views._identity.projects.ProjectGrantViewSet` |
+| `/api/v1/project-grants/{id}/` | GET, PUT, PATCH, DELETE |  | `api.views._identity.projects.ProjectGrantViewSet` |
 
 ### `project-memberships`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/project-memberships/` | GET, POST | ✓ | `api.views.identity.ProjectMembershipViewSet` |
-| `/api/v1/project-memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.ProjectMembershipViewSet` |
+| `/api/v1/project-memberships/` | GET, POST | ✓ | `api.views._identity.projects.ProjectMembershipViewSet` |
+| `/api/v1/project-memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.projects.ProjectMembershipViewSet` |
 
 ### `projects`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/projects/` | GET, POST | ✓ | `api.views.identity.ProjectViewSet` |
-| `/api/v1/projects/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.ProjectViewSet` |
+| `/api/v1/projects/` | GET, POST | ✓ | `api.views._identity.projects.ProjectViewSet` |
+| `/api/v1/projects/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.projects.ProjectViewSet` |
 
 ### `public`
 
@@ -840,22 +840,22 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/team-memberships/` | GET, POST | ✓ | `api.views.identity.TeamMembershipViewSet` |
-| `/api/v1/team-memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.TeamMembershipViewSet` |
+| `/api/v1/team-memberships/` | GET, POST | ✓ | `api.views._identity.projects.TeamMembershipViewSet` |
+| `/api/v1/team-memberships/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.projects.TeamMembershipViewSet` |
 
 ### `teams`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/teams/` | GET, POST | ✓ | `api.views.identity.TeamViewSet` |
-| `/api/v1/teams/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.TeamViewSet` |
+| `/api/v1/teams/` | GET, POST | ✓ | `api.views._identity.projects.TeamViewSet` |
+| `/api/v1/teams/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.projects.TeamViewSet` |
 
 ### `tenants`
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/tenants/` | GET | ✓ | `api.views.identity.TenantViewSet` |
-| `/api/v1/tenants/{tenant_id}/` | GET | ✓ | `api.views.identity.TenantViewSet` |
+| `/api/v1/tenants/` | GET | ✓ | `api.views._identity.accounts.TenantViewSet` |
+| `/api/v1/tenants/{tenant_id}/` | GET | ✓ | `api.views._identity.accounts.TenantViewSet` |
 
 ### `tokenizers`
 
@@ -921,8 +921,8 @@ The route index below is generated from Django's URL configuration. After adding
 
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
-| `/api/v1/users/` | GET, POST | ✓ | `api.views.identity.UserViewSet` |
-| `/api/v1/users/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.identity.UserViewSet` |
+| `/api/v1/users/` | GET, POST | ✓ | `api.views._identity.accounts.UserViewSet` |
+| `/api/v1/users/{id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views._identity.accounts.UserViewSet` |
 
 ### `worker-inventory`
 

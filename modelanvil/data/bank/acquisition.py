@@ -906,49 +906,14 @@ def _execution_snapshot(descriptor):
     return query.first()
 
 
-def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, Any]:
-    """Transfer, verify, prepare and publish one queued bank acquisition."""
-    payload = descriptor.get("payload") or {}
-    if payload.get("type") != JOB_TYPE:
-        raise ValueError("Unsupported job type for the bank acquisition executor.")
-    snapshot = _execution_snapshot(descriptor)
-    if snapshot is None:
-        raise UpstreamError("The queued source snapshot no longer exists.")
-    tenant_id = snapshot.tenant_id
-    previously_billed = int(payload.get("resumed_from_records") or 0)
-    def settle(count):
-        _settle_budget(descriptor.get("job_id"), tenant_id, max(0, count - previously_billed))
-    if snapshot.state != SourceSnapshot.State.INGESTING:
-        raise UpstreamError(f"Snapshot is {snapshot.state}; only ingesting snapshots transfer bytes.")
-
-    catalog = DatasetBankCatalog.load_from_file()
-    source = catalog.get_source(payload.get("source_id") or "")
-    if source is None:
-        raise UpstreamError("The queued source is no longer in the catalog.")
-    if payload.get("download_scope") == "full":
-        from modelanvil.data.bank.full_download import execute
-        source = catalog.source_for_full_download(source.id)
-        if payload.get("source_revision") != source.acquisition.pinned_revision or snapshot.source_revision != source.acquisition.pinned_revision:
-            raise UpstreamError("Full-download revision differs from its qualification.")
-        return execute(descriptor, context, source, snapshot)
-    catalog.assert_acquirable(source.id, source_revision=payload.get("source_revision"))
-
-    detail = dict(snapshot.detail or {})
-    plan = dict(detail.get("acquisition") or {})
-    records = list(plan.get("records") or [])
-    verified: dict[str, Any] = dict(plan.get("verified") or {})
-    store = RecordStore(tenant_id, snapshot.snapshot_id)
-    snapshot_ref = f"{tenant_id}/{snapshot.snapshot_id}"
-    stored = store.load({record["path"]: record for record in records})
-    verified = {
-        path: entry for path, entry in verified.items()
-        if stored.get(path, {}).get("sha256") == entry.get("sha256")
-    }
-    raw_base = "" if source.acquisition.connector == HTTP_SUBSET_CONNECTOR else _raw_base(source.acquisition.upstream_repository, source.acquisition.pinned_revision)
-    transport = cached_transport(https_transport)
+def _transfer_planned_records(
+    source, snapshot, detail, plan, records, verified, stored, store,
+    *, transport, context, settle,
+) -> tuple[dict[str, Any], dict[str, Any]]:
+    """Fetch, verify, and checkpoint all planned upstream records."""
+    snapshot_ref = f"{snapshot.tenant_id}/{snapshot.snapshot_id}"
     total_bytes = sum(int(record.get("size", 0)) for record in records) or 1
     transferred = sum(int(entry.get("size", 0)) for entry in verified.values())
-
     try:
         for record in records:
             if record["path"] in verified:
@@ -986,12 +951,14 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
         _fail(snapshot, detail, plan, str(exc))
         settle(len(verified))
         raise
-
     if len(verified) != len(records):
         _fail(snapshot, detail, plan, "not every planned record was verified")
         settle(len(verified))
         raise UpstreamError("Not every planned record was verified; refusing to publish.")
+    return verified, stored
 
+
+def _fetch_license_notices(source, plan, transport) -> list[dict[str, Any]]:
     notices = []
     for record in plan.get("license_records") or []:
         notice = fetch_record(source, UpstreamRecord(**record), transport=transport)
@@ -1004,8 +971,11 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
             "digest_verified": True,
             "text": notice.decode("utf-8"),
         })
+    return notices
 
-    envelopes = _build_envelopes(source, snapshot, records, verified, stored, raw_base=raw_base)
+
+def _commit_acquisition_artifact(source, snapshot, records, envelopes) -> Artifact:
+    tenant_id = snapshot.tenant_id
     body = "".join(
         json.dumps(envelope, sort_keys=True, separators=(",", ":"), ensure_ascii=False) + "\n"
         for envelope in envelopes
@@ -1015,16 +985,18 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
     staged, _ = Artifact.all_objects.get_or_create(
         tenant_id=tenant_id, storage_location_id="local",
         object_key=f"bank/{source.id}/{snapshot.snapshot_id}.jsonl",
-        defaults={"project_id": snapshot.project_id,
-        "sha256": digest, "byte_size": len(body), "media_type": "application/x-ndjson",
-        "state": Artifact.State.STAGING,
-        "metadata": {
-            "kind": "dataset_bank_acquisition",
-            "source_id": source.id,
-            "source_revision": source.acquisition.pinned_revision,
-            "snapshot_ref": str(snapshot.snapshot_id),
-            "records": len(records),
-        }},
+        defaults={
+            "project_id": snapshot.project_id,
+            "sha256": digest, "byte_size": len(body), "media_type": "application/x-ndjson",
+            "state": Artifact.State.STAGING,
+            "metadata": {
+                "kind": "dataset_bank_acquisition",
+                "source_id": source.id,
+                "source_revision": source.acquisition.pinned_revision,
+                "snapshot_ref": str(snapshot.snapshot_id),
+                "records": len(records),
+            },
+        },
     )
     if staged.project_id != snapshot.project_id or staged.sha256 != digest or staged.byte_size != len(body):
         raise UpstreamError("Cached acquisition artifact differs from the verified records or project.")
@@ -1033,14 +1005,134 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
     staged.refresh_from_db()
     if staged.state != Artifact.State.COMMITTED or staged.sha256 != digest:
         raise UpstreamError("Acquired artifact bytes were not committed with the verified digest.")
-
     for envelope in envelopes:
         for block in envelope["blocks"]:
             media_ref = block.get("metadata", {}).get("artifact_ref")
             if media_ref:
-                media = Artifact.all_objects.get(artifact_id=media_ref, tenant_id=tenant_id, project_id=snapshot.project_id, state=Artifact.State.COMMITTED)
-                LineageEdge.all_objects.get_or_create(tenant_id=tenant_id, parent_artifact=media, child_artifact=staged,
-                    relation="bank_media", defaults={"detail": {"source_revision": source.acquisition.pinned_revision}})
+                media = Artifact.all_objects.get(
+                    artifact_id=media_ref, tenant_id=tenant_id,
+                    project_id=snapshot.project_id, state=Artifact.State.COMMITTED,
+                )
+                LineageEdge.all_objects.get_or_create(
+                    tenant_id=tenant_id, parent_artifact=media, child_artifact=staged,
+                    relation="bank_media", defaults={"detail": {"source_revision": source.acquisition.pinned_revision}},
+                )
+    return staged
+
+
+def _build_attribution_and_transformations(source, snapshot, staged, verified, notices, protected):
+    attribution = {
+        "source_id": source.id,
+        "source_name": source.name,
+        "source_url": source.source_url,
+        "upstream_repository": source.acquisition.upstream_repository,
+        "source_revision": source.acquisition.pinned_revision,
+        "license": source.license_expression,
+        "obligations": vars(source.obligations),
+        "license_evidence_urls": source.obligations.evidence_urls,
+        "license_notices": notices,
+        "snapshot_ref": str(snapshot.snapshot_id),
+        "artifact_ref": str(staged.artifact_id),
+        "artifact_sha256": staged.sha256,
+        "records_verified": len(verified),
+        "verified_on": timezone.now().isoformat(),
+    }
+    if source.acquisition.connector == HTTP_SUBSET_CONNECTOR:
+        transformations = [
+            {"step": "qualified_sha256_verification", "detail": "Every downloaded range, decoded sample, and archived notice matched the content-pinned subset manifest."},
+            {"step": "canonical_source_record_import", "detail": "Source fields are retained as JSON/table blocks. Paired image/audio bytes are committed as tenant/project-scoped artifacts with content-addressed asset references. Training adapters are not qualified."},
+            {"step": "source_group_split_enforcement", "detail": "Qualified prompt, passage, image, speaker, or feature groups stay within one local split. Only the qualified upstream split/configuration is admitted."},
+        ]
+    else:
+        transformations = [
+            {"step": "git_blob_digest_verification", "detail": "Every acquired record matched its Git object id at the pinned revision."},
+            {"step": "render_isolation", "detail": "Scripts, DOCTYPE and external references are stripped from the renderable SVG; the raw SVG is preserved."},
+            {"step": "weak_label_extraction", "detail": "Labels are derived from filenames and are published as filename_derived, not human-reviewed."},
+            {"step": "exact_duplicate_removal", "detail": "Byte-identical prepared records are dropped once and counted in the rejection report."},
+            {"step": "protected_split_enforcement", "detail": "Each concept group maps to exactly one split, so icon variants cannot straddle splits."},
+            {"step": "published_version_protection", "detail": ("Rows held out by the previous published version were dropped from this version." if protected else "No earlier published version required protection.")},
+        ]
+    return attribution, transformations
+
+
+def _publication_result_envelope(source, snapshot, dataset, revision, staged, verified) -> dict[str, Any]:
+    return {
+        "schema_version": "1.0",
+        "sample_id": str(uuid.uuid5(ENVELOPE_NAMESPACE, f"publication:{revision.revision_id}")),
+        "source_group_id": f"{source.id}:publication",
+        "blocks": [{
+            "block_id": "acquisition-result", "type": "json",
+            "value": {
+                "status": "published",
+                "snapshot_ref": str(snapshot.snapshot_id),
+                "source_id": source.id,
+                "source_revision": source.acquisition.pinned_revision,
+                "dataset_id": str(dataset.dataset_id),
+                "revision_id": str(revision.revision_id),
+                "revision_no": revision.revision_no,
+                "manifest_digest": revision.manifest_digest,
+                "artifact_sha256": staged.sha256,
+                "records_verified": len(verified),
+                "row_count": revision.row_count,
+            },
+        }],
+        "provenance": {
+            "source_snapshot_ref": str(snapshot.snapshot_id),
+            "source_record_key": f"{source.id}@{source.acquisition.pinned_revision}",
+            "content_sha256": staged.sha256,
+        },
+    }
+
+
+def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, Any]:
+    """Transfer, verify, prepare and publish one queued bank acquisition."""
+    payload = descriptor.get("payload") or {}
+    if payload.get("type") != JOB_TYPE:
+        raise ValueError("Unsupported job type for the bank acquisition executor.")
+    snapshot = _execution_snapshot(descriptor)
+    if snapshot is None:
+        raise UpstreamError("The queued source snapshot no longer exists.")
+    tenant_id = snapshot.tenant_id
+    previously_billed = int(payload.get("resumed_from_records") or 0)
+
+    def settle(count):
+        _settle_budget(descriptor.get("job_id"), tenant_id, max(0, count - previously_billed))
+
+    if snapshot.state != SourceSnapshot.State.INGESTING:
+        raise UpstreamError(f"Snapshot is {snapshot.state}; only ingesting snapshots transfer bytes.")
+
+    catalog = DatasetBankCatalog.load_from_file()
+    source = catalog.get_source(payload.get("source_id") or "")
+    if source is None:
+        raise UpstreamError("The queued source is no longer in the catalog.")
+    if payload.get("download_scope") == "full":
+        from modelanvil.data.bank.full_download import execute
+        source = catalog.source_for_full_download(source.id)
+        if payload.get("source_revision") != source.acquisition.pinned_revision or snapshot.source_revision != source.acquisition.pinned_revision:
+            raise UpstreamError("Full-download revision differs from its qualification.")
+        return execute(descriptor, context, source, snapshot)
+    catalog.assert_acquirable(source.id, source_revision=payload.get("source_revision"))
+
+    detail = dict(snapshot.detail or {})
+    plan = dict(detail.get("acquisition") or {})
+    records = list(plan.get("records") or [])
+    verified: dict[str, Any] = dict(plan.get("verified") or {})
+    store = RecordStore(tenant_id, snapshot.snapshot_id)
+    stored = store.load({record["path"]: record for record in records})
+    verified = {
+        path: entry for path, entry in verified.items()
+        if stored.get(path, {}).get("sha256") == entry.get("sha256")
+    }
+    raw_base = "" if source.acquisition.connector == HTTP_SUBSET_CONNECTOR else _raw_base(source.acquisition.upstream_repository, source.acquisition.pinned_revision)
+    transport = cached_transport(https_transport)
+
+    verified, stored = _transfer_planned_records(
+        source, snapshot, detail, plan, records, verified, stored, store,
+        transport=transport, context=context, settle=settle,
+    )
+    notices = _fetch_license_notices(source, plan, transport)
+    envelopes = _build_envelopes(source, snapshot, records, verified, stored, raw_base=raw_base)
+    staged = _commit_acquisition_artifact(source, snapshot, records, envelopes)
 
     manifest_hasher = hashlib.sha256()
     for record in records:
@@ -1060,43 +1152,9 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
             settle(len(verified))
             raise UpstreamError("Dataset preparation/publication failed; resume to retry verified records.") from exc
 
-        attribution = {
-            "source_id": source.id,
-            "source_name": source.name,
-            "source_url": source.source_url,
-            "upstream_repository": source.acquisition.upstream_repository,
-            "source_revision": source.acquisition.pinned_revision,
-            "license": source.license_expression,
-            "obligations": vars(source.obligations),
-            "license_evidence_urls": source.obligations.evidence_urls,
-            "license_notices": notices,
-            "snapshot_ref": str(snapshot.snapshot_id),
-            "artifact_ref": str(staged.artifact_id),
-            "artifact_sha256": staged.sha256,
-            "records_verified": len(verified),
-            "verified_on": timezone.now().isoformat(),
-        }
-        transformations = [
-            {"step": "git_blob_digest_verification",
-             "detail": "Every acquired record matched its Git object id at the pinned revision."},
-            {"step": "render_isolation",
-             "detail": "Scripts, DOCTYPE and external references are stripped from the renderable SVG; the raw SVG is preserved."},
-            {"step": "weak_label_extraction",
-             "detail": "Labels are derived from filenames and are published as filename_derived, not human-reviewed."},
-            {"step": "exact_duplicate_removal",
-             "detail": "Byte-identical prepared records are dropped once and counted in the rejection report."},
-            {"step": "protected_split_enforcement",
-             "detail": "Each concept group maps to exactly one split, so icon variants cannot straddle splits."},
-            {"step": "published_version_protection",
-             "detail": ("Rows held out by the previous published version were dropped from this version."
-                        if protected else "No earlier published version required protection.")},
-        ]
-        if source.acquisition.connector == HTTP_SUBSET_CONNECTOR:
-            transformations = [
-                {"step": "qualified_sha256_verification", "detail": "Every downloaded range, decoded sample, and archived notice matched the content-pinned subset manifest."},
-                {"step": "canonical_source_record_import", "detail": "Source fields are retained as JSON/table blocks. Paired image/audio bytes are committed as tenant/project-scoped artifacts with content-addressed asset references. Training adapters are not qualified."},
-                {"step": "source_group_split_enforcement", "detail": "Qualified prompt, passage, image, speaker, or feature groups stay within one local split. Only the qualified upstream split/configuration is admitted."},
-            ]
+        attribution, transformations = _build_attribution_and_transformations(
+            source, snapshot, staged, verified, notices, protected,
+        )
         history = list(dataset.metadata.get("acquisition") or [])
         history.append({
             "revision_no": revision.revision_no, "revision_id": str(revision.revision_id),
@@ -1135,32 +1193,7 @@ def _execute_acquisition(descriptor: dict[str, Any], context: Any) -> dict[str, 
         settle(len(verified))
     store.discard()
 
-    return {
-        "schema_version": "1.0",
-        "sample_id": str(uuid.uuid5(ENVELOPE_NAMESPACE, f"publication:{revision.revision_id}")),
-        "source_group_id": f"{source.id}:publication",
-        "blocks": [{
-            "block_id": "acquisition-result", "type": "json",
-            "value": {
-                "status": "published",
-                "snapshot_ref": str(snapshot.snapshot_id),
-                "source_id": source.id,
-                "source_revision": source.acquisition.pinned_revision,
-                "dataset_id": str(dataset.dataset_id),
-                "revision_id": str(revision.revision_id),
-                "revision_no": revision.revision_no,
-                "manifest_digest": revision.manifest_digest,
-                "artifact_sha256": staged.sha256,
-                "records_verified": len(verified),
-                "row_count": revision.row_count,
-            },
-        }],
-        "provenance": {
-            "source_snapshot_ref": str(snapshot.snapshot_id),
-            "source_record_key": f"{source.id}@{source.acquisition.pinned_revision}",
-            "content_sha256": staged.sha256,
-        },
-    }
+    return _publication_result_envelope(source, snapshot, dataset, revision, staged, verified)
 
 
 def bank_acquisition_executor(descriptor: dict[str, Any], context: Any) -> dict[str, Any]:

@@ -144,67 +144,7 @@ def _validate(parameters, backend, goal, task, examples, memory_bytes):
         raise ValueError('Device memory must be a positive number of bytes.')
 
 
-def recommend(*, parameters=None, backend='cuda', memory_bytes=None, examples=0, mean_tokens=0, p95_tokens=0,
-              goal='balanced', task='chat', context_limit=4096, layers=None, hidden=None, config=None, devices=1):
-    """Return a full training plan with reasons. `memory_bytes` is device memory (unified memory on Apple, RAM on CPU).
-
-    With a Hugging Face ``config`` the plan uses the model's real shape (exact parameter count, attention heads,
-    vocabulary) and the per-device memory planner, and can spread a run over several ``devices``.
-    """
-    exact = None
-    if config is not None:
-        from modelanvil.runners.training.scale import planner
-        exact = planner.shape_from_config(config)
-        parameters = planner.parameter_counts(exact)['total']
-        layers, hidden = exact.layers, exact.hidden
-        context_limit = min(exact.max_positions, 131_072)
-    if type(devices) is not int or not 1 <= devices <= 64:
-        raise ValueError('Devices must be a whole number from 1 to 64.')
-    _validate(parameters, backend, goal, task, examples, memory_bytes)
-    shape = model_shape(parameters, layers, hidden)
-    usable = int(memory_bytes * USABLE_FRACTION[backend]) if memory_bytes else None
-    reasons = {}
-    warnings = []
-
-    # Sequence length: cover 95% of examples without padding everything to the model's full context.
-    longest = p95_tokens or (256 if task == 'chat' else 128)
-    if task == 'classification':
-        longest = min(longest, 512)
-    sequence = _power_of_two_at_least(max(longest, 64), 128, max(128, min(context_limit, 8192)))
-    reasons['sequence_length'] = (f'Covers about 95% of your examples (~{p95_tokens} tokens).' if p95_tokens
-                                  else 'A safe default until your dataset is added.')
-    packing = bool(mean_tokens) and task != 'classification' and mean_tokens * 3 < sequence and examples >= 200
-    if packing:
-        reasons['packing'] = 'Examples are short compared with the sequence length, so several are packed per row to avoid wasted padding.'
-
-    # Effective batch: smaller for tiny datasets so there are still enough optimizer steps.
-    effective_batch = 8 if examples < 500 else 16 if examples < 20_000 else 32
-    reasons['effective_batch'] = ('Small datasets need more, smaller updates.' if effective_batch == 8 else
-                                  'A stable batch for mid-sized datasets.' if effective_batch == 16 else
-                                  'Large datasets train faster and steadier with bigger batches.')
-
-    strategy = 'single' if devices == 1 else ('fsdp' if parameters > 3e9 else 'ddp')
-
-    def strategy_for(method):
-        # FSDP shards 16-bit weights; a 4-bit base is replicated with DDP instead.
-        return 'ddp' if method == 'qlora' and devices > 1 else strategy
-
-    def fits(method, micro, rank, targets, checkpointing=True, share=1.0):
-        if exact is not None:
-            from modelanvil.runners.training.scale import planner
-            estimate = planner.estimate(exact, planner.Settings(
-                method=method, precision=compute_precision(backend), micro_batch=micro, sequence=sequence,
-                gradient_checkpointing=checkpointing, optimizer='adamw_8bit' if method == 'qlora' else 'adamw', rank=rank,
-                targets=tuple(targets), chunked_loss=True, strategy=strategy_for(method), devices=devices), backend)
-            if usable is not None:
-                usable_here = int(memory_bytes * planner.USABLE_FRACTION[backend])
-                return estimate['total_bytes'] <= usable_here * share, estimate
-            return True, estimate
-        estimate = memory_estimate(parameters=parameters, shape=shape, method=method, precision=precision_for(backend, method),
-                                   backend=backend, micro_batch=micro, sequence=sequence, rank=rank, targets=targets,
-                                   checkpointing=checkpointing)
-        return usable is None or estimate['total_bytes'] <= usable * share, estimate
-
+def _choose_rank_and_method(parameters, examples, goal, backend, exact, usable, fits, reasons, warnings):
     # LoRA rank grows with data and the quality goal; tiny data gets a small rank to limit overfitting.
     if examples < 500:
         rank = 8
@@ -235,31 +175,25 @@ def recommend(*, parameters=None, backend='cuda', memory_bytes=None, examples=0,
             break
     if method is None:
         method = candidates[-1]
-        warnings.append('Even the most memory-efficient method is estimated to exceed this device. Choose a smaller model or a machine with more memory.')
+        warnings.append(
+            'Even the most memory-efficient method is estimated to exceed this device. Choose a smaller model or a machine with more memory.'
+        )
     if method == 'full':
         reasons['method'] = 'The model is small and you have enough examples, so updating every weight gives the best quality and still fits in memory.'
     elif method == 'lora':
-        reasons['method'] = ('Your dataset is small, so a low-rank adapter learns the task without overwriting what the model already knows.'
-                             if examples < 1_000 else
-                             'Full fine-tuning would not fit or would be wasteful here; a LoRA adapter trains a few million weights and keeps quality close.'
-                             if parameters > 1_500_000_000 or (usable and not fits('full', 1, rank, targets)[0]) else
-                             'A LoRA adapter trains quickly and keeps the base model intact.')
+        reasons['method'] = (
+            'Your dataset is small, so a low-rank adapter learns the task without overwriting what the model already knows.'
+            if examples < 1_000
+            else 'Full fine-tuning would not fit or would be wasteful here; a LoRA adapter trains a few million weights and keeps quality close.'
+            if parameters > 1_500_000_000 or (usable and not fits('full', 1, rank, targets)[0])
+            else 'A LoRA adapter trains quickly and keeps the base model intact.'
+        )
     else:
         reasons['method'] = 'The model only fits if its frozen weights are loaded in 4-bit, so QLoRA trains an adapter on top of a 4-bit base.'
+    return method, rank, targets
 
-    # Micro batch: the largest power of two that leaves headroom, up to the effective batch.
-    micro = 1
-    while micro * 2 * devices <= effective_batch and fits(method, micro * 2, rank, targets, share=0.85)[0]:
-        micro *= 2
-    accumulation = max(1, effective_batch // (micro * devices))
-    checkpointing = not fits(method, micro, rank, targets, checkpointing=False, share=0.85)[0]
-    _, estimate = fits(method, micro, rank, targets, checkpointing=checkpointing)
-    reasons['batch'] = ((f'{devices} devices each take ' if devices > 1 else '') + f'{micro} example{"s" if micro > 1 else ""} per step'
-                        + (' that fit' if devices > 1 else f' fit{"s" if micro == 1 else ""}') + ' in memory; '
-                        f'gradients are accumulated over {accumulation} step{"s" if accumulation > 1 else ""} to reach {effective_batch}.')
-    reasons['gradient_checkpointing'] = ('On: recomputing activations saves memory at about 30% extra compute.' if checkpointing
-                                         else 'Off: there is enough memory, so training runs faster without recomputation.')
 
+def _choose_schedule(parameters, examples, goal, method, micro, devices, accumulation, sequence, mean_tokens, packing, checkpointing, backend, exact, reasons, warnings):
     # Learning rate: adapters tolerate ~10x higher rates than full fine-tuning; bigger models want lower rates.
     if method == 'full':
         learning_rate = 5e-5 if parameters < 500e6 else 2e-5
@@ -274,8 +208,11 @@ def recommend(*, parameters=None, backend='cuda', memory_bytes=None, examples=0,
     epochs = 5 if examples < 200 else 3 if examples < 2_000 else 2 if examples < 20_000 else 1
     if goal == 'fast':
         epochs = max(1, epochs - 1)
-    reasons['epochs'] = (f'{epochs} passes: small datasets need repetition to learn the pattern.' if epochs >= 3 else
-                         f'{epochs} pass{"es" if epochs > 1 else ""}: with this much data more repetition mostly overfits.')
+    reasons['epochs'] = (
+        f'{epochs} passes: small datasets need repetition to learn the pattern.'
+        if epochs >= 3
+        else f'{epochs} pass{"es" if epochs > 1 else ""}: with this much data more repetition mostly overfits.'
+    )
     if examples and examples < 50:
         warnings.append('Fewer than 50 examples rarely teach a model a new task. Aim for a few hundred varied examples.')
 
@@ -289,42 +226,150 @@ def recommend(*, parameters=None, backend='cuda', memory_bytes=None, examples=0,
     precision = precision_for(backend, method)
     if exact is not None and method != 'qlora':
         precision = compute_precision(backend)
-    reasons['precision'] = {'bf16': 'bfloat16 halves memory with no loss scaling needed on this GPU.',
-                            'fp16': 'Half precision saves unified memory on Apple silicon.',
-                            'fp32': 'Full precision on CPU, where half precision is not faster.',
-                            'nf4': ('The frozen base is quantized to 4-bit with MLX; the adapter trains in half precision.' if backend == 'mps' else
-                                    'The frozen base is stored in 4-bit NormalFloat; the adapter trains in bfloat16.')}[precision]
+    reasons['precision'] = {
+        'bf16': 'bfloat16 halves memory with no loss scaling needed on this GPU.',
+        'fp16': 'Half precision saves unified memory on Apple silicon.',
+        'fp32': 'Full precision on CPU, where half precision is not faster.',
+        'nf4': (
+            'The frozen base is quantized to 4-bit with MLX; the adapter trains in half precision.'
+            if backend == 'mps'
+            else 'The frozen base is stored in 4-bit NormalFloat; the adapter trains in bfloat16.'
+        ),
+    }[precision]
 
     # Time: 6 FLOPs per parameter per token for full training; adapters skip weight gradients (~4).
     tokens_per_epoch = examples * (mean_tokens or sequence)
     flops_per_token = (6 if method == 'full' else 4) * parameters * (1.33 if checkpointing else 1)
     total_flops = tokens_per_epoch * epochs * flops_per_token
     fast, slow = THROUGHPUT[backend]
-    fast, slow = fast * devices * 0.85 if devices > 1 else fast, slow * devices * 0.85 if devices > 1 else slow
+    fast, slow = (fast * devices * 0.85, slow * devices * 0.85) if devices > 1 else (fast, slow)
     minutes = [max(1, math.ceil(total_flops / fast / 60)), max(1, math.ceil(total_flops / slow / 60))] if examples else None
+    return learning_rate, epochs, steps, warmup, precision, minutes
+
+
+def recommend(*, parameters=None, backend='cuda', memory_bytes=None, examples=0, mean_tokens=0, p95_tokens=0,
+              goal='balanced', task='chat', context_limit=4096, layers=None, hidden=None, config=None, devices=1):
+    """Return a full training plan with reasons. `memory_bytes` is device memory (unified memory on Apple, RAM on CPU).
+
+    With a Hugging Face ``config`` the plan uses the model's real shape (exact parameter count, attention heads,
+    vocabulary) and the per-device memory planner, and can spread a run over several ``devices``.
+    """
+    exact = None
+    if config is not None:
+        from modelanvil.runners.training.scale import planner
+        exact = planner.shape_from_config(config)
+        parameters = planner.parameter_counts(exact)['total']
+        layers, hidden = exact.layers, exact.hidden
+        context_limit = min(exact.max_positions, 131_072)
+    if type(devices) is not int or not 1 <= devices <= 64:
+        raise ValueError('Devices must be a whole number from 1 to 64.')
+    _validate(parameters, backend, goal, task, examples, memory_bytes)
+    shape = model_shape(parameters, layers, hidden)
+    usable = int(memory_bytes * USABLE_FRACTION[backend]) if memory_bytes else None
+    reasons, warnings = {}, []
+
+    # Sequence length: cover 95% of examples without padding everything to the model's full context.
+    longest = p95_tokens or (256 if task == 'chat' else 128)
+    if task == 'classification':
+        longest = min(longest, 512)
+    sequence = _power_of_two_at_least(max(longest, 64), 128, max(128, min(context_limit, 8192)))
+    reasons['sequence_length'] = (
+        f'Covers about 95% of your examples (~{p95_tokens} tokens).'
+        if p95_tokens
+        else 'A safe default until your dataset is added.'
+    )
+    packing = bool(mean_tokens) and task != 'classification' and mean_tokens * 3 < sequence and examples >= 200
+    if packing:
+        reasons['packing'] = 'Examples are short compared with the sequence length, so several are packed per row to avoid wasted padding.'
+
+    # Effective batch: smaller for tiny datasets so there are still enough optimizer steps.
+    effective_batch = 8 if examples < 500 else 16 if examples < 20_000 else 32
+    reasons['effective_batch'] = (
+        'Small datasets need more, smaller updates.' if effective_batch == 8
+        else 'A stable batch for mid-sized datasets.' if effective_batch == 16
+        else 'Large datasets train faster and steadier with bigger batches.'
+    )
+
+    strategy = 'single' if devices == 1 else ('fsdp' if parameters > 3e9 else 'ddp')
+
+    def strategy_for(method):
+        # FSDP shards 16-bit weights; a 4-bit base is replicated with DDP instead.
+        return 'ddp' if method == 'qlora' and devices > 1 else strategy
+
+    def fits(method, micro, rank, targets, checkpointing=True, share=1.0):
+        if exact is not None:
+            from modelanvil.runners.training.scale import planner
+            estimate = planner.estimate(exact, planner.Settings(
+                method=method, precision=compute_precision(backend), micro_batch=micro, sequence=sequence,
+                gradient_checkpointing=checkpointing, optimizer='adamw_8bit' if method == 'qlora' else 'adamw', rank=rank,
+                targets=tuple(targets), chunked_loss=True, strategy=strategy_for(method), devices=devices), backend)
+            if usable is not None:
+                usable_here = int(memory_bytes * planner.USABLE_FRACTION[backend])
+                return estimate['total_bytes'] <= usable_here * share, estimate
+            return True, estimate
+        estimate = memory_estimate(
+            parameters=parameters, shape=shape, method=method, precision=precision_for(backend, method),
+            backend=backend, micro_batch=micro, sequence=sequence, rank=rank, targets=targets,
+            checkpointing=checkpointing,
+        )
+        return usable is None or estimate['total_bytes'] <= usable * share, estimate
+
+    method, rank, targets = _choose_rank_and_method(
+        parameters, examples, goal, backend, exact, usable, fits, reasons, warnings,
+    )
+
+    # Micro batch: the largest power of two that leaves headroom, up to the effective batch.
+    micro = 1
+    while micro * 2 * devices <= effective_batch and fits(method, micro * 2, rank, targets, share=0.85)[0]:
+        micro *= 2
+    accumulation = max(1, effective_batch // (micro * devices))
+    checkpointing = not fits(method, micro, rank, targets, checkpointing=False, share=0.85)[0]
+    _, estimate = fits(method, micro, rank, targets, checkpointing=checkpointing)
+    reasons['batch'] = (
+        (f'{devices} devices each take ' if devices > 1 else '')
+        + f'{micro} example{"s" if micro > 1 else ""} per step'
+        + (' that fit' if devices > 1 else f' fit{"s" if micro == 1 else ""}')
+        + f' in memory; gradients are accumulated over {accumulation} step{"s" if accumulation > 1 else ""} to reach {effective_batch}.'
+    )
+    reasons['gradient_checkpointing'] = (
+        'On: recomputing activations saves memory at about 30% extra compute.'
+        if checkpointing
+        else 'Off: there is enough memory, so training runs faster without recomputation.'
+    )
+
+    learning_rate, epochs, steps, warmup, precision, minutes = _choose_schedule(
+        parameters, examples, goal, method, micro, devices, accumulation,
+        sequence, mean_tokens, packing, checkpointing, backend, exact, reasons, warnings,
+    )
 
     lora = None
     if method != 'full':
         lora = {'r': rank, 'alpha': rank * 2, 'dropout': 0.05 if examples < 1_000 else 0.0, 'target_modules': targets}
-        reasons['lora'] = (f'Rank {rank} with alpha {rank * 2}; '
-                           + ('attention projections only, for speed.' if goal == 'fast' else 'all linear layers, which matches full fine-tuning more closely than attention-only adapters.'))
+        reasons['lora'] = (
+            f'Rank {rank} with alpha {rank * 2}; '
+            + ('attention projections only, for speed.' if goal == 'fast' else 'all linear layers, which matches full fine-tuning more closely than attention-only adapters.')
+        )
 
     fit = None
     if exact is not None and memory_bytes:
         from modelanvil.runners.training.scale import planner
         usable = int(memory_bytes * planner.USABLE_FRACTION[backend])
     if usable is not None:
-        fit = {'usable_bytes': usable, 'device_bytes': memory_bytes,
-               'headroom_bytes': usable - estimate['total_bytes'],
-               'status': 'fits' if estimate['total_bytes'] <= usable * 0.85 else 'tight' if estimate['total_bytes'] <= usable else 'too_large'}
+        fit = {
+            'usable_bytes': usable, 'device_bytes': memory_bytes,
+            'headroom_bytes': usable - estimate['total_bytes'],
+            'status': 'fits' if estimate['total_bytes'] <= usable * 0.85 else 'tight' if estimate['total_bytes'] <= usable else 'too_large',
+        }
         if fit['status'] == 'tight':
             warnings.append('This plan is close to the memory limit. Close other apps, or shorten the sequence length if training runs out of memory.')
 
     return {
-        'model': {'parameters': parameters, 'layers': shape.layers, 'hidden_size': shape.hidden,
-                  'shape_source': 'config' if exact is not None else 'estimated',
-                  **({'vocabulary': exact.vocab, 'kv_heads': exact.kv_heads, 'context': exact.max_positions, 'model_type': exact.model_type}
-                     if exact is not None else {})},
+        'model': {
+            'parameters': parameters, 'layers': shape.layers, 'hidden_size': shape.hidden,
+            'shape_source': 'config' if exact is not None else 'estimated',
+            **({'vocabulary': exact.vocab, 'kv_heads': exact.kv_heads, 'context': exact.max_positions, 'model_type': exact.model_type}
+               if exact is not None else {}),
+        },
         'hardware': {'backend': backend, 'memory_bytes': memory_bytes},
         'dataset': {'examples': examples, 'mean_tokens': mean_tokens, 'p95_tokens': p95_tokens},
         'goal': goal, 'task': task,
