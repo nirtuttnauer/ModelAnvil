@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { Notice } from './ui';
 import { t } from '../i18n';
-import './desktop-runtime.css';
+import './training/desktop-runtime.css';
 
 interface DesktopWorker {
   worker: string;
