@@ -43,11 +43,20 @@ function forecastText(f: LabelForecast): string {
   if (f.state === 'out_of_reach') return t('ann.forecastOutOfReach', { goal, times: f.max_growth || 20, count: f.current_labels });
   return t(f.state === 'reached' ? 'ann.forecastReached' : f.state === 'unsteady' ? 'ann.forecastUnsteady' : 'ann.forecastNotImproving', { goal });
 }
+interface ThroughputCycle {
+  cycle_no: number; reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
+  accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+}
+interface ReviewThroughput {
+  reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
+  accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+  idle_gap_cap_seconds: number; policy: string; cycles: ThroughputCycle[];
+}
 interface Campaign {
   configuration?: { source_revision?: string; protected_source_groups?: string[]; audit_sample_refs?: string[] }; campaign_id: string; name: string; status: string; seed_mode: string; current_cycle: number; max_cycles: number;
   budget_limit_dollars: number; accumulated_cost_dollars: number; active_model_id: string | null;
   label_schema: { kind: string; classes: string[] }; rubric: { guidelines_text: string } | null;
-  batches: Batch[]; snapshots: Snapshot[]; label_forecast?: LabelForecast | null;
+  batches: Batch[]; snapshots: Snapshot[]; label_forecast?: LabelForecast | null; review_throughput?: ReviewThroughput | null;
 }
 function spanRows(raw: string): boolean {
   try { return readRecords(raw).every(row => Object.keys(row).every(key => ['start', 'end', 'label'].includes(key))); }
@@ -380,6 +389,16 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     {campaign && <Section title={t('ann.snapshots')} description={t('ann.snapshotsDesc')}>
       {campaign.label_forecast && <Notice as="p" tone={campaign.label_forecast.state === 'forecast' || campaign.label_forecast.state === 'reached' ? 'info' : 'neutral'} role="status"><strong>{t('ann.forecast')}</strong> {forecastText(campaign.label_forecast)}</Notice>}
       {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
+    </Section>}
+    {campaign?.review_throughput && <Section title="Review throughput" description={campaign.review_throughput.policy}>
+      <div className="ml-charts">
+        <div className="snapshot-row">
+          <div><strong>Labels / hour</strong><span>{campaign.review_throughput.labels_per_hour !== null ? `${campaign.review_throughput.labels_per_hour}/hr` : '—'}</span></div>
+          <div><strong>Median time / approved label</strong><span>{campaign.review_throughput.median_seconds_per_approved_label !== null ? `${campaign.review_throughput.median_seconds_per_approved_label}s` : '—'}</span></div>
+          <div><strong>Accepted without edit</strong><span>{campaign.review_throughput.accepted_without_edit_rate !== null ? `${Math.round(campaign.review_throughput.accepted_without_edit_rate * 100)}% (${campaign.review_throughput.accepted_without_edit_count}/${campaign.review_throughput.approved_count})` : '—'}</span></div>
+        </div>
+        {campaign.review_throughput.cycles.some(c => c.labels_per_hour !== null) && <ChartPanel title="Throughput across cycles" description="Labels/hour per batch cycle (idle gaps excluded)"><LineChart series={[{ name: 'Labels / hour', points: campaign.review_throughput.cycles.filter(c => c.labels_per_hour !== null).map(c => ({ x: c.cycle_no, y: c.labels_per_hour as number })) }]} xLabel="Cycle" yLabel="Labels / hr" /></ChartPanel>}
+      </div>
     </Section>}
     {campaign && batch && <Disclosure summary={t('ann.insights')} variant="card"><div className="ml-charts">
       <ChartPanel title={t('ann.batchProgress')} description={t('ann.batchProgressDesc', { cycle: String(batch.cycle_no) })}><SegmentBar data={[{ label: t('ann.reviewed'), value: batch.reviewed_count }, { label: t('ann.awaiting'), value: Math.max(0, batch.sample_count - batch.reviewed_count), color: 4 }]} unit={t('ann.unitSamples')} /></ChartPanel>
