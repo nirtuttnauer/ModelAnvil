@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { http, HttpResponse } from 'msw';
 import { RunDetailPage } from '../pages/RunDetailPage';
-import { DraftScope } from '../components/Draft';
+import { DraftScope } from '../components/shared/Draft';
 import { workspaceResponses } from './workspace-fixtures';
 import '../design-system/index.css';
 

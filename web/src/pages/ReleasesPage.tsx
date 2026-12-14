@@ -1,18 +1,18 @@
 import { Badge, Button, Dialog, Disclosure, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl, When } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { Identifier } from '../components/Identifier';
+import { EmptyState } from '../components/shared/Feedback';
+import { Identifier } from '../components/shared/Identifier';
 import { runHash } from '../api/runs';
-import { ReleaseGateChecklist } from '../components/ReleaseGateChecklist';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { DataInspector } from '../components/DataInspector';
+import { ReleaseGateChecklist } from '../components/releases/ReleaseGateChecklist';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { DataInspector } from '../components/shared/DataInspector';
 import React from 'react';
 import { apiPage, apiRequest, errorMessage, apiDownload } from '../api/client';
-import { CandidateReview } from '../components/CandidateReview';
-import { ResourceState } from '../components/ResourceState';
+import { CandidateReview } from '../components/releases/CandidateReview';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { ChartPanel, ChartEmpty, SegmentBar } from '../components/Charts';
-import './operations.css';
-import { EvidenceLabel } from '../components/EvidenceLabel';
+import { ChartPanel, ChartEmpty, SegmentBar } from '../components/shared/Charts';
+import './styles/operations.css';
+import { EvidenceLabel } from '../components/shared/EvidenceLabel';
 import { t, tp } from '../i18n';
 
 interface ReleaseVersion {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, ExternalLink, Heart, Search, Sparkles, SlidersHorizontal, Cpu } from 'lucide-react';
 import { Badge, Button, Checkbox, Field, LinkButton, SegmentedControl, Select } from '../ui';
-import { EmptyState } from '../Feedback';
+import { EmptyState } from '../shared/Feedback';
 import { apiRequest, errorMessage } from '../../api/client';
 import { formatMemory, workerHardware } from '../../api/model-hardware';
 import {
@@ -9,7 +9,7 @@ import {
   avatarTone, bestCapacity, compactContext, compactCount, compactParameters, filterByFit, licenseLabel, modelFit, needsHub,
   pickAsHubModel, presetFor, relativeDate, searchPath, type Capacity, type HubFilters, type HubModel, type HubSelection, type ModelPreset, type StaffPick, type StaffPicks,
 } from '../../api/model-hub';
-import { useHardwareInventory } from '../useHardwareInventory';
+import { useHardwareInventory } from '../training/useHardwareInventory';
 import { ModelCard } from './ModelCard';
 import { HubAccount } from './HubAccount';
 import { ACCOUNT_MODELS_PATH, ownerOptions, parseHubReference, type HubConnection } from '../../api/hub-account';

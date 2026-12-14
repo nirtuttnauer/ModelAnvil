@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { alignmentFields, evaluationFields, objectInput, preferenceFields, readFieldState, recordsInput, sampleFields, spanFields, structuredInput, writeFieldState } from '../src/components/form-data.ts';
+import { alignmentFields, evaluationFields, objectInput, preferenceFields, readFieldState, recordsInput, sampleFields, spanFields, structuredInput, writeFieldState } from '../src/components/shared/form-data.ts';
 
 test('field builders round-trip legacy drafts, nested lists, false, zero, null, whitespace, and exact numbers', () => {
   const legacy = '{"text":"  exact text\\n","zero":0,"enabled":false,"missing":null,"nested":{"values":[true,0,"",{"rate":0.8400000000000001}]},"__proto__":{"safe":true}}';

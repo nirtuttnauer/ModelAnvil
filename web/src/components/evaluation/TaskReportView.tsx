@@ -1,7 +1,7 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from 'lucide-react';
 import { Badge, RecordTable, Section } from '../ui';
 import { HEADLINE_LABELS, SCORER_LABELS, confusionGrid, deltaTone, percent, reportTiles, signedPoints, type TaskReport } from '../../api/task-report';
-import '../task-report.css';
+import './task-report.css';
 import { t, tp } from '../../i18n';
 
 /** Before/after numbers for one comparison: the task's headline metric, what changed, and per-label detail for classifiers. */

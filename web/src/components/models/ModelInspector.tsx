@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { KeyValueList, LinkButton, Select, StatusBadge } from '../ui';
-import { InspectorPanel } from '../InspectorPanel';
-import { Identifier } from '../Identifier';
+import { InspectorPanel } from '../shared/InspectorPanel';
+import { Identifier } from '../shared/Identifier';
 import { resourceHash } from '../../api/resource-routes';
 import { statusLabel } from '../../api/status';
 import { formatParameters, taskLabel, versionsOf, type Model, type ModelVersion } from '../../api/models';

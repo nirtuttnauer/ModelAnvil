@@ -1,17 +1,17 @@
 import { Button, Dialog, Disclosure, KeyValueList, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { ContextBlockEditor, ContextBlockInputs } from '../components/ContextBlockEditor';
-import { objectInput } from '../components/form-data';
-import { TextContent } from '../components/DataInspector';
-import { Identifier } from '../components/Identifier';
-import { useDraft, DraftIndicator } from '../components/Draft';
+import { EmptyState } from '../components/shared/Feedback';
+import { ContextBlockEditor, ContextBlockInputs } from '../components/context/ContextBlockEditor';
+import { objectInput } from '../components/shared/form-data';
+import { TextContent } from '../components/shared/DataInspector';
+import { Identifier } from '../components/shared/Identifier';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
-import { ResourceState } from '../components/ResourceState';
-import { ChartEmpty, ChartPanel, SegmentBar } from '../components/Charts';
-import './ml-pages.css';
-import { ContextExperiments } from '../components/ContextExperiments';
-import { ContextRecipeAuthor, type ContextModel, type RecipeVersion } from '../components/ContextRecipeAuthor';
+import { ResourceState } from '../components/shared/ResourceState';
+import { ChartEmpty, ChartPanel, SegmentBar } from '../components/shared/Charts';
+import './styles/ml-pages.css';
+import { ContextExperiments } from '../components/context/ContextExperiments';
+import { ContextRecipeAuthor, type ContextModel, type RecipeVersion } from '../components/context/ContextRecipeAuthor';
 import { t } from '../i18n';
 
 type Version = RecipeVersion;

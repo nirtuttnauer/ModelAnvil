@@ -24,7 +24,7 @@ async function fixture({policies=[], policyId='', estimate='', existing=null, ba
     if(name==='react/jsx-runtime')return {jsx,jsxs:jsx};
     // This fixture tests acquisition behavior through the shared button boundary.
     if(name.endsWith('/components/ui'))return {Button:'button'};
-    if(name.endsWith('/components/Draft'))return {useDraft:()=>({field:key=>[draftValues[key],value=>{draftValues[key]=typeof value==='function'?value(draftValues[key]):value;}],status:'empty',restore(){},discard(){}}),DraftStatus:'DraftStatus'};
+    if(name.endsWith('/components/shared/Draft'))return {useDraft:()=>({field:key=>[draftValues[key],value=>{draftValues[key]=typeof value==='function'?value(draftValues[key]):value;}],status:'empty',restore(){},discard(){}}),DraftStatus:'DraftStatus'};
     if(name.endsWith('/api/resource-routes'))return {resourceHash:(kind,id)=>`#resources/${kind}/${id}`};
     if(name.endsWith('/api/runs'))return {runHash:(kind,id)=>`#runs/${kind}/${id}`};
     if(name.endsWith('/api/resources'))return {allResources(path){if(path.includes('budget')&&budgetFailure)return Promise.reject(new Error('Budget query failed'));return Promise.resolve(path.includes('budget')?policies:existing?[existing]:[]);}};

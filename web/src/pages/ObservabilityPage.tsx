@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { Download, Pause, Play, Trash2 } from 'lucide-react';
 import { Badge, Button, RecordTable, SegmentedControl, Select, Stat, StatRow, StatusBadge, Tab, TabList, TextControl, Toolbar } from '../components/ui';
-import { ChartPanel, LineChart } from '../components/Charts';
-import { EmptyState } from '../components/Feedback';
-import { ResourceState } from '../components/ResourceState';
+import { ChartPanel, LineChart } from '../components/shared/Charts';
+import { EmptyState } from '../components/shared/Feedback';
+import { ResourceState } from '../components/shared/ResourceState';
 import { apiRequest, errorMessage } from '../api/client';
 import {
   LOG_LEVELS, SOURCE_LABELS, WINDOWS, bucketLabel, clockTime, fieldPairs, formatNumber, formatPercent, formatRate, formatSeconds,
@@ -12,7 +12,7 @@ import {
 } from '../api/observability';
 import { t, tp } from '../i18n';
 import { tabKeyTarget } from '../components/primitives/keyboard';
-import './observability.css';
+import './styles/observability.css';
 import { useFunTitle } from '../components/delight/useFun';
 
 type ObservabilityTab = 'logs' | 'inference' | 'timeline';
