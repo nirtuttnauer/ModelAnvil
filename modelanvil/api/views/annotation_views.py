@@ -317,11 +317,25 @@ class CampaignViewSet(ReadWorkflowViewSet):
                 validate_label(campaign.label_schema, {"label": prediction.get("predicted_label")})
             seen.add(ref)
             fingerprints.add(fingerprint)
-        batch = CampaignEngine().start_batch(campaign, samples)
+        batch = CampaignEngine().start_batch(
+            campaign,
+            samples,
+            selection_policy=ser.validated_data.get("selection_policy", "manual"),
+            batch_limit=ser.validated_data.get("limit"),
+            is_audit=ser.validated_data.get("is_audit", False),
+            selection_seed=ser.validated_data.get("selection_seed", 0),
+        )
         batch.tasks.filter(content__has_key="draft_prediction").update(status="drafted")
         batch.status = "reviewing"
         batch.save(update_fields=["status", "updated_at"])
-        audit(request, "create", "labeling_batch", batch.batch_id, sample_count=len(samples))
+        audit(
+            request,
+            "create",
+            "labeling_batch",
+            batch.batch_id,
+            sample_count=batch.sample_count,
+            selection_policy=batch.draft_configuration.get("selection", {}).get("policy", "manual"),
+        )
         return Response(BatchSerializer(batch).data, status=201)
 
 
@@ -333,6 +347,10 @@ def sample_digest(sample):
 
 class SamplesSerializer(serializers.Serializer):
     samples = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=500)
+    selection_policy = serializers.ChoiceField(choices=("manual", "uncertainty"), default="manual", required=False)
+    limit = serializers.IntegerField(min_value=1, max_value=500, required=False, allow_null=True)
+    selection_seed = serializers.IntegerField(default=0, required=False)
+    is_audit = serializers.BooleanField(default=False, required=False)
 
     def validate_samples(self, samples):
         for sample in samples:

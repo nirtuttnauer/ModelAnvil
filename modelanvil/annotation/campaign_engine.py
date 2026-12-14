@@ -75,8 +75,15 @@ class CampaignEngine:
         self,
         campaign: LabelingCampaign,
         candidate_samples: list[dict[str, Any]],
+        *,
+        selection_policy: str = "manual",
+        batch_limit: int | None = None,
+        is_audit: bool = False,
+        selection_seed: int = 0,
     ) -> CampaignBatch:
-        """Start a new batch cycle, pinning the drafting model and excluding audit cases."""
+        """Start a new batch cycle, pinning the drafting model and applying the selection policy."""
+        from modelanvil.annotation.selection import select_batch_samples
+
         if campaign.status != LabelingCampaign.Status.ACTIVE:
             raise ValidationError(f"Cannot start batch: campaign is {campaign.status}.")
 
@@ -84,6 +91,14 @@ class CampaignEngine:
             raise ValidationError(
                 f"Campaign has reached maximum cycle limit ({campaign.max_cycles})."
             )
+
+        selected_samples, selection_meta = select_batch_samples(
+            candidate_samples,
+            policy=selection_policy,
+            limit=batch_limit,
+            is_audit=is_audit,
+            seed=selection_seed,
+        )
 
         cycle_no = campaign.current_cycle + 1
 
@@ -96,13 +111,16 @@ class CampaignEngine:
             cycle_no=cycle_no,
             status=CampaignBatch.Status.OPEN,
             assigned_drafting_model=assigned_model,
-            sample_count=len(candidate_samples),
-            draft_configuration={"prompt": campaign.configuration.get("draft_prompt", "{text}\n"),
-                                 "rubric_id": str(campaign.rubric.rubric_id) if campaign.rubric else None},
+            sample_count=len(selected_samples),
+            draft_configuration={
+                "prompt": campaign.configuration.get("draft_prompt", "{text}\n"),
+                "rubric_id": str(campaign.rubric.rubric_id) if campaign.rubric else None,
+                "selection": selection_meta,
+            },
         )
 
         # Create annotation tasks for eligible samples
-        for idx, sample in enumerate(candidate_samples):
+        for idx, sample in enumerate(selected_samples):
             sample_ref = str(sample.get("id") or f"sample-{cycle_no}-{idx+1}")
             AnnotationTask.objects.create(
                 tenant_id=campaign.tenant_id,
