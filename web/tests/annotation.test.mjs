@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_ADVANCE_KEY, initialLabel, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
+import { AUTO_ADVANCE_KEY, autoAdvanceKey, initialLabel, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
 
 const schema = { kind: 'classification', classes: ['positive', 'negative'] };
 const task = (id, review = null, flagged = false) => ({ task_id: id, sample_ref: `sample-${id}`, status: 'pending', needs_adjudication: flagged, assigned_reviewer: '', content: { text: `Source ${id}`, draft_prediction: { predicted_label: 'positive' } }, latest_review: review });
@@ -84,27 +84,33 @@ test('save-advance defaults to enabled and persists as a sticky user preference'
   const storage = { getItem: key => store.get(key) ?? null, setItem: (key, value) => { store.set(key, value); } };
   assert.equal(readAutoAdvance(storage), true);
   writeAutoAdvance(false, storage);
-  assert.equal(store.get(AUTO_ADVANCE_KEY), 'off');
+  assert.equal(store.get(autoAdvanceKey()), 'off');
   assert.equal(readAutoAdvance(storage), false);
   writeAutoAdvance(true, storage);
-  assert.equal(store.get(AUTO_ADVANCE_KEY), 'on');
+  assert.equal(store.get(autoAdvanceKey()), 'on');
   assert.equal(readAutoAdvance(storage), true);
+  writeAutoAdvance(false, storage, 'organization-a');
+  assert.equal(readAutoAdvance(storage, 'organization-a'), false);
+  assert.equal(readAutoAdvance(storage, 'organization-b'), true, 'preferences do not leak across workspaces');
+  assert.equal(autoAdvanceKey('organization-a'), `${AUTO_ADVANCE_KEY}:organization-a`);
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.equal(readAutoAdvance(broken), true);
   assert.doesNotThrow(() => writeAutoAdvance(false, broken));
 });
 
 test('save-advance steps cleanly through a 50-sample batch without pointer navigation', () => {
+  const decisions = ['corrected', 'accepted_without_edit', 'rejected', 'skipped'];
   const rows = Array.from({ length: 50 }, (_, index) => task(`s-${index + 1}`));
   const visited = [];
   let currentId = rows[0].task_id;
   while (currentId) {
     visited.push(currentId);
     const idx = rows.findIndex(entry => entry.task_id === currentId);
-    rows[idx] = { ...rows[idx], latest_review: { decision: 'corrected' } };
+    rows[idx] = { ...rows[idx], latest_review: { decision: decisions[idx % decisions.length] } };
     currentId = nextPending(rows, currentId);
   }
   assert.equal(visited.length, 50);
   assert.equal(visited[0], 's-1');
   assert.equal(visited[49], 's-50');
+  assert.equal(new Set(visited).size, 50);
 });

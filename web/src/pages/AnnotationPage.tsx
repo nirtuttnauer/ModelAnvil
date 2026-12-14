@@ -6,8 +6,8 @@ import { readRecords, recordsInput, sampleFields, spanFields, structuredInput } 
 import { resourceHash, handoffHash } from '../api/resource-routes';
 import { useResourceHandoff } from '../components/ResourceHandoff';
 import { DataInspector } from '../components/DataInspector';
-import { useDraft, DraftIndicator } from '../components/Draft';
-import { useEffect, useId, useRef, useState } from 'react';
+import { DraftScope, useDraft, DraftIndicator } from '../components/Draft';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ApiRequestError, apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { allResources, downloadJson, type RegisteredModel } from '../api/resources';
 import { ResourceState } from '../components/ResourceState';
@@ -62,8 +62,11 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const [batchId, setBatchId] = selectionDraft.field('batchId');
   const [queue, setQueue] = useState<{ key: string; tasks: Task[] }>({ key: '', tasks: [] });
   const [blindReview, setBlindReview] = selectionDraft.field('blindReview');
-  const [autoAdvance, setAutoAdvanceState] = useState<boolean>(() => readAutoAdvance());
-  function setAutoAdvance(enabled: boolean) { setAutoAdvanceState(enabled); writeAutoAdvance(enabled); }
+  const draftScope = useContext(DraftScope);
+  const preferenceScope = draftScope?.organization || 'device';
+  const [autoAdvance, setAutoAdvanceState] = useState<boolean>(() => readAutoAdvance(undefined, preferenceScope));
+  useEffect(() => { setAutoAdvanceState(readAutoAdvance(undefined, preferenceScope)); }, [preferenceScope]);
+  function setAutoAdvance(enabled: boolean) { setAutoAdvanceState(enabled); writeAutoAdvance(enabled, undefined, preferenceScope); }
   const queueKey = `${batchId}:${blindReview}`;
   const tasks = queue.key === queueKey ? queue.tasks : [];
   function setTasks(update: (current: Task[]) => Task[]) { setQueue(current => current.key === queueKey ? { ...current, tasks: update(current.tasks) } : current); }
