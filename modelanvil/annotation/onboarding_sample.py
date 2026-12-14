@@ -2,10 +2,11 @@
 
 from __future__ import annotations
 
-import uuid
+from django.db import transaction
 
 from modelanvil.annotation.campaign_engine import CampaignEngine
-from modelanvil.annotation.models import LabelingCampaign, LabelSchema, RubricRevision
+from modelanvil.annotation.models import CampaignBatch, LabelingCampaign, LabelSchema, RubricRevision
+from modelanvil.core.tenancy import get_active_project
 
 SAMPLE_CAMPAIGN_NAME = "Sample: Support Ticket Triage"
 SAMPLE_PROVENANCE = "bundled:modelanvil-first-run-v1"
@@ -32,47 +33,50 @@ SAMPLE_CLASSIFICATION_ITEMS: list[dict] = [
 ]
 
 
+def _sample_campaign_name(project_id) -> str:
+    if project_id is None:
+        return SAMPLE_CAMPAIGN_NAME
+    return f"{SAMPLE_CAMPAIGN_NAME} · {project_id}"
+
+
+@transaction.atomic
 def create_sample_campaign(tenant_id, project=None) -> tuple[LabelingCampaign, bool]:
-    """Create (or return an existing active) bundled sample campaign ready for immediate review."""
-    existing_qs = LabelingCampaign.objects.filter(
-        tenant_id=tenant_id,
-        name=SAMPLE_CAMPAIGN_NAME,
-        status=LabelingCampaign.Status.ACTIVE,
-    )
-    if project is not None:
-        existing_qs = existing_qs.filter(project=project)
-    existing = existing_qs.order_by("-created_at").first()
-    if existing is not None:
-        return existing, False
+    """Create or reuse the bundled sample for this tenant/project in any lifecycle state."""
+    project_id = getattr(project, "pk", project)
+    if project_id is None:
+        project_id = get_active_project()
+    name = _sample_campaign_name(project_id)
 
-    suffix = str(uuid.uuid4())[:8]
-    schema = LabelSchema.objects.create(
+    # Deterministic related names let get_or_create recover the same rows when
+    # concurrent requests race on the tenant-unique campaign name.
+    schema, _ = LabelSchema.objects.get_or_create(
         tenant_id=tenant_id,
-        name=f"{SAMPLE_CAMPAIGN_NAME} · labels {suffix}",
-        kind=LabelSchema.Kind.CLASSIFICATION,
-        classes=list(SAMPLE_CLASSES),
+        name=f"{name} · labels",
+        defaults={"kind": LabelSchema.Kind.CLASSIFICATION, "classes": list(SAMPLE_CLASSES)},
     )
-    rubric = RubricRevision.objects.create(
+    rubric, _ = RubricRevision.objects.get_or_create(
         tenant_id=tenant_id,
-        name=f"{SAMPLE_CAMPAIGN_NAME} · rubric {suffix}",
-        guidelines_text=SAMPLE_GUIDELINES,
+        name=f"{name} · rubric",
+        defaults={"guidelines_text": SAMPLE_GUIDELINES},
     )
+    campaign, created = LabelingCampaign.objects.get_or_create(
+        tenant_id=tenant_id,
+        name=name,
+        defaults={
+            "project_id": project_id,
+            "seed_mode": LabelingCampaign.SeedMode.MANUAL,
+            "label_schema": schema,
+            "rubric": rubric,
+            "max_cycles": 1,
+            "budget_limit_dollars": 0.0,
+            "configuration": {"onboarding_sample": True, "provenance": SAMPLE_PROVENANCE},
+        },
+    )
+    if not created:
+        return campaign, False
+
     engine = CampaignEngine()
-    campaign = engine.create_campaign(
-        tenant_id=tenant_id,
-        name=SAMPLE_CAMPAIGN_NAME,
-        label_schema=schema,
-        rubric=rubric,
-        seed_mode=LabelingCampaign.SeedMode.MANUAL,
-        max_cycles=1,
-        budget_limit_dollars=0.0,
-        configuration={"onboarding_sample": True, "provenance": SAMPLE_PROVENANCE},
-    )
-    if project is not None:
-        campaign.project = project
-        campaign.save(update_fields=["project", "updated_at"])
-
     batch = engine.start_batch(campaign, [dict(item) for item in SAMPLE_CLASSIFICATION_ITEMS])
-    batch.status = "reviewing"
+    batch.status = CampaignBatch.Status.REVIEWING
     batch.save(update_fields=["status", "updated_at"])
     return campaign, True
