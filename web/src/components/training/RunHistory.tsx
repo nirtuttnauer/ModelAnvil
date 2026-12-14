@@ -1,8 +1,8 @@
 import { Badge, Button, Disclosure, RecordTable, StatusBadge } from '../ui';
-import { EmptyState } from '../Feedback';
-import { Identifier } from '../Identifier';
-import { LineChart } from '../Charts';
-import { DataInspector } from '../DataInspector';
+import { EmptyState } from '../shared/Feedback';
+import { Identifier } from '../shared/Identifier';
+import { LineChart } from '../shared/Charts';
+import { DataInspector } from '../shared/DataInspector';
 import { trainingMethodLabel, type DatasetRevision, type ModelVersion, type TrainingRun } from '../../api/training';
 import { formatDuration } from '../../api/first-run';
 import { VERDICT_TONE, bestRunsByData, loss } from '../run-detail/training-report-data';

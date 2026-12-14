@@ -1,10 +1,10 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { http, HttpResponse } from 'msw';
-import { ExternalCompute } from '../components/ExternalCompute';
+import { ExternalCompute } from '../components/operations/ExternalCompute';
 import { setActiveProjectId } from '../api/client';
 import '../design-system/index.css';
-import '../pages/operations.css';
+import '../pages/styles/operations.css';
 
 let allocations: Record<string, unknown>[] = [];
 let submissions: Record<string, unknown>[] = [];

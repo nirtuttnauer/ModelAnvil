@@ -354,7 +354,7 @@ test('listing accepts the real nullable fields of an unprepared draft revision',
 
 test('dataset page integration surface exists and typechecks with existing React dependencies', () => {
   const pageUrl = new URL('../src/pages/DatasetsPage.tsx', import.meta.url);
-  const cssUrl = new URL('../src/pages/datasets.css', import.meta.url);
+  const cssUrl = new URL('../src/pages/styles/datasets.css', import.meta.url);
   assert.ok(existsSync(pageUrl), 'DatasetsPage must exist before checking the integration surface');
   assert.ok(existsSync(cssUrl), 'scoped dataset styles must exist');
   const source = readEnglishSource(pageUrl);

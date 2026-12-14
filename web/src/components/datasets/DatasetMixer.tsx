@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Blend, Plus, X } from 'lucide-react';
 import { Badge, Button, LinkButton, Notice, RecordTable, Section, SegmentedControl, Select, TextControl } from '../ui';
-import { SegmentBar } from '../Charts';
+import { SegmentBar } from '../shared/Charts';
 import { apiRequest, errorMessage } from '../../api/client';
 import { CURRICULUM_LABELS, mixNotes, mixRequest, plannedShares, type Curriculum, type MixComponent, type MixPreview } from '../../api/dataset-mixing';
 import type { DatasetRevision } from '../../api/datasets';
 import { t } from '../../i18n';
-import '../dataset-mixer.css';
+import './dataset-mixer.css';
 
 const trainRows = (revision: DatasetRevision) => {
   const counts = (revision.metadata as { split_counts?: Record<string, number> } | undefined)?.split_counts;

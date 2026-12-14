@@ -5,9 +5,9 @@ import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
 import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
-import { DesktopRuntimeSetup } from '../components/DesktopRuntimeSetup';
+import { DesktopRuntimeSetup } from '../components/training/DesktopRuntimeSetup';
 import { t, tp } from '../i18n';
-import './get-started.css';
+import './styles/get-started.css';
 
 const START_COMMAND = 'python manage.py run_local';
 

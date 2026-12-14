@@ -1,5 +1,5 @@
 import { Disclosure, RecordTable, StatusBadge } from '../ui';
-import { Identifier } from '../Identifier';
+import { Identifier } from '../shared/Identifier';
 import type { Bounded, Checkpoint } from '../../api/run-detail';
 import { t } from '../../i18n';
 

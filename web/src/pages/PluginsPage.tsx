@@ -1,14 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
 import { Badge, Button, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
+import { EmptyState } from '../components/shared/Feedback';
 import { errorMessage } from '../api/client';
 import {
   PERMISSION_LABELS, RECIPE_LABELS, contributionSummary, downloadStarter, pluginKind, installAllBundled, installBundled, installUpload, listPlugins, sampleArguments, setPluginEnabled, testPluginTool, uninstallPlugin,
   type CatalogPlugin, type InstalledPlugin, type PluginKind, type PluginListing, type PluginReview,
 } from '../api/plugins';
 import { t, tp } from '../i18n';
-import './plugins.css';
+import './styles/plugins.css';
 
 const placementLabel = (placement: string) => ({ overview: t('plug.place.overview'), evaluation: t('plug.place.evaluation'), recipes: t('plug.place.recipes'), training: t('plug.place.training') } as Record<string, string>)[placement] ?? placement;
 

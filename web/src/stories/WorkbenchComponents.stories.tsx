@@ -1,16 +1,16 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
-import { PreflightChecklist, type PreflightReport } from '../components/PreflightChecklist';
-import { ResourcePicker, type ResourceOption } from '../components/ResourcePicker';
-import { MetricComparison } from '../components/MetricComparison';
-import { ReleaseGateChecklist } from '../components/ReleaseGateChecklist';
-import { LineagePanel, type LineagePath } from '../components/LineagePanel';
-import { InspectorPanel } from '../components/InspectorPanel';
-import { ContextBlockEditor, ContextBlockInputs } from '../components/ContextBlockEditor';
-import { RetrievalEvidenceCard } from '../components/RetrievalEvidenceCard';
+import { PreflightChecklist, type PreflightReport } from '../components/training/PreflightChecklist';
+import { ResourcePicker, type ResourceOption } from '../components/shared/ResourcePicker';
+import { MetricComparison } from '../components/shared/MetricComparison';
+import { ReleaseGateChecklist } from '../components/releases/ReleaseGateChecklist';
+import { LineagePanel, type LineagePath } from '../components/shared/LineagePanel';
+import { InspectorPanel } from '../components/shared/InspectorPanel';
+import { ContextBlockEditor, ContextBlockInputs } from '../components/context/ContextBlockEditor';
+import { RetrievalEvidenceCard } from '../components/context/RetrievalEvidenceCard';
 import { GpuTelemetry } from '../components/training/GpuTelemetry';
-import { objectInput } from '../components/form-data';
+import { objectInput } from '../components/shared/form-data';
 import '../design-system/index.css';
 import './workbench-stories.css';
 

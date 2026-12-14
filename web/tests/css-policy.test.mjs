@@ -5,12 +5,15 @@ import { readFileSync, readdirSync } from 'node:fs';
 // Page and component stylesheets hold layout only. Everything that styles an element or a primitive
 // lives in src/design-system (tokens → semantic → base → primitives) or in src/app.css (shell).
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');
-const sheets = (dir) => readdirSync(new URL(dir, import.meta.url)).filter(name => name.endsWith('.css')).map(name => [`${dir}${name}`, read(`${dir}${name}`)]);
 const stripComments = (css) => css.replace(/\/\*[\s\S]*?\*\//g, '');
 const selectors = (css) => [...stripComments(css).matchAll(/(?:^|[{};])\s*([^{};]+?)\s*\{/g)].map(match => match[1]).filter(selector => !selector.startsWith('@'));
 
-const pages = sheets('../src/pages/');
-const components = sheets('../src/components/');
+const pages = readdirSync(new URL('../src/pages/styles/', import.meta.url))
+  .filter(name => name.endsWith('.css'))
+  .map(name => [`../src/pages/styles/${name}`, read(`../src/pages/styles/${name}`)]);
+const components = readdirSync(new URL('../src/components/', import.meta.url), { recursive: true })
+  .filter(name => name.endsWith('.css'))
+  .map(name => [`../src/components/${name}`, read(`../src/components/${name}`)]);
 const legacy = /\.(panel|panel-title|panel-body|notice|state|badge|form-grid|detail-box|workspace-details|text-button|icon-button|resource-table|empty-state)(?![\w-])/;
 
 test('page stylesheets declare the layer order and wrap their rules in the pages layer', () => {

@@ -2,10 +2,10 @@ import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { apiPage, apiRequest, authHeaders, errorMessage, getActiveProjectId } from '../api/client';
 import { statusLabel } from '../api/status';
 import { Button, Disclosure, KeyValueList, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { DataInspector } from '../components/DataInspector';
+import { DataInspector } from '../components/shared/DataInspector';
 import { t } from '../i18n';
-import './ml-pages.css';
-import './specialists.css';
+import './styles/ml-pages.css';
+import './styles/specialists.css';
 
 type Model = { id: string; name: string; trained: boolean };
 type Job = { request_id: string; job_id: string; status: string; desired_action?: string; error?: string;

@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { http, HttpResponse } from 'msw';
 import { expect, userEvent, within, waitFor } from 'storybook/test';
-import { GuidedDecision } from '../components/GuidedDecision';
+import { GuidedDecision } from '../components/evaluation/GuidedDecision';
 import '../design-system/index.css';
 import './storybook.css';
 

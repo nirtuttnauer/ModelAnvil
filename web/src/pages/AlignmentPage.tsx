@@ -1,21 +1,21 @@
-import { Identifier } from '../components/Identifier';
+import { Identifier } from '../components/shared/Identifier';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { ConfigFields, RecordListEditor, VerifierFields } from '../components/FormEditors';
-import { alignmentFields, objectInput, preferenceFields, recordsInput } from '../components/form-data';
-import { useDraft, DraftIndicator } from '../components/Draft';
-import { DataInspector } from '../components/DataInspector';
+import { EmptyState } from '../components/shared/Feedback';
+import { ConfigFields, RecordListEditor, VerifierFields } from '../components/shared/FormEditors';
+import { alignmentFields, objectInput, preferenceFields, recordsInput } from '../components/shared/form-data';
+import { useDraft, DraftIndicator } from '../components/shared/Draft';
+import { DataInspector } from '../components/shared/DataInspector';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../api/client';
 import { allResources, type RegisteredModel } from '../api/resources';
 import { alignmentAction, createAlignmentPlan, preferencePairs, registerPreferences, type AlignmentRun, type PreferenceArtifact } from '../api/alignment';
-import { ResourceState } from '../components/ResourceState';
+import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
-import { BarChart, ChartPanel, LineChart } from '../components/Charts';
-import { numericEntries } from '../components/chart-data';
+import { BarChart, ChartPanel, LineChart } from '../components/shared/Charts';
+import { numericEntries } from '../components/shared/chart-data';
 import { CheckedAnswers } from '../components/alignment/CheckedAnswers';
 import { t } from '../i18n';
-import './ml-pages.css';
+import './styles/ml-pages.css';
 
 // A function, so labels follow the active language.
 const algorithmLabels = (): [string, string][] => [['dpo', t('align.algo.dpo')], ['reward_model', t('align.algo.reward')], ['ppo_rlhf', t('align.algo.ppo')], ['verifier_rl', t('align.algo.verifier')], ['grpo', t('align.algo.grpo')]];

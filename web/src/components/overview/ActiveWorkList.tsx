@@ -1,6 +1,6 @@
 import { Button, Section, StatusBadge } from '../ui';
-import { EmptyState } from '../Feedback';
-import { ResourceState } from '../ResourceState';
+import { EmptyState } from '../shared/Feedback';
+import { ResourceState } from '../shared/ResourceState';
 import { activeJobDisplayName, type ActiveJob } from '../../api/active-jobs';
 import { runHash } from '../../api/runs';
 import { t } from '../../i18n';
