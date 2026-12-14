@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import { CheckCheck, CircleSlash, FlaskConical, GraduationCap, Inbox, ShieldCheck, Wrench } from 'lucide-react';
 import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, Section, SegmentedControl, Select, Stat, StatRow, TextControl } from '../components/ui';
-import { EmptyState } from '../components/Feedback';
-import { CopyResponseButton } from '../components/MarkdownResponse';
-import { SelfImprovementPanel } from '../components/SelfImprovement';
-import { LiveDeploymentsPanel } from '../components/LiveDeployments';
-import { TextContent } from '../components/DataInspector';
+import { EmptyState } from '../components/shared/Feedback';
+import { CopyResponseButton } from '../components/shared/MarkdownResponse';
+import { SelfImprovementPanel } from '../components/annotation/SelfImprovement';
+import { LiveDeploymentsPanel } from '../components/deploy/LiveDeployments';
+import { TextContent } from '../components/shared/DataInspector';
 import { apiRequest, errorMessage } from '../api/client';
 import { inferenceBaseUrl } from '../api/connect-apps';
 import { listDeployments, type Deployment } from '../api/deployments';
@@ -13,7 +13,7 @@ import { addAsTest, defaultKind, defaultSetName, dismissFailure, fixRate, loadFa
 import { earlierTurns, lastQuestion } from '../api/traffic-capture';
 import type { TestSet } from '../api/test-sets';
 import { t, tp, type MessageKey } from '../i18n';
-import './inbox.css';
+import './styles/inbox.css';
 
 type View = 'new' | 'resolved';
 type Draft = { mode: 'fix'; reply: string } | { mode: 'test'; target: string; name: string; kind: 'help' | 'decline' };

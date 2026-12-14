@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Puzzle, SlidersHorizontal } from 'lucide-react';
 import { pluginContributions, presetDraft, RECIPE_LABELS, type Contributions } from '../../api/plugins';
-import type { useDraft } from '../Draft';
+import type { useDraft } from '../shared/Draft';
 import type { TrainingConfiguration } from '../../api/training-workspace';
 import { t } from '../../i18n';
 

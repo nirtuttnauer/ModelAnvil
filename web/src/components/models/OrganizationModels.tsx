@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
 import { BadgeCheck, Building2, Database, ExternalLink, FileWarning, Gauge, GitBranch, Globe, Layers, ShieldAlert, Target } from 'lucide-react';
 import { Badge, Button, Card, Field, LinkButton, Notice, Section } from '../ui';
-import { EmptyState } from '../Feedback';
-import { ResourceState } from '../ResourceState';
+import { EmptyState } from '../shared/Feedback';
+import { ResourceState } from '../shared/ResourceState';
 import { errorMessage } from '../../api/client';
 import { changeListing, changePublic, getExchange, orderListings, publicCardUrl, verdictTone, type ExchangeAction, type ExchangeListing, type PublicAction, type ScoreCheck } from '../../api/passport';
 import { runHash } from '../../api/runs';

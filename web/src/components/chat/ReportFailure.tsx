@@ -1,7 +1,7 @@
 import { useId, useState } from 'react';
 import { ThumbsDown } from 'lucide-react';
 import { Button, Dialog, MultilineControl, Select } from '../ui';
-import { TextContent } from '../DataInspector';
+import { TextContent } from '../shared/DataInspector';
 import { errorMessage } from '../../api/client';
 import { chatReport, PICKABLE_REASONS, reportFailure, type FailureReason } from '../../api/failure-inbox';
 import type { ChatMessage } from '../../api/inference';

@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Disclosure } from '../components/ui';
 import { CheckCheck, Database, Flame, MessageSquare } from 'lucide-react';
-import { TeamAccess } from '../components/TeamAccess';
-import { useCanReview, useReviewOnly } from '../components/Access';
+import { TeamAccess } from '../components/access/TeamAccess';
+import { useCanReview, useReviewOnly } from '../components/access/Access';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
-import { OnboardingChecklist } from '../components/OnboardingChecklist';
+import { OnboardingChecklist } from '../components/overview/OnboardingChecklist';
 import { NextStepCard } from '../components/overview/NextStepCard';
 import { GetStartedCard } from '../components/overview/GetStartedCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
@@ -16,8 +16,8 @@ import type { Project } from '../api/resources';
 import { nextExperimentAction, type ImprovementTraining, type OverviewEvaluation } from '../api/improvement';
 import { ForgeRecord } from '../components/delight/ForgeRecord';
 import type { MilestoneRun } from '../api/delight';
-import { PluginPanels } from '../components/PluginPanels';
-import './overview.css';
+import { PluginPanels } from '../components/plugins/PluginPanels';
+import './styles/overview.css';
 import { t, tp } from '../i18n';
 
 export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onProjectCreated, onPrerequisiteAdded, onCreateProject }: {

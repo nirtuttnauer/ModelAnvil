@@ -8,7 +8,7 @@ import { Suspense } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
 const bundle = await build({
-  input: fileURLToPath(new URL('../src/components/ScreenBoundary.tsx', import.meta.url)),
+  input: fileURLToPath(new URL('../src/components/shell/ScreenBoundary.tsx', import.meta.url)),
   external: ['react', 'react/jsx-runtime'], output: { format: 'cjs' }, write: false,
 });
 const module = { exports: {} };

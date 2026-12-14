@@ -1,6 +1,6 @@
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { checkedAnswerHeadline, checkedAnswerProgress, percent, type CheckedAnswerRun } from '../../api/checked-rl';
-import { LineChart } from '../Charts';
+import { LineChart } from '../shared/Charts';
 import { MetricSummary, Notice } from '../ui';
 
 /** How often the model's sampled answers pass the check, update by update. */

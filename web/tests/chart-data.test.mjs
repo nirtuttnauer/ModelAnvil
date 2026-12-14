@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chartRange, formatValue, interval, numericEntries, validPoints } from '../src/components/chart-data.ts';
+import { chartRange, formatValue, interval, numericEntries, validPoints } from '../src/components/shared/chart-data.ts';
 
 test('chart scales handle zero, single values, negatives, and missing measurements', () => {
   assert.deepEqual(chartRange([]), [0, 1]);
@@ -33,7 +33,7 @@ test('optimizer ticks preserve visible distinctions across small measured loss c
 });
 
 test('axis ticks are round numbers and whole steps stay whole', async () => {
-  const { niceTicks } = await import('../src/components/chart-data.ts');
+  const { niceTicks } = await import('../src/components/shared/chart-data.ts');
   assert.deepEqual(niceTicks(0, 50, 5, true).ticks, [0, 10, 20, 30, 40, 50]);
   assert.deepEqual(niceTicks(1, 3, 5, true).ticks, [1, 2, 3]);
   assert.deepEqual(niceTicks(1.372, 4.852).ticks, [1, 2, 3, 4, 5]);

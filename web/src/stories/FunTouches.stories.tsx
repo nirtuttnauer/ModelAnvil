@@ -1,7 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within } from 'storybook/test';
 import { http, HttpResponse } from 'msw';
-import { ArenaLeaderboard } from '../components/ArenaLeaderboard';
+import { ArenaLeaderboard } from '../components/evaluation/ArenaLeaderboard';
 import { SmallWinBanner } from '../components/delight/Celebration';
 import { setFunPref } from '../components/delight/useFun';
 import '../design-system/index.css';

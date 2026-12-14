@@ -1,12 +1,12 @@
 import { Button, Disclosure, KeyValueList, LinkButton, Notice, StatusBadge } from '../ui';
-import { Identifier } from '../Identifier';
+import { Identifier } from '../shared/Identifier';
 import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
 import { InferenceCheck } from './InferenceCheck';
 import { earlyStopSummary, type EarlyStopRecord } from '../../api/early-stopping';
 import { runDistillation } from '../../api/distillation';
-import { DeployModel } from '../DeployModel';
+import { DeployModel } from '../deploy/DeployModel';
 import { RunCost } from './RunCost';
 import { t } from '../../i18n';
 

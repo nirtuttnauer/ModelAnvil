@@ -1,6 +1,6 @@
 import { Button, Section, StatusBadge } from '../ui';
-import { EmptyState } from '../Feedback';
-import { ResourceState } from '../ResourceState';
+import { EmptyState } from '../shared/Feedback';
+import { ResourceState } from '../shared/ResourceState';
 import { runHash } from '../../api/runs';
 import type { OverviewEvaluation } from '../../api/improvement';
 import { evidenceTitle } from '../../api/evidence-label';

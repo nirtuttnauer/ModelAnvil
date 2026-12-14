@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, userEvent, within } from 'storybook/test';
-import { ConfigFields, ObjectFields, RecordListEditor, VerifierFields } from '../components/FormEditors';
-import { DataInspector } from '../components/DataInspector';
-import { alignmentFields, evaluationFields, objectInput, preferenceFields, recordsInput, sampleFields, spanFields, structuredInput, type FormField } from '../components/form-data';
+import { ConfigFields, ObjectFields, RecordListEditor, VerifierFields } from '../components/shared/FormEditors';
+import { DataInspector } from '../components/shared/DataInspector';
+import { alignmentFields, evaluationFields, objectInput, preferenceFields, recordsInput, sampleFields, spanFields, structuredInput, type FormField } from '../components/shared/form-data';
 import { preferencePairs } from '../api/alignment';
 import '../design-system/index.css';
 import './form-editor-stories.css';

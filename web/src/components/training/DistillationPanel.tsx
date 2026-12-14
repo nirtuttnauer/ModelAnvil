@@ -1,7 +1,7 @@
 import { GraduationCap } from 'lucide-react';
 import { Badge, Checkbox, SegmentedControl, Select } from '../ui';
 import { ALPHA_VALUES, alphaOptions, temperatureOptions, distillationBlocker, distillationSummary, teacherModels, type Alpha } from '../../api/distillation';
-import type { useDraft } from '../Draft';
+import type { useDraft } from '../shared/Draft';
 import type { TrainingConfiguration } from '../../api/training-workspace';
 import type { ModelVersion } from '../../api/training';
 import { t } from '../../i18n';

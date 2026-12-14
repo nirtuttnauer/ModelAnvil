@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dismissedVersions, downloadPercent, nextPollDelay, rememberDismissed, shouldReloadAfterChunkError, updateBannerView } from '../src/components/update-banner.ts';
+import { dismissedVersions, downloadPercent, nextPollDelay, rememberDismissed, shouldReloadAfterChunkError, updateBannerView } from '../src/components/shell/update-banner.ts';
 
 const base = { current: '0.2.1', latest: '0.2.1', update_available: false, checked: true, releases_url: 'https://example.invalid/releases' };
 const desktop = (values) => ({ ...base, desktop: { state: 'idle', version: null, notes: null, downloaded: null, total: null, error: null, available: true, ...values } });

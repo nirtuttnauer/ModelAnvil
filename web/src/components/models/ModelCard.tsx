@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, Download, ExternalLink, GraduationCap, ShieldCheck } from 'lucide-react';
 import { Badge, Button, Dialog, KeyValueList, LinkButton, Notice, Stat, StatRow } from '../ui';
-import { Feedback } from '../Feedback';
-import { MarkdownResponse } from '../MarkdownResponse';
+import { Feedback } from '../shared/Feedback';
+import { MarkdownResponse } from '../shared/MarkdownResponse';
 import { apiRequest, errorMessage } from '../../api/client';
 import { formatMemory } from '../../api/model-hardware';
 import {

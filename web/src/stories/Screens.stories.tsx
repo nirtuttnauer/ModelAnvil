@@ -6,7 +6,7 @@ import { resetMlFixtures } from './ml-fixtures';
 import { resetWorkspaceFixtures } from './workspace-fixtures';
 import { resetDataFixtures } from './data-fixtures';
 import { resetOperationsFixtures } from './operations-fixtures';
-import { resetDraftMemory } from '../components/Draft';
+import { resetDraftMemory } from '../components/shared/Draft';
 import './storybook.css';
 
 const meta = {

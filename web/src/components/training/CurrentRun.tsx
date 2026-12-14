@@ -1,13 +1,13 @@
 import { Disclosure, LinkButton, Notice, Section } from '../ui';
-import { ChartEmpty, LineChart } from '../Charts';
-import { ModelExport } from '../ModelExport';
-import { TrainingRunProgress } from '../TrainingRunProgress';
+import { ChartEmpty, LineChart } from '../shared/Charts';
+import { ModelExport } from '../models/ModelExport';
+import { TrainingRunProgress } from './TrainingRunProgress';
 import { RunDetailsPanel } from './RunDetailsPanel';
 import { GpuTelemetry } from './GpuTelemetry';
 import { evaluationHash } from '../../api/improvement';
 import { trainingLossSeries } from '../../api/training-progress';
 import type { ModelVersion, Tokenizer, TrainingRun } from '../../api/training';
-import { GuidedDecision } from '../GuidedDecision';
+import { GuidedDecision } from '../evaluation/GuidedDecision';
 import { useState } from 'react';
 import { finishHeadline, smarterReveal } from '../../api/delight';
 import { useFun } from '../delight/useFun';

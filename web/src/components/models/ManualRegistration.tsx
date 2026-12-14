@@ -2,7 +2,7 @@ import { useId, useState } from 'react';
 import { Button, Disclosure, MultilineField, Select, TextControl } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import { parseTasks, type ModelVersion } from '../../api/models';
-import { ModelCapabilities } from '../ModelCapabilities';
+import { ModelCapabilities } from './ModelCapabilities';
 import { t } from '../../i18n';
 
 type Form = 'model' | 'cpu' | null;
