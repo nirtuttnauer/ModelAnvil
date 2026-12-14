@@ -1,0 +1,43 @@
+services:
+  runner:
+    image: ${MODELANVIL_RUNNER_IMAGE:-ghcr.io/nirtuttnauer/modelanvil-runner:latest}
+    restart: unless-stopped
+    environment:
+      MODELANVIL_URL: ${MODELANVIL_URL:?Set MODELANVIL_URL to your ModelAnvil server URL}
+      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_WORKER_TOKEN:?Set MODELANVIL_WORKER_TOKEN from the worker pool}
+      MODELANVIL_WORKER_ID: ${MODELANVIL_WORKER_ID:?Set MODELANVIL_WORKER_ID}
+      MODELANVIL_POOL: ${MODELANVIL_POOL:-default}
+      MODELANVIL_EXECUTOR: ${MODELANVIL_EXECUTOR:-modelanvil.runners.training.executor:training_worker_executor}
+      MODELANVIL_RESULT_EGRESS: ${MODELANVIL_RESULT_EGRESS:-envelope}
+      MODELANVIL_POLL_SECONDS: ${MODELANVIL_POLL_SECONDS:-2.0}
+      MODELANVIL_HEARTBEAT_SECONDS: ${MODELANVIL_HEARTBEAT_SECONDS:-10.0}
+    volumes:
+      - runner_cache:/app/storage
+    security_opt: [no-new-privileges:true]
+
+  runner-gpu:
+    profiles: [gpu]
+    image: ${MODELANVIL_RUNNER_GPU_IMAGE:-ghcr.io/nirtuttnauer/modelanvil-runner-gpu:latest}
+    restart: unless-stopped
+    environment:
+      MODELANVIL_URL: ${MODELANVIL_URL:?Set MODELANVIL_URL to your ModelAnvil server URL}
+      MODELANVIL_WORKER_TOKEN: ${MODELANVIL_WORKER_TOKEN:?Set MODELANVIL_WORKER_TOKEN from the worker pool}
+      MODELANVIL_WORKER_ID: ${MODELANVIL_WORKER_ID:?Set MODELANVIL_WORKER_ID}
+      MODELANVIL_POOL: ${MODELANVIL_POOL:-gpu}
+      MODELANVIL_EXECUTOR: ${MODELANVIL_EXECUTOR:-modelanvil.runners.training.executor:training_worker_executor}
+      MODELANVIL_RESULT_EGRESS: ${MODELANVIL_RESULT_EGRESS:-envelope}
+      MODELANVIL_POLL_SECONDS: ${MODELANVIL_POLL_SECONDS:-2.0}
+      MODELANVIL_HEARTBEAT_SECONDS: ${MODELANVIL_HEARTBEAT_SECONDS:-10.0}
+    volumes:
+      - runner_cache:/app/storage
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    security_opt: [no-new-privileges:true]
+
+volumes:
+  runner_cache:

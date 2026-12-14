@@ -1,3 +1,4 @@
+{{- if .Values.worker.enabled }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -6,7 +7,7 @@ metadata:
     app.kubernetes.io/name: modelanvil-worker
     app.kubernetes.io/instance: {{ .Release.Name }}
 spec:
-  replicas: 2
+  replicas: {{ .Values.worker.replicaCount | default 2 }}
   selector:
     matchLabels:
       app.kubernetes.io/name: modelanvil-worker
@@ -19,13 +20,24 @@ spec:
     spec:
       containers:
         - name: worker
-          image: "{{ .Values.image.repository }}:{{ .Values.image.tag | default .Chart.AppVersion }}"
-          imagePullPolicy: {{ .Values.image.pullPolicy }}
-          command: ["python", "manage.py", "run_executor"]
+          image: "{{ .Values.worker.image.repository }}:{{ .Values.worker.image.tag | default .Chart.AppVersion }}"
+          imagePullPolicy: {{ .Values.worker.image.pullPolicy }}
           env:
-            - name: DJANGO_SETTINGS_MODULE
-              value: "modelanvil.settings"
-            - name: DEPLOYMENT_MODE
-              value: "{{ .Values.deploymentMode }}"
+            - name: MODELANVIL_ENDPOINT
+              value: {{ .Values.worker.endpoint | default (printf "http://%s-api:%v/api/v1/workers/" .Release.Name .Values.service.port) | quote }}
+            - name: MODELANVIL_POOL
+              value: {{ .Values.worker.pool | quote }}
+            - name: MODELANVIL_WORKER_ID
+              value: {{ .Values.worker.workerId | quote }}
+            - name: MODELANVIL_EXECUTOR
+              value: {{ .Values.worker.executor | quote }}
+            - name: MODELANVIL_RESULT_EGRESS
+              value: {{ .Values.worker.resultEgress | quote }}
+            - name: MODELANVIL_WORKER_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ .Values.worker.existingSecret }}
+                  key: token
           resources:
             {{- toYaml .Values.resources.worker | nindent 12 }}
+{{- end }}

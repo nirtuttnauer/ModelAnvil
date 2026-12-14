@@ -8,8 +8,11 @@ import importlib
 import hashlib
 import math
 import os
+import platform
 import re
+import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -335,28 +338,108 @@ def load_executor(spec):
         raise ValueError("Executor must name a trusted installed module:callable.") from None
 
 
+def detect_hardware_capabilities():
+    """Best-effort hardware probe for runner startup and pool registration."""
+    caps = {
+        "os": platform.system().lower(),
+        "arch": platform.machine().lower(),
+        "cpu_count": os.cpu_count() or 1,
+        "accelerators": [],
+    }
+    if hasattr(os, "sysconf") and "SC_PAGE_SIZE" in os.sysconf_names and "SC_PHYS_PAGES" in os.sysconf_names:
+        try:
+            caps["memory_bytes"] = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+        except (ValueError, OSError):
+            pass
+    nvidia_smi = shutil.which("nvidia-smi")
+    if nvidia_smi:
+        try:
+            out = subprocess.check_output(
+                [nvidia_smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                text=True, timeout=5, stderr=subprocess.DEVNULL,
+            )
+            for line in out.splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) >= 2 and parts[0]:
+                    entry = {"type": "cuda", "name": parts[0]}
+                    if parts[1].isdigit():
+                        entry["memory_mb"] = int(parts[1])
+                    caps["accelerators"].append(entry)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not caps["accelerators"]:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                for idx in range(torch.cuda.device_count()):
+                    props = torch.cuda.get_device_properties(idx)
+                    caps["accelerators"].append({
+                        "type": "cuda",
+                        "name": props.name,
+                        "memory_mb": int(props.total_memory // (1024 * 1024)),
+                    })
+            elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+                caps["accelerators"].append({"type": "mps", "name": "Apple Silicon GPU"})
+        except Exception:
+            pass
+    return caps
+
+
+def _normalize_worker_endpoint(value):
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if value.endswith("/api/v1/workers/"):
+        return value
+    if value.endswith("/api/v1/workers"):
+        return value + "/"
+    return value.rstrip("/") + "/api/v1/workers/"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", required=True, help="HTTPS URL ending in /api/v1/workers/")
-    parser.add_argument("--worker-id", required=True, type=int)
-    parser.add_argument("--pool", required=True)
-    parser.add_argument("--executor", required=True, help="Trusted operator-installed module:callable")
+    parser.add_argument("--detect-hardware", action="store_true",
+                        help="Print detected hardware capabilities as JSON and exit")
+    parser.add_argument("--endpoint",
+                        default=os.environ.get("MODELANVIL_ENDPOINT") or os.environ.get("MODELANVIL_URL") or "",
+                        help="HTTPS URL ending in /api/v1/workers/ (or env MODELANVIL_ENDPOINT / MODELANVIL_URL)")
+    parser.add_argument("--worker-id", type=int,
+                        default=int(os.environ["MODELANVIL_WORKER_ID"]) if os.environ.get("MODELANVIL_WORKER_ID", "").isdigit() else None)
+    parser.add_argument("--pool", default=os.environ.get("MODELANVIL_POOL", ""))
+    parser.add_argument("--executor",
+                        default=os.environ.get("MODELANVIL_EXECUTOR", "modelanvil.runners.training.executor:training_worker_executor"),
+                        help="Trusted operator-installed module:callable (or env MODELANVIL_EXECUTOR)")
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--allow-loopback-http", action="store_true", help="Local development only")
+    parser.add_argument("--allow-loopback-http", action="store_true",
+                        default=os.environ.get("MODELANVIL_ALLOW_LOOPBACK_HTTP", "").lower() in {"1", "true", "yes"},
+                        help="Local development only")
     parser.add_argument("--request-timeout", type=float, default=10.0)
-    parser.add_argument("--heartbeat-seconds", type=float, default=10.0)
-    parser.add_argument("--poll-seconds", type=float, default=2.0)
+    parser.add_argument("--heartbeat-seconds", type=float,
+                        default=float(os.environ.get("MODELANVIL_HEARTBEAT_SECONDS", "10.0")))
+    parser.add_argument("--poll-seconds", type=float,
+                        default=float(os.environ.get("MODELANVIL_POLL_SECONDS", "2.0")))
     parser.add_argument("--artifact-max-bytes", type=int, default=16 * 1024 * 1024,
                         help="Verified input byte cap (1 byte through 64 MiB; default 16 MiB)")
-    parser.add_argument("--result-egress", choices=["envelope", "metadata_only"], default="envelope",
+    parser.add_argument("--result-egress", choices=["envelope", "metadata_only"],
+                        default=os.environ.get("MODELANVIL_RESULT_EGRESS", "envelope"),
                         help="Local result boundary; a stricter pool policy also applies")
     args = parser.parse_args(argv)
+    if args.detect_hardware:
+        print(json.dumps(detect_hardware_capabilities(), indent=2))
+        return 0
+    endpoint = _normalize_worker_endpoint(args.endpoint)
+    if not endpoint:
+        parser.error("--endpoint (or MODELANVIL_ENDPOINT / MODELANVIL_URL) is required.")
+    if args.worker_id is None:
+        parser.error("--worker-id (or MODELANVIL_WORKER_ID) is required.")
+    if not args.pool:
+        parser.error("--pool (or MODELANVIL_POOL) is required.")
     try:
         if not math.isfinite(args.poll_seconds) or args.poll_seconds <= 0:
             raise ValueError("Polling delay must be positive and finite.")
         executor = load_executor(args.executor)
         agent = RemoteWorkerAgent(
-            endpoint_url=args.endpoint, worker_token=os.environ.get("MODELANVIL_WORKER_TOKEN", ""),
+            endpoint_url=endpoint, worker_token=os.environ.get("MODELANVIL_WORKER_TOKEN", ""),
             worker_id=args.worker_id, pool=args.pool, timeout=args.request_timeout,
             heartbeat_interval=args.heartbeat_seconds, allow_loopback_http=args.allow_loopback_http,
             result_egress=args.result_egress,

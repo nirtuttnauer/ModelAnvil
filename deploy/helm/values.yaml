@@ -2,9 +2,23 @@
 replicaCount: 2
 
 image:
-  repository: modelanvil/control-plane
+  repository: ghcr.io/nirtuttnauer/modelanvil-api
   pullPolicy: IfNotPresent
-  tag: "1.0.0"
+  tag: "latest"
+
+worker:
+  enabled: true
+  replicaCount: 2
+  image:
+    repository: ghcr.io/nirtuttnauer/modelanvil-runner-gpu
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  endpoint: ""
+  pool: "default"
+  workerId: "1"
+  executor: "modelanvil.runners.training.executor:training_worker_executor"
+  resultEgress: "envelope"
+  existingSecret: "modelanvil-worker-secret"
 
 service:
   type: ClusterIP
