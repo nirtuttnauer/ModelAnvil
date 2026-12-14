@@ -43,11 +43,22 @@ class DurableEvaluationTests(TestCase):
             name='Evaluation cases', period='lifetime', unit='evaluation_cases', limit_amount=50)
         self.request = {'pool': self.evaluator.pool_id, 'budget_policy_id': str(self.case_budget.policy_id), 'max_tokens': 2}
 
-    def queued(self, cases=None):
+    def queued(self, cases=None, *, shard_count=1, seed=0):
         run_id = self.pending_eval(candidate=self.candidate, baseline=self.base, cases=cases)
-        response = self.client.post(f'/api/v1/evaluation-runs/{run_id}/execute/', self.request, format='json')
-        self.assertEqual(response.status_code, 202, response.data)
+        request = dict(self.request)
+        if shard_count != 1 or seed != 0:
+            request.update(shard_count=shard_count, seed=seed)
+        response = self.client.post(f'/api/v1/evaluation-runs/{run_id}/execute/', request, format='json')
+        self.assertEqual(response.status_code, 202, response.content)
         return EvaluationRun.all_objects.get(run_id=run_id)
+
+    def run_shard(self, run, index):
+        job = Job.all_objects.get(job_id=run.protocol_ref['shard_plan']['shards'][index]['job_id'])
+        outcome = execute_claim(self.evaluator, claim_job(self.evaluator, job), evaluation_worker_executor)
+        self.assertTrue(outcome['committed'], outcome)
+        job.refresh_from_db()
+        self.assertEqual(job.status, 'succeeded', JobAttempt.all_objects.filter(job=job).first().error)
+        return job
 
     def test_actual_transformer_candidate_and_baseline_with_idempotent_queue_and_completion(self):
         run = self.queued()
@@ -88,6 +99,110 @@ class DurableEvaluationTests(TestCase):
         self.assertEqual(detail['inputs']['case_coverage']['missing'], 0)
         self.assertEqual(detail['evidence']['level'], 'integrated_execution')
         self.assertEqual(self.client.get(f'/api/v1/run-details/evaluation/{run.run_id}/attempts/').status_code, 200)
+
+    def test_sharded_report_is_identical_to_single_runner_and_accounted_once(self):
+        cases = [{'case_id': f'case-{index}', 'sample_id': f'sample-{index}', 'input_prompt': 'x',
+                  'expected_output': 'unmatched', 'slice': 'held-out' if index % 2 else 'all'} for index in range(6)]
+        single = self.queued(cases)
+        self.run_shard(single, 0)
+        single.refresh_from_db()
+        self.assertEqual(single.status, 'completed')
+        sharded = self.queued(cases, shard_count=3, seed=17)
+        plan = sharded.protocol_ref['shard_plan']
+        self.assertEqual(plan['shard_count'], 3)
+        self.assertEqual(plan['seed'], 17)
+        self.assertEqual(plan['aggregation_rule'], 'merge_case_results_by_case_id_then_aggregate_full_suite')
+        self.assertEqual(plan['sample_ids'], [f'sample-{index}' for index in range(6)])
+        self.assertEqual(sorted(case_id for shard in plan['shards'] for case_id in shard['case_ids']),
+                         sorted(case['case_id'] for case in cases))
+        self.assertEqual(len(Job.all_objects.filter(payload__run_id=str(sharded.run_id))), 4)
+        self.assertEqual(BudgetReservation.all_objects.filter(policy=self.case_budget).count(), 2)
+        for index in (2, 0, 1):  # Completion order must not affect the merged report.
+            self.run_shard(sharded, index)
+        sharded.refresh_from_db()
+        self.assertEqual(sharded.status, 'completed')
+        fields = ('case_id', 'input_prompt', 'expected_output', 'candidate_output', 'score', 'passed', 'slice_name')
+        self.assertEqual(list(sharded.case_results.order_by('case_id').values(*fields)),
+                         list(single.case_results.order_by('case_id').values(*fields)))
+        self.assertEqual(sharded.protocol_ref['baseline_results'], single.protocol_ref['baseline_results'])
+        self.assertEqual(sharded.protocol_ref['task_report'], single.protocol_ref['task_report'])
+        metric_fields = ('key', 'slice_name', 'value', 'sample_count', 'uncertainty_interval')
+        self.assertEqual(list(sharded.metrics.order_by('key', 'slice_name').values(*metric_fields)),
+                         list(single.metrics.order_by('key', 'slice_name').values(*metric_fields)))
+        overhead = sharded.protocol_ref['shard_overhead']
+        self.assertGreaterEqual(overhead['planning_ms'], 0)
+        self.assertGreater(overhead['transfer_bytes'], 0)
+        self.assertGreaterEqual(overhead['merge_ms'], 0)
+        self.assertEqual(overhead['coordinator_job_id'], str(sharded.job.job_id))
+        self.assertIn('3 deterministic shards', sharded.protocol_ref['execution_evidence']['source'])
+        event = UsageEvent.all_objects.get(provider_event_key=f'evaluation:{sharded.job.job_id}')
+        self.assertEqual((event.quantity, event.detail['committed_cases']), (6, 6))
+        self.assertEqual(BudgetReservation.all_objects.get(job_id=sharded.job.job_id).settled_amount, 6)
+        sharded.job.refresh_from_db()
+        self.assertEqual(sharded.job.status, 'succeeded')
+
+    def test_dead_shard_retries_without_losing_completed_shards(self):
+        cases = [{'case_id': str(index), 'input_prompt': 'x', 'expected_output': 'unmatched'} for index in range(6)]
+        run = self.queued(cases, shard_count=3, seed=5)
+        surviving = self.run_shard(run, 1)
+        shard = run.protocol_ref['shard_plan']['shards'][0]
+        first = Job.all_objects.get(job_id=shard['job_id'])
+        descriptor = claim_job(self.evaluator, first)
+        original = ExecutionContext.heartbeat
+
+        def interrupted(context, progress=None):
+            # The worker dies after committing one case of this shard.
+            if first.pk == context.attempt.job_id and run.case_results.filter(case_id__in=shard['case_ids']).count() >= 1:
+                context.lease_lost = True
+                return False
+            return original(context, progress)
+
+        with patch.object(ExecutionContext, 'heartbeat', interrupted):
+            outcome = execute_claim(self.evaluator, descriptor, evaluation_worker_executor)
+        self.assertFalse(outcome['committed'])
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.case_results.count()), ('running', 3))
+        self.assertFalse(run.metrics.exists())
+        self.assertEqual(UsageEvent.all_objects.filter(unit='evaluation_cases').count(), 0)
+        JobAttempt.all_objects.filter(job=first, status='running').update(
+            lease_expires_at=timezone.now()-timedelta(seconds=1))
+        self.assertEqual(reconcile_expired_leases(), 1)
+        retried = self.run_shard(run, 0)
+        surviving.refresh_from_db(); retried.refresh_from_db()
+        self.assertEqual((surviving.attempt_count, retried.attempt_count), (1, 2))
+        self.assertEqual(run.case_results.count(), 4)
+        self.run_shard(run, 2)
+        run.refresh_from_db()
+        self.assertEqual((run.status, run.case_results.count()), ('completed', 6))
+        self.assertEqual(UsageEvent.all_objects.get(unit='evaluation_cases').quantity, 6)
+        self.assertEqual(BudgetReservation.all_objects.get(policy=self.case_budget).settled_amount, 6)
+
+    def test_sharded_cancellation_stops_all_shards_and_settles_only_committed_cases(self):
+        cases = [{'case_id': str(index), 'input_prompt': 'x', 'expected_output': 'unmatched'} for index in range(4)]
+        run = self.queued(cases, shard_count=2)
+        first = Job.all_objects.get(job_id=run.protocol_ref['shard_plan']['shards'][0]['job_id'])
+        descriptor = claim_job(self.evaluator, first)
+        response = self.client.post(f'/api/v1/evaluation-runs/{run.run_id}/cancel/', {}, format='json')
+        self.assertEqual(response.status_code, 202, response.content)
+        run.refresh_from_db()
+        self.assertEqual(run.status, 'cancelled')
+        self.assertEqual(BudgetReservation.all_objects.get(policy=self.case_budget).settled_amount, 0)
+        outcome = execute_claim(self.evaluator, descriptor, evaluation_worker_executor)
+        self.assertTrue(outcome['committed'], outcome)
+        self.assertEqual(run.case_results.count(), 0)
+        for shard in run.protocol_ref['shard_plan']['shards']:
+            job = Job.all_objects.get(job_id=shard['job_id'])
+            self.assertEqual(job.desired_action, 'cancel')
+            self.assertIsNone(claim_job(self.evaluator, job))
+        self.assertEqual(UsageEvent.all_objects.get(unit='evaluation_cases').quantity, 0)
+        self.assertFalse(run.metrics.exists())
+
+    def test_shard_count_is_bounded_before_budget_allocation(self):
+        run_id = self.pending_eval(candidate=self.candidate, baseline=self.base)
+        response = self.client.post(f'/api/v1/evaluation-runs/{run_id}/execute/',
+                                    {**self.request, 'shard_count': 33}, format='json')
+        self.assertEqual(response.status_code, 400, response.content)
+        self.assertFalse(BudgetReservation.all_objects.filter(policy=self.case_budget).exists())
 
     def test_nonprotected_suite_rejected_before_allocation(self):
         run_id = self.pending_eval(candidate=self.candidate, baseline=self.base)
@@ -219,7 +334,7 @@ class DurableEvaluationTests(TestCase):
         self.assertEqual(self.client.post(f'/api/v1/evaluation-runs/{run_id}/execute/', self.request, format='json').status_code, 400)
         observe_local_worker(self.evaluator, 'cpu-evaluation', self.credential)
         response = self.client.post(f'/api/v1/evaluation-runs/{run_id}/execute/', self.request, format='json')
-        self.assertEqual(response.status_code, 202, response.data)
+        self.assertEqual(response.status_code, 202, response.content)
         run = EvaluationRun.all_objects.get(run_id=run_id)
         run.protocol_ref['pins']['build_digest'] = 'changed'
         run.save()

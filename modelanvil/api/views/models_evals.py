@@ -506,13 +506,16 @@ class EvaluationRunViewSet(TenantScopedViewSet):
             pool_id = serializers.IntegerField(min_value=1).run_validation(request.data.get('pool'))
             policy_id = serializers.UUIDField().run_validation(request.data.get('budget_policy_id'))
             maximum = serializers.IntegerField(min_value=1, max_value=32).run_validation(request.data.get('max_tokens', 8))
+            from modelanvil.runners.eval_worker import MAX_EVALUATION_SHARDS
+            shard_count = serializers.IntegerField(min_value=1, max_value=MAX_EVALUATION_SHARDS).run_validation(request.data.get('shard_count', 1))
+            seed = serializers.IntegerField(min_value=0, max_value=2147483647).run_validation(request.data.get('seed', 0))
             pool = WorkerPool.all_objects.filter(pk=pool_id, tenant_id=run.tenant_id).first()
             policy = BudgetPolicy.all_objects.filter(policy_id=policy_id, tenant_id=run.tenant_id).first()
             if not pool or not policy:
                 raise NotFound()
             existing = bool(run.job_id)
             try:
-                queue_evaluation(run, pool=pool, policy=policy, max_tokens=maximum)
+                queue_evaluation(run, pool=pool, policy=policy, max_tokens=maximum, shard_count=shard_count, seed=seed)
             except (ValueError, TypeError, KeyError) as exc:
                 raise serializers.ValidationError({'execution': str(exc)}) from exc
             return Response(self.get_serializer(run).data, status=200 if existing else 202)
@@ -544,18 +547,26 @@ class EvaluationRunViewSet(TenantScopedViewSet):
             raise serializers.ValidationError('This evaluation has no worker job to cancel.')
         job = Job.all_objects.select_for_update().get(pk=selected.job_id, tenant_id=selected.tenant_id)
         run = self.get_queryset().select_for_update().get(pk=selected.pk)
-        if job.status == Job.Status.QUEUED:
-            job.status = Job.Status.CANCELLED
-            job.desired_action = Job.DesiredAction.CANCEL
-            job.save(update_fields=['status', 'desired_action', 'updated_at'])
-            finalize_evaluation(job, 'cancelled')
-        elif job.status == Job.Status.RUNNING:
-            job.desired_action = Job.DesiredAction.CANCEL
-            job.save(update_fields=['desired_action', 'updated_at'])
-        elif job.status != Job.Status.CANCELLED:
+        plan = run.protocol_ref.get('shard_plan') or {}
+        if job.status == Job.Status.SUCCEEDED or job.status == Job.Status.FAILED:
             return Response({'detail': 'This evaluation job is already terminal.'}, status=409)
+        jobs = [job]
+        if plan.get('shard_count', 1) > 1:
+            jobs.extend(Job.all_objects.select_for_update().filter(tenant_id=run.tenant_id,
+                payload__type='qualified_evaluation', payload__run_id=str(run.run_id)).exclude(pk=job.pk).order_by('pk'))
+        was_queued = job.status == Job.Status.QUEUED
+        for selected_job in jobs:
+            if selected_job.status not in (Job.Status.QUEUED, Job.Status.RUNNING):
+                continue
+            selected_job.desired_action = Job.DesiredAction.CANCEL
+            if selected_job.status == Job.Status.QUEUED:
+                selected_job.status = Job.Status.CANCELLED
+            selected_job.save(update_fields=['status', 'desired_action', 'updated_at'])
+        if was_queued or plan.get('shard_count', 1) > 1:
+            finalize_evaluation(job, 'cancelled')
         run.refresh_from_db()
-        return Response(self.get_serializer(run).data, status=202 if job.status == 'running' else 200)
+        running = any(selected_job.status == Job.Status.RUNNING for selected_job in jobs)
+        return Response(self.get_serializer(run).data, status=202 if running else 200)
 
     @action(detail=True, methods=["get"])
     def cases(self, request, run_id=None):
