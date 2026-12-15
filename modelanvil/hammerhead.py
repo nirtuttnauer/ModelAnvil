@@ -576,14 +576,68 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
     import torch.nn.functional as F
 
     item = family(name)
-    if item.name != 'nano':
-        planned = plan(name, backend='mps' if torch.backends.mps.is_available() else 'cpu',
-                       memory_bytes=DEFAULT_MEMORY, sequence=2048)
+def backend_for(device):
+    prefix = (device or 'cpu').split(':')[0]
+    if prefix not in planner.BACKENDS:
+        raise ValueError(f'Device must be one of: {", ".join(planner.BACKENDS)}.')
+    return prefix
+
+
+def device_memory_bytes(device):
+    """Memory the planner may use on this device, observed rather than assumed."""
+    import torch
+    backend = backend_for(device)
+    if backend in ('cuda', 'rocm', 'xpu'):
+        index = int(device.split(':')[1]) if ':' in device else 0
+        return int(torch.cuda.get_device_properties(index).total_memory)
+    if backend == 'mps':
+        recommended = getattr(torch.mps, 'recommended_max_memory', None)
+        if recommended is not None:
+            return int(recommended())
+        return int(torch.mps.driver_allocated_memory())
+    from modelanvil.runners.training.hardware import total_memory_bytes
+    memory = total_memory_bytes()
+    if not memory:
+        raise ValueError('Host memory is unknown; pass memory_bytes explicitly.')
+    return int(memory)
+
+
+def admit_training_size(name, *, device, memory_bytes=None, sequence=2048):
+    """Plan a full-parameter run on this device; refuse before any weights are built."""
+    backend = backend_for(device)
+    memory_bytes = memory_bytes or device_memory_bytes(device)
+    settings = planner.Settings(method='full', precision='fp32' if backend == 'cpu' else 'bf16',
+                                sequence=min(sequence, family(name).shape.max_positions), micro_batch=1,
+                                gradient_checkpointing=True, optimizer='adamw', strategy='single', devices=1)
+    result = planner.check(family(name).shape, settings, backend=backend, memory_bytes=memory_bytes)
+    return {'fits': result['fit']['status'] != 'too_large', 'status': result['fit']['status'],
+            'device': device, 'memory_bytes': memory_bytes, 'total_bytes': result['total_bytes'],
+            'advice': result.get('advice', []), 'settings': asdict(settings)}
+
+
+def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=None, seed=0,
+          corpus_root=None, learning_rate=3e-3, log_every=50, sample_after=True,
+          tokenizer='byte', vocab_size=8192, focus='general', use_uibank=False, memory_bytes=None):
+    """Pretrain Hammerhead from random initialization, then write a checkpoint and a sample.
+
+    ``tokenizer='bpe'`` trains a byte-level BPE on the corpus itself; ``focus='ui'``
+    keeps the UI files and can add UIBank's exported references. No alignment stage
+    follows: the result is a base model without refusal training. Any size runs on a
+    device whose memory plan fits; the cost line says what a real pretrain takes.
+    """
+    import torch
+    import torch.nn.functional as F
+
+    item = family(name)
+    device = device or ('mps' if torch.backends.mps.is_available() else 'cuda' if torch.cuda.is_available() else 'cpu')
+    admitted = admit_training_size(name, device=device, memory_bytes=memory_bytes, sequence=context or 2048)
+    if not admitted['fits']:
         cost = pretraining_cost(name)
+        advice = ', then '.join(change['change'] for change in admitted['advice']) or 'choose a smaller size'
         raise ValueError(
-            f'Hammerhead-{name} needs about {cost["tokens"] / 1e9:.0f}B tokens '
-            f'(~{cost["gpu_days_at_400_tflops"]:.0f} GPU-days at 400 TFLOP/s); '
-            f'this checkout only pretrains the local size. Plan: {json.dumps(planned["memory"]["fit"])}')
+            f'Hammerhead-{name} does not fit on {device} ({admitted["total_bytes"] / GIB:.1f} GiB needed). '
+            f'To fit: {advice}. A full pretrain also needs about {cost["tokens"] / 1e9:.0f}B tokens '
+            f'(~{cost["gpu_days_at_400_tflops"]:.0f} GPU-days at 400 TFLOP/s).')
 
     root = Path(corpus_root or Path(__file__).resolve().parents[1])
     raw, manifest = training_corpus(root, focus=focus, use_uibank=use_uibank)

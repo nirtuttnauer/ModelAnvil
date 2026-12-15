@@ -90,6 +90,11 @@ class FamilyTests(SimpleTestCase):
             self.assertEqual(hammerhead.uibank_text(('dashboard',)), 'UI text')
             self.assertEqual(run.call_args.args[0][:3], ['uibank', 'export', '--query'])
 
+    def test_training_admission_follows_the_device(self):
+        self.assertFalse(hammerhead.admit_training_size('5b', device='mps', memory_bytes=48 * GIB)['fits'])
+        self.assertTrue(hammerhead.admit_training_size('1b', device='cuda', memory_bytes=80 * GIB)['fits'])
+        self.assertFalse(hammerhead.admit_training_size('1b', device='cpu', memory_bytes=8 * GIB)['fits'])
+
     @unittest.skipUnless(TOKENIZERS, 'tokenizers is not installed')
     def test_bpe_tokenizer_round_trips_and_compresses(self):
         text = ('def button():\n    return "<button className=\'px-4 py-2\' />"\n' * 200)
