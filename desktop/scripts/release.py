@@ -412,6 +412,11 @@ def main(argv: list[str] | None = None) -> int:
         help="fail unless this updater target is present",
     )
     manifest.set_defaults(run=command_manifest)
+    sign_windows = commands.add_parser(
+        "sign-windows", help="sign extra Windows executables (the bundled Python)"
+    )
+    sign_windows.add_argument("files", nargs="+")
+    sign_windows.set_defaults(run=command_sign_windows)
     args = parser.parse_args(argv)
     try:
         return args.run(args)

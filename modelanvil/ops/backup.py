@@ -13,6 +13,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import sys
 import tempfile
 from dataclasses import asdict, dataclass
 from datetime import datetime, timezone
@@ -60,8 +61,24 @@ class _RedactingJSONSerializer(DjangoJSONSerializer):
         return data
 
 
+# macOS maps these roots into /private (<root> -> private/<name>) and TMPDIR
+# lives under /var, so every temporary path traverses one of them. They are
+# OS-level links, not user-controlled, so they are the only symlinks allowed.
+_DARWIN_ROOT_LINKS = {"/var": "private/var", "/tmp": "private/tmp", "/etc": "private/etc"}
+
+
+def _is_darwin_root_link(path: Path) -> bool:
+    if sys.platform != "darwin":
+        return False
+    target = _DARWIN_ROOT_LINKS.get(str(path))
+    try:
+        return target is not None and os.readlink(path) == target
+    except OSError:
+        return False
+
+
 def _confine(path: str | os.PathLike[str], *, label: str) -> Path:
-    """Return an absolute path that does not escape through ``..`` or a symlink."""
+    """Return a canonical absolute path that does not escape through ``..`` or a symlink."""
     raw = Path(path)
     if ".." in raw.parts:
         raise ValueError(f"{label} must not contain '..'")
@@ -73,9 +90,9 @@ def _confine(path: str | os.PathLike[str], *, label: str) -> Path:
         if part in ("", ".", ".."):
             raise ValueError(f"{label} must not contain '..'")
         current = current / part
-        if current.is_symlink():
+        if current.is_symlink() and not _is_darwin_root_link(current):
             raise ValueError(f"{label} must not traverse a symlink")
-    return current
+    return Path(os.path.realpath(current))
 
 
 def _read_nofollow(path: Path) -> bytes:
