@@ -322,6 +322,127 @@ def start_phone_link(data_dir: Path) -> None:
     threading.Thread(target=resume, name='phone-link-resume', daemon=True).start()
 
 
+MANAGED_WORKER_SERVICES = ('recipes', 'specialists')
+_WORKER_SUPERVISORS_LOCK = threading.Lock()
+_WORKER_SUPERVISORS: dict[str, 'ManagedWorkerSupervisor'] = {}
+
+
+def _tail_error_line(log_path: Path) -> str:
+    try:
+        lines = [line.strip() for line in log_path.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
+        return lines[-1][:300] if lines else ''
+    except OSError:
+        return ''
+
+
+class ManagedWorkerSupervisor:
+    """Supervises a desktop recipe or specialist worker subprocess and tracks live status/failures (#289)."""
+
+    def __init__(self, data_dir: Path, service_name: str):
+        self.data_dir = data_dir
+        self.service_name = service_name
+        self.log_path = data_dir / 'logs' / f'{service_name}-worker.log'
+        self._stop = threading.Event()
+        self._lock = threading.Lock()
+        self._child: subprocess.Popen | None = None
+        self._status = 'starting'
+        self._restarts = 0
+        self._last_exit_code: int | None = None
+        self._last_error = ''
+
+    def command(self) -> list[str]:
+        return [sys.executable, '-s', '-m', 'modelanvil.desktop', '--data-dir', str(self.data_dir), '--service', self.service_name]
+
+    def snapshot(self) -> dict[str, object]:
+        with self._lock:
+            return {
+                'service': self.service_name,
+                'status': self._status,
+                'pid': self._child.pid if self._child and self._child.poll() is None else None,
+                'restarts': self._restarts,
+                'last_exit_code': self._last_exit_code,
+                'last_error': self._last_error,
+                'log_path': str(self.log_path),
+            }
+
+    def stop(self) -> None:
+        self._stop.set()
+        with self._lock:
+            child = self._child
+            self._status = 'stopped'
+        if child is not None and child.poll() is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5.0)
+            except subprocess.TimeoutExpired:
+                child.kill()
+
+    def run(self) -> None:
+        delay = 5.0
+        self.log_path.parent.mkdir(parents=True, exist_ok=True)
+        while not self._stop.is_set():
+            with self.log_path.open('a', encoding='utf-8') as log:
+                child = subprocess.Popen(
+                    self.command(),
+                    cwd=str(ROOT),
+                    stdin=subprocess.PIPE,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    env=os.environ.copy(),
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
+                )
+                with self._lock:
+                    self._child = child
+                    self._status = 'running'
+                exit_code = child.wait()
+            if self._stop.is_set():
+                break
+            error_line = _tail_error_line(self.log_path) if exit_code != 0 else ''
+            with self._lock:
+                self._child = None
+                self._last_exit_code = exit_code
+                self._last_error = error_line or (f'Worker exited with code {exit_code}' if exit_code != 0 else '')
+                self._status = 'failed' if exit_code != 0 else 'stopped'
+                self._restarts += 1
+            if exit_code != 0:
+                print(f'Desktop {self.service_name} worker exited ({exit_code}): {self._last_error}', file=sys.stderr, flush=True)
+            self._stop.wait(delay)
+            delay = min(delay * 2, 300.0)
+
+    def start(self) -> None:
+        threading.Thread(target=self.run, name=f'{self.service_name}-worker-supervisor', daemon=True).start()
+
+
+def start_managed_workers(data_dir: Path) -> list[ManagedWorkerSupervisor]:
+    import atexit
+
+    started: list[ManagedWorkerSupervisor] = []
+    with _WORKER_SUPERVISORS_LOCK:
+        for service_name in MANAGED_WORKER_SERVICES:
+            if service_name in _WORKER_SUPERVISORS:
+                continue
+            sup = ManagedWorkerSupervisor(data_dir, service_name)
+            _WORKER_SUPERVISORS[service_name] = sup
+            sup.start()
+            started.append(sup)
+    if started:
+        atexit.register(stop_managed_workers)
+    return started
+
+
+def stop_managed_workers() -> None:
+    with _WORKER_SUPERVISORS_LOCK:
+        supervisors = list(_WORKER_SUPERVISORS.values())
+        _WORKER_SUPERVISORS.clear()
+    for sup in supervisors:
+        sup.stop()
+
+
+def desktop_worker_status() -> list[dict[str, object]]:
+    with _WORKER_SUPERVISORS_LOCK:
+        return [sup.snapshot() for sup in _WORKER_SUPERVISORS.values()]
+
+
 def run_service(name: str, device: str) -> None:
     from django.core.management import call_command
 
@@ -333,6 +454,10 @@ def run_service(name: str, device: str) -> None:
         call_command('run_home_training')
     elif name == 'phone-link':
         call_command('run_phone_link')
+    elif name == 'recipes':
+        call_command('run_recipes')
+    elif name == 'specialists':
+        call_command('run_specialists')
     else:
         raise SystemExit(f'Unknown service: {name}')
 
@@ -366,7 +491,7 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
     parser.add_argument('--threads', type=int, default=8)
     parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
-    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training', 'phone-link'], help=argparse.SUPPRESS)
+    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training', 'phone-link', 'recipes', 'specialists'], help=argparse.SUPPRESS)
     parser.add_argument('--device', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
@@ -396,6 +521,7 @@ def main(argv: list[str] | None = None) -> None:
         desktop_runtime.on_installed(supervisor.restart_soon)
         supervisor.start()
     start_model_builds()
+    start_managed_workers(data_dir)
     start_home_training(data_dir)
     start_phone_link(data_dir)
 
