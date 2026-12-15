@@ -1,6 +1,8 @@
 """Pinned CPU inference with per-case fenced commits and durable accounting."""
 import hashlib
 import json
+import random
+import time
 from contextlib import contextmanager, nullcontext
 from pathlib import Path
 
@@ -227,11 +229,67 @@ def verified_evaluation_inputs(run):
     return inputs
 
 
+MAX_EVALUATION_SHARDS = 32
+AGGREGATION_RULE = 'merge_case_results_by_case_id_then_aggregate_full_suite'
+
+
+def partition_evaluation_cases(cases, shard_count, seed):
+    """A reproducible, exhaustive partition; suite order is retained within each shard."""
+    if type(shard_count) is not int or not 1 <= shard_count <= MAX_EVALUATION_SHARDS:
+        raise ValueError(f'Choose 1–{MAX_EVALUATION_SHARDS} evaluation shards.')
+    if type(seed) is not int or not 0 <= seed <= 2147483647:
+        raise ValueError('Choose an evaluation seed between 0 and 2147483647.')
+    if shard_count > len(cases):
+        raise ValueError('The shard count cannot exceed the number of evaluation cases.')
+    ordered = list(cases)
+    random.Random(seed).shuffle(ordered)
+    return [ordered[index::shard_count] for index in range(shard_count)]
+
+
+def _sample_id(case):
+    return str(case.get('sample_id') or case['case_id'])
+
+
+def _evaluation_jobs(run):
+    return {str(job.job_id): job for job in Job.all_objects.filter(
+        tenant_id=run.tenant_id, payload__type='qualified_evaluation', payload__run_id=str(run.run_id))}
+
+
+def _shard_states(run, current_job=None, status=None):
+    jobs = _evaluation_jobs(run)
+    states = []
+    for shard in run.protocol_ref.get('shard_plan', {}).get('shards', []):
+        job = jobs.get(shard['job_id'])
+        states.append({**shard, 'status': status if current_job and shard['job_id'] == str(current_job.job_id)
+                       else job.status if job else 'missing',
+                       'attempt_count': job.attempt_count if job else 0})
+    return states
+
+
+def _requested_shard(descriptor):
+    return descriptor['payload'].get('shard_index')
+
+
+def _job_owns_shard(job, run, shard_index):
+    if job.pk == run.job_id:
+        return True  # Single-shard run or merge coordinator.
+    return any(shard['job_id'] == str(job.job_id) and shard['shard_index'] == shard_index
+               for shard in run.protocol_ref.get('shard_plan', {}).get('shards', []))
+
+
 @transaction.atomic
-def queue_evaluation(run, *, pool, policy, max_tokens):
+def queue_evaluation(run, *, pool, policy, max_tokens, shard_count=1, seed=0):
     from modelanvil.runners import guided_evaluation as guided
     native = run.protocol_ref.get('profile') == guided.PROFILE
+    if type(shard_count) is not int or not 1 <= shard_count <= MAX_EVALUATION_SHARDS:
+        raise ValueError(f'Choose 1–{MAX_EVALUATION_SHARDS} evaluation shards.')
+    if type(seed) is not int or not 0 <= seed <= 2147483647:
+        raise ValueError('Choose an evaluation seed between 0 and 2147483647.')
+    if shard_count > len(run.suite_version.cases):
+        raise ValueError('The shard count cannot exceed the number of evaluation cases.')
     request = {'pool': pool.pk, 'budget_policy_id': str(policy.policy_id), 'max_tokens': max_tokens}
+    if shard_count != 1 or seed != 0:
+        request.update(shard_count=shard_count, seed=seed)
     if run.job_id:
         if run.protocol_ref.get('execution_request') != request:
             raise ValueError('This evaluation already has a different frozen execution request.')
@@ -259,18 +317,34 @@ def queue_evaluation(run, *, pool, policy, max_tokens):
         raise ValueError('Connect an installed evaluation worker with matching runtime, device and sufficient memory.')
     if policy.tenant_id != run.tenant_id or policy.unit != 'evaluation_cases' or policy.currency:
         raise ValueError('Select an enabled evaluation_cases quantity budget.')
+    planning_started = time.perf_counter()
+    partitions = partition_evaluation_cases(run.suite_version.cases, shard_count, seed)
     job_id = uuid7()
     BudgetReservation.reserve(tenant_id=run.tenant_id, policy=policy, job_id=job_id,
                               estimated_amount=len(run.suite_version.cases))
+    payload = {'type': 'qualified_evaluation', 'run_id': str(run.run_id)}
+    # The coordinator stays queued until shards finish (lower claim priority). It is
+    # the run's public job and the single owner of budget/cancellation/fencing.
     job = Job.all_objects.create(tenant_id=run.tenant_id, job_id=job_id, pool=pool,
-        name=f'Evaluation {str(run.run_id)[:8]}', requirements=requirements,
-        payload={'type': 'qualified_evaluation', 'run_id': str(run.run_id)})
+        name=f'Evaluation {str(run.run_id)[:8]}', requirements=requirements, payload=payload,
+        priority=-1 if shard_count > 1 else 0)
     OutboxEvent.all_objects.create(tenant_id=run.tenant_id,
         topic=dispatch_topic(run.tenant_id, pool.queue_name, pool.name),
         payload={'event_type': 'job.queued', 'job_id': str(job.job_id)})
+    shards = []
+    for index, cases in enumerate(partitions):
+        child = job if shard_count == 1 else Job.all_objects.create(tenant_id=run.tenant_id, pool=pool,
+            name=f'Evaluation {str(run.run_id)[:8]} shard {index + 1}/{shard_count}', requirements=requirements,
+            payload={**payload, 'shard_index': index, 'coordinator_job_id': str(job.job_id)})
+        shards.append({'shard_index': index, 'job_id': str(child.job_id),
+                       'sample_ids': [_sample_id(case) for case in cases],
+                       'case_ids': [case['case_id'] for case in cases]})
+    shard_plan = {'shard_count': shard_count, 'seed': seed, 'aggregation_rule': AGGREGATION_RULE,
+                  'sample_ids': [_sample_id(case) for case in run.suite_version.cases], 'shards': shards,
+                  'planning_ms': round((time.perf_counter() - planning_started) * 1000, 3)}
     run.job = job
     run.protocol_ref = {**{key: run.protocol_ref[key] for key in ('profile', 'training_run_id') if key in run.protocol_ref},
-        'execution_request': request, 'pins': inputs['pins'],
+        'execution_request': request, 'pins': inputs['pins'], 'shard_plan': shard_plan,
         'total_cases': len(run.suite_version.cases), 'completed_cases': 0, 'baseline_results': [],
         'execution_evidence': {'level': 'configuration_only', 'source': ('Budgeted native evaluation awaiting actual case outputs.' if native else
                                                                         'Budgeted phone evaluation awaiting actual case outputs.' if device == 'phone' else
@@ -291,7 +365,12 @@ def locked_run(context, run_id):
     if job.desired_action == 'cancel':
         context.cancel_requested = True
         raise ValueError('Evaluation cancellation requested.')
-    return EvaluationRun.all_objects.select_for_update().get(run_id=run_id, tenant_id=job.tenant_id, job=job)
+    run = EvaluationRun.all_objects.select_for_update().get(run_id=run_id, tenant_id=job.tenant_id)
+    if run.status in ('completed', 'failed', 'cancelled'):
+        raise ValueError('Evaluation is already terminal; no further cases can be committed.')
+    if not _job_owns_shard(job, run, getattr(context, 'shard_index', None)):
+        raise ValueError('Evaluation shard does not match the frozen partition.')
+    return run
 
 
 def _worker_can_evaluate(worker, requirements, memory, connection_state):
@@ -343,11 +422,17 @@ def predictor(version, inputs, run, max_tokens, context):
 
 def evaluation_worker_executor(descriptor, context):
     from modelanvil.runners import guided_evaluation as guided
+    context.shard_index = _requested_shard(descriptor)
     if context.attempt.worker.capabilities.get('memory_bytes', 0) < MEMORY_BYTES:
         raise ValueError('Evaluation worker memory is below the runtime requirement.')
     run = EvaluationRun.all_objects.select_related('suite_version', 'candidate_model_version__tokenizer',
         'baseline_model_version__tokenizer').get(run_id=descriptor['payload']['run_id'],
-            tenant_id=context.attempt.tenant_id, job=context.attempt.job_id)
+            tenant_id=context.attempt.tenant_id)
+    if not _job_owns_shard(context.attempt.job, run, context.shard_index):
+        raise ValueError('Evaluation shard does not match the frozen partition.')
+    if (context.shard_index is None and run.protocol_ref.get('shard_plan', {}).get('shard_count', 1) > 1
+            and run.status != 'pending'):
+        return  # A late coordinator claim cannot rewrite or duplicate a published merge.
     native = run.protocol_ref.get('profile') == guided.PROFILE
     max_tokens = run.protocol_ref['pins']['max_tokens']
     inputs = resolve_inputs(run, max_tokens)
@@ -365,14 +450,18 @@ def evaluation_worker_executor(descriptor, context):
         current.save(update_fields=['status', 'started_at', 'protocol_ref', 'updated_at'])
     # The guided profile loads the adapter once and scores its exact base by disabling the adapter.
     with (guided.native_predictors(run, max_tokens, context) if native else nullcontext(None)) as native_predict:
-        pending = [case for case in run.suite_version.cases
-                   if not run.case_results.filter(case_id=case['case_id']).exists()]
+        if context.shard_index is None:
+            cases = run.suite_version.cases
+        else:
+            cases = [case for case in run.suite_version.cases
+                     if case['case_id'] in set(run.protocol_ref['shard_plan']['shards'][context.shard_index]['case_ids'])]
+        pending = [case for case in cases if not run.case_results.filter(case_id=case['case_id']).exists()]
         for offset in range(0, len(pending), EVAL_CHUNK_CASES):
             chunk = pending[offset:offset + EVAL_CHUNK_CASES]
             # One model load per chunk and model, not per case: each local session copies, re-hashes and loads
             # the weights, which dominated small-model evaluations. Results still commit one case at a time.
             outputs = predict_chunk(native_predict, run.candidate_model_version, inputs['candidate'], run, max_tokens,
-                                    context, chunk, run.case_results.count() / len(run.suite_version.cases))
+                                    context, chunk, (offset + len(chunk)) / len(cases))
             if outputs is None:
                 return
             baseline_outputs = [None] * len(chunk)
@@ -458,26 +547,63 @@ def before_after_report(run, baseline):
 
 @transaction.atomic
 def finalize_evaluation(job, status):
-    run = EvaluationRun.all_objects.select_for_update().filter(job=job, tenant_id=job.tenant_id).first()
-    if run is None:
+    run = EvaluationRun.all_objects.select_for_update().filter(
+        tenant_id=job.tenant_id, run_id=job.payload.get('run_id')).first()
+    if run is None or not _job_owns_shard(job, run, job.payload.get('shard_index')):
         raise ValueError('Evaluation job has no matching owner.')
     if run.status in ('completed', 'failed', 'cancelled'):
         return run
-    rows = list(run.case_results.values('case_id', 'passed', 'score', 'slice_name'))
+    rows = list(run.case_results.order_by('case_id').values('case_id', 'passed', 'score', 'slice_name'))
     complete = len(rows) == run.protocol_ref['total_cases']
+    plan = run.protocol_ref.get('shard_plan') or {}
+    shard_count = plan.get('shard_count', 1)
+    states = _shard_states(run, job, status) if shard_count > 1 else []
+    coordinator = shard_count == 1 or job.pk == run.job_id
+    settled = all(state['status'] in ('succeeded', 'failed', 'cancelled', 'interrupted') for state in states)
+    if shard_count > 1 and not coordinator and status != 'cancelled' and not settled:
+        return run  # Other shards keep their cases and retry independently.
+    if shard_count > 1 and coordinator and status == 'succeeded' and not settled:
+        return run
     terminal = 'completed' if status == 'succeeded' and complete else 'cancelled' if status == 'cancelled' else 'failed'
+    if shard_count > 1 and coordinator and status == 'succeeded' and settled:
+        terminal = 'completed' if complete and all(state['status'] == 'succeeded' for state in states) else 'failed'
+    merge_started = time.perf_counter()
     if terminal == 'completed':
         for metric in _aggregate_metrics(rows):
             EvaluationMetric.all_objects.get_or_create(tenant_id=run.tenant_id, run=run,
                 key=metric['key'], slice_name=metric['slice_name'], defaults={k:v for k,v in metric.items() if k not in ('key','slice_name')})
-        baseline = run.protocol_ref['baseline_results']
+        baseline = sorted(run.protocol_ref['baseline_results'], key=lambda row: row['case_id'])
+        run.protocol_ref['baseline_results'] = baseline
         run.protocol_ref['baseline_metrics'] = _aggregate_metrics(baseline) if baseline else []
         run.protocol_ref['task_report'] = before_after_report(run, baseline)
+        if shard_count > 1:
+            # These are the canonical shard result payloads transferred into the
+            # shared report, not an estimate of model-inference or network costs.
+            by_case = {row['case_id']: row for row in baseline}
+            full_results = {row.case_id: {'case_id': row.case_id, 'input_prompt': row.input_prompt,
+                'expected_output': row.expected_output, 'candidate_output': row.candidate_output,
+                'score': row.score, 'passed': row.passed, 'slice_name': row.slice_name}
+                for row in run.case_results.order_by('case_id')}
+            transfer_bytes = sum(len(json.dumps({'candidate': [full_results[case_id] for case_id in state['case_ids']],
+                'baseline': [by_case[case_id] for case_id in state['case_ids'] if case_id in by_case]},
+                sort_keys=True, separators=(',', ':')).encode('utf-8')) for state in states)
+            run.protocol_ref['shard_overhead'] = {'planning_ms': plan['planning_ms'], 'transfer_bytes': transfer_bytes,
+                'transfer_unit': 'canonical_json_bytes', 'merge_ms': round((time.perf_counter() - merge_started) * 1000, 3),
+                'shard_states': states, 'coordinator_job_id': str(run.job.job_id)}
+            run.protocol_ref['execution_evidence']['source'] += (
+                f' Results merged from {shard_count} deterministic shards (seed {plan["seed"]}); '
+                f'aggregation: {plan["aggregation_rule"]}.')
+    if shard_count > 1:
+        run.protocol_ref['shard_plan']['states'] = states
     run.status = terminal; run.completed_at = timezone.now()
     run.save(update_fields=['status', 'completed_at', 'protocol_ref', 'updated_at'])
-    reservation = BudgetReservation.all_objects.get(job_id=job.job_id, tenant_id=run.tenant_id)
+    # The coordinator owns the single reservation and usage event, whichever
+    # shard finishes the run. It stays queued only as the public/cancel handle.
+    coordinator_job = run.job
+    reservation = BudgetReservation.all_objects.get(job_id=coordinator_job.job_id, tenant_id=run.tenant_id)
     if reservation.state == 'reserved':
         reservation.settle(len(rows))
-    UsageEvent.record(tenant_id=run.tenant_id, provider_event_key=f'evaluation:{job.job_id}', quantity=len(rows),
+    UsageEvent.record(tenant_id=run.tenant_id, provider_event_key=f'evaluation:{coordinator_job.job_id}', quantity=len(rows),
         unit='evaluation_cases', reservation=reservation,
         detail={'run_id': str(run.run_id), 'committed_cases': len(rows), 'complete': complete})
+    Job.all_objects.filter(pk=coordinator_job.pk, status=Job.Status.QUEUED).update(status=Job.Status.SUCCEEDED)
