@@ -17,7 +17,7 @@ For RabbitMQ dispatch, run `manage.py consume_worker --worker-id ID --executor p
 
 ## Worker credentials
 
-An administrator registering a worker receives a one-time `worker_token` in the registration response. It is tenant- and worker-bound, stored only as a hash, and expires after 30 days by default (`MODELANVIL_WORKER_CREDENTIAL_SECONDS` configures the lifetime). The token can call only the worker claim, heartbeat, result, attempt-scoped input-grant discovery, and explicitly granted input-artifact download endpoints; it cannot access the tenant artifact registry or uploads. Use `POST /api/v1/workers/{worker_id}/credential/revoke/` with an administrator API key to revoke it. Do not log or persist the registration response as ordinary application output.
+An administrator registering a worker receives a one-time `worker_token` in the registration response. It is tenant- and worker-bound, stored only as a hash, and expires after 30 days by default (`MODELANVIL_WORKER_CREDENTIAL_SECONDS` configures the lifetime). The token can call only the worker claim, heartbeat, result, attempt-scoped input-grant discovery, and explicitly granted input-artifact download endpoints; it cannot access the tenant artifact registry or uploads. Use `POST /api/v1/workers/{worker_id}/credential/revoke/` with an administrator API key to revoke it. Do not log or persist the registration response as ordinary application output. There is no automatic rotation endpoint: provision a replacement, restart the worker with it, then revoke the old credential. See [runner deployment](../../deploy/runner/README.md) for enrollment, secure secret provisioning, GHCR authentication, expiry and the exact rotation procedure.
 
 ## Outbound HTTP worker
 
@@ -41,7 +41,7 @@ For private workers, also pin `--result-egress metadata_only` locally before sta
 
 Pool policy changes cannot recall bytes already sent by an old or noncompliant client. Local pinning is the agent's pre-transmission boundary, not a sandbox for trusted executor code, a content/privacy classifier, or protection against covert channels in permitted metadata. The control-to-worker job payload is not minimized by this result-only policy.
 
-This implements the outbound execution protocol, a bounded result-egress mode, and the input-download hook below, **not** a completed private-data gateway: artifact residency/egress rules, output-artifact transfer, credential rotation/provisioning, and disconnected/reconnected private-worker qualification remain outstanding. Do not treat it as qualified for workloads requiring those unimplemented boundaries. See `--help` for polling/heartbeat/timeout controls.
+This implements the outbound execution protocol, a bounded result-egress mode, and the input-download hook below, **not** a completed private-data gateway: artifact residency/egress rules, output-artifact transfer, automated credential rotation, and disconnected/reconnected private-worker qualification remain outstanding. Do not treat it as qualified for workloads requiring those unimplemented boundaries. See `--help` for polling/heartbeat/timeout controls.
 
 ### Attempt-scoped input artifact downloads
 

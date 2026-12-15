@@ -1,4 +1,4 @@
-import { apiPage, apiRequest, nextPagePath, type ApiPage } from './client.ts';
+import { apiDownloadJsonl, apiPage, apiRequest, nextPagePath, type ApiPage } from './client.ts';
 
 export async function allResources<T>(path: string, token: string, signal?: AbortSignal, scope: 'project' | 'organization' = 'project'): Promise<T[]> {
   const items: T[] = [];
@@ -14,12 +14,32 @@ export async function allResources<T>(path: string, token: string, signal?: Abor
   return items;
 }
 
-export async function downloadJson(path: string, token: string, filename: string) {
-  const value = await apiRequest<unknown>(path, token);
-  const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }));
+function saveBlob(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url; link.download = filename; link.click();
   setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+export async function downloadJson(path: string, token: string, filename: string) {
+  const value = await apiRequest<unknown>(path, token);
+  saveBlob(new Blob([JSON.stringify(value, null, 2)], { type: 'application/json' }), filename);
+}
+
+export type SnapshotExportFormat = 'modelanvil' | 'label_studio' | 'hf_jsonl';
+
+export async function downloadAnnotationSnapshot(
+  snapshot: { snapshot_id: string; cycle_no: number },
+  token: string,
+  exportFormat: SnapshotExportFormat = 'modelanvil',
+) {
+  const suffix = exportFormat === 'modelanvil' ? '' : `-${exportFormat === 'hf_jsonl' ? 'hf_datasets' : exportFormat}`;
+  const extension = exportFormat === 'hf_jsonl' ? 'jsonl' : 'json';
+  const query = exportFormat === 'modelanvil' ? '' : `?export_format=${exportFormat}`;
+  const path = `/api/v1/annotation-snapshots/${snapshot.snapshot_id}/export/${query}`;
+  const filename = `labels-cycle-${snapshot.cycle_no}${suffix}.${extension}`;
+  if (exportFormat === 'hf_jsonl') saveBlob(await apiDownloadJsonl(path, token), filename);
+  else await downloadJson(path, token, filename);
 }
 
 export interface ModelCapabilities {

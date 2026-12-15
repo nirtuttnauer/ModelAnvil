@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
 import { questionInput, queueSpecialist, uploadOcrImage, type SpecialistCatalog, type SpecialistKind, type SpecialistResult } from '../api/specialists';
 import { LayoutRegions, SpecialistJobs } from '../components/specialists/SpecialistJobs';
+import { DesktopWorkerStatus } from '../components/DesktopWorkerStatus';
 import { t } from '../i18n';
 import './styles/ml-pages.css';
 import './styles/specialists.css';
@@ -59,8 +60,11 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
       apiPage<{ policy_id: string; name: string; unit: string; enabled: boolean; currency: string }>('/api/v1/budget-policies/', token, c.signal),
     ]).then(([models, poolPage, datasetPage, policyPage]) => {
       if (c.signal.aborted) return;
+      const specialistPolicies = policyPage.results.filter(p => p.enabled && p.unit === 'specialist_attempts' && !p.currency);
       setCatalog(models); setPools(poolPage.results); setDatasets(datasetPage.results);
-      setPolicies(policyPage.results.filter(p => p.enabled && p.unit === 'specialist_attempts' && !p.currency));
+      setPolicies(specialistPolicies);
+      setJobPool(current => current || (poolPage.results.length === 1 ? String(poolPage.results[0].id) : ''));
+      setBudget(current => current || (specialistPolicies.length === 1 ? specialistPolicies[0].policy_id : ''));
       setOcrModel(models.models.find(m => m.kind === 'ocr')?.id || '');
       setLayaModel(models.models.find(m => m.kind === 'laya')?.id || '');
     }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); });
@@ -129,6 +133,7 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
   const entry = catalog?.catalog[kind];
   return <div className="ml-page">
     <Section title={t('spec.title')} description={t('spec.hint')} actions={<Button type="button" variant="primary" disabled={disabled || !catalog} onClick={() => setAcquireOpen(true)}>{t('spec.add')}</Button>}>
+      <DesktopWorkerStatus token={token} kind="specialists" />
       {error && <Notice tone="error" role="alert">{error}</Notice>}
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       {busy && <p role="status" className="muted">{t('spec.busy', { label: busy })}</p>}

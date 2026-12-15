@@ -6,14 +6,14 @@ import { readRecords, recordsInput, sampleFields, spanFields, structuredInput } 
 import { resourceHash, handoffHash } from '../api/resource-routes';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { DataInspector } from '../components/shared/DataInspector';
-import { useDraft, DraftIndicator } from '../components/shared/Draft';
-import { useEffect, useId, useRef, useState } from 'react';
+import { DraftScope, useDraft, DraftIndicator } from '../components/shared/Draft';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ApiRequestError, apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
-import { allResources, downloadJson, type RegisteredModel } from '../api/resources';
+import { allResources, downloadAnnotationSnapshot, type RegisteredModel, type SnapshotExportFormat } from '../api/resources';
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/shared/Charts';
-import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, validLabel, validateSamples, type AnnotationTask as Task, type Review } from '../api/annotation';
+import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
 import './styles/ml-pages.css';
 import './styles/annotation.css';
 import { ApplicationFeedback } from '../components/annotation/ApplicationFeedback';
@@ -26,7 +26,7 @@ function kindLabel(kind: string): string {
   return known.includes(kind) ? t(`ann.kind.${kind}` as 'ann.kind.classification') : kind.replaceAll('_', ' ');
 }
 
-interface Batch { batch_id: string; cycle_no: number; status: string; sample_count: number; reviewed_count: number; approved_count: number; drafting_model_id: string | null }
+interface Batch { batch_id: string; cycle_no: number; status: string; sample_count: number; reviewed_count: number; approved_count: number; drafting_model_id: string | null; selection_policy?: string; accepted_without_edit_rate?: number | null }
 interface Snapshot { dataset_revision_id?: string | null; snapshot_id: string; cycle_no: number; item_count: number; manifest_digest: string }
 interface LabelForecast {
   state: 'reached' | 'needs_cycles' | 'not_improving' | 'unsteady' | 'out_of_reach' | 'forecast';
@@ -43,11 +43,22 @@ function forecastText(f: LabelForecast): string {
   if (f.state === 'out_of_reach') return t('ann.forecastOutOfReach', { goal, times: f.max_growth || 20, count: f.current_labels });
   return t(f.state === 'reached' ? 'ann.forecastReached' : f.state === 'unsteady' ? 'ann.forecastUnsteady' : 'ann.forecastNotImproving', { goal });
 }
+interface ThroughputCycle {
+  cycle_no: number; reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
+  accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+  total_active_seconds: number; timed_review_count: number;
+}
+interface ReviewThroughput {
+  reviewed_count: number; approved_count: number; accepted_without_edit_count: number;
+  accepted_without_edit_rate: number | null; labels_per_hour: number | null; median_seconds_per_approved_label: number | null;
+  total_active_seconds: number; timed_review_count: number;
+  idle_gap_cap_seconds: number; policy: string; cycles: ThroughputCycle[];
+}
 interface Campaign {
   configuration?: { source_revision?: string; protected_source_groups?: string[]; audit_sample_refs?: string[] }; campaign_id: string; name: string; status: string; seed_mode: string; current_cycle: number; max_cycles: number;
   budget_limit_dollars: number; accumulated_cost_dollars: number; active_model_id: string | null;
   label_schema: { kind: string; classes: string[] }; rubric: { guidelines_text: string } | null;
-  batches: Batch[]; snapshots: Snapshot[]; label_forecast?: LabelForecast | null;
+  batches: Batch[]; snapshots: Snapshot[]; label_forecast?: LabelForecast | null; review_throughput?: ReviewThroughput | null;
 }
 function spanRows(raw: string): boolean {
   try { return readRecords(raw).every(row => Object.keys(row).every(key => ['start', 'end', 'label'].includes(key))); }
@@ -57,12 +68,16 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const campaignFormId = useId(), batchFormId = useId();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [models, setModels] = useState<RegisteredModel[]>([]);
-  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean, autoAdvance: true as boolean });
+  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean });
   const [campaignId, setCampaignId] = selectionDraft.field('campaignId');
   const [batchId, setBatchId] = selectionDraft.field('batchId');
   const [queue, setQueue] = useState<{ key: string; tasks: Task[] }>({ key: '', tasks: [] });
   const [blindReview, setBlindReview] = selectionDraft.field('blindReview');
-  const [autoAdvance, setAutoAdvance] = selectionDraft.field('autoAdvance');
+  const draftScope = useContext(DraftScope);
+  const preferenceScope = draftScope?.organization || 'device';
+  const [autoAdvance, setAutoAdvanceState] = useState<boolean>(() => readAutoAdvance(undefined, preferenceScope));
+  useEffect(() => { setAutoAdvanceState(readAutoAdvance(undefined, preferenceScope)); }, [preferenceScope]);
+  function setAutoAdvance(enabled: boolean) { setAutoAdvanceState(enabled); writeAutoAdvance(enabled, undefined, preferenceScope); }
   const queueKey = `${batchId}:${blindReview}`;
   const tasks = queue.key === queueKey ? queue.tasks : [];
   function setTasks(update: (current: Task[]) => Task[]) { setQueue(current => current.key === queueKey ? { ...current, tasks: update(current.tasks) } : current); }
@@ -92,8 +107,9 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const [cycles, setCycles] = draft.field('cycles');
   const [budget, setBudget] = draft.field('budget');
   const [auditRefs, setAuditRefs] = draft.field('auditRefs');
-  const batchDraft = useDraft('annotation-batch', { samples: '', importOpen: false as boolean }, campaignId);
+  const batchDraft = useDraft('annotation-batch', { samples: '', importOpen: false as boolean, selectionPolicy: 'manual' }, campaignId);
   const [samples, setSamples] = batchDraft.field('samples');
+  const [selectionPolicy, setSelectionPolicy] = batchDraft.field('selectionPolicy');
   const [sourceRevision, setSourceRevision] = draft.field('sourceRevision');
   const [revisions, setRevisions] = useState<{ revision_id: string; dataset_name: string; revision_no: number; state: string }[]>([]);
   const [batchLimit, setBatchLimit] = useState('100');
@@ -178,7 +194,10 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     let parsed: unknown;
     if (!campaign.configuration?.source_revision) try { parsed = recordsInput(samples, sourceFields, 500, 'id'); validateSamples(parsed as Record<string, unknown>[], campaign.label_schema, campaign.active_model_id, campaign.configuration?.audit_sample_refs); }
     catch (e) { setError(errorMessage(e)); return; }
-    await mutate<Batch>(`/api/v1/labeling-campaigns/${campaign.campaign_id}/batches/`, campaign.configuration?.source_revision ? { limit: Number(batchLimit) } : { samples: parsed }, b => {
+    await mutate<Batch>(`/api/v1/labeling-campaigns/${campaign.campaign_id}/batches/`, {
+      ...(campaign.configuration?.source_revision ? { limit: Number(batchLimit) } : { samples: parsed }),
+      selection_policy: selectionPolicy, selection_seed: 0,
+    }, b => {
       batchDraft.discard(); updateCampaign({ ...campaign, batches: [...campaign.batches, b] }); setBatchId(b.batch_id); setSamples(''); setImportOpen(false); setNotice(t('ann.cycleOpened', { cycle: String(b.cycle_no), count: String(b.sample_count) }));
     });
   }
@@ -235,6 +254,18 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     if (taskId) apiRequest<{ reviewers: typeof reviewers }>(`/api/v1/annotation-tasks/${taskId}/assignment/`, token, { signal: c.signal }).then(result => { if (!c.signal.aborted) { setReviewers(result.reviewers); setAssignmentAllowed(true); } }).catch(() => {});
     return () => c.abort();
   }, [taskId, token]);
+  async function startSampleCampaign() {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice('');
+    try {
+      const created = await apiRequest<Campaign>('/api/v1/labeling-campaigns/sample/', token, { method: 'POST', body: JSON.stringify({}) });
+      setCampaigns(current => current.some(c => c.campaign_id === created.campaign_id) ? current.map(c => c.campaign_id === created.campaign_id ? created : c) : [created, ...current]);
+      selectCampaign(created.campaign_id);
+      if (created.batches[0]) setBatchId(created.batches[0].batch_id);
+      setNotice('Sample campaign ready — press 1–3 to pick a label, Ctrl/Cmd+Enter to save & advance, then close the batch to export your first labeled dataset.');
+    } catch (e) { setError(errorMessage(e)); }
+    finally { busyRef.current = false; setBusy(false); }
+  }
   async function closeBatch() {
     if (!campaign || !batch) return;
     await mutate<Snapshot>(`/api/v1/labeling-batches/${batch.batch_id}/close/`, {}, s => {
@@ -264,9 +295,9 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       setHistory(current => more ? [...current || [], ...page.results] : page.results); setHistoryNext(page.next || null);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  async function exportSnapshot(snapshot: Snapshot) {
+  async function exportSnapshot(snapshot: Snapshot, exportFormat: SnapshotExportFormat = 'modelanvil') {
     setBusy(true); setError(null);
-    try { await downloadJson(`/api/v1/annotation-snapshots/${snapshot.snapshot_id}/export/`, token, `labels-cycle-${snapshot.cycle_no}.json`); }
+    try { await downloadAnnotationSnapshot(snapshot, token, exportFormat); }
     catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   function sampleName(item: Task) { return isOpaqueIdentifier(item.sample_ref) ? t('ann.sampleN', { n: String(tasks.findIndex(row => row.task_id === item.task_id) + 1) }) : item.sample_ref; }
@@ -309,7 +340,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       {!dialogOpen && errorNotice}
       <ResourceState loading={loading} onRetry={() => { setRetry(v => v + 1); setQueueRetry(v => v + 1); }} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !campaigns.length && !setup && <EmptyState title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<Button type="button" onClick={() => setSetup(true)}>{t('ann.setUp')}</Button>} />}
+      {!loading && !error && !campaigns.length && !setup && <EmptyState title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<><Button type="button" variant="primary" disabled={busy} onClick={() => void startSampleCampaign()}>Try sample campaign</Button><Button type="button" disabled={busy} onClick={() => setSetup(true)}>{t('ann.setUp')}</Button></>} />}
       {campaign && <Disclosure summary={t('ann.settings')} variant="quiet">
         <div className="annotation-campaign">
           <div><h3>{campaign.name} <StatusBadge status={campaign.status} /></h3><p className="muted">{kindLabel(campaign.label_schema.kind)} · {campaign.seed_mode === 'manual' ? t('ann.manualSeed') : t('ann.importedDrafts')} · {t('ann.cyclesClosed', { current: String(campaign.current_cycle), max: String(campaign.max_cycles) })} · {t('ann.spend', { spent: `$${campaign.accumulated_cost_dollars.toFixed(2)}`, limit: `$${campaign.budget_limit_dollars.toFixed(2)}` })}</p></div>
@@ -324,6 +355,11 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
           <StatusBadge status={batch.status} />
           {batch.status !== 'closed' && <Button type="button" variant="primary" disabled={busy || !online || campaign.status !== 'active' || !batchReady} onClick={() => void closeBatch()}>{t('ann.closeBatch')}</Button>}
         </div>
+        <p className="muted">{t('ann.batchEffect', {
+          policy: batch.selection_policy === 'uncertainty' ? t('ann.selectionUncertainty') : t('ann.selectionManual'),
+          accepted: batch.accepted_without_edit_rate !== null && batch.accepted_without_edit_rate !== undefined
+            ? `${Math.round(batch.accepted_without_edit_rate * 100)}%` : '—',
+        })}</p>
         {flaggedCount > 0 && <p className="muted">{t('ann.flagged', { count: String(flaggedCount) })}</p>}
         <ResourceState loading={queueLoading} />
         {batchReady && <Notice tone="success">{t('ann.ready')}</Notice>}
@@ -379,7 +415,30 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     </Section>
     {campaign && <Section title={t('ann.snapshots')} description={t('ann.snapshotsDesc')}>
       {campaign.label_forecast && <Notice as="p" tone={campaign.label_forecast.state === 'forecast' || campaign.label_forecast.state === 'reached' ? 'info' : 'neutral'} role="status"><strong>{t('ann.forecast')}</strong> {forecastText(campaign.label_forecast)}</Notice>}
-      {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
+      {campaign.snapshots.length ? campaign.snapshots.map(s => <div className="snapshot-row" key={s.snapshot_id}><div><strong>{t('ann.snapshotRow', { cycle: String(s.cycle_no), count: String(s.item_count) })}</strong><span>{t('ann.snapshot')} <Identifier value={s.snapshot_id} label={t('ann.snapshotId')} display="code" /></span></div><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s)}>{t('ann.export')}</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'label_studio')}>Label Studio</Button><Button type="button" size="sm" disabled={busy} onClick={() => void exportSnapshot(s, 'hf_jsonl')}>HF datasets</Button>{s.dataset_revision_id && <><LinkButton size="sm" href={resourceHash('dataset-revision', s.dataset_revision_id)}>{t('ann.openVersion')}</LinkButton><LinkButton size="sm" variant="primary" href={handoffHash('training', 'dataset-revision', s.dataset_revision_id)}>{t('ann.train')}</LinkButton></>}</div></div>) : <p className="muted">{t('ann.noSnapshots')}</p>}
+    </Section>}
+    {campaign?.review_throughput && <Section title="Review throughput" description={campaign.review_throughput.policy}>
+      <div className="ml-charts">
+        <div className="snapshot-row">
+          <div><strong>Labels / hour</strong><span>{campaign.review_throughput.labels_per_hour !== null ? `${campaign.review_throughput.labels_per_hour}/hr` : '—'}</span></div>
+          <div><strong>Median time / approved label</strong><span>{campaign.review_throughput.median_seconds_per_approved_label !== null ? `${campaign.review_throughput.median_seconds_per_approved_label}s` : '—'}</span></div>
+          <div><strong>Accepted without edit</strong><span>{campaign.review_throughput.accepted_without_edit_rate !== null ? `${Math.round(campaign.review_throughput.accepted_without_edit_rate * 100)}% (${campaign.review_throughput.accepted_without_edit_count}/${campaign.review_throughput.approved_count})` : '—'}</span></div>
+        </div>
+        {campaign.review_throughput.cycles.some(c => c.labels_per_hour !== null) && <ChartPanel title="Throughput across cycles" description="Labels/hour per batch cycle (idle gaps excluded)"><LineChart series={[{ name: 'Labels / hour', points: campaign.review_throughput.cycles.filter(c => c.labels_per_hour !== null).map(c => ({ x: c.cycle_no, y: c.labels_per_hour as number })) }]} xLabel="Cycle" yLabel="Labels / hr" /></ChartPanel>}
+        {!!campaign.review_throughput.cycles.length && <div className="annotation-throughput-table">
+          <table>
+            <caption>Per-batch review quality and effort</caption>
+            <thead><tr><th scope="col">Cycle</th><th scope="col">Labels / hour</th><th scope="col">Median / approved</th><th scope="col">Accepted without edit</th><th scope="col">Timed reviews</th></tr></thead>
+            <tbody>{campaign.review_throughput.cycles.map(cycle => <tr key={cycle.cycle_no}>
+              <th scope="row">{cycle.cycle_no}</th>
+              <td>{cycle.labels_per_hour !== null ? `${cycle.labels_per_hour}/hr` : '—'}</td>
+              <td>{cycle.median_seconds_per_approved_label !== null ? `${cycle.median_seconds_per_approved_label}s` : '—'}</td>
+              <td>{cycle.accepted_without_edit_rate !== null ? `${Math.round(cycle.accepted_without_edit_rate * 100)}% (${cycle.accepted_without_edit_count}/${cycle.approved_count})` : '—'}</td>
+              <td>{cycle.timed_review_count}/{cycle.reviewed_count}</td>
+            </tr>)}</tbody>
+          </table>
+        </div>}
+      </div>
     </Section>}
     {campaign && batch && <Disclosure summary={t('ann.insights')} variant="card"><div className="ml-charts">
       <ChartPanel title={t('ann.batchProgress')} description={t('ann.batchProgressDesc', { cycle: String(batch.cycle_no) })}><SegmentBar data={[{ label: t('ann.reviewed'), value: batch.reviewed_count }, { label: t('ann.awaiting'), value: Math.max(0, batch.sample_count - batch.reviewed_count), color: 4 }]} unit={t('ann.unitSamples')} /></ChartPanel>
@@ -418,6 +477,10 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       {campaign && <form id={batchFormId} data-ui="form" onSubmit={importBatch}>
         <DraftIndicator draft={batchDraft} disabled={busy} />
         {importOpen && errorNotice}
+        <Select label={t('ann.selectionPolicy')} hint={t('ann.selectionHint')} value={selectionPolicy} onChange={e => setSelectionPolicy(e.target.value)} options={[
+          { value: 'manual', label: t('ann.selectionManual') },
+          { value: 'uncertainty', label: t('ann.selectionUncertainty') },
+        ]} />
         {campaign.configuration?.source_revision ? <>
           <TextControl label={t('ann.eligible')} hint={t('ann.eligibleHint')} type="number" required min="1" max="500" value={batchLimit} onChange={e => setBatchLimit(e.target.value)} />
           <div data-ui="actions"><LinkButton size="sm" href={resourceHash('dataset-revision', campaign.configuration.source_revision)}>{t('ann.openSource')}</LinkButton></div>

@@ -2,6 +2,7 @@ import importlib.util
 import json
 import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.test import SimpleTestCase
 
@@ -158,6 +159,11 @@ class CollectAndManifestTests(SimpleTestCase):
         )
         self.assertEqual(self.signed, [])
         self.assertTrue((out / "ModelAnvil_1.0.0_amd64.deb").exists())
+
+    def test_sign_windows_is_a_registered_command(self):
+        # The desktop build action runs `release.py sign-windows <files>` to sign the bundled Python.
+        with mock.patch.object(release, "windows_signing", return_value=None):
+            self.assertEqual(release.main(["sign-windows", "python.exe", "pythonw.exe"]), 0)
 
     def test_manifest_lists_every_signed_platform(self):
         self.signed = []

@@ -233,3 +233,132 @@ jobs:
           .venv/bin/python manage.py bootstrap_dev
           make check
           MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false .venv/bin/python scripts/golden_path.py --train --steps 3
+  desktop-macos:
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: macos-arm64
+          bundles: app,dmg
+          token: ${{ github.token }}
+          updater_targets: darwin-aarch64-app
+  desktop-windows:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Keep committed line endings
+        run: git config --global core.autocrlf false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: windows-x64
+          bundles: nsis,msi
+          token: ${{ github.token }}
+          updater_targets: windows-x86_64-nsis windows-x86_64-msi
+  desktop-linux:
+    runs-on: ubuntu-22.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/desktop-build
+        with:
+          name: linux-x64
+          bundles: deb,rpm
+          token: ${{ github.token }}
+          updater_targets: linux-x86_64-deb linux-x86_64-rpm
+  deploy-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7.0.0
+        with:
+          python-version: '3.12'
+      - uses: Azure/setup-helm@1a275c3b69536ee54be43f2070a358922e12c8d4 # v4.3.1
+        with:
+          version: v4.3.3
+      - name: Validate shell, rendered Helm chart, Compose profiles and standalone installer
+        run: python scripts/validate_runner_deployments.py
+
+  docker:
+    needs: [lint, backend, production, frontend, pgvector, golden-path, desktop-macos, desktop-windows, desktop-linux, deploy-validation]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      packages: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: api
+            file: deploy/production/Dockerfile
+            target: api
+          - name: web
+            file: deploy/production/Dockerfile
+            target: web
+          - name: runner
+            file: deploy/runner/Dockerfile
+            target: runner
+          - name: runner-gpu
+            file: deploy/runner/Dockerfile
+            target: runner-gpu
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0 # v3.11.0
+      - name: Log in to GitHub Container Registry
+        if: github.event_name != 'pull_request'
+        uses: docker/login-action@5e57cd118135c172c3672efd75eb46360885c0ef # v3.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Extract Docker metadata
+        id: meta
+        uses: docker/metadata-action@c1e51972afc2121e065aed6d45c65596fe445f3f # v5.8.0
+        with:
+          images: ghcr.io/${{ github.repository }}-${{ matrix.name }}
+          tags: |
+            type=ref,event=branch
+            type=ref,event=pr
+            type=sha,prefix=sha-
+            type=raw,value=latest,enable={{is_default_branch}}
+      - name: Build Docker image for validation
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          load: true
+          tags: modelanvil-${{ matrix.name }}:validation
+          build-args: MODELANVIL_BUILD_REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=docker-${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=docker-${{ matrix.name }}
+      - name: Load an explicit executor and perform a mocked claim in runner images
+        if: startsWith(matrix.name, 'runner')
+        run: |
+          docker run --rm --network none \
+            -v "$PWD/scripts/runner_image_smoke.py:/tmp/runner_image_smoke.py:ro" \
+            --entrypoint python "modelanvil-${{ matrix.name }}:validation" /tmp/runner_image_smoke.py
+          if docker run --rm --network none \
+            -e MODELANVIL_URL=https://control.example \
+            -e MODELANVIL_WORKER_ID=7 -e MODELANVIL_POOL=smoke \
+            -e MODELANVIL_WORKER_TOKEN="mkw_$(printf 'a%.0s' {1..43})" \
+            "modelanvil-${{ matrix.name }}:validation" --once; then
+            echo "Runner unexpectedly started without an explicit executor" >&2
+            exit 1
+          fi
+      # Publish only after validation, including the runner smoke above.
+      - name: Publish Docker image
+        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8 # v6.19.2
+        with:
+          context: .
+          file: ${{ matrix.file }}
+          target: ${{ matrix.target }}
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          build-args: MODELANVIL_BUILD_REVISION=${{ github.sha }}
+          cache-from: type=gha,scope=docker-${{ matrix.name }}

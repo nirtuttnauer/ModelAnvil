@@ -36,7 +36,7 @@ class LocalMlApiTests(TestCase):
         self.tokenizer = self.base.tokenizer
 
     def suite(self, cases=None):
-        response = self.client.post('/api/v1/evaluation-suites/', {'name': 'Pinned CPU checks'}, format='json')
+        response = self.client.post('/api/v1/evaluation-suites/', {'name': f'Pinned CPU checks {uuid.uuid4().hex[:8]}'}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         response = self.client.post('/api/v1/evaluation-suite-versions/', {'suite': response.data['id'] if 'id' in response.data else self._suite_pk(response.data['suite_id']), 'revision_no': 1, 'scorer_type': 'exact_match', 'cases': cases or [{'case_id': 'not-echoed', 'input_prompt': 'a', 'expected_output': 'ANSWER_IS_NOT_ECHOED', 'slice': 'all'}]}, format='json')
         self.assertEqual(response.status_code, 201, response.data)

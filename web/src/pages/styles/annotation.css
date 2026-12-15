@@ -51,6 +51,11 @@
   .snapshot-row > div:first-child { display: grid; gap: var(--space-4); min-width: 0; }
   .snapshot-row span { font-size: var(--type-13); color: var(--text-muted); }
   .annotation-format { margin: 0; padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); font-size: var(--type-12); white-space: pre-wrap; overflow-wrap: anywhere; }
+  .annotation-throughput-table { overflow-x: auto; }
+  .annotation-throughput-table table { width: 100%; border-collapse: collapse; font-size: var(--type-13); font-variant-numeric: tabular-nums; }
+  .annotation-throughput-table caption { padding-bottom: var(--space-8); text-align: start; font-weight: var(--weight-strong); }
+  .annotation-throughput-table th, .annotation-throughput-table td { padding: var(--space-8); border-bottom: 1px solid var(--border); text-align: start; white-space: nowrap; }
+  .annotation-throughput-table thead th { color: var(--text-secondary); font-weight: var(--weight-medium); }
   @media (max-width: 1180px) {
     .annotation-workspace { grid-template-columns: minmax(0, 1fr); }
     .annotation-queue-tools { grid-template-columns: repeat(2, minmax(0, 1fr)); }

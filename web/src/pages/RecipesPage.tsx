@@ -7,6 +7,7 @@ import { resourceHash } from '../api/resource-routes';
 import { runHash } from '../api/runs';
 import { pluginContributions, type Contributions } from '../api/plugins';
 import { PluginPanels } from '../components/plugins/PluginPanels';
+import { DesktopWorkerStatus } from '../components/DesktopWorkerStatus';
 import { documentQaRecipe, graphErrors, importRecipe, newStep, starterRecipe, uploadRecipeSource, type RecipeDefinition, type RecipeKind, type RecipeRun, type RecipeStep } from '../api/recipes';
 import { t } from '../i18n';
 import './styles/ml-pages.css';
@@ -49,8 +50,12 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
       allResources<{dataset_id:string;name:string}>('/api/v1/datasets/',token,c.signal),
       allResources<{artifact_id:string;object_key:string;sha256:string;media_type:string;metadata:{kind?:string}}>('/api/v1/artifacts/',token,c.signal),
     ]).then(([v,m,p,b,d,a]) => {if (!c.signal.aborted) {
-      setVersions(v);setModels(m.data);setPools(p.filter(x => x.status === 'active'));
-      setPolicies(b.filter(x => x.enabled && x.unit === 'recipe_attempts' && !x.currency));setDatasets(d);
+      const activePools = p.filter(x => x.status === 'active');
+      const recipePolicies = b.filter(x => x.enabled && x.unit === 'recipe_attempts' && !x.currency);
+      setVersions(v);setModels(m.data);setPools(activePools);
+      setPolicies(recipePolicies);setDatasets(d);
+      setPool(current => current || (activePools.length === 1 ? String(activePools[0].id) : ''));
+      setPolicy(current => current || (recipePolicies.length === 1 ? recipePolicies[0].policy_id : ''));
       setProtectedOptions(a.filter(x => x.media_type==='application/x-ndjson' || x.metadata.kind==='prepared_dataset'));
     }}).catch(e => {if (!c.signal.aborted) setError(errorMessage(e));});
     return () => c.abort();
@@ -130,6 +135,7 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
       <Button type="button" disabled={busy} onClick={() => change(documentQaRecipe())}>{t('rec.qa')}</Button>
       <Button type="button" variant="quiet" disabled={busy} onClick={exportDefinition}>{t('rec.export')}</Button>
     </>}>
+      <DesktopWorkerStatus token={token} kind="recipes" />
       {!!plugins?.recipes.length && <div className="recipe-plugins" role="group" aria-label={t('rec.fromPluginsLabel')}>
         <span>{t('rec.fromPlugins')}</span>
         {plugins.recipes.map(item => <Button key={`${item.plugin}/${item.id}`} type="button" size="sm" variant="secondary" disabled={busy} title={`${item.description} (${item.plugin_name} ${item.version})`}

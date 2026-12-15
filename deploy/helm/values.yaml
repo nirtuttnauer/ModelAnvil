@@ -1,30 +1,46 @@
-# Default values for modelanvil.
+# EXPERIMENTAL / INCOMPLETE SCAFFOLD. Not a supported installation path.
+# See README.md. The API has no production settings, migrations, storage,
+# broker, database or secrets wiring and is disabled until that work is done.
 replicaCount: 2
 
+api:
+  enabled: false
+  productionConfigConfirmed: false
+
 image:
-  repository: modelanvil/control-plane
+  repository: ghcr.io/nirtuttnauer/modelanvil-api
   pullPolicy: IfNotPresent
-  tag: "1.0.0"
+  tag: "latest"
+
+worker:
+  enabled: false
+  replicaCount: 2
+  image:
+    repository: ghcr.io/nirtuttnauer/modelanvil-runner-gpu
+    pullPolicy: IfNotPresent
+    tag: "latest"
+  # Required when enabled. Only HTTPS is accepted; HTTP is never allowed here.
+  endpoint: ""
+  pool: "default"
+  workerId: "1"
+  # Required trusted installed module:callable. The shipped database executor
+  # is not usable by the database-free runner image.
+  executor: ""
+  resultEgress: "envelope"
+  existingSecret: "modelanvil-worker-secret"
 
 service:
   type: ClusterIP
   port: 80
   targetPort: 8000
 
+# No Ingress manifest is implemented. These values document the missing work.
 ingress:
-  enabled: true
+  enabled: false
   className: "nginx"
-  annotations:
-    cert-manager.io/cluster-issuer: "letsencrypt-prod"
-  hosts:
-    - host: modelanvil.internal
-      paths:
-        - path: /
-          pathType: Prefix
-  tls:
-    - secretName: modelanvil-tls
-      hosts:
-        - modelanvil.internal
+  annotations: {}
+  hosts: []
+  tls: []
 
 resources:
   api:
@@ -44,6 +60,7 @@ resources:
       memory: 16Gi
       nvidia.com/gpu: 1
 
+# Placeholder values only: no templates provision these dependencies.
 postgresql:
   enabled: false
   externalHost: "postgres.internal"

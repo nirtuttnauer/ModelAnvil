@@ -297,6 +297,9 @@ MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD = os.environ.get('MODELANVIL_EXPERIMENTAL_H
 MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Model passports are signed with Ed25519. Base64 of a 32-byte seed; when unset the key is derived from SECRET_KEY.
 MODELANVIL_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_PASSPORT_SIGNING_KEY', '')
+# Remote checkpoint pointers use a separate signing domain. Base64 of a 32-byte seed;
+# when unset the key is domain-separated from SECRET_KEY so passport keys are not reused.
+MODELANVIL_CHECKPOINT_SIGNING_KEY = os.environ.get('MODELANVIL_CHECKPOINT_SIGNING_KEY', '')
 # Experimental: projects in one organization share trained models with each other (docs/engineering/model-passport.md). Off by default.
 MODELANVIL_EXPERIMENTAL_EXCHANGE = os.environ.get('MODELANVIL_EXPERIMENTAL_EXCHANGE', '0') == '1'
 # Experimental, needs the exchange too: publish a shared model's passport to anyone who can reach this server,

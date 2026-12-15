@@ -82,7 +82,7 @@ Full 5,183-document SciFact corpus in five production-limit shards; a small corr
 | Post-training on Apple GPU | Pinned SmolLM2 GPU training profiles on Apple MPS and MLX, checked for three steps on one Mac; committed checkpoints and candidate weight exports | [GPU setup](docs/engineering/smollm2-gpu-training.md), [Apple adapters](docs/engineering/native-apple-adapter-training.md) | Integrated execution: [1](docs/engineering/verification/task40-current-mps-2026-10-23/actual-report.json), [2](docs/engineering/verification/task77-gpu-recipes-2026-10-23/actual-report.json) |
 | Post-training on CUDA, ROCm and XPU | Pinned SmolLM2 GPU training profiles; no training run on these devices is recorded | [GPU setup](docs/engineering/smollm2-gpu-training.md) | Configuration only |
 | Evaluation and alignment | Versioned suites, actual bounded CPU character-model evaluation, and bounded character-model DPO, reward training, PPO and verifier-RL paths | [Backend/frontend support](docs/engineering/backend-frontend-support.md), [CPU alignment](docs/engineering/cpu-character-alignment.md) | Integrated execution: [1](docs/engineering/verification/anvil-021-cpu-character-eval/repeat-1.json), [2](docs/engineering/verification/task6-evaluation-2026-10-23/browser-checks.json), [3](docs/engineering/verification/task22-blind-preferences-2026-10-23/alignment-report.json), [4](modelanvil/runners/alignment/test_alignment_execution.py) |
-| Document and recipe jobs | Actual text/PDF/DOCX/CSV parsers and durable recipe/specialist control-plane jobs; current OCR/layout model qualification remains open | [Specialists](docs/engineering/local-specialists.md), [Recipes and recovery](docs/engineering/resumable-pages-and-data-recipes.md) | Integrated execution: [1](docs/engineering/verification/modelanvil-source-import-2026-10-12.json), [2](docs/engineering/verification/task62-documents-2026-10-23/fixtures.json), [3](docs/engineering/verification/task21-cpu-recipes-2026-10-23/execution-report.json), [4](docs/engineering/verification/task62-current-documents-2026-10-23/actual-report.json) |
+| Document and recipe jobs | Actual text/PDF/DOCX/CSV parsers and durable recipe/specialist control-plane jobs; current OCR/layout model qualification remains open | [Specialists](docs/engineering/local-specialists.md), [Recipes and recovery](docs/engineering/resumable-pages-and-data-recipes.md) | Integrated execution: [1](docs/engineering/verification/modelanvil-source-import-2026-10-12.json), [2](docs/engineering/verification/task62-documents-2026-10-23/fixtures.json), [3](docs/engineering/verification/task21-cpu-recipes-2026-10-23/execution-report.json), [4](docs/engineering/verification/task62-current-documents-2026-10-23/actual-report.json), [5](docs/engineering/verification/issue-290-documents-2026-12-14/actual-report.json) |
 | RAG, embeddings and context | Token-aware source chunks, actual pinned CPU embedding serving/builds/fine-tuning, SQL retrieval, local cited generation and measured context protocols | [Embedding indexes](docs/engineering/embedding-indexes.md), [SQL retrieval](docs/engineering/sql-retrieval.md), [grounded generation](docs/engineering/grounded-generation.md), [reproducible report](docs/engineering/verification/task73-end-to-end-2026-10-23/report.md) | Integrated execution: [1](docs/engineering/verification/task73-end-to-end-2026-10-23/actual-report.json), [2](docs/engineering/verification/task66-token-chunks-2026-10-23/browser.json), [3](docs/engineering/verification/task30-embedding-foundation-2026-10-23/browser-report.json), [4](docs/engineering/verification/task30-embedding-finetuning-2026-10-23/actual-runtime.json) |
 | Control plane | Tenant identity/roles, private-team invitations, current project access, worker leases/fencing, artifact integrity and budget accounting | [Worker and artifact operations](docs/engineering/worker-operations.md) | Integrated execution: [1](docs/engineering/verification/task49-team-access-2026-10-23/browser.json), [2](docs/engineering/verification/p0-local/budget-browser.json), [3](docs/engineering/verification/p0-local/compute-browser.json), [4](docs/engineering/verification/p0-local/restore-drill.json) |
 
@@ -105,7 +105,7 @@ For the installation owner, start the API and managed training service together 
 
 ## Local development
 
-Use Python 3.12, Node.js 24 and npm to match CI. `.nvmrc` pins Node 24, so `nvm use` picks it up; Node 22's npm rejects the lockfile. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
+Use Python 3.12, Node.js 24 and npm to match CI. `.nvmrc` pins Node 24, so `nvm use` picks it up; Node 22's npm rejects the lockfile. `make setup` checks both versions before installing anything and reports an actionable error if either is wrong. It also finds an existing uv-managed Python 3.12 installation; `.python-version` lets uv and pyenv select the same interpreter automatically. Docker with Compose is optional for the local SQLite setup and required for the multi-service reference and container integration checks. Model execution needs the optional dependencies and hardware described by its runtime guide; installing the control plane does not provision a training worker or download model weights.
 
 From a new checkout:
 
@@ -118,8 +118,9 @@ make setup
 `make setup` runs these steps, which you can also run by hand:
 
 ```sh
+make doctor
 python3.12 -m venv .venv
-.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python -m pip install -r requirements.txt -r requirements.dev.txt
 make migrate
 .venv/bin/python manage.py bootstrap_dev
 make check
@@ -131,13 +132,13 @@ npm --prefix web ci
 Start the API in one terminal, from the repository root:
 
 ```sh
-.venv/bin/python manage.py runserver 127.0.0.1:8000
+make run-api
 ```
 
 In another terminal, also from the repository root:
 
 ```sh
-npm --prefix web run dev -- --host 127.0.0.1
+make run-web
 ```
 
 Open [localhost:5173](http://localhost:5173) and create an account, or sign in as the bootstrap admin. Vite proxies `/api` to the local Django server. The unauthenticated health endpoint is available while the API is running:
@@ -148,8 +149,9 @@ curl --fail http://127.0.0.1:8000/api/v1/health/
 
 ### Troubleshooting
 
-- **`python3.12: command not found`**: install Python 3.12 (for example `brew install python@3.12`, `apt install python3.12-venv`, or `uv python install 3.12`), or run `make setup PYTHON3=/path/to/python3.12`.
-- **`npm ci` says the lockfile is out of sync, or warns `EBADENGINE`**: you are on an older Node. Run `nvm use` or install Node.js 24.
+- **Python 3.12 is missing**: run `uv python install 3.12` when uv is available, or install it with `brew install python@3.12` / `apt install python3.12-venv`. `make setup` discovers uv-managed interpreters; an explicit path also works with `make setup PYTHON3=/path/to/python3.12`.
+- **Node.js 24 is missing**: run `nvm use` from the repository root, or install Node.js 24. `make setup` stops before dependency installation when the major version is wrong.
+- **`npm ci` says the lockfile is out of sync, or warns `EBADENGINE`**: run `make doctor` to confirm both runtime versions, then retry `make setup`.
 - **Port 8000 or 5173 is busy**: pass another port to `runserver`. Vite picks the next free port and prints it. The Vite proxy sends `/api` to `http://127.0.0.1:8000` unless you set `VITE_API_URL` to the API's address.
 - **Start over with an empty database**: stop the API, delete `modelanvil.db` and `storage/artifacts/`, then run `make migrate` and `bootstrap_dev` again.
 

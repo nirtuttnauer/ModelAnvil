@@ -83,6 +83,14 @@ class DocumentQaTests(SimpleTestCase):
         with self.assertRaisesMessage(ValueError,'more than 128 passages'):
             recipes.chunk_cells([self.cell('word '*40000)],{'id':'p','max_characters':200,'overlap':0})
 
+    def test_overlapping_passages_keep_every_character_without_whitespace(self):
+        # Word-boundary snapping must never advance past the end of the emitted window:
+        # text with no whitespace (CJK, minified code, base64) used to be silently dropped.
+        text='あ'*500
+        cells=recipes.chunk_cells([self.cell(text)],{'id':'p','max_characters':200,'overlap':50})
+        self.assertEqual(''.join(c['value'] for c in cells),text)
+        self.assertTrue(all(len(c['value'])<=200 for c in cells))
+
     def test_question_answer_json_becomes_trainable_conversations(self):
         good={**self.cell(''),'value':{'pairs':[{'question':'When?','answer':'At 14:30.'},{'question':'Who?','answer':'Ops.'}]},'format':'json','passage':3}
         single={**self.cell(''),'key':'other','value':{'question':' Why? ','answer':' Safety. '},'format':'json'}

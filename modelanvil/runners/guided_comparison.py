@@ -177,7 +177,7 @@ def queue_guided_comparison(run, *, questions=None, confirm=False, max_tokens=32
     if version is None or version.cases != cases or version.scorer_type != choice['scorer_type'] or version.scorer_config != choice['scorer_config']:
         revision_no = (version.revision_no + 1) if version else 1
         version = EvaluationSuiteVersion.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, suite=suite,
-            revision_no=revision_no, cases=cases, scorer_type=choice['scorer_type'], scorer_config=choice['scorer_config'], protected_role='held_out')
+            revision_no=revision_no, cases=cases, scorer_type=choice['scorer_type'], scorer_config=choice['scorer_config'], protected_role='protected_eval')
     evaluation = EvaluationRun.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, suite_version=version,
         candidate_model_version=run.output_model_version, baseline_model_version=run.base_model_version, status='pending')
     policy = _evaluation_policy(run.tenant_id)

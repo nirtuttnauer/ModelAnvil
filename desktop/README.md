@@ -38,6 +38,12 @@ as a server install, on your own computer, signed in to a private workspace.
   tray.
 - **Links** to other sites open in your default browser. The workspace window
   gets no Tauri APIs.
+- **Recipe and specialist workers**: the backend creates the desktop recipe and
+  specialist pools plus their lifetime attempt budgets, starts the recipe worker
+  with the app, and starts CPU/Metal specialist workers when
+  `MODELANVIL_SPECIALIST_PYTHON` points at an installed isolated runtime. The
+  Recipes and Specialists screens show worker state, failures and log paths. All
+  workers are child processes of the backend and exit when the app quits.
 - **Training on your GPU**: the installer leaves out PyTorch, which is large
   and platform specific. Get started and Fine-tune offer **Install training
   runtime**, which installs `requirements.gpu.txt` into
@@ -226,6 +232,6 @@ Either way CI signs the app, both installers and the bundled `python.exe`.
   offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
   they ask for an administrator password.
 - Intel Macs, Linux on ARM and an AppImage are not built yet.
-- Recipe and specialist workers are not
-  started by the app yet, and other optional runtimes (MLX, llama.cpp, embedding
-  models) can't be installed from the app yet.
+- Other optional runtimes (the isolated specialist environment, MLX, llama.cpp,
+  embedding models) can't be installed from the app yet. Recipe workers start
+  automatically; specialist workers start when their runtime is configured.

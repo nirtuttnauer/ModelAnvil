@@ -34,10 +34,13 @@ from django.urls import path
 from django.utils import timezone
 from rest_framework import serializers, status
 from rest_framework.decorators import api_view, permission_classes
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
 from contracts import ApiError, ErrorCode, validate_envelope
+from modelanvil.compute.plugins import PluginError
+from modelanvil.compute.remote_gpu import RemoteGPUError
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.models import Role, key_project_restriction, role_at_least
@@ -168,6 +171,32 @@ class WorkerResultSerializer(serializers.Serializer):
     result_envelope = serializers.DictField(required=False)
     error = serializers.CharField(required=False, allow_blank=True)
     artifacts = serializers.ListField(child=serializers.DictField(), required=False, default=list)
+
+
+class WorkerColdPullSerializer(serializers.Serializer):
+    worker_id = serializers.IntegerField(min_value=1)
+    attempt_id = serializers.UUIDField()
+    fencing_token = serializers.CharField(min_length=1, max_length=64, trim_whitespace=False)
+    phase = serializers.ChoiceField(choices=["authorize", "record"])
+    estimated_seconds = serializers.IntegerField(required=False, min_value=0, max_value=86400)
+    estimated_bytes = serializers.IntegerField(required=False, min_value=0, max_value=1024 ** 4)
+    actual_seconds = serializers.FloatField(required=False, min_value=0, max_value=86400)
+    bytes_transferred = serializers.IntegerField(required=False, min_value=0, max_value=1024 ** 4)
+
+    def validate(self, attrs):
+        if set(self.initial_data) - set(self.fields):
+            raise serializers.ValidationError("Unknown cold-pull fields are not accepted.")
+        required = {"estimated_seconds", "estimated_bytes"} if attrs["phase"] == "authorize" else {
+            "actual_seconds", "bytes_transferred",
+        }
+        if not required <= set(attrs):
+            raise serializers.ValidationError("Cold-pull phase is missing required measurements.")
+        forbidden = {"actual_seconds", "bytes_transferred"} if attrs["phase"] == "authorize" else {
+            "estimated_seconds", "estimated_bytes",
+        }
+        if forbidden & set(attrs):
+            raise serializers.ValidationError("Cold-pull phase contains fields from the other phase.")
+        return attrs
 
 
 # ---------------------------------------------------------------------------
@@ -316,6 +345,7 @@ def claim(request) -> Response:
             "claimed": True,
             "job_id": descriptor["job_id"],
             "attempt_id": descriptor["attempt_id"],
+            "attempt_number": descriptor["attempt_number"],
             "fencing_token": descriptor["fencing_token"],
             "lease_expires_at": descriptor["lease_expires_at"].isoformat(),
             "payload": descriptor["payload"],
@@ -421,6 +451,47 @@ def report_result(request) -> Response:
 
     record_audit("job_lifecycle", "job", attempt.job.job_id, input_snapshot={"result": ser.validated_data["status"]})
     return Response({"ok": True, "status": ser.validated_data["status"]})
+
+
+@api_view(["POST"])
+@permission_classes([IsAuthenticated])
+def cold_pull(request) -> Response:
+    """Authorize and audit cold pulls against the active compute allocation."""
+    if getattr(request, "modelanvil_actor_kind", None) != "worker_credential":
+        raise PermissionDenied("Use the scoped worker credential for cold-pull accounting.")
+    ser = WorkerColdPullSerializer(data=request.data)
+    ser.is_valid(raise_exception=True)
+    data = ser.validated_data
+    if data["worker_id"] != request.modelanvil_worker_id:
+        raise PermissionDenied("Worker credential is bound to a different worker.")
+    from modelanvil.compute.service import authorize_cold_pull, record_cold_pull
+
+    common = {
+        "tenant_id": get_active_tenant(), "attempt_id": data["attempt_id"],
+        "worker_id": data["worker_id"], "fencing_token": data["fencing_token"],
+    }
+    try:
+        if data["phase"] == "authorize":
+            result = authorize_cold_pull(
+                **common, estimated_seconds=data["estimated_seconds"], estimated_bytes=data["estimated_bytes"],
+            )
+        else:
+            result = record_cold_pull(
+                **common, actual_seconds=data["actual_seconds"], bytes_transferred=data["bytes_transferred"],
+            )
+    except RemoteGPUError as exc:
+        if exc.code == "stale_fence_token":
+            return _error(ErrorCode.STALE_FENCE_TOKEN, "Stale fencing token; cold-pull request rejected.", 403)
+        if exc.code == "cold_pull_budget_exceeded":
+            return _error(ErrorCode.BUDGET_EXCEEDED, "Cold-pull budget or remaining allocation time is insufficient.", 409)
+        if exc.code in {"cold_pull_allocation_inactive", "cold_pull_usage_invalid"}:
+            return _error(ErrorCode.CONFLICT, "Cold-pull accounting is not active for this attempt.", 409)
+        return _error(ErrorCode.VALIDATION_FAILED, "Cold-pull request was refused.", 400)
+    except (PluginError, ValueError):
+        return _error(ErrorCode.VALIDATION_FAILED, "Cold-pull accounting is unavailable.", 400)
+    response = Response(result)
+    response["Cache-Control"] = "private, no-store"
+    return response
 
 
 @api_view(["POST"])
@@ -553,6 +624,7 @@ urls = [
     path("register/", register, name="worker-register"),
     path("claim/", claim, name="worker-claim"),
     path("heartbeat/", heartbeat, name="worker-heartbeat"),
+    path("cold-pull/", cold_pull, name="worker-cold-pull"),
     path("result/", report_result, name="worker-result"),
     path("pools/<int:pool_id>/egress/", configure_result_egress, name="worker-pool-egress"),
     path("pools/<int:pool_id>/drain/", drain_pool, name="worker-pool-drain"),

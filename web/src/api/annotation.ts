@@ -73,3 +73,26 @@ export function validateSamples(rows: Record<string, unknown>[], schema: LabelSc
     }
   }
 }
+
+export const AUTO_ADVANCE_KEY = 'modelanvil_annotation_auto_advance';
+
+export function autoAdvanceKey(scope = 'device'): string {
+  return scope ? `${AUTO_ADVANCE_KEY}:${scope}` : AUTO_ADVANCE_KEY;
+}
+
+export function readAutoAdvance(storage?: Pick<Storage, 'getItem'>, scope = 'device'): boolean {
+  try {
+    const raw = (storage ?? globalThis.localStorage)?.getItem(autoAdvanceKey(scope));
+    return raw !== 'off' && raw !== 'false';
+  } catch {
+    return true;
+  }
+}
+
+export function writeAutoAdvance(enabled: boolean, storage?: Pick<Storage, 'setItem'>, scope = 'device'): void {
+  try {
+    (storage ?? globalThis.localStorage)?.setItem(autoAdvanceKey(scope), enabled ? 'on' : 'off');
+  } catch {
+    /* Browser storage may be unavailable. */
+  }
+}

@@ -199,6 +199,45 @@ class LabelingApiTests(TestCase):
         self.assertEqual(self.review(tasks[0], label='candidate_a').status_code, 201)
         self.assertEqual(self.close(batch).status_code, 200)
 
+    def test_hf_jsonl_export_is_raw_ndjson_for_each_supported_kind(self):
+        cases = [
+            (
+                'classification',
+                {'id': 'c-1', 'text': 'Great — latency'},
+                'positive',
+                {'cycle_approved': 1, 'id': 'c-1', 'label': 'positive', 'provenance': 'human', 'text': 'Great — latency'},
+            ),
+            (
+                'text_generation',
+                {'id': 't-1', 'prompt': 'Summarize — briefly'},
+                'A short summary.',
+                {'cycle_approved': 1, 'id': 't-1', 'prompt': 'Summarize — briefly', 'provenance': 'human', 'response': 'A short summary.'},
+            ),
+            (
+                'preference_ranking',
+                {'id': 'p-1', 'prompt': 'Explain — LoRA', 'candidate_a': 'Low rank', 'candidate_b': 'Full weights'},
+                'candidate_a',
+                {
+                    'cycle_approved': 1, 'id': 'p-1', 'prompt': 'Explain — LoRA',
+                    'candidate_a': 'Low rank', 'candidate_b': 'Full weights', 'preference': 'candidate_a',
+                    'chosen': 'Low rank', 'rejected': 'Full weights', 'provenance': 'human',
+                },
+            ),
+        ]
+        for kind, sample, label, expected_row in cases:
+            with self.subTest(kind=kind):
+                campaign = self.campaign(name=kind, kind=kind)
+                batch, tasks = self.batch(campaign, [sample])
+                self.assertEqual(self.review(tasks[0], label=label).status_code, 201)
+                closed = self.close(batch)
+                self.assertEqual(closed.status_code, 200, closed.content)
+                response = self.client.get(f'/api/v1/annotation-snapshots/{closed.data["snapshot_id"]}/export/?export_format=hf_jsonl')
+                self.assertEqual(response.status_code, 200, response.content)
+                self.assertTrue(response['Content-Type'].startswith('application/x-ndjson'))
+                self.assertEqual(response['Content-Disposition'], 'attachment; filename="labels-cycle-1.jsonl"')
+                expected = (json.dumps(expected_row, ensure_ascii=False, sort_keys=True) + '\n').encode('utf-8')
+                self.assertEqual(response.content, expected)
+
     def test_cross_tenant_and_viewer_permissions(self):
         campaign = self.campaign()
         batch, tasks = self.batch(campaign, [{"id": "one", "text": "x"}])

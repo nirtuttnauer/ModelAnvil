@@ -8,7 +8,9 @@ We will support a repeated labeling loop: label a seed batch manually or review 
 
 The Annotation workspace supports classification, text responses, and pairwise preferences. Create a campaign with review guidelines and either a pinned published source revision or manually supplied samples. Manual-source batches can import a JSON array or JSONL file (up to 1 MB and 500 samples); files append to the current draft. Imports validate sample IDs, usable source text, preference candidates, prediction labels and pinned model IDs before opening the batch. Explicit audit, validation and test split metadata is excluded, including `assigned_split` values from inspected datasets. Published-source batches supply manual labels; selecting a drafting model does not run inference.
 
-The review queue searches IDs and source text across the entire batch, including all API pages, and filters awaiting, reviewed, skipped and escalated samples. Save can advance to the next unreviewed sample; Previous/Next retain unfinished drafts. With the review panel focused, 1–9 select labels, Ctrl/Command+Enter saves, and Alt+Left/Right navigates. Conflicting reviews keep the local draft and require an explicit decision against the latest revision. Escalated samples need manager adjudication before closure.
+The review queue searches IDs and source text across the entire batch, including all API pages, and filters awaiting, reviewed, skipped and escalated samples. Saving a review advances to the next unreviewed sample by default (a sticky organization-scoped browser preference that can be turned off in the review bar); Previous/Next retain unfinished drafts. With the review panel focused, 1–9 select labels, Ctrl/Command+Enter saves, and Alt+Left/Right navigates. Conflicting reviews keep the local draft and require an explicit decision against the latest revision. Escalated samples need manager adjudication before closure.
+
+The automated keyboard-flow regression runs 50 samples through `corrected`, `accepted_without_edit`, `rejected`, and `skipped` outcomes and verifies that every sample is visited exactly once without pointer navigation (`cd web && node --test tests/annotation.test.mjs`). A human before/after timing study on the same batch remains the acceptance measurement for #297; the automated test proves traversal and persistence behavior, not human speed.
 
 Independent review hides predictions and earlier labels in task, history and mutation responses; original evidence remains stored for lineage. Enabling it cannot undo evidence already seen. The preference is retained in this tab, and independent and assisted edits use separate local drafts. Batch closure creates an immutable cumulative approved snapshot and a published training revision for classification/text campaigns when approved items exist. Preference snapshots support JSON export; direct publication as preference training revisions remains unavailable. Automatic drafting, retraining and qualification remain outside this review release.
 
@@ -63,6 +65,23 @@ Use a representative audit set labeled without draft visibility or independently
 Task metrics depend on labels: classification can use accuracy and per-class precision/recall/F1; span tasks need an explicit matching rule; generated labels need schema checks and a task rubric. Candidate integrations must declare which scores they provide. Distinguish calibrated probabilities, backend scores, and self-reported model confidence. Expose missing scores and sample counts. A higher model score or fewer edits cannot independently promote a candidate.
 
 Maintain separate states for predicted, human-authored, model-origin accepted, human-corrected, rejected, skipped, and adjudicated records. Review state and provenance are separate fields. Export filters can choose approved human-only origins or approved model-assisted labels while retaining lineage. Unreviewed pseudo-label training is outside the default loop.
+
+### Interchange exports (Label Studio JSON & Hugging Face `datasets`)
+
+Approved snapshots can be exported via `GET /api/v1/annotation-snapshots/<snapshot_id>/export/` with `export_format=modelanvil` (default), `label_studio`, `hf_datasets`, or `hf_jsonl`:
+
+- **Maps cleanly:** sample text/prompt/preference candidates, approved labels (choices, text responses, NER spans, chosen/rejected preference pairs), model draft predictions (`predictions` in Label Studio), and per-item provenance (`modelanvil_provenance` / `provenance`).
+- **ModelAnvil-only (not represented natively in external tools):** campaign qualification gates, protected audit splits, cycle rollback history, and budget accounting remain in ModelAnvil's native snapshot and campaign records.
+
+`hf_datasets` returns a JSON metadata wrapper containing `rows` and `jsonl`; it is not itself a Hugging Face dataset file. The **HF datasets** workspace action downloads `hf_jsonl` instead: raw UTF-8 NDJSON with one approved row per line and a `.jsonl` filename. Load the downloaded file directly:
+
+```python
+from datasets import load_dataset
+
+dataset = load_dataset("json", data_files="labels-cycle-1-hf_datasets.jsonl", split="train")
+```
+
+Every row includes `id`, `provenance`, and integer `cycle_approved`. Classification rows add `text` and string `label`; text-generation rows add `prompt` and string `response`; preference rows add `prompt`, `candidate_a`, `candidate_b`, `preference`, `chosen`, and `rejected`. The automated interchange tests assert these exact JSONL schemas for all three kinds. When the optional `datasets` package is installed, they also load each exported file through `load_dataset("json", ...)` and compare every row. `datasets` is not a ModelAnvil dependency, so environments without it run the exact-schema tests and skip only the loader integration test.
 
 ### Label forecast
 
