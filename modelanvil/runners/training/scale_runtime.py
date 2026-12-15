@@ -56,7 +56,7 @@ QUANTIZATION_PACKAGE = 'bitsandbytes'
 TRAINER = Path(__file__).with_name('scale') / 'trainer.py'
 LIMITS = {'rows': 200_000, 'steps': 200_000, 'sequence_tokens': planner.MAX_SEQUENCE, 'memory_bytes': 8 * 1024**3,
           'gpu_memory_bytes': 0, 'devices': 64, 'checkpoints': 50}
-RECIPES = {'full_sft': 'full', 'lora_adapter': 'lora', 'qlora_adapter': 'qlora'}
+RECIPES = {'full_sft': 'full', 'lora_adapter': 'lora', 'qlora_adapter': 'qlora', 'scratch_pretraining': 'full'}
 OPTIMIZER = {'algorithm': 'adamw', 'beta1': 0.9, 'beta2': 0.999, 'epsilon': 1e-8}
 DEFAULTS = {'learning_rate': None, 'weight_decay': None, 'warmup_steps': None, 'scheduler': 'cosine', 'precision': None,
             'micro_batch_size': 1, 'gradient_accumulation_steps': 8, 'sequence_length': 2048, 'packing': False,

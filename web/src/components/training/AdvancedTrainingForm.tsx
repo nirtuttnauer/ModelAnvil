@@ -18,7 +18,7 @@ import { BLOCK_PRESETS, architectureFields, type BlockSpec } from '../../api/arc
 import { t } from '../../i18n';
 
 /** Methods each execution mode can run: scratch pretraining is synthetic-only. */
-const WORKER_RECIPES = ['full_sft', 'lora_adapter', 'qlora_adapter', 'continued_pretraining'];
+const WORKER_RECIPES = ['full_sft', 'lora_adapter', 'qlora_adapter', 'continued_pretraining', 'scratch_pretraining'];
 const SYNTHETIC_RECIPES = ['full_sft', 'lora_adapter', 'continued_pretraining', 'scratch_pretraining'];
 
 /** Every input of a run, editing the same draft as the wizard. */
@@ -51,9 +51,7 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
     // Keep the method when the new mode supports it; pool, budget and runner stay too, since they are only sent in worker mode.
     if ((next === 'worker' ? WORKER_RECIPES : SYNTHETIC_RECIPES).includes(recipe)) { setRecipeNote(''); return; }
     setRecipe('full_sft');
-    setRecipeNote(next === 'worker'
-      ? 'Training from scratch only runs as a synthetic run, so the method is back to full fine-tuning.'
-      : 'That training method is not available in this execution mode, so the method is back to full fine-tuning.');
+    setRecipeNote('That training method is not available in this execution mode, so the method is back to full fine-tuning.');
   }
   return <div className="training-advanced">
     <TrainingPresetPicker token={token} draft={draft} refreshKey={refreshKey} />
@@ -66,7 +64,8 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       {worker && <option value="lora_adapter">{t('train.method.loraGpu')}</option>}
       {worker && <option value="qlora_adapter">{t('train.method.qloraApple')}</option>}
       {worker && <option value="continued_pretraining">{t('train.method.continuedGpu')}</option>}
-      {!worker && <><option value="lora_adapter">{t('train.method.lora')}</option><option value="continued_pretraining">{t('train.method.continued')}</option><option value="scratch_pretraining">{t('train.method.scratch')}</option></>}
+      <option value="scratch_pretraining">{t('train.method.scratch')}</option>
+      {!worker && <><option value="lora_adapter">{t('train.method.lora')}</option><option value="continued_pretraining">{t('train.method.continued')}</option></>}
     </Select>
     {recipeNote && <p className="training-full muted" role="status">{recipeNote}</p>}
     {recipe === 'scratch_pretraining' && <div className="training-full">

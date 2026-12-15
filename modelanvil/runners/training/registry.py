@@ -46,7 +46,24 @@ def is_worker_run(run):
 
 
 def resolve_inputs(**kwargs):
+    from modelanvil.runners.models import TrainingRun
     base = kwargs.get('base')
+    recipe = kwargs.get('recipe_type', 'full_sft')
+    if base is None and recipe == TrainingRun.RecipeType.SCRATCH_PRETRAINING:
+        # A scratch run has no base model; the architecture spec materializes one so the
+        # any-model runtime can plan, pin and execute it like any other imported decoder.
+        from modelanvil.runners.training import scale_runtime, scratch
+        if not scale_runtime.enabled():
+            raise ValueError('Scratch training needs the any-model runtime; enable MODELANVIL_EXPERIMENTAL_SCALE_TRAINING.')
+        architecture = (kwargs.get('hyperparameters') or {}).get('architecture')
+        base = scratch.materialize_scratch_model(architecture=architecture, tenant=kwargs.get('tenant'),
+                                                 project=kwargs.get('project'), seed=kwargs.get('initialization_seed') or 42)
+        # The materialized snapshot carries its own tokenizer; a scratch run has no other source.
+        kwargs['base'] = base
+        kwargs['tokenizer'] = base.tokenizer
+        # The architecture is consumed above; the runtime only takes training settings.
+        kwargs['hyperparameters'] = {key: value for key, value in (kwargs.get('hyperparameters') or {}).items()
+                                     if key != 'architecture'}
     module = runtime_for_architecture(getattr(base, 'architecture_ref', None) or base)
     if module is None:
         raise ValueError('The selected base model architecture is not a supported training runtime.')

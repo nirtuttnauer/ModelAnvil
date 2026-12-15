@@ -11,7 +11,7 @@ from modelanvil.runners.training.engine import TrainingEngine
 
 RUNTIME_ID = 'modelanvil.cpu-character-sft.v1'
 LIMITS = {'vocab_size': 256, 'n_embd': 16, 'lora_r': 4, 'rows': 1000, 'sequence_tokens': 64,
-          'steps': 1000, 'input_bytes': 1024 * 1024, 'memory_bytes': 256 * 1024 * 1024}
+          'steps': 1000, 'input_bytes': 16 * 1024 * 1024, 'memory_bytes': 256 * 1024 * 1024}
 # The runtime contract is server-owned; an arbitrary registry "qualified" label is insufficient.
 CONTRACT = {'runtime': RUNTIME_ID, 'recipe': 'full_sft', 'precision': 'fp32_state_float64_compute', 'optimizer': 'sgd',
             'tokenizer': 'character-v1', 'limits': LIMITS}
@@ -52,7 +52,7 @@ def read_artifact(artifact, tenant, project):
     if (artifact is None or artifact.tenant_id != tenant or not check_resource_access(artifact, project, tenant)
             or artifact.state != Artifact.State.COMMITTED or artifact.storage_location_id != 'local'
             or artifact.object_version is not None or artifact.byte_size > LIMITS['input_bytes']):
-        raise ValueError('Use a committed, accessible local artifact within the 1 MiB runtime limit.')
+        raise ValueError(f'Use a committed, accessible local artifact within the {LIMITS["input_bytes"] // (1024 ** 2)} MiB runtime limit.')
     if DeletionTombstone.all_objects.filter(tenant_id=tenant, resource_id=str(artifact.artifact_id)).exists():
         raise ValueError('Referenced artifact has been deleted; select an available revision.')
     return _read_verified_input(artifact, artifact_storage_backend())
