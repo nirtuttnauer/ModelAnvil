@@ -492,6 +492,7 @@ def claim_job(worker: Worker, job: Optional[Job] = None) -> Optional[dict[str, A
         "job_id": str(job.job_id),
         "tenant_id": str(job.tenant_id),
         "attempt_id": str(attempt.attempt_id),
+        "attempt_number": job.attempt_count,
         "fencing_token": fencing_token,
         "lease_expires_at": lease_until,
         "slots_reserved": slots_needed,
