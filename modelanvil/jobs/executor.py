@@ -6,6 +6,8 @@ interpreted as Python or shell commands. Long-running executors must call
 """
 from __future__ import annotations
 
+import contextlib
+import threading
 from typing import Any, Callable
 
 from contracts import validate_envelope
@@ -47,6 +49,37 @@ class ExecutionContext:
         )
         return not self.cancel_requested
 
+    @contextlib.contextmanager
+    def keep_alive(self, interval: float | None = None):
+        """Renew the lease from a background thread while the executor blocks.
+
+        Staging multi-gigabyte weights or loading a large model can take longer
+        than the lease, and those phases never reach a heartbeat of their own.
+        """
+        from django.conf import settings
+        from django.db import close_old_connections
+        if interval is None:
+            interval = max(5.0, settings.MODELANVIL["worker_lease_seconds"] / 3)
+        stop = threading.Event()
+
+        def beat():
+            close_old_connections()
+            try:
+                while not stop.wait(interval):
+                    if not self.heartbeat():
+                        return
+            finally:
+                close_old_connections()
+
+        thread = threading.Thread(target=beat, name="modelanvil-lease", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join(timeout=5)
+            close_old_connections()
+
 
 def execute_claim(
     worker: Worker,
@@ -69,7 +102,8 @@ def execute_claim(
     result_envelope = None
     error = ""
     try:
-        result_envelope = executor(descriptor, context)
+        with context.keep_alive():
+            result_envelope = executor(descriptor, context)
         if result_envelope is not None:
             validate_envelope(result_envelope)
     except Exception as exc:  # executor and contract failures are durable outcomes

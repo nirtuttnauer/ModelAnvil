@@ -52,7 +52,7 @@ def resolve_inputs(**kwargs):
     if base is None and recipe == TrainingRun.RecipeType.SCRATCH_PRETRAINING:
         # A scratch run has no base model; the architecture spec materializes one so the
         # any-model runtime can plan, pin and execute it like any other imported decoder.
-        from modelanvil.runners.training import scale_runtime, scratch
+        from modelanvil.runners.training import scratch
         if not scale_runtime.enabled():
             raise ValueError('Scratch training needs the any-model runtime; enable MODELANVIL_EXPERIMENTAL_SCALE_TRAINING.')
         architecture = (kwargs.get('hyperparameters') or {}).get('architecture')
