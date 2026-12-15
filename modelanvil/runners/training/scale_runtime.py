@@ -795,7 +795,9 @@ def finalize_job(job, status):
             raise ValueError('Exported checkpoint lineage changed.')
         base = run.base_model_version
         pins = run.hardware_config['pins']
-        source = {**(pins.get('source') or {}), 'fine_tuned_by_run': str(run.run_id)}
+        raw_source = pins.get('source')
+        source = {**(raw_source if isinstance(raw_source, dict) else {'kind': raw_source} if raw_source else {}),
+                  'fine_tuned_by_run': str(run.run_id)}
         manifest = {'source': source, 'files': export['files'], 'format': 'safetensors'}
         payload = json.dumps(manifest, sort_keys=True).encode()
         artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, storage_location_id='local',
