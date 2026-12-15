@@ -239,6 +239,18 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     if (taskId) apiRequest<{ reviewers: typeof reviewers }>(`/api/v1/annotation-tasks/${taskId}/assignment/`, token, { signal: c.signal }).then(result => { if (!c.signal.aborted) { setReviewers(result.reviewers); setAssignmentAllowed(true); } }).catch(() => {});
     return () => c.abort();
   }, [taskId, token]);
+  async function startSampleCampaign() {
+    if (busyRef.current) return;
+    busyRef.current = true; setBusy(true); setError(null); setNotice('');
+    try {
+      const created = await apiRequest<Campaign>('/api/v1/labeling-campaigns/sample/', token, { method: 'POST', body: JSON.stringify({}) });
+      setCampaigns(current => current.some(c => c.campaign_id === created.campaign_id) ? current.map(c => c.campaign_id === created.campaign_id ? created : c) : [created, ...current]);
+      selectCampaign(created.campaign_id);
+      if (created.batches[0]) setBatchId(created.batches[0].batch_id);
+      setNotice('Sample campaign ready — press 1–3 to pick a label, Ctrl/Cmd+Enter to save & advance, then close the batch to export your first labeled dataset.');
+    } catch (e) { setError(errorMessage(e)); }
+    finally { busyRef.current = false; setBusy(false); }
+  }
   async function closeBatch() {
     if (!campaign || !batch) return;
     await mutate<Snapshot>(`/api/v1/labeling-batches/${batch.batch_id}/close/`, {}, s => {
@@ -313,7 +325,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       {!dialogOpen && errorNotice}
       <ResourceState loading={loading} onRetry={() => { setRetry(v => v + 1); setQueueRetry(v => v + 1); }} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !campaigns.length && !setup && <EmptyState title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<Button type="button" onClick={() => setSetup(true)}>{t('ann.setUp')}</Button>} />}
+      {!loading && !error && !campaigns.length && !setup && <EmptyState title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<><Button type="button" variant="primary" disabled={busy} onClick={() => void startSampleCampaign()}>Try sample campaign</Button><Button type="button" disabled={busy} onClick={() => setSetup(true)}>{t('ann.setUp')}</Button></>} />}
       {campaign && <Disclosure summary={t('ann.settings')} variant="quiet">
         <div className="annotation-campaign">
           <div><h3>{campaign.name} <StatusBadge status={campaign.status} /></h3><p className="muted">{kindLabel(campaign.label_schema.kind)} · {campaign.seed_mode === 'manual' ? t('ann.manualSeed') : t('ann.importedDrafts')} · {t('ann.cyclesClosed', { current: String(campaign.current_cycle), max: String(campaign.max_cycles) })} · {t('ann.spend', { spent: `$${campaign.accumulated_cost_dollars.toFixed(2)}`, limit: `$${campaign.budget_limit_dollars.toFixed(2)}` })}</p></div>

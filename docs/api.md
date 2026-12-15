@@ -576,6 +576,7 @@ The route index below is generated from Django's URL configuration. After adding
 | Path | Methods | OpenAPI | View |
 | --- | --- | --- | --- |
 | `/api/v1/labeling-campaigns/` | GET, POST | ✓ | `api.views.annotation_views.CampaignViewSet` |
+| `/api/v1/labeling-campaigns/sample/` | POST |  | `api.views.annotation_views.CampaignViewSet` |
 | `/api/v1/labeling-campaigns/{campaign_id}/` | GET, PUT, PATCH, DELETE | ✓ | `api.views.annotation_views.CampaignViewSet` |
 | `/api/v1/labeling-campaigns/{campaign_id}/advance/` | POST | ✓ | `api.views.annotation_views.CampaignViewSet` |
 | `/api/v1/labeling-campaigns/{campaign_id}/batches/` | POST | ✓ | `api.views.annotation_views.CampaignViewSet` |

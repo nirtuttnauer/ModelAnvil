@@ -209,6 +209,14 @@ class CampaignViewSet(ReadWorkflowViewSet):
         audit(request, 'preference.assign', 'labeling_batch', batch.batch_id, assigned_reviewers=assigned)
         return Response(BatchSerializer(batch).data, status=201)
 
+    @action(detail=False, methods=["post"], url_path="sample")
+    @transaction.atomic
+    def create_sample(self, request):
+        from modelanvil.annotation.onboarding_sample import create_sample_campaign
+        campaign, created = create_sample_campaign(get_active_tenant(), project=get_active_project())
+        audit(request, "create", "labeling_campaign", campaign.campaign_id, onboarding_sample=True, created=created)
+        return Response(CampaignSerializer(campaign).data, status=201 if created else 200)
+
     @transaction.atomic
     def create(self, request, *args, **kwargs):
         ser = CampaignSetupSerializer(data=request.data)
