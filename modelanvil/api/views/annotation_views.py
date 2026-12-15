@@ -3,6 +3,7 @@ import hashlib
 import json
 import uuid
 
+from django.core.exceptions import ValidationError as DjangoValidationError
 from django.db import transaction
 from rest_framework import serializers, status
 from rest_framework.decorators import action
@@ -74,6 +75,8 @@ class BatchSerializer(serializers.ModelSerializer):
     drafting_model_id = serializers.UUIDField(source="assigned_drafting_model.model_version_id", read_only=True, allow_null=True)
     reviewed_count = serializers.SerializerMethodField()
     preference_coverage = serializers.SerializerMethodField()
+    selection_policy = serializers.SerializerMethodField()
+    accepted_without_edit_rate = serializers.SerializerMethodField()
 
     def get_preference_coverage(self, batch):
         return preferences.coverage(batch) if preferences.formal(batch.campaign) else None
@@ -83,10 +86,27 @@ class BatchSerializer(serializers.ModelSerializer):
             return preferences.coverage(batch)['resolved_pairs']
         return batch.tasks.filter(records__isnull=False).distinct().count()
 
+    def get_selection_policy(self, batch):
+        return (batch.draft_configuration.get("selection") or {}).get("policy", "manual")
+
+    def get_accepted_without_edit_rate(self, batch):
+        latest = {}
+        records = AnnotationRecord.objects.filter(task__batch=batch).order_by("task_id", "-revision_no")
+        for record in records:
+            latest.setdefault(record.task_id, record)
+        approved = [record for record in latest.values() if record.decision in {
+            AnnotationRecord.Decision.ACCEPTED_WITHOUT_EDIT, AnnotationRecord.Decision.CORRECTED,
+        }]
+        if not approved:
+            return None
+        accepted = sum(record.decision == AnnotationRecord.Decision.ACCEPTED_WITHOUT_EDIT for record in approved)
+        return round(accepted / len(approved), 4)
+
     class Meta:
         model = CampaignBatch
         fields = ("batch_id", "cycle_no", "status", "sample_count", "reviewed_count", "approved_count",
-                  "snapshot_manifest_digest", "drafting_model_id", "draft_configuration", "created_at", "preference_coverage")
+                  "snapshot_manifest_digest", "drafting_model_id", "draft_configuration", "created_at",
+                  "preference_coverage", "selection_policy", "accepted_without_edit_rate")
 
 
 class CampaignSerializer(serializers.ModelSerializer):
@@ -275,12 +295,15 @@ class CampaignViewSet(ReadWorkflowViewSet):
             raise Conflict('Finish or explicitly roll back the preceding training/qualification cycle first.')
         if campaign.batches.exclude(status="closed").exists():
             raise Conflict("Close the current batch before starting another cycle.")
+        if 'is_audit' in request.data:
+            raise ValidationError({'is_audit': 'Audit batches are selected by trusted campaign configuration, not request input.'})
+        selection = BatchSelectionSerializer(data=request.data)
+        selection.is_valid(raise_exception=True)
         if campaign.configuration.get('source_revision'):
             if request.data.get('samples'):
                 raise ValidationError('Pinned-source campaigns select eligible samples from their source revision.')
             from modelanvil.annotation.publication import select_source_samples
-            limit = serializers.IntegerField(min_value=1, max_value=500).run_validation(request.data.get('limit', 100))
-            try: samples = select_source_samples(campaign, limit)
+            try: samples = select_source_samples(campaign, selection.validated_data.get('limit') or 100)
             except ValueError as exc: raise ValidationError({'source': str(exc)}) from exc
         else:
             ser = SamplesSerializer(data=request.data)
@@ -317,11 +340,28 @@ class CampaignViewSet(ReadWorkflowViewSet):
                 validate_label(campaign.label_schema, {"label": prediction.get("predicted_label")})
             seen.add(ref)
             fingerprints.add(fingerprint)
-        batch = CampaignEngine().start_batch(campaign, samples)
+        try:
+            batch = CampaignEngine().start_batch(
+                campaign,
+                samples,
+                selection_policy=selection.validated_data.get("selection_policy", "manual"),
+                batch_limit=selection.validated_data.get("limit"),
+                is_audit=False,
+                selection_seed=selection.validated_data.get("selection_seed", 0),
+            )
+        except DjangoValidationError as exc:
+            raise ValidationError(str(exc)) from None
         batch.tasks.filter(content__has_key="draft_prediction").update(status="drafted")
         batch.status = "reviewing"
         batch.save(update_fields=["status", "updated_at"])
-        audit(request, "create", "labeling_batch", batch.batch_id, sample_count=len(samples))
+        audit(
+            request,
+            "create",
+            "labeling_batch",
+            batch.batch_id,
+            sample_count=batch.sample_count,
+            selection_policy=batch.draft_configuration.get("selection", {}).get("policy", "manual"),
+        )
         return Response(BatchSerializer(batch).data, status=201)
 
 
@@ -331,7 +371,13 @@ def sample_digest(sample):
     return hashlib.sha256(json.dumps(content, sort_keys=True).encode()).hexdigest()
 
 
-class SamplesSerializer(serializers.Serializer):
+class BatchSelectionSerializer(serializers.Serializer):
+    selection_policy = serializers.ChoiceField(choices=("manual", "uncertainty"), default="manual", required=False)
+    limit = serializers.IntegerField(min_value=1, max_value=500, required=False, allow_null=True)
+    selection_seed = serializers.IntegerField(default=0, required=False)
+
+
+class SamplesSerializer(BatchSelectionSerializer):
     samples = serializers.ListField(child=serializers.DictField(), min_length=1, max_length=500)
 
     def validate_samples(self, samples):
