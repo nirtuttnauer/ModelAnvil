@@ -7,7 +7,7 @@ whole launch with the runtime's own resolver, and prints the payload the
 Fine-tune page submits.
 
     MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1 manage.py setup_scale_training \\
-        --tenant-id <uuid> --project-id <uuid> --name hammerhead \\
+        --tenant-id <uuid> --project-id <uuid> --name local-gpu \\
         --model-version 1 --dataset-revision 1 --device mps:0 --steps 3
 """
 from __future__ import annotations

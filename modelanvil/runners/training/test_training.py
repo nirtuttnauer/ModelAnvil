@@ -84,12 +84,12 @@ class TrainingPreflightTests(TestCase):
         self.assertIn("vocab_size (16000) does not match tokenizer", str(ctx.exception))
 
     def test_block_stack_architecture_is_counted_by_the_planner(self):
-        from modelanvil import hammerhead
+        from modelanvil.runners.training import architecture
         from modelanvil.runners.training.scale import planner
         spec = {"hidden": 256, "repeat": 6, "context": 256, "tied": True, "vocab": 32000, "blocks": [
             {"type": "attention", "kind": "gqa", "heads": 8, "kv_heads": 2, "head_dim": 32},
             {"type": "mlp", "kind": "dense", "intermediate": 1024}]}
-        expected = planner.parameter_counts(hammerhead.shape_from_blocks(spec, vocab=32000))["total"]
+        expected = planner.parameter_counts(architecture.shape_from_blocks(spec, vocab=32000))["total"]
         self.assertEqual(estimate_parameter_count(spec, 32000), expected)
 
     def test_preflight_accepts_a_valid_block_stack(self):

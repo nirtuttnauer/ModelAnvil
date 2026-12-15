@@ -17,7 +17,7 @@ from pathlib import Path
 
 from django.db import transaction
 
-from modelanvil import hammerhead
+from modelanvil.runners.training import architecture as block_architecture
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion
@@ -65,10 +65,12 @@ def materialize_scratch_model(*, architecture, tenant, project, seed=42, label=N
             metadata__source='scratch', metadata__blocks_digest=digest).order_by('pk').first()
         if existing is not None:
             return existing
-        with tempfile.TemporaryDirectory(prefix='hammerhead-scratch-') as raw:
+        with tempfile.TemporaryDirectory(prefix='scratch-model-') as raw:
             directory = Path(raw)
-            exported = hammerhead.export_hf('nano', out=directory, context=architecture.get('context'),
-                                            seed=seed, spec=architecture)
+            shape = block_architecture.shape_from_blocks(architecture, vocab=block_architecture.byte_tokenizer().vocab_size)
+            block_architecture.require_dense_bridge(shape)
+            exported = block_architecture.export_hf(out=directory, shape=shape, context=architecture.get('context'),
+                                                    seed=seed)
 
             def store(path):
                 sha = hashlib.sha256(path.read_bytes()).hexdigest()
@@ -87,11 +89,11 @@ def materialize_scratch_model(*, architecture, tenant, project, seed=42, label=N
             upload_staged_artifact(manifest, io.BytesIO(payload), backend=backend)
             tokenizer = hf_runtime._tokenizer(directory)
             tok = TokenizerVersion.all_objects.create(tenant_id=tenant, project_id=project,
-                name=f'hammerhead-scratch-{digest[:8]}-tokenizer', vocabulary_size=len(tokenizer),
+                name=f'scratch-{digest[:8]}-tokenizer', vocabulary_size=len(tokenizer),
                 compatibility={'scratch': True},
                 special_tokens={key: value for key, value in tokenizer.special_tokens_map.items() if isinstance(value, str)})
             model = Model.all_objects.create(tenant_id=tenant, project_id=project,
-                                             name=f'Hammerhead-{digest[:8]}', intended_tasks=['text_generation'])
+                                             name=f'Scratch-{digest[:8]}', intended_tasks=['text_generation'])
             return ModelVersion.all_objects.create(tenant_id=tenant, project_id=project, model=model, revision_no=1,
                 tokenizer=tok, architecture_ref=scale_runtime.ARCHITECTURE,
                 artifact_manifest_id=str(manifest.artifact_id), parameters_count=exported['parameters'],

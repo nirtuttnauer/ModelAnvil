@@ -1,7 +1,7 @@
 # Architecture blocks
 
 The block system describes a decoder as a small JSON cell that repeats. It is
-implemented in `modelanvil/hammerhead.py` (`BLOCK_CATALOG`, `BLOCK_PRESETS`,
+implemented in `modelanvil/runners/training/architecture.py` (`BLOCK_CATALOG`, `BLOCK_PRESETS`,
 `shape_from_blocks`, `describe_blocks`) and planned by
 `modelanvil/runners/training/scale/planner.py` (`Shape`, `parameter_counts`,
 `kv_cache`, `fit`). The same shape object feeds parameter counts, inference
@@ -26,7 +26,7 @@ repeat 6 x [ attention, mlp ]        -> 6 transformer layers
   `shape.layers * shape.loops` applications. Compute and KV cache grow with
   recurrent depth; parameters do not. That is the reported Astra design.
 
-`modelanvil/test_hammerhead.py::BlockStackTests::test_loop_block_reuses_weights_but_deepens_compute`
+`modelanvil/runners/training/test_architecture.py::BlockStackTests::test_loop_block_reuses_weights_but_deepens_compute`
 asserts exactly that: a looped stack has the same parameter total as the plain
 one and a larger cache.
 
@@ -69,8 +69,8 @@ Worked example:
 | `blocks` / `repeat` | 2 / 6 |
 | `cache.total` at 256 tokens | 393,216 bytes (384 KiB) |
 
-It is the `hammerhead-nano` preset, and `shape_from_blocks` returns exactly
-`FAMILIES['nano'].shape` for it (asserted in `test_attention_blocks_are_layers_and_mlp_blocks_attach`).
+It is the `hammerhead-nano` preset, and `shape_from_blocks` returns exactly the
+nano family shape for it (asserted in `test_attention_blocks_are_layers_and_mlp_blocks_attach`).
 
 Validation performed by `shape_from_blocks`:
 

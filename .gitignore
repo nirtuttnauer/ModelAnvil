@@ -70,3 +70,10 @@ web/.screenshots/page-gallery/
 # CLI package build output
 cli/build/
 cli/src/*.egg-info/
+
+# The Hammerhead challenge is a stress test of the product, not a product feature.
+/modelanvil/hammerhead.py
+/modelanvil/test_hammerhead.py
+/scripts/hammerhead_train.py
+/docs/hammerhead.md
+/docs/hammerhead-1b-gpu.md

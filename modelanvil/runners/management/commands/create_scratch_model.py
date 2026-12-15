@@ -1,10 +1,10 @@
-"""Materialize a random-init Hammerhead block stack as a trainable model version.
+"""Materialize a random-init block stack as a trainable model version.
 
 A thin wrapper around :func:`modelanvil.runners.training.scratch.materialize_scratch_model`,
 which the training resolver also calls for scratch runs:
 
     MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1 manage.py create_scratch_model \\
-        --tenant-id <uuid> --project-id <uuid> --name hammerhead-scratch --spec blocks.json
+        --tenant-id <uuid> --project-id <uuid> --name scratch-demo --spec blocks.json
 
 Only dense stacks are materialized: the Hugging Face bridge cannot represent
 hybrid, looped or mixture-of-experts blocks yet.
@@ -24,7 +24,7 @@ from modelanvil.runners.training.scratch import materialize_scratch_model
 
 
 class Command(BaseCommand):
-    help = 'Materialize a random-init Hammerhead block stack as a model version the any-model runtime can train.'
+    help = 'Materialize a random-init block stack as a model version the any-model runtime can train.'
 
     def add_arguments(self, parser):
         parser.add_argument('--tenant-id', type=uuid.UUID, required=True)

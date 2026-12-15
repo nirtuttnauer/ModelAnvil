@@ -1,7 +1,7 @@
 /**
  * Block-stack specs for the visual decoder builder.
  *
- * This is the TypeScript mirror of the server's `modelanvil.hammerhead` block
+ * This is the TypeScript mirror of the server's `modelanvil.runners.training.architecture` block
  * catalog and presets: one repeating cell of blocks plus the width, context and
  * repeat count that turn it into a decoder. The component renders from a
  * `BlockSpec` and emits a new one; nothing here owns state.

@@ -21,13 +21,14 @@ def estimate_parameter_count(
 ) -> int:
     """Estimate transformer parameter count from architecture hyperparameters.
 
-    A block stack (the visual builder's spec) is counted exactly by Hammerhead's
-    planner; the legacy ``n_layer``/``n_embd`` form keeps the original closed form.
+    A block stack (the visual builder's spec) is counted exactly by the
+    block-architecture planner; the legacy ``n_layer``/``n_embd`` form keeps the
+    original closed form.
     """
     if isinstance(architecture, dict) and architecture.get('blocks'):
-        from modelanvil import hammerhead
+        from modelanvil.runners.training import architecture as block_architecture
         from modelanvil.runners.training.scale import planner
-        return planner.parameter_counts(hammerhead.shape_from_blocks(architecture, vocab=vocab_size))['total']
+        return planner.parameter_counts(block_architecture.shape_from_blocks(architecture, vocab=vocab_size))['total']
     n_layer = int(architecture.get("n_layer", 12))
     n_embd = int(architecture.get("n_embd", 768))
     attn_and_mlp = 12 * n_layer * (n_embd ** 2)
@@ -94,9 +95,9 @@ def validate_training_preflight(
                 "Scratch pretraining requires an explicit architecture specification (a block stack, or n_layer, n_embd, n_head, vocab_size)."
             )
         if arch.get("blocks"):
-            from modelanvil import hammerhead
+            from modelanvil.runners.training import architecture as block_architecture
             try:
-                hammerhead.shape_from_blocks(arch, vocab=tokenizer_version.vocabulary_size)
+                block_architecture.shape_from_blocks(arch, vocab=tokenizer_version.vocabulary_size)
             except ValueError as exc:
                 raise ValidationError(f"Architecture block stack is invalid: {exc}") from None
         expected_vocab = arch.get("vocab_size", arch.get("vocab"))
