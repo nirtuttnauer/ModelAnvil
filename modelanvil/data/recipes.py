@@ -160,8 +160,8 @@ def _passages(text, size, overlap):
         if end >= len(text):
             break
         start = max(end - overlap, start + 1)
-        while 0 < start < len(text) and overlap and not text[start - 1].isspace():
-            start += 1  # begin the overlap on a word boundary
+        while start < end and not text[start - 1].isspace():
+            start += 1  # begin the overlap on a word boundary without skipping text
     return pieces
 
 

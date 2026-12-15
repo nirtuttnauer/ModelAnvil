@@ -75,6 +75,22 @@ class ReadOnlyRoleTests(TestCase):
     def test_viewer_cannot_write_anywhere(self):
         self.assertEqual(self.writes_allowed(self.client_for('viewer')) - NOT_ROLE_GATED, set())
 
+    def test_viewer_cannot_update_an_api_key(self):
+        viewer = self.client_for('viewer')
+        target = ApiKey.objects.create(tenant=self.tenant, role='admin', name='target', secret_hash=generate_api_key()[1])
+        response = viewer.patch(f'/api/v1/api-keys/{target.pk}/', {'role': 'owner'}, format='json')
+        self.assertEqual(response.status_code, 403)
+        target.refresh_from_db()
+        self.assertEqual(target.role, 'admin')
+
+    def test_admin_cannot_grant_a_role_above_their_own(self):
+        admin = self.client_for('admin')
+        target = ApiKey.objects.create(tenant=self.tenant, role='engineer', name='target', secret_hash=generate_api_key()[1])
+        response = admin.patch(f'/api/v1/api-keys/{target.pk}/', {'role': 'owner'}, format='json')
+        self.assertEqual(response.status_code, 400)
+        target.refresh_from_db()
+        self.assertEqual(target.role, 'engineer')
+
     def test_reviewer_writes_only_reviews(self):
         self.assertEqual(self.writes_allowed(self.client_for('reviewer')) - NOT_ROLE_GATED, REVIEWER_WRITES)
 

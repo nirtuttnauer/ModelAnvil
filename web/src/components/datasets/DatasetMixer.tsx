@@ -28,9 +28,10 @@ export function DatasetMixer({ token, revisions, onPublished }: { token: string;
   const [error, setError] = useState('');
   const [done, setDone] = useState<DatasetRevision | null>(null);
 
-  const components: MixComponent[] = picked.map(item => {
-    const revision = published.find(value => value.id === item.id)!;
-    return { revision: item.id, label: labelOf(revision), weight: Number(item.weight), trainRows: trainRows(revision) };
+  const components: MixComponent[] = picked.flatMap(item => {
+    // A refresh clears the revision list for one render; keep the pick and drop it from the preview until it returns.
+    const revision = published.find(value => value.id === item.id);
+    return revision ? [{ revision: item.id, label: labelOf(revision), weight: Number(item.weight), trainRows: trainRows(revision) }] : [];
   }).filter(item => item.label);
   const total = size.trim() ? Number(size) : null;
   const sizeError = total !== null && (!Number.isInteger(total) || total < 1 || total > 10000) ? t('mix.sizeError') : '';

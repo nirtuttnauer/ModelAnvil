@@ -116,6 +116,8 @@ class ApiKeyViewSet(_TenantRBACViewSet):
         "list": Role.VIEWER,
         "retrieve": Role.VIEWER,
         "create": Role.ENGINEER,
+        "update": Role.ADMIN,
+        "partial_update": Role.ADMIN,
         "destroy": Role.ADMIN,
     }
 
@@ -161,6 +163,20 @@ class ApiKeyViewSet(_TenantRBACViewSet):
         data = ApiKeySerializer(key).data
         data["secret"] = secret  # plaintext, shown exactly once
         return Response(data, status=status.HTTP_201_CREATED)
+
+    def update(self, request, *args: object, **kwargs: object) -> Response:
+        requested_role = request.data.get("role")
+        if requested_role is not None and not role_at_least(request.modelanvil_role, requested_role):
+            raise serializers.ValidationError({"role": "Cannot grant a role above your own."})
+        caller_project = getattr(request.user, "project_id", None)
+        if caller_project and "project" in request.data:
+            project_id = request.data.get("project")
+            if str(project_id or "") != str(caller_project):
+                return Response(
+                    {"error": {"code": "forbidden", "message": "This key can only update keys for its own project."}},
+                    status=status.HTTP_403_FORBIDDEN,
+                )
+        return super().update(request, *args, **kwargs)
 
     def perform_destroy(self, instance: ApiKey) -> None:
         instance.is_active = False
