@@ -241,6 +241,119 @@ class TrainingSupervisor:
         threading.Thread(target=self.run, name='training-supervisor', daemon=True).start()
 
 
+class WorkerSupervisor:
+    """Keep one desktop-managed recipe or specialist worker alive beside the API."""
+
+    def __init__(self, data_dir: Path, service: str, label: str, arguments: list[str], log_name: str):
+        self.data_dir, self.service, self.label = data_dir, service, label
+        self.arguments, self.log_name = arguments, log_name
+        self.status_name = log_name.removesuffix('.log') + '.json'
+        self.wake = threading.Event()
+
+    def command(self) -> list[str]:
+        return [sys.executable, '-s', '-m', 'modelanvil.desktop', '--data-dir', str(self.data_dir),
+                '--service', self.service, *self.arguments]
+
+    def write_status(self, state: str, **detail) -> None:
+        path = self.data_dir / 'logs' / self.status_name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        temporary = path.with_suffix('.tmp')
+        temporary.write_text(json.dumps({'worker': self.service, 'label': self.label, 'state': state,
+            'log_path': str(self.data_dir / 'logs' / self.log_name), 'updated_at': time.time(), **detail},
+            sort_keys=True))
+        os.replace(temporary, path)
+
+    def run(self) -> None:
+        delay = 5.0
+        log_path = self.data_dir / 'logs' / self.log_name
+        log_path.parent.mkdir(parents=True, exist_ok=True)
+        while True:
+            self.write_status('starting')
+            with log_path.open('a', encoding='utf-8') as log:
+                child = subprocess.Popen(self.command(), cwd=str(ROOT), stdin=subprocess.PIPE, stdout=log,
+                    stderr=subprocess.STDOUT, env=os.environ.copy(),
+                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+                self.write_status('running', pid=child.pid)
+                code = child.wait()
+            if code == 0:
+                self.write_status('stopped')
+            else:
+                self.write_status('error', exit_code=code,
+                    error=f'{self.label} stopped with exit code {code}. See {log_path}.')
+            self.wake.wait(delay)
+            self.wake.clear()
+            delay = min(max(delay, 5.0) * 2, 300.0)
+
+    def start(self) -> None:
+        threading.Thread(target=self.run, name=f'{self.service}-supervisor', daemon=True).start()
+
+
+def ensure_desktop_worker_pools() -> dict[str, int]:
+    """Create the local pools and attempt budgets used by desktop-managed workers."""
+    from modelanvil.budgets.models import BudgetPolicy
+    from modelanvil.identity.models import Tenant
+    from modelanvil.jobs.models import WorkerPool
+
+    tenant = Tenant.objects.filter(slug='desktop').first()
+    if tenant is None:
+        raise ValueError('The desktop workspace is not initialized yet.')
+    pools = {}
+    for key, name, unit, policy_name in (
+        ('recipes', 'Desktop recipes', 'recipe_attempts', 'Desktop recipe allowance'),
+        ('specialists', 'Desktop specialists', 'specialist_attempts', 'Desktop specialist allowance'),
+    ):
+        pool, _ = WorkerPool.all_objects.get_or_create(tenant_id=tenant.pk, name=name,
+            defaults={'queue_name': name.lower().replace(' ', '-'), 'status': 'active', 'result_egress': 'envelope'})
+        BudgetPolicy.all_objects.get_or_create(tenant_id=tenant.pk, name=policy_name,
+            defaults={'period': BudgetPolicy.Period.LIFETIME, 'unit': unit, 'limit_amount': 10000,
+                      'currency': '', 'enabled': True, 'stop_behavior': 'stop'})
+        pools[key] = pool.pk
+    return pools
+
+
+def desktop_worker_status(data_dir: Path | None = None) -> list[dict]:
+    """Read the small status files written by the managed worker supervisors."""
+    from django.conf import settings
+    home = data_dir or Path(settings.MODELANVIL_HOME)
+    workers = []
+    for name, label in (('recipes', 'Recipe worker'), ('specialist-cpu', 'Specialist CPU worker'),
+                        ('specialist-mlx', 'Specialist Metal worker')):
+        path = home / 'logs' / f'{name}.json'
+        try:
+            status = json.loads(path.read_text())
+        except (FileNotFoundError, ValueError):
+            status = {'worker': name, 'label': label, 'state': 'unavailable', 'updated_at': None,
+                      'log_path': str(home / 'logs' / f'{name}.log'), 'error': None}
+        status.setdefault('label', label)
+        status.setdefault('error', None)
+        status.setdefault('log_path', str(home / 'logs' / f'{name}.log'))
+        workers.append(status)
+    return workers
+
+
+def start_desktop_workers(data_dir: Path) -> None:
+    """Start recipe work everywhere and specialist work when its runtime is installed."""
+    import platform
+
+    pools = ensure_desktop_worker_pools()
+    WorkerSupervisor(data_dir, 'recipes', 'Recipe worker',
+        ['--pool-id', str(pools['recipes']), '--worker-name', 'Desktop recipe worker'], 'recipes.log').start()
+    python = os.environ.get('MODELANVIL_SPECIALIST_PYTHON')
+    devices = ['cpu']
+    if sys.platform == 'darwin' and platform.machine().lower() == 'arm64':
+        devices.append('mlx:0')
+    for device in devices:
+        name = 'specialist-cpu' if device == 'cpu' else 'specialist-mlx'
+        label = 'Specialist CPU worker' if device == 'cpu' else 'Specialist Metal worker'
+        if not python:
+            status = WorkerSupervisor(data_dir, name, label, [], f'{name}.log')
+            status.write_status('unavailable', error='Install and configure the specialist runtime to run document jobs.')
+            continue
+        WorkerSupervisor(data_dir, 'specialists', label,
+            ['--pool-id', str(pools['specialists']), '--worker-name', f'Desktop specialist {device}',
+             '--device', device], f'{name}.log').start()
+
+
 def start_model_builds() -> None:
     """Carry model builds forward in the app process, so a build started before bed finishes overnight.
 
@@ -322,128 +435,8 @@ def start_phone_link(data_dir: Path) -> None:
     threading.Thread(target=resume, name='phone-link-resume', daemon=True).start()
 
 
-MANAGED_WORKER_SERVICES = ('recipes', 'specialists')
-_WORKER_SUPERVISORS_LOCK = threading.Lock()
-_WORKER_SUPERVISORS: dict[str, 'ManagedWorkerSupervisor'] = {}
-
-
-def _tail_error_line(log_path: Path) -> str:
-    try:
-        lines = [line.strip() for line in log_path.read_text(encoding='utf-8', errors='replace').splitlines() if line.strip()]
-        return lines[-1][:300] if lines else ''
-    except OSError:
-        return ''
-
-
-class ManagedWorkerSupervisor:
-    """Supervises a desktop recipe or specialist worker subprocess and tracks live status/failures (#289)."""
-
-    def __init__(self, data_dir: Path, service_name: str):
-        self.data_dir = data_dir
-        self.service_name = service_name
-        self.log_path = data_dir / 'logs' / f'{service_name}-worker.log'
-        self._stop = threading.Event()
-        self._lock = threading.Lock()
-        self._child: subprocess.Popen | None = None
-        self._status = 'starting'
-        self._restarts = 0
-        self._last_exit_code: int | None = None
-        self._last_error = ''
-
-    def command(self) -> list[str]:
-        return [sys.executable, '-s', '-m', 'modelanvil.desktop', '--data-dir', str(self.data_dir), '--service', self.service_name]
-
-    def snapshot(self) -> dict[str, object]:
-        with self._lock:
-            return {
-                'service': self.service_name,
-                'status': self._status,
-                'pid': self._child.pid if self._child and self._child.poll() is None else None,
-                'restarts': self._restarts,
-                'last_exit_code': self._last_exit_code,
-                'last_error': self._last_error,
-                'log_path': str(self.log_path),
-            }
-
-    def stop(self) -> None:
-        self._stop.set()
-        with self._lock:
-            child = self._child
-            self._status = 'stopped'
-        if child is not None and child.poll() is None:
-            child.terminate()
-            try:
-                child.wait(timeout=5.0)
-            except subprocess.TimeoutExpired:
-                child.kill()
-
-    def run(self) -> None:
-        delay = 5.0
-        self.log_path.parent.mkdir(parents=True, exist_ok=True)
-        while not self._stop.is_set():
-            with self.log_path.open('a', encoding='utf-8') as log:
-                child = subprocess.Popen(
-                    self.command(),
-                    cwd=str(ROOT),
-                    stdin=subprocess.PIPE,
-                    stdout=log,
-                    stderr=subprocess.STDOUT,
-                    env=os.environ.copy(),
-                    creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0),
-                )
-                with self._lock:
-                    self._child = child
-                    self._status = 'running'
-                exit_code = child.wait()
-            if self._stop.is_set():
-                break
-            error_line = _tail_error_line(self.log_path) if exit_code != 0 else ''
-            with self._lock:
-                self._child = None
-                self._last_exit_code = exit_code
-                self._last_error = error_line or (f'Worker exited with code {exit_code}' if exit_code != 0 else '')
-                self._status = 'failed' if exit_code != 0 else 'stopped'
-                self._restarts += 1
-            if exit_code != 0:
-                print(f'Desktop {self.service_name} worker exited ({exit_code}): {self._last_error}', file=sys.stderr, flush=True)
-            self._stop.wait(delay)
-            delay = min(delay * 2, 300.0)
-
-    def start(self) -> None:
-        threading.Thread(target=self.run, name=f'{self.service_name}-worker-supervisor', daemon=True).start()
-
-
-def start_managed_workers(data_dir: Path) -> list[ManagedWorkerSupervisor]:
-    import atexit
-
-    started: list[ManagedWorkerSupervisor] = []
-    with _WORKER_SUPERVISORS_LOCK:
-        for service_name in MANAGED_WORKER_SERVICES:
-            if service_name in _WORKER_SUPERVISORS:
-                continue
-            sup = ManagedWorkerSupervisor(data_dir, service_name)
-            _WORKER_SUPERVISORS[service_name] = sup
-            sup.start()
-            started.append(sup)
-    if started:
-        atexit.register(stop_managed_workers)
-    return started
-
-
-def stop_managed_workers() -> None:
-    with _WORKER_SUPERVISORS_LOCK:
-        supervisors = list(_WORKER_SUPERVISORS.values())
-        _WORKER_SUPERVISORS.clear()
-    for sup in supervisors:
-        sup.stop()
-
-
-def desktop_worker_status() -> list[dict[str, object]]:
-    with _WORKER_SUPERVISORS_LOCK:
-        return [sup.snapshot() for sup in _WORKER_SUPERVISORS.values()]
-
-
-def run_service(name: str, device: str) -> None:
+def run_service(name: str, device: str | None = None, pool_id: int | None = None,
+                worker_name: str | None = None) -> None:
     from django.core.management import call_command
 
     if name == 'training':
@@ -455,9 +448,13 @@ def run_service(name: str, device: str) -> None:
     elif name == 'phone-link':
         call_command('run_phone_link')
     elif name == 'recipes':
-        call_command('run_recipes')
+        if pool_id is None or not worker_name:
+            raise SystemExit('Recipe service requires a pool and worker name.')
+        call_command('run_recipes', pool_id=pool_id, name=worker_name, device='cpu')
     elif name == 'specialists':
-        call_command('run_specialists')
+        if pool_id is None or not worker_name or device not in {'cpu', 'mps:0', 'mlx:0'}:
+            raise SystemExit('Specialist service requires a pool, worker name and supported device.')
+        call_command('run_specialists', pool_id=pool_id, name=worker_name, device=device)
     else:
         raise SystemExit(f'Unknown service: {name}')
 
@@ -491,8 +488,11 @@ def main(argv: list[str] | None = None) -> None:
     parser.add_argument('--port', type=int, help='Loopback port. Defaults to the last one used, then 47860, then any free port.')
     parser.add_argument('--threads', type=int, default=8)
     parser.add_argument('--no-stdin-watch', action='store_true', help='Keep running when stdin closes (for manual runs).')
-    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training', 'phone-link', 'recipes', 'specialists'], help=argparse.SUPPRESS)
+    parser.add_argument('--service', choices=['training', 'home-helper', 'home-training', 'phone-link',
+        'recipes', 'specialists'], help=argparse.SUPPRESS)
     parser.add_argument('--device', help=argparse.SUPPRESS)
+    parser.add_argument('--pool-id', type=int, help=argparse.SUPPRESS)
+    parser.add_argument('--worker-name', help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     data_dir = args.data_dir.expanduser().resolve()
@@ -509,7 +509,7 @@ def main(argv: list[str] | None = None) -> None:
     desktop_runtime.activate(data_dir)
     django.setup()
     if args.service:
-        run_service(args.service, args.device)
+        run_service(args.service, args.device, args.pool_id, args.worker_name)
         return
     migrate_with_rollback_snapshot(data_dir)
     token = ensure_workspace(data_dir)
@@ -521,7 +521,10 @@ def main(argv: list[str] | None = None) -> None:
         desktop_runtime.on_installed(supervisor.restart_soon)
         supervisor.start()
     start_model_builds()
-    start_managed_workers(data_dir)
+    try:
+        start_desktop_workers(data_dir)
+    except Exception:  # noqa: BLE001 - worker status is visible without preventing the API from starting
+        logging.getLogger(__name__).exception('could not start desktop workers')
     start_home_training(data_dir)
     start_phone_link(data_dir)
 

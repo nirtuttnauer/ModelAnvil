@@ -1,17 +1,31 @@
 PYTHON ?= .venv/bin/python
 # Test processes for `make test`. `auto` uses one per CPU core; set 1 for a serial run.
 TEST_PARALLEL ?= auto
-PYTHON3 ?= python3.12
+# Prefer an explicit Python 3.12 on PATH, then one already installed through uv,
+# then the system interpreter so the setup check can explain a mismatch clearly.
+PYTHON3 ?= $(shell command -v python3.12 2>/dev/null || (command -v uv >/dev/null 2>&1 && uv python find 3.12 2>/dev/null) || command -v python3)
+NODE ?= node
+NPM ?= npm
 
-# First-time local setup: Python venv, migrations, dev workspace, web packages.
-.PHONY: setup
-setup:
-	test -x $(PYTHON) || $(PYTHON3) -m venv .venv
-	$(PYTHON) -m pip install -r requirements.txt
+# First-time local setup: runtime checks, Python venv, migrations, dev workspace, web packages.
+.PHONY: setup doctor run-api run-web
+setup: doctor
+	test -x $(PYTHON) || "$(PYTHON3)" -m venv .venv
+	"$(PYTHON)" scripts/check_setup.py --python "$(PYTHON)" --node "$(NODE)"
+	$(PYTHON) -m pip install -r requirements.txt -r requirements.dev.txt
 	$(MAKE) migrate
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py bootstrap_dev
 	$(MAKE) check
-	cd web && npm ci
+	$(NPM) --prefix web ci
+
+doctor:
+	"$(PYTHON3)" scripts/check_setup.py --python "$(PYTHON3)" --node "$(NODE)"
+
+run-api:
+	$(PYTHON) manage.py runserver 127.0.0.1:8000
+
+run-web:
+	$(NPM) --prefix web run dev -- --host 127.0.0.1
 
 # Rebuild the GGUF engine (xllamacpp) from source for this machine's CPU. The PyPI wheel is
 # portable (AVX2 only on x86), which leaves AVX-512/AMX unused: about 2x slower decode on such

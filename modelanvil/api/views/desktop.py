@@ -9,6 +9,22 @@ from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role
 
 
+class DesktopWorkers(APIView):
+    """Health of the recipe and specialist workers managed by the desktop shell."""
+
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+
+    def initial(self, request, *args, **kwargs):
+        if not settings.MODELANVIL_DESKTOP:
+            raise Http404()
+        super().initial(request, *args, **kwargs)
+
+    def get(self, request):
+        from modelanvil.desktop import desktop_worker_status
+        return Response({'workers': desktop_worker_status()})
+
+
 class DesktopTrainingRuntime(APIView):
     """Status of the optional training runtime, and a request to install it."""
 
