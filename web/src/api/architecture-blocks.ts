@@ -244,6 +244,17 @@ export function layerCount(spec: BlockSpec): number {
   return spec.repeat * attentionBlockCount(spec);
 }
 
+/** Head count of the first attention block, the value the training API records. */
+export function specHeads(spec: BlockSpec): number {
+  const attention = spec.blocks.find((block): block is AttentionBlock => block.type === 'attention');
+  return attention ? attention.heads : 8;
+}
+
+/** The three fields the scratch-pretraining payload carries, derived from the stack. */
+export function architectureFields(spec: BlockSpec): { n_layer: number; n_head: number; n_embd: number } {
+  return { n_layer: layerCount(spec), n_head: specHeads(spec), n_embd: spec.hidden };
+}
+
 export function applicationCount(spec: BlockSpec): number {
   return layerCount(spec) * effectiveLoops(spec);
 }

@@ -1,4 +1,5 @@
 import { parseScaleSettings } from './scale-training.ts';
+import { architectureFields, type BlockSpec } from './architecture-blocks.ts';
 import { earlyStopBlocker, earlyStoppingHyperparameters } from './early-stopping.ts';
 import { distillationHyperparameters } from './distillation.ts';
 import { guidedPlan, readGuidedValue, type GuidedInputs, type GuidedRevision } from './guided-training.ts';
@@ -13,7 +14,7 @@ export const trainingDefaults = {
   earlyStop: '', earlyPatience: '2',
   teacher: '', distillTemperature: '2', distillAlpha: '0.5',
   scaleSettings: '',
-  archLayers: '6', archHeads: '8', archEmbd: '256',
+  archLayers: '6', archHeads: '8', archEmbd: '256', archSpec: '',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -50,8 +51,12 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
   const distillation = referenceRuntime ? null : distillationHyperparameters({ teacher: config.teacher, temperature: config.distillTemperature,
     alpha: config.distillAlpha, recipe: config.recipe, mode: config.mode });
   // Scratch pretraining starts from random init: the architecture is the only thing that defines the model.
-  const scratch = config.recipe === 'scratch_pretraining' ? { architecture: {
-    n_layer: Number(config.archLayers), n_head: Number(config.archHeads), n_embd: Number(config.archEmbd) } } : null;
+  // The visual block stack wins when it has been edited; the three number fields are the fallback.
+  let architecture = { n_layer: Number(config.archLayers), n_head: Number(config.archHeads), n_embd: Number(config.archEmbd) };
+  if (config.archSpec) {
+    try { architecture = architectureFields(JSON.parse(config.archSpec) as BlockSpec); } catch { /* keep the field values */ }
+  }
+  const scratch = config.recipe === 'scratch_pretraining' ? { architecture } : null;
   return {
     execution_mode: config.mode, recipe_type: config.recipe,
     ...(config.tokenizer ? { tokenizer_version: Number(config.tokenizer) } : {}),

@@ -121,10 +121,11 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
   const [scaleSettings, setScaleSettings] = draft.field('scaleSettings');
   const scaleModel = isScaleModel(selectedModel);
   const [archLayers] = draft.field('archLayers'), [archHeads] = draft.field('archHeads'), [archEmbd] = draft.field('archEmbd');
+  const [archSpec] = draft.field('archSpec');
   const configuration = { ...trainingDefaults, mode, recipe, base, tokenizer, runner, selectedDataset, selectedPool, selectedPolicy,
     seed, steps: manualSteps, learningRate, validationInterval, preset, project, earlyStop, earlyPatience,
     teacher: distillationRole(selectedModel) === 'student' ? teacher : '', distillTemperature, distillAlpha,
-    scaleSettings: scaleModel ? scaleSettings || '{}' : '', archLayers, archHeads, archEmbd };
+    scaleSettings: scaleModel ? scaleSettings || '{}' : '', archLayers, archHeads, archEmbd, archSpec };
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
   const modelLabel = modelName || selectedModel?.model_name || '';

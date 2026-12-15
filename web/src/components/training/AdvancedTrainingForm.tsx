@@ -13,6 +13,8 @@ import { ContinuedCorpusBuilder } from '../datasets/ContinuedCorpusBuilder';
 import { useState } from 'react';
 import { TrainingPresetPicker } from './TrainingPresetPicker';
 import { DistillationPanel } from './DistillationPanel';
+import { ArchitectureBuilder } from './ArchitectureBuilder';
+import { BLOCK_PRESETS, architectureFields, type BlockSpec } from '../../api/architecture-blocks';
 import { t } from '../../i18n';
 
 /** Methods each execution mode can run: scratch pretraining is synthetic-only. */
@@ -29,7 +31,12 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
   const [selectedDataset, setSelectedDataset] = draft.field('selectedDataset'), [selectedPool, setSelectedPool] = draft.field('selectedPool');
   const [selectedPolicy, setSelectedPolicy] = draft.field('selectedPolicy'), [runner, setRunner] = draft.field('runner');
   const [seed, setSeed] = draft.field('seed'), [learningRate, setLearningRate] = draft.field('learningRate'), [validationInterval, setValidationInterval] = draft.field('validationInterval');
-  const [archLayers, setArchLayers] = draft.field('archLayers'), [archHeads, setArchHeads] = draft.field('archHeads'), [archEmbd, setArchEmbd] = draft.field('archEmbd');
+  const [, setArchLayers] = draft.field('archLayers'), [, setArchHeads] = draft.field('archHeads'), [, setArchEmbd] = draft.field('archEmbd');
+  const [archSpec, setArchSpec] = draft.field('archSpec');
+  const blockSpec: BlockSpec = (() => {
+    if (archSpec) { try { return JSON.parse(archSpec) as BlockSpec; } catch { /* fall back to the preset */ } }
+    return BLOCK_PRESETS['hammerhead-nano'] as BlockSpec;
+  })();
   const [, setModelName] = draft.field('modelName');
   const [, setPreset] = draft.field('preset'), [, setSteps] = draft.field('steps');
   const [corpusOpen, setCorpusOpen] = useState(false);
@@ -62,11 +69,14 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       {!worker && <><option value="lora_adapter">{t('train.method.lora')}</option><option value="continued_pretraining">{t('train.method.continued')}</option><option value="scratch_pretraining">{t('train.method.scratch')}</option></>}
     </Select>
     {recipeNote && <p className="training-full muted" role="status">{recipeNote}</p>}
-    {recipe === 'scratch_pretraining' && <div className="training-full"
-      style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 'var(--space-12) var(--space-16)' }}>
-      <TextControl label="Layers" required type="number" min="1" max="64" step="1" value={archLayers} onChange={event => setArchLayers(event.target.value)} />
-      <TextControl label="Attention heads" required type="number" min="1" max="64" step="1" value={archHeads} onChange={event => setArchHeads(event.target.value)} />
-      <TextControl label="Embedding width" required type="number" min="8" max="4096" step="1" value={archEmbd} onChange={event => setArchEmbd(event.target.value)} hint="The tokenizer sets the vocabulary. Hammerhead presets: nano 6/8/256, 1B 20/16/2048, 5B 40/24/3072." />
+    {recipe === 'scratch_pretraining' && <div className="training-full">
+      <ArchitectureBuilder value={blockSpec} onChange={next => {
+        setArchSpec(JSON.stringify(next));
+        const fields = architectureFields(next);
+        setArchLayers(String(fields.n_layer));
+        setArchHeads(String(fields.n_head));
+        setArchEmbd(String(fields.n_embd));
+      }} />
     </div>}
     <Select label={t('train.form.tokenizer')} required value={tokenizer} onChange={e => setTokenizer(e.target.value)} hint={<a href="#models">{t('train.form.tokenizerHint')}</a>}>
       <option value="">{t('train.form.selectTokenizer')}</option>
