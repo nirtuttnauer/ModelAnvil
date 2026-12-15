@@ -63,6 +63,19 @@ python scripts/qualify_hf_gpu.py \
 
 The output directory must be new. The script explicitly selects an isolated database/artifact root, creates synthetic qualification samples, rejects unsupported request options before allocation, trains three steps, invokes independent CPU and selected-GPU inference processes, expires a lease during a later optimizer update and resumes, then tests cancellation and corrupt-input settlement. It asserts identical CPU/GPU greedy tokens for this fixture, exact final-weight recovery and one usage event. It leaves the isolated database, artifacts, candidate files and JSON reports there for inspection; allow roughly 15 GiB of disk space. These are correctness fixtures, not model quality or throughput benchmarks.
 
+### CUDA qualification
+
+On an NVIDIA host with the pinned GPU environment, one command runs the same bounded pilot, validates the recorded evidence and writes the CUDA record:
+
+```sh
+python scripts/qualify_cuda.py \
+  --model-dir /path/to/smollm2-135m \
+  --output /path/to/new-cuda-qualification
+# Add --register to merge the measured row into supported-capabilities.json and regenerate the README.
+```
+
+The command refuses a host where PyTorch reports no usable CUDA device, naming the missing piece instead of producing an empty report. It records the GPU SKU, CUDA/PyTorch/driver versions, three measured step losses and durations, checkpoint hashes, exact recovery, settled accounting and the final candidate hash in `cuda-qualification.json` (plus a short `report.md`). Evidence is only registerable when every one of those fields is present. This is a bounded correctness pilot, not a throughput or quality benchmark, and it does not qualify ROCm or XPU.
+
 The [11 October MPS report](verification/task13-gpu-2026-10-11.md) is the evidence for the checked envelope. CUDA, ROCm and XPU have explicit selection/placement paths but have not been tested on their hardware. There is no MLX training, Vulkan, DirectML, QLoRA, quantization, distributed or remote-worker implementation in this training runtime. The separate local chat runtime supports MLX inference. TASK-37–40 own vendor qualification; TASK-41 owns Vulkan inference. Local cooperating API/training processes now share exclusive device admission; remote/cross-account/multi-device reservations and vendor qualification remain pending. Committed checkpoint retention and orphaned filesystem bytes after a database rollback still need an operator cleanup policy. Production qualification flags remain false.
 
 ## LoRA and measured telemetry extension
