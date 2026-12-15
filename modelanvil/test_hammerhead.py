@@ -210,6 +210,21 @@ class TrainingTests(SimpleTestCase):
             self.assertEqual(payload['name'], 'nano')
             self.assertEqual(model.context, 32)
 
+    def test_resumes_from_a_checkpoint(self):
+        with tempfile.TemporaryDirectory() as temp:
+            corpus = Path(temp) / 'corpus'
+            corpus.mkdir()
+            (corpus / 'a.md').write_text('ModelAnvil builds Hammerhead from scratch.\n' * 400)
+            out = Path(temp) / 'run'
+            hammerhead.train('nano', steps=2, context=16, batch=2, device='cpu', out=out,
+                             corpus_root=corpus, log_every=100, sample_after=False)
+            resumed = hammerhead.train('nano', steps=4, context=16, batch=2, device='cpu', out=out,
+                                       corpus_root=corpus, log_every=1, sample_after=False,
+                                       resume=out / 'hammerhead.pt')
+            self.assertEqual(resumed['started_from'], 2)
+            self.assertEqual([item['step'] for item in resumed['history']], [2, 3])
+            self.assertEqual(resumed['tokens'], 2 * 2 * 16)
+
     def test_big_sizes_are_refused_with_their_hardware_estimate(self):
         with self.assertRaisesRegex(ValueError, 'GPU-days'):
             hammerhead.train('5b', steps=1)

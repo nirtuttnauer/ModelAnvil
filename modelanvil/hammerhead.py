@@ -563,19 +563,6 @@ def build_model(name, *, context=None, device='cpu', seed=0, vocab=None):
 
 # --------------------------------------------------------------------------- training
 
-def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=None, seed=0,
-          corpus_root=None, learning_rate=3e-3, log_every=50, sample_after=True,
-          tokenizer='byte', vocab_size=8192, focus='general', use_uibank=False):
-    """Pretrain Hammerhead from random initialization, then write a checkpoint and a sample.
-
-    ``tokenizer='bpe'`` trains a byte-level BPE on the corpus itself; ``focus='ui'``
-    keeps the UI files and can add UIBank's exported references. No alignment stage
-    follows: the result is a base model without refusal training.
-    """
-    import torch
-    import torch.nn.functional as F
-
-    item = family(name)
 def backend_for(device):
     prefix = (device or 'cpu').split(':')[0]
     if prefix not in planner.BACKENDS:
@@ -602,12 +589,12 @@ def device_memory_bytes(device):
     return int(memory)
 
 
-def admit_training_size(name, *, device, memory_bytes=None, sequence=2048):
+def admit_training_size(name, *, device, memory_bytes=None, sequence=2048, micro_batch=1):
     """Plan a full-parameter run on this device; refuse before any weights are built."""
     backend = backend_for(device)
     memory_bytes = memory_bytes or device_memory_bytes(device)
     settings = planner.Settings(method='full', precision='fp32' if backend == 'cpu' else 'bf16',
-                                sequence=min(sequence, family(name).shape.max_positions), micro_batch=1,
+                                sequence=min(sequence, family(name).shape.max_positions), micro_batch=micro_batch,
                                 gradient_checkpointing=True, optimizer='adamw', strategy='single', devices=1)
     result = planner.check(family(name).shape, settings, backend=backend, memory_bytes=memory_bytes)
     return {'fits': result['fit']['status'] != 'too_large', 'status': result['fit']['status'],
@@ -617,7 +604,8 @@ def admit_training_size(name, *, device, memory_bytes=None, sequence=2048):
 
 def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=None, seed=0,
           corpus_root=None, learning_rate=3e-3, log_every=50, sample_after=True,
-          tokenizer='byte', vocab_size=8192, focus='general', use_uibank=False, memory_bytes=None):
+          tokenizer='byte', vocab_size=8192, focus='general', use_uibank=False, memory_bytes=None,
+          resume=None):
     """Pretrain Hammerhead from random initialization, then write a checkpoint and a sample.
 
     ``tokenizer='bpe'`` trains a byte-level BPE on the corpus itself; ``focus='ui'``
@@ -630,7 +618,8 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
 
     item = family(name)
     device = device or ('mps' if torch.backends.mps.is_available() else 'cuda' if torch.cuda.is_available() else 'cpu')
-    admitted = admit_training_size(name, device=device, memory_bytes=memory_bytes, sequence=context or 2048)
+    admitted = admit_training_size(name, device=device, memory_bytes=memory_bytes, sequence=context or 2048,
+                                   micro_batch=batch)
     if not admitted['fits']:
         cost = pretraining_cost(name)
         advice = ', then '.join(change['change'] for change in admitted['advice']) or 'choose a smaller size'
@@ -667,10 +656,21 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate, betas=(0.9, 0.95), weight_decay=0.01)
     warmup = max(1, steps // 20)
     generator = torch.Generator().manual_seed(seed)
+    start = 0
+    if resume:
+        saved = torch.load(Path(resume), map_location='cpu', weights_only=False)
+        model.load_state_dict(saved['model'])
+        if saved.get('optimizer'):
+            optimizer.load_state_dict(saved['optimizer'])
+        if saved.get('generator') is not None:
+            generator.set_state(saved['generator'])
+        start = int(saved.get('step', -1)) + 1
+        if start >= steps:
+            raise ValueError(f'The checkpoint is already at step {start - 1}; ask for more than {start} steps.')
     started = time.time()
     history = []
     model.train()
-    for step in range(steps):
+    for step in range(start, steps):
         lr = learning_rate * (step + 1) / warmup if step < warmup else learning_rate * 0.5 * (
             1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
         for group in optimizer.param_groups:
@@ -700,10 +700,10 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
             losses.append(F.cross_entropy(model(window[:, :-1])[0, -1], window[0, -1]).item())
         held_out = sum(losses) / len(losses)
     parameters = sum(p.numel() for p in model.parameters())
-    result = {'family': item.to_dict(), 'parameters': parameters, 'steps': steps, 'context': context,
+    result = {'family': item.to_dict(), 'parameters': parameters, 'steps': steps, 'started_from': start, 'context': context,
               'batch': batch, 'device': device, 'seconds': round(elapsed, 2),
-              'tokens': steps * batch * context,
-              'tokens_per_second': round(steps * batch * context / max(elapsed, 1e-9)),
+              'tokens': (steps - start) * batch * context,
+              'tokens_per_second': round((steps - start) * batch * context / max(elapsed, 1e-9)),
               'final_loss': history[-1]['loss'] if history else None, 'validation_loss': held_out,
               'history': history, 'corpus': manifest, 'tokenizer': tokenizer_info,
               'alignment': 'none: base pretraining, no RLHF/DPO/refusal stage',
@@ -711,7 +711,8 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
     if out:
         out = Path(out)
         out.mkdir(parents=True, exist_ok=True)
-        torch.save({'model': model.state_dict(), 'family': asdict(item.shape), 'context': context,
+        torch.save({'model': model.state_dict(), 'optimizer': optimizer.state_dict(), 'step': steps - 1,
+                    'generator': generator.get_state(), 'family': asdict(item.shape), 'context': context,
                     'vocab': vocab, 'name': item.name, 'result': result,
                     'tokenizer': tokenizer_object.to_str() if tokenizer_object else None}, out / 'hammerhead.pt')
         result['checkpoint'] = str(out / 'hammerhead.pt')
