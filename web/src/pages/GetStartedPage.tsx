@@ -146,6 +146,11 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
       </div>
     </header>
 
+    <Notice tone="info">
+      <p>{t('ann.sampleFirstRun')}</p>
+      <Button type="button" variant="secondary" onClick={() => onNavigate('Annotation')}>{t('ann.openLabeling')}</Button>
+    </Notice>
+
     {loading && <p className="first-run-loading"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> {t('start.checking')}</p>}
 
     <ol className="first-run-steps" aria-label={t('start.steps')}>
