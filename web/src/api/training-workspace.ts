@@ -13,6 +13,7 @@ export const trainingDefaults = {
   earlyStop: '', earlyPatience: '2',
   teacher: '', distillTemperature: '2', distillAlpha: '0.5',
   scaleSettings: '',
+  archLayers: '6', archHeads: '8', archEmbd: '256',
 };
 export type TrainingConfiguration = typeof trainingDefaults;
 export const legacyGuidedDefaults = {
@@ -48,6 +49,9 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
   const scale = config.mode === 'worker' && config.scaleSettings ? parseScaleSettings(config.scaleSettings) : null;
   const distillation = referenceRuntime ? null : distillationHyperparameters({ teacher: config.teacher, temperature: config.distillTemperature,
     alpha: config.distillAlpha, recipe: config.recipe, mode: config.mode });
+  // Scratch pretraining starts from random init: the architecture is the only thing that defines the model.
+  const scratch = config.recipe === 'scratch_pretraining' ? { architecture: {
+    n_layer: Number(config.archLayers), n_head: Number(config.archHeads), n_embd: Number(config.archEmbd) } } : null;
   return {
     execution_mode: config.mode, recipe_type: config.recipe,
     ...(config.tokenizer ? { tokenizer_version: Number(config.tokenizer) } : {}),
@@ -56,7 +60,7 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
     ...(config.mode === 'worker' && referenceRuntime ? { hyperparameters: {
       ...(config.learningRate ? { learning_rate: Number(config.learningRate) } : {}), validation_interval: Number(config.validationInterval),
     } } : {}),
-    ...(stopping || distillation || scale ? { hyperparameters: { ...(scale ? {} : distillation || {}), ...(stopping || {}), ...(scale ? { training: scale } : {}) } } : {}),
+    ...(scratch || stopping || distillation || scale ? { hyperparameters: { ...(scratch || {}), ...(scale ? {} : distillation || {}), ...(stopping || {}), ...(scale ? { training: scale } : {}) } } : {}),
     ...(config.selectedDataset ? { dataset_revision: Number(config.selectedDataset) } : {}),
     ...(config.mode === 'worker' && config.selectedPool ? { pool: Number(config.selectedPool) } : {}),
     ...(config.mode === 'worker' && config.selectedPolicy ? { budget_policy_id: config.selectedPolicy } : {}),

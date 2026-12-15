@@ -17,6 +17,7 @@
   }
   .overview-page .next-step h2 { font-size: var(--type-20); }
   .overview-page .next-step p { margin: var(--space-4) 0 0; color: var(--text-secondary); max-width: 70ch; }
+  .overview-page .next-step-copy { display: grid; gap: var(--space-8); align-content: start; min-height: 2.8em; }
   .overview-page .overview-columns { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-24); align-items: start; }
   .overview-page .overview-columns > * + * { margin-top: 0; }
   .overview-page .overview-columns h2 { font-size: var(--type-17); }
@@ -25,6 +26,7 @@
   .setup-meter li { height: 6px; border-radius: var(--radius-pill); background: var(--color-chart-track); }
   .setup-meter li[data-ready] { background: var(--success); }
   .setup-meter li[data-next] { background: linear-gradient(90deg, var(--primary) 0 50%, var(--color-chart-track) 50%); }
+  .setup-meter[data-pending] li { background: linear-gradient(90deg, var(--color-chart-track) 0%, var(--border) 40%, var(--color-chart-track) 80%) 0 0 / 300% 100%; animation: skeleton-shimmer 1.4s var(--ease-out) infinite; }
   .setup-rows { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr)); gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
   .setup-rows li { position: relative; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; gap: var(--space-4) var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration-fast) var(--ease-out), transform var(--duration-fast) var(--ease-out); }
   .setup-rows li:hover { border-color: var(--control-border); box-shadow: var(--shadow-md); }
@@ -50,6 +52,16 @@
   .work-rows li > small, .work-rows li > progress { grid-column: 1 / -1; }
   .work-rows li > small { color: var(--text-muted); }
   .work-rows progress { height: 4px; }
+
+  /* Loading: one status line for assistive tech, stable skeletons for the eye. */
+  .overview-sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+  .overview-skeleton-line { display: block; flex: none; border-radius: var(--radius-pill); background: linear-gradient(90deg, var(--color-chart-track) 0%, var(--border) 40%, var(--color-chart-track) 80%) 0 0 / 300% 100%; animation: skeleton-shimmer 1.4s var(--ease-out) infinite; }
+  .overview-skeleton-rows li { min-height: 42px; }
+  .overview-skeleton-rows li > span:first-child { min-width: 0; }
+  .overview-skeleton-rows li > span:first-child .overview-skeleton-line:first-child { max-width: 100%; }
+  .overview-skeleton-notice .overview-skeleton-stack { display: grid; flex: 1 1 240px; gap: var(--space-8); }
+  .setup-rows li small .overview-skeleton-line { margin-block: 3px; }
+
   @media (max-width: 900px) { .overview-page .overview-columns { grid-template-columns: minmax(0, 1fr); } }
   @media (max-width: 600px) {
     .overview-page .next-step { padding: var(--space-20); }

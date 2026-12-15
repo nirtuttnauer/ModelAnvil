@@ -24,6 +24,14 @@ The accounting follows the usual mixed-precision training budget:
 
 These are planning numbers, typically within 10-20% of measured peaks. Launch still
 observes live device headroom.
+
+Hybrid and sparse stacks are covered too. ``Shape`` can describe a mix of dense,
+sparse and linear-attention layers, so the parameter count and the inference cache
+follow Qwen4 (Gated DeltaNet + Qwen Sparse Attention, gated residual lanes, a
+per-layer n-gram table, an MTP head) and DeepSeek-V4.1 (a causal encoder-decoder
+that shares the decoder's global KV, CSA2 with MLA latents in an FP4 cache,
+sliding windows and Engram conditional memory). ``kv_cache`` itemizes that cache
+instead of folding it into training activations.
 """
 from __future__ import annotations
 
@@ -68,6 +76,37 @@ class Shape:
     attention_bias: bool = False
     max_positions: int = 4096
     model_type: str = 'llama'
+    # Looped (recurrent-depth) transformers such as the reported Astra design: one
+    # stack of `layers` applied `loops` times. Weights count once; compute and cache per loop.
+    loops: int = 1
+    # Hybrid attention stacks, bottom-up: Qwen4 alternates Gated DeltaNet (fixed-size
+    # state) with Qwen Sparse Attention; DeepSeek-V4.1 uses CSA2 plus sliding windows.
+    linear_layers: int = 0
+    sparse_layers: int = 0
+    sparse_budget: int = 0
+    sliding_window: int = 0
+    linear_heads: int = 0
+    linear_key_heads: int = 0
+    linear_head_dim: int = 0
+    indexer_heads: int = 0
+    indexer_head_dim: int = 0
+    indexer_block: int = 0
+    attention_gate: bool = False
+    # Residual stream and sparse embedding tables (gated residual, n-gram/PLE, Engram, MTP).
+    residual_branches: int = 1
+    residual_rank: int = 0
+    ngram_rows: int = 0
+    ngram_dim: int = 0
+    ngram_lookups: int = 0
+    engram_parameters: int = 0
+    mtp_parameters: int = 0
+    # Cache layout: CED shares the decoder's global KV with the encoder, MLA stores a
+    # latent per token, and FP4 halves (quarters) the element size.
+    encoder_layers: int = 0
+    kv_shared_layers: int = 0
+    kv_lora_rank: int = 0
+    qk_rope_dim: int = 0
+    kv_element_bytes: float = 2.0
 
     @property
     def q_width(self):
@@ -76,6 +115,13 @@ class Shape:
     @property
     def kv_width(self):
         return self.kv_heads * self.head_dim
+
+    @property
+    def cache_width(self):
+        """Elements cached per token by one full-attention layer."""
+        if self.kv_lora_rank:
+            return self.kv_lora_rank + self.qk_rope_dim
+        return 2 * self.kv_width
 
 
 def _int(config, *names, default=None):
@@ -104,8 +150,26 @@ def shape_from_config(config):
     intermediate = _int(config, 'intermediate_size', 'n_inner', 'ffn_dim', default=4 * hidden)
     expert_intermediate = _int(config, 'moe_intermediate_size', 'expert_intermediate_size', default=intermediate) if experts > 1 else 0
     shared = _int(config, 'shared_expert_intermediate_size', default=0) if experts > 1 else 0
+    if experts > 1 and not shared:
+        shared = _int(config, 'n_shared_experts', default=0) * expert_intermediate
     # GPT-2/GPT-NeoX/Phi-2 style MLPs have two matrices; Llama-family MLPs are gated (three).
     gated = model_type not in {'gpt2', 'gpt_neox', 'phi', 'gpt_bigcode', 'opt', 'falcon', 'bloom', 'gptj', 'starcoder2'}
+    layer_types = config.get('layer_types') or config.get('hybrid_layer_types') or []
+    names = [str(name).lower() for name in layer_types] if isinstance(layer_types, list) else []
+    linear_layers = sum(1 for name in names if 'linear' in name or 'delta' in name or 'mamba' in name)
+    sparse_layers = sum(1 for name in names if 'sparse' in name)
+    if not names:
+        interval = _int(config, 'full_attention_interval', default=0)
+        if interval and interval > 1 and layers > interval:
+            sparse_layers = layers // interval
+            linear_layers = layers - sparse_layers
+        linear_layers = _int(config, 'linear_num_layers', 'num_linear_attention_layers', default=linear_layers)
+        sparse_layers = _int(config, 'sparse_num_layers', 'num_sparse_attention_layers', default=sparse_layers)
+    window = config.get('sliding_window', config.get('window_size'))
+    if isinstance(window, (list, tuple)) and window:
+        window = window[0]
+    sliding_window = window if type(window) is int and window > 0 else 0
+    dtype = str(config.get('kv_cache_dtype') or '').lower()
     return Shape(layers=layers, hidden=hidden, intermediate=intermediate, heads=heads,
                  kv_heads=_int(config, 'num_key_value_heads', 'n_head_kv', 'num_kv_heads', default=heads),
                  head_dim=_int(config, 'head_dim', default=hidden // heads), vocab=vocab,
@@ -113,11 +177,73 @@ def shape_from_config(config):
                  gated=gated, experts=experts, active_experts=active, expert_intermediate=expert_intermediate,
                  shared_intermediate=shared, attention_bias=bool(config.get('attention_bias') or model_type in {'qwen2', 'qwen2_moe'}),
                  max_positions=_int(config, 'max_position_embeddings', 'n_positions', 'seq_length', default=4096),
-                 model_type=model_type)
+                 model_type=model_type, loops=_int(config, 'num_loops', 'loop_count', 'recurrent_depth', default=1),
+                 linear_layers=linear_layers, sparse_layers=sparse_layers,
+                 sparse_budget=_int(config, 'sparse_attention_budget', 'index_topk', 'index_top_k', default=0),
+                 sliding_window=sliding_window,
+                 linear_heads=_int(config, 'linear_num_value_heads', 'linear_attention_heads', default=0),
+                 linear_key_heads=_int(config, 'linear_num_key_heads', default=_int(config, 'linear_num_value_heads', default=0)),
+                 linear_head_dim=_int(config, 'linear_value_head_dim', 'linear_key_head_dim', 'linear_head_dim', default=0),
+                 indexer_heads=_int(config, 'index_n_heads', 'indexer_heads', default=0),
+                 indexer_head_dim=_int(config, 'index_head_dim', 'indexer_head_dim', default=0),
+                 indexer_block=_int(config, 'indexer_block_size', 'index_block', default=0),
+                 attention_gate=bool(config.get('attn_output_gate') or config.get('attention_gate')),
+                 residual_branches=_int(config, 'hc_count', 'residual_branches', default=1),
+                 residual_rank=_int(config, 'hc_rank', 'residual_rank', default=0),
+                 ngram_rows=_int(config, 'ngram_embedding_rows', 'ple_vocab_size', 'ngram_vocab_size', default=0),
+                 ngram_dim=_int(config, 'ngram_embedding_dim', 'ple_dim', 'ngram_dim', default=0),
+                 ngram_lookups=_int(config, 'ngram_heads', 'ngram_lookups', default=0),
+                 engram_parameters=_int(config, 'engram_parameters', 'engram_num_parameters', default=0),
+                 mtp_parameters=_int(config, 'mtp_parameters', default=0),
+                 encoder_layers=_int(config, 'encoder_layers', default=0),
+                 kv_shared_layers=_int(config, 'kv_shared_layers', default=0),
+                 kv_lora_rank=_int(config, 'kv_lora_rank', default=0),
+                 qk_rope_dim=_int(config, 'qk_rope_head_dim', default=0),
+                 kv_element_bytes=0.5 if dtype in {'fp4', 'nvfp4', 'mxfp4'} else 1.0 if dtype in {'fp8', 'int8'} else 2.0)
 
 
 def _mlp_parameters(shape, width):
     return (3 if shape.gated else 2) * shape.hidden * width
+
+
+def layer_mix(shape):
+    """(dense, sparse, linear) layer counts. Hybrid stacks list their layers bottom-up."""
+    linear = max(0, min(shape.linear_layers, shape.layers))
+    sparse = max(0, min(shape.sparse_layers, shape.layers - linear))
+    return shape.layers - linear - sparse, sparse, linear
+
+
+def _dense_attention_parameters(shape):
+    count = shape.hidden * shape.q_width * 2 + shape.hidden * shape.kv_width * 2
+    if shape.attention_bias:
+        count += shape.q_width + 2 * shape.kv_width
+    if shape.attention_gate:
+        count += shape.hidden * shape.q_width
+    return count
+
+
+def _linear_attention_parameters(shape):
+    """Gated DeltaNet-style layer: q, k, v, output gate, short convolution and beta."""
+    value_width = shape.linear_heads * shape.linear_head_dim
+    key_width = shape.linear_key_heads * shape.linear_head_dim
+    if not value_width:
+        return 0
+    return (shape.hidden * (2 * key_width + value_width) + value_width * shape.hidden
+            + shape.hidden * value_width + 4 * value_width + shape.hidden * shape.linear_heads)
+
+
+def _indexer_parameters(shape):
+    """Lightweight MQA indexer that scores blocks before sparse attention reads them."""
+    if not shape.indexer_heads or not shape.indexer_head_dim:
+        return 0
+    return shape.hidden * shape.indexer_heads * shape.indexer_head_dim + shape.hidden * shape.indexer_head_dim
+
+
+def _residual_parameters(shape):
+    """Gated residual: two blocks per layer, each reading and writing every branch through a bottleneck."""
+    if shape.residual_branches <= 1 or not shape.residual_rank:
+        return 0
+    return 2 * shape.residual_branches * 2 * shape.hidden * shape.residual_rank
 
 
 def linear_widths(shape):
@@ -135,9 +261,12 @@ def linear_widths(shape):
 
 def parameter_counts(shape):
     """Total, active-per-token and per-group parameter counts."""
-    attention = shape.hidden * shape.q_width * 2 + shape.hidden * shape.kv_width * 2
-    if shape.attention_bias:
-        attention += shape.q_width + 2 * shape.kv_width
+    dense, sparse, linear_layers = layer_mix(shape)
+    dense_attention = _dense_attention_parameters(shape)
+    attention = (dense * dense_attention
+                 + sparse * (dense_attention + _indexer_parameters(shape))
+                 + linear_layers * _linear_attention_parameters(shape))
+    residual_per_layer = _residual_parameters(shape)
     if shape.experts > 1:
         mlp = shape.experts * _mlp_parameters(shape, shape.expert_intermediate) + shape.hidden * shape.experts
         mlp += _mlp_parameters(shape, shape.shared_intermediate) if shape.shared_intermediate else 0
@@ -146,14 +275,26 @@ def parameter_counts(shape):
     else:
         mlp = active_mlp = _mlp_parameters(shape, shape.intermediate)
     norms = 2 * shape.hidden
-    layer = attention + mlp + norms
+    widest_attention = max(dense_attention if dense else 0,
+                           dense_attention + _indexer_parameters(shape) if sparse else 0,
+                           _linear_attention_parameters(shape) if linear_layers else 0)
+    per_layer = widest_attention + mlp + norms + residual_per_layer
     embedding = shape.vocab * shape.hidden
     head = 0 if shape.tied else embedding
-    linear = shape.layers * (attention + mlp)
-    total = shape.layers * layer + embedding + head + shape.hidden
-    active = shape.layers * (attention + active_mlp + norms) + embedding + head + shape.hidden
-    return {'total': total, 'active': active, 'linear': linear, 'embedding': embedding, 'head': head,
-            'per_layer': layer, 'other': total - linear}
+    ngram_width = shape.ngram_lookups * shape.ngram_dim or shape.hidden
+    ngram = shape.ngram_rows * shape.ngram_dim
+    if ngram:
+        # Per-layer embedding (PLE) table plus the key/value projections that gate it into the residual lanes.
+        ngram += shape.hidden * (ngram_width * max(1, shape.residual_branches) + ngram_width)
+    ngram_active = shape.ngram_lookups * shape.ngram_dim if ngram else 0
+    extra = ngram + shape.engram_parameters + shape.mtp_parameters
+    repeated = attention + shape.layers * mlp + shape.layers * residual_per_layer
+    total = repeated + shape.layers * norms + embedding + head + shape.hidden + extra
+    active = (attention + shape.layers * active_mlp + shape.layers * residual_per_layer
+              + shape.layers * norms + embedding + head + shape.hidden + ngram_active)
+    return {'total': total, 'active': active, 'linear': repeated, 'embedding': embedding, 'head': head,
+            'per_layer': per_layer, 'other': total - repeated, 'ngram': ngram,
+            'engram': shape.engram_parameters, 'mtp': shape.mtp_parameters}
 
 
 def adapter_parameters(shape, rank, targets=ALL_LINEAR):
@@ -204,9 +345,16 @@ def activation_bytes_per_token_layer(shape, settings, backend):
     """Saved-for-backward tensors of one decoder layer for one token, in bytes."""
     element = 4 if settings.precision == 'fp32' else 2
     width = shape.expert_intermediate * shape.active_experts + shape.shared_intermediate if shape.experts > 1 else shape.intermediate
-    # Norm inputs/outputs and residuals (5H), q/k/v before and after RoPE plus attention output (4Q + 3KV),
+    dense, sparse, linear_layers = layer_mix(shape)
+    value_width = shape.linear_heads * shape.linear_head_dim
+    key_width = shape.linear_key_heads * shape.linear_head_dim
+    # Attention tensors differ by layer type; average over the stack.
+    attention = ((dense + sparse) * (4 * shape.q_width + 3 * shape.kv_width)
+                 + sparse * (shape.indexer_heads + 1) * shape.indexer_head_dim
+                 + linear_layers * (4 * max(key_width, value_width) + 3 * min(key_width, value_width))) / shape.layers
+    # Norm inputs/outputs and residuals (5H), q/k/v before and after RoPE plus attention output,
     # MLP: up, gate, activation and product (4I gated; 2I plain).
-    elements = 5 * shape.hidden + 4 * shape.q_width + 3 * shape.kv_width + (4 if shape.gated else 2) * width
+    elements = 5 * shape.hidden + attention + (4 if shape.gated else 2) * width
     if settings.method != 'full' and settings.lora_dropout > 0:
         elements += len(settings.targets) * shape.hidden  # dropout keeps a masked copy of each adapted input
     bytes_ = elements * element
@@ -250,10 +398,11 @@ def estimate(config_or_shape, settings: Settings, backend='cuda'):
     tokens = settings.micro_batch * settings.sequence
     per_layer = activation_bytes_per_token_layer(shape, settings, backend)
     element = 4 if settings.precision == 'fp32' else 2
+    depth = shape.layers * max(1, shape.loops)  # a looped stack stores activations on every application
     if settings.gradient_checkpointing:
-        activations = tokens * (shape.layers * shape.hidden * element + per_layer)
+        activations = tokens * (depth * shape.hidden * element + per_layer)
     else:
-        activations = tokens * shape.layers * per_layer
+        activations = tokens * depth * per_layer
     loss_tokens = min(tokens, LOSS_CHUNK_TOKENS) if settings.chunked_loss else tokens
     logits = loss_tokens * shape.vocab * 10 + tokens * shape.hidden * 4
     context = CONTEXT_BYTES[backend] + (0.3 * GIB if settings.method == 'qlora' else 0)
@@ -273,12 +422,55 @@ def tokens_per_second(shape, settings, backend, devices=1):
     """Rough sustained training throughput, for time estimates only."""
     counts = parameter_counts(shape)
     flops_per_token = (6 if settings.method == 'full' else 4) * counts['active'] * (1.33 if settings.gradient_checkpointing else 1)
-    flops_per_token += 12 * shape.layers * shape.hidden * settings.sequence  # attention scores
+    dense, sparse, linear_layers = layer_mix(shape)
+    budget = shape.sparse_budget or settings.sequence
+    reads = (dense * settings.sequence + sparse * min(settings.sequence, budget + shape.sliding_window)
+             + linear_layers * max(shape.linear_head_dim, 1))
+    flops_per_token += 12 * shape.hidden * reads  # attention scores and weighted values
+    flops_per_token *= max(1, shape.loops)  # every loop applies the same weights again
     sustained = {'cuda': 60e12, 'rocm': 40e12, 'xpu': 20e12, 'mps': 7e12, 'cpu': 0.3e12}[backend]
     if settings.method == 'qlora':
         sustained *= 0.75  # dequantizing the 4-bit base on every matmul
     scaling = 1 if devices == 1 else devices * (0.9 if settings.strategy == 'ddp' else 0.8)
     return sustained * scaling / flops_per_token
+
+
+def kv_cache(shape, sequence, *, batch=1, element_bytes=None):
+    """Inference cache bytes for one sequence, itemized by cache kind.
+
+    Full-attention layers store ``cache_width`` values per token; sliding-window
+    layers keep only the window; CED decoder layers share the encoder's global KV;
+    linear-attention layers keep a fixed FP32 recurrent state; and the sparse
+    indexer stores one compressed key per block.
+    """
+    limit = max(MAX_SEQUENCE, shape.max_positions)
+    if type(sequence) is not int or not 16 <= sequence <= limit:
+        raise ValueError(f'Sequence length must be 16-{limit} tokens.')
+    if type(batch) is not int or batch < 1:
+        raise ValueError('Batch must be a positive integer.')
+    element = float(shape.kv_element_bytes if element_bytes is None else element_bytes)
+    if element <= 0:
+        raise ValueError('KV element size must be positive.')
+    _, sparse, linear_layers = layer_mix(shape)
+    full = sliding = 0.0
+    for index in range(shape.layers * max(1, shape.loops)):
+        layer = index % shape.layers
+        if layer < linear_layers:
+            continue
+        shared = bool(shape.encoder_layers) and layer >= shape.encoder_layers and shape.kv_shared_layers > 0
+        if not shared:
+            full += sequence * shape.cache_width * element
+        if shape.sliding_window:
+            sliding += min(sequence, shape.sliding_window) * shape.cache_width * element
+    state = linear_layers * shape.linear_heads * shape.linear_head_dim ** 2 * 4  # FP32 recurrent state
+    indexer = 0.0
+    if sparse and shape.indexer_head_dim and shape.indexer_block:
+        blocks = (sequence + shape.indexer_block - 1) // shape.indexer_block
+        indexer = sparse * max(1, shape.loops) * blocks * shape.indexer_head_dim * element
+    return {'full_attention': int(full * batch), 'sliding_window': int(sliding * batch),
+            'linear_state': int(state * batch), 'indexer': int(indexer * batch),
+            'total': int((full + sliding + state + indexer) * batch), 'tokens': sequence,
+            'batch': batch, 'element_bytes': element}
 
 
 def fit(config, *, backend, memory_bytes, devices=1, sequence=2048, effective_batch=16, prefer=None,

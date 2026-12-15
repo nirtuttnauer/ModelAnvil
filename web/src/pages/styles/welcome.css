@@ -1,0 +1,8 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  /* Password guidance on the sign-up / join screen. */
+  .welcome-password-rules { margin: 0; padding: 0; list-style: none; display: grid; gap: var(--space-4); }
+  .welcome-password-rules li { display: flex; align-items: baseline; gap: var(--space-6); }
+  .welcome-password-rules li::before { content: '○'; flex: none; color: var(--text-muted); }
+  .welcome-password-rules li[data-met]::before { content: '✓'; color: var(--success); }
+}

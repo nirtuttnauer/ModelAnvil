@@ -12,6 +12,7 @@ from typing import List, Optional
 
 from modelanvil.cli.client import ModelAnvilClient, ModelAnvilClientError
 from modelanvil.cli.config import get_setting, redacted_config, set_setting
+from modelanvil import hammerhead
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -116,6 +117,46 @@ def build_parser() -> argparse.ArgumentParser:
     journey_smoke.add_argument("--model-name", default="cli-smoke-model", help="Model name")
     journey_smoke.add_argument("--recipe", default="pretrain_scratch", help="Training recipe")
 
+    # hammerhead command: the local, from-scratch model family
+    hh_p = subparsers.add_parser("hammerhead", help="Build and inspect Hammerhead models")
+    hh_sub = hh_p.add_subparsers(dest="subcommand", required=True)
+    hh_sub.add_parser("sizes", help="List Hammerhead sizes")
+    hh_plan = hh_sub.add_parser("plan", help="Parameters, cache and training memory for one size")
+    hh_plan.add_argument("--size", default="nano", choices=sorted(hammerhead.FAMILIES))
+    hh_plan.add_argument("--backend", default="mps", choices=["mps", "cpu", "cuda", "rocm", "xpu"])
+    hh_plan.add_argument("--memory-gib", type=float, default=48.0, help="Device memory to plan against")
+    hh_plan.add_argument("--sequence", type=int, default=2048, help="Training sequence length")
+    hh_train = hh_sub.add_parser("train", help="Pretrain Hammerhead from scratch on this machine")
+    hh_train.add_argument("--size", default="nano", choices=sorted(hammerhead.FAMILIES))
+    hh_train.add_argument("--steps", type=int, default=600)
+    hh_train.add_argument("--context", type=int, default=0)
+    hh_train.add_argument("--batch", type=int, default=16)
+    hh_train.add_argument("--device", default=None)
+    hh_train.add_argument("--out", default=None, help="Checkpoint directory")
+    hh_train.add_argument("--tokenizer", default="byte", choices=["byte", "bpe"],
+                          help="byte-level baseline or a BPE trained on the corpus")
+    hh_train.add_argument("--vocab-size", type=int, default=8192)
+    hh_train.add_argument("--focus", default="general", choices=["general", "ui"],
+                          help="ui keeps the UI files and can add UIBank references")
+    hh_train.add_argument("--uibank", action="store_true", help="Add UIBank's exported UI references to a ui run")
+    hh_train.add_argument("--corpus", default=None, help="Corpus directory (default: this repository)")
+    hh_train.add_argument("--no-sample", action="store_true")
+    hh_sample = hh_sub.add_parser("sample", help="Sample from a Hammerhead checkpoint")
+    hh_sample.add_argument("--checkpoint", required=True)
+    hh_sample.add_argument("--prompt", default="ModelAnvil")
+    hh_sample.add_argument("--tokens", type=int, default=160)
+    hh_sample.add_argument("--temperature", type=float, default=0.8)
+    hh_sample.add_argument("--device", default=None)
+    hh_corpus = hh_sub.add_parser("corpus", help="Show what a run would train on")
+    hh_corpus.add_argument("--focus", default="general", choices=["general", "ui"])
+    hh_corpus.add_argument("--uibank", action="store_true")
+    hh_corpus.add_argument("--root", default=None)
+    hh_export = hh_sub.add_parser("export", help="Write a random-init Hugging Face snapshot to import into ModelAnvil")
+    hh_export.add_argument("--size", default="nano", choices=sorted(hammerhead.FAMILIES))
+    hh_export.add_argument("--out", required=True, help="Output directory")
+    hh_export.add_argument("--context", type=int, default=0)
+    hh_export.add_argument("--seed", type=int, default=0)
+
     return parser
 
 
@@ -145,6 +186,54 @@ def main(argv: Optional[List[str]] = None) -> int:
                 if not args.json:
                     print(f"Config updated: {args.key} = {args.value}")
                 return 0
+
+        if args.command == "hammerhead":
+            if args.subcommand == "sizes":
+                res = {name: item.to_dict() for name, item in hammerhead.FAMILIES.items()}
+            elif args.subcommand == "plan":
+                res = hammerhead.plan(args.size, backend=args.backend,
+                                      memory_bytes=int(args.memory_gib * hammerhead.GIB), sequence=args.sequence)
+            elif args.subcommand == "sample":
+                model, payload = hammerhead.load_checkpoint(args.checkpoint, device=args.device or "cpu")
+                res = hammerhead.generate(model, args.prompt, tokens=args.tokens, context=payload["context"],
+                                          device=args.device or "cpu", temperature=args.temperature,
+                                          tokenizer=payload.get("tokenizer_object"))
+            elif args.subcommand == "corpus":
+                data, manifest = hammerhead.training_corpus(args.root or ".", focus=args.focus,
+                                                            use_uibank=args.uibank)
+                res = {**manifest, "bytes": len(data)}
+            elif args.subcommand == "export":
+                res = hammerhead.export_hf(args.size, out=args.out, context=args.context or None,
+                                           seed=args.seed)
+            else:
+                res = hammerhead.train(args.size, steps=args.steps, context=args.context or None,
+                                       batch=args.batch, device=args.device, out=args.out,
+                                       corpus_root=args.corpus,
+                                       tokenizer=args.tokenizer, vocab_size=args.vocab_size,
+                                       focus=args.focus, use_uibank=args.uibank,
+                                       sample_after=not args.no_sample)
+            if args.json:
+                print(json.dumps(res, indent=2, default=str))
+            elif args.subcommand == "sizes":
+                for name, item in res.items():
+                    print(f"{name:5s} {item['parameters'] / 1e6:8.1f}M params  context {item['context']:6d}  {item['purpose']}")
+            elif args.subcommand == "plan":
+                print(f"Hammerhead-{args.size}: {res['parameters'] / 1e9:.3f}B parameters, "
+                      f"cache {res['cache']['total'] / hammerhead.GIB:.2f} GiB at {res['cache']['tokens']} tokens")
+                print(f"  {args.backend} plan: {res['memory']['fit']['status']}  "
+                      f"peak {res['memory']['total_bytes'] / hammerhead.GIB:.1f} GiB, method {res['settings']['method']}, "
+                      f"~{res['tokens_per_second']:,} tokens/s")
+            elif args.subcommand in ("sample", "corpus", "export"):
+                print(res if isinstance(res, str) else json.dumps(res, indent=2))
+            else:
+                print(f"Hammerhead-{args.size} trained {res['steps']} steps on {res['device']} in {res['seconds']}s "
+                      f"({res['tokens_per_second']:,} tokens/s): loss {res['final_loss']:.4f}, validation {res['validation_loss']:.4f}")
+                if res.get('checkpoint'):
+                    print(f"checkpoint: {res['checkpoint']}")
+                if res.get('sample'):
+                    print('--- sample ---')
+                    print(res['sample'])
+            return 0
 
         client = get_client(args)
 

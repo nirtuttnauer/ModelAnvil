@@ -52,6 +52,19 @@ import {
 } from './app/navigation';
 import { PageRouter } from './app/PageRouter';
 
+/** Track a CSS media query, so the shell can react to the same breakpoint the stylesheet uses. */
+function useMediaQuery(query: string): boolean {
+  const [matches, setMatches] = React.useState(() => window.matchMedia(query).matches);
+  React.useEffect(() => {
+    const media = window.matchMedia(query);
+    const update = () => setMatches(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, [query]);
+  return matches;
+}
+
 interface Organization {
   tenant_id: string;
   name: string;
@@ -64,6 +77,8 @@ interface OrganizationConnection {
 
 export function App() {
   const locale = useLocale();
+  // Below the rail's breakpoint (app.css) the sidebar is a drawer, so the header has to carry the page name.
+  const railCollapsed = useMediaQuery('(max-width: 1024px)');
   const [active, setActive] = React.useState<Page>(currentPage);
   const [resourceRoute, setResourceRoute] = React.useState(() => parseResourceRoute(window.location.hash));
   const [runRoute, setRunRoute] = React.useState(() => parseRunRoute(window.location.hash));
@@ -428,6 +443,14 @@ export function App() {
           <a className="brand-compact" href="#overview" aria-label={t('nav.brandHome')} inert={navigationOpen || undefined}>
             <img src={`${import.meta.env.BASE_URL}brand/modelanvil-icon.svg`} alt="" width="28" height="28" />
           </a>
+          {railCollapsed && (
+            <span
+              className="header-page-title"
+              style={{ minWidth: 0, flexShrink: 1, overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', color: 'var(--text)', fontSize: 'var(--type-14)', fontWeight: 'var(--weight-strong)' }}
+            >
+              {pageTitle(active)}
+            </span>
+          )}
           <div className="scope" id="workspace-context" inert={navigationOpen || undefined}>
             <ProjectSwitcher organization={tenantName} projects={projects} activeId={activeProjectId || null} loading={projectLoading}
               disabled={organizationLoading || connectionBusy || projectLoading} onSelect={selectProject} onCreate={() => selectProject('create-project')} />

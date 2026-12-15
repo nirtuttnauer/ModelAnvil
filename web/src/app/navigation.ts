@@ -91,6 +91,26 @@ export function slugFor(name: Page): string {
   return pages.find((page) => page.name === name)?.slug ?? name.toLowerCase().replaceAll(' ', '-');
 }
 
+/**
+ * Extra #hash names a page answers to, so the URL that matches its visible label works:
+ * #playground opens Chat (the "Playground" in the rail), #fine-tune opens Training, and so on.
+ * Add one line here to support another alias; the page's own slug keeps working.
+ */
+export const hashAliases: Record<string, Page> = {
+  playground: 'Chat',
+  'fine-tune': 'Training',
+  evaluate: 'Evaluation',
+  'release-gate': 'Releases',
+  'data-lab': 'Datasets',
+};
+
+/** The page a #hash slug names, following a registered alias back to the page. */
+export function pageForSlug(slug: string): Page | undefined {
+  const aliased = hashAliases[slug];
+  if (aliased) return aliased;
+  return pages.find((page) => (page.slug ?? page.name.toLowerCase().replaceAll(' ', '-')) === slug)?.name;
+}
+
 /** Rail and title text come from the translation catalog, keyed by slug. Page names and #slugs stay English so deep links keep working. */
 export function navigationLabel(name: Page): string {
   return t(`nav.${slugFor(name)}` as MessageKey);
@@ -163,5 +183,5 @@ export function navigationTarget(
 
 export function currentPage(): Page {
   const slug = window.location.hash.slice(1).split('?')[0].split('/')[0];
-  return pages.find((p) => (p.slug ?? p.name.toLowerCase().replaceAll(' ', '-')) === slug)?.name || 'Overview';
+  return pageForSlug(slug) || 'Overview';
 }

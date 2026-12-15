@@ -6,6 +6,7 @@ import type { OverviewEvaluation } from '../../api/improvement';
 import { evidenceTitle } from '../../api/evidence-label';
 import { t, tp } from '../../i18n';
 import { useFunTitle } from '../delight/useFun';
+import { LoadingBlock, WorkRowsSkeleton } from './OverviewLoading';
 
 function outcome(evaluation: OverviewEvaluation): { status: string; label: string } {
   const decision = evaluation.improvement_decision?.outcome;
@@ -17,9 +18,10 @@ export function LatestResults({ evaluations, loading, error, onNavigate }: { eva
   const completed = evaluations.filter(e => e.status === 'completed').slice(0, 3);
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
   return <Section title={t('overview.latestResults')} variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
-    <ResourceState loading={loading} error={error} />
-    {!loading && !error && !completed.length && !running && <EmptyState layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
-    {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">
+    {loading ? <LoadingBlock label={t('common.loadingData')}><WorkRowsSkeleton rows={3} /></LoadingBlock>
+      : error ? <ResourceState error={error} />
+      : !completed.length && !running ? <EmptyState layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />
+      : <ul className="work-rows">
       {completed.map(e => { const result = outcome(e); const metric = e.metrics[0]; return <li key={e.run_id}>
         <span><strong>{t('overview.candidate', { version: String(e.candidate_model_version) })}</strong><StatusBadge status={result.status} label={result.label} /></span>
         <a href={runHash('evaluation', e.run_id, '#overview')}>{t('overview.review')}</a>

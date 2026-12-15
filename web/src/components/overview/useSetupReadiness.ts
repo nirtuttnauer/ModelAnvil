@@ -12,11 +12,15 @@ export function useSetupReadiness(token: string, refreshKey: number, activeProje
   const [error, setError] = useState<string | null>(null);
   const [retry, setRetry] = useState(0);
   const version = useRef(0);
+  const loadedFor = useRef<string | null>(null);
   const projectId = activeProject?.id ?? null;
   useEffect(() => {
     const controller = new AbortController();
     const current = ++version.current;
-    setState(null); setError(null);
+    // Keep the last answer during a refresh; only a new token or project has nothing to show yet.
+    const scope = `${token}\u0000${projectId ?? ''}`;
+    if (loadedFor.current !== scope) { loadedFor.current = scope; setState(null); }
+    setError(null);
     if (!token.trim()) { setLoading(false); return; }
     setLoading(true);
     const signal = controller.signal;
