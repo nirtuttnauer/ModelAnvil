@@ -641,4 +641,18 @@ class SnapshotViewSet(ReadWorkflowViewSet):
                 preferences.require_live(snapshot.campaign)
                 for task in snapshot.campaign.tasks.all(): preferences.require_pairs_live(task)
             except ValueError as exc: raise ValidationError(str(exc)) from exc
-        return Response({**self.get_serializer(snapshot).data, "items": snapshot.items})
+        export_format = (request.query_params.get("export_format") or "modelanvil").strip().lower()
+        if export_format == "modelanvil":
+            return Response({**self.get_serializer(snapshot).data, "items": snapshot.items})
+        from django.http import HttpResponse
+        from modelanvil.annotation.interchange import EXPORT_FORMATS, export_hf_datasets, export_label_studio
+        if export_format == "label_studio":
+            return Response(export_label_studio(snapshot))
+        if export_format == "hf_datasets":
+            return Response(export_hf_datasets(snapshot))
+        if export_format == "hf_jsonl":
+            bundle = export_hf_datasets(snapshot)
+            response = HttpResponse(bundle["jsonl"], content_type="application/x-ndjson; charset=utf-8")
+            response["Content-Disposition"] = f'attachment; filename="labels-cycle-{snapshot.cycle_no}.jsonl"'
+            return response
+        raise ValidationError({"export_format": f"Unsupported export_format '{export_format}'. Choose one of: {', '.join(EXPORT_FORMATS)}."})
