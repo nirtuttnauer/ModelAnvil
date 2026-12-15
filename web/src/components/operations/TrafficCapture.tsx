@@ -64,7 +64,7 @@ export function TrafficCapture({ token }: { token: string }) {
       <div data-ui="actions"><Button type="button" variant="primary" onClick={() => void save()} disabled={!!busy || !changed || (draft.enabled && !draft.model_ids.length)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button></div>
       {recordedModel && <div className="capture-connect">
         <p>Point your app at this base URL, with a project API key from Connect apps in the settings menu:</p>
-        <p><code>{baseUrl}</code> <CopyResponseButton text={baseUrl} label="Copy base URL" /></p>
+        <div><code>{baseUrl}</code> <CopyResponseButton text={baseUrl} label="Copy base URL" /></div>
         <pre><code>{captureSnippet(baseUrl, recordedModel.id)}</code></pre>
       </div>}
       <p className="muted">The text of recorded requests and replies is stored in this project. Up to {settings?.limit.toLocaleString('en-US') ?? '2,000'} unreviewed replies are kept, oldest removed first.</p>
