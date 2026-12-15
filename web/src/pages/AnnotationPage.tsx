@@ -6,14 +6,14 @@ import { readRecords, recordsInput, sampleFields, spanFields, structuredInput } 
 import { resourceHash, handoffHash } from '../api/resource-routes';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { DataInspector } from '../components/shared/DataInspector';
-import { useDraft, DraftIndicator } from '../components/shared/Draft';
-import { useEffect, useId, useRef, useState } from 'react';
+import { DraftScope, useDraft, DraftIndicator } from '../components/shared/Draft';
+import { useContext, useEffect, useId, useRef, useState } from 'react';
 import { ApiRequestError, apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { allResources, downloadAnnotationSnapshot, type RegisteredModel, type SnapshotExportFormat } from '../api/resources';
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/shared/Charts';
-import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, validLabel, validateSamples, type AnnotationTask as Task, type Review } from '../api/annotation';
+import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
 import './styles/ml-pages.css';
 import './styles/annotation.css';
 import { ApplicationFeedback } from '../components/annotation/ApplicationFeedback';
@@ -57,12 +57,16 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const campaignFormId = useId(), batchFormId = useId();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [models, setModels] = useState<RegisteredModel[]>([]);
-  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean, autoAdvance: true as boolean });
+  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean });
   const [campaignId, setCampaignId] = selectionDraft.field('campaignId');
   const [batchId, setBatchId] = selectionDraft.field('batchId');
   const [queue, setQueue] = useState<{ key: string; tasks: Task[] }>({ key: '', tasks: [] });
   const [blindReview, setBlindReview] = selectionDraft.field('blindReview');
-  const [autoAdvance, setAutoAdvance] = selectionDraft.field('autoAdvance');
+  const draftScope = useContext(DraftScope);
+  const preferenceScope = draftScope?.organization || 'device';
+  const [autoAdvance, setAutoAdvanceState] = useState<boolean>(() => readAutoAdvance(undefined, preferenceScope));
+  useEffect(() => { setAutoAdvanceState(readAutoAdvance(undefined, preferenceScope)); }, [preferenceScope]);
+  function setAutoAdvance(enabled: boolean) { setAutoAdvanceState(enabled); writeAutoAdvance(enabled, undefined, preferenceScope); }
   const queueKey = `${batchId}:${blindReview}`;
   const tasks = queue.key === queueKey ? queue.tasks : [];
   function setTasks(update: (current: Task[]) => Task[]) { setQueue(current => current.key === queueKey ? { ...current, tasks: update(current.tasks) } : current); }
