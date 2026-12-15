@@ -1,7 +1,7 @@
 name: Desktop
 
-# Builds the desktop installers on each platform. Pull requests that touch the
-# desktop app or the backend launcher get installers as workflow artifacts.
+# Builds and publishes the signed desktop installers on each platform.
+# Test builds on pull requests and pushes to main run in ci.yml.
 #
 # Releases are automatic: when a change to VERSION reaches main (see
 # CONTRIBUTING.md), the plan job tags that commit vX.Y.Z, creates a draft
@@ -11,17 +11,6 @@ name: Desktop
 # does the same for the current VERSION (it finishes a release whose draft is
 # still open). Pushing a vX.Y.Z tag yourself still works too.
 on:
-  pull_request:
-    paths:
-      - 'desktop/**'
-      - 'modelanvil/desktop.py'
-      - 'modelanvil/desktop_runtime.py'
-      - 'modelanvil/test_desktop.py'
-      - 'requirements.txt'
-      - 'requirements.desktop.txt'
-      - '.github/workflows/desktop.yml'
-      - '.github/actions/desktop-build/**'
-      - 'modelanvil/test_desktop_release.py'
   push:
     branches: [main]
     paths: ['VERSION']

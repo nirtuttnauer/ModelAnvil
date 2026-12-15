@@ -328,6 +328,42 @@ class RemoteWorkerApiTests(LiveServerTestCase):
 
 
 class RemoteWorkerSecurityTests(SimpleTestCase):
+    def test_cli_requires_an_explicit_executor(self):
+        module = importlib.import_module("modelanvil.worker_agent")
+        with patch.dict(os.environ, {
+            "MODELANVIL_WORKER_TOKEN": "mkw_" + "a" * 43,
+            "MODELANVIL_WORKER_ID": "1", "MODELANVIL_POOL": "cpu",
+        }, clear=True), patch("sys.stderr", new_callable=io.StringIO) as errors:
+            with self.assertRaises(SystemExit) as caught:
+                module.main(["--endpoint", "https://worker.example", "--once"])
+        self.assertEqual(caught.exception.code, 2)
+        self.assertIn("MODELANVIL_EXECUTOR", errors.getvalue())
+
+    def test_hardware_detection_uses_nested_cgroup_limits_and_is_diagnostic(self):
+        import json
+        import tempfile
+        from pathlib import Path
+        module = importlib.import_module("modelanvil.worker_agent")
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            proc = root / "proc"
+            nested = root / "cgroup" / "parent" / "child"
+            nested.mkdir(parents=True)
+            (proc / "self").mkdir(parents=True)
+            (proc / "self/cgroup").write_text("0::/parent/child\n")
+            (root / "cgroup/parent/cpu.max").write_text("max 100000\n")
+            (root / "cgroup/parent/memory.max").write_text("max\n")
+            (nested / "cpu.max").write_text("150000 100000\n")
+            (nested / "memory.max").write_text("536870912\n")
+            caps = module.detect_hardware_capabilities(cgroup_root=root / "cgroup", proc_root=proc)
+        self.assertEqual(caps["cgroup_limits"], {"cpu": 1.5, "memory_bytes": 536870912})
+        self.assertEqual(caps["cpu_count"], 1)
+        self.assertEqual(caps["memory_bytes"], 536870912)
+        self.assertTrue(caps["diagnostic_only"])
+        self.assertFalse(caps["schedulable_capacity"])
+        self.assertEqual(caps["registration"], "manual")
+        json.dumps(caps)
+
     def agent(self, endpoint="https://worker.example/api/v1/workers/", **kwargs):
         return importlib.import_module("modelanvil.worker_agent").RemoteWorkerAgent(
             endpoint_url=endpoint, worker_token="mkw_" + "a" * 43,

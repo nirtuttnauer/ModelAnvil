@@ -8,8 +8,11 @@ import importlib
 import hashlib
 import math
 import os
+import platform
 import re
+import shutil
 import ssl
+import subprocess
 import sys
 import threading
 import time
@@ -397,29 +400,212 @@ def load_executor(spec):
         raise ValueError("Executor must name a trusted installed module:callable.") from None
 
 
+def _read_cgroup_value(path):
+    try:
+        with open(path, encoding="ascii") as handle:
+            return handle.read().strip()
+    except (OSError, UnicodeError):
+        return ""
+
+
+def _cgroup_ancestors(membership, cgroup_root):
+    """Return the joined cgroup and its ancestors, without escaping the mount."""
+    relative = membership.strip().lstrip("/")
+    root = os.path.abspath(cgroup_root)
+    paths = []
+    while True:
+        candidate = os.path.abspath(os.path.join(root, relative))
+        if os.path.commonpath([root, candidate]) != root:
+            break
+        paths.append(candidate)
+        if candidate == root:
+            break
+        parent = os.path.dirname(candidate)
+        if parent == candidate:
+            break
+        relative = os.path.relpath(parent, root)
+    return paths
+
+
+def _cgroup_limits(*, cgroup_root="/sys/fs/cgroup", proc_root="/proc"):
+    """Read effective v2/v1 CPU and memory ceilings, including nested parents."""
+    memberships = {}
+    for line in _read_cgroup_value(os.path.join(proc_root, "self", "cgroup")).splitlines():
+        parts = line.split(":", 2)
+        if len(parts) == 3:
+            memberships[parts[1]] = parts[2]
+    limits = {}
+    v2_paths = _cgroup_ancestors(memberships.get("", ""), cgroup_root) if "" in memberships else []
+    for path in v2_paths:
+        cpu = _read_cgroup_value(os.path.join(path, "cpu.max")).split()
+        memory = _read_cgroup_value(os.path.join(path, "memory.max"))
+        if len(cpu) == 2 and cpu[0] != "max":
+            try:
+                quota, period = int(cpu[0]), int(cpu[1])
+                if quota > 0 and period > 0:
+                    effective = quota / period
+                    limits["cpu"] = min(limits.get("cpu", effective), effective)
+            except ValueError:
+                pass
+        if memory != "max":
+            try:
+                value = int(memory)
+                if value > 0:
+                    limits["memory_bytes"] = min(limits.get("memory_bytes", value), value)
+            except ValueError:
+                pass
+    # v1 mounts each controller separately (commonly cpu,cpuacct and memory).
+    for controller, prefix in (("cpu", "cpu"), ("memory", "memory")):
+        paths = []
+        for name, membership in memberships.items():
+            if controller in name.split(","):
+                paths.extend(_cgroup_ancestors(membership, os.path.join(cgroup_root, prefix)))
+        for path in paths:
+            if controller == "cpu":
+                quota = _read_cgroup_value(os.path.join(path, "cpu.cfs_quota_us"))
+                period = _read_cgroup_value(os.path.join(path, "cpu.cfs_period_us"))
+                try:
+                    quota, period = int(quota), int(period)
+                    if quota > 0 and period > 0:
+                        effective = quota / period
+                    limits["cpu"] = min(limits.get("cpu", effective), effective)
+                except ValueError:
+                    pass
+            else:
+                memory = _read_cgroup_value(os.path.join(path, "memory.limit_in_bytes"))
+                try:
+                    value = int(memory)
+                    # v1 uses a huge sentinel for unlimited memory.
+                    if 0 < value < 2 ** 60:
+                        limits["memory_bytes"] = min(limits.get("memory_bytes", value), value)
+                except ValueError:
+                    pass
+    return limits
+
+
+def detect_hardware_capabilities(*, cgroup_root="/sys/fs/cgroup", proc_root="/proc"):
+    """Diagnostic host/container inventory; never registers or schedules capacity."""
+    host_cpus = os.cpu_count() or 1
+    caps = {
+        "diagnostic_only": True,
+        "schedulable_capacity": False,
+        "registration": "manual",
+        "os": platform.system().lower(),
+        "arch": platform.machine().lower(),
+        "host_cpu_count": host_cpus,
+        "cpu_count": host_cpus,
+        "accelerators": [],
+    }
+    if hasattr(os, "sysconf") and "SC_PAGE_SIZE" in os.sysconf_names and "SC_PHYS_PAGES" in os.sysconf_names:
+        try:
+            host_memory = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
+            caps["host_memory_bytes"] = host_memory
+            caps["memory_bytes"] = host_memory
+        except (ValueError, OSError):
+            pass
+    try:
+        limits = _cgroup_limits(cgroup_root=cgroup_root, proc_root=proc_root)
+    except (OSError, ValueError):
+        limits = {}
+    caps["cgroup_limits"] = limits
+    caps["limit_source"] = "cgroup" if limits else "host"
+    if "cpu" in limits:
+        # Round down: a fractional CPU allowance is not another schedulable core.
+        caps["cpu_count"] = max(1, min(host_cpus, int(limits["cpu"])))
+    if "memory_bytes" in limits and "memory_bytes" in caps:
+        caps["memory_bytes"] = min(caps["memory_bytes"], limits["memory_bytes"])
+    nvidia_smi = shutil.which("nvidia-smi")
+    if nvidia_smi:
+        try:
+            out = subprocess.check_output(
+                [nvidia_smi, "--query-gpu=name,memory.total", "--format=csv,noheader,nounits"],
+                text=True, timeout=5, stderr=subprocess.DEVNULL,
+            )
+            for line in out.splitlines():
+                parts = [p.strip() for p in line.split(",")]
+                if len(parts) >= 2 and parts[0]:
+                    entry = {"type": "cuda", "name": parts[0]}
+                    if parts[1].isdigit():
+                        entry["memory_mb"] = int(parts[1])
+                    caps["accelerators"].append(entry)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not caps["accelerators"]:
+        try:
+            import torch
+            if torch.cuda.is_available():
+                for idx in range(torch.cuda.device_count()):
+                    props = torch.cuda.get_device_properties(idx)
+                    caps["accelerators"].append({
+                        "type": "cuda",
+                        "name": props.name,
+                        "memory_mb": int(props.total_memory // (1024 * 1024)),
+                    })
+            elif getattr(torch.backends, "mps", None) and torch.backends.mps.is_available():
+                caps["accelerators"].append({"type": "mps", "name": "Apple Silicon GPU"})
+        except Exception:
+            pass
+    return caps
+
+
+def _normalize_worker_endpoint(value):
+    value = (value or "").strip()
+    if not value:
+        return ""
+    if value.endswith("/api/v1/workers/"):
+        return value
+    if value.endswith("/api/v1/workers"):
+        return value + "/"
+    return value.rstrip("/") + "/api/v1/workers/"
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--endpoint", required=True, help="HTTPS URL ending in /api/v1/workers/")
-    parser.add_argument("--worker-id", required=True, type=int)
-    parser.add_argument("--pool", required=True)
-    parser.add_argument("--executor", required=True, help="Trusted operator-installed module:callable")
+    parser.add_argument("--detect-hardware", action="store_true",
+                        help="Print detected hardware capabilities as JSON and exit")
+    parser.add_argument("--endpoint",
+                        default=os.environ.get("MODELANVIL_ENDPOINT") or os.environ.get("MODELANVIL_URL") or "",
+                        help="HTTPS URL ending in /api/v1/workers/ (or env MODELANVIL_ENDPOINT / MODELANVIL_URL)")
+    parser.add_argument("--worker-id", type=int,
+                        default=int(os.environ["MODELANVIL_WORKER_ID"]) if os.environ.get("MODELANVIL_WORKER_ID", "").isdigit() else None)
+    parser.add_argument("--pool", default=os.environ.get("MODELANVIL_POOL", ""))
+    parser.add_argument("--executor",
+                        default=os.environ.get("MODELANVIL_EXECUTOR", ""),
+                        help="Required trusted operator-installed module:callable (or env MODELANVIL_EXECUTOR)")
     parser.add_argument("--once", action="store_true")
-    parser.add_argument("--allow-loopback-http", action="store_true", help="Local development only")
+    parser.add_argument("--allow-loopback-http", action="store_true",
+                        default=os.environ.get("MODELANVIL_ALLOW_LOOPBACK_HTTP", "").lower() in {"1", "true", "yes"},
+                        help="Local development only")
     parser.add_argument("--request-timeout", type=float, default=10.0)
-    parser.add_argument("--heartbeat-seconds", type=float, default=10.0)
-    parser.add_argument("--poll-seconds", type=float, default=2.0)
+    parser.add_argument("--heartbeat-seconds", type=float,
+                        default=float(os.environ.get("MODELANVIL_HEARTBEAT_SECONDS", "10.0")))
+    parser.add_argument("--poll-seconds", type=float,
+                        default=float(os.environ.get("MODELANVIL_POLL_SECONDS", "2.0")))
     parser.add_argument("--artifact-max-bytes", type=int, default=16 * 1024 * 1024,
                         help="Verified input byte cap (1 byte through 64 MiB; default 16 MiB)")
-    parser.add_argument("--result-egress", choices=["envelope", "metadata_only"], default="envelope",
+    parser.add_argument("--result-egress", choices=["envelope", "metadata_only"],
+                        default=os.environ.get("MODELANVIL_RESULT_EGRESS", "envelope"),
                         help="Local result boundary; a stricter pool policy also applies")
     args = parser.parse_args(argv)
+    if args.detect_hardware:
+        print(json.dumps(detect_hardware_capabilities(), indent=2))
+        return 0
+    endpoint = _normalize_worker_endpoint(args.endpoint)
+    if not endpoint:
+        parser.error("--endpoint (or MODELANVIL_ENDPOINT / MODELANVIL_URL) is required.")
+    if args.worker_id is None:
+        parser.error("--worker-id (or MODELANVIL_WORKER_ID) is required.")
+    if not args.pool:
+        parser.error("--pool (or MODELANVIL_POOL) is required.")
+    if not args.executor:
+        parser.error("--executor (or MODELANVIL_EXECUTOR) is required; no executor is installed by default.")
     try:
         if not math.isfinite(args.poll_seconds) or args.poll_seconds <= 0:
             raise ValueError("Polling delay must be positive and finite.")
         executor = load_executor(args.executor)
         remote_gpu = os.environ.get("MODELANVIL_REMOTE_GPU", "")
         agent = RemoteWorkerAgent(
-            endpoint_url=args.endpoint, worker_token=os.environ.get("MODELANVIL_WORKER_TOKEN", ""),
+            endpoint_url=endpoint, worker_token=os.environ.get("MODELANVIL_WORKER_TOKEN", ""),
             worker_id=args.worker_id, pool=args.pool, timeout=args.request_timeout,
             heartbeat_interval=args.heartbeat_seconds, allow_loopback_http=args.allow_loopback_http,
             result_egress=args.result_egress,
