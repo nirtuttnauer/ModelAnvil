@@ -14,7 +14,7 @@ export type MlpKind = 'dense' | 'moe';
 export type BlockKind = AttentionKind | MlpKind | 'ple' | 'gated' | 'repeat' | 'memory' | 'head';
 
 export interface GqaAttentionBlock { type: 'attention'; kind: 'gqa'; heads: number; kv_heads: number; head_dim: number }
-export interface SparseAttentionBlock { type: 'attention'; kind: 'sparse'; heads: number; kv_heads: number; head_dim: number; budget: number; indexer_heads: number; window: number }
+export interface SparseAttentionBlock { type: 'attention'; kind: 'sparse'; heads: number; kv_heads: number; head_dim: number; budget: number; indexer_heads: number; window?: number }
 export interface LinearAttentionBlock { type: 'attention'; kind: 'linear'; heads: number; kv_heads: number; head_dim: number }
 export interface DenseMlpBlock { type: 'mlp'; kind: 'dense'; intermediate: number }
 export interface MoeMlpBlock { type: 'mlp'; kind: 'moe'; intermediate: number; experts: number; active_experts: number; shared_intermediate: number }
