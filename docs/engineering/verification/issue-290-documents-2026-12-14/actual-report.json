@@ -1,0 +1,260 @@
+{
+  "created_at": "2026-12-14T18:18:32Z",
+  "layout": {
+    "cold_start_seconds": 2.754,
+    "mean_region_recall": 0.8333,
+    "mean_type_accuracy": 0.8333,
+    "mean_warm_latency_seconds": 0.586,
+    "model": "PaddlePaddle/PP-DocLayoutV3_safetensors",
+    "pages": [
+      {
+        "cold_start": true,
+        "coverage": [
+          1.0,
+          1.0,
+          1.0
+        ],
+        "detected": [
+          {
+            "box": [
+              55.768,
+              41.02,
+              384.157,
+              79.055
+            ],
+            "confidence": 0.816821,
+            "label": "paragraph_title"
+          },
+          {
+            "box": [
+              54.328,
+              129.515,
+              361.517,
+              253.829
+            ],
+            "confidence": 0.601267,
+            "label": "text"
+          },
+          {
+            "box": [
+              644.642,
+              128.914,
+              941.979,
+              255.908
+            ],
+            "confidence": 0.674754,
+            "label": "text"
+          }
+        ],
+        "detected_regions": 3,
+        "error": null,
+        "expected_regions": 3,
+        "latency_seconds": 2.754,
+        "matched_regions": 3,
+        "name": "two-column",
+        "region_recall": 1.0,
+        "type_accuracy": 1.0,
+        "type_matches": 3
+      },
+      {
+        "cold_start": false,
+        "coverage": [
+          1.0,
+          0.0836
+        ],
+        "detected": [
+          {
+            "box": [
+              56.914,
+              41.874,
+              289.445,
+              79.75
+            ],
+            "confidence": 0.761728,
+            "label": "paragraph_title"
+          },
+          {
+            "box": [
+              57.362,
+              129.237,
+              104.831,
+              155.02
+            ],
+            "confidence": 0.600603,
+            "label": "text"
+          },
+          {
+            "box": [
+              57.73,
+              189.253,
+              138.253,
+              217.093
+            ],
+            "confidence": 0.652321,
+            "label": "text"
+          },
+          {
+            "box": [
+              318.638,
+              129.491,
+              404.132,
+              157.02
+            ],
+            "confidence": 0.658102,
+            "label": "text"
+          },
+          {
+            "box": [
+              578.898,
+              130.381,
+              633.525,
+              155.468
+            ],
+            "confidence": 0.611682,
+            "label": "text"
+          },
+          {
+            "box": [
+              57.482,
+              249.709,
+              106.529,
+              275.199
+            ],
+            "confidence": 0.590363,
+            "label": "text"
+          },
+          {
+            "box": [
+              57.913,
+              309.348,
+              102.134,
+              335.103
+            ],
+            "confidence": 0.50939,
+            "label": "text"
+          },
+          {
+            "box": [
+              581.829,
+              189.079,
+              636.368,
+              214.982
+            ],
+            "confidence": 0.602306,
+            "label": "text"
+          },
+          {
+            "box": [
+              578.643,
+              249.132,
+              625.164,
+              274.7
+            ],
+            "confidence": 0.573777,
+            "label": "text"
+          },
+          {
+            "box": [
+              318.59,
+              309.408,
+              357.922,
+              334.215
+            ],
+            "confidence": 0.507513,
+            "label": "text"
+          },
+          {
+            "box": [
+              578.155,
+              308.981,
+              625.408,
+              335.033
+            ],
+            "confidence": 0.589546,
+            "label": "text"
+          }
+        ],
+        "detected_regions": 11,
+        "error": null,
+        "expected_regions": 2,
+        "latency_seconds": 0.611,
+        "matched_regions": 1,
+        "name": "table",
+        "region_recall": 0.5,
+        "type_accuracy": 0.5,
+        "type_matches": 1
+      },
+      {
+        "cold_start": false,
+        "coverage": [
+          0.7963
+        ],
+        "detected": [
+          {
+            "box": [
+              39.666,
+              127.764,
+              282.421,
+              169.275
+            ],
+            "confidence": 0.508663,
+            "label": "text"
+          },
+          {
+            "box": [
+              41.449,
+              178.713,
+              261.928,
+              220.366
+            ],
+            "confidence": 0.524552,
+            "label": "text"
+          }
+        ],
+        "detected_regions": 2,
+        "error": null,
+        "expected_regions": 1,
+        "latency_seconds": 0.561,
+        "matched_regions": 1,
+        "name": "rotated-noisy",
+        "region_recall": 1.0,
+        "type_accuracy": 1.0,
+        "type_matches": 1
+      }
+    ],
+    "peak_memory_gb": 1.76,
+    "revision": "e4f489dc536556fc1be02b973ba06756e0d4a2ac"
+  },
+  "max_tokens": 512,
+  "ocr": {
+    "mean_character_error_rate": 0.0508,
+    "model": "mlx-community/GLM-OCR-bf16",
+    "pages": [
+      {
+        "character_error_rate": 0.0508,
+        "error": null,
+        "exact_match": false,
+        "latency_seconds": 3.556,
+        "name": "receipt",
+        "output": "Corner Bakery\n\nTwo loaves of rye  9.00\n\nTotal  9.00\n\nThank you",
+        "usage": {
+          "input_tokens": 538,
+          "output_tokens": 29,
+          "peak_memory_gb": 3.230675896,
+          "total_tokens": 567
+        }
+      }
+    ],
+    "peak_memory_gb": 3.888,
+    "revision": "24f15402e83baa0a80eeeaecf5480e172abc6f2e"
+  },
+  "pages": [],
+  "pins_verified": true,
+  "platform": {
+    "machine": "arm64",
+    "macos": "27.2.1",
+    "python": "3.12.15",
+    "system": "Darwin"
+  },
+  "scope": "Authored synthetic pages only. Not representative OCR/layout quality, domain calibration or production qualification."
+}
