@@ -83,6 +83,37 @@ class TrainingPreflightTests(TestCase):
             )
         self.assertIn("vocab_size (16000) does not match tokenizer", str(ctx.exception))
 
+    def test_block_stack_architecture_is_counted_by_the_planner(self):
+        from modelanvil import hammerhead
+        from modelanvil.runners.training.scale import planner
+        spec = {"hidden": 256, "repeat": 6, "context": 256, "tied": True, "vocab": 32000, "blocks": [
+            {"type": "attention", "kind": "gqa", "heads": 8, "kv_heads": 2, "head_dim": 32},
+            {"type": "mlp", "kind": "dense", "intermediate": 1024}]}
+        expected = planner.parameter_counts(hammerhead.shape_from_blocks(spec, vocab=32000))["total"]
+        self.assertEqual(estimate_parameter_count(spec, 32000), expected)
+
+    def test_preflight_accepts_a_valid_block_stack(self):
+        report = validate_training_preflight(
+            recipe_type=TrainingRun.RecipeType.SCRATCH_PRETRAINING,
+            tokenizer_version=self.tokenizer,
+            hyperparameters={"architecture": {"hidden": 256, "repeat": 2, "context": 128, "blocks": [
+                {"type": "attention", "kind": "gqa", "heads": 8, "kv_heads": 2, "head_dim": 32},
+                {"type": "mlp", "kind": "dense", "intermediate": 1024}]}},
+        )
+        self.assertEqual(report["status"], "approved")
+        self.assertGreater(report["parameter_count"], 0)
+
+    def test_preflight_refuses_an_invalid_block_stack(self):
+        with self.assertRaises(ValidationError) as ctx:
+            validate_training_preflight(
+                recipe_type=TrainingRun.RecipeType.SCRATCH_PRETRAINING,
+                tokenizer_version=self.tokenizer,
+                hyperparameters={"architecture": {"hidden": 250, "repeat": 1, "blocks": [
+                    {"type": "attention", "kind": "gqa", "heads": 8, "kv_heads": 2, "head_dim": 32},
+                    {"type": "mlp", "kind": "dense", "intermediate": 1024}]}},
+            )
+        self.assertIn("Architecture block stack is invalid", str(ctx.exception))
+
     def test_preflight_lora_requires_base_model_and_valid_r(self):
         # Missing base model
         with self.assertRaises(ValidationError) as ctx:

@@ -19,7 +19,15 @@ def estimate_parameter_count(
     architecture: dict[str, Any],
     vocab_size: int,
 ) -> int:
-    """Estimate transformer parameter count from architecture hyperparameters."""
+    """Estimate transformer parameter count from architecture hyperparameters.
+
+    A block stack (the visual builder's spec) is counted exactly by Hammerhead's
+    planner; the legacy ``n_layer``/``n_embd`` form keeps the original closed form.
+    """
+    if isinstance(architecture, dict) and architecture.get('blocks'):
+        from modelanvil import hammerhead
+        from modelanvil.runners.training.scale import planner
+        return planner.parameter_counts(hammerhead.shape_from_blocks(architecture, vocab=vocab_size))['total']
     n_layer = int(architecture.get("n_layer", 12))
     n_embd = int(architecture.get("n_embd", 768))
     attn_and_mlp = 12 * n_layer * (n_embd ** 2)
@@ -83,9 +91,15 @@ def validate_training_preflight(
         arch = params.get("architecture")
         if not arch or not isinstance(arch, dict):
             raise ValidationError(
-                "Scratch pretraining requires an explicit architecture specification (n_layer, n_embd, n_head, vocab_size)."
+                "Scratch pretraining requires an explicit architecture specification (a block stack, or n_layer, n_embd, n_head, vocab_size)."
             )
-        expected_vocab = arch.get("vocab_size")
+        if arch.get("blocks"):
+            from modelanvil import hammerhead
+            try:
+                hammerhead.shape_from_blocks(arch, vocab=tokenizer_version.vocabulary_size)
+            except ValueError as exc:
+                raise ValidationError(f"Architecture block stack is invalid: {exc}") from None
+        expected_vocab = arch.get("vocab_size", arch.get("vocab"))
         if expected_vocab is not None and expected_vocab != tokenizer_version.vocabulary_size:
             raise ValidationError(
                 f"Architecture vocab_size ({expected_vocab}) does not match tokenizer vocabulary size ({tokenizer_version.vocabulary_size})."

@@ -436,31 +436,45 @@ def byte_tokenizer():
                                    eos_token="<eos>", unk_token="<unk>")
 
 
-def hf_config(name, *, vocab=None, context=None):
-    """A Hugging Face LlamaConfig with the same shapes as the named Hammerhead family."""
+def hf_config(name, *, vocab=None, context=None, shape=None):
+    """A Hugging Face LlamaConfig with the same shapes as the named Hammerhead family (or a given shape)."""
     from transformers import LlamaConfig
     item = family(name)
-    shape = item.shape
+    shape = shape or item.shape
     return LlamaConfig(vocab_size=vocab or shape.vocab, hidden_size=shape.hidden,
                        intermediate_size=shape.intermediate, num_hidden_layers=shape.layers,
                        num_attention_heads=shape.heads, num_key_value_heads=shape.kv_heads,
-                       head_dim=shape.head_dim, max_position_embeddings=context or item.context,
+                       head_dim=shape.head_dim, max_position_embeddings=context or shape.max_positions,
                        tie_word_embeddings=shape.tied, rms_norm_eps=1e-6, rope_theta=10000.0,
                        bos_token_id=1, eos_token_id=2, pad_token_id=0)
 
 
-def export_hf(name='nano', *, out, context=None, seed=0, tokenizer=None):
+def require_dense_bridge(shape):
+    """Refuse shapes the Hugging Face Llama bridge cannot represent, instead of silently flattening them."""
+    if (shape.loops > 1 or shape.linear_layers or shape.sparse_layers or shape.ngram_rows
+            or shape.engram_parameters or shape.mtp_parameters or shape.experts > 1 or shape.residual_branches > 1):
+        raise ValueError('The Hugging Face export bridge writes dense decoder stacks only; this stack has '
+                         'hybrid, looped, mixture-of-experts or sparse-table blocks. Plan it with describe_blocks, '
+                         'or export a dense preset.')
+
+
+def export_hf(name='nano', *, out, context=None, seed=0, tokenizer=None, spec=None):
     """Write a random-init Hugging Face snapshot that ModelAnvil can import as a model version.
 
     This is the bridge for scratch training: the deployment's existing training
     runtimes already train any imported decoder, so a from-scratch model only needs
-    to become an importable snapshot with a tokenizer.
+    to become an importable snapshot with a tokenizer. Pass ``spec`` (a block stack)
+    for a custom dense architecture.
     """
     import torch
     from transformers import LlamaForCausalLM
     tokenizer = tokenizer or byte_tokenizer()
     vocab = tokenizer.vocab_size
-    config = hf_config(name, vocab=vocab, context=context)
+    shape = None
+    if spec is not None:
+        shape = shape_from_blocks(spec, vocab=vocab)
+        require_dense_bridge(shape)
+    config = hf_config(name, vocab=vocab, context=context or (shape.max_positions if shape else None), shape=shape)
     torch.manual_seed(seed)
     model = LlamaForCausalLM(config).to(torch.bfloat16)
     out = Path(out)

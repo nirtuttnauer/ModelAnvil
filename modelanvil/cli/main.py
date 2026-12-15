@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from pathlib import Path
 from typing import List, Optional
 
 from modelanvil.cli.client import ModelAnvilClient, ModelAnvilClientError
@@ -156,6 +157,7 @@ def build_parser() -> argparse.ArgumentParser:
     hh_export.add_argument("--out", required=True, help="Output directory")
     hh_export.add_argument("--context", type=int, default=0)
     hh_export.add_argument("--seed", type=int, default=0)
+    hh_export.add_argument("--spec", default=None, help="Block-stack JSON file to export instead of a family")
 
     return parser
 
@@ -203,8 +205,9 @@ def main(argv: Optional[List[str]] = None) -> int:
                                                             use_uibank=args.uibank)
                 res = {**manifest, "bytes": len(data)}
             elif args.subcommand == "export":
+                spec = json.loads(Path(args.spec).read_text()) if args.spec else None
                 res = hammerhead.export_hf(args.size, out=args.out, context=args.context or None,
-                                           seed=args.seed)
+                                           seed=args.seed, spec=spec)
             else:
                 res = hammerhead.train(args.size, steps=args.steps, context=args.context or None,
                                        batch=args.batch, device=args.device, out=args.out,

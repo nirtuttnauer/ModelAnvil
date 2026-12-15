@@ -164,6 +164,27 @@ class BlockStackTests(SimpleTestCase):
             text = 'Hammerhead UI 123'
             self.assertEqual(tokenizer.decode(tokenizer.encode(text)), text)
 
+    @unittest.skipUnless(TORCH and TRANSFORMERS, 'torch or transformers is not installed')
+    def test_export_accepts_a_dense_block_spec(self):
+        spec = {'hidden': 64, 'repeat': 2, 'context': 32, 'blocks': [
+            {'type': 'attention', 'kind': 'gqa', 'heads': 4, 'kv_heads': 2, 'head_dim': 16},
+            {'type': 'mlp', 'kind': 'dense', 'intermediate': 128}]}
+        with tempfile.TemporaryDirectory() as temp:
+            result = hammerhead.export_hf('nano', out=Path(temp) / 'hf', spec=spec)
+            from transformers import AutoConfig
+            config = AutoConfig.from_pretrained(result['path'])
+            self.assertEqual((config.num_hidden_layers, config.hidden_size, config.num_attention_heads), (2, 64, 4))
+            self.assertEqual(config.max_position_embeddings, 32)
+
+    @unittest.skipUnless(TORCH and TRANSFORMERS, 'torch or transformers is not installed')
+    def test_export_refuses_a_hybrid_block_spec(self):
+        spec = {'hidden': 64, 'repeat': 2, 'blocks': [
+            {'type': 'attention', 'kind': 'linear', 'heads': 4, 'kv_heads': 2, 'head_dim': 16},
+            {'type': 'mlp', 'kind': 'dense', 'intermediate': 128}]}
+        with tempfile.TemporaryDirectory() as temp:
+            with self.assertRaisesRegex(ValueError, 'dense decoder stacks'):
+                hammerhead.export_hf('nano', out=Path(temp) / 'hf', spec=spec)
+
 
 @unittest.skipUnless(TORCH, 'torch is not installed')
 class TrainingTests(SimpleTestCase):
