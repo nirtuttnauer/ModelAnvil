@@ -13,6 +13,7 @@ from rest_framework.response import Response
 from modelanvil.annotation.campaign_engine import CampaignEngine
 from modelanvil.annotation import preferences
 from modelanvil.annotation.forecast import campaign_forecast
+from modelanvil.annotation.throughput import campaign_throughput
 from modelanvil.annotation.models import (
     AnnotationRecord, AnnotationTask, CampaignBatch, CumulativeSnapshot,
     LabelingCampaign, LabelSchema, RubricRevision,
@@ -116,9 +117,13 @@ class CampaignSerializer(serializers.ModelSerializer):
     batches = BatchSerializer(many=True, read_only=True)
     snapshots = SnapshotSerializer(many=True, read_only=True)
     label_forecast = serializers.SerializerMethodField()
+    review_throughput = serializers.SerializerMethodField()
 
     def get_label_forecast(self, campaign):
         return campaign_forecast(campaign)
+
+    def get_review_throughput(self, campaign):
+        return campaign_throughput(campaign)
 
     def to_representation(self, campaign):
         data = super().to_representation(campaign)
@@ -131,7 +136,7 @@ class CampaignSerializer(serializers.ModelSerializer):
         model = LabelingCampaign
         fields = ("campaign_id", "name", "status", "seed_mode", "current_cycle", "max_cycles",
                   "budget_limit_dollars", "accumulated_cost_dollars", "held_out_audit_digest",
-                  "active_model_id", "label_schema", "rubric", "configuration", "batches", "snapshots", "label_forecast", "created_at")
+                  "active_model_id", "label_schema", "rubric", "configuration", "batches", "snapshots", "label_forecast", "review_throughput", "created_at")
 
 
 class CampaignSetupSerializer(serializers.Serializer):
