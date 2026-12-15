@@ -23,9 +23,19 @@ class MetadataError(ValueError):
     pass
 
 
+def _split(url: str):
+    """Parse a URL, or None when urlsplit can't read it (the port is checked lazily and raises)."""
+    try:
+        parts = urlsplit(url)
+        parts.port
+    except ValueError:
+        return None
+    return parts
+
+
 def is_metadata_url(value: str) -> bool:
-    parts = urlsplit(value or "")
-    return parts.scheme == "https" and bool(parts.hostname) and parts.path not in ("", "/")
+    parts = _split(value or "")
+    return bool(parts) and parts.scheme == "https" and bool(parts.hostname) and parts.path not in ("", "/")
 
 
 def _public_address(host: str, port: int) -> str:
@@ -55,8 +65,8 @@ def fetch(url: str) -> dict:
     """Return the validated metadata document published at ``url``."""
     if getattr(settings, "MODELANVIL_OFFLINE", False):
         raise MetadataError("This installation is offline, so it cannot read client metadata documents.")
-    parts = urlsplit(url)
-    if not is_metadata_url(url) or parts.username or parts.password or parts.fragment:
+    parts = _split(url)
+    if parts is None or not is_metadata_url(url) or parts.username or parts.password or parts.fragment:
         raise MetadataError("A client ID URL must be an https URL with a path.")
     port = parts.port or 443
     address = _public_address(parts.hostname, port)

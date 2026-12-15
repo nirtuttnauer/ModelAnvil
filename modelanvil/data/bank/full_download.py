@@ -195,13 +195,14 @@ def _fetch_verified_chunk(file, chunk, transport):
     for index, url in enumerate(urls):
         try:
             raw = fetch_range(url, file["size"], chunk["start"], chunk["length"], transport)
-            break
-        except UpstreamError:
+        except (UpstreamError, SnapshotError):
             if index == len(urls) - 1:
                 raise
-    if digest(raw) != chunk["sha256"]:
-        raise UpstreamError("Full-release download failed its qualified chunk digest.")
-    return raw
+            continue
+        if digest(raw) == chunk["sha256"]:
+            return raw
+        if index == len(urls) - 1:
+            raise UpstreamError("Full-release download failed its qualified chunk digest.")
 
 
 def _download_full_file(source, snapshot, file, detail, plan, verified, total, backend, heartbeat):

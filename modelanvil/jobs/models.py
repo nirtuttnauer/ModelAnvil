@@ -24,6 +24,7 @@ a periodic task.
 from __future__ import annotations
 
 import hashlib
+import logging
 import secrets
 
 from datetime import datetime
@@ -36,6 +37,8 @@ from django.utils import timezone
 
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import TenantContextModel
+
+logger = logging.getLogger(__name__)
 
 
 def _lease_delta() -> timezone.timedelta:
@@ -690,81 +693,91 @@ def reconcile_expired_leases(*, job_ids=None) -> int:
 
     count = 0
     for attempt in expired:
-        job = Job.objects.select_for_update().filter(pk=attempt.job_id).first()
-        current_job_attempt = bool(
-            job
-            and job.status == Job.Status.RUNNING
-            and job.fencing_token == attempt.fencing_token
-        )
-        cancellation_pending = bool(
-            current_job_attempt and job.desired_action == Job.DesiredAction.CANCEL
-        )
-        attempt.status = JobAttempt.Status.EXPIRED
-        attempt.completed_at = now
-        attempt.error = attempt.error or "Worker lease expired."
-        attempt.save(update_fields=("status", "completed_at", "error", "updated_at"))
-        if attempt.worker_id:
-            if cancellation_pending:
-                Worker.objects.filter(id=attempt.worker_id).update(status=Worker.Status.OFFLINE)
-            else:
-                Worker.objects.filter(id=attempt.worker_id).update(
-                    slots=models.F("slots") + attempt.slots_reserved
+        try:
+            # One finalizer can raise on one attempt (a missing run record, a
+            # settle conflict, a disk error storing an artifact). The savepoint
+            # rolls that attempt back untouched -- still running and expired, so
+            # the next pass retries it -- while the other expired leases in this
+            # pass still commit.
+            with transaction.atomic():
+                job = Job.objects.select_for_update().filter(pk=attempt.job_id).first()
+                current_job_attempt = bool(
+                    job
+                    and job.status == Job.Status.RUNNING
+                    and job.fencing_token == attempt.fencing_token
                 )
-        if current_job_attempt and cancellation_pending:
-            job.status = Job.Status.INTERRUPTED
-            job.claimed_by = None
-            job.lease_expires_at = None
-            job.fencing_token = ""
-            job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
-        elif current_job_attempt:
-            if job.attempt_count < job.effective_max_attempts():
-                job.status = Job.Status.QUEUED
-                job.claimed_by = None
-                job.lease_expires_at = None
-                job.fencing_token = ""
-                job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
-                OutboxEvent.objects.create(
-                    tenant_id=job.tenant_id,
-                    topic=dispatch_topic(job.tenant_id, job.pool.queue_name, job.pool.name),
-                    payload={"event_type": "job.queued", "job_id": str(job.job_id)},
+                cancellation_pending = bool(
+                    current_job_attempt and job.desired_action == Job.DesiredAction.CANCEL
                 )
-            else:
-                job.status = Job.Status.FAILED
-                job.claimed_by = None
-                job.lease_expires_at = None
-                job.fencing_token = ""
-                job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
-        if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_training':
-            from modelanvil.runners.training.registry import finalize_job
-            finalize_job(job, job.status)
-        if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_evaluation':
-            from modelanvil.runners.eval_worker import finalize_evaluation
-            finalize_evaluation(job, job.status)
-        if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'specialist_inference':
-            from modelanvil.runners.specialist_jobs import finalize_job as finalize_specialist
-            finalize_specialist(job, job.status)
-        if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'recipe_execution':
-            from modelanvil.data.recipe_jobs import finalize_job as finalize_recipe
-            finalize_recipe(job, job.status)
-        if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED, Job.Status.CANCELLED) and job.payload.get('type') == 'embedding_build':
-            from modelanvil.rag.embedding_jobs import finalize_job as finalize_embedding
-            finalize_embedding(job, job.status)
-        if current_job_attempt and job.payload.get('type')=='qualified_tool_chat':
-            from modelanvil.runners.tool_jobs import finalize_job as finalize_tools
-            resolved=finalize_tools(job,job.status)
-            if resolved!=job.status:
-                job.status=resolved;job.save(update_fields=['status','updated_at'])
-        if current_job_attempt and job.payload.get('type')=='qualified_audio_generation':
-            from modelanvil.runners.audio_generation import finalize_job as finalize_audio
-            resolved=finalize_audio(job,job.status)
-            if resolved!=job.status:
-                job.status=resolved;job.save(update_fields=['status','updated_at'])
-        DeviceClaim.objects.filter(attempt_id=attempt.pk).update(attempt=None)
-        if current_job_attempt and (job.payload.get('type') in ('qualified_dpo', 'qualified_rlhf') or hasattr(job, 'alignment_run')):
-            from modelanvil.runners.alignment.execution import finalize_worker_job as finalize_dpo
-            resolved = finalize_dpo(job, job.status)
-            if resolved != job.status:
-                job.status = resolved
-                job.save(update_fields=['status', 'updated_at'])
+                attempt.status = JobAttempt.Status.EXPIRED
+                attempt.completed_at = now
+                attempt.error = attempt.error or "Worker lease expired."
+                attempt.save(update_fields=("status", "completed_at", "error", "updated_at"))
+                if attempt.worker_id:
+                    if cancellation_pending:
+                        Worker.objects.filter(id=attempt.worker_id).update(status=Worker.Status.OFFLINE)
+                    else:
+                        Worker.objects.filter(id=attempt.worker_id).update(
+                            slots=models.F("slots") + attempt.slots_reserved
+                        )
+                if current_job_attempt and cancellation_pending:
+                    job.status = Job.Status.INTERRUPTED
+                    job.claimed_by = None
+                    job.lease_expires_at = None
+                    job.fencing_token = ""
+                    job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
+                elif current_job_attempt:
+                    if job.attempt_count < job.effective_max_attempts():
+                        job.status = Job.Status.QUEUED
+                        job.claimed_by = None
+                        job.lease_expires_at = None
+                        job.fencing_token = ""
+                        job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
+                        OutboxEvent.objects.create(
+                            tenant_id=job.tenant_id,
+                            topic=dispatch_topic(job.tenant_id, job.pool.queue_name, job.pool.name),
+                            payload={"event_type": "job.queued", "job_id": str(job.job_id)},
+                        )
+                    else:
+                        job.status = Job.Status.FAILED
+                        job.claimed_by = None
+                        job.lease_expires_at = None
+                        job.fencing_token = ""
+                        job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
+                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_training':
+                    from modelanvil.runners.training.registry import finalize_job
+                    finalize_job(job, job.status)
+                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_evaluation':
+                    from modelanvil.runners.eval_worker import finalize_evaluation
+                    finalize_evaluation(job, job.status)
+                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'specialist_inference':
+                    from modelanvil.runners.specialist_jobs import finalize_job as finalize_specialist
+                    finalize_specialist(job, job.status)
+                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'recipe_execution':
+                    from modelanvil.data.recipe_jobs import finalize_job as finalize_recipe
+                    finalize_recipe(job, job.status)
+                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED, Job.Status.CANCELLED) and job.payload.get('type') == 'embedding_build':
+                    from modelanvil.rag.embedding_jobs import finalize_job as finalize_embedding
+                    finalize_embedding(job, job.status)
+                if current_job_attempt and job.payload.get('type')=='qualified_tool_chat':
+                    from modelanvil.runners.tool_jobs import finalize_job as finalize_tools
+                    resolved=finalize_tools(job,job.status)
+                    if resolved!=job.status:
+                        job.status=resolved;job.save(update_fields=['status','updated_at'])
+                if current_job_attempt and job.payload.get('type')=='qualified_audio_generation':
+                    from modelanvil.runners.audio_generation import finalize_job as finalize_audio
+                    resolved=finalize_audio(job,job.status)
+                    if resolved!=job.status:
+                        job.status=resolved;job.save(update_fields=['status','updated_at'])
+                DeviceClaim.objects.filter(attempt_id=attempt.pk).update(attempt=None)
+                if current_job_attempt and (job.payload.get('type') in ('qualified_dpo', 'qualified_rlhf') or hasattr(job, 'alignment_run')):
+                    from modelanvil.runners.alignment.execution import finalize_worker_job as finalize_dpo
+                    resolved = finalize_dpo(job, job.status)
+                    if resolved != job.status:
+                        job.status = resolved
+                        job.save(update_fields=['status', 'updated_at'])
+        except Exception:  # noqa: BLE001 - one bad finalizer must not block the rest
+            logger.exception("Could not reconcile expired attempt %s", attempt.attempt_id)
+            continue
         count += 1
     return count

@@ -79,6 +79,29 @@ class HandOffTests(SimpleTestCase):
         desktop_updates.record_migrated(self.data, '0.3.0')
         self.assertIsNone(desktop_updates.snapshot_before_migrate(self.data, '0.3.0', database))
 
+    def test_a_retried_migration_keeps_the_snapshot_from_before_the_first_attempt(self):
+        database = self.data / 'modelanvil.db'
+        with sqlite3.connect(database) as connection:
+            connection.execute('create table kept (value text)')
+            connection.execute("insert into kept values ('before the update')")
+        desktop_updates.record_migrated(self.data, '0.2.1')
+        desktop_updates.snapshot_before_migrate(self.data, '0.3.0', database)
+        # The migration to 0.3.0 failed part-way; db-version still says 0.2.1 because it is
+        # only written after migrate succeeds.
+        with sqlite3.connect(database) as connection:
+            connection.execute('alter table kept add column half_migrated text')
+        self.assertIsNone(desktop_updates.snapshot_before_migrate(self.data, '0.3.0', database))
+        copy = self.folder / 'rollback' / 'modelanvil.db'
+        with sqlite3.connect(copy) as connection:
+            self.assertEqual([row[1] for row in connection.execute('pragma table_info(kept)')], ['value'])
+            self.assertEqual(connection.execute('select value from kept').fetchall(), [('before the update',)])
+        snapshot = json.loads((self.folder / 'rollback' / 'snapshot.json').read_text())
+        self.assertEqual((snapshot['from'], snapshot['to']), ('0.2.1', '0.3.0'))
+        # After 0.3.0 did migrate, the next version still gets a fresh copy.
+        desktop_updates.record_migrated(self.data, '0.3.0')
+        snapshot = desktop_updates.snapshot_before_migrate(self.data, '0.4.0', database)
+        self.assertEqual((snapshot['from'], snapshot['to']), ('0.3.0', '0.4.0'))
+
     def test_first_launch_has_no_database_to_copy(self):
         self.assertIsNone(desktop_updates.snapshot_before_migrate(self.data, '0.3.0', self.data / 'modelanvil.db'))
 

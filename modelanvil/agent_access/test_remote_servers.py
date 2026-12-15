@@ -298,6 +298,13 @@ class RemoteServerTests(TestCase):
         self.assertEqual(response.status_code, 403)
         self.assertFalse(self.api("get", "servers/", secret=engineer).json()["can_manage"])
 
+    def test_bad_endpoint_port_is_refused_with_a_message(self):
+        for endpoint in ("https://example.com:99999/mcp", "https://example.com:abc/mcp"):
+            with self.subTest(endpoint=endpoint):
+                response = self.api("post", "servers/", {"endpoint": endpoint})
+                self.assertEqual(response.status_code, 400, response.content)
+                self.assertIn("valid port", response.json()["error"]["message"])
+
     def test_client_metadata_document(self):
         document = self.client.get("/oauth/mcp-client.json").json()
         self.assertEqual(document["client_id"], "http://localhost:8000/oauth/mcp-client.json")
@@ -334,6 +341,12 @@ class NetworkRuleTests(TestCase):
         with override_settings(MODELANVIL_SECRETS_KEY="another-key"):
             with self.assertRaises(secret_box.SecretUnavailable):
                 secret_box.unseal(sealed)
+
+    def test_a_bad_port_is_a_connection_error(self):
+        for endpoint in ("https://example.com:99999/mcp", "https://example.com:abc/mcp"):
+            with self.subTest(endpoint=endpoint):
+                with self.assertRaises(remote.ConnectError):
+                    remote.canonical_endpoint(endpoint)
 
     def test_challenge_parsing(self):
         parsed = remote._challenge('Bearer error="invalid_token", resource_metadata="https://a.example/.well-known/x", scope="a b"')

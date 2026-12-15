@@ -1,4 +1,5 @@
 """Describe installed operations; each operation still enforces its own admission."""
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -12,7 +13,11 @@ class DeploymentCapabilities(APIView):
     permission_classes = [IsAuthenticated]
 
     def get(self, request):
-        role = request.modelanvil_role
+        role = getattr(request, 'modelanvil_role', None)
+        if role is None:
+            # A Django admin session authenticates the user but carries no
+            # ModelAnvil tenant role; only API keys and browser sessions do.
+            raise PermissionDenied('A ModelAnvil API key or browser session is required.')
         engineer = role_at_least(role, Role.ENGINEER)
         host = host_status()
         reason = ('An engineer or administrator can launch training.' if not engineer else

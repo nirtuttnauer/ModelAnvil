@@ -128,7 +128,7 @@ class RemoteCheckpointTests(SimpleTestCase):
             "checkpoint_resume_identity_mismatch": dict(envelope, job_id=str(uuid.uuid4())),
             "checkpoint_resume_digest_mismatch": dict(envelope, step=11),
             "checkpoint_resume_untrusted_key": dict(envelope, signature={**envelope["signature"], "key_id": "ed25519:0000000000000000"}),
-            "checkpoint_resume_signature_invalid": dict(envelope, signature={**envelope["signature"], "value": envelope["signature"]["value"][:-2] + "AA"}),
+            "checkpoint_resume_signature_invalid": dict(envelope, signature={**envelope["signature"], "value": ("B" if envelope["signature"]["value"][0] == "A" else "A") + envelope["signature"]["value"][1:]}),
         }
         for expected, changed in cases.items():
             with self.subTest(expected=expected), self.assertRaises(RemoteGPUError) as caught:

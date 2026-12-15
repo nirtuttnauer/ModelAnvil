@@ -121,6 +121,34 @@ class ComputeApiTests(TestCase):
         self.provider.release.assert_not_called()
         self.assertIsNotNone(WorkerCredential.all_objects.get().revoked_at)
 
+    def test_releasing_an_uncertain_create_with_no_resource_frees_its_reservation(self):
+        self.provider.create.side_effect = ProviderError("provider_transport_uncertain")
+        self.allocate()
+        allocation = ComputeAllocation.all_objects.get()
+        self.provider.find.return_value = []
+        result = reconcile(allocation, release=True)
+        self.assertEqual(result.state, "releasing")
+        self.assertEqual(result.error_code, "provider_create_unresolved")
+        self.assertEqual(result.reservation.state, "released")
+
+    def test_expired_uncertain_create_with_no_resource_frees_its_reservation(self):
+        self.provider.create.side_effect = ProviderError("provider_transport_uncertain")
+        self.allocate()
+        allocation = ComputeAllocation.all_objects.get()
+        ComputeAllocation.all_objects.filter(pk=allocation.pk).update(expires_at=timezone.now() - timedelta(seconds=1))
+        self.provider.find.return_value = []
+        result = reconcile(allocation)
+        self.assertEqual(result.reservation.state, "released")
+
+    def test_ambiguous_matches_keep_the_reservation_while_a_match_is_plausible(self):
+        self.provider.create.side_effect = ProviderError("provider_transport_uncertain")
+        self.allocate()
+        allocation = ComputeAllocation.all_objects.get()
+        self.provider.find.return_value = [{}, {}]
+        result = reconcile(allocation, release=True)
+        self.assertEqual(result.state, "releasing")
+        self.assertEqual(result.reservation.state, "reserved")
+
     def test_release_requires_observed_termination_and_settles_once(self):
         self.allocate()
         allocation = ComputeAllocation.all_objects.get()

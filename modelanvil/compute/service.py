@@ -256,6 +256,11 @@ def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
             if len(matches) != 1:
                 # An eventually consistent list cannot prove a timed-out create
                 # failed. Never submit create again with this allocation intent.
+                if not matches and (allocation.release_requested or allocation.expires_at <= timezone.now()):
+                    # Nothing carries this allocation's name and it is no longer meant
+                    # to run: stop holding the tenant's budget. The allocation itself
+                    # stays non-terminal so a resource that appears late is still cleaned up.
+                    allocation.reservation.release()
                 raise ProviderError("provider_create_unresolved")
             resource = matches[0]
         if resource is not None:
@@ -273,7 +278,8 @@ def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
             allocation.released_at = timezone.now()
             _disable_worker(allocation)
             elapsed = Decimal(str(max(0, (allocation.released_at - allocation.created_at).total_seconds())))
-            allocation.reservation.settle(elapsed)
+            if allocation.reservation.state == BudgetReservation.State.RESERVED:
+                allocation.reservation.settle(elapsed)
         else:
             allocation.state = Allocation.State.RELEASING if allocation.release_requested else Allocation.State.ACTIVE
             allocation.provider_status = resource["status"]

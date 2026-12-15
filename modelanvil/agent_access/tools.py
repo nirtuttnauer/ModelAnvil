@@ -12,6 +12,7 @@ import time
 import uuid
 from dataclasses import dataclass, field
 from typing import Any, Callable
+from urllib.parse import parse_qs, urlsplit
 
 from modelanvil.agent_access.dispatch import Dispatcher, Result
 
@@ -128,6 +129,24 @@ def listing(ctx: Context, path: str, args: dict, step: str, query: dict | None =
     limit = args.get("limit", 20)
     more = len(items) > limit or (isinstance(data, dict) and bool(data.get("next")))
     return {"items": [compact(item) for item in items[:limit]], "returned": min(limit, len(items)), "more_available": more}
+
+
+MAX_PAGES = 20
+
+
+def find_row(ctx: Context, path: str, match: Callable[[dict], bool], step: str, page_size: int = 200) -> dict | None:
+    """Find one item in a cursor-paginated list, following pages up to a bounded limit."""
+    query: dict[str, Any] = {"page_size": page_size}
+    for _ in range(MAX_PAGES):
+        data = ctx.ok("GET", path, step, query=query)
+        found = next((item for item in rows(data) if isinstance(item, dict) and match(item)), None)
+        if found is not None:
+            return found
+        following = data.get("next") if isinstance(data, dict) else None
+        if not following:
+            return None
+        query = {key: values[-1] for key, values in parse_qs(urlsplit(following).query).items()}
+    return None
 
 
 def uid(value: str, name: str) -> str:
@@ -469,7 +488,7 @@ def get_training_advice(ctx, args):
        "seed": {"type": "integer", "minimum": 0, "maximum": 2147483647, "default": 0}},
       required=("dataset_revision",))
 def start_fine_tune(ctx, args):
-    revision = next((r for r in rows(ctx.ok("GET", "/dataset-revisions/", "Finding the dataset revision")) if r.get("id") == args["dataset_revision"]), None)
+    revision = find_row(ctx, "/dataset-revisions/", lambda r: r.get("id") == args["dataset_revision"], "Finding the dataset revision")
     if revision is None:
         raise ToolError("Dataset revision not found in this project. Use list_datasets or upload_dataset.")
     if revision.get("state") != "published":

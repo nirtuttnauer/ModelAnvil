@@ -34,7 +34,7 @@ export function BudgetLedger({ token, query, refreshKey }: { token: string; quer
       const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a'); link.href = url; link.download = `modelanvil-ledger-${report.complete ? 'complete' : 'PARTIAL'}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       setNotice(t('ledger.exported', { kind: report.complete ? t('ledger.complete') : t('ledger.partial'), events: String(report.event_count), reservations: String(report.reservation_count) }));
-    } catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); } finally { if (!c.signal.aborted) setBusy(false); }
+    } catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); } finally { setBusy(false); }
   }
   return <Disclosure summary={t('ledger.title')} variant="card">
     <div data-ui="form">
