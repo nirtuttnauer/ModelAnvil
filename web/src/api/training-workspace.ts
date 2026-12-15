@@ -54,7 +54,10 @@ export function trainingLaunchPayload(config: TrainingConfiguration, steps: numb
   // The visual block stack wins when it has been edited; the three number fields are the fallback.
   let architecture = { n_layer: Number(config.archLayers), n_head: Number(config.archHeads), n_embd: Number(config.archEmbd) };
   if (config.archSpec) {
-    try { architecture = architectureFields(JSON.parse(config.archSpec) as BlockSpec); } catch { /* keep the field values */ }
+    try {
+      const { vocab: _vocab, ...stack } = JSON.parse(config.archSpec) as BlockSpec;
+      architecture = { ...stack, ...architectureFields(stack as BlockSpec) };
+    } catch { /* keep the field values */ }
   }
   const scratch = config.recipe === 'scratch_pretraining' ? { architecture } : null;
   return {

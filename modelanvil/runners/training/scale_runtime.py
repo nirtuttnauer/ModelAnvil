@@ -590,12 +590,13 @@ def _write_rows(path, rows):
 
 def execute_training(run, context):
     from modelanvil.runners.models import RunnerManifest
+    from modelanvil.runners.training.registry import resolve_inputs as registry_resolve_inputs
     from modelanvil.device_admission import device_lease
     pins = run.hardware_config['pins']
     if not context.heartbeat(progress=run.current_step / run.total_steps):
         return
     runner = RunnerManifest.all_objects.get(manifest_id=pins['runner_id'], tenant_id=run.tenant_id)
-    inputs = resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
+    inputs = registry_resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
         runner=runner, pool=run.pool, tenant=run.tenant_id, project=run.project_id, steps=run.total_steps, require_capacity=False,
         recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, hyperparameters=run.hyperparameters)
     if inputs['pins'] != pins or context.attempt.worker_id != pins['worker_id']:
@@ -795,15 +796,24 @@ def finalize_job(job, status):
             raise ValueError('Exported checkpoint lineage changed.')
         base = run.base_model_version
         pins = run.hardware_config['pins']
+        if base is None:
+            # Scratch runs carry no base on the record; the resolver materialized and pinned one.
+            base = ModelVersion.all_objects.filter(model_version_id=pins.get('base_id')).first()
+        if base is None:
+            raise ValueError('The run has no base model to export from.')
         raw_source = pins.get('source')
         source = {**(raw_source if isinstance(raw_source, dict) else {'kind': raw_source} if raw_source else {}),
                   'fine_tuned_by_run': str(run.run_id)}
         manifest = {'source': source, 'files': export['files'], 'format': 'safetensors'}
         payload = json.dumps(manifest, sort_keys=True).encode()
-        artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, storage_location_id='local',
-            object_key=f'scale-training/{run.run_id}/snapshot.json', sha256=hashlib.sha256(payload).hexdigest(),
-            byte_size=len(payload), media_type='application/json')
-        upload_staged_artifact(artifact, io.BytesIO(payload), backend=artifact_storage_backend())
+        snapshot_sha, object_key = hashlib.sha256(payload).hexdigest(), f'scale-training/{run.run_id}/snapshot.json'
+        artifact = Artifact.all_objects.filter(tenant_id=run.tenant_id, object_key=object_key,
+                                               sha256=snapshot_sha).first()
+        if artifact is None:
+            artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,
+                storage_location_id='local', object_key=object_key, sha256=snapshot_sha,
+                byte_size=len(payload), media_type='application/json')
+            upload_staged_artifact(artifact, io.BytesIO(payload), backend=artifact_storage_backend())
         ref = {'artifact_id': str(artifact.artifact_id), 'sha256': artifact.sha256, 'byte_size': artifact.byte_size}
         name = (base.model.name if base.model_id else 'model')[:60]
         model = Model.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,

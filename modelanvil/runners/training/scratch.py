@@ -28,10 +28,26 @@ def architecture_digest(architecture):
     return hashlib.sha256(json.dumps(architecture, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
+def normalize_architecture(architecture):
+    """Accept a block stack or the legacy n_layer/n_embd/n_head summary as one spec."""
+    if isinstance(architecture, dict) and architecture.get('blocks'):
+        return architecture
+    if isinstance(architecture, dict) and all(architecture.get(name) for name in ('n_layer', 'n_embd', 'n_head')):
+        layers, hidden, heads = int(architecture['n_layer']), int(architecture['n_embd']), int(architecture['n_head'])
+        if hidden % heads:
+            raise ValueError('Embedding width must divide by the attention head count.')
+        return {'hidden': hidden, 'repeat': layers,
+                'context': architecture.get('context') or architecture.get('max_seq_len') or 2048,
+                'blocks': [{'type': 'attention', 'kind': 'gqa', 'heads': heads, 'kv_heads': heads,
+                            'head_dim': hidden // heads},
+                           {'type': 'mlp', 'kind': 'dense', 'intermediate': 4 * hidden}]}
+    raise ValueError('Scratch pretraining requires an architecture specification: a block stack, '
+                     'or n_layer, n_embd and n_head.')
+
+
 def materialize_scratch_model(*, architecture, tenant, project, seed=42, label=None):
     """Find or create the random-init model version a scratch run starts from."""
-    if not isinstance(architecture, dict) or not architecture:
-        raise ValueError('Scratch pretraining requires an architecture specification.')
+    architecture = normalize_architecture(architecture)
     if tenant is None or project is None:
         raise ValueError('Scratch pretraining needs a tenant and a project.')
     digest = architecture_digest({key: value for key, value in architecture.items() if key != 'vocab'})

@@ -146,12 +146,20 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
                        'detail': detail or {}})
 
     module = runtime_for_architecture(getattr(base_model_version, 'architecture_ref', None))
+    scratch = recipe_type == 'scratch_pretraining' and base_model_version is None
+    if scratch:
+        # A scratch run has no base to select the runtime from; the any-model runtime trains the materialized stack.
+        from modelanvil.runners.training import scale_runtime
+        module = scale_runtime if scale_runtime.enabled() else None
     recipes = module.CONTRACT.get('recipes', [module.CONTRACT['recipe']]) if module else ['full_sft']
     supported_recipe = recipe_type in recipes
     check('recipe-execution-mode', 'compatibility', execution_mode == 'worker' and supported_recipe,
           'Worker recipe must match the selected runtime.', 'Choose a supported worker recipe: ' + ', '.join(recipes) + '.')
-    for key, resource in [('dataset_revision', dataset_revision), ('base_model_version', base_model_version),
-                          ('tokenizer_version', tokenizer_version), ('runner_manifest', runner), ('pool', pool)]:
+    required = [('dataset_revision', dataset_revision), ('tokenizer_version', tokenizer_version),
+                ('runner_manifest', runner), ('pool', pool)]
+    if not scratch:
+        required.insert(1, ('base_model_version', base_model_version))
+    for key, resource in required:
         check(key, 'compatibility', resource is not None, f'{key}: selected accessible resource.' if resource else f'{key}: missing or inaccessible.',
               f'Select an accessible {key.replace("_", " ")}.')
     if dataset_revision:
@@ -168,13 +176,14 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
     if module is not None and hasattr(module, 'validate_hyperparameters'):
         # Checked before inputs resolve, so an incompatible profile never stages files or touches the device.
         try:
-            selected = module.validate_hyperparameters(hyperparameters)
+            # The architecture spec is a preflight input, not a runtime hyperparameter.
+            selected = module.validate_hyperparameters({key: value for key, value in (hyperparameters or {}).items() if key != 'architecture'})
             check('optimization-profile', 'compatibility', True, 'Optimization profile is supported for this runtime and hardware.', detail=selected)
         except ValueError as exc:
             profile_ok = False
             check('optimization-profile', 'compatibility', False, str(exc),
                 'Correct hyperparameters.optimization to a supported combination, or omit it for the default profile.')
-    if execution_mode == 'worker' and supported_recipe and profile_ok and all((dataset_revision, base_model_version, tokenizer_version, runner, pool)):
+    if execution_mode == 'worker' and supported_recipe and profile_ok and all((dataset_revision, tokenizer_version, runner, pool)) and (base_model_version or scratch):
         try:
             inputs = resolve_inputs(dataset=dataset_revision, base=base_model_version, tokenizer=tokenizer_version,
                                     runner=runner, pool=pool, tenant=tenant, project=project, steps=total_steps, require_capacity=False,
@@ -184,7 +193,7 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
             category, action = classify_reason(str(exc))
             check('pinned-inputs', category, False, str(exc), action)
     workers = list(Worker.all_objects.filter(tenant_id=tenant, pool=pool, status__in=['available', 'busy'])) if pool else []
-    matching = [w for w in workers if capable_worker(w, base_model_version)] if module else []
+    matching = [w for w in workers if (module.capable_worker(w) if scratch else capable_worker(w, base_model_version))] if module else []
     check('worker-memory', 'capacity', bool(matching), 'A worker must declare the selected contract and sufficient memory.',
           'Register a worker with the selected runtime contract and required memory declaration.',
           {'required_memory_bytes': module.LIMITS['memory_bytes'] if module else None, 'matching_workers': len(matching)})
@@ -242,7 +251,7 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
     blocked = [c['check'] for c in checks if c['blocking']]
     samples = [_sample_preview(s) for s in inputs['samples'][:5]] if inputs else []
     fingerprint = digest({'pins': inputs['pins'], 'recipe': recipe_type, 'project': str(project), 'tenant': str(tenant),
-                          'revisions': [str(r.updated_at) for r in (dataset_revision, base_model_version, tokenizer_version, runner, pool, budget_policy)],
+                          'revisions': [str(r.updated_at) for r in (dataset_revision, base_model_version, tokenizer_version, runner, pool, budget_policy) if r is not None],
                           'storage': str(artifact_storage_backend().root), 'budget_policy': str(budget_policy.policy_id)}) if inputs and budget_policy else None
     return {'status': 'blocked' if blocked else 'approved', 'recipe_type': recipe_type, 'execution_mode': execution_mode,
             'checks': checks, 'blocking_checks': blocked, 'samples': samples, 'sample_count': len(inputs['samples']) if inputs else None,
