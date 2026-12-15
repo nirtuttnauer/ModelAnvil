@@ -605,7 +605,7 @@ def admit_training_size(name, *, device, memory_bytes=None, sequence=2048, micro
 def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=None, seed=0,
           corpus_root=None, learning_rate=3e-3, log_every=50, sample_after=True,
           tokenizer='byte', vocab_size=8192, focus='general', use_uibank=False, memory_bytes=None,
-          resume=None):
+          resume=None, checkpoint_every=0):
     """Pretrain Hammerhead from random initialization, then write a checkpoint and a sample.
 
     ``tokenizer='bpe'`` trains a byte-level BPE on the corpus itself; ``focus='ui'``
@@ -670,6 +670,17 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
     started = time.time()
     history = []
     model.train()
+
+    def save_checkpoint(step_index, final_result=None):
+        if not out:
+            return
+        directory = Path(out)
+        directory.mkdir(parents=True, exist_ok=True)
+        torch.save({'model': model.state_dict(), 'optimizer': optimizer.state_dict(), 'step': step_index,
+                    'generator': generator.get_state(), 'family': asdict(item.shape), 'context': context,
+                    'vocab': vocab, 'name': item.name, 'result': final_result,
+                    'tokenizer': tokenizer_object.to_str() if tokenizer_object else None}, directory / 'hammerhead.pt')
+
     for step in range(start, steps):
         lr = learning_rate * (step + 1) / warmup if step < warmup else learning_rate * 0.5 * (
             1 + math.cos(math.pi * (step - warmup) / max(1, steps - warmup)))
@@ -683,6 +694,8 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
         loss.backward()
         torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
         optimizer.step()
+        if checkpoint_every and (step + 1) % checkpoint_every == 0:
+            save_checkpoint(step)  # overwrite the latest so a crash resumes from here
         if step % log_every == 0 or step == steps - 1:
             history.append({'step': step, 'loss': loss.item(), 'lr': lr})
             print(f'step {step:5d}  loss {loss.item():.4f}  lr {lr:.2e}', flush=True)
@@ -710,11 +723,7 @@ def train(name='nano', *, steps=600, context=None, batch=16, device=None, out=No
               'checkpoint': None, 'sample': None}
     if out:
         out = Path(out)
-        out.mkdir(parents=True, exist_ok=True)
-        torch.save({'model': model.state_dict(), 'optimizer': optimizer.state_dict(), 'step': steps - 1,
-                    'generator': generator.get_state(), 'family': asdict(item.shape), 'context': context,
-                    'vocab': vocab, 'name': item.name, 'result': result,
-                    'tokenizer': tokenizer_object.to_str() if tokenizer_object else None}, out / 'hammerhead.pt')
+        save_checkpoint(steps - 1, result)
         result['checkpoint'] = str(out / 'hammerhead.pt')
         (out / 'report.json').write_text(json.dumps(result, indent=2) + '\n')
     if sample_after:

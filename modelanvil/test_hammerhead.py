@@ -225,6 +225,17 @@ class TrainingTests(SimpleTestCase):
             self.assertEqual([item['step'] for item in resumed['history']], [2, 3])
             self.assertEqual(resumed['tokens'], 2 * 2 * 16)
 
+    def test_checkpoints_periodically(self):
+        with tempfile.TemporaryDirectory() as temp:
+            corpus = Path(temp) / 'corpus'
+            corpus.mkdir()
+            (corpus / 'a.md').write_text('ModelAnvil builds Hammerhead from scratch.\n' * 400)
+            out = Path(temp) / 'run'
+            with patch('torch.save') as save:
+                hammerhead.train('nano', steps=4, checkpoint_every=2, context=16, batch=2, device='cpu',
+                                 out=out, corpus_root=corpus, log_every=100, sample_after=False)
+            self.assertEqual([call.args[0]['step'] for call in save.call_args_list], [1, 3, 3])
+
     def test_big_sizes_are_refused_with_their_hardware_estimate(self):
         with self.assertRaisesRegex(ValueError, 'GPU-days'):
             hammerhead.train('5b', steps=1)

@@ -34,12 +34,14 @@ def main(argv=None):
     parser.add_argument('--focus', default='general', choices=['general', 'ui'])
     parser.add_argument('--uibank', action='store_true', help="Add UIBank's exported UI references to a ui run")
     parser.add_argument('--resume', default=None, help='Checkpoint to continue from')
+    parser.add_argument('--checkpoint-every', type=int, default=0, help='Save a resumable checkpoint every N steps')
     parser.add_argument('--no-sample', action='store_true')
     args = parser.parse_args(argv)
     result = hammerhead.train(args.size, steps=args.steps, context=args.context or None, batch=args.batch,
                               device=args.device, out=args.out, seed=args.seed, corpus_root=args.corpus,
                               tokenizer=args.tokenizer, vocab_size=args.vocab_size, focus=args.focus,
-                              use_uibank=args.uibank, resume=args.resume, sample_after=not args.no_sample)
+                              use_uibank=args.uibank, resume=args.resume,
+                              checkpoint_every=args.checkpoint_every, sample_after=not args.no_sample)
     print(json.dumps({key: value for key, value in result.items() if key != 'history'}, indent=2))
     return 0
 

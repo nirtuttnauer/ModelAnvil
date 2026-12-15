@@ -142,6 +142,7 @@ def build_parser() -> argparse.ArgumentParser:
     hh_train.add_argument("--uibank", action="store_true", help="Add UIBank's exported UI references to a ui run")
     hh_train.add_argument("--corpus", default=None, help="Corpus directory (default: this repository)")
     hh_train.add_argument("--resume", default=None, help="Checkpoint to continue from")
+    hh_train.add_argument("--checkpoint-every", type=int, default=0, help="Save a resumable checkpoint every N steps")
     hh_train.add_argument("--no-sample", action="store_true")
     hh_sample = hh_sub.add_parser("sample", help="Sample from a Hammerhead checkpoint")
     hh_sample.add_argument("--checkpoint", required=True)
@@ -215,7 +216,7 @@ def main(argv: Optional[List[str]] = None) -> int:
                                        corpus_root=args.corpus,
                                        tokenizer=args.tokenizer, vocab_size=args.vocab_size,
                                        focus=args.focus, use_uibank=args.uibank,
-                                       resume=args.resume,
+                                       resume=args.resume, checkpoint_every=args.checkpoint_every,
                                        sample_after=not args.no_sample)
             if args.json:
                 print(json.dumps(res, indent=2, default=str))
