@@ -543,9 +543,11 @@ def _load_safetensors_session(plan, directory, *, device, tenant, project, sessi
         model = _recipe_model(directory, 'lora_adapter', source=plan.get('source'), adapter=plan.get('adapter'))
         info = {key: [] for key in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']}
     else:
+        # SDPA is the fused attention kernel; measured on Qwen2.5-0.5B (MPS) it generated
+        # 32.9 tokens/s against 10.0 with eager, for the same output.
         model, info = AutoModelForCausalLM.from_pretrained(
             str(directory), local_files_only=True, trust_remote_code=False,
-            use_safetensors=True, dtype=torch.float32, attn_implementation='eager', output_loading_info=True,
+            use_safetensors=True, dtype=torch.float32, attn_implementation='sdpa', output_loading_info=True,
         )
     if any(info[k] for k in ['missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs']):
         raise ValueError('Snapshot weights do not completely match its architecture.')
