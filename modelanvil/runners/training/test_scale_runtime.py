@@ -153,6 +153,19 @@ class SettingsTests(SimpleTestCase):
         full = scale_runtime.validate_settings({}, recipe_type='full_sft', steps=100, backend='cuda')
         self.assertEqual((full['learning_rate'], full['lora'], full['checkpoint_every']), (2e-5, None, 20))
 
+    def test_scratch_defaults_use_a_pretraining_rate_scaled_to_model_size(self):
+        small = {'model_type': 'llama', 'num_hidden_layers': 6, 'hidden_size': 256, 'intermediate_size': 1024,
+                 'num_attention_heads': 8, 'num_key_value_heads': 2, 'vocab_size': 260, 'tie_word_embeddings': True,
+                 'max_position_embeddings': 256}
+        self.assertEqual(scale_runtime.validate_settings({'sequence_length': 128}, recipe_type='scratch_pretraining',
+            steps=100, backend='mps', config=small)['learning_rate'], 3e-3)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda', config=SMOL_135M)['learning_rate'], 3e-4)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda', config=LLAMA_8B)['learning_rate'], 1e-4)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda')['learning_rate'], 3e-4)
+
     def test_refuses_settings_the_device_cannot_run(self):
         cases = [({}, 'qlora_adapter', 'mps', 'QLoRA needs'), ({'precision': 'fp16'}, 'lora_adapter', 'mps', 'bf16'),
                  ({'optimizer': 'adamw_8bit'}, 'lora_adapter', 'mps', '8-bit'), ({'devices': 2, 'strategy': 'fsdp'}, 'qlora_adapter', 'cuda', 'fsdp'),

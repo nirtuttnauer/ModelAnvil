@@ -236,7 +236,14 @@ def validate_settings(raw, *, recipe_type='lora_adapter', steps=None, config=Non
     if value['precision'] is None:
         value['precision'] = 'fp32' if backend == 'cpu' else 'bf16'
     if value['learning_rate'] is None:
-        value['learning_rate'] = 2e-5 if method == 'full' else 2e-4
+        if recipe_type == 'scratch_pretraining':
+            # Fine-tuning rates barely move a randomly initialized model. A scratch
+            # run starts from noise, so default from the model's size instead.
+            parameters = (planner.parameter_counts(planner.shape_from_config(config))['total']
+                          if config is not None else 0)
+            value['learning_rate'] = 3e-3 if 0 < parameters <= 50_000_000 else 3e-4 if parameters <= 1_500_000_000 else 1e-4
+        else:
+            value['learning_rate'] = 2e-5 if method == 'full' else 2e-4
     if value['weight_decay'] is None:
         value['weight_decay'] = 0.01 if method == 'full' else 0.0
     if value['warmup_steps'] is None:
