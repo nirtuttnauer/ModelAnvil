@@ -37,5 +37,5 @@ export function SaveExampleDialog({ token, draft, onClose, onSaved }: { token: s
 }
 
 export function SaveExampleButton({ disabled, onClick }: { disabled?: boolean; onClick(): void }) {
-  return <Button type="button" variant="quiet" size="sm" className="chat-save-example" aria-label="Save as training example" title="Save as a training example for fine-tuning" disabled={disabled} onClick={onClick}><GraduationCap size={15} aria-hidden="true" />Save as example</Button>;
+  return <Button type="button" variant="quiet" size="sm" className="chat-save-example" title="Save as a training example for fine-tuning" disabled={disabled} onClick={onClick}><GraduationCap size={15} aria-hidden="true" />Save as example</Button>;
 }

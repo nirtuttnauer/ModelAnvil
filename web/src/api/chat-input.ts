@@ -1,3 +1,17 @@
+/** Temperature for an untemplated base model when the person has not chosen one. Greedy decoding repeats itself here. */
+export const DEFAULT_COMPLETION_TEMPERATURE = 0.7;
+
+/** A model without a chat template continues text instead of following chat turns. Vision processors and external providers format their own input. */
+export function isBaseCompletionModel(model: { chat_template?: string; format?: string } | undefined): boolean {
+  return !!model && model.format !== 'external' && model.format !== 'vision' && !model.chat_template?.trim();
+}
+
+/** Greedy decoding is required for references and vision; untemplated base models start with sampling instead. */
+export function defaultTemperature(model: { chat_template?: string; format?: string } | undefined): number {
+  if (model?.format === 'cpu-reference' || model?.format === 'vision') return 0;
+  return isBaseCompletionModel(model) ? DEFAULT_COMPLETION_TEMPERATURE : 0;
+}
+
 export function modelDisplayName(name: string): string {
   const managed = /^Managed (SmolLM2-(?:135M|1\.7B)-Instruct) · [a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.exec(name);
   if (managed) return managed[1].replace('-Instruct', ' Instruct');
@@ -25,5 +39,5 @@ export function modelDefaults(model: { format: string; devices?: string[]; chat_
   // GGUF runs on the Apple GPU when the engine has Metal: prompts read 5-7x faster than on the CPU.
   const gpu = model?.format === 'gguf' && devices.includes('mps:0') ? 'mps:0' : undefined;
   const device = model?.format === 'mlx' ? 'mlx:0' : gpu ?? (devices.includes('cpu') ? 'cpu' : devices[0]);
-  return { device, promptFormat: model?.chat_template ? 'model' : 'plain' };
+  return { device, promptFormat: model?.chat_template?.trim() ? 'model' : 'plain' };
 }

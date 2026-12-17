@@ -3,3 +3,5 @@ ruff==0.17.6
 pre-commit==4.7.0
 # Lets parallel test workers send real tracebacks for failing tests.
 tblib==3.2.2
+# The model-import worker profile imports this, and its tests patch requests.Session.
+requests==2.34.2

@@ -6,12 +6,12 @@ import { AttachmentTray } from '../../components/chat/ChatAttachments';
 import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
-export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, pairReady, modelReady, canRegenerate,
+export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
   composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
-  baseComparison: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean;
+  baseComparison: boolean; baseCompletion: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -27,7 +27,7 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
     {dragging && <div className="chat-drop-hint" aria-hidden="true"><Paperclip size={18} />{t('chat.dropToAttach')}</div>}
     <div className="chat-composer-frame">
     <label className="chat-composer-box"><span className="chat-visually-hidden">{t('chat.message')}</span>
-      <MultilineField ref={composerRef} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : t('chat.placeholder')} value={prompt} onChange={event => onPromptChange(event.target.value)}
+      <MultilineField ref={composerRef} dir="auto" aria-label={t('chat.message')} aria-describedby="chat-keyboard-hint" placeholder={attachments.length ? t('chat.placeholderDocument') : baseComparison ? t('chat.placeholderBoth') : baseCompletion ? 'Start a passage for the model to continue…' : t('chat.placeholder')} value={prompt} onChange={event => onPromptChange(event.target.value)}
         onKeyDown={event => { if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) { event.preventDefault(); event.currentTarget.form?.requestSubmit(); } }} maxLength={16000} readOnly={busy} aria-disabled={busy || undefined} required rows={1} />
     </label>
     <div className="chat-composer-footer">

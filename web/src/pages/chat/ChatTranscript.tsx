@@ -14,17 +14,21 @@ import { Button, Disclosure, MultilineField } from '../../components/ui';
 import type { Answer } from './types';
 
 /** The conversation transcript, including inline editing and version switching. */
-export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, singleAnswer,
+export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, baseCompletion, singleAnswer,
   onSwitchVersion, onSaveExample, onReport, onStartEdit, onChangeEdit, onCancelEdit, onSubmitEdit }: {
   messages: ChatMessage[]; answers: Answer[]; branches: ChatMessage[][]; branchSlot: number;
   editing: { index: number; text: string } | null; locked: boolean; busy: boolean;
   conversationReady: boolean; modelReady: boolean; loading: boolean; hasModels: boolean; selectedModelName?: string;
+  baseCompletion: boolean;
   singleAnswer: Answer | null;
   onSwitchVersion(target: number): void; onSaveExample(index: number, reply: string): void; onReport(index: number, reply: string): void;
   onStartEdit(index: number, text: string): void; onChangeEdit(index: number, text: string): void; onCancelEdit(): void; onSubmitEdit(event: FormEvent): void;
 }) {
   return <div className="chat-transcript" role="log" aria-label={t('chat.conversation')} aria-live="off" aria-busy={busy}>
-    {!messages.length && !answers.length && (loading || hasModels) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2><p>{modelReady ? t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p></div>}
+    {!messages.length && !answers.length && (loading || hasModels) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2>
+      <p>{modelReady ? baseCompletion ? 'This is a base completion model: give it the start of a passage and it continues it. It does not follow instructions like a chat model.' : t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p>
+      {modelReady && baseCompletion && <p className="muted">Try a sentence rather than a question, for example “Once upon a time”.</p>}
+    </div>}
     {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
       const variants = variantsAt({ messages, branches, slot: branchSlot }, index);
       const isEditing = editing?.index === index;

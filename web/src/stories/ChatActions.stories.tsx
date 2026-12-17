@@ -8,13 +8,14 @@ const secondModel = 'storybook-comparison-model';
 const conversationId = 'c0000000-0000-4000-8000-000000000001';
 const answer = '## Example answer\n\nUse **published data**.\n\n```python\nprint("ready")\n```';
 let savedBody: Record<string, unknown> | null = null;
+let inputs: Record<string, unknown>[] = [];
 
 const meta = {
   ...screens,
   title: 'ModelAnvil/Actions/Chat',
   parameters: { demoRoute: '#chat', demoHeading: 'Playground', demoApiPath: '/api/v1/inference/models/' },
   beforeEach(context: Parameters<typeof screens.beforeEach>[0]) {
-    screens.beforeEach(context); savedBody = null;
+    screens.beforeEach(context); savedBody = null; inputs = [];
     let conversations = [{ conversation_id: conversationId, title: 'Markdown example', revision_no: 1,
       messages: [{ role: 'user', content: 'Show an example.' }, { role: 'assistant', content: answer }],
       configuration: { model, device: 'cpu', prompt_format: 'model', temperature: 0, max_tokens: 128 } }];
@@ -25,6 +26,7 @@ const meta = {
       http.get('/api/v1/chat-comparisons/', () => HttpResponse.json({ results: comparisons, next: null })),
       http.post('/api/v1/inference/chat/completions', async ({ request }) => {
         const body = await request.json() as { model: string };
+        inputs.push(body);
         const id = 'chatcmpl-' + (body.model === model ? 'a' : 'b').repeat(32);
         const data = [answer.slice(0, 30), answer.slice(30)].map(content => `data: ${JSON.stringify({ id, choices: [{ delta: { content } }] })}\n\n`).join('') + 'data: [DONE]\n\n';
         return new HttpResponse(data, { headers: { 'Content-Type': 'text/event-stream' } });
@@ -104,6 +106,40 @@ export const ChatComposerKeyboard: Story = {
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
     await expect(transcript.getByRole('heading', { name: 'Example answer' })).toBeVisible();
     await expect(savedBody).toMatchObject({ messages: [{ role: 'user', content: 'First line\nSecond line' }, { role: 'assistant', content: answer }] });
+    canvasElement.dataset.demoVerified = 'passed';
+  },
+};
+
+export const BaseCompletionDefaults: Story = {
+  beforeEach(context) {
+    context.msw.use(http.get('/api/v1/inference/models/', () => HttpResponse.json({ data: [
+      { id: 'storybook-base-completion', name: 'Tiny base · Demo', format: 'safetensors', chat_template: '', devices: ['cpu'], max_tokens: 64, context_limit: 512, load_tested: false },
+      { id: secondModel, name: 'Comparison model · Demo', format: 'safetensors', chat_template: 'synthetic', devices: ['cpu'], max_tokens: 256, context_limit: 2048, load_tested: false },
+    ] })),
+    http.patch('/api/v1/chat-conversations/:id/', async ({ request, params }) => {
+      const body = await request.json() as Record<string, unknown>;
+      return HttpResponse.json({ ...body, conversation_id: params.id, revision_no: 2 });
+    }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByLabelText('Model', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Tiny base · Demo · base completion' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, 'storybook-base-completion');
+    await expect(canvas.findByText('Base completion model')).resolves.toBeVisible();
+    await userEvent.click(canvas.getByText('Generation settings', { selector: 'summary' }));
+    await expect(canvas.getByLabelText('Temperature')).toHaveValue(0.7);
+    await expect(canvas.getByLabelText('Prompt formatting')).toHaveValue('plain');
+    await userEvent.type(canvas.getByLabelText('Message', { exact: true }), 'Once upon a time');
+    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
+    await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
+    expect(inputs).toHaveLength(1);
+    expect(inputs[0]).toMatchObject({ prompt_format: 'plain', temperature: 0.7, messages: [{ role: 'user', content: 'Once upon a time' }] });
+    // A continuation keeps the visible history but sends plain text one prompt at a time.
+    await userEvent.type(canvas.getByLabelText('Message', { exact: true }), ' and then');
+    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
+    await waitFor(() => expect(inputs).toHaveLength(2));
+    expect(inputs[1]).toMatchObject({ prompt_format: 'plain', messages: [{ role: 'user', content: 'and then' }] });
     canvasElement.dataset.demoVerified = 'passed';
   },
 };

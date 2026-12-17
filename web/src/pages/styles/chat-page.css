@@ -9,6 +9,11 @@
   .chat-base-field { flex: 0 1 240px; min-width: 160px; color: var(--text-secondary); }
   .chat-toolbar-actions { display: flex; align-items: center; gap: var(--space-8); margin-inline-start: auto; }
   .chat-mobile-options { display: none; }
+  /* What the selected model is and where it came from */
+  .chat-model-lineage { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-12); margin: calc(-1 * var(--space-4)) 0 0; color: var(--text-secondary); font-size: var(--type-12); }
+  .chat-model-lineage a { color: var(--primary-text); text-underline-offset: 2px; }
+  .chat-model-kind { display: inline-flex; align-items: center; padding: 2px 8px; border: 1px solid var(--caution-border); border-radius: 999px; background: var(--surface-subtle); color: var(--text-secondary); font-weight: var(--weight-strong); }
+  .chat-model-origin { overflow-wrap: anywhere; }
 
   /* Settings row */
   .chat-options { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4) var(--space-24); }

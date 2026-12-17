@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
+import { DEFAULT_COMPLETION_TEMPERATURE, defaultTemperature, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
 test('guided candidates have readable names without changing other model names', () => {
  assert.equal(modelDisplayName('smollm2-gpu-sft-a83fc687-c592-44bf-a7ff-dc114baa4773'), 'SmolLM2 fine-tune · a83fc687');
  assert.equal(modelDisplayName('My custom model'), 'My custom model');
@@ -27,6 +27,20 @@ test('vision questions preserve processor bounds and do not accept text override
  assert.match(referenceInputError(model,[{role:'system',content:'Rules'},{role:'user',content:'What color?'}],8,0,'model'),/one visual question/);
  assert.match(referenceInputError(model,[{role:'user',content:'x'.repeat(513)}],8,0,'model'),/512/);
 });
+test('untemplated models are base completions and start with sampling instead of a greedy loop', () => {
+ assert.equal(isBaseCompletionModel({ format: 'safetensors', chat_template: '' }), true);
+ assert.equal(isBaseCompletionModel({ format: 'gguf', chat_template: '   ' }), true);
+ assert.equal(isBaseCompletionModel({ format: 'safetensors', chat_template: '{{x}}' }), false);
+ assert.equal(isBaseCompletionModel({ format: 'external', chat_template: '' }), false);
+ assert.equal(isBaseCompletionModel({ format: 'vision', chat_template: '' }), false);
+ assert.equal(isBaseCompletionModel(undefined), false);
+ assert.equal(defaultTemperature({ format: 'safetensors', chat_template: '' }), DEFAULT_COMPLETION_TEMPERATURE);
+ assert.ok(defaultTemperature({ format: 'gguf', chat_template: '' }) > 0);
+ assert.equal(defaultTemperature({ format: 'safetensors', chat_template: '{{x}}' }), 0);
+ assert.equal(defaultTemperature({ format: 'cpu-reference', chat_template: '' }), 0);
+ assert.equal(defaultTemperature({ format: 'vision', chat_template: '' }), 0);
+ assert.equal(defaultTemperature(undefined), 0);
+});
 test('external providers default to their own device and native formatting', () => {
  assert.deepEqual(modelDefaults({ format: 'external', devices: ['external'], chat_template: '' }), { device: 'external', promptFormat: 'model' });
  assert.deepEqual(modelDefaults({ format: 'mlx', devices: ['mlx:0'], chat_template: '{{x}}' }), { device: 'mlx:0', promptFormat: 'model' });
@@ -35,5 +49,6 @@ test('external providers default to their own device and native formatting', () 
  assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['mps:0', 'cpu', 'vulkan:0'], chat_template: '{{x}}' }), { device: 'mps:0', promptFormat: 'model' });
  assert.deepEqual(modelDefaults({ format: 'gguf', devices: ['cuda:0', 'cpu'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
  assert.deepEqual(modelDefaults({ format: 'safetensors', devices: ['mps:0', 'cpu'], chat_template: '' }), { device: 'cpu', promptFormat: 'plain' });
+ assert.deepEqual(modelDefaults({ format: 'safetensors', devices: ['cpu'], chat_template: '  ' }), { device: 'cpu', promptFormat: 'plain' });
  assert.deepEqual(modelDefaults(undefined), { device: 'cpu', promptFormat: 'plain' });
 });

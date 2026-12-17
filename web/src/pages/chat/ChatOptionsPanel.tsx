@@ -1,4 +1,4 @@
-import { modelDisplayName } from '../../api/chat-input';
+import { isBaseCompletionModel, modelDisplayName } from '../../api/chat-input';
 import type { LocalModel } from '../../api/inference';
 import { t } from '../../i18n';
 import { SavedConversations } from '../../components/chat/SavedConversations';
@@ -23,6 +23,7 @@ export function ChatOptionsPanel({ id, systemId, templateId, conversations, conv
   devices: string[]; comparisonDevices: string[];
   settings: ChatSettings; maxOutputTokens: number; onChange: ChatSettingsChange;
 }) {
+  const baseCompletion = isBaseCompletionModel(selectedModel);
   return <div className="chat-options" id={id}>
     <SavedConversations conversations={conversations} selectedId={conversation?.conversation_id || ''} locked={locked} open={historyOpen} onToggle={onToggleHistory}
       onSelect={onSelectConversation} />
@@ -40,10 +41,11 @@ export function ChatOptionsPanel({ id, systemId, templateId, conversations, conv
         <TextControl label="Seed" type="number" value={settings.seed} min={0} max={2147483647} disabled={busy} onChange={event => onChange.seed(Number(event.target.value))} />
         <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={systemId}>System prompt</label><MultilineField id={systemId} rows={2} value={settings.system} maxLength={8000} disabled={busy} onChange={event => onChange.system(event.target.value)} placeholder="Requires a model with a chat template" /></div>
       </div>
+      {baseCompletion && <p className="muted">Base completion model: plain text sends only your latest prompt, without a system prompt, and the model continues it. Temperature 0 tends to repeat; start above 0 for varied continuations.</p>}
       {selectedModel && <p className="muted">Context {selectedModel.context_limit?.toLocaleString() ?? 'not reported'} · output ≤{selectedModel.max_tokens ?? 256} tokens.</p>}
       <Disclosure summary="Model details" variant="quiet">
-        <div data-ui="control"><label data-ui="control-label" htmlFor={templateId}>Chat template</label><MultilineField id={templateId} readOnly rows={3} value={selectedModel?.chat_template || 'No chat template in this model.'} /></div>
-        <p className="muted">Base models without a chat template accept one user prompt. Comparisons use the same input and settings.</p>
+        <div data-ui="control"><label data-ui="control-label" htmlFor={templateId}>Chat template</label><MultilineField id={templateId} readOnly rows={3} value={selectedModel?.chat_template || 'No chat template: this is a base completion model.'} /></div>
+        <p className="muted">{baseCompletion ? 'It continues text rather than following chat turns. Comparisons use the same input and settings.' : 'Base models without a chat template accept one user prompt. Comparisons use the same input and settings.'}</p>
       </Disclosure>
     </Disclosure>
   </div>;

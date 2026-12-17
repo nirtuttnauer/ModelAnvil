@@ -12,8 +12,9 @@ import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleDialog } from '../components/chat/SaveExample';
 import { type FailureDraft, ReportFailureDialog } from '../components/chat/ReportFailure';
 import { newTiming, recordChunk } from '../api/generation-stats';
-import { modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
-import { comparisonInput, matchedBaseModel, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
+import { defaultTemperature, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
+import { matchedBaseModel, modelProvenance, promptMessages, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
+import { resourceHash } from '../api/resource-routes';
 import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
@@ -31,6 +32,8 @@ import { ChatOptionsPanel } from './chat/ChatOptionsPanel';
 import { ChatTranscript } from './chat/ChatTranscript';
 import { UNSAVED, replyLabel } from './chat/format';
 import type { Answer, Comparison, Conversation } from './chat/types';
+
+const LINKABLE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -54,7 +57,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [system, setSystem] = draft.field('system');
   const [promptFormat, setPromptFormat] = draft.field('promptFormat');
   const [device, setDevice] = draft.field('device');
-  const [temperature, setTemperature] = draft.field('temperature');
+  const [temperature, setTemperatureValue] = draft.field('temperature');
+  // Defaults may follow the selected model until the person edits a setting or restores a saved conversation.
+  const temperatureChosen = useRef(draft.status !== 'empty');
+  function setTemperature(value: number) { temperatureChosen.current = true; setTemperatureValue(value); }
   const [maxTokens, setMaxTokens] = draft.field('maxTokens');
   const [seed, setSeed] = draft.field('seed');
   const [renameTitle, setRenameTitle] = draft.field('renameTitle');
@@ -98,6 +104,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const trainedModels = trainedChatModels(models);
   const pairedBase = matchedBaseModel(selectedModel, models);
   const pairReady = !!pairedBase && compare === pairedBase.id;
+  const baseCompletion = isBaseCompletionModel(selectedModel);
+  const provenance = modelProvenance(selectedModel, models);
   useEffect(() => {
     if (!baseComparison) return;
     setCompare(pairedBase?.id || '');
@@ -110,11 +118,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     setModel(nextSelection.model); setComparisonMode(nextSelection.paired ? 'base-trained' : 'blind'); setCompare('');
     const trained = models.find(value => value.id === nextSelection.model), base = matchedBaseModel(trained, models);
     setPromptFormat(trained?.chat_template && (!nextSelection.paired || base?.chat_template) ? 'model' : 'plain');
-    setTemperature(0); setNextSelection(null);
+    temperatureChosen.current = false; setTemperatureValue(defaultTemperature(trained)); setNextSelection(null);
   }, [nextSelection, conversationId, models]);
   useEffect(() => { if (!selectedModel) return; if (!devices.includes(device)) setDevice(devices[0]); if (selectedModel?.max_tokens) setMaxTokens(v => Math.min(v, selectedModel.max_tokens!, Math.max(1, (selectedModel.context_limit || 2048) - 8))); }, [model, models]);
-  // With exactly one chat model there is nothing to choose: select it so the first message can go straight out.
-  useEffect(() => { if (!loading && !model && models.length === 1) setModel(models[0].id); }, [loading, model, models]);
+  // With exactly one chat model there is nothing to choose: select it (with its defaults) so the first message can go straight out.
+  useEffect(() => { if (!loading && !model && models.length === 1) chooseModel(models[0].id); }, [loading, model, models]);
   useEffect(() => { if (!selectedCompare) return; if (!comparisonDevices.includes(compareDevice)) setCompareDevice(comparisonDevices[0]); }, [compare, models]);
   const controller = useRef<AbortController | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -153,13 +161,14 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const config = conversation.configuration;
     setComparisonMode(config.comparison_mode === 'base-trained' ? 'base-trained' : 'blind');
     setModel(String(config.model || '')); setCompare(String(config.compare_model || '')); setDevice(String(config.device || 'cpu')); setCompareDevice(String(config.compare_device || 'cpu'));
-    setSystem(String(config.system_prompt || '')); setTemperature(Number(config.temperature || 0)); setMaxTokens(Number(config.max_tokens || 128)); setSeed(Number(config.seed ?? 42)); setPromptFormat(String(config.prompt_format || 'model'));
+    setSystem(String(config.system_prompt || '')); setTemperatureValue(Number(config.temperature || 0)); temperatureChosen.current = true;
+    setMaxTokens(Number(config.max_tokens || 128)); setSeed(Number(config.seed ?? 42)); setPromptFormat(String(config.prompt_format || 'model'));
   }, [conversation?.conversation_id]);
 
   async function run(history: ChatMessage[], fork?: { messages: ChatMessage[]; branches: ChatMessage[][]; slot: number }) {
     if (controller.current || baseComparison && !pairReady) return;
-    const generationHistory = comparisonInput(history, baseComparison);
-    const inputMessages = system.trim() ? [{ role: 'system', content: system }, ...generationHistory] : generationHistory;
+    // Plain text accepts one user prompt: keep the latest message and drop system instructions a template would render.
+    const inputMessages = promptMessages(history, { freshContext: baseComparison, plain: promptFormat === 'plain', system });
     const inputError = referenceInputError(selectedModel, inputMessages, maxTokens, temperature, promptFormat) || referenceInputError(selectedCompare, inputMessages, maxTokens, temperature, promptFormat);
     if (inputError) { setError(inputError); return; }
     followOutput.current = true;
@@ -169,8 +178,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     if (fork) { setBranches(fork.branches); setBranchSlot(fork.slot); }
     const configuration = { model, compare_model: compare || null, comparison_mode: comparisonMode, compare_device: compareDevice, device, temperature, max_tokens: maxTokens, seed, system_prompt: system, prompt_format: promptFormat,
       ...(versions.branches.length ? { branches: versions.branches, branch_slot: versions.slot } : {}) };
-    const input = system.trim() ? [{ role: 'system' as const, content: system }, ...generationHistory] : generationHistory;
-    setAnswerInput(input);
+    setAnswerInput(inputMessages);
     const identifiers = baseComparison ? [compare, model] : [model, ...(compare ? [compare] : [])];
     announce(identifiers.length > 1 ? t('chat.generatingMany') : t('chat.generating'));
     const completed: Answer[] = [];
@@ -183,7 +191,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         if (c.signal.aborted || controller.current !== c) return;
         setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a));
         try {
-          result.requestId = await streamCompletion(token, { model: identifier, messages: input, device: identifier === model ? device : compareDevice, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }, c.signal,
+          result.requestId = await streamCompletion(token, { model: identifier, messages: inputMessages, device: identifier === model ? device : compareDevice, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }, c.signal,
             text => { result.text += text; result.timing = recordChunk(result.timing!, performance.now()); if (controller.current === c) setAnswers(prior => prior.map(a => a.model === identifier ? { ...result } : a)); },
             usage => { result.usage = usage; });
           if (c.signal.aborted || controller.current !== c) return;
@@ -212,7 +220,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       setPrompt(''); setConversationId(saved.conversation_id);
       if (completed.length === 2) {
         const pair = await apiRequest<Comparison>(`/api/v1/chat-comparisons/${baseComparison ? '?view=base-trained' : ''}`, token, { method: 'POST', signal: c.signal,
-          body: JSON.stringify({ conversation_id: saved.conversation_id, messages: input,
+          body: JSON.stringify({ conversation_id: saved.conversation_id, messages: inputMessages,
             responses: completed.map(answer => ({ request_id: answer.requestId, text: answer.text })) }) });
         if (c.signal.aborted || controller.current !== c) return;
         saveState = 'Conversation and informal comparison saved.'; setComparison(pair);
@@ -323,7 +331,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     if (!handoffModel || conversationId || !models.length) return;
     const base = matchedBaseModel(models.find(value => value.id === handoffModel.id), models);
     setModel(handoffModel.id); setCompare(handoffModel.compareBase ? base?.id || '' : ''); setComparisonMode(handoffModel.compareBase ? 'base-trained' : 'blind'); setSystem('');
-    setPromptFormat(handoffModel.hasTemplate && (!handoffModel.compareBase || base?.chat_template) ? 'model' : 'plain'); setTemperature(0);
+    setPromptFormat(handoffModel.hasTemplate && (!handoffModel.compareBase || base?.chat_template) ? 'model' : 'plain');
+    temperatureChosen.current = false; setTemperatureValue(defaultTemperature(models.find(value => value.id === handoffModel.id)));
     setNotice(handoffModel.compareBase ? 'Your trained model and its recorded base are selected. Test the same prompt on both.' : 'Your model is selected and ready. Ask a question from your dataset, then try a new example.');
     // Consume the handoff so reloading restores the saved conversation instead of starting over.
     const query = new URLSearchParams(window.location.hash.split('?')[1]);
@@ -340,7 +349,8 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const candidate = models.find(m => m.id === id);
     const defaults = modelDefaults(candidate);
     setPromptFormat(candidate?.format === 'external' || candidate?.chat_template && (!baseComparison || matchedBaseModel(candidate, models)?.chat_template) ? defaults.promptFormat : 'plain');
-    if (candidate?.format === 'cpu-reference') setTemperature(0);
+    if (candidate?.format === 'cpu-reference' || candidate?.format === 'vision') { temperatureChosen.current = false; setTemperatureValue(0); }
+    else if (!temperatureChosen.current) setTemperatureValue(defaultTemperature(candidate));
     if (id === compare) setCompare('');
     setDevice(defaults.device);
   }
@@ -376,7 +386,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         options={[{ value: 'chat', label: t('chat.viewChat'), disabled: locked }, { value: 'compare', label: t('chat.viewCompare'), disabled: locked }, { value: 'tools', label: t('chat.viewTools'), disabled: locked }, { value: 'research', label: t('chat.viewResearch'), disabled: locked }]} />
       <Select className="chat-model-select" aria-label={baseComparison ? t('chat.trainedModel') : t('chat.model')} value={model} required disabled={busy} onChange={event => chooseModel(event.target.value)}>
         <option value="">{baseComparison ? t('chat.selectTrained') : t('chat.selectModel')}</option>
-        {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
+        {(baseComparison ? trainedModels : models).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}{isBaseCompletionModel(m) ? ' · base completion' : ''}</option>)}
       </Select>
       {!baseComparison && <ChatPresets token={token} refreshKey={refreshKey} disabled={locked}
         current={{ system_prompt: system, temperature, max_tokens: maxTokens, seed, prompt_format: promptFormat }}
@@ -395,6 +405,13 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         {baseComparison && <Button className="chat-mobile-options" type="button" variant="quiet" icon aria-label={t('chat.options')} title={t('chat.options')} aria-expanded={showOptions} aria-controls={optionsId} onClick={() => setOptionsOpen(value => !value)}><SlidersHorizontal size={17} aria-hidden="true" /></Button>}
       </div>
     </div>
+    {selectedModel && (baseCompletion || provenance.fineTuned) && <div className="chat-model-lineage">
+      {baseCompletion && <><span className="chat-model-kind">Base completion model</span><span>No chat template: it continues text instead of following instructions. Plain text is selected.</span></>}
+      {provenance.fineTuned && <span className="chat-model-origin">
+        {provenance.baseModelId ? <>Trained from {LINKABLE_ID.test(provenance.baseModelId) ? <a href={resourceHash('model-version', provenance.baseModelId)}>{provenance.baseModel ? modelDisplayName(provenance.baseModel.name) : provenance.baseModelId.slice(0, 8)}</a> : provenance.baseModel ? modelDisplayName(provenance.baseModel.name) : provenance.baseModelId.slice(0, 8)}</> : 'Base model not recorded'}
+        {provenance.trainingRunId && <> · {LINKABLE_ID.test(provenance.trainingRunId) ? <a href={`#runs/training/${provenance.trainingRunId}`}>Open training run</a> : `run ${provenance.trainingRunId.slice(0, 8)}`}</>}
+      </span>}
+    </div>}
     {workspace === 'tools' ? <ToolsChat key={`tools-${token}`} token={token} refreshKey={refreshKey} /> : workspace === 'research' ? <ResearchChat key={`research-${token}`} token={token} refreshKey={refreshKey} /> : <>
     <ChatOptionsPanel id={optionsId} systemId={systemId} templateId={templateId} conversations={conversations} conversation={conversation} historyOpen={historyOpen}
       onToggleHistory={setHistoryOpen} onSelectConversation={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }}
@@ -411,7 +428,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
-        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} singleAnswer={singleAnswer}
+        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} baseCompletion={baseCompletion} singleAnswer={singleAnswer}
         onSwitchVersion={switchVersion} onSaveExample={saveExample} onReport={reportBad}
         onStartEdit={(index, text) => setEditing({ index, text })} onChangeEdit={(index, text) => setEditing({ index, text })}
         onCancelEdit={() => setEditing(null)} onSubmitEdit={submitEdit} />}
@@ -424,7 +441,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       {!comparison && !baseComparison && answers.length > 1 && <BlindComparisonArena answers={answers} />}
     </div>
     <ChatComposer prompt={prompt} onPromptChange={setPrompt} busy={busy} locked={locked} voteBusy={voteBusy} attaching={attaching}
-      attachments={attachments} fitted={fittedAttachments} contextWarning={contextWarning} baseComparison={baseComparison} pairReady={pairReady}
+      attachments={attachments} fitted={fittedAttachments} contextWarning={contextWarning} baseComparison={baseComparison} baseCompletion={baseCompletion} pairReady={pairReady}
       modelReady={!!model} canRegenerate={messages.length > 0} composerRef={composer} onAttach={attachFiles}
       onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
       onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
