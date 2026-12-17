@@ -9,7 +9,7 @@ from modelanvil.budgets.models import BudgetPolicy, BudgetReservation
 from modelanvil.identity.models import check_resource_access
 from modelanvil.jobs.models import Job, JobAttempt
 from modelanvil.runners.models import RunnerManifest, TrainingCheckpoint, TrainingRun
-from modelanvil.runners.training import general_runtime, runtime, registry
+from modelanvil.runners.training import general_runtime, runtime, registry, scale_runtime
 
 
 def recovery_review(run, *, policy=None):
@@ -21,8 +21,8 @@ def recovery_review(run, *, policy=None):
     module = registry.runtime_module(pins.get('runtime'))
     checkpoint = run.checkpoints.order_by('-step').first()
     remaining = run.total_steps - run.current_step
-    if module not in (runtime, general_runtime):
-        blockers.append('Self-service recovery supports the CPU character and CPU transformer runtimes only.')
+    if module not in (runtime, general_runtime, scale_runtime):
+        blockers.append('Self-service recovery supports the CPU reference and any-model worker runtimes only.')
     if not registry.is_worker_run(run) or not job:
         blockers.append('This execution has no durable worker job.')
     elif (job.status not in (Job.Status.FAILED, Job.Status.INTERRUPTED)
@@ -38,7 +38,7 @@ def recovery_review(run, *, policy=None):
         blockers.append('All optimizer steps are already committed.')
     if not checkpoint or checkpoint.step != run.current_step or run.current_step <= 0:
         blockers.append('A verified checkpoint at the exact committed cursor is required.')
-    if module in (runtime, general_runtime) and checkpoint and not blockers:
+    if module in (runtime, general_runtime, scale_runtime) and checkpoint and not blockers:
         try:
             manifest = RunnerManifest.all_objects.get(tenant_id=run.tenant_id, manifest_id=pins['runner_id'])
             inputs = registry.resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version,
@@ -112,7 +112,8 @@ def resume_training(run, *, checkpoint_id, policy_id):
         pool=parent.pool, hyperparameters=deepcopy(parent.hyperparameters), hardware_config=config,
         initialization_seed=parent.initialization_seed, total_steps=parent.total_steps, current_step=checkpoint.step,
         latest_loss=parent.latest_loss, recovery_parent=parent, recovery_checkpoint=checkpoint)
-    job = Job.all_objects.create(tenant_id=parent.tenant_id, pool=parent.pool, name=f'Resume {parent.run_id} at step {checkpoint.step}',
+    job = Job.all_objects.create(tenant_id=parent.tenant_id, project=parent.job.project, pool=parent.pool,
+        name=f'Resume {parent.run_id} at step {checkpoint.step}',
         payload={'type': 'qualified_training', 'run_id': str(child.run_id)}, requirements=deepcopy(parent.job.requirements), max_attempts=3)
     reservation = BudgetReservation.reserve(tenant_id=parent.tenant_id, policy=policy, job_id=job.job_id,
         estimated_amount=review['remaining_steps'])

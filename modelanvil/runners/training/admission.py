@@ -49,8 +49,10 @@ def gpu_claim_plan(job,worker):
         from modelanvil.budgets.models import BudgetPolicy
         reservation.policy=BudgetPolicy.all_objects.select_for_update().get(pk=reservation.policy_id,tenant_id=run.tenant_id)
     period,committed=BudgetReservation.current_commitment(reservation.policy) if reservation else (None,None)
+    # A recovery run reserves only the steps after its checkpoint; a fresh run reserves all of them.
+    remaining=run.total_steps-run.hardware_config.get('recovery',{}).get('start_step',0)
     if (reservation is None or period!=reservation.period_start or not reservation.policy.enabled or reservation.policy.unit!='training_steps' or reservation.policy.currency
-            or reservation.estimated_amount!=run.total_steps
+            or reservation.estimated_amount!=remaining
             or committed>reservation.policy.limit_amount):
         raise ValueError('GPU training budget is no longer authorized.')
     selector=observed['device']['id']

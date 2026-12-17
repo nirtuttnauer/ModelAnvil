@@ -513,3 +513,54 @@ class DurableRunTests(TestCase):
         infer = self.client.post(f'/api/v1/training-runs/{run.run_id}/infer/', {'prompt': 'hello', 'max_tokens': 2}, format='json')
         self.assertEqual(infer.status_code, 400, infer.content)
         self.assertIn('Playground', str(infer.json()))
+
+    def test_an_interrupted_any_model_run_resumes_exactly_and_charges_only_remaining_steps(self):
+        from modelanvil.budgets.models import BudgetReservation
+        from modelanvil.jobs.executor import execute_claim
+        from modelanvil.jobs.models import Job, JobAttempt, claim_job
+        from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
+        from modelanvil.runners.training.executor import training_worker_executor
+        preflight = self.client.post('/api/v1/training-runs/preflight/', self.payload(), format='json')
+        self.assertEqual(preflight.data['status'], 'approved', preflight.data['checks'])
+        response = self.client.post('/api/v1/training-runs/', {**self.payload(), 'preflight_token': preflight.data['preflight_token']},
+                                    format='json', HTTP_IDEMPOTENCY_KEY='scale-interrupt')
+        self.assertEqual(response.status_code, 201, response.data)
+        parent = TrainingRun.all_objects.get(run_id=response.data['run_id'])
+        outcome = execute_claim(self.worker, claim_job(self.worker), training_worker_executor)
+        self.assertEqual(outcome['status'], JobAttempt.Status.SUCCEEDED, JobAttempt.all_objects.last().error)
+        parent.refresh_from_db()
+        # Simulate an interruption after the step-2 checkpoint was committed.
+        expected = [(m['step'], m['loss']) for m in parent.metrics_log[2:]]
+        TrainingCheckpoint.all_objects.filter(training_run=parent, step=4).delete()
+        parent.current_step, parent.status, parent.metrics_log = 2, 'failed', parent.metrics_log[:2]
+        parent.latest_loss = parent.metrics_log[-1]['loss']
+        parent.save(update_fields=['current_step', 'status', 'metrics_log', 'latest_loss', 'updated_at'])
+        parent.job.status, parent.job.desired_action = Job.Status.INTERRUPTED, Job.DesiredAction.RUN
+        parent.job.claimed_by = parent.job.lease_expires_at = None
+        parent.job.fencing_token = ''
+        parent.job.save(update_fields=['status', 'desired_action', 'claimed_by', 'lease_expires_at', 'fencing_token', 'updated_at'])
+        report = self.client.get(f'/api/v1/training-runs/{parent.run_id}/resume/')
+        self.assertTrue(report.data['available'], report.data['blocked_by'])
+        self.assertEqual(report.data['remaining_steps'], 2)
+        resumed = self.client.post(f'/api/v1/training-runs/{parent.run_id}/resume/', {
+            'checkpoint_id': str(parent.checkpoints.get(step=2).checkpoint_id),
+            'budget_policy_id': str(self.policy.policy_id)}, format='json')
+        self.assertEqual(resumed.status_code, 201, resumed.data)
+        child = TrainingRun.all_objects.get(run_id=resumed.data['run_id'])
+        self.assertEqual(child.current_step, 2)
+        # A one-shot worker command releases its slot when it exits; this test claimed jobs directly.
+        self.worker.refresh_from_db(); self.worker.status, self.worker.slots = 'available', 1
+        self.worker.save(update_fields=['status', 'slots', 'updated_at'])
+        descriptor = claim_job(self.worker)
+        self.assertIsNotNone(descriptor)
+        outcome = execute_claim(self.worker, descriptor, training_worker_executor)
+        self.assertEqual(outcome['status'], JobAttempt.Status.SUCCEEDED, JobAttempt.all_objects.last().error)
+        child.refresh_from_db()
+        self.assertEqual(child.status, 'completed')
+        self.assertEqual([m['step'] for m in child.metrics_log], [3, 4])
+        # Same data order and optimizer state: the resumed losses reproduce the original steps.
+        for (step, loss), metric in zip(expected, child.metrics_log):
+            self.assertEqual(metric['step'], step)
+            self.assertAlmostEqual(metric['loss'], loss, places=3)
+        reservation = BudgetReservation.all_objects.get(job_id=child.job.job_id)
+        self.assertEqual((reservation.estimated_amount, reservation.settled_amount), (2, 2))
