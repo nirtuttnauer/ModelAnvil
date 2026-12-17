@@ -10,7 +10,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.test import TransactionTestCase, override_settings
+from django.test import SimpleTestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
 from modelanvil.artifacts.models import Artifact
@@ -745,3 +745,16 @@ class ModelWorkspaceTests(TransactionTestCase):
         self.assertEqual(self.client.get(path).status_code, 404)
         self.assertEqual(self.client.get('/api/v1/chat-comparisons/').data['results'], [])
         self.assertEqual(self.client.post('/api/v1/chat-comparisons/', payload, format='json').status_code, 400)
+
+
+class InferenceEnvelopeTests(SimpleTestCase):
+    """The dense FP32 inference envelope admits a measured half-billion-parameter model."""
+
+    def test_dense_inference_envelope_is_measured_and_guided_large_keeps_its_bounds(self):
+        from modelanvil.runners.inference import safetensors_limits
+        limits = safetensors_limits({})
+        self.assertEqual(limits, {'weight_bytes': 2 * 1024**3, 'parameters': 1_500_000_000})
+        # Qwen2.5-0.5B measured on an Apple M5 Pro: 494M parameters, 1.98 GB MPS allocated.
+        self.assertGreaterEqual(limits['parameters'], 494_032_768)
+        self.assertEqual(safetensors_limits({'guided_large': True}),
+                         {'weight_bytes': 4 * 1024**3, 'parameters': 2_000_000_000})

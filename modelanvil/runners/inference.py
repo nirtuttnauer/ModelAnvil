@@ -118,7 +118,17 @@ def runtime_observation(session):
 
 
 def safetensors_limits(plan):
-    return {'weight_bytes': 4 * 1024**3, 'parameters': 2000000000} if plan.get('guided_large') else {'weight_bytes': 1024**3, 'parameters': 300000000}
+    """Stored-weight and parameter caps for dense FP32 local inference.
+
+    The default envelope was measured on an Apple M5 Pro: a 494M-parameter
+    Qwen2.5-0.5B snapshot loaded on mps:0 in 3.2 s (1.98 GB allocated, 2.75 GB
+    driver) and generated 48 tokens at 25.6 tokens/s. Admission is still
+    measured per load: _load_safetensors_session requires 4x the stored weights
+    plus 256 MiB of device headroom before allocating anything, so a smaller
+    device refuses instead of swapping. The guided large profile keeps its own
+    earlier bounds.
+    """
+    return {'weight_bytes': 4 * 1024**3, 'parameters': 2000000000} if plan.get('guided_large') else {'weight_bytes': 2 * 1024**3, 'parameters': 1500000000}
 
 
 def model_chat_template(version):

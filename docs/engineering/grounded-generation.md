@@ -16,7 +16,7 @@ python manage.py setup_rag_decoder --project PROJECT_UUID --accepted-license apa
 
 The fixed qualification model is `HuggingFaceTB/SmolLM2-135M-Instruct` revision `12fd25f77366fa6b3b4b768ec3050bf629380bac`, under Apache-2.0. [The pinned file manifest](../../modelanvil/rag/decoder-pins.json) verifies all seven files, including its upstream model card. `MODELANVIL_RAG_DECODER_DIR` can instead point at an absolute directory containing those exact files. Registration is idempotent for a project/profile and publishes immutable verified runtime artifacts. Registration alone does not certify a successful load.
 
-In RAG, select a ready index and use **Answer with a local model**. The UI supports existing imported Safetensors snapshots whose architecture is supported by the shared runtime. The qualified fixed model fits the existing 300M parameter/1 GiB weight default import bounds. There is no GPU qualification or fallback to the character reference model. Requests execute synchronously on the existing local CPU runtime lease; closing the browser request does not claim to cancel underlying inference.
+In RAG, select a ready index and use **Answer with a local model**. The UI supports existing imported Safetensors snapshots whose architecture is supported by the shared runtime. The qualified fixed model fits the default import bounds (1.5B parameters/2 GiB of stored weights). There is no GPU qualification or fallback to the character reference model. Requests execute synchronously on the existing local CPU runtime lease; closing the browser request does not claim to cancel underlying inference.
 
 ## API and receipts
 
