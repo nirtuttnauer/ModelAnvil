@@ -203,14 +203,20 @@ class InferenceViewSet(TenantScopedViewSet):
             hf_runtime,
             mlx_runtime,
             runtime,
+            scale_runtime,
             vlm_runtime,
         )
         runtime_ids = [
             cpu_hf_runtime.RUNTIME_ID, hf_runtime.RUNTIME_ID, mlx_runtime.RUNTIME_ID,
             vlm_runtime.RUNTIME_ID, cpu_vlm_runtime.RUNTIME_ID, runtime.RUNTIME_ID, general_runtime.RUNTIME_ID,
+            # Scratch and imported any-model snapshots use the architecture reference,
+            # which differs from the runtime ID used by the pinned legacy profiles.
+            scale_runtime.ARCHITECTURE,
         ]
         trained_runs = get_accessible_queryset(TrainingRun).filter(
-            status='completed', job__status='succeeded', base_model_version__architecture_ref__in=runtime_ids,
+            Q(base_model_version__architecture_ref__in=runtime_ids)
+            | Q(recipe_type=TrainingRun.RecipeType.SCRATCH_PRETRAINING),
+            status='completed', job__status='succeeded',
         ).select_related('base_model_version').order_by('-created_at', '-pk')
         lineage = {}
         for run in trained_runs:
@@ -242,7 +248,8 @@ class InferenceViewSet(TenantScopedViewSet):
                 'training_run_id': str(lineage[v.pk].run_id) if v.pk in lineage else None,
                 'base_model_id': (
                     str(lineage[v.pk].base_model_version.model_version_id)
-                    if v.pk in lineage and str(lineage[v.pk].base_model_version.model_version_id) in eligible_ids
+                    if v.pk in lineage and lineage[v.pk].base_model_version is not None
+                    and str(lineage[v.pk].base_model_version.model_version_id) in eligible_ids
                     else None
                 ),
                 'has_chat_template': bool(model_chat_template(v)),

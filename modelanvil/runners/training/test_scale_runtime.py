@@ -492,6 +492,10 @@ class DurableRunTests(TestCase):
         version = run.output_model_version
         self.assertEqual(version.architecture_ref, scale_runtime.ARCHITECTURE)
         self.assertTrue(version.metadata['trained'])
+        catalog = self.client.get('/api/v1/inference/models/').data['data']
+        entry = next(item for item in catalog if item['id'] == str(version.model_version_id))
+        self.assertEqual(entry['training_run_id'], str(run.run_id))
+        self.assertEqual(entry['base_model_id'], str(self.base.model_version_id))
         plan = snapshot(version, self.tenant.pk, self.project.pk)
         self.assertEqual(plan['format'], 'safetensors')
         self.assertIn('model.safetensors', plan['files'])
@@ -499,3 +503,9 @@ class DurableRunTests(TestCase):
         # The finished model is itself a base for the next run.
         again = self.client.post('/api/v1/training-runs/preflight/', {**self.payload(), 'base_model_version': version.pk}, format='json')
         self.assertEqual(again.data['status'], 'approved', again.data['checks'])
+        # Scratch runs have no base version; their published model still belongs in the chat catalog.
+        run.base_model_version = None; run.recipe_type = 'scratch_pretraining'; run.save(update_fields=['base_model_version', 'recipe_type'])
+        catalog = self.client.get('/api/v1/inference/models/').data['data']
+        entry = next(item for item in catalog if item['id'] == str(version.model_version_id))
+        self.assertEqual(entry['training_run_id'], str(run.run_id))
+        self.assertIsNone(entry['base_model_id'])
