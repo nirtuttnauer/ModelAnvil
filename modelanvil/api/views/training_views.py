@@ -578,8 +578,13 @@ class TrainingRunViewSet(TenantScopedViewSet):
             bundle = self._worker_bundle(run)
         else:
             model_version, bundle = engine.export_candidate_model(run)
-        verification = verify_bundle(bundle)
-        inference = generate_completion(bundle, prompt=prompt, max_new_tokens=max_tokens)
+        try:
+            verification = verify_bundle(bundle)
+            inference = generate_completion(bundle, prompt=prompt, max_new_tokens=max_tokens)
+        except ValueError as exc:
+            # A runtime that cannot load this checkpoint one by one refuses with guidance;
+            # that is a client-visible 400, never an internal error.
+            raise serializers.ValidationError(str(exc)) from exc
 
         return Response({
             "run_id": str(run.run_id),

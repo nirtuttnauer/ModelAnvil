@@ -852,7 +852,8 @@ def finalize_job(job, status):
 
 
 def generate_candidate_completion(bundle, prompt, max_new_tokens=8):
-    raise ValueError('Chat with the finished model from the Playground; checkpoints of this runtime are not loaded one by one.')
+    raise ValueError('Chat with the finished model in the Playground (or POST /api/v1/inference/chat/completions '
+                     'with its model version); checkpoints of this runtime are not loaded one by one.')
 
 
 def verify_external_loadable(bundle):

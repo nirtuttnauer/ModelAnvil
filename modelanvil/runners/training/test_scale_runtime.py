@@ -509,3 +509,7 @@ class DurableRunTests(TestCase):
         entry = next(item for item in catalog if item['id'] == str(version.model_version_id))
         self.assertEqual(entry['training_run_id'], str(run.run_id))
         self.assertIsNone(entry['base_model_id'])
+        # This runtime refuses per-checkpoint inference with guidance; the API reports that as a 400, not a 500.
+        infer = self.client.post(f'/api/v1/training-runs/{run.run_id}/infer/', {'prompt': 'hello', 'max_tokens': 2}, format='json')
+        self.assertEqual(infer.status_code, 400, infer.content)
+        self.assertIn('Playground', str(infer.json()))
