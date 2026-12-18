@@ -95,10 +95,14 @@ class ModelWorkspaceTests(TransactionTestCase):
         config = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
                   'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
         validate_mlx_profile(config, 270000000)
-        for changes, size in (({'hidden_size': 4096}, 270000000), ({}, 2 * 1024**3),
-                              ({'quantization': {'bits': 4}}, 270000000)):
+        # Dense MLX snapshots are admitted by stored bytes and architecture, including MLX quantization.
+        validate_mlx_profile({**config, 'hidden_size': 4096}, 270000000)
+        validate_mlx_profile({**config, 'quantization': {'bits': 4}}, 270000000)
+        for changes, size in (({}, 3 * 1024**3), ({'model_type': 'invented'}, 270000000), ({}, 0)):
             with self.assertRaises(ValueError):
                 validate_mlx_profile({**config, **changes}, size)
+        with self.assertRaises(ValueError):
+            validate_mlx_profile({**config, 'quantization': {'bits': 2}}, 270000000, native_adapter=True)
         self.assertEqual(generation_configuration({'max_tokens': 4, 'temperature': 0, 'seed': 42,
             'prompt_format': 'plain', 'device': 'mlx:0', '_runtime': {'private': 'observations'}}),
             {'max_tokens': 4, 'temperature': 0, 'seed': 42, 'prompt_format': 'plain'})

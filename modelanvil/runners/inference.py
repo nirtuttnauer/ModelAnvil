@@ -74,14 +74,25 @@ def probed_devices(version, format, devices, tenant, project):
         configuration___runtime__signature=runtime_signature(format, device)).exists()]
 
 
+# Dense MLX snapshots are admitted by stored bytes and architecture; the session loader
+# still checks Metal working-set headroom (2x weights + 256 MiB) before loading anything.
+MLX_DENSE_WEIGHT_BYTES = 2 * 1024**3
+MLX_DENSE_MODEL_TYPES = {'llama', 'qwen2', 'mistral', 'gemma', 'gemma2', 'gpt2', 'qwen3'}
+
+
 def validate_mlx_profile(config, weight_bytes, *, native_adapter=False):
     from scripts.mlx_candidate_infer import QUANTIZATION
-    expected = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
-                'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
-    if (any(config.get(key) != value for key, value in expected.items()) or not 0 < weight_bytes <= 1024**3
-            or config.get('quantization') not in ((None, QUANTIZATION) if native_adapter else (None,))
-            or config.get('quantization_config')):
-        raise ValueError('The current MLX inference profile accepts the bounded dense SmolLM2-135M base or its verified native adapter checkpoint; other models/quantizations require qualification.')
+    if native_adapter:
+        expected = {'model_type': 'llama', 'hidden_size': 576, 'num_hidden_layers': 30, 'vocab_size': 49152,
+                    'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'tie_word_embeddings': True}
+        if (any(config.get(key) != value for key, value in expected.items()) or not 0 < weight_bytes <= 1024**3
+                or config.get('quantization') not in (None, QUANTIZATION) or config.get('quantization_config')):
+            raise ValueError('The native MLX adapter profile is bounded to the verified SmolLM2-135M checkpoint.')
+        return
+    # Measured on an Apple M5 Pro: Qwen2.5-0.5B, MLX 4-bit (276 MB), 142-164 tokens/s in process.
+    if (type(weight_bytes) is not int or not 0 < weight_bytes <= MLX_DENSE_WEIGHT_BYTES
+            or config.get('model_type') not in MLX_DENSE_MODEL_TYPES):
+        raise ValueError('The MLX inference profile accepts supported dense decoder snapshots up to 2 GiB of stored weights; this model requires qualification.')
 
 
 def runtime_observation(session):

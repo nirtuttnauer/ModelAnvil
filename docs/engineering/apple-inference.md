@@ -5,7 +5,7 @@ TASK-76 qualifies local inference on the Apple M5 Pro under the current pinned o
 | Input | Attemptable device | Qualified reference operation |
 | --- | --- | --- |
 | Safetensors | CPU; available PyTorch MPS | Pinned SmolLM2-135M base and completed full-SFT/LoRA candidates, FP32 on CPU and MPS |
-| Dense MLX Safetensors | Explicit available Apple MLX GPU | Pinned SmolLM2-135M dimensions, at most 1 GiB of weights; no imported quantized model |
+| Dense MLX Safetensors | Explicit available Apple MLX GPU | Supported dense decoders up to 2 GiB of stored weights, including MLX-quantized snapshots; the native adapter keeps its exact SmolLM2-135M profile |
 | Native MLX adapter checkpoint | Explicit Apple MLX GPU | Requires verified completed native QLoRA lineage and its exact quantization/adapter configuration; training and candidate qualification remain separate in TASK-77 |
 | GGUF | CPU | Pinned converted SmolLM2 F16 reference; GPU layers, KV offload and operation offload disabled |
 
