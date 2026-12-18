@@ -12,6 +12,7 @@ import { evidenceTitle } from '../../api/evidence-label';
 import { useFunTitle } from '../delight/useFun';
 import { useState } from 'react';
 import { filterRuns } from '../../api/run-filter';
+import { statusLabel } from '../../api/status';
 import { t } from '../../i18n';
 
 export function RunHistory({ runs, models = [], datasets = [], selectedId, comparisonIds, onComparisonChange, compared, compareBlocked, runLabel, runHref, onInspect, onMonitor }: {
@@ -28,7 +29,7 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
     return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
   };
   if (!runs.length) return <EmptyState kind="runs" title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
-  const shown = filterRuns(runs, query, run => [runLabel(run.run_id), run.run_id, trainingMethodLabel(run.recipe_type), run.status,
+  const shown = filterRuns(runs, query, run => [runLabel(run.run_id), run.run_id, trainingMethodLabel(run.recipe_type), statusLabel(run.status),
     modelName(run.base_model_version), dataName(run.dataset_revision)]);
   return <>
     <div className="run-history-filter"><TextControl type="search" label={t('train.history.search')} value={query} onChange={event => setQuery(event.target.value)} />
