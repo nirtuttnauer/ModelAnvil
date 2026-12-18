@@ -251,6 +251,8 @@ class JobAttempt(TenantContextModel):
     status = models.CharField(max_length=16, choices=Status.choices, default=Status.RUNNING)
     lease_expires_at = models.DateTimeField(null=True)
     slots_reserved = models.PositiveSmallIntegerField(default=1)
+    #: Consecutive failed passes of ``reconcile_expired_leases`` on this attempt.
+    reconcile_failures = models.PositiveSmallIntegerField(default=0)
     progress = models.FloatField(default=0.0)
     result_envelope = models.JSONField(null=True, blank=True)
     error = models.TextField(blank=True)
@@ -676,13 +678,67 @@ def commit_result(
     return True
 
 
+#: After this many failed reconciliation passes an expired attempt is failed
+#: outright instead of being retried forever while it holds its worker slot.
+LEASE_RECONCILE_MAX_FAILURES = 5
+
+
+def _record_reconcile_failure(attempt, now, error: Exception) -> None:
+    """Count one failed pass; fail the attempt (and its job) once the bound is hit."""
+    JobAttempt.objects.filter(pk=attempt.pk).update(
+        reconcile_failures=models.F("reconcile_failures") + 1
+    )
+    failures = JobAttempt.objects.filter(pk=attempt.pk).values_list(
+        "reconcile_failures", flat=True
+    ).first() or 0
+    if failures < LEASE_RECONCILE_MAX_FAILURES:
+        return
+    reason = (
+        f"Lease reconciliation failed {failures} times; the attempt was failed "
+        f"without finalizing. Last error: {type(error).__name__}: {error}"
+    )[:2000]
+    try:
+        with transaction.atomic():
+            current = JobAttempt.objects.select_for_update().filter(
+                pk=attempt.pk, status=JobAttempt.Status.RUNNING
+            ).first()
+            if current is None:
+                return
+            job = Job.objects.select_for_update().filter(pk=current.job_id).first()
+            current_job_attempt = bool(
+                job
+                and job.status == Job.Status.RUNNING
+                and job.fencing_token == current.fencing_token
+            )
+            current.status = JobAttempt.Status.FAILED
+            current.completed_at = now
+            current.error = reason
+            current.save(update_fields=("status", "completed_at", "error", "updated_at"))
+            if current.worker_id:
+                Worker.objects.filter(id=current.worker_id).update(
+                    slots=models.F("slots") + current.slots_reserved
+                )
+            DeviceClaim.objects.filter(attempt_id=current.pk).update(attempt=None)
+            if current_job_attempt:
+                job.status = Job.Status.FAILED
+                job.claimed_by = None
+                job.lease_expires_at = None
+                job.fencing_token = ""
+                job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
+        logger.error("Gave up reconciling expired attempt %s: %s", attempt.attempt_id, reason)
+    except Exception:  # noqa: BLE001 - keep reconciling the other leases
+        logger.exception("Could not fail unreconcilable attempt %s", attempt.attempt_id)
+
+
 @transaction.atomic
 def reconcile_expired_leases(*, job_ids=None) -> int:
     """Reconcile attempts whose leases have expired.
 
     Marks the attempt expired, releases the worker slot, and re-queues the
     job if it has remaining attempts. Returns the number of reconciled
-    attempts. Safe to run periodically.
+    attempts. Safe to run periodically. An attempt whose reconciliation
+    raises is retried on later passes, up to ``LEASE_RECONCILE_MAX_FAILURES``
+    times, after which it and its job are marked failed with the last error.
     """
     now = timezone.now()
     expired = JobAttempt.objects.select_for_update().filter(
@@ -776,8 +832,11 @@ def reconcile_expired_leases(*, job_ids=None) -> int:
                     if resolved != job.status:
                         job.status = resolved
                         job.save(update_fields=['status', 'updated_at'])
-        except Exception:  # noqa: BLE001 - one bad finalizer must not block the rest
+        except Exception as error:  # noqa: BLE001 - one bad finalizer must not block the rest
             logger.exception("Could not reconcile expired attempt %s", attempt.attempt_id)
+            # Bounded retry: a finalizer that always raises would otherwise keep
+            # the attempt RUNNING (and its worker slot held) forever.
+            _record_reconcile_failure(attempt, now, error)
             continue
         count += 1
     return count

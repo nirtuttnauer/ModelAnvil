@@ -144,3 +144,135 @@ class SvgSanitizationTests(SimpleTestCase):
         )
         self.assertNotIn("<script", unparseable.lower())
         self.assertNotIn("alert", unparseable)
+
+
+class SvgSanitizerPreservesSafeMarkupTests(SimpleTestCase):
+    PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="
+
+    def test_tail_text_is_kept(self):
+        cleaned = sanitize_svg_for_rendering(
+            "<svg><text>Hello <tspan>big</tspan> world</text></svg>"
+        )
+        self.assertIn("<tspan>big</tspan> world</text>", cleaned)
+        self.assertIn("<text>Hello ", cleaned)
+
+    def test_tail_text_after_a_dropped_child_is_kept(self):
+        cleaned = sanitize_svg_for_rendering(
+            "<svg><text>Hello <script>alert(1)</script>world</text></svg>"
+        )
+        self.assertNotIn("alert", cleaned)
+        self.assertIn("Hello world", cleaned)
+
+    def test_class_attribute_is_kept(self):
+        cleaned = sanitize_svg_for_rendering('<svg><path class="icon stroke" d="M0 0"/></svg>')
+        self.assertIn('class="icon stroke"', cleaned)
+
+    def test_safe_style_declarations_are_kept(self):
+        cleaned = sanitize_svg_for_rendering(
+            '<svg><rect style="fill: red; stroke-width: 2; filter: url(#blur)"/></svg>'
+        )
+        self.assertIn('style="fill: red; stroke-width: 2; filter: url(#blur)"', cleaned)
+
+    def test_unsafe_style_declarations_are_removed(self):
+        for unsafe in (
+            "background: url(https://evil.example/x.png)",
+            "background: url(//evil.example/x.png)",
+            "background:url( evil.png )",
+            "width: expression(alert(1))",
+            "background: javascript:alert(1)",
+            "@import 'https://evil.example/x.css'",
+            "background: u\\72l(https://evil.example/x)",
+            "background: image-set('https://evil.example/x.png' 1x)",
+            "background: url(#ok",
+        ):
+            cleaned = sanitize_svg_for_rendering(
+                f'<svg><rect style="fill: blue; {unsafe}"/></svg>'
+            )
+            self.assertIn('style="fill: blue"', cleaned, unsafe)
+            self.assertNotIn("evil", cleaned)
+            self.assertNotIn("alert", cleaned)
+            self.assertNotIn("import", cleaned)
+        cleaned = sanitize_svg_for_rendering(
+            '<svg><rect style="width: expression(alert(1))"/></svg>'
+        )
+        self.assertNotIn("style=", cleaned)
+
+    def test_pattern_marker_and_filter_survive(self):
+        markup = (
+            "<svg><defs>"
+            '<pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse">'
+            '<circle cx="2" cy="2" r="1"/></pattern>'
+            '<marker id="m" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">'
+            '<path d="M0 0L6 3L0 6z"/></marker>'
+            '<filter id="f"><feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b"/>'
+            '<feOffset dx="1" dy="1"/><feMerge><feMergeNode in="b"/></feMerge></filter>'
+            "</defs>"
+            '<line x1="0" y1="0" x2="5" y2="5" marker-end="url(#m)" filter="url(#f)"/>'
+            '<rect width="4" height="4" fill="url(#p)"/>'
+            "</svg>"
+        )
+        cleaned = sanitize_svg_for_rendering(markup)
+        for fragment in (
+            '<pattern id="p" width="4" height="4" patternUnits="userSpaceOnUse">',
+            '<marker id="m" markerWidth="6" markerHeight="6" refX="3" refY="3" orient="auto">',
+            '<filter id="f">',
+            '<feGaussianBlur in="SourceGraphic" stdDeviation="2" result="b" />',
+            '<feOffset dx="1" dy="1" />',
+            '<feMergeNode in="b" />',
+            'marker-end="url(#m)"',
+            'filter="url(#f)"',
+            'fill="url(#p)"',
+        ):
+            self.assertIn(fragment, cleaned)
+
+    def test_fe_image_is_still_dropped(self):
+        cleaned = sanitize_svg_for_rendering(
+            '<svg><filter id="f"><feImage href="https://evil.example/x.png"/></filter></svg>'
+        )
+        self.assertNotIn("feImage", cleaned)
+        self.assertNotIn("evil", cleaned)
+
+    def test_links_keep_local_fragments_and_drop_other_targets(self):
+        cleaned = sanitize_svg_for_rendering(
+            '<svg xmlns:xlink="http://www.w3.org/1999/xlink">'
+            '<a href="#section"><text>Go</text></a>'
+            '<a xlink:href="#other"><rect width="1" height="1"/></a>'
+            '<a href="https://evil.example/"><text>Out</text></a>'
+            '<a href="javascript:alert(1)"><text>Bad</text></a>'
+            "</svg>"
+        )
+        self.assertIn('<a href="#section"><text>Go</text></a>', cleaned)
+        self.assertIn('<a href="#other">', cleaned)
+        self.assertNotIn("evil", cleaned)
+        self.assertNotIn("javascript", cleaned)
+        # The unsafe links keep their content but lose the target.
+        self.assertIn("<a><text>Out</text></a>", cleaned)
+        self.assertIn("<a><text>Bad</text></a>", cleaned)
+
+    def test_images_keep_inline_rasters_only(self):
+        cleaned = sanitize_svg_for_rendering(
+            f'<svg><image width="1" height="1" href="{self.PNG}"/></svg>'
+        )
+        self.assertIn(f'href="{self.PNG}"', cleaned)
+        cleaned = sanitize_svg_for_rendering(
+            '<svg xmlns:xlink="http://www.w3.org/1999/xlink">'
+            '<image xlink:href="data:image/jpeg;base64,/9j/4AAQ"/></svg>'
+        )
+        self.assertIn('href="data:image/jpeg;base64,/9j/4AAQ"', cleaned)
+        for href in (
+            "https://evil.example/x.png",
+            "//evil.example/x.png",
+            "javascript:alert(1)",
+            "data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=",
+            "data:text/html;base64,PHNjcmlwdD4=",
+            "data:image/png,notbase64",
+            "x.png",
+        ):
+            cleaned = sanitize_svg_for_rendering(f'<svg><image href="{href}"/></svg>')
+            self.assertNotIn("<image", cleaned, href)
+            self.assertNotIn("evil", cleaned)
+            self.assertNotIn("alert", cleaned)
+
+    def test_use_still_refuses_inline_data(self):
+        cleaned = sanitize_svg_for_rendering(f'<svg><use href="{self.PNG}"/></svg>')
+        self.assertNotIn("data:", cleaned)

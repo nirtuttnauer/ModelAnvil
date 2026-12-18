@@ -153,6 +153,55 @@ class LeaseReconciliationTests(TestCase):
         self.assertEqual(self.worker.slots, 0)
         self.assertIn(str(self.attempt.attempt_id), "\n".join(logs.output))
 
+    def test_attempt_whose_finalizer_always_fails_is_failed_after_bounded_retries(self):
+        from modelanvil.jobs.models import LEASE_RECONCILE_MAX_FAILURES
+
+        self.job.max_attempts = 1
+        self.job.payload = {"type": "qualified_training"}
+        self.job.save(update_fields=("max_attempts", "payload", "updated_at"))
+        self.expire_attempt()
+
+        with patch(
+            "modelanvil.runners.training.registry.finalize_job",
+            side_effect=RuntimeError("finalizer exploded"),
+        ):
+            with self.assertLogs("modelanvil.jobs.models", level="ERROR"):
+                for _ in range(LEASE_RECONCILE_MAX_FAILURES - 1):
+                    self.assertEqual(reconcile_expired_leases(), 0)
+            self.attempt.refresh_from_db()
+            self.assertEqual(self.attempt.status, JobAttempt.Status.RUNNING)
+            self.assertEqual(self.attempt.reconcile_failures, LEASE_RECONCILE_MAX_FAILURES - 1)
+
+            with self.assertLogs("modelanvil.jobs.models", level="ERROR") as logs:
+                self.assertEqual(reconcile_expired_leases(), 0)
+
+        self.attempt.refresh_from_db()
+        self.job.refresh_from_db()
+        self.worker.refresh_from_db()
+        self.assertEqual(self.attempt.status, JobAttempt.Status.FAILED)
+        self.assertIsNotNone(self.attempt.completed_at)
+        self.assertIn(
+            f"Lease reconciliation failed {LEASE_RECONCILE_MAX_FAILURES} times", self.attempt.error
+        )
+        self.assertIn("RuntimeError: finalizer exploded", self.attempt.error)
+        self.assertEqual(self.job.status, Job.Status.FAILED)
+        self.assertEqual(self.job.fencing_token, "")
+        self.assertIsNone(self.job.claimed_by)
+        self.assertEqual(self.worker.slots, 1)
+        self.assertIn("Gave up reconciling", "\n".join(logs.output))
+
+        # The attempt is no longer picked up by later passes.
+        self.assertEqual(reconcile_expired_leases(), 0)
+        self.attempt.refresh_from_db()
+        self.assertEqual(self.attempt.status, JobAttempt.Status.FAILED)
+
+    def test_failure_count_does_not_fail_attempt_that_later_reconciles(self):
+        self.expire_attempt()
+        JobAttempt.objects.filter(pk=self.attempt.pk).update(reconcile_failures=2)
+        self.assertEqual(reconcile_expired_leases(), 1)
+        self.attempt.refresh_from_db()
+        self.assertEqual(self.attempt.status, JobAttempt.Status.EXPIRED)
+
     def test_management_command_runs_reconciliation_and_reports_count(self):
         output = StringIO()
         with patch(
