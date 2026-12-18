@@ -132,3 +132,10 @@ export function retireFirstRun(project: string | null, storage: Pick<Storage, 'g
     return true;
   } catch { return false; }
 }
+
+/** How far the first-run journey has come, for the hero's progress line. */
+export function firstRunProgress(state: { computerReady: boolean; hasModel: boolean; replied: boolean; tuned: boolean }): { completed: number; total: number; percent: number } {
+  const completed = [state.computerReady, state.hasModel, state.replied, state.tuned].filter(Boolean).length;
+  const total = FIRST_RUN_STEPS.length;
+  return { completed, total, percent: Math.round((100 * completed) / total) };
+}

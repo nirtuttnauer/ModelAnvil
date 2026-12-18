@@ -4,7 +4,7 @@ import { Badge, Button, MultilineField, Notice, Select } from '../components/ui'
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
-import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
+import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, firstRunProgress, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
 import { DesktopRuntimeSetup } from '../components/training/DesktopRuntimeSetup';
 import { t, tp } from '../i18n';
 import './styles/get-started.css';
@@ -129,6 +129,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
 
   const elapsed = (record.replyAt ?? now) - record.startedAt;
   const loading = options === null && models === null && !optionsError;
+  const progress = firstRunProgress({ computerReady: ready, hasModel, replied, tuned: Boolean(record.fineTuneAt) });
   const open = (s: FirstRunStep) => !loading && s === step;
   const done = (s: FirstRunStep) => stepIndex(s) < stepIndex(step) || (s === 'tune' && Boolean(record.fineTuneAt));
   const selectedModel = available.find(m => m.id === selected);
@@ -139,6 +140,10 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
         <p className="first-run-eyebrow"><Sparkles size={14} aria-hidden="true" /> {t('start.eyebrow')}</p>
         <h1>{finished ? t('start.titleDone') : t('start.title')}</h1>
         <p>{finished ? t('start.leadDone', { duration: formatDuration(elapsed) }) : t('start.lead')}</p>
+        <div className="first-run-progress">
+          <progress value={progress.completed} max={progress.total} aria-label={t('start.steps')} />
+          <span aria-hidden="true">{progress.completed}/{progress.total}</span>
+        </div>
       </div>
       <div className="first-run-clock" data-finished={finished || undefined} aria-live="off">
         <Timer size={16} aria-hidden="true" />

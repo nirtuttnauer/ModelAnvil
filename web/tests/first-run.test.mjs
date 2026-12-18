@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun } from '../src/api/first-run.ts';
+import { chatModels, currentStep, deviceLabel, firstRunKey, firstRunProgress, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun } from '../src/api/first-run.ts';
 
 test('first-run record survives reloads and rejects damaged values', () => {
   assert.deepEqual(readFirstRun(null, 100), { startedAt: 100 });
@@ -61,4 +61,10 @@ test('chat models and device choice', () => {
   assert.equal(preferredDevice(models[1]), 'cpu');
   assert.equal(preferredDevice({ ...models[1], load_tested_devices: [] }), 'mps:0');
   assert.equal(preferredDevice({ id: 'x', name: 'x' }), 'cpu');
+});
+
+test('progress counts reached milestones across the four first-run steps', () => {
+  assert.deepEqual(firstRunProgress({ computerReady: false, hasModel: false, replied: false, tuned: false }), { completed: 0, total: 4, percent: 0 });
+  assert.deepEqual(firstRunProgress({ computerReady: true, hasModel: true, replied: false, tuned: false }), { completed: 2, total: 4, percent: 50 });
+  assert.deepEqual(firstRunProgress({ computerReady: true, hasModel: true, replied: true, tuned: true }), { completed: 4, total: 4, percent: 100 });
 });

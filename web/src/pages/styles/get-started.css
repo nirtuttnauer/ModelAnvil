@@ -10,6 +10,9 @@
   .first-run-hero p { margin: 0; max-width: 62ch; color: var(--text-secondary); }
   .first-run-eyebrow { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--type-12); font-weight: var(--weight-strong); }
   .first-run-hero .first-run-eyebrow { color: var(--primary-text); }
+  .first-run-progress { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-12); }
+  .first-run-progress progress { flex: 0 1 220px; height: 6px; accent-color: var(--primary); }
+  .first-run-progress span { font-size: var(--type-12); color: var(--text-muted); font-variant-numeric: tabular-nums; }
 
   .first-run-clock { display: inline-flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-16);
     border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: var(--text-secondary); box-shadow: var(--shadow-xs); }
