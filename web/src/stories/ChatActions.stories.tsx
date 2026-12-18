@@ -56,7 +56,9 @@ export const SavedMarkdownResponse: Story = {
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
     await userEvent.selectOptions(select, conversationId);
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
-    await expect(transcript.findByRole('heading', { name: 'Example answer' })).resolves.toBeVisible();
+    const heading = await transcript.findByRole('heading', { name: 'Example answer' });
+    // The assistant bubble fades in; retry until the entry animation finishes.
+    await waitFor(() => expect(heading).toBeVisible());
     await expect(transcript.getByRole('button', { name: 'Copy code' })).toBeVisible();
     await expect(transcript.getByRole('button', { name: 'Copy response' })).toBeVisible();
     canvasElement.dataset.demoVerified = 'passed';
@@ -104,7 +106,8 @@ export const ChatComposerKeyboard: Story = {
     await userEvent.keyboard('{Enter}');
     await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
-    await expect(transcript.getByRole('heading', { name: 'Example answer' })).toBeVisible();
+    const heading = await transcript.findByRole('heading', { name: 'Example answer' });
+    await waitFor(() => expect(heading).toBeVisible());
     await expect(savedBody).toMatchObject({ messages: [{ role: 'user', content: 'First line\nSecond line' }, { role: 'assistant', content: answer }] });
     canvasElement.dataset.demoVerified = 'passed';
   },
@@ -156,7 +159,8 @@ export const ActiveJobsPanel: Story = {
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
-    await expect(jobs.findByText('SmolLM2-135M adapter · MLX')).resolves.toBeVisible();
+    const jobName = await jobs.findByText('SmolLM2-135M adapter · MLX');
+    await waitFor(() => expect(jobName).toBeVisible());
     await expect(jobs.queryByText('Library helper · cancelled launch')).not.toBeInTheDocument();
     await expect(jobs.getByRole('progressbar', { name: 'SmolLM2-135M adapter · MLX progress' })).toHaveAttribute('value', '31');
     if (window.innerWidth < 1200) {
