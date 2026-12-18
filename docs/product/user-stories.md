@@ -597,6 +597,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
 - Conversations are saved, renamed, exported and deleted.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
+- I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 
 ### PG-06 Save a reply as a training example
 **As a** model builder, **I want** to fix a reply and save it **so that** the next fine-tune learns the answer I want.

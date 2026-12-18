@@ -333,6 +333,7 @@ export const en = {
   'chat.newConversation': 'New conversation',
   'chat.actions': 'Conversation actions',
   'chat.export': 'Export conversation',
+  'chat.exportMarkdown': 'Export as Markdown',
   'chat.rename': 'Rename conversation…',
   'chat.delete': 'Delete conversation…',
   'chat.options': 'Chat options',

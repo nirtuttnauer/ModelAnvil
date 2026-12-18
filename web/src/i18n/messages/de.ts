@@ -324,6 +324,7 @@ export const de: Messages = {
   'chat.newConversation': 'Neue Unterhaltung',
   'chat.actions': 'Aktionen für die Unterhaltung',
   'chat.export': 'Unterhaltung exportieren',
+  'chat.exportMarkdown': 'Als Markdown exportieren',
   'chat.rename': 'Unterhaltung umbenennen…',
   'chat.delete': 'Unterhaltung löschen…',
   'chat.options': 'Chat-Optionen',

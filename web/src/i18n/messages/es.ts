@@ -324,6 +324,7 @@ export const es: Messages = {
   'chat.newConversation': 'Nueva conversación',
   'chat.actions': 'Acciones de la conversación',
   'chat.export': 'Exportar la conversación',
+  'chat.exportMarkdown': 'Exportar como Markdown',
   'chat.rename': 'Cambiar el nombre de la conversación…',
   'chat.delete': 'Eliminar la conversación…',
   'chat.options': 'Opciones del chat',

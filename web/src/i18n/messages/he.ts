@@ -324,6 +324,7 @@ export const he: Messages = {
   'chat.newConversation': 'שיחה חדשה',
   'chat.actions': 'פעולות שיחה',
   'chat.export': 'ייצוא השיחה',
+  'chat.exportMarkdown': 'ייצוא כ-Markdown',
   'chat.rename': 'שינוי שם השיחה…',
   'chat.delete': 'מחיקת השיחה…',
   'chat.options': 'אפשרויות צ׳אט',
