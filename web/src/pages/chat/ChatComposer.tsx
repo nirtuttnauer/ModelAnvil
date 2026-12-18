@@ -7,7 +7,7 @@ import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
 export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
-  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange, seed, onSeedChange, onOpenTools }: {
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange, seed, onSeedChange, onOpenTools, promptFormat, onPromptFormatChange }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
@@ -16,6 +16,7 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
   maxTokens: number; maxOutputTokens: number; onMaxTokensChange(value: number): void;
   seed: number; onSeedChange(value: number): void;
   onOpenTools?(): void;
+  promptFormat: string; onPromptFormatChange(value: string): void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -56,6 +57,13 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
           <span>Seed</span>
           <input type="number" min={0} step={1} value={seed} disabled={busy || locked}
             aria-label="Sampling seed" onChange={event => onSeedChange(Math.max(0, Math.round(Number(event.target.value) || 0)))} />
+        </label>
+        <label className="chat-inline-control" title="How the prompt is formatted before it reaches the model.">
+          <span>Format</span>
+          <select aria-label="Inline prompt formatting" value={promptFormat} disabled={busy || locked}
+            onChange={event => onPromptFormatChange(event.target.value)}>
+            <option value="model">Model</option><option value="plain">Plain</option><option value="chatml">ChatML</option>
+          </select>
         </label>
         </span>
       </div>

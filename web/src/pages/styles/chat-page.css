@@ -177,3 +177,4 @@
   .chat-inline-control { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--type-12); color: var(--text-muted); }
   .chat-inline-control input { width: 56px; min-height: 26px; padding: 0 var(--space-4); font-size: var(--type-12); }
   .chat-inline-controls { display: inline-flex; align-items: center; gap: var(--space-8); padding-inline-start: var(--space-8); margin-inline-start: var(--space-4); border-inline-start: 1px solid var(--border); }
+  .chat-inline-control select { min-height: 26px; padding: 0 var(--space-4); font-size: var(--type-12); }

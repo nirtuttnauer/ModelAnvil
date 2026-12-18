@@ -161,6 +161,9 @@ export const InlineTemperatureControl: Story = {
     await waitFor(() => expect(Number((panel.getByLabelText('Temperature') as HTMLInputElement).value)).toBeCloseTo(0.3));
     await waitFor(() => expect(Number((panel.getByLabelText('Output tokens') as HTMLInputElement).value)).toBe(64));
     await waitFor(() => expect(Number((panel.getByLabelText('Seed') as HTMLInputElement).value)).toBe(7));
+    const inlineFormat = canvasElement.querySelector('.chat-inline-control select') as HTMLSelectElement;
+    await userEvent.selectOptions(inlineFormat, 'plain');
+    await waitFor(() => expect((panel.getByLabelText('Prompt formatting') as HTMLSelectElement).value).toBe('plain'));
   },
 };
 

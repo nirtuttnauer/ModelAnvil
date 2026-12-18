@@ -463,6 +463,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       temperature={temperature} onTemperatureChange={setTemperature}
       maxTokens={maxTokens} maxOutputTokens={maxOutputTokens} onMaxTokensChange={value => setMaxTokens(value)}
       seed={seed} onSeedChange={value => setSeed(value)} onOpenTools={() => setWorkspace('tools')}
+      promptFormat={promptFormat} onPromptFormatChange={value => setPromptFormat(value)}
       onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
       onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
