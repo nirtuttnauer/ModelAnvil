@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, userEvent, within } from 'storybook/test';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { ArrowRight, ArrowUpRight } from 'lucide-react';
 import '../main';
 import {
@@ -71,17 +71,17 @@ export const Variants: Story = {
     await userEvent.clear(canvas.getByLabelText('Project label'));
     await userEvent.type(canvas.getByLabelText('Project label'), 'Updated project');
     await userEvent.click(canvas.getByRole('button', { name: 'Save configuration' }));
-    await expect(canvas.getByText('Saved 1 times')).toBeVisible();
+    await waitFor(() => expect(canvas.getByText('Saved 1 times')).toBeVisible());
     await expect(canvas.getByRole('button', { name: 'Unavailable' })).toBeDisabled();
     await userEvent.click(canvas.getByRole('button', { name: 'Inspect record' }));
-    await expect(canvas.getByText('Saved 2 times')).toBeVisible();
+    await waitFor(() => expect(canvas.getByText('Saved 2 times')).toBeVisible());
     await expect(canvas.getByLabelText('Project label')).toHaveValue('Updated project');
     await userEvent.click(canvas.getByRole('tab', { name: 'history' }));
     await expect(canvas.getByRole('tabpanel')).toHaveTextContent('Recorded runs');
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced' }));
     await expect(canvas.getByRole('button', { name: 'Advanced' })).toHaveAttribute('aria-pressed', 'true');
     await userEvent.click(canvas.getByRole('button', { name: 'Open dialog' }));
-    await expect(canvas.getByRole('dialog', { name: 'Register tokenizer' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('dialog', { name: 'Register tokenizer' })).toBeVisible());
     await userEvent.keyboard('{Escape}');
     await expect(canvas.queryByRole('dialog', { name: 'Register tokenizer' })).not.toBeInTheDocument();
     canvasElement.dataset.demoVerified = 'passed';
@@ -142,8 +142,8 @@ export const FeedbackStates: Story = {
   render: () => <FeedbackExamples />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByRole('alert')).toBeVisible();
-    await expect(canvas.getByText('No matching sources')).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('alert')).toBeVisible());
+    await waitFor(() => expect(canvas.getByText('No matching sources')).toBeVisible());
     canvasElement.dataset.demoVerified = 'passed';
   },
 };
@@ -152,12 +152,12 @@ export const LoadingAndRecovery: Story = {
   render: () => <FeedbackExamples />,
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.getByText('Loading workspace data…')).toBeVisible();
+    await waitFor(() => expect(canvas.getByText('Loading workspace data…')).toBeVisible());
     await expect(canvas.getByRole('alert')).toHaveTextContent('The catalog could not load.');
     await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
     await expect(canvas.queryByRole('alert')).not.toBeInTheDocument();
-    await expect(canvas.getByText('Catalog reloaded.')).toBeVisible();
-    await expect(canvas.getByText('Form submissions: 0')).toBeVisible();
+    await waitFor(() => expect(canvas.getByText('Catalog reloaded.')).toBeVisible());
+    await waitFor(() => expect(canvas.getByText('Form submissions: 0')).toBeVisible());
     canvasElement.dataset.demoVerified = 'passed';
   },
 };
@@ -187,7 +187,7 @@ export const ResourceSummaries: Story = {
     const action = canvas.getByRole('button', { name: 'Datasets 2 Total resources' });
     await action.focus();
     await userEvent.keyboard('{Enter}');
-    await expect(canvas.getByText('Inspected 1 times · Form submissions: 0')).toBeVisible();
+    await waitFor(() => expect(canvas.getByText('Inspected 1 times · Form submissions: 0')).toBeVisible());
     await expect(canvas.getByRole('button', { name: /Unavailable resource count/ })).toBeDisabled();
     await expect(canvas.getAllByRole('article')).toHaveLength(3);
     canvasElement.dataset.demoVerified = 'passed';
