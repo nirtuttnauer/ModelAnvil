@@ -220,11 +220,8 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                 mx.reset_peak_memory()
                 cpu_started, started = time.process_time(), time.perf_counter()
                 loss, grad_norm = optimization.train_step(model, optimizer, batch, profile)
-                post_loss = optimization.batch_loss(model, batch, profile).item()
-                if not mx.isfinite(mx.array(post_loss)).item():
-                    raise ValueError('MLX update produced non-finite loss.')
                 elapsed = time.perf_counter() - started
-                metrics = {'step': step, 'loss': loss, 'post_update_loss': post_loss,
+                metrics = {'step': step, 'loss': loss,
                     'sample_id': samples[0]['sample_id'], 'sample_ids': batch['sample_ids'], 'training_pairs': batch['pairs'],
                     'computed_positions': batch['positions'], 'padding_positions': batch['padding_positions'],
                     'context_positions': batch['context_positions'],
@@ -234,12 +231,19 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                     'gpu_allocated_bytes': mx.get_active_memory(), 'peak_allocated_bytes': mx.get_peak_memory(),
                     'peak_reserved_bytes': None, 'gpu_utilization_percent': None,
                     'unavailable_metrics': optimization.UNAVAILABLE_METRICS,
-                    'optimizer_state_bytes': optimization.state_bytes(optimizer.state),
                     'compute_precision': profile['compute_precision'],
                     'tokens_per_second': batch['pairs'] / elapsed, 'measured_at': timezone.now().isoformat(),
                     'quantization': QUANTIZATION}
+                commit = not step % interval or step in (1, run.total_steps)
+                if commit:
+                    # The post-update forward and the optimizer-state measure are for the
+                    # checkpoint record only; doing them every step doubled the hot-loop cost.
+                    metrics['post_update_loss'] = optimization.batch_loss(model, batch, profile).item()
+                    if not mx.isfinite(mx.array(metrics['post_update_loss'])).item():
+                        raise ValueError('MLX update produced non-finite loss.')
+                    metrics['optimizer_state_bytes'] = optimization.state_bytes(optimizer.state)
                 pending.append(metrics)
-                if step % interval and step not in (1, run.total_steps):
+                if not commit:
                     continue
                 mx.save_safetensors(str(directory / 'adapters.safetensors'), dict(tree_flatten(model.trainable_parameters())))
                 mx.save_safetensors(str(directory / 'optimizer.safetensors'), dict(tree_flatten(optimizer.state)))
