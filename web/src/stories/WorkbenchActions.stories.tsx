@@ -157,7 +157,7 @@ export const TrainingModesAndTabs: Story = {
     await userEvent.clear(canvas.getByLabelText('Total steps')); await userEvent.type(canvas.getByLabelText('Total steps'), '73');
     await waitFor(() => expect(canvas.queryByRole('region', { name: 'Training preflight' })).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole('button', { name: 'Hide advanced settings' }));
-    await expect(canvas.getByRole('heading', { name: 'Model and dataset selected' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Model and dataset selected' })).toBeVisible());
     await expect(canvas.getByLabelText('Total steps')).toHaveValue(73);
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
     const simplePreflight = within(await canvas.findByRole('region', { name: 'Training preflight' }));
@@ -173,7 +173,7 @@ export const TrainingModesAndTabs: Story = {
     await expect(canvas.getByRole('heading', { name: 'Loss & checkpoint activity' })).toBeVisible();
     const configure = canvas.getByRole('tab', { name: 'Configure' });
     await userEvent.click(configure); await userEvent.keyboard('{End}');
-    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveFocus();
+    await expect(canvas.getByRole('tab', { name: 'Sweeps' })).toHaveFocus();
     await userEvent.keyboard('{Home}'); await expect(configure).toHaveFocus();
     await expect(canvas.getByLabelText('Total steps')).toHaveValue(73);
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced settings' }));
