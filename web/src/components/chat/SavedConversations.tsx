@@ -1,8 +1,9 @@
 import { useState } from 'react';
 import { Button, Disclosure, Select, TextControl } from '../ui';
-import { Star } from 'lucide-react';
+import { Star, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { t } from '../../i18n';
 import { filterConversations, orderConversations, readFavorites, toggleFavorite, type ConversationSort } from '../../api/saved-conversations';
+import { readRatings, summarizeRatings } from '../../api/message-ratings';
 
 /** Search, order and pick a saved conversation; "New conversation" clears the selection. */
 export function SavedConversations({ conversations, selectedId, locked, open, onToggle, onSelect }: {
@@ -14,6 +15,7 @@ export function SavedConversations({ conversations, selectedId, locked, open, on
   const [favorites, setFavorites] = useState<string[]>(() => [...readFavorites(localStorage)]);
   const shown = orderConversations(filterConversations(conversations, query, sort), new Set(favorites));
   const favorited = favorites.includes(selectedId);
+  const summary = summarizeRatings(readRatings(localStorage), selectedId);
   return <Disclosure summary={t('chat.saved')} variant="quiet" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <div data-ui="field-grid" className="chat-settings-grid">
       <TextControl label={t('chat.savedSearch')} value={query} onChange={event => setQuery(event.target.value)} disabled={locked} />
@@ -30,6 +32,8 @@ export function SavedConversations({ conversations, selectedId, locked, open, on
         onClick={() => setFavorites([...toggleFavorite(localStorage, selectedId)])}>
         <Star size={14} fill={favorited ? 'currentColor' : 'none'} aria-hidden="true" /></Button>
     </div>
+    {summary.up + summary.down > 0 && <p className="muted chat-saved-ratings" aria-label={`Rated ${summary.up} helpful and ${summary.down} not helpful`}>
+      <ThumbsUp size={12} aria-hidden="true" /> {summary.up} · <ThumbsDown size={12} aria-hidden="true" /> {summary.down}</p>}
     <p className="muted" role="status">{query.trim() || sort === 'title'
       ? t('chat.savedShowing', { shown: String(shown.length), total: String(conversations.length) })
       : t('chat.savedCount', { total: String(conversations.length) })}</p>

@@ -28,3 +28,10 @@ export function setRating(storage: RatingStorage, key: string, rating: MessageRa
 export function ratingKey(scope: string, index: number): string {
   return `${scope || 'new'}:${index}`;
 }
+
+/** Count the ratings recorded for one conversation. */
+export function summarizeRatings(ratings: Record<string, MessageRating>, scope: string): { up: number; down: number } {
+  const prefix = `${scope || 'new'}:`;
+  const values = Object.entries(ratings).filter(([key]) => key.startsWith(prefix)).map(([, value]) => value);
+  return { up: values.filter(value => value === 'up').length, down: values.filter(value => value === 'down').length };
+}

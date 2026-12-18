@@ -184,6 +184,10 @@ export const RateASavedReply: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Rate reply not helpful' }));
     await expect(canvas.getByRole('button', { name: 'Rate reply not helpful' })).toHaveAttribute('aria-pressed', 'true');
     await expect(canvas.getByRole('button', { name: 'Rate reply helpful' })).toHaveAttribute('aria-pressed', 'false');
+    // Reopen the picker so it re-reads the stored ratings for this conversation.
+    await userEvent.click(canvas.getByText('Saved conversations', { selector: 'summary' }));
+    await userEvent.click(canvas.getByText('Saved conversations', { selector: 'summary' }));
+    await waitFor(() => expect(canvas.getByLabelText('Rated 0 helpful and 1 not helpful')).toBeInTheDocument());
   },
 };
 
