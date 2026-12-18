@@ -16,7 +16,7 @@ const meta = {
   parameters: { demoRoute: '#chat', demoHeading: 'Playground', demoApiPath: '/api/v1/inference/models/' },
   beforeEach(context: Parameters<typeof screens.beforeEach>[0]) {
     screens.beforeEach(context); inputs = []; pairCount = 0;
-    if (context.parameters.restoreComparison) writeDraft(sessionStorage, draftKey('demo-tenant', '1', 'chat-composer'), { comparisonMode: 'base-trained' }, { comparisonMode: 'blind' });
+    if (context.parameters.restoreComparison) writeDraft(sessionStorage, draftKey('01a26384-56d0-7b9f-844b-958dec955711', '1', 'chat-composer'), { comparisonMode: 'base-trained' }, { comparisonMode: 'blind' });
     const state = context.parameters.compareState;
     const saved = ['saved', 'compact', 'long'].includes(state);
     const samplePrompt = state === 'compact' || state === 'long' ? 'Where should I park my bicycle?' : 'How do I reset?';
