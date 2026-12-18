@@ -160,6 +160,25 @@ def restore_optimizer(optimizer, model, directory, step):
     optimizer.state = tree_unflatten(list(saved.items()))
 
 
+def configure_metal_limits(mx):
+    """Keep the MLX working set resident and bound the buffer cache.
+
+    The long-lived worker process alternated fast and slow steps (0.14 s vs
+    0.4-0.7 s wall with only 0.1-0.2 s CPU): Metal allocation waits, not compute.
+    Measured on Qwen2.5-0.5B over ten-step runs: defaults gave a 0.311 s median
+    step (p75 0.440 s); 8 GiB wired with a 512 MiB cache gave 0.139 s (p75
+    0.141 s) at 2.73 GB peak. A 32 GiB wired limit measured the same, so the
+    smaller limit is used. Never exceed a quarter of the device's recommended
+    working set on smaller machines.
+    """
+    recommended = mx.device_info().get('max_recommended_working_set_size')
+    limit = 8 * 1024**3
+    if type(recommended) is int and recommended > 0:
+        limit = min(limit, max(1024**3, recommended // 4))
+    mx.set_wired_limit(limit)
+    mx.set_cache_limit(512 * 1024**2)
+
+
 def execute_training(run, context):
     from modelanvil.runners.models import RunnerManifest
     pins = run.hardware_config['pins']
@@ -178,6 +197,7 @@ def execute_training(run, context):
     files = latest.weights_manifest['files'] if latest else inputs['bundle']['files']
     recovery = {**files, **({'optimizer.safetensors': latest.weights_manifest['adam']} if latest else {})}
     import mlx.core as mx
+    configure_metal_limits(mx)
     with device_lease('mlx:0'):
         if not context.heartbeat():
             return
