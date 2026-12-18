@@ -15,12 +15,12 @@ import { Button, Disclosure, MultilineField } from '../../components/ui';
 import type { Answer } from './types';
 
 /** The conversation transcript, including inline editing and version switching. */
-export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, baseCompletion, suggestions, onUseSuggestion, ratingScope = 'new', singleAnswer,
+export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, baseCompletion, suggestions, onUseSuggestion, ratingScope = 'new', token = '', singleAnswer,
   onSwitchVersion, onSaveExample, onReport, onStartEdit, onChangeEdit, onCancelEdit, onSubmitEdit }: {
   messages: ChatMessage[]; answers: Answer[]; branches: ChatMessage[][]; branchSlot: number;
   editing: { index: number; text: string } | null; locked: boolean; busy: boolean;
   conversationReady: boolean; modelReady: boolean; loading: boolean; hasModels: boolean; selectedModelName?: string;
-  baseCompletion: boolean; suggestions?: string[]; onUseSuggestion?(text: string): void; ratingScope?: string;
+  baseCompletion: boolean; suggestions?: string[]; onUseSuggestion?(text: string): void; ratingScope?: string; token?: string;
   singleAnswer: Answer | null;
   onSwitchVersion(target: number): void; onSaveExample(index: number, reply: string): void; onReport(index: number, reply: string): void;
   onStartEdit(index: number, text: string): void; onChangeEdit(index: number, text: string): void; onCancelEdit(): void; onSubmitEdit(event: FormEvent): void;
@@ -44,7 +44,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
             onChange={position => void onSwitchVersion(variants.targets[position])} />}
           {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => onSaveExample(index, message.content)} />}
           {message.role === 'assistant' && <ReportFailureButton disabled={locked} onClick={() => onReport(index, message.content)} />}
-          {message.role === 'assistant' && <MessageRatingButtons scope={ratingScope} index={index} disabled={locked} />}
+          {message.role === 'assistant' && <MessageRatingButtons token={token} conversationId={ratingScope} index={index} disabled={locked} />}
           {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !modelReady} onClick={() => onStartEdit(index, message.content)}><Pencil size={14} aria-hidden="true" /></Button>}
         </span></header>
       {isEditing ? <form className="chat-edit-form" onSubmit={onSubmitEdit}>
@@ -59,7 +59,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
       <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{selectedModelName || singleAnswer.model}</span>
         {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
           return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} label="response" onChange={position => void onSwitchVersion(variants.targets[position])} /></span> : null; })()}
-        {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => onSaveExample(messages.length - 1, singleAnswer.text)} /><ReportFailureButton disabled={locked} onClick={() => onReport(messages.length - 1, singleAnswer.text)} /><MessageRatingButtons scope={ratingScope} index={messages.length} disabled={locked} /></span>}</header>
+        {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => onSaveExample(messages.length - 1, singleAnswer.text)} /><ReportFailureButton disabled={locked} onClick={() => onReport(messages.length - 1, singleAnswer.text)} /><MessageRatingButtons token={token} conversationId={ratingScope} index={messages.length} disabled={locked} /></span>}</header>
       <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
       <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
       <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />

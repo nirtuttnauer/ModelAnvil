@@ -45,6 +45,8 @@ from modelanvil.api.views._workspace.examples import (
     CapturedExchangeViewSet,
     CaptureSettingsInput,
     ExampleSerializer,
+    ChatReplyRatingSerializer,
+    ChatReplyRatingViewSet,
     ExampleViewSet,
     KeepInput,
 )
@@ -61,7 +63,7 @@ __all__ = [
     'ComparisonInput', 'ComparisonSerializer', 'ComparisonViewSet',
     'CompletionEventRenderer', 'CompletionInput', 'CompletionStream',
     'ConversationSerializer', 'ConversationViewSet', 'DeploymentViewSet',
-    'ExampleSerializer', 'ExampleViewSet', 'ImportInput', 'ImportSerializer',
+    'ChatReplyRatingSerializer', 'ChatReplyRatingViewSet', 'ExampleSerializer', 'ExampleViewSet', 'ImportInput', 'ImportSerializer',
     'InferenceViewSet', 'KeepInput', 'ModelImportViewSet', 'PresetSerializer',
     'PresetViewSet', 'TestRunInput', 'TestSetSerializer', 'TestSetViewSet',
     '_clean_text', '_cycle_json', '_deployment_json', '_external_inference',

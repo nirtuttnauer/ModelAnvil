@@ -1,7 +1,7 @@
 """Saved chat examples and captured traffic exchanges."""
 import json
 
-from rest_framework import serializers
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -11,7 +11,7 @@ from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.runners import traffic_capture
 from modelanvil.runners.inference import validate_messages
-from modelanvil.runners.models import CapturedExchange, ChatExample, TrafficCapture
+from modelanvil.runners.models import CapturedExchange, ChatExample, ChatReplyRating, TrafficCapture
 
 MAX_CHAT_EXAMPLES = 1000
 
@@ -181,3 +181,34 @@ class CapturedExchangeViewSet(TenantScopedViewSet):
         """Delete every recorded exchange that was not kept. Kept ones already live on as training examples."""
         deleted, _ = self.get_queryset().exclude(status='kept').delete()
         return Response({'deleted': deleted})
+
+
+class ChatReplyRatingSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = ChatReplyRating
+        fields = ['rating_id', 'conversation_id', 'message_index', 'rating', 'model_name', 'recorded_by', 'created_at', 'updated_at']
+        read_only_fields = ['rating_id', 'recorded_by', 'created_at', 'updated_at']
+
+
+class ChatReplyRatingViewSet(TenantScopedViewSet):
+    """Thumbs up/down per reply; posting the same turn again replaces its rating."""
+    queryset = ChatReplyRating.objects.all()
+    serializer_class = ChatReplyRatingSerializer
+    lookup_field = 'rating_id'
+    http_method_names = ['get', 'post', 'head', 'options']
+    pagination_class = None
+
+    def get_queryset(self):
+        rows = super().get_queryset().filter(project=selected_project())
+        conversation = self.request.query_params.get('conversation_id')
+        return rows.filter(conversation_id=conversation) if conversation else rows
+
+    def create(self, request, *args, **kwargs):
+        serializer = self.get_serializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        values = serializer.validated_data
+        record, created = ChatReplyRating.all_objects.update_or_create(
+            tenant_id=get_active_tenant(), conversation_id=values['conversation_id'], message_index=values['message_index'],
+            defaults={'project': selected_project(), 'rating': values['rating'],
+                      'model_name': values.get('model_name', ''), 'recorded_by': str(request.user.pk)})
+        return Response(self.get_serializer(record).data, status=status.HTTP_201_CREATED if created else status.HTTP_200_OK)

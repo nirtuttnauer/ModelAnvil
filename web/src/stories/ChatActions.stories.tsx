@@ -31,6 +31,11 @@ const meta = {
         const data = [answer.slice(0, 30), answer.slice(30)].map(content => `data: ${JSON.stringify({ id, choices: [{ delta: { content } }] })}\n\n`).join('') + 'data: [DONE]\n\n';
         return new HttpResponse(data, { headers: { 'Content-Type': 'text/event-stream' } });
       }),
+      http.get('/api/v1/chat-reply-ratings/', () => HttpResponse.json([])),
+      http.post('/api/v1/chat-reply-ratings/', async ({ request }) => {
+        const body = await request.json() as Record<string, unknown>;
+        return HttpResponse.json({ rating_id: 'rate-1', conversation_id: body.conversation_id, message_index: body.message_index, rating: body.rating }, { status: 201 });
+      }),
       http.post('/api/v1/chat-conversations/', async ({ request }) => {
         const body = await request.json() as typeof conversations[0]; savedBody = body;
         const saved = { ...body, conversation_id: conversationId, revision_no: 1 };

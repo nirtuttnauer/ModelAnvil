@@ -317,6 +317,27 @@ class ChatExample(TenantContextModel):
         ordering = ('-created_at',)
 
 
+class ChatReplyRating(TenantContextModel):
+    """A thumbs up/down on one assistant reply, one row per conversation turn."""
+
+    class Rating(models.TextChoices):
+        UP = "up", "Helpful"
+        DOWN = "down", "Not helpful"
+
+    rating_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey("identity.Project", on_delete=models.CASCADE, related_name="chat_reply_ratings")
+    conversation_id = models.CharField(max_length=64)
+    message_index = models.PositiveIntegerField()
+    rating = models.CharField(max_length=8, choices=Rating.choices)
+    model_name = models.CharField(max_length=180, blank=True)
+    recorded_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        ordering = ("-updated_at",)
+        constraints = [models.UniqueConstraint(fields=("tenant_id", "conversation_id", "message_index"),
+                                               name="chat_reply_rating_turn_uniq")]
+
+
 class ChatComparison(TenantContextModel):
     review_campaign = models.ForeignKey('annotation.LabelingCampaign', on_delete=models.PROTECT,
         null=True, blank=True, related_name='arena_comparisons')
