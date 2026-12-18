@@ -9,7 +9,7 @@ type Story = StoryObj<typeof meta>;
 const submitted = (path: string) => [...demoRequests].reverse().find(request => request.path === path && request.method === 'POST')?.body;
 async function readyWorkspace(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
+  await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
 async function readySelect(select: HTMLElement, index = 1) {
@@ -32,7 +32,7 @@ export const EvaluationSuite: Story = {
     await userEvent.clear(row.getByLabelText('Expected response'));
     await userEvent.type(row.getByLabelText('Expected response'), ' exact answer ');
     await userEvent.click(canvas.getByRole('button', { name: 'Pin evaluation suite' }));
-    await expect(canvas.findByText('Suite r1 pinned as protected evaluation with 1 source group.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Suite r1 pinned as protected evaluation with 1 source group.')).toBeVisible());
     await expect(submitted('/api/v1/evaluation-suites/register-cpu/')).toMatchObject({ name: 'Form-built checks', protected_role: 'protected_eval', cases: [{ case_id: 'case-1', input_prompt: 'Exact prompt\n', expected_output: ' exact answer ', slice: 'general', source_group_id: 'held-out' }] });
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
@@ -80,7 +80,7 @@ export const WorkflowInputs: Story = {
     await userEvent.selectOptions(fields.getByLabelText('Value type'), 'number');
     await userEvent.type(fields.getByLabelText('Value'), '0');
     await userEvent.click(canvas.getByRole('button', { name: 'Queue job' }));
-    await expect(canvas.findByText('Job “Form-built job” created. Current state: queued.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Job “Form-built job” created. Current state: queued.')).toBeVisible());
     await expect(submitted('/api/v1/jobs/')?.payload).toEqual({ attempts: 0 });
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
@@ -124,7 +124,7 @@ export const AlignmentSettings: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Verification method'), 'numeric_tolerance');
     await userEvent.type(canvas.getByLabelText('Numeric tolerance'), '0');
     await userEvent.click(canvas.getByRole('button', { name: 'Create alignment configuration' }));
-    await expect(canvas.findByText('Alignment plan saved with verified preference bytes. Execute when ready.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Alignment plan saved with verified preference bytes. Execute when ready.')).toBeVisible());
     await expect(submitted('/api/v1/alignment-runs/')).toMatchObject({ algorithm: 'verifier_rl', hyperparameters: { learning_rate: 0.01 }, verifier_spec: { type: 'numeric_tolerance', tolerance: 0 } });
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';

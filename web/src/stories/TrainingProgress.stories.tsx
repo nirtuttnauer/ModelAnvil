@@ -70,7 +70,7 @@ export const Completed: Story = { parameters: { progressState: 'completed' }, pl
 export const SmallValidationLoss: Story = { parameters: { progressState: 'small-loss' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   // The before/after reveal keeps tiny losses readable instead of rounding them to zero.
-  await expect(canvas.findByText('3.838')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('3.838')).toBeVisible());
   await expect(canvas.getByText('0.0003534')).toBeVisible();
   await expect(canvas.getByText('100% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';

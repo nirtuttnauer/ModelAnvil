@@ -129,7 +129,7 @@ export const ChatComposerKeyboard: Story = {
     await expect(message).toHaveValue('First line\nSecond line');
     expect(savedBody).toBeNull();
     await userEvent.keyboard('{Enter}');
-    await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Conversation saved.')).toBeVisible());
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
     const heading = await transcript.findByRole('heading', { name: 'Example answer' });
     await waitFor(() => expect(heading).toBeVisible());

@@ -14,7 +14,7 @@ export const FirstTrainingSetup: Story = { parameters: { demoRoute: '#training' 
   context.msw.use(http.get('/api/v1/training-runs/', () => HttpResponse.json({ results: [], next: null })));
 }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('button', { name: 'Use this model' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('button', { name: 'Use this model' })).toBeVisible());
   await waitFor(() => expect(canvas.queryByLabelText('Loaded training summary')).not.toBeInTheDocument());
   expect(canvas.queryByRole('complementary', { name: 'Run summary' })).not.toBeInTheDocument();
   expect(canvas.queryByLabelText('Training plan')).not.toBeInTheDocument();
@@ -25,13 +25,13 @@ export const FirstTrainingSetup: Story = { parameters: { demoRoute: '#training' 
 
 export const DatasetUpload: Story = { parameters: { demoRoute: '#datasets' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('heading', { name: 'Upload and prepare a dataset', level: 2 })).resolves.toBeVisible();
-  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Upload and prepare a dataset', level: 2 })).toBeVisible());
+  await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
   const name = canvas.getByLabelText('Dataset name');
   await expect(name).toBeVisible();
   await waitFor(() => expect(name).toBeEnabled());
   await userEvent.type(name, 'My custom examples');
-  await expect(canvas.findByText('Draft saved in this tab')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('Draft saved in this tab')).toBeVisible());
   await expect(canvas.getByLabelText('Validation percentage')).not.toBeVisible();
   await userEvent.click(canvas.getByText('Split and cleanup options', { selector: 'summary' }));
   await expect(canvas.getByLabelText('Validation percentage')).toBeVisible();
@@ -43,7 +43,7 @@ export const DatasetUpload: Story = { parameters: { demoRoute: '#datasets' }, pl
 
 export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('heading', { name: 'Models', level: 1 })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Models', level: 1 })).toBeVisible());
   await expect(canvas.queryByRole('dialog', { name: 'Add a model' })).not.toBeInTheDocument();
   const add = await canvas.findByRole('button', { name: 'Add model' });
   await waitFor(() => expect(add).toBeEnabled());
@@ -55,7 +55,7 @@ export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play:
   await expect(canvas.getByText('Model runtime compatibility', { selector: 'summary' })).not.toBeVisible();
   await userEvent.click(canvas.getByText('Advanced', { selector: 'summary' }));
   await userEvent.click(canvas.getByText('Model runtime compatibility', { selector: 'summary' }));
-  await expect(canvas.findByText('Library policy assistant')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('Library policy assistant')).toBeVisible());
   passed(canvasElement);
 } };
 
@@ -76,7 +76,7 @@ export const WorkflowDetails: Story = { parameters: { demoRoute: '#workflows' },
 
 export const AuditFilters: Story = { parameters: { demoRoute: '#audit' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('heading', { name: 'Events' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Events' })).toBeVisible());
   await expect(canvas.getByLabelText('Actor ID')).not.toBeVisible();
   const toggle = canvas.getByText('More audit filters', { selector: 'summary' });
   await userEvent.click(toggle); await userEvent.type(canvas.getByLabelText('Actor ID'), 'reviewer-42');

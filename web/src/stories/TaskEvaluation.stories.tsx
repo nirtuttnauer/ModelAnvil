@@ -71,7 +71,7 @@ type Story = StoryObj<typeof meta>;
 export const ChooseScorer: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('combobox', { name: 'How to score answers' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('combobox', { name: 'How to score answers' })).toBeVisible());
     await waitFor(() => expect(canvas.getByRole('option', { name: 'Automatic: Classification labels' })).toBeInTheDocument());
     await userEvent.click(canvas.getByRole('checkbox', { name: /I confirm/ }));
   },
@@ -80,8 +80,8 @@ export const BeforeAndAfter: Story = {
   parameters: { evaluationState: 'completed' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: 'Before and after' })).resolves.toBeVisible();
-    await expect(canvas.findByText('+41.7 points')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Before and after' })).toBeVisible());
+    await waitFor(async () => expect(await canvas.findByText('+41.7 points')).toBeVisible());
     await userEvent.click(await canvas.findByRole('checkbox', { name: 'Only cases that changed' }));
     await waitFor(() => expect(canvas.getAllByText('Better').length).toBe(6));
   },
