@@ -70,12 +70,12 @@ export function TrainingAdvice({ token, base, dataset, hardware, current, allowL
     {loading && !advice && <p className="muted" role="status">{t('advice.loading')}</p>}
     {advice && plan && <>
       <dl className="training-advice-grid">
-        <div><dt>{t('train.details.method')}</dt><dd>{METHOD_LABELS[plan.method]}</dd><p>{advice.reasons.method}</p></div>
-        <div><dt>{t('train.form.learningRate')}</dt><dd className="mono">{formatRate(plan.learning_rate)}</dd><p>{advice.reasons.learning_rate}</p></div>
-        <div><dt>{t('advice.epochs')}</dt><dd>{plan.epochs}</dd><p>{advice.reasons.epochs}</p></div>
-        <div><dt>{t('advice.batch')}</dt><dd>{plan.micro_batch_size} × {(plan.devices ?? 1) > 1 ? `${plan.devices} × ` : ''}{plan.gradient_accumulation_steps} = {plan.effective_batch_size}</dd><p>{advice.reasons.batch}</p></div>
-        <div><dt>{t('advice.sequence')}</dt><dd>{t('advice.tokens', { count: plan.sequence_length })}{plan.packing ? ` · ${t('advice.packed')}` : ''}</dd><p>{advice.reasons.sequence_length}</p></div>
-        <div><dt>{t('advice.time')}</dt><dd>{formatMinutes(advice.minutes)}</dd><p>{advice.dataset.examples ? t('advice.datasetSize', { count: advice.dataset.examples, tokens: advice.dataset.mean_tokens }) : t('advice.addDataset')}</p></div>
+        <div><dt>{t('train.details.method')}</dt><dd>{METHOD_LABELS[plan.method]}<p>{advice.reasons.method}</p></dd></div>
+        <div><dt>{t('train.form.learningRate')}</dt><dd className="mono">{formatRate(plan.learning_rate)}<p>{advice.reasons.learning_rate}</p></dd></div>
+        <div><dt>{t('advice.epochs')}</dt><dd>{plan.epochs}<p>{advice.reasons.epochs}</p></dd></div>
+        <div><dt>{t('advice.batch')}</dt><dd>{plan.micro_batch_size} × {(plan.devices ?? 1) > 1 ? `${plan.devices} × ` : ''}{plan.gradient_accumulation_steps} = {plan.effective_batch_size}<p>{advice.reasons.batch}</p></dd></div>
+        <div><dt>{t('advice.sequence')}</dt><dd>{t('advice.tokens', { count: plan.sequence_length })}{plan.packing ? ` · ${t('advice.packed')}` : ''}<p>{advice.reasons.sequence_length}</p></dd></div>
+        <div><dt>{t('advice.time')}</dt><dd>{formatMinutes(advice.minutes)}<p>{advice.dataset.examples ? t('advice.datasetSize', { count: advice.dataset.examples, tokens: advice.dataset.mean_tokens }) : t('advice.addDataset')}</p></dd></div>
       </dl>
       <div className="training-advice-memory">
         <div className="training-advice-memory-head">
