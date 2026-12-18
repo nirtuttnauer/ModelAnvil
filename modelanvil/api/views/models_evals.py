@@ -494,7 +494,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
     @transaction.atomic
     def execute(self, request, run_id=None):
         from modelanvil.core.tenancy import get_active_project
-        from modelanvil.runners.eval_executor import execute_local_character
+        from modelanvil.runners.eval_executor import execute_local_evaluation
         run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         if request.data.get('profile', run.protocol_ref.get('profile')) != run.protocol_ref.get('profile'):
             raise serializers.ValidationError('The requested evaluation profile does not match this prepared run.')
@@ -523,9 +523,9 @@ class EvaluationRunViewSet(TenantScopedViewSet):
             return Response(self.get_serializer(run).data)
         if run.status != EvaluationRun.Status.PENDING:
             raise serializers.ValidationError('Only a pending evaluation can be executed.')
-        max_tokens = serializers.IntegerField(min_value=1, max_value=32).run_validation(request.data.get('max_tokens', 8))
+        max_tokens = serializers.IntegerField(min_value=1, max_value=256).run_validation(request.data.get('max_tokens', 8))
         try:
-            execute_local_character(run, tenant=get_active_tenant(), project=get_active_project() or run.project_id, max_tokens=max_tokens)
+            execute_local_evaluation(run, tenant=get_active_tenant(), project=get_active_project() or run.project_id, max_tokens=max_tokens)
         except (ValueError, TypeError, KeyError) as exc:
             raise serializers.ValidationError({'execution': str(exc)}) from exc
         run.refresh_from_db()

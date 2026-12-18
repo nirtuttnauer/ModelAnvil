@@ -236,6 +236,45 @@ def run_baseline_evaluation(suite_version: EvaluationSuiteVersion, candidate_mod
     return execute_evaluation_run(run, runner_fn, decoding_params=decoding_params)
 
 
+def execute_local_evaluation(run, *, tenant, project, max_tokens):
+    """Run a pending evaluation in this process on whichever local runtime the candidate uses."""
+    from modelanvil.runners.training import general_runtime, runtime as character_runtime
+    if run.candidate_model_version.architecture_ref in (character_runtime.RUNTIME_ID, general_runtime.RUNTIME_ID):
+        return execute_local_character(run, tenant=tenant, project=project, max_tokens=max_tokens)
+    return execute_local_snapshot(run, tenant=tenant, project=project, max_tokens=max_tokens)
+
+
+def execute_local_snapshot(run, *, tenant, project, max_tokens):
+    """Score an imported or trained Safetensors/MLX snapshot through the shared local inference session."""
+    from modelanvil.identity.models import check_resource_access
+    from modelanvil.runners.capabilities import model_capabilities
+    from modelanvil.runners.inference import generate, local_session
+    validate_local_suite(run.suite_version.cases, run.suite_version.scorer_type, run.suite_version.scorer_config)
+    if not check_resource_access(run.suite_version, project, tenant):
+        raise ValueError('Evaluation suite is unavailable in this project.')
+    version = run.candidate_model_version
+    if run.baseline_model_version_id:
+        raise ValueError('Baseline comparison needs the CPU reference runtime; run the candidate alone or use a worker.')
+    capability = model_capabilities(version)['chat']
+    if not capability['eligible']:
+        raise ValueError(capability.get('reason') or 'This model cannot be loaded for local evaluation.')
+    devices = capability.get('devices') or []
+    device = 'cpu' if 'cpu' in devices else (devices[0] if devices else 'cpu')
+    pins = {'version': str(version.model_version_id), 'suite_version_id': str(run.suite_version.suite_version_id),
+            'scorer_version': SCORER_VERSION, 'decoding': 'greedy', 'prompt_format': 'plain', 'device': device,
+            'environment': {'runtime': 'modelanvil.local-snapshot', 'device': device, 'prompt_format': 'plain',
+                            'decoding': 'greedy', 'scorer_version': SCORER_VERSION}}
+    run.protocol_ref = {'max_tokens': max_tokens, 'decoding': 'greedy', 'pins': pins,
+        'execution_evidence': {'level': 'integrated_execution',
+            'source': 'Actual bounded local snapshot inference through the shared runtime; production qualification unavailable.'}}
+    with local_session(version, tenant=tenant, project=project, device=device) as session:
+        def predict(prompt, params):
+            return ''.join(part.get('text', '') for part in generate(
+                session, [{'role': 'user', 'content': prompt}], max_tokens=params['max_tokens'],
+                temperature=0, prompt_format='plain'))
+        execute_evaluation_run(run, predict, decoding_params={'max_tokens': max_tokens})
+
+
 def execute_local_character(run, *, tenant, project, max_tokens):
     """Run a pending evaluation of a CPU character model in this process, from checksum-verified committed weights."""
     from modelanvil.identity.models import check_resource_access

@@ -245,6 +245,24 @@ class ModelWorkspaceTests(TransactionTestCase):
                     with self.assertRaises(ValueError):
                         snapshot(version, self.tenant.pk, self.project.pk)
 
+    def test_imported_snapshot_evaluates_through_the_shared_local_runtime(self):
+        imported = self.import_model()
+        self.assertEqual(imported.status_code, 201, imported.data)
+        from modelanvil.runners.models import ModelVersion
+        version = ModelVersion.all_objects.get(model_version_id=imported.data['candidate_id'])
+        suite = self.client.post('/api/v1/evaluation-suites/register-cpu/', {
+            'name': 'Imported snapshot eval', 'protected_role': 'protected_eval', 'scorer_type': 'substring',
+            'cases': [{'case_id': 'one', 'input_prompt': 'hello', 'expected_output': '', 'source_group_id': 'group-a'}]},
+            format='json')
+        self.assertEqual(suite.status_code, 201, suite.content)
+        created = self.client.post('/api/v1/evaluation-runs/', {'suite_version': suite.data['id'],
+                                                                'candidate_model_version': version.pk}, format='json')
+        self.assertEqual(created.status_code, 201, created.content)
+        executed = self.client.post(f"/api/v1/evaluation-runs/{created.data['run_id']}/execute/", {'max_tokens': 4}, format='json')
+        self.assertEqual(executed.status_code, 200, executed.content)
+        self.assertEqual(executed.data['status'], 'completed')
+        self.assertEqual(executed.data['protocol_ref']['pins']['environment']['runtime'], 'modelanvil.local-snapshot')
+
     def test_real_local_import_repeat_and_completion_matches_framework(self):
         response = self.import_model()
         self.assertEqual(response.status_code, 201, response.data)
