@@ -429,6 +429,8 @@ export const workbench = {
   'bank.history': ['Acquisition history', 'היסטוריית הורדות', 'Historial de descargas', 'Beschaffungsverlauf'],
   'bank.saved': ['Saved acquisition', 'הורדה שמורה', 'Descarga guardada', 'Gespeicherte Beschaffung'],
   'bank.viewSource': ['View original source', 'צפייה במקור המקורי', 'Ver la fuente original', 'Originalquelle ansehen'],
+  'ann.sampleFirstRun': ['Try labeling sample requests and export your work without a model or GPU.', 'תייגו פניות לדוגמה וייצאו את התוצאה בלי מודל או GPU.', 'Etiqueta solicitudes de ejemplo y exporta tu trabajo sin un modelo ni GPU.', 'Labeln Sie Beispielanfragen und exportieren Sie Ihre Arbeit ohne Modell oder GPU.'],
+  'ann.openLabeling': ['Open labeling', 'פתיחת תיוג', 'Abrir etiquetado', 'Labeling öffnen'],
   'ann.campaignCreated': ['Campaign created. Add source samples to begin review.', 'הקמפיין נוצר. הוסיפו דגימות מקור כדי להתחיל בבדיקה.', 'Campaña creada. Añade muestras de origen para empezar la revisión.', 'Kampagne erstellt. Fügen Sie Quellproben hinzu, um mit der Prüfung zu beginnen.'],
   'ann.cycleOpened': ['Cycle {cycle} opened with {count} samples.', 'מחזור {cycle} נפתח. דגימות: {count}.', 'Ciclo {cycle} abierto con {count} muestras.', 'Zyklus {cycle} mit {count} Proben geöffnet.'],
   'ann.chooseValid': ['Choose a valid label before saving.', 'בחרו תווית תקינה לפני השמירה.', 'Elige una etiqueta válida antes de guardar.', 'Wählen Sie vor dem Speichern ein gültiges Label.'],
