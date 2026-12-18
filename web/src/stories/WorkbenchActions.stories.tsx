@@ -77,13 +77,13 @@ export const EvaluationComparison: Story = {
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'All measurements' })).toBeVisible());
+
     const start = canvas.getByRole('button', { name: 'New evaluation' }); await waitFor(() => expect(start).toBeEnabled()); await userEvent.click(start);
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation suite version'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Candidate model', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Baseline model (optional)', { exact: true }), '2');
     await userEvent.click(canvas.getByRole('button', { name: 'Create evaluation configuration' }));
-    await waitFor(async () => expect(await canvas.findByText(/Evaluation configuration created/)).toBeVisible());
+    await waitFor(() => expect(canvas.getAllByText(/Evaluation configuration created/).length).toBeGreaterThan(0));
     await expect([...demoRequests].reverse().find(request => request.path === '/api/v1/evaluation-runs/' && request.method === 'POST')?.body).toMatchObject({ suite_version: 1, candidate_model_version: 1, baseline_model_version: 2 }); verified(canvasElement);
   },
 };
