@@ -13,12 +13,13 @@ import { allResources, downloadAnnotationSnapshot, type RegisteredModel, type Sn
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/shared/Charts';
-import { campaignFromHash, campaignOverride, initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
+import { campaignFromHash, campaignOverride, initialLabel, isTypingTarget, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
 import './styles/ml-pages.css';
 import './styles/annotation.css';
 import { ApplicationFeedback } from '../components/annotation/ApplicationFeedback';
 import { CampaignCycleSetup, emptyCycle, type CampaignCycleConfig } from '../components/annotation/CampaignCycleSetup';
 import { useReviewOnly } from '../components/access/Access';
+import { modifierKey } from '../components/shell/KeyboardShortcuts';
 import { t } from '../i18n';
 
 function kindLabel(kind: string): string {
@@ -65,7 +66,7 @@ function spanRows(raw: string): boolean {
   catch { return false; }
 }
 export function AnnotationPage({ token, refreshKey }: { token: string; refreshKey: number }) {
-  const campaignFormId = useId(), batchFormId = useId();
+  const campaignFormId = useId(), batchFormId = useId(), keyHintId = useId();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [models, setModels] = useState<RegisteredModel[]>([]);
   const selectionDraft = useDraft('annotation-selection', { campaignId: campaignFromHash(window.location.hash), batchId: '', taskId: '', blindReview: false as boolean });
@@ -233,7 +234,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       if (autoAdvance && !updated.needs_adjudication) {
         const remaining = tasks.map(entry => entry.task_id === updated.task_id ? updated : entry);
         const next = nextPending(remaining, task.task_id);
-        if (next) { setTaskId(next); requestAnimationFrame(() => editorRef.current?.focus({ preventScroll: true })); }
+        if (next) { setTaskId(next); focusEditor(); }
       }
       setNotice(updated.needs_adjudication ? t('ann.savedEscalated', { sample: sampleName(task) }) : t('ann.saved', { sample: sampleName(task) }));
     } catch (e) {
@@ -320,20 +321,34 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
     const next = visibleTasks[taskIndex + direction];
     if (next && !busy) setTaskId(next.task_id);
   }
-  function reviewKeys(e: React.KeyboardEvent<HTMLElement>) {
-    if (e.repeat || busy) return;
+  const labelOptions = campaign?.label_schema.kind === 'classification' ? campaign.label_schema.classes : campaign?.label_schema.kind === 'preference_ranking' ? preferenceLabels : [];
+  // Review keys work anywhere on the page while a sample is open, not only while the editor has focus. Fields that take
+  // typing keep their keys (Find sample, campaign forms), except Ctrl/⌘+Enter and Alt+arrows inside the editor itself.
+  function reviewKeys(e: KeyboardEvent) {
+    if (e.repeat || e.defaultPrevented || busy || document.querySelector('dialog[open]')) return;
+    const target = e.target instanceof HTMLElement ? e.target : null;
+    const typing = isTypingTarget(target);
+    if (typing && !(target && editorRef.current?.contains(target))) return;
     if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
       e.preventDefault(); if (!reviewBlocked && labelValid) void review('corrected'); return;
     }
     if (e.altKey && ['ArrowLeft', 'ArrowRight'].includes(e.key)) {
       e.preventDefault(); navigate(e.key === 'ArrowLeft' ? -1 : 1); return;
     }
-    const target = e.target as HTMLElement;
-    if (e.ctrlKey || e.metaKey || e.altKey || target.closest('input, textarea, select, button, [contenteditable="true"]')) return;
-    const options = campaign?.label_schema.kind === 'classification' ? campaign.label_schema.classes : campaign?.label_schema.kind === 'preference_ranking' ? preferenceLabels : [];
+    if (e.ctrlKey || e.metaKey || e.altKey || typing) return;
     const number = Number(e.key);
-    if (!reviewBlocked && /^[1-9]$/.test(e.key) && options[number - 1]) { e.preventDefault(); setLabel(options[number - 1]); }
+    if (!reviewBlocked && /^[1-9]$/.test(e.key) && labelOptions[number - 1]) { e.preventDefault(); setLabel(labelOptions[number - 1]); }
   }
+  const latestReviewKeys = useRef(reviewKeys);
+  useEffect(() => { latestReviewKeys.current = reviewKeys; });
+  const reviewing = !!task;
+  useEffect(() => {
+    if (!reviewing) return;
+    const keydown = (event: KeyboardEvent) => latestReviewKeys.current(event);
+    window.addEventListener('keydown', keydown);
+    return () => window.removeEventListener('keydown', keydown);
+  }, [reviewing]);
+  const focusEditor = () => requestAnimationFrame(() => editorRef.current?.focus({ preventScroll: true }));
   const dialogOpen = setup || importOpen;
   const errorNotice = error ? <Notice tone="error" role="alert">{error}</Notice> : null;
   const batchReady = !!batch && !queueLoading && tasks.length === batch.sample_count && batch.reviewed_count === batch.sample_count && !flaggedCount && batch.status !== 'closed';
@@ -386,11 +401,11 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
               <p className="annotation-queue-count">{t('ann.queueCount', { shown: String(visibleTasks.length), total: String(tasks.length) })}</p>
             </div>
             <div className="annotation-queue-list">
-              {visibleTasks.map(entry => <div className="annotation-queue-row" key={entry.task_id}><Button type="button" disabled={busy} aria-current={taskId === entry.task_id ? 'true' : undefined} className={`queue-item ${taskId === entry.task_id ? 'selected' : ''}`} onClick={() => setTaskId(entry.task_id)}><strong>{sampleName(entry)}</strong><span>{entry.needs_adjudication ? t('ann.needsAdjudication') : entry.latest_review ? statusLabel(entry.latest_review.decision) : t('ann.awaiting')}</span></Button><Identifier value={entry.sample_ref} label={t('ann.sourceId')} /></div>)}
+              {visibleTasks.map(entry => <div className="annotation-queue-row" key={entry.task_id}><Button type="button" disabled={busy} aria-current={taskId === entry.task_id ? 'true' : undefined} className={`queue-item ${taskId === entry.task_id ? 'selected' : ''}`} onClick={() => { setTaskId(entry.task_id); focusEditor(); }}><strong>{sampleName(entry)}</strong><span>{entry.needs_adjudication ? t('ann.needsAdjudication') : entry.latest_review ? statusLabel(entry.latest_review.decision) : t('ann.awaiting')}</span></Button><Identifier value={entry.sample_ref} label={t('ann.sourceId')} /></div>)}
               {!queueLoading && !visibleTasks.length && <p className="muted">{t('ann.noMatch')}{(search || queueFilter !== 'all') && <Button type="button" variant="quiet" size="sm" onClick={() => { setSearch(''); setQueueFilter('all'); }}>{t('ann.clearFilters')}</Button>}</p>}
             </div>
           </section>
-          {task && <section ref={editorRef} tabIndex={-1} aria-label={t('ann.reviewSample', { sample: sampleName(task) })} className="review-editor" onKeyDown={reviewKeys}>
+          {task && <section ref={editorRef} tabIndex={-1} aria-label={t('ann.reviewSample', { sample: sampleName(task) })} className="review-editor" aria-describedby={canReview ? keyHintId : undefined}>
             <div className="annotation-review-toolbar">
               <Button type="button" size="sm" aria-label={t('ann.previousSample')} disabled={busy || taskIndex <= 0} onClick={() => navigate(-1)}>{t('ann.previous')}</Button>
               <span>{taskIndex >= 0 ? t('ann.position', { n: String(taskIndex + 1), total: String(visibleTasks.length) }) : t('ann.outside')}</span>
@@ -415,9 +430,13 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
                 : campaign.label_schema.kind === 'ner_span' && spanRows(label) ? <RecordListEditor title={t('ann.entitySpans')} itemName={t('ann.entitySpan')} fields={spanFields} value={label} onChange={setLabel} disabled={busy || !canReview} description={t('ann.spanHelp')} />
                 : ['ner_span', 'rubric_scoring'].includes(campaign.label_schema.kind) ? <ObjectFields title={campaign.label_schema.kind === 'ner_span' ? t('ann.entityLabels') : t('ann.rubricScores')} value={label} onChange={setLabel} disabled={busy || !canReview} nameLabel={campaign.label_schema.kind === 'rubric_scoring' ? t('ann.criterion') : t('ann.fieldName')} valueLabel={campaign.label_schema.kind === 'rubric_scoring' ? t('ann.score') : t('ann.value')} defaultKind={campaign.label_schema.kind === 'rubric_scoring' ? 'number' : 'text'} />
                 : <MultilineControl label={t('ann.humanLabel')} disabled={busy || !canReview} rows={7} value={label} onChange={e => setLabel(e.target.value)} />}
+              {canReview && <p className="annotation-key-hint" id={keyHintId}>
+                {labelOptions.length > 0 && <><span><kbd>1</kbd>{labelOptions.length > 1 && <>–<kbd>{Math.min(labelOptions.length, 9)}</kbd></>} {t('shortcuts.chooseLabel')}</span><span aria-hidden="true"> · </span></>}
+                <span><kbd>{modifierKey}</kbd>+<kbd>Enter</kbd> {t('shortcuts.saveLabel')}</span><span aria-hidden="true"> · </span>
+                <span><kbd>Alt</kbd>+<kbd>←</kbd>/<kbd>→</kbd> {t('shortcuts.moveSamples')}</span>
+              </p>}
               {canReview && <div className="annotation-review-actions"><Button type="button" variant="primary" disabled={reviewBlocked || !labelValid} onClick={() => void review('corrected')}>{busy ? t('ann.saving') : autoAdvance ? t('ann.saveNext') : t('ann.save')}</Button>{!blindReview && task.content.draft_prediction && <Button type="button" size="sm" disabled={reviewBlocked || !labelValid || label !== initialLabel({ ...task, latest_review: null })} onClick={() => void review('accepted_without_edit')}>{t('ann.accept')}</Button>}<Button type="button" size="sm" disabled={reviewBlocked} onClick={() => void review('rejected')}>{t('ann.reject')}</Button><Button type="button" size="sm" disabled={reviewBlocked} onClick={() => void review('skipped')}>{t('ann.skip')}</Button><Button type="button" size="sm" disabled={busy || !!task.needs_adjudication} onClick={() => void mutate<Task>(`${taskPath}escalate/${blindQuery}`, { reason: 'Reviewer requested adjudication.' }, updated => setTasks(current => current.map(entry => entry.task_id === updated.task_id ? updated : entry)))}>{t('ann.escalate')}</Button>{task.needs_adjudication && assignmentAllowed && <Button type="button" size="sm" disabled={busy || !labelValid || staleDraft || conflict} onClick={() => void review('corrected', true)}>{t('ann.adjudicate')}</Button>}</div>}
               {!canReview && <p className="muted">{!online ? t('ann.reconnect') : batch.status === 'closed' ? t('ann.closedNote') : t('ann.resumeNote')}</p>}
-              <Disclosure summary={t('ann.shortcuts')} variant="quiet"><p className="muted">{t('ann.shortcutsHelp')}</p></Disclosure>
               <div data-ui="actions"><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => void loadHistory()}>{t('ann.viewHistory')}</Button></div>
               {history && <div className="review-history"><h4>{t('ann.history')}</h4>{history.length ? history.map(r => <Disclosure key={r.record_id} variant="quiet" summary={t('ann.historyItem', { n: String(r.revision_no), decision: statusLabel(r.decision), when: new Date(r.created_at).toLocaleString() })}><p className="muted">{t('ann.reviewer')} <Identifier value={r.reviewer_id} label={t('ann.reviewerId')} /> {t('ann.review')} <Identifier value={r.record_id} label={t('ann.reviewId')} /></p><DataInspector value={{ original_prediction: r.original_prediction, human_label: r.human_label }} /></Disclosure>) : <p className="muted">{t('ann.noReviews')}</p>}{historyNext && <Button type="button" size="sm" disabled={busy} onClick={() => void loadHistory(true)}>{t('ann.loadEarlier')}</Button>}</div>}
             </div>

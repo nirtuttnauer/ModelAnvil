@@ -204,6 +204,11 @@ export const en = {
   'shortcuts.moveTabs': 'Move between tabs',
   'shortcuts.firstLast': 'First or last tab',
   'shortcuts.or': 'or',
+  'shortcuts.chooseLabel': 'Choose a label',
+  'shortcuts.saveLabel': 'Save the label',
+  'shortcuts.previousSample': 'Previous sample',
+  'shortcuts.nextSample': 'Next sample',
+  'shortcuts.moveSamples': 'Move between samples',
 
   // Sign-in
   'welcome.headline': 'Fine-tune an LLM with your own data.',

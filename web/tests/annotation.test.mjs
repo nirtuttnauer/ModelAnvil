@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_ADVANCE_KEY, autoAdvanceKey, campaignFromHash, campaignOverride, initialLabel, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
+import { AUTO_ADVANCE_KEY, autoAdvanceKey, campaignFromHash, campaignOverride, initialLabel, isTypingTarget, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
 
 const schema = { kind: 'classification', classes: ['positive', 'negative'] };
 const task = (id, review = null, flagged = false) => ({ task_id: id, sample_ref: `sample-${id}`, status: 'pending', needs_adjudication: flagged, assigned_reviewer: '', content: { text: `Source ${id}`, draft_prediction: { predicted_label: 'positive' } }, latest_review: review });
@@ -122,4 +122,13 @@ test('save-advance steps cleanly through a 50-sample batch without pointer navig
   assert.equal(visited[0], 's-1');
   assert.equal(visited[49], 's-50');
   assert.equal(new Set(visited).size, 50);
+});
+
+test('review keys skip fields that take typing but still work on label radios and buttons', () => {
+  for (const element of [{ tagName: 'INPUT', type: 'search' }, { tagName: 'INPUT', type: 'text' }, { tagName: 'INPUT' }, { tagName: 'TEXTAREA' }, { tagName: 'SELECT' }, { tagName: 'DIV', isContentEditable: true }]) {
+    assert.equal(isTypingTarget(element), true, JSON.stringify(element));
+  }
+  for (const element of [null, { tagName: 'INPUT', type: 'radio' }, { tagName: 'INPUT', type: 'checkbox' }, { tagName: 'BUTTON' }, { tagName: 'SECTION' }, { tagName: 'BODY' }]) {
+    assert.equal(isTypingTarget(element), false, JSON.stringify(element));
+  }
 });

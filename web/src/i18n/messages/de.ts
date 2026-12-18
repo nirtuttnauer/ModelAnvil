@@ -200,6 +200,11 @@ export const de: Messages = {
   'shortcuts.moveTabs': 'Zwischen Tabs wechseln',
   'shortcuts.firstLast': 'Erster oder letzter Tab',
   'shortcuts.or': 'oder',
+  'shortcuts.chooseLabel': 'Ein Label wählen',
+  'shortcuts.saveLabel': 'Das Label speichern',
+  'shortcuts.previousSample': 'Vorherige Probe',
+  'shortcuts.nextSample': 'Nächste Probe',
+  'shortcuts.moveSamples': 'Zwischen Proben wechseln',
 
   'welcome.headline': 'Stimme ein LLM mit deinen eigenen Daten ab.',
   'welcome.lede': 'Wähle ein vortrainiertes Modell, lade deine Beispiele hoch und trainiere auf diesem Computer. ModelAnvil übernimmt die Einrichtung.',

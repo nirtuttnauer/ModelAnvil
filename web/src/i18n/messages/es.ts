@@ -200,6 +200,11 @@ export const es: Messages = {
   'shortcuts.moveTabs': 'Moverse entre pestañas',
   'shortcuts.firstLast': 'Primera o última pestaña',
   'shortcuts.or': 'o',
+  'shortcuts.chooseLabel': 'Elegir una etiqueta',
+  'shortcuts.saveLabel': 'Guardar la etiqueta',
+  'shortcuts.previousSample': 'Muestra anterior',
+  'shortcuts.nextSample': 'Muestra siguiente',
+  'shortcuts.moveSamples': 'Cambiar de muestra',
 
   'welcome.headline': 'Ajusta un LLM con tus propios datos.',
   'welcome.lede': 'Elige un modelo preentrenado, sube tus ejemplos y entrena en este equipo. ModelAnvil se encarga de la configuración.',

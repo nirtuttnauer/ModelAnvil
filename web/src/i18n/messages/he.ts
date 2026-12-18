@@ -200,6 +200,11 @@ export const he: Messages = {
   'shortcuts.moveTabs': 'מעבר בין כרטיסיות',
   'shortcuts.firstLast': 'הכרטיסייה הראשונה או האחרונה',
   'shortcuts.or': 'או',
+  'shortcuts.chooseLabel': 'בחירת תווית',
+  'shortcuts.saveLabel': 'שמירת התווית',
+  'shortcuts.previousSample': 'הדגימה הקודמת',
+  'shortcuts.nextSample': 'הדגימה הבאה',
+  'shortcuts.moveSamples': 'מעבר בין דגימות',
 
   'welcome.headline': 'כווננו מודל שפה עם הנתונים שלכם.',
   'welcome.lede': 'בחרו מודל מאומן מראש, העלו את הדוגמאות שלכם ואמנו על המחשב הזה. ModelAnvil דואג להגדרות.',
