@@ -70,7 +70,7 @@ export const TrainingLaunch: Story = {
     await waitFor(async () => expect(await canvas.findByText(/Training started/)).toBeVisible());
     await expect(canvas.getByRole('tab', { name: /Current run/ })).toHaveAttribute('aria-selected', 'true');
     const payload = [...demoRequests].reverse().find(request => request.path === '/api/v1/training-runs/' && request.method === 'POST')?.body;
-    await expect(payload).toMatchObject({ base_model_version: 1, dataset_revision: 1, preflight_token: 'storybook-demo-preflight-only' }); verified(canvasElement);
+    await expect(payload).toMatchObject({ base_model_version: 1, dataset_revision: 1, preflight_token: 'recorded-preflight-token' }); verified(canvasElement);
   },
 };
 export const EvaluationComparison: Story = {
