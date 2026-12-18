@@ -28,7 +28,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
     {!messages.length && !answers.length && (loading || hasModels) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2>
       <p>{modelReady ? baseCompletion ? 'This is a base completion model: give it the start of a passage and it continues it. It does not follow instructions like a chat model.' : t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p>
       {modelReady && baseCompletion && <p className="muted">Try a sentence rather than a question, for example “Once upon a time”.</p>}
-      {modelReady && baseCompletion && !!suggestions?.length && <div className="chat-suggestions" aria-label={baseCompletion ? 'Continuation examples' : 'Suggested prompts'}>
+      {modelReady && !!suggestions?.length && <div className="chat-suggestions" aria-label={baseCompletion ? 'Continuation examples' : 'Suggested prompts'}>
         {suggestions.map(text => <button key={text} type="button" className="chat-suggestion" disabled={locked}
           onClick={() => onUseSuggestion?.(text)}>{text.trimEnd() || text}</button>)}
       </div>}

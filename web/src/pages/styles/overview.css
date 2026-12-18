@@ -72,3 +72,4 @@
 .get-started-progress { display: flex; align-items: center; gap: var(--space-8); margin-top: var(--space-8); }
 .get-started-progress progress { flex: 0 1 180px; height: 6px; accent-color: var(--primary); }
 .get-started-progress span { font-size: var(--type-12); color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.get-started-next { display: inline-flex; align-items: center; gap: var(--space-4); margin-inline-start: var(--space-8); font-size: var(--type-12); color: var(--primary-text); font-weight: var(--weight-medium); }

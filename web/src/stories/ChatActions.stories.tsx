@@ -113,6 +113,18 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const ChatStarterPrompts: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const modelSelect = await canvas.findByLabelText('Model', { exact: true });
+    await waitFor(() => expect(within(modelSelect).getAllByRole('option').length).toBe(3));
+    await userEvent.selectOptions(modelSelect, model);
+    const starter = await canvas.findByRole('button', { name: 'Explain fine-tuning to a new teammate in two sentences.' });
+    await userEvent.click(starter);
+    await expect(canvas.getByLabelText('Message', { exact: true })).toHaveValue('Explain fine-tuning to a new teammate in two sentences.');
+  },
+};
+
 export const CommandPaletteNavigation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
