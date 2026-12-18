@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_COMPLETION_TEMPERATURE, completionSuggestions, defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
+import { DEFAULT_COMPLETION_TEMPERATURE, completionSuggestions, composerModelSummary, defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
 test('guided candidates have readable names without changing other model names', () => {
  assert.equal(modelDisplayName('smollm2-gpu-sft-a83fc687-c592-44bf-a7ff-dc114baa4773'), 'SmolLM2 fine-tune · a83fc687');
  assert.equal(modelDisplayName('My custom model'), 'My custom model');
@@ -64,4 +64,11 @@ test('the empty playground offers continuations for base models and short tasks 
   assert.match(promptSuggestions({ format: 'safetensors', chat_template: '' })[0], /Once upon a time/);
   assert.match(promptSuggestions({ format: 'safetensors', chat_template: '{{x}}' })[0], /fine-tuning/);
   assert.deepEqual(promptSuggestions(undefined), []);
+});
+
+test('the composer summary names the model, its kind and the device', () => {
+  assert.equal(composerModelSummary({ name: 'Tiny base', format: 'safetensors', chat_template: '' }, 'cpu'), 'Tiny base · base completion · cpu');
+  assert.equal(composerModelSummary({ name: 'Chat model', format: 'safetensors', chat_template: '{{x}}' }, 'mlx:0'), 'Chat model · chat · mlx:0');
+  assert.equal(composerModelSummary(undefined, 'cpu'), null);
+  assert.equal(composerModelSummary({ format: 'safetensors' }, 'cpu'), null);
 });

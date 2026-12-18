@@ -156,6 +156,7 @@ export const BaseCompletionDefaults: Story = {
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Tiny base · Demo · base completion' })).toBeInTheDocument());
     await userEvent.selectOptions(select, 'storybook-base-completion');
     await waitFor(async () => expect(await canvas.findByText('Base completion model')).toBeVisible());
+    await expect(canvas.getByText('Tiny base · Demo · base completion · cpu')).toBeVisible();
     await userEvent.click(canvas.getByText('Generation settings', { selector: 'summary' }));
     await expect(canvas.getByLabelText('Temperature')).toHaveValue(0.7);
     await expect(canvas.getByLabelText('Prompt formatting')).toHaveValue('plain');

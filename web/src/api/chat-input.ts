@@ -53,3 +53,10 @@ export function modelDefaults(model: { format: string; devices?: string[]; chat_
   const device = model?.format === 'mlx' ? 'mlx:0' : gpu ?? (devices.includes('cpu') ? 'cpu' : devices[0]);
   return { device, promptFormat: model?.chat_template?.trim() ? 'model' : 'plain' };
 }
+
+/** One compact line under the composer naming the active model and what it is. */
+export function composerModelSummary(model: { name?: string; chat_template?: string; format?: string } | undefined, device: string | undefined): string | null {
+  if (!model?.name) return null;
+  const kind = isBaseCompletionModel(model) ? 'base completion' : 'chat';
+  return [model.name, kind, device].filter(Boolean).join(' · ');
+}

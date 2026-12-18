@@ -12,7 +12,7 @@ import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleDialog } from '../components/chat/SaveExample';
 import { type FailureDraft, ReportFailureDialog } from '../components/chat/ReportFailure';
 import { newTiming, recordChunk } from '../api/generation-stats';
-import { defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
+import { composerModelSummary, defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
 import { matchedBaseModel, modelProvenance, promptMessages, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { resourceHash } from '../api/resource-routes';
 import { allResources } from '../api/resources';
@@ -452,6 +452,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     <ChatComposer prompt={prompt} onPromptChange={setPrompt} busy={busy} locked={locked} voteBusy={voteBusy} attaching={attaching}
       attachments={attachments} fitted={fittedAttachments} contextWarning={contextWarning} baseComparison={baseComparison} baseCompletion={baseCompletion} pairReady={pairReady}
       modelReady={!!model} canRegenerate={messages.length > 0} composerRef={composer} onAttach={attachFiles}
+      modelSummary={composerModelSummary(selectedModel, device)}
       onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
       onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
