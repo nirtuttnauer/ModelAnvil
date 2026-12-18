@@ -34,9 +34,9 @@ GEMMA2_2B = dict(model_type='gemma2', num_hidden_layers=26, hidden_size=2304, in
                  num_key_value_heads=4, head_dim=256, vocab_size=256000, max_position_embeddings=8192)
 PHI3_MINI = dict(model_type='phi3', num_hidden_layers=32, hidden_size=3072, intermediate_size=8192, num_attention_heads=32,
                  num_key_value_heads=32, vocab_size=32064, tie_word_embeddings=False, max_position_embeddings=4096)
-# Published Qwen4-35B-A3B shapes: 40 layers, 30 Gated DeltaNet + 10 Qwen Sparse Attention,
+# A hybrid reference config: 40 layers, 30 linear-attention + 10 sparse-attention,
 # 256 experts (8 routed + 1 shared), four gated residual lanes, a 20.48B n-gram table and an MTP head.
-QWEN4_35B_A3B = dict(model_type='qwen4_moe', num_hidden_layers=40, hidden_size=2048, num_attention_heads=16,
+HYBRID_MOE_35B = dict(model_type='hybrid_moe', num_hidden_layers=40, hidden_size=2048, num_attention_heads=16,
                      num_key_value_heads=2, head_dim=256, vocab_size=248320, tie_word_embeddings=False,
                      max_position_embeddings=1_048_576, num_experts=256, num_experts_per_tok=8,
                      moe_intermediate_size=512, shared_expert_intermediate_size=512, full_attention_interval=4,
@@ -44,9 +44,9 @@ QWEN4_35B_A3B = dict(model_type='qwen4_moe', num_hidden_layers=40, hidden_size=2
                      linear_key_head_dim=128, attn_output_gate=True, index_n_heads=4, index_head_dim=128,
                      indexer_block_size=4, hc_count=4, hc_rank=256, ngram_embedding_rows=160_003_584,
                      ngram_embedding_dim=128, ngram_heads=16, mtp_parameters=860_000_000)
-# DeepSeek-V4.1-Flash-style: 20-layer causal encoder + 20-layer decoder sharing its global KV,
-# MLA latents in an FP4 cache, sliding windows, DeepSeekMoE and Engram conditional memory.
-DEEPSEEK_V41 = dict(model_type='deepseek_v4', num_hidden_layers=40, hidden_size=7168, num_attention_heads=128,
+# An MLA + Engram reference config: 20-layer causal encoder + 20-layer decoder sharing its global KV,
+# MLA latents in a low-precision cache, sliding windows, mixture-of-experts and conditional memory.
+MLA_ENGRAM_REF = dict(model_type='mla_engram', num_hidden_layers=40, hidden_size=7168, num_attention_heads=128,
                     num_key_value_heads=128, head_dim=192, vocab_size=129280, tie_word_embeddings=False,
                     max_position_embeddings=1_048_576, n_routed_experts=384, num_experts_per_tok=6,
                     n_shared_experts=1, moe_intermediate_size=2048, kv_lora_rank=512, qk_rope_head_dim=64,
@@ -102,8 +102,8 @@ class PlannerTests(SimpleTestCase):
         shape = planner.shape_from_config({'model_type': 'gemma3', 'text_config': {**GEMMA2_2B, 'model_type': 'gemma3_text'}})
         self.assertEqual(shape.layers, 26)
 
-    def test_qwen4_hybrid_counts_match_the_published_model(self):
-        shape = planner.shape_from_config(QWEN4_35B_A3B)
+    def test_hybrid_moe_counts_match_the_reference_shape(self):
+        shape = planner.shape_from_config(HYBRID_MOE_35B)
         self.assertEqual((shape.linear_layers, shape.sparse_layers), (30, 10))  # full_attention_interval 4
         counts = planner.parameter_counts(shape)
         self.assertAlmostEqual(counts['total'] / 56.82e9, 1, delta=0.01)  # stored: n-gram table and MTP included
@@ -111,8 +111,8 @@ class PlannerTests(SimpleTestCase):
         # Per token, counting the embedding table the way the Hub does (~3.8B); the paper's 3.3B excludes it.
         self.assertAlmostEqual(counts['active'] / 3.8e9, 1, delta=0.03)
 
-    def test_qwen4_hybrid_cache_is_sparse_attention_plus_recurrent_state(self):
-        shape = planner.shape_from_config(QWEN4_35B_A3B)
+    def test_hybrid_moe_cache_is_sparse_attention_plus_recurrent_state(self):
+        shape = planner.shape_from_config(HYBRID_MOE_35B)
         cache = planner.kv_cache(shape, 1_048_576)
         self.assertTrue(20 < cache['total'] / GIB < 21.5, cache)  # ~20 GiB QSA KV + 640 MiB indexer + 60 MiB state
         self.assertLess(cache['linear_state'], 100 * 1024 * 1024)  # fixed GDN state, whatever the context
@@ -120,8 +120,8 @@ class PlannerTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             planner.kv_cache(shape, 2_000_000)  # beyond the model's context
 
-    def test_deepseek_ced_shares_decoder_kv_and_fp4_shrinks_it(self):
-        shape = planner.shape_from_config(DEEPSEEK_V41)
+    def test_shared_decoder_kv_and_low_precision_cache_shrink_it(self):
+        shape = planner.shape_from_config(MLA_ENGRAM_REF)
         self.assertEqual((shape.encoder_layers, shape.kv_shared_layers, shape.kv_element_bytes), (20, 20, 0.5))
         self.assertEqual(shape.cache_width, 512 + 64)  # MLA latent plus the RoPE part
         fp4 = planner.kv_cache(shape, 1_048_576)
@@ -133,7 +133,7 @@ class PlannerTests(SimpleTestCase):
         self.assertGreater(fp4['sliding_window'], 0)  # the decoder keeps its local window
 
     def test_sparse_memory_counts_in_storage_not_per_token(self):
-        shape = planner.shape_from_config(DEEPSEEK_V41)
+        shape = planner.shape_from_config(MLA_ENGRAM_REF)
         without = planner.Shape(**{**shape.__dict__, 'engram_parameters': 0})
         self.assertEqual(planner.parameter_counts(shape)['total'] - planner.parameter_counts(without)['total'], 196_000_000_000)
         self.assertEqual(planner.parameter_counts(shape)['active'], planner.parameter_counts(without)['active'])

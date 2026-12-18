@@ -45,13 +45,13 @@ class BlockStackTests(SimpleTestCase):
 
     def test_presets_match_their_documented_sizes(self):
         self.assertEqual(architecture.shape_from_blocks(architecture.BLOCK_PRESETS['hammerhead-nano']), NANO)
-        qwen = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['qwen4-hybrid'])
+        qwen = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['linear-sparse-moe'])
         self.assertEqual((qwen.layers, qwen.linear_layers, qwen.sparse_layers), (40, 30, 10))
         self.assertAlmostEqual(planner.parameter_counts(qwen)['total'] / 56.8e9, 1, delta=0.02)
-        deepseek = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['deepseek-v4-hybrid'])
+        deepseek = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['mla-engram-hybrid'])
         self.assertEqual(deepseek.engram_parameters, 196_000_000_000)
         self.assertEqual((deepseek.encoder_layers, deepseek.kv_shared_layers, deepseek.kv_element_bytes), (20, 20, 0.5))
-        astra = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['astra-looped'])
+        astra = architecture.shape_from_blocks(architecture.BLOCK_PRESETS['looped-dense'])
         self.assertEqual((astra.layers, astra.loops), (32, 2))
 
     def test_a_stack_needs_attention_and_feed_forward(self):

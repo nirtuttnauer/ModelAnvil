@@ -67,14 +67,14 @@ export const BLOCK_PRESETS = {
       { type: 'mlp', kind: 'dense', intermediate: 10240 },
     ],
   },
-  'llama-dense': {
+  'dense-decoder': {
     hidden: 4096, repeat: 32, context: 8192,
     blocks: [
       { type: 'attention', kind: 'gqa', heads: 32, kv_heads: 8, head_dim: 128 },
       { type: 'mlp', kind: 'dense', intermediate: 14336 },
     ],
   },
-  'qwen4-hybrid': {
+  'linear-sparse-moe': {
     hidden: 2048, repeat: 10, context: 1_048_576, vocab: 248_320,
     blocks: [
       { type: 'attention', kind: 'linear', heads: 32, kv_heads: 16, head_dim: 128 },
@@ -90,7 +90,7 @@ export const BLOCK_PRESETS = {
       { type: 'mtp', kind: 'head', parameters: 860_000_000 },
     ],
   },
-  'deepseek-v4-hybrid': {
+  'mla-engram-hybrid': {
     hidden: 7168, repeat: 40, context: 1_048_576,
     encoder_layers: 20, kv_shared_layers: 20, kv_lora_rank: 512, qk_rope_dim: 64, kv_element_bytes: 0.5,
     blocks: [
@@ -99,7 +99,7 @@ export const BLOCK_PRESETS = {
       { type: 'engram', kind: 'memory', parameters: 196_000_000_000 },
     ],
   },
-  'astra-looped': {
+  'looped-dense': {
     hidden: 4096, repeat: 32, loops: 2, context: 131_072,
     blocks: [
       { type: 'attention', kind: 'gqa', heads: 32, kv_heads: 8, head_dim: 128 },
@@ -114,10 +114,10 @@ const PRESET_LABELS: Record<string, string> = {
   'hammerhead-nano': 'Hammerhead nano',
   'hammerhead-1b': 'Hammerhead 1B',
   'hammerhead-5b': 'Hammerhead 5B',
-  'llama-dense': 'Dense decoder (Llama-style)',
-  'qwen4-hybrid': 'Qwen4-style hybrid (MoE)',
-  'deepseek-v4-hybrid': 'DeepSeek-V4.1-style hybrid (MoE)',
-  'astra-looped': 'Looped decoder (Astra-style)',
+  'dense-decoder': 'Dense decoder',
+  'linear-sparse-moe': 'Hybrid linear + sparse attention (MoE)',
+  'mla-engram-hybrid': 'MLA + Engram hybrid (MoE)',
+  'looped-dense': 'Looped decoder',
 };
 
 /** Human label for a preset key, falling back to a title-cased slug. */

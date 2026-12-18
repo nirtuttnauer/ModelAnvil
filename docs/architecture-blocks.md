@@ -24,7 +24,7 @@ repeat 6 x [ attention, mlp ]        -> 6 transformer layers
 - **Weights are counted once.** A `loop` block applies the same stack again:
   `parameter_counts` counts `shape.layers` once, while `kv_cache` walks
   `shape.layers * shape.loops` applications. Compute and KV cache grow with
-  recurrent depth; parameters do not. That is the reported Astra design.
+  recurrent depth; parameters do not. That is the point of a looped transformer.
 
 `modelanvil/runners/training/test_architecture.py::BlockStackTests::test_loop_block_reuses_weights_but_deepens_compute`
 asserts exactly that: a looped stack has the same parameter total as the plain
@@ -44,7 +44,7 @@ The spec is a plain object. Only `hidden`, `repeat` and `blocks` are required.
 | `tied` | no | Tie input embedding and output head. Defaults to `False`. |
 | `loops` | no | Extra passes over the stack. Defaults to `1`; multiplied by every `loop` block. |
 | `kv_element_bytes` | no | Bytes per cached element. Defaults to `2.0`; `0.5` is FP4. |
-| `encoder_layers` | no | Encoder layers whose decoder layers share global KV (DeepSeek CED). |
+| `encoder_layers` | no | Encoder layers whose decoder layers share global KV. |
 | `kv_shared_layers` | no | Decoder layers that share the encoder's KV. |
 | `kv_lora_rank` | no | MLA latent width stored per token instead of full K and V. |
 | `qk_rope_dim` | no | RoPE dimensions stored alongside the MLA latent. |
@@ -131,9 +131,9 @@ the full context.
 | `hammerhead-1b` | The 1B target | 1.001B / 1.001B | 20 x 1 | Target, not trainable here |
 | `hammerhead-5b` | The 5B target | 4.978B / 4.978B | 40 x 1 | Target, not trainable here |
 | `llama-dense` | An ordinary dense decoder | 7.24B / 7.24B | 32 x 1 | Illustrative |
-| `qwen4-hybrid` | Qwen4-35B-A3B-style hybrid | 56.30B / 3.71B | 40 x 1 | Published totals; reconstructed fields |
-| `deepseek-v4-hybrid` | DeepSeek-V4.1-Flash-style hybrid | 904.8B / 42.8B | 40 x 1 | Report mechanisms; illustrative numbers |
-| `astra-looped` | Reported Astra looped transformer | 7.24B / 7.24B | 32 x 2 (64 applications) | Idea only |
+| `linear-sparse-moe` | Hybrid linear + sparse attention (MoE) | 56.30B / 3.71B | 40 x 1 | Reference shape |
+| `mla-engram-hybrid` | MLA + Engram hybrid (MoE) | 904.8B / 42.8B | 40 x 1 | Reference shape |
+| `looped-dense` | Looped decoder | 7.24B / 7.24B | 32 x 2 (64 applications) | Reference shape |
 
 ### Hammerhead: `hammerhead-nano`, `hammerhead-1b`, `hammerhead-5b`
 
@@ -155,60 +155,26 @@ heads of width 128, a 14336-wide SwiGLU feed-forward, 8192 context. It is a
 shape, not a specific checkpoint, and it is the baseline the hybrid presets are
 meant to be compared against.
 
-### `qwen4-hybrid`
+### `linear-sparse-moe`, `mla-engram-hybrid`, `looped-dense`
 
-Built from the Qwen4-35B-A3B model card and the 2026 architecture write-ups:
-hybrid Gated DeltaNet + Qwen Sparse Attention, 256 experts (8 routed + 1 shared),
-gated residual, a per-layer n-gram table and an MTP head.
+These three are planning references for hybrid and looped stacks, not
+reproductions of any product:
 
-- **Published:** the 35B-A3B naming, the hybrid attention mix, 256 experts with
-  8 routed plus 1 shared, gated residual lanes, the n-gram table and the MTP
-  head. `docs/hammerhead.md` quotes the card's 56.4B stored, 3.8B active and
-  20.7 GiB cache at one million tokens.
-- **Reconstructed / illustrative:** hidden 2048, expert width 512, head
-  geometry, context 1,048,576, vocabulary 248,320, the 160,003,584 x 128 n-gram
-  table (20.48B values) and the 860M MTP head. These fields are chosen so the
-  planner lands within a few percent of the published totals; they are not
-  dimensions quoted one by one from the card.
-- The cell is three linear-attention layers plus one sparse layer, repeated 10
-  times: 30 linear and 10 sparse layers, 40 layers total. Parameter totals
-  reproduce the card to roughly 1%; the planner cache at 1M tokens is 21.3 GiB
-  against the published 20.7 GiB.
+- `linear-sparse-moe` mixes linear-attention layers with sparse-attention layers
+  every fourth position, mixture-of-experts feed-forward, gated residual lanes,
+  an n-gram table and an MTP head. Its numbers are chosen so the planner can
+  exercise the hybrid path; they are not any model's published dimensions.
+- `mla-engram-hybrid` sets `encoder_layers`, `kv_shared_layers` and
+  `kv_element_bytes`, so the cache is counted once for shared decoder KV and in
+  low precision. It also exercises sparse attention over MLA latents, sliding
+  windows, mixture-of-experts and conditional memory (Engram), which is counted
+  in storage but not in per-token compute.
+- `looped-dense` is a 32-layer dense decoder with `loops: 2`: 32 layers of
+  weights but 64 layer applications, and twice the KV cache of the same stack
+  with one loop (512 MiB vs 256 MiB at 2,048 tokens).
 
-### `deepseek-v4-hybrid`
-
-Built from the DeepSeek-V4.1-Flash report (arXiv 2609.19969): a causal
-encoder-decoder with shared decoder KV, CSA2, MLA latents, an FP4 cache, sliding
-windows and Engram.
-
-- **Published / described by the report:** the encoder-decoder split with shared
-  global KV, CSA2 sparse attention with MLA latents in an FP4 cache, sliding
-  windows, DeepSeekMoE and Engram conditional memory.
-- **Illustrative:** hidden 7168, 128 query and KV heads of width 192, a 512-wide
-  KV latent plus 64 RoPE dimensions, CSA2 budget 512 with a 4096 window and 32
-  indexer heads, 384 experts with 6 active plus a 2048-wide shared expert, and a
-  196B Engram. These are a reference config for planning, not the model's
-  published dimensions.
-
-The preset sets `encoder_layers: 20`, `kv_shared_layers: 20` and
-`kv_element_bytes: 0.5`, so the cache is counted once for the shared decoder KV
-and in FP4. `docs/hammerhead.md` describes a different synthetic reference
-config: 5.67 GiB in FP4 against 22.68 GiB in FP16 at one million tokens, with
-Engram counted in storage but not per-token compute. For this preset
-`planner.kv_cache` reports 6.6 GiB at one million tokens; both figures are
-planning arithmetic on synthetic shapes, so do not expect them to match exactly.
-
-### `astra-looped`
-
-The reported, not confirmed, Astra looped-transformer design. It is a 32-layer
-dense decoder (hidden 4096, 32 query / 8 KV heads, 14336 feed-forward) with
-`loops: 2`, so it has 32 layers of weights but 64 layer applications and twice
-the KV cache of the same stack with one loop (512 MiB vs 256 MiB at 2048
-tokens).
-
-OpenAI has not published exact shapes, so this preset is the published *idea*
-of recurrent depth, not a reverse-engineered config. Every number in it is
-illustrative; the looped accounting it demonstrates is the real part.
+Every number in them is illustrative; the accounting they demonstrate is the
+real part.
 
 ## 5. Adding a block
 
@@ -262,7 +228,7 @@ The Python catalog is the source of truth. To add a block:
 Short example:
 
 ```sh
-python -c "from modelanvil.hammerhead import BLOCK_PRESETS, describe_blocks; d = describe_blocks(BLOCK_PRESETS['astra-looped']); print(d['parameters'], d['applications'], d['cache']['total'])"
+python -c "from modelanvil.hammerhead import BLOCK_PRESETS, describe_blocks; d = describe_blocks(BLOCK_PRESETS['looped-dense']); print(d['parameters'], d['applications'], d['cache']['total'])"
 # 7241732096 64 536870912
 ```
 
@@ -270,7 +236,7 @@ For a cache at a real sequence length, call the planner directly (the `cache`
 inside `describe_blocks` is clamped to 2048 tokens):
 
 ```sh
-python -c "from modelanvil.hammerhead import BLOCK_PRESETS, shape_from_blocks; from modelanvil.runners.training.scale import planner; s = shape_from_blocks(BLOCK_PRESETS['qwen4-hybrid']); print(planner.kv_cache(s, 1_048_576)['total'])"
+python -c "from modelanvil.hammerhead import BLOCK_PRESETS, shape_from_blocks; from modelanvil.runners.training.scale import planner; s = shape_from_blocks(BLOCK_PRESETS['linear-sparse-moe']); print(planner.kv_cache(s, 1_048_576)['total'])"
 # 22879928320
 ```
 
@@ -287,6 +253,6 @@ indexers, gated residual lanes, Engram, MTP or looped execution.
 The executable local path is Hammerhead's own trainer, and only for the nano
 size: `hammerhead.build_model` builds dense GQA plus SwiGLU from
 `FAMILIES['nano']`, and `hammerhead.train` refuses `1b` and `5b` with their
-token and GPU-day estimate. The `qwen4-hybrid`, `deepseek-v4-hybrid` and
-`astra-looped` presets are for planning and comparison, not for training or
+token and GPU-day estimate. The `linear-sparse-moe`, `mla-engram-hybrid` and
+`looped-dense` presets are for planning and comparison, not for training or
 inference in this checkout.

@@ -46,15 +46,15 @@ BLOCK_PRESETS = {
         'name': 'Hammerhead 5B', 'hidden': 3072, 'repeat': 40, 'context': 16384,
         'blocks': [{'type': 'attention', 'kind': 'gqa', 'heads': 24, 'kv_heads': 8, 'head_dim': 128},
                    {'type': 'mlp', 'kind': 'dense', 'intermediate': 10240}]},
-    'llama-dense': {
-        'name': 'Dense decoder (Llama-style)', 'hidden': 4096, 'repeat': 32, 'context': 8192,
+    'dense-decoder': {
+        'name': 'Dense decoder', 'hidden': 4096, 'repeat': 32, 'context': 8192,
         'blocks': [{'type': 'attention', 'kind': 'gqa', 'heads': 32, 'kv_heads': 8, 'head_dim': 128},
                    {'type': 'mlp', 'kind': 'dense', 'intermediate': 14336}]},
-    # Shapes from the Qwen4-35B-A3B card and the 2026 architecture write-ups: 30 Gated DeltaNet
-    # layers, 10 Qwen Sparse Attention layers, 256 experts (8 routed + 1 shared), 4 gated
-    # residual lanes, a 20.48B n-gram table and an MTP head.
-    'qwen4-hybrid': {
-        'name': 'Qwen4-style hybrid (MoE)', 'hidden': 2048, 'repeat': 10, 'context': 1_048_576, 'vocab': 248_320,
+    # A hybrid stack: linear-attention layers with sparse-attention layers every fourth
+    # position, mixture-of-experts feed-forward, gated residual lanes, an n-gram table and
+    # an MTP head. The numbers are a planning reference, not a reproduction of any product.
+    'linear-sparse-moe': {
+        'name': 'Hybrid linear + sparse attention (MoE)', 'hidden': 2048, 'repeat': 10, 'context': 1_048_576, 'vocab': 248_320,
         'blocks': [
             {'type': 'attention', 'kind': 'linear', 'heads': 32, 'kv_heads': 16, 'head_dim': 128},
             {'type': 'mlp', 'kind': 'moe', 'intermediate': 512, 'experts': 256, 'active_experts': 8, 'shared_intermediate': 512},
@@ -68,11 +68,11 @@ BLOCK_PRESETS = {
             {'type': 'ngram', 'kind': 'ple', 'rows': 160_003_584, 'dim': 128, 'lookups': 16},
             {'type': 'mtp', 'kind': 'head', 'parameters': 860_000_000},
         ]},
-    # DeepSeek-V4.1-Flash (arXiv 2609.19969): 20-layer causal encoder + 20-layer decoder sharing
-    # global KV, CSA2 sparse attention, MLA latents in an FP4 cache, sliding windows, DeepSeekMoE
-    # and Engram conditional memory.
-    'deepseek-v4-hybrid': {
-        'name': 'DeepSeek-V4.1-style hybrid (MoE)', 'hidden': 7168, 'repeat': 40, 'context': 1_048_576,
+    # An MLA + Engram planning reference: a causal encoder/decoder sharing global KV, sparse
+    # attention over MLA latents in a low-precision cache, sliding windows, mixture-of-experts
+    # feed-forward and conditional memory. Illustrative numbers, not any product's config.
+    'mla-engram-hybrid': {
+        'name': 'MLA + Engram hybrid (MoE)', 'hidden': 7168, 'repeat': 40, 'context': 1_048_576,
         'encoder_layers': 20, 'kv_shared_layers': 20, 'kv_lora_rank': 512, 'qk_rope_dim': 64, 'kv_element_bytes': 0.5,
         'blocks': [
             {'type': 'attention', 'kind': 'sparse', 'heads': 128, 'kv_heads': 128, 'head_dim': 192, 'budget': 512,
@@ -80,10 +80,10 @@ BLOCK_PRESETS = {
             {'type': 'mlp', 'kind': 'moe', 'intermediate': 2048, 'experts': 384, 'active_experts': 6, 'shared_intermediate': 2048},
             {'type': 'engram', 'kind': 'memory', 'parameters': 196_000_000_000},
         ]},
-    # Reported (not confirmed) Astra design: a looped transformer that reuses one stack for
-    # extra passes. The shapes here are a plausible dense decoder, not OpenAI's actual config.
-    'astra-looped': {
-        'name': 'Looped decoder (Astra-style, reported)', 'hidden': 4096, 'repeat': 32, 'loops': 2,
+    # A looped transformer that reuses one stack for extra passes. The shapes here are a
+    # plausible dense decoder, not any published config.
+    'looped-dense': {
+        'name': 'Looped decoder', 'hidden': 4096, 'repeat': 32, 'loops': 2,
         'context': 131_072,
         'blocks': [{'type': 'attention', 'kind': 'gqa', 'heads': 32, 'kv_heads': 8, 'head_dim': 128},
                    {'type': 'mlp', 'kind': 'dense', 'intermediate': 14336}]},

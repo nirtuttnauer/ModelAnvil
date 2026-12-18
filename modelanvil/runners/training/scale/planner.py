@@ -27,11 +27,11 @@ observes live device headroom.
 
 Hybrid and sparse stacks are covered too. ``Shape`` can describe a mix of dense,
 sparse and linear-attention layers, so the parameter count and the inference cache
-follow Qwen4 (Gated DeltaNet + Qwen Sparse Attention, gated residual lanes, a
-per-layer n-gram table, an MTP head) and DeepSeek-V4.1 (a causal encoder-decoder
-that shares the decoder's global KV, CSA2 with MLA latents in an FP4 cache,
-sliding windows and Engram conditional memory). ``kv_cache`` itemizes that cache
-instead of folding it into training activations.
+follow such a stack: linear attention with sparse attention, gated residual lanes,
+a per-layer n-gram table and an MTP head; or a causal encoder-decoder that shares
+the decoder's global KV, MLA latents in a low-precision cache, sliding windows and
+conditional memory. ``kv_cache`` itemizes that cache instead of folding it into
+training activations.
 """
 from __future__ import annotations
 
@@ -76,11 +76,11 @@ class Shape:
     attention_bias: bool = False
     max_positions: int = 4096
     model_type: str = 'llama'
-    # Looped (recurrent-depth) transformers such as the reported Astra design: one
-    # stack of `layers` applied `loops` times. Weights count once; compute and cache per loop.
+    # Looped (recurrent-depth) transformers: one stack of `layers` applied `loops`
+    # times. Weights count once; compute and cache per loop.
     loops: int = 1
-    # Hybrid attention stacks, bottom-up: Qwen4 alternates Gated DeltaNet (fixed-size
-    # state) with Qwen Sparse Attention; DeepSeek-V4.1 uses CSA2 plus sliding windows.
+    # Hybrid attention stacks, bottom-up: linear attention keeps a fixed-size state
+    # and sparse attention reads a selected budget; sliding windows bound older tokens.
     linear_layers: int = 0
     sparse_layers: int = 0
     sparse_budget: int = 0
