@@ -80,7 +80,7 @@ export const BeforeAndAfter: Story = {
   parameters: { evaluationState: 'completed' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Before and after' })).toBeVisible());
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'How this run went' })).toBeVisible());
     await waitFor(async () => expect(await canvas.findByText('+41.7 points')).toBeVisible());
     await userEvent.click(await canvas.findByRole('checkbox', { name: 'Only cases that changed' }));
     await waitFor(() => expect(canvas.getAllByText('Better').length).toBe(6));
