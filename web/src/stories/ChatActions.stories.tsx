@@ -132,6 +132,15 @@ export const RateAStreamedReply: Story = {
   },
 };
 
+export const OpenToolsFromComposer: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText('Model', { exact: true });
+    await userEvent.click(await canvas.findByRole('button', { name: 'Open tools chat' }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Tools' })).toBeVisible());
+  },
+};
+
 export const InlineTemperatureControl: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

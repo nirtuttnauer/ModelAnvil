@@ -1,4 +1,4 @@
-import { ArrowUp, Paperclip, RotateCcw, Square } from 'lucide-react';
+import { ArrowUp, Paperclip, RotateCcw, Square, Wrench } from 'lucide-react';
 import { useRef, useState, type FormEvent, type RefObject } from 'react';
 import { ATTACHMENT_ACCEPT, type ChatAttachment } from '../../api/chat-attachments';
 import { t } from '../../i18n';
@@ -7,7 +7,7 @@ import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
 export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
-  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange, seed, onSeedChange }: {
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange, seed, onSeedChange, onOpenTools }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
@@ -15,6 +15,7 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
   temperature: number; onTemperatureChange(value: number): void;
   maxTokens: number; maxOutputTokens: number; onMaxTokensChange(value: number): void;
   seed: number; onSeedChange(value: number): void;
+  onOpenTools?(): void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -37,6 +38,7 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
       <div className="chat-composer-tools">
         <input ref={fileInput} type="file" hidden multiple accept={ATTACHMENT_ACCEPT} onChange={event => { const files = Array.from(event.target.files || []); event.target.value = ''; void onAttach(files); }} />
         <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
+        {onOpenTools && <Button type="button" variant="quiet" icon aria-label="Open tools chat" title="Open tools chat" disabled={locked} onClick={onOpenTools}><Wrench size={16} aria-hidden="true" /></Button>}
         <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
         {modelSummary && <small className="chat-model-summary" title={modelSummary}>{modelSummary}</small>}
         <span className="chat-inline-controls">
