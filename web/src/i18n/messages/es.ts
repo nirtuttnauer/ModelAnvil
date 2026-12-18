@@ -200,6 +200,11 @@ export const es: Messages = {
   'shortcuts.moveTabs': 'Moverse entre pestañas',
   'shortcuts.firstLast': 'Primera o última pestaña',
   'shortcuts.or': 'o',
+  'shortcuts.chooseLabel': 'Elegir una etiqueta',
+  'shortcuts.saveLabel': 'Guardar la etiqueta',
+  'shortcuts.previousSample': 'Muestra anterior',
+  'shortcuts.nextSample': 'Muestra siguiente',
+  'shortcuts.moveSamples': 'Cambiar de muestra',
 
   'welcome.headline': 'Ajusta un LLM con tus propios datos.',
   'welcome.lede': 'Elige un modelo preentrenado, sube tus ejemplos y entrena en este equipo. ModelAnvil se encarga de la configuración.',
@@ -231,7 +236,7 @@ export const es: Messages = {
   'welcome.haveInvite': '¿Tienes un código de invitación? Únete a tu equipo',
   'welcome.backToSignIn': 'Volver a iniciar sesión',
 
-  'getStarted.title': '¿Eres nuevo? Obtén tu primera respuesta en unos minutos.', 'getStarted.body': 'Comprobamos tu equipo, configuramos un modelo adecuado y abrimos un chat con él.',
+  'getStarted.link': '¿Necesitas primero un modelo en este equipo?',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',
   'overview.viewOnly': 'Espacio de solo lectura: tu rol te permite ver todos los proyectos, conjuntos de datos, ejecuciones y modelos. Los cambios están ocultos.',
   'overview.team': 'Acceso del equipo',

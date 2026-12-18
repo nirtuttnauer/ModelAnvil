@@ -312,6 +312,17 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     window.history.replaceState(null, '', `#training?${query}`);
     setRouteHash(window.location.hash);
   }, [routeHash]);
+  // A description from the Overview hero (#training?describe=<text>) is drafted on the Describe card, then dropped from the address.
+  const [describeText, setDescribeText] = useState('');
+  useEffect(() => {
+    const query = new URLSearchParams(routeHash.split('?')[1]);
+    const text = query.get('describe');
+    if (text === null) return;
+    if (text.trim()) { setAdvanced(false); setDescribeText(text); }
+    query.delete('describe');
+    window.history.replaceState(null, '', `#training?${query}`);
+    setRouteHash(window.location.hash);
+  }, [routeHash]);
   // "Train again" from a run report: same model and examples, plus the change its verdict suggests.
   const [retrainNote, setRetrainNote] = useState('');
   useEffect(() => {
@@ -358,7 +369,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       <div className={`training-config-layout${showSummary ? '' : ' training-config-guided'}`}>
         <div className="training-config-fields">
           <div hidden={advanced || mode !== 'worker'}>
-            <DescribeModel token={token} disabled={locked || setupBusy} openRequest={buildRequest} onApply={brief => setTeacherPreset({ ...brief, key: Date.now() })} />
+            <DescribeModel token={token} disabled={locked || setupBusy} openRequest={buildRequest} initialText={describeText} onApply={brief => setTeacherPreset({ ...brief, key: Date.now() })} />
             <GuidedFineTune token={token} draft={draft} modelLabel={modelLabel} datasetLabel={datasetLabel} datasetRevisionId={registeredRevision?.revision_id || revision?.revision_id}
             onModelPrepared={prepareModel} onDatasetPrepared={prepareDataset} onBusyChange={setSetupBusy} teacherPreset={teacherPreset} /></div>
           <form id="training-launch" onSubmit={create}>

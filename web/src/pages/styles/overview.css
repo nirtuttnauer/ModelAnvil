@@ -6,11 +6,12 @@
   .overview-quick-actions svg { color: var(--text-muted); }
 
   .overview-page { display: grid; gap: var(--space-24); }
-  .get-started-card { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12) var(--space-16); }
-  .get-started-card > div { flex: 1 1 320px; min-width: 0; }
-  .get-started-card h2 { margin: 0; font-size: var(--type-17); letter-spacing: var(--tracking-heading); }
-  .get-started-card p { margin: var(--space-4) 0 0; color: var(--text-secondary); }
-  .get-started-card-icon { color: var(--primary-text); flex-shrink: 0; }
+  /* One hero leads the page; the page grid's gap spaces it, so it drops the Describe card's own bottom margin. */
+  .overview-page .describe-hero { margin-block-end: 0; padding: var(--space-24); }
+  .overview-page .describe-hero h2 { font-size: var(--type-20); }
+  .overview-page .describe-hero .describe-form { max-width: 72ch; }
+  /* The first-run guide, offered as a quiet link under the hero. */
+  .get-started-link { margin: calc(-1 * var(--space-16)) 0 0; }
   .overview-page .next-step {
     position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--space-20); padding: var(--space-24);
     background: var(--surface);

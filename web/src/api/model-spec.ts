@@ -26,6 +26,13 @@ export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrai
 export const SPEC_DEVICES: SpecDevice[] = ['phone', 'browser', 'laptop', 'server'];
 export const SPEC_SIZES = [135e6, 360e6, 500e6, 1.5e9, 3e9, 7e9];
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
+/** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
+export const DESCRIPTION_EXAMPLES = ['triage', 'extract', 'guard'] as const;
+
+/** Where a description written elsewhere is drafted: the Describe card on Training reads it from the address, drafts it once and drops it. */
+export function describeHash(description: string): string {
+  return `#training?describe=${encodeURIComponent(description.trim())}`;
+}
 
 export function draftSpec(token: string, body: { description: string } | { spec: ModelSpec }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });

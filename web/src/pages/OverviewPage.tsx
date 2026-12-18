@@ -10,6 +10,7 @@ import { GetStartedCard } from '../components/overview/GetStartedCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
 import { BuildScorecard } from '../components/overview/BuildScorecard';
+import { DescribeHero } from '../components/overview/DescribeHero';
 import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
 import type { Project } from '../api/resources';
@@ -52,6 +53,10 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const reviewOnly = useReviewOnly();
   const canReview = useCanReview();
   const [teamOpen, setTeamOpen] = useState(false);
+  // One hero leads the page. Builds shown on the scorecard (null until they load) decide between the three.
+  const [buildsShown, setBuildsShown] = useState<number | null>(null);
+  const newWorkspace = !loading.training && !errors.training && training.length === 0 && buildsShown === 0;
+  const hero = newWorkspace ? 'describe' : buildsShown ? 'builds' : 'next';
   const quickActions = [
     { page: 'Training', label: t('overview.action.train'), icon: Flame },
     { page: 'Datasets', label: t('overview.action.data'), icon: Database },
@@ -60,14 +65,17 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   ];
   return <div className="overview-page">
     {!reviewOnly && <nav className="overview-quick-actions" aria-label={t('overview.quickActions')}>
-      {quickActions.map(({ page, label, icon: Icon }) => <Button key={page} type="button" size="sm" className="overview-quick-action" onClick={() => onNavigate(page)}><Icon size={15} aria-hidden="true" />{label}</Button>)}
+      {quickActions.map(({ page, label, icon: Icon }) => <Button key={page} type="button" variant="quiet" size="sm" className="overview-quick-action" onClick={() => onNavigate(page)}><Icon size={15} aria-hidden="true" />{label}</Button>)}
     </nav>}
     {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
-    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} />
+    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onShown={setBuildsShown} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
+    {/* A new workspace starts by describing the model it wants; otherwise the scorecard or the next step leads. */}
+    {hero === 'describe' && <DescribeHero />}
+    {hero === 'next' && <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />}
     <GetStartedCard onNavigate={onNavigate} />
-    <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />
     <OnboardingChecklist
+      compact
       token={token}
       refreshKey={refreshKey}
       activeProject={activeProject}

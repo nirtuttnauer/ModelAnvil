@@ -18,7 +18,11 @@ function describe(build: BuildSummary): string {
 }
 
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
-export function BuildScorecard({ token, refreshKey, onNavigate }: { token: string; refreshKey: number; onNavigate: (page: string) => void }) {
+export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
+  token: string; refreshKey: number; onNavigate: (page: string) => void;
+  /** How many builds the scorecard shows, once the list has loaded. Not called when it fails to load. */
+  onShown?(count: number): void;
+}) {
   const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
   const [tick, setTick] = useState(0);
 
@@ -31,6 +35,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate }: { token: strin
   }, [token, refreshKey, tick]);
 
   const shown = overnightBuilds(builds || []);
+  useEffect(() => { if (builds) onShown?.(shown.length); }, [builds, shown.length, onShown]);
   const moving = shown.some(build => isActive(build.status));
   useEffect(() => {
     if (!moving) return;

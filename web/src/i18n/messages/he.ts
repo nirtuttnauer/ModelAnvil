@@ -200,6 +200,11 @@ export const he: Messages = {
   'shortcuts.moveTabs': 'מעבר בין כרטיסיות',
   'shortcuts.firstLast': 'הכרטיסייה הראשונה או האחרונה',
   'shortcuts.or': 'או',
+  'shortcuts.chooseLabel': 'בחירת תווית',
+  'shortcuts.saveLabel': 'שמירת התווית',
+  'shortcuts.previousSample': 'הדגימה הקודמת',
+  'shortcuts.nextSample': 'הדגימה הבאה',
+  'shortcuts.moveSamples': 'מעבר בין דגימות',
 
   'welcome.headline': 'כווננו מודל שפה עם הנתונים שלכם.',
   'welcome.lede': 'בחרו מודל מאומן מראש, העלו את הדוגמאות שלכם ואמנו על המחשב הזה. ModelAnvil דואג להגדרות.',
@@ -231,7 +236,7 @@ export const he: Messages = {
   'welcome.haveInvite': 'יש לכם קוד הזמנה? הצטרפו לצוות',
   'welcome.backToSignIn': 'חזרה להתחברות',
 
-  'getStarted.title': 'חדשים כאן? קבלו תשובה ראשונה תוך כמה דקות.', 'getStarted.body': 'אנחנו בודקים את המחשב, מגדירים מודל שמתאים לו ופותחים איתו צ׳אט.',
+  'getStarted.link': 'צריכים קודם מודל על המחשב הזה?',
   'overview.reviewOnly': 'סביבת סקירה: התפקיד שלכם מאפשר לבדוק ראיות ולהגיש סקירות. פעולות הגדרה ואימון מוסתרות.',
   'overview.viewOnly': 'סביבת צפייה בלבד: התפקיד שלכם מאפשר לראות כל פרויקט, מערך נתונים, הרצה ומודל. פעולות שינוי מוסתרות.',
   'overview.team': 'גישת צוות',

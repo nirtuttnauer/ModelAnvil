@@ -200,6 +200,11 @@ export const de: Messages = {
   'shortcuts.moveTabs': 'Zwischen Tabs wechseln',
   'shortcuts.firstLast': 'Erster oder letzter Tab',
   'shortcuts.or': 'oder',
+  'shortcuts.chooseLabel': 'Ein Label wählen',
+  'shortcuts.saveLabel': 'Das Label speichern',
+  'shortcuts.previousSample': 'Vorherige Probe',
+  'shortcuts.nextSample': 'Nächste Probe',
+  'shortcuts.moveSamples': 'Zwischen Proben wechseln',
 
   'welcome.headline': 'Stimme ein LLM mit deinen eigenen Daten ab.',
   'welcome.lede': 'Wähle ein vortrainiertes Modell, lade deine Beispiele hoch und trainiere auf diesem Computer. ModelAnvil übernimmt die Einrichtung.',
@@ -231,7 +236,7 @@ export const de: Messages = {
   'welcome.haveInvite': 'Hast du einen Einladungscode? Tritt deinem Team bei',
   'welcome.backToSignIn': 'Zurück zur Anmeldung',
 
-  'getStarted.title': 'Neu hier? Deine erste Antwort in wenigen Minuten.', 'getStarted.body': 'Wir prüfen deinen Computer, richten ein passendes Modell ein und öffnen einen Chat damit.',
+  'getStarted.link': 'Brauchst du zuerst ein Modell auf diesem Computer?',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',
   'overview.viewOnly': 'Nur-Lesen-Workspace: Mit deiner Rolle siehst du alle Projekte, Datensätze, Läufe und Modelle. Änderungen sind ausgeblendet.',
   'overview.team': 'Teamzugriff',
