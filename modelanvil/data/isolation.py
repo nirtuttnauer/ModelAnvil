@@ -6,6 +6,7 @@ import re
 import struct
 from dataclasses import dataclass, field
 from typing import Any, Optional
+from xml.etree import ElementTree
 
 
 @dataclass
@@ -235,27 +236,373 @@ def isolate_decode_media(
     )
 
 
+_SVG_NAMESPACE = "http://www.w3.org/2000/svg"
+_MAX_SVG_DEPTH = 64
+_MAX_SVG_ELEMENTS = 10000
+
+#: Allowlisted SVG elements (lowercase local name -> canonical SVG name).
+#: Anything else (script, foreignObject, style, animation, feImage, ...) is
+#: dropped together with its subtree. ``a`` and ``image`` are kept only with a
+#: same-document or inline raster ``href`` (see ``_safe_svg_href``).
+_SAFE_SVG_ELEMENTS = {
+    "svg": "svg",
+    "g": "g",
+    "defs": "defs",
+    "symbol": "symbol",
+    "use": "use",
+    "path": "path",
+    "circle": "circle",
+    "ellipse": "ellipse",
+    "rect": "rect",
+    "line": "line",
+    "polyline": "polyline",
+    "polygon": "polygon",
+    "text": "text",
+    "tspan": "tspan",
+    "textpath": "textPath",
+    "title": "title",
+    "desc": "desc",
+    "clippath": "clipPath",
+    "mask": "mask",
+    "lineargradient": "linearGradient",
+    "radialgradient": "radialGradient",
+    "stop": "stop",
+    "pattern": "pattern",
+    "marker": "marker",
+    "filter": "filter",
+    "a": "a",
+    "image": "image",
+    # Filter primitives. feImage is deliberately absent: it loads a resource.
+    "feblend": "feBlend",
+    "fecolormatrix": "feColorMatrix",
+    "fecomponenttransfer": "feComponentTransfer",
+    "fecomposite": "feComposite",
+    "feconvolvematrix": "feConvolveMatrix",
+    "fediffuselighting": "feDiffuseLighting",
+    "fedisplacementmap": "feDisplacementMap",
+    "fedistantlight": "feDistantLight",
+    "fedropshadow": "feDropShadow",
+    "feflood": "feFlood",
+    "fefunca": "feFuncA",
+    "fefuncb": "feFuncB",
+    "fefuncg": "feFuncG",
+    "fefuncr": "feFuncR",
+    "fegaussianblur": "feGaussianBlur",
+    "femerge": "feMerge",
+    "femergenode": "feMergeNode",
+    "femorphology": "feMorphology",
+    "feoffset": "feOffset",
+    "fepointlight": "fePointLight",
+    "fespecularlighting": "feSpecularLighting",
+    "fespotlight": "feSpotLight",
+    "fetile": "feTile",
+    "feturbulence": "feTurbulence",
+}
+
+#: Allowlisted attributes (lowercase local name -> canonical SVG name).
+#: Event handlers, ``xml:base`` and unknown attributes are dropped; ``style``
+#: is kept only after unsafe declarations are filtered out.
+_SAFE_SVG_ATTRIBUTES = {
+    "d": "d",
+    "points": "points",
+    "x": "x",
+    "y": "y",
+    "x1": "x1",
+    "y1": "y1",
+    "x2": "x2",
+    "y2": "y2",
+    "cx": "cx",
+    "cy": "cy",
+    "r": "r",
+    "rx": "rx",
+    "ry": "ry",
+    "width": "width",
+    "height": "height",
+    "viewbox": "viewBox",
+    "preserveaspectratio": "preserveAspectRatio",
+    "fill": "fill",
+    "fill-rule": "fill-rule",
+    "fill-opacity": "fill-opacity",
+    "stroke": "stroke",
+    "stroke-width": "stroke-width",
+    "stroke-linecap": "stroke-linecap",
+    "stroke-linejoin": "stroke-linejoin",
+    "stroke-opacity": "stroke-opacity",
+    "stroke-dasharray": "stroke-dasharray",
+    "stroke-dashoffset": "stroke-dashoffset",
+    "stroke-miterlimit": "stroke-miterlimit",
+    "opacity": "opacity",
+    "transform": "transform",
+    "id": "id",
+    "href": "href",
+    "clip-path": "clip-path",
+    "clip-rule": "clip-rule",
+    "clippathunits": "clipPathUnits",
+    "mask": "mask",
+    "maskunits": "maskUnits",
+    "maskcontentunits": "maskContentUnits",
+    "font-family": "font-family",
+    "font-size": "font-size",
+    "font-weight": "font-weight",
+    "font-style": "font-style",
+    "text-anchor": "text-anchor",
+    "dominant-baseline": "dominant-baseline",
+    "letter-spacing": "letter-spacing",
+    "text-decoration": "text-decoration",
+    "offset": "offset",
+    "stop-color": "stop-color",
+    "stop-opacity": "stop-opacity",
+    "gradientunits": "gradientUnits",
+    "gradienttransform": "gradientTransform",
+    "spreadmethod": "spreadMethod",
+    "patternunits": "patternUnits",
+    "patterncontentunits": "patternContentUnits",
+    "patterntransform": "patternTransform",
+    "vector-effect": "vector-effect",
+    "class": "class",
+    "style": "style",
+    "display": "display",
+    "visibility": "visibility",
+    "color": "color",
+    "overflow": "overflow",
+    "fx": "fx",
+    "fy": "fy",
+    "fr": "fr",
+    "dx": "dx",
+    "dy": "dy",
+    "rotate": "rotate",
+    "lengthadjust": "lengthAdjust",
+    "textlength": "textLength",
+    "startoffset": "startOffset",
+    # Markers
+    "marker-start": "marker-start",
+    "marker-mid": "marker-mid",
+    "marker-end": "marker-end",
+    "markerwidth": "markerWidth",
+    "markerheight": "markerHeight",
+    "markerunits": "markerUnits",
+    "refx": "refX",
+    "refy": "refY",
+    "orient": "orient",
+    # Filters and their primitives
+    "filter": "filter",
+    "filterunits": "filterUnits",
+    "primitiveunits": "primitiveUnits",
+    "color-interpolation-filters": "color-interpolation-filters",
+    "in": "in",
+    "in2": "in2",
+    "result": "result",
+    "stddeviation": "stdDeviation",
+    "mode": "mode",
+    "operator": "operator",
+    "k1": "k1",
+    "k2": "k2",
+    "k3": "k3",
+    "k4": "k4",
+    "type": "type",
+    "values": "values",
+    "tablevalues": "tableValues",
+    "slope": "slope",
+    "intercept": "intercept",
+    "amplitude": "amplitude",
+    "exponent": "exponent",
+    "flood-color": "flood-color",
+    "flood-opacity": "flood-opacity",
+    "lighting-color": "lighting-color",
+    "radius": "radius",
+    "scale": "scale",
+    "xchannelselector": "xChannelSelector",
+    "ychannelselector": "yChannelSelector",
+    "basefrequency": "baseFrequency",
+    "numoctaves": "numOctaves",
+    "seed": "seed",
+    "stitchtiles": "stitchTiles",
+    "order": "order",
+    "kernelmatrix": "kernelMatrix",
+    "divisor": "divisor",
+    "bias": "bias",
+    "targetx": "targetX",
+    "targety": "targetY",
+    "edgemode": "edgeMode",
+    "preservealpha": "preserveAlpha",
+    "surfacescale": "surfaceScale",
+    "specularconstant": "specularConstant",
+    "specularexponent": "specularExponent",
+    "diffuseconstant": "diffuseConstant",
+    "azimuth": "azimuth",
+    "elevation": "elevation",
+    "z": "z",
+    "pointsatx": "pointsAtX",
+    "pointsaty": "pointsAtY",
+    "pointsatz": "pointsAtZ",
+    "limitingconeangle": "limitingConeAngle",
+}
+
+_SVG_TEXT_ELEMENTS = frozenset({"text", "tspan", "textpath", "title", "desc", "a"})
+#: Elements whose ``href`` may also be an inline raster image.
+_SVG_LINK_ELEMENTS = frozenset({"a", "image"})
+_SVG_EXTERNAL_SCHEME = re.compile(
+    r"(?:javascript|vbscript|data|file|https?|ftp)\s*:", re.IGNORECASE
+)
+_SVG_URL_REFERENCE = re.compile(r"url\([^)]*\)", re.IGNORECASE)
+_SVG_LOCAL_URL_REFERENCE = re.compile(r"url\(\s*#[-A-Za-z0-9_.:]+\s*\)", re.IGNORECASE)
+_SVG_LOCAL_FRAGMENT = re.compile(r"#[A-Za-z0-9_.:-]+")
+_SVG_INLINE_RASTER = re.compile(
+    r"data:image/(?:png|jpeg|gif|webp);base64,[A-Za-z0-9+/=\s]+", re.IGNORECASE
+)
+#: CSS constructs that can run script, load resources or hide either.
+_SVG_UNSAFE_CSS = re.compile(
+    r"expression\s*\(|javascript\s*:|vbscript\s*:|@import|-moz-binding|behavior\s*:"
+    r"|image-set\s*\(|\bimage\s*\(|cross-fade\s*\(|\bsrc\s*\("
+    r"|\\|/\*|[<>{}]",
+    re.IGNORECASE,
+)
+
+
+def _strip_doctype(text: str) -> str:
+    """Remove DOCTYPE declarations, including an internal subset, before parsing."""
+    lowered = text.lower()
+    while (start := lowered.find("<!doctype")) != -1:
+        index = start + len("<!doctype")
+        depth = 0
+        quote = ""
+        while index < len(text):
+            char = text[index]
+            if quote:
+                if char == quote:
+                    quote = ""
+            elif char in "\"'":
+                quote = char
+            elif char == "[":
+                depth += 1
+            elif char == "]":
+                depth = max(0, depth - 1)
+            elif char == ">" and depth == 0:
+                index += 1
+                break
+            index += 1
+        text = text[:start] + text[index:]
+        lowered = text.lower()
+    return text
+
+
+def _svg_local_name(name: str) -> str:
+    return name.rsplit("}", 1)[-1]
+
+
+def _empty_svg() -> str:
+    return f'<svg xmlns="{_SVG_NAMESPACE}"></svg>'
+
+
+def _safe_svg_href(tag: str, value: str) -> Optional[str]:
+    """Same-document fragments everywhere; inline PNG/JPEG/GIF/WebP on a and image."""
+    value = value.strip()
+    if _SVG_LOCAL_FRAGMENT.fullmatch(value):
+        return value
+    if tag in _SVG_LINK_ELEMENTS and _SVG_INLINE_RASTER.fullmatch(value):
+        return value
+    return None
+
+
+def _safe_svg_style(value: str) -> Optional[str]:
+    """Keep only CSS declarations that cannot load off-document or run script."""
+    kept = []
+    for declaration in value.split(";"):
+        declaration = declaration.strip()
+        if not declaration or ":" not in declaration:
+            continue
+        if _SVG_UNSAFE_CSS.search(declaration):
+            continue
+        if _SVG_EXTERNAL_SCHEME.search(declaration):
+            continue
+        if any(
+            not _SVG_LOCAL_URL_REFERENCE.fullmatch(reference)
+            for reference in _SVG_URL_REFERENCE.findall(declaration)
+        ):
+            continue
+        # An unterminated url( would escape the reference check above.
+        if declaration.lower().count("url(") != len(_SVG_URL_REFERENCE.findall(declaration)):
+            continue
+        kept.append(declaration)
+    return "; ".join(kept) if kept else None
+
+
+def _safe_svg_attribute_value(name: str, value: str, tag: str = "") -> Optional[str]:
+    if name == "href":
+        return _safe_svg_href(tag, value)
+    if name == "style":
+        return _safe_svg_style(value)
+    if _SVG_EXTERNAL_SCHEME.search(value):
+        return None
+    for reference in _SVG_URL_REFERENCE.findall(value):
+        if not _SVG_LOCAL_URL_REFERENCE.fullmatch(reference):
+            return None
+    return value
+
+
+def _rebuild_safe_svg(element, depth: int, budget: list[int]):
+    if depth > _MAX_SVG_DEPTH or budget[0] <= 0:
+        return None
+    tag = _svg_local_name(element.tag).lower()
+    name = _SAFE_SVG_ELEMENTS.get(tag)
+    if name is None:
+        return None
+    clean = ElementTree.Element(name)
+    for attribute, value in element.attrib.items():
+        key = _svg_local_name(attribute).lower()
+        target = _SAFE_SVG_ATTRIBUTES.get(key)
+        if target is None or not isinstance(value, str):
+            continue
+        safe = _safe_svg_attribute_value(key, value, tag)
+        if safe is not None:
+            clean.set(target, safe)
+    if tag == "image" and "href" not in clean.attrib:
+        # An image without a safe inline source renders nothing; drop it.
+        return None
+    budget[0] -= 1
+    if tag in _SVG_TEXT_ELEMENTS and element.text:
+        clean.text = element.text
+    previous = None
+    for child in element:
+        rebuilt = _rebuild_safe_svg(child, depth + 1, budget)
+        if rebuilt is not None:
+            rebuilt.tail = child.tail
+            clean.append(rebuilt)
+            previous = rebuilt
+        elif child.tail and tag in _SVG_TEXT_ELEMENTS:
+            # Keep the text that followed a dropped child inside text content.
+            if previous is None:
+                clean.text = (clean.text or "") + child.tail
+            else:
+                previous.tail = (previous.tail or "") + child.tail
+    return clean
+
+
 def sanitize_svg_for_rendering(svg_content: str | bytes) -> str:
-    """Sanitize SVG markup for safe rendering, neutralizing scripts, XXE, and pseudo-protocols."""
+    """Sanitize SVG markup for safe rendering, neutralizing scripts, XXE, and pseudo-protocols.
+
+    The markup is parsed without resolving external entities and rebuilt from a
+    small allowlist of SVG geometry, text, paint and gradient elements and
+    attributes. Entity-encoded values are decoded by the parser before they are
+    checked, so ``&#106;avascript:`` is evaluated as ``javascript:``. Anything
+    that does not parse is replaced by an empty SVG document.
+    """
     if isinstance(svg_content, bytes):
         text = svg_content.decode("utf-8", errors="replace")
     else:
         text = str(svg_content)
 
+    text = re.sub(r"^\s*<\?xml[^>]*\?>", "", text, flags=re.IGNORECASE)
+    text = _strip_doctype(text)
     text = re.sub(r"<!ENTITY[^>]*>", "", text, flags=re.IGNORECASE)
-    text = re.sub(r"<!DOCTYPE[^>]*>", "", text, flags=re.IGNORECASE)
-
-    script_pattern = re.compile(
-        r"<(script|iframe|object|embed|applet)[^>]*>.*?</\1>", re.DOTALL | re.IGNORECASE
-    )
-    text = script_pattern.sub(" ", text)
-    text = re.sub(r"<script[^>]*/>", " ", text, flags=re.IGNORECASE)
-
-    event_handler_pattern = re.compile(
-        r'\s+on[a-z]+\s*=\s*(?:"[^"]*"|\'[^\']*\'|[^\s>]+)', re.IGNORECASE
-    )
-    text = event_handler_pattern.sub("", text)
-    text = re.sub(r'href\s*=\s*["\']\s*javascript:[^"\']*["\']', 'href="#"', text, flags=re.IGNORECASE)
-    text = re.sub(r'src\s*=\s*["\']\s*javascript:[^"\']*["\']', 'src="#"', text, flags=re.IGNORECASE)
-
-    return text.strip()
+    try:
+        root = ElementTree.fromstring(text)
+    except ElementTree.ParseError:
+        return _empty_svg()
+    if _svg_local_name(root.tag).lower() != "svg":
+        return _empty_svg()
+    clean = _rebuild_safe_svg(root, 0, [_MAX_SVG_ELEMENTS])
+    if clean is None:
+        return _empty_svg()
+    clean.set("xmlns", _SVG_NAMESPACE)
+    return ElementTree.tostring(clean, encoding="unicode").strip()
