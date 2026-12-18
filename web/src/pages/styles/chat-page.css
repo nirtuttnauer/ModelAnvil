@@ -170,3 +170,7 @@
   .chat-help dd { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
   .chat-help .muted { margin: 0; font-size: var(--type-12); }
   .chat-help kbd { padding: 0 4px; font-family: var(--font-mono); border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
+  .chat-help-skills h3 { margin: 0 0 var(--space-4); font-size: var(--type-12); text-transform: uppercase; letter-spacing: .04em; color: var(--text-muted); }
+  .chat-help-skills > div { display: flex; flex-wrap: wrap; gap: var(--space-6); }
+  .chat-help-skills button { padding: var(--space-4) var(--space-10); font-size: var(--type-12); border: 1px solid var(--border); border-radius: 999px; background: var(--surface); cursor: pointer; }
+  .chat-help-skills button:hover { border-color: var(--primary-border); background: var(--primary-surface); }

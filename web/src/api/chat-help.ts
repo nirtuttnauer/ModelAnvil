@@ -24,3 +24,16 @@ export function helpTopics(model: { chat_template?: string; format?: string } | 
     { id: 'save', title: 'Keep what works', body: 'Save a good reply as a training example; Fine-tune offers every saved example as a ready-made file.' },
   ];
 }
+
+export interface PlaygroundSkill { id: 'chat' | 'compare' | 'tools' | 'documents'; label: string; description: string }
+
+/** The Playground surfaces the guide can open directly, in the order they usually help. */
+export function playgroundSkills(options: { baseCompletion?: boolean } = {}): PlaygroundSkill[] {
+  const skills: PlaygroundSkill[] = [
+    { id: 'chat', label: 'Chat', description: 'Ask the selected model in this conversation.' },
+    { id: 'compare', label: 'Base vs trained', description: options.baseCompletion ? 'Compare a trained model with the base it came from.' : 'Send one prompt to a trained model and its base.' },
+    { id: 'tools', label: 'Tools', description: 'Let the model call connected tools and continue from the results.' },
+    { id: 'documents', label: 'Documents & research', description: 'Attach a document or research a question with the model.' },
+  ];
+  return skills;
+}
