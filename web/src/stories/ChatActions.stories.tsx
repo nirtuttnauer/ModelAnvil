@@ -113,6 +113,22 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const SavedConversationFiltering: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText('Model', { exact: true });
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const search = await canvas.findByLabelText('Search saved conversations');
+    await userEvent.type(search, 'zzz');
+    await waitFor(() => expect(canvas.queryByRole('option', { name: 'Markdown example' })).not.toBeInTheDocument());
+    await expect(canvas.getByText('0 of 1 shown')).toBeVisible();
+    await userEvent.clear(search);
+    await waitFor(() => expect(canvas.getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(canvas.getByLabelText('Sort saved conversations'), 'title');
+    await expect(canvas.getByText('1 of 1 shown')).toBeVisible();
+  },
+};
+
 export const OverviewFirstRunHint: Story = {
   parameters: { demoRoute: '#overview', demoHeading: 'Project overview', demoApiPath: '/api/v1/training-runs/' },
   play: async ({ canvasElement }) => {
