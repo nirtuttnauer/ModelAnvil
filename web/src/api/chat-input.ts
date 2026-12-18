@@ -12,6 +12,11 @@ export function defaultTemperature(model: { chat_template?: string; format?: str
   return isBaseCompletionModel(model) ? DEFAULT_COMPLETION_TEMPERATURE : 0;
 }
 
+/** Starter passages for a base completion model, which continues text instead of answering questions. */
+export function completionSuggestions(model: { chat_template?: string; format?: string } | undefined): string[] {
+  return isBaseCompletionModel(model) ? ['Once upon a time', '## Design principles\n', 'The button component '] : [];
+}
+
 export function modelDisplayName(name: string): string {
   const managed = /^Managed (SmolLM2-(?:135M|1\.7B)-Instruct) · [a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.exec(name);
   if (managed) return managed[1].replace('-Instruct', ' Instruct');

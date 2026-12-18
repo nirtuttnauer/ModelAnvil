@@ -29,6 +29,10 @@
   .chat-empty-icon { display: grid; place-items: center; width: 56px; height: 56px; margin-bottom: var(--space-12); color: var(--primary-text); background: var(--primary-surface); border-radius: 50%; }
   .chat-empty h2 { margin: 0 0 var(--space-8); }
   .chat-empty p { margin: 0; max-width: 400px; color: var(--text-secondary); }
+  .chat-suggestions { display: flex; flex-wrap: wrap; justify-content: center; gap: var(--space-8); margin-top: var(--space-12); }
+  .chat-suggestion { padding: var(--space-6) var(--space-12); font: inherit; font-size: var(--type-13); color: var(--text); border: 1px solid var(--border); border-radius: var(--radius-pill, 999px); background: var(--surface); cursor: pointer; }
+  .chat-suggestion:hover { border-color: var(--primary-border); background: var(--primary-surface); }
+  .chat-suggestion:disabled { opacity: .5; cursor: not-allowed; }
   .chat-message { min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
   .chat-message p { overflow-wrap: anywhere; }
   .chat-transcript .chat-user { justify-self: end; max-width: 85%; padding: var(--space-12) var(--space-16); border-color: var(--primary-border); border-radius: 18px 18px 6px 18px; background: var(--primary-surface); }
