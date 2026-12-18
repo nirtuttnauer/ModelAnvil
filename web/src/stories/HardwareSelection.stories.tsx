@@ -17,6 +17,11 @@ const meta = {
     const models = mlResponses['/api/v1/model-versions/'] as Record<string, unknown>[];
     models[0].capabilities = { ...(models[0].capabilities as object), memory_requirements: memory };
     context.msw.use(
+      http.get('/api/v1/worker-pools/', () => {
+        const pools = mlResponses['/api/v1/worker-pools/'] as Record<string, unknown>[];
+        return HttpResponse.json({ results: [...pools, { ...pools[0], id: 2, pool_id: '60000000-0000-4000-8000-000000000002',
+          name: 'Small CPU pool', memory_bytes: 256 * 1024 ** 2 }], next: null });
+      }),
       http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: mlResponses['/api/v1/dataset-revisions/'], next: null })),
       http.get('/api/v1/worker-inventory/', () => HttpResponse.json({ results: [
         { id: 1, name: 'GPU worker · Demo', pool: 1, pool_name: 'Research', status: 'available', connection_state: 'connected', last_heartbeat_at: new Date().toISOString(), capabilities: { training_runtime: profile.runtime_contract, memory_bytes: 16 * gib, gpu_backend: 'cuda', gpu_memory_bytes: 8 * gib, model_import: true } },
