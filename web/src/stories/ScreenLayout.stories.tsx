@@ -49,7 +49,7 @@ export const ModelCatalog: Story = { parameters: { demoRoute: '#models' }, play:
   await waitFor(() => expect(add).toBeEnabled());
   await userEvent.click(add);
   const dialog = await canvas.findByRole('dialog', { name: 'Add a model' });
-  await expect(within(dialog).getByRole('button', { name: 'Hugging Face' })).toBeVisible();
+  await waitFor(() => expect(within(dialog).getByRole('button', { name: 'Hugging Face' })).toBeVisible());
   await userEvent.keyboard('{Escape}');
   await waitFor(() => expect(canvas.queryByRole('dialog', { name: 'Add a model' })).not.toBeInTheDocument());
   await expect(canvas.getByText('Model runtime compatibility', { selector: 'summary' })).not.toBeVisible();
