@@ -7,6 +7,7 @@ import { TextContent } from '../../components/shared/DataInspector';
 import { ChatResponseContent } from '../../components/shared/MarkdownResponse';
 import { UserMessageContent } from '../../components/chat/ChatAttachments';
 import { ReportFailureButton } from '../../components/chat/ReportFailure';
+import { MessageRatingButtons } from '../../components/chat/MessageRating';
 import { SaveExampleButton } from '../../components/chat/SaveExample';
 import { SpeedStats } from '../../components/chat/SpeedStats';
 import { VersionSwitcher } from '../../components/chat/VersionSwitcher';
@@ -14,12 +15,12 @@ import { Button, Disclosure, MultilineField } from '../../components/ui';
 import type { Answer } from './types';
 
 /** The conversation transcript, including inline editing and version switching. */
-export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, baseCompletion, suggestions, onUseSuggestion, singleAnswer,
+export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, baseCompletion, suggestions, onUseSuggestion, ratingScope = 'new', singleAnswer,
   onSwitchVersion, onSaveExample, onReport, onStartEdit, onChangeEdit, onCancelEdit, onSubmitEdit }: {
   messages: ChatMessage[]; answers: Answer[]; branches: ChatMessage[][]; branchSlot: number;
   editing: { index: number; text: string } | null; locked: boolean; busy: boolean;
   conversationReady: boolean; modelReady: boolean; loading: boolean; hasModels: boolean; selectedModelName?: string;
-  baseCompletion: boolean; suggestions?: string[]; onUseSuggestion?(text: string): void;
+  baseCompletion: boolean; suggestions?: string[]; onUseSuggestion?(text: string): void; ratingScope?: string;
   singleAnswer: Answer | null;
   onSwitchVersion(target: number): void; onSaveExample(index: number, reply: string): void; onReport(index: number, reply: string): void;
   onStartEdit(index: number, text: string): void; onChangeEdit(index: number, text: string): void; onCancelEdit(): void; onSubmitEdit(event: FormEvent): void;
@@ -43,6 +44,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
             onChange={position => void onSwitchVersion(variants.targets[position])} />}
           {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => onSaveExample(index, message.content)} />}
           {message.role === 'assistant' && <ReportFailureButton disabled={locked} onClick={() => onReport(index, message.content)} />}
+          {message.role === 'assistant' && <MessageRatingButtons scope={ratingScope} index={index} disabled={locked} />}
           {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !modelReady} onClick={() => onStartEdit(index, message.content)}><Pencil size={14} aria-hidden="true" /></Button>}
         </span></header>
       {isEditing ? <form className="chat-edit-form" onSubmit={onSubmitEdit}>

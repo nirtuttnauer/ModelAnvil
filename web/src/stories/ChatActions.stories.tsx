@@ -113,6 +113,23 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const RateASavedReply: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const select = canvas.getByLabelText('Saved conversation', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, conversationId);
+    const helpful = await canvas.findByRole('button', { name: 'Rate reply helpful' });
+    await expect(helpful).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(helpful);
+    await expect(canvas.getByRole('button', { name: 'Rate reply helpful' })).toHaveAttribute('aria-pressed', 'true');
+    await userEvent.click(canvas.getByRole('button', { name: 'Rate reply not helpful' }));
+    await expect(canvas.getByRole('button', { name: 'Rate reply not helpful' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas.getByRole('button', { name: 'Rate reply helpful' })).toHaveAttribute('aria-pressed', 'false');
+  },
+};
+
 export const SavedConversationFiltering: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

@@ -1,0 +1,30 @@
+/** Keep per-reply ratings in this browser. No server call: the API has no chat rating endpoint. */
+
+export type MessageRating = 'up' | 'down';
+export const RATINGS_KEY = 'modelanvil_message_ratings';
+
+type RatingStorage = Pick<globalThis.Storage, 'getItem' | 'setItem'>;
+
+/** Every stored rating, keyed by scope and message index. Malformed or foreign values are ignored. */
+export function readRatings(storage: RatingStorage): Record<string, MessageRating> {
+  try {
+    const parsed = JSON.parse(storage.getItem(RATINGS_KEY) || '{}');
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
+    return Object.fromEntries(Object.entries(parsed).filter(([, value]) => value === 'up' || value === 'down')) as Record<string, MessageRating>;
+  } catch {
+    return {};
+  }
+}
+
+/** Set (or clear, with null) one rating and return the whole map. Storage failures never break the UI. */
+export function setRating(storage: RatingStorage, key: string, rating: MessageRating | null): Record<string, MessageRating> {
+  const all = readRatings(storage);
+  if (rating) all[key] = rating; else delete all[key];
+  try { storage.setItem(RATINGS_KEY, JSON.stringify(all)); } catch { /* storage blocked or full */ }
+  return all;
+}
+
+/** The rating key for one assistant reply. */
+export function ratingKey(scope: string, index: number): string {
+  return `${scope || 'new'}:${index}`;
+}

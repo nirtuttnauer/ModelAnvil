@@ -436,7 +436,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       onClose={() => { setHelpOpen(false); localStorage.setItem('modelanvil_playground_help', 'closed'); }} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
-        conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} baseCompletion={baseCompletion} singleAnswer={singleAnswer}
+        conversationReady={!!conversation} ratingScope={conversation?.conversation_id || 'new'} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} baseCompletion={baseCompletion} singleAnswer={singleAnswer}
         suggestions={promptSuggestions(selectedModel)} onUseSuggestion={text => { setPrompt(text); composer.current?.focus({ preventScroll: true }); }}
         onSwitchVersion={switchVersion} onSaveExample={saveExample} onReport={reportBad}
         onStartEdit={(index, text) => setEditing({ index, text })} onChangeEdit={(index, text) => setEditing({ index, text })}
