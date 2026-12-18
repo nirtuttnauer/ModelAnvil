@@ -100,6 +100,46 @@ class ProtocolTests(SimpleTestCase):
             home_client.check_address('8.8.8.8')
 
 
+class JobDrainTests(SimpleTestCase):
+    """A job is only done after its reader thread delivered every buffered event."""
+
+    def test_done_waits_for_the_last_buffered_events(self):
+        gate = threading.Event()
+
+        def output():
+            yield b'@@modelanvil {"event": "started"}\n'
+            gate.wait(10)
+            yield b'@@modelanvil {"event": "finished"}\n'
+
+        class ExitedProcess:
+            returncode = 0
+
+            def __init__(self):
+                self.stdout = output()
+
+            def poll(self):
+                return self.returncode
+
+            def wait(self, timeout=None):
+                return self.returncode
+
+        with tempfile.TemporaryDirectory() as folder, \
+             patch.object(home_helper.subprocess, 'Popen', return_value=ExitedProcess()):
+            job = home_helper.Job(Path(folder), ['trainer'], {}, 'client')
+            try:
+                self.assertEqual([event['event'] for event in job.wait_events(0, 5)], ['started'])
+                self.assertFalse(job.done, 'the process exited but its last event is still buffered')
+                gate.set()
+                self.assertEqual([event['event'] for event in job.wait_events(1, 5)], ['finished'])
+                deadline = time.monotonic() + 5
+                while not job.done and time.monotonic() < deadline:
+                    time.sleep(0.01)
+                self.assertTrue(job.done)
+            finally:
+                gate.set()
+                job.log.close()
+
+
 @override_settings(MODELANVIL_DEVICE_LOCK_ROOT=tempfile.mkdtemp())
 class HelperServiceTests(SimpleTestCase):
     """The helper over real HTTPS on a loopback port, with a stand-in trainer."""
