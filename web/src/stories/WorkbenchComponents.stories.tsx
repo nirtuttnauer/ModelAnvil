@@ -203,7 +203,7 @@ export const GpuTelemetryUnavailableCounters: Story = { render: () => <GpuTeleme
   await expect(canvas.getByText('2.900000')).toBeVisible();
   await expect(canvas.getAllByText('220.0 / 960.0 / Not exposed by MLX')).toHaveLength(3);
   await expect(canvas.getAllByText('Not exposed by MLX')).toHaveLength(3);
-  await expect(canvas.getByText(/Peak reserved memory and GPU utilization: MLX exposes/)).toBeVisible();
+  await expect(canvas.getByText(/Peak reserved memory, GPU utilization: MLX exposes/)).toBeVisible();
   verified(canvasElement);
 } };
 export const GpuTelemetryNotReported: Story = { render: () => <GpuTelemetry metrics={[{ step: 4, loss: 1.25, measured_at: '2026-11-15T16:41:00Z', peak_allocated_bytes: null }]} />, play: async ({ canvasElement }) => {
