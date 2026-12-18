@@ -7,13 +7,14 @@ import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
 export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
-  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange }: {
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange, seed, onSeedChange }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
   baseComparison: boolean; baseCompletion: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean; modelSummary?: string | null;
   temperature: number; onTemperatureChange(value: number): void;
   maxTokens: number; maxOutputTokens: number; onMaxTokensChange(value: number): void;
+  seed: number; onSeedChange(value: number): void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -38,6 +39,7 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
         <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
         <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
         {modelSummary && <small className="chat-model-summary" title={modelSummary}>{modelSummary}</small>}
+        <span className="chat-inline-controls">
         <label className="chat-inline-control" title="Sampling temperature: 0 is deterministic, higher is more varied.">
           <span>Temp</span>
           <input type="number" min={0} max={2} step={0.1} value={temperature} disabled={busy || locked}
@@ -48,6 +50,12 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
           <input type="number" min={1} max={maxOutputTokens} step={1} value={maxTokens} disabled={busy || locked}
             aria-label="Maximum output tokens" onChange={event => onMaxTokensChange(Math.min(maxOutputTokens, Math.max(1, Math.round(Number(event.target.value) || 1))))} />
         </label>
+        <label className="chat-inline-control" title="Random seed: the same seed and settings reproduce a reply.">
+          <span>Seed</span>
+          <input type="number" min={0} step={1} value={seed} disabled={busy || locked}
+            aria-label="Sampling seed" onChange={event => onSeedChange(Math.max(0, Math.round(Number(event.target.value) || 0)))} />
+        </label>
+        </span>
       </div>
       <div data-ui="actions">
         {busy ? <Button type="button" onClick={onStop}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>
