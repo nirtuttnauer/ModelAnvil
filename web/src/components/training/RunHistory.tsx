@@ -1,4 +1,4 @@
-import { Badge, Button, Disclosure, RecordTable, StatusBadge } from '../ui';
+import { Badge, Button, Disclosure, RecordTable, StatusBadge, TextControl } from '../ui';
 import { EmptyState } from '../shared/Feedback';
 import { Identifier } from '../shared/Identifier';
 import { LineChart } from '../shared/Charts';
@@ -10,6 +10,8 @@ import type { MessageKey } from '../../i18n';
 import { Activity, PanelRight, Trophy } from 'lucide-react';
 import { evidenceTitle } from '../../api/evidence-label';
 import { useFunTitle } from '../delight/useFun';
+import { useState } from 'react';
+import { filterRuns } from '../../api/run-filter';
 import { t } from '../../i18n';
 
 export function RunHistory({ runs, models = [], datasets = [], selectedId, comparisonIds, onComparisonChange, compared, compareBlocked, runLabel, runHref, onInspect, onMonitor }: {
@@ -17,6 +19,7 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
   runLabel(id: string): string; runHref(run: TrainingRun): string; onInspect(run: TrainingRun): void; onMonitor(run: TrainingRun): void;
 }) {
   const funTitle = useFunTitle();
+  const [query, setQuery] = useState('');
   const chosen = comparisonIds.split(',').filter(Boolean);
   const best = bestRunsByData(runs);
   const modelName = (id: number | null) => models.find(item => item.id === id)?.model_name;
@@ -25,12 +28,17 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
     return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
   };
   if (!runs.length) return <EmptyState title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
+  const shown = filterRuns(runs, query, run => [runLabel(run.run_id), run.run_id, trainingMethodLabel(run.recipe_type), run.status,
+    modelName(run.base_model_version), dataName(run.dataset_revision)]);
   return <>
+    <div className="run-history-filter"><TextControl type="search" label={t('train.history.search')} value={query} onChange={event => setQuery(event.target.value)} />
+      <span className="muted" role="status">{t('train.history.showingRuns', { shown: String(shown.length), total: String(runs.length) })}</span></div>
+    {!shown.length && <p className="muted" role="status">{t('train.history.noMatch')}</p>}
     {/* One scannable line per run, like an issue list: compare tick, name over what it trained, then status, verdict, time and steps. Row actions are icon buttons. */}
     <div className="table-scroll run-history" tabIndex={0}>
       <RecordTable>
         <thead><tr><th><span className="sr-only">{t('train.col.compare')}</span></th><th>{t('train.col.run')}</th><th>{t('train.col.status')}</th><th>{t('report.col.result')}</th><th>{t('report.col.time')}</th><th>{t('train.col.progress')}</th><th><span className="sr-only">{t('train.col.actions')}</span></th></tr></thead>
-        <tbody>{runs.map(r => {
+        <tbody>{shown.map(r => {
           const name = runLabel(r.run_id);
           const trainedOn = [modelName(r.base_model_version), trainingMethodLabel(r.recipe_type), dataName(r.dataset_revision)].filter(Boolean).join(' · ');
           return <tr key={r.run_id} className={selectedId === r.run_id ? 'training-selected-row' : undefined}>
