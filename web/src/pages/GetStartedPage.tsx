@@ -4,6 +4,7 @@ import { Badge, Button, MultilineField, Notice, Select } from '../components/ui'
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
+import { Embers, useCelebrateOnce } from '../components/delight/Celebration';
 import { STARTER_PROMPTS, chatModels, currentStep, deviceLabel, firstRunKey, firstRunProgress, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun, stepIndex, type FirstRunRecord, type FirstRunStep } from '../api/first-run';
 import { DesktopRuntimeSetup } from '../components/training/DesktopRuntimeSetup';
 import { t, tp } from '../i18n';
@@ -73,6 +74,8 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
   const replied = Boolean(record.replyAt);
   const step = currentStep({ computerReady: ready, hasModel, replied });
   const finished = Boolean(record.replyAt);
+  // Embers once per device when the journey completes; decoration only.
+  const celebrating = useCelebrateOnce(`first-run:${project ?? 'local'}`, finished);
 
   // Poll the computer while it is offline, and its model list until one is chat-ready.
   useEffect(() => {
@@ -135,6 +138,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
   const selectedModel = available.find(m => m.id === selected);
 
   return <div className="first-run">
+    {celebrating && <Embers />}
     <header className="first-run-hero">
       <div>
         <p className="first-run-eyebrow"><Sparkles size={14} aria-hidden="true" /> {t('start.eyebrow')}</p>

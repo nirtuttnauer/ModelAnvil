@@ -1,6 +1,7 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within, userEvent, waitFor } from 'storybook/test';
 import { App } from '../main';
+import { firstRunKey } from '../api/first-run';
 import { demoHandlers, demoRequests, resetDemoRequests, type DemoState } from './demo-network';
 import { resetMlFixtures } from './ml-fixtures';
 import { resetWorkspaceFixtures } from './workspace-fixtures';
@@ -92,6 +93,15 @@ export const Releases: Story = { name: '12 · Releases', parameters: route('Rele
 export const Infrastructure: Story = { name: '13 · Infrastructure', parameters: route('Infrastructure') };
 export const Budgets: Story = { name: '14 · Budgets', parameters: route('Budgets') };
 export const Audit: Story = { name: '15 · Audit', parameters: route('Audit') };
+export const GetStartedFinished: Story = {
+  name: '22 · Get started finished',
+  parameters: { demoRoute: '#get-started', demoHeading: 'Your model is talking.', demoApiPath: '/api/v1/fine-tuning/options/' },
+  beforeEach() {
+    const now = Date.now();
+    localStorage.setItem(firstRunKey('1'), JSON.stringify({ startedAt: now - 60000, computerAt: now - 50000, modelAt: now - 40000, replyAt: now - 30000 }));
+  },
+};
+
 export const GetStarted: Story = { name: '21 · Get started', parameters: route('Get started', '#get-started') };
 export const RunDetail: Story = { name: '16 · Run Detail', parameters: { demoRoute: '#runs/job/40000000-0000-4000-8000-000000000001', demoHeading: 'Library helper · CPU fine-tune', demoApiPath: '/api/v1/run-details/job/40000000-0000-4000-8000-000000000001/' } };
 export const Recipes: Story = { name: '17 · Recipes', parameters: { demoRoute: '#recipes', demoHeading: 'Recipes', demoApiPath: '/api/v1/recipes/' } };
