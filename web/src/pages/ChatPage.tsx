@@ -19,7 +19,7 @@ import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { Plus, Download, Pencil, Trash2, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
+import { CircleHelp, Download, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { retireFirstRun } from '../api/first-run';
 import { ChatMessage, LocalModel, streamCompletion, versionModels } from '../api/inference';
@@ -30,6 +30,7 @@ import { BaseTrainedComparison, BlindComparisonArena, SavedComparisonPanel } fro
 import { ChatComposer } from './chat/ChatComposer';
 import { ChatOptionsPanel } from './chat/ChatOptionsPanel';
 import { ChatTranscript } from './chat/ChatTranscript';
+import { ChatHelpPanel } from '../components/chat/ChatHelpPanel';
 import { UNSAVED, replyLabel } from './chat/format';
 import type { Answer, Comparison, Conversation } from './chat/types';
 
@@ -91,6 +92,9 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const [editing, setEditing] = useState<{ index: number; text: string } | null>(null);
   const [exampleDraft, setExampleDraft] = useState<ExampleDraft | null>(null);
   const [failureDraft, setFailureDraft] = useState<FailureDraft | null>(null);
+  // A persistent guide beside the Playground, remembered per browser and closed by default.
+  const [helpOpen, setHelpOpen] = useState(() => localStorage.getItem('modelanvil_playground_help') === 'open');
+  function toggleHelp() { setHelpOpen(current => { const next = !current; localStorage.setItem('modelanvil_playground_help', next ? 'open' : 'closed'); return next; }); }
   const stream = useRef<HTMLDivElement>(null);
   const composer = useRef<HTMLTextAreaElement>(null);
   const followOutput = useRef(true);
@@ -394,6 +398,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         onError={setError} onNotice={setNotice} />}
       {baseComparison && <Field className="chat-base-field" aria-label={t('chat.baseModel')} readOnly value={pairedBase ? modelDisplayName(pairedBase.name) : loading ? 'Loading base model…' : 'Base model unavailable for chat'} />}
       <div className="chat-toolbar-actions">
+        <Button className="chat-help-toggle" type="button" variant="quiet" icon aria-label="Playground help" title="Playground help" aria-expanded={helpOpen} aria-controls={helpOpen ? 'chat-help' : undefined} onClick={toggleHelp}><CircleHelp size={17} aria-hidden="true" /></Button>
         <Button type="button" disabled={locked} onClick={() => select(null)}><Plus size={16} aria-hidden="true" />{t('chat.newConversation')}</Button>
         <Menu label={t('chat.actions')} icon={<MoreHorizontal size={18} aria-hidden="true" />}>
           <MenuSection>
@@ -426,6 +431,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
     {!loading && !models.length && <EmptyState title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
+    {helpOpen && <ChatHelpPanel id="chat-help" model={selectedModel} onClose={() => { setHelpOpen(false); localStorage.setItem('modelanvil_playground_help', 'closed'); }} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
         conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} baseCompletion={baseCompletion} singleAnswer={singleAnswer}

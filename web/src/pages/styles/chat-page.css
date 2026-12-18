@@ -160,3 +160,13 @@
     .chat-page-comparison[data-options-open="false"] .chat-arena-pair { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: minmax(0, 1fr); }
   }
 }
+  /* Persistent Playground guide: model-aware help beside the chat. */
+  .chat-help { display: grid; gap: var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
+  .chat-help > header { display: flex; align-items: center; gap: var(--space-8); }
+  .chat-help > header h2 { flex: 1; margin: 0; font-size: var(--type-14); }
+  .chat-help-icon { display: grid; place-items: center; width: 26px; height: 26px; border-radius: 8px; background: var(--primary-surface); color: var(--primary-text); }
+  .chat-help dl { display: grid; gap: var(--space-8); margin: 0; }
+  .chat-help dt { font-size: var(--type-13); font-weight: var(--weight-strong); }
+  .chat-help dd { margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
+  .chat-help .muted { margin: 0; font-size: var(--type-12); }
+  .chat-help kbd { padding: 0 4px; font-family: var(--font-mono); border: 1px solid var(--border); border-radius: 4px; background: var(--surface); }
