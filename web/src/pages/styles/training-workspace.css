@@ -179,3 +179,6 @@
   .distillation-note { margin: 0; color: var(--text-secondary); max-width: 78ch; }
   @media (max-width: 768px) { .distillation-fields { grid-template-columns: minmax(0, 1fr); } }
 }
+  /* Search above the training history table. */
+  .run-history-filter { display: flex; flex-wrap: wrap; align-items: end; justify-content: space-between; gap: var(--space-8) var(--space-12); margin-bottom: var(--space-8); }
+  .run-history-filter > :first-child { flex: 0 1 320px; }
