@@ -2,6 +2,7 @@ import type { StoryObj } from '@storybook/react-vite';
 import { expect, within, userEvent, waitFor } from 'storybook/test';
 import screenMeta from './Screens.stories';
 import { demoRequests } from './demo-network';
+import { http, HttpResponse } from 'msw';
 
 const meta = { ...screenMeta, title: 'ModelAnvil/Actions/ML' };
 export default meta;
@@ -28,6 +29,14 @@ export const InitializeCpuBase: Story = {
 export const ExecuteEvaluation: Story = {
   name: 'Execute evaluation',
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
+  beforeEach(context: Parameters<typeof screenMeta.beforeEach>[0]) {
+    screenMeta.beforeEach(context);
+    // The recorded workspace has only a training-steps budget; evaluation needs an evaluation-cases one.
+    context.msw.use(http.get('/api/v1/budget-policies/', () => HttpResponse.json({ count: 1, next: null, previous: null, results: [{
+      policy_id: '51000000-0000-4000-8000-000000000001', name: 'Local evaluation cases', enabled: true, unit: 'evaluation_cases',
+      currency: '', limit_amount: '200', period: 'lifetime', stop_behavior: 'stop',
+    }] })));
+  },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
     const selector = await canvas.findByLabelText('Evaluation run to visualize');
@@ -36,7 +45,7 @@ export const ExecuteEvaluation: Story = {
     await userEvent.clear(canvas.getByLabelText('Maximum generated tokens'));
     await userEvent.type(canvas.getByLabelText('Maximum generated tokens'), '4');
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation worker pool'), '1');
-    await userEvent.selectOptions(canvas.getByLabelText('Evaluation case budget'), '50000000-0000-4000-8000-000000000005');
+    await userEvent.selectOptions(canvas.getByLabelText('Evaluation case budget'), '51000000-0000-4000-8000-000000000001');
     await userEvent.click(canvas.getByRole('button', { name: 'Queue CPU evaluation' }));
     await waitFor(async () => expect(await canvas.findByText('Preview evaluation completed by replaying recorded results.')).toBeVisible());
     await waitFor(async () => expect(await canvas.findByText('SUPPORT-001', { exact: true })).toBeVisible());
