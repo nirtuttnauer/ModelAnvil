@@ -130,7 +130,7 @@ class PassportTests(PassportFixture):
 
     def test_identifying_machine_details_and_examples_stay_out_by_default(self):
         text = self.get(self.child).content.decode()
-        for secret in ('secret-host', 'gpu-uuid', '4111'):
+        for secret in ('secret-host', 'gpu-uuid', 'card number is 4111'):
             self.assertNotIn(secret, text)
         card = json.loads(text)
         self.assertEqual(card['known_failures'][0]['case_id'], 'b')

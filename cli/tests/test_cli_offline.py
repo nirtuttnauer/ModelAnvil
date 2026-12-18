@@ -4,6 +4,8 @@ import json
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -165,6 +167,56 @@ class OutputTests(Isolated):
         self.assertEqual(code, 0)
         skill = Path(json.loads(out)["installed"]).read_text(encoding="utf-8")
         self.assertTrue(skill.startswith("---\nname: modelanvil"))
+
+
+class ConfigFileTests(Isolated):
+    def test_a_failed_write_never_destroys_the_previous_config(self):
+        previous = {"url": "http://old", "project": "p1", "auth": {"type": "api_key", "key": "mkv_secret"}}
+        config.save(previous)
+
+        def half_write(value, handle, **kwargs):
+            handle.write('{"url": "http://new')  # what a crash mid-write would leave behind
+            raise OSError("disk full")
+
+        with mock.patch.object(config.json, "dump", side_effect=half_write):
+            with self.assertRaises(OSError):
+                config.update(url="http://new")
+        self.assertEqual(config.load(), previous)
+        self.assertEqual(json.loads(config.config_path().read_text(encoding="utf-8")), previous)
+        self.assertEqual([p.name for p in Path(self.home.name).iterdir() if p.name.endswith(".tmp")], [])
+
+    def test_concurrent_updates_keep_both_changes(self):
+        config.save({"base": True})
+        real_load = config.load
+        first_loaded = threading.Event()
+        calls = []
+
+        def slow_load():
+            data = real_load()
+            calls.append(data)
+            if len(calls) == 1:  # hold the first reader inside its read-modify-write
+                first_loaded.set()
+                time.sleep(0.5)
+            return data
+
+        errors = []
+
+        def worker(key):
+            try:
+                config.update(**{key: key})
+            except Exception as error:  # noqa: BLE001 - reported below
+                errors.append(error)
+
+        with mock.patch.object(config, "load", slow_load):
+            first = threading.Thread(target=worker, args=("one",))
+            second = threading.Thread(target=worker, args=("two",))
+            first.start()
+            self.assertTrue(first_loaded.wait(5))
+            second.start()
+            first.join()
+            second.join()
+        self.assertEqual(errors, [])
+        self.assertEqual(config.load(), {"base": True, "one": "one", "two": "two"})
 
 
 class FakeClient(McpClient):

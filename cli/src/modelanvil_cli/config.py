@@ -6,10 +6,12 @@ Settings come from, in order: command flags, environment variables
 """
 from __future__ import annotations
 
+import contextlib
 import json
 import os
+import tempfile
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any, Dict, Iterator, Optional
 
 DEFAULT_URL = "http://127.0.0.1:8000"
 
@@ -31,24 +33,70 @@ def load() -> Dict[str, Any]:
     return data if isinstance(data, dict) else {}
 
 
+@contextlib.contextmanager
+def _locked(path: Path) -> Iterator[None]:
+    """Hold an exclusive lock so concurrent CLI runs cannot lose each other's changes."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    descriptor = os.open(str(path) + ".lock", os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        if os.name == "nt":
+            import msvcrt
+
+            os.lseek(descriptor, 0, os.SEEK_SET)
+            msvcrt.locking(descriptor, msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(descriptor, fcntl.LOCK_EX)
+        yield
+    finally:
+        os.close(descriptor)  # closing releases the lock on every platform
+
+
+def _write(path: Path, data: Dict[str, Any]) -> None:
+    """Write the JSON beside the config, fsync it and rename it into place.
+
+    A crash mid-write leaves the previous file untouched instead of a truncated one.
+    """
+    descriptor, temporary = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        if os.name == "posix":
+            os.chmod(temporary, 0o600)
+        os.replace(temporary, path)
+        if os.name == "posix":
+            folder = os.open(str(path.parent), os.O_RDONLY)
+            try:
+                os.fsync(folder)  # make the rename itself survive a power loss
+            finally:
+                os.close(folder)
+    except BaseException:
+        try:
+            os.unlink(temporary)
+        except OSError:
+            pass
+        raise
+
+
 def save(data: Dict[str, Any]) -> None:
     path = config_path()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    descriptor = os.open(str(path), os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(descriptor, "w", encoding="utf-8") as handle:
-        json.dump(data, handle, indent=2)
-    if os.name == "posix":
-        os.chmod(path, 0o600)
+    with _locked(path):
+        _write(path, data)
 
 
 def update(**changes: Any) -> Dict[str, Any]:
-    data = load()
-    for key, value in changes.items():
-        if value is None:
-            data.pop(key, None)
-        else:
-            data[key] = value
-    save(data)
+    path = config_path()
+    with _locked(path):
+        data = load()
+        for key, value in changes.items():
+            if value is None:
+                data.pop(key, None)
+            else:
+                data[key] = value
+        _write(path, data)
     return data
 
 
