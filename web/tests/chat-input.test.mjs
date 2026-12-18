@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEFAULT_COMPLETION_TEMPERATURE, completionSuggestions, defaultTemperature, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
+import { DEFAULT_COMPLETION_TEMPERATURE, completionSuggestions, defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../src/api/chat-input.ts';
 test('guided candidates have readable names without changing other model names', () => {
  assert.equal(modelDisplayName('smollm2-gpu-sft-a83fc687-c592-44bf-a7ff-dc114baa4773'), 'SmolLM2 fine-tune · a83fc687');
  assert.equal(modelDisplayName('My custom model'), 'My custom model');
@@ -57,4 +57,11 @@ test('base completion models offer continuation starters and chat models offer n
  assert.ok(completionSuggestions({ format: 'safetensors', chat_template: '' }).length > 0);
  assert.deepEqual(completionSuggestions({ format: 'safetensors', chat_template: '{{x}}' }), []);
  assert.deepEqual(completionSuggestions(undefined), []);
+});
+
+test('the empty playground offers continuations for base models and short tasks for chat models', () => {
+  assert.ok(promptSuggestions({ format: 'safetensors', chat_template: '' }).every(text => !/[?]$/.test(text)));
+  assert.match(promptSuggestions({ format: 'safetensors', chat_template: '' })[0], /Once upon a time/);
+  assert.match(promptSuggestions({ format: 'safetensors', chat_template: '{{x}}' })[0], /fine-tuning/);
+  assert.deepEqual(promptSuggestions(undefined), []);
 });

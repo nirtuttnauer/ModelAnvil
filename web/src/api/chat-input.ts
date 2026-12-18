@@ -17,6 +17,13 @@ export function completionSuggestions(model: { chat_template?: string; format?: 
   return isBaseCompletionModel(model) ? ['Once upon a time', '## Design principles\n', 'The button component '] : [];
 }
 
+/** What the empty Playground offers: continuations for base models, short tasks for chat models. */
+export function promptSuggestions(model: { chat_template?: string; format?: string } | undefined): string[] {
+  if (!model) return [];
+  return isBaseCompletionModel(model) ? completionSuggestions(model)
+    : ['Explain fine-tuning to a new teammate in two sentences.', 'Write a friendly one-line welcome message for our app.', 'Give me three names for a coffee shop run by robots.'];
+}
+
 export function modelDisplayName(name: string): string {
   const managed = /^Managed (SmolLM2-(?:135M|1\.7B)-Instruct) · [a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.exec(name);
   if (managed) return managed[1].replace('-Instruct', ' Instruct');
