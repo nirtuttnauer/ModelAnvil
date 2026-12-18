@@ -12,6 +12,7 @@ import { fitPreset } from '../api/chat-presets';
 import { ExampleDraft, SaveExampleDialog } from '../components/chat/SaveExample';
 import { type FailureDraft, ReportFailureDialog } from '../components/chat/ReportFailure';
 import { newTiming, recordChunk } from '../api/generation-stats';
+import { conversationMarkdown } from '../api/conversation-export';
 import { composerModelSummary, defaultTemperature, promptSuggestions, isBaseCompletionModel, modelDefaults, modelDisplayName, referenceInputError } from '../api/chat-input';
 import { matchedBaseModel, modelProvenance, promptMessages, sharedOutputLimit, trainedChatModels } from '../api/chat-comparison';
 import { resourceHash } from '../api/resource-routes';
@@ -19,7 +20,7 @@ import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
-import { CircleHelp, Download, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { CircleHelp, Download, FileText, MoreHorizontal, Pencil, Plus, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { retireFirstRun } from '../api/first-run';
 import { ChatMessage, LocalModel, streamCompletion, versionModels } from '../api/inference';
@@ -297,6 +298,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
     anchor.href = url; anchor.download = 'modelanvil-conversation.json'; anchor.click(); URL.revokeObjectURL(url);
   }
+  function exportMarkdown() {
+    const blob = new Blob([conversationMarkdown(conversation, messages)], { type: 'text/markdown' });
+    const url = URL.createObjectURL(blob); const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = 'modelanvil-conversation.md'; anchor.click(); URL.revokeObjectURL(url);
+  }
   async function recordVote(vote: string) {
     if (!comparison) return;
     setVoteBusy(true); setError('');
@@ -403,6 +409,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
         <Menu label={t('chat.actions')} icon={<MoreHorizontal size={18} aria-hidden="true" />}>
           <MenuSection>
             <Button type="button" variant="quiet" disabled={busy || !messages.length} onClick={exportConversation}><Download size={16} aria-hidden="true" />{t('chat.export')}</Button>
+            <Button type="button" variant="quiet" icon disabled={busy || !messages.length} onClick={exportMarkdown} aria-label="Export Markdown" title="Export Markdown"><FileText size={16} aria-hidden="true" /></Button>
             <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => { setRenameTitle(conversation?.title || ''); setRenameOpen(true); }}><Pencil size={16} aria-hidden="true" />{t('chat.rename')}</Button>
             <Button type="button" variant="quiet" disabled={!conversation || locked} onClick={() => setDeleteOpen(true)}><Trash2 size={16} aria-hidden="true" />{t('chat.delete')}</Button>
           </MenuSection>

@@ -61,6 +61,8 @@ export const SavedMarkdownResponse: Story = {
     await waitFor(() => expect(heading).toBeVisible());
     await expect(transcript.getByRole('button', { name: 'Copy code' })).toBeVisible();
     await expect(transcript.getByRole('button', { name: 'Copy response' })).toBeVisible();
+    // Both export formats are offered once a conversation is open.
+    await expect(canvas.getByRole('button', { name: 'Export Markdown' })).toBeEnabled();
     canvasElement.dataset.demoVerified = 'passed';
   },
 };
