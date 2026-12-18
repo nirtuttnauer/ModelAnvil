@@ -122,7 +122,7 @@ export const SavedPair: Story = { parameters: { compareState: 'saved' }, play: a
   await waitFor(() => expect(within(canvas.getByLabelText('Saved conversation', { exact: true })).getByRole('option', { name: 'Saved base comparison' })).toBeInTheDocument());
   await userEvent.selectOptions(canvas.getByLabelText('Saved conversation', { exact: true }), conversationId);
   const pair = within(await canvas.findByRole('region', { name: 'Base and trained model responses' }));
-  await expect(pair.findByRole('heading', { name: 'Base answer' })).resolves.toBeVisible(); await expect(pair.getByRole('heading', { name: 'Trained answer' })).toBeVisible();
+  await waitFor(async () => expect(await pair.findByRole('heading', { name: 'Base answer' })).toBeVisible()); await expect(pair.getByRole('heading', { name: 'Trained answer' })).toBeVisible();
   expect(inputs).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed';
 } };
 export const MissingBase: Story = { parameters: { compareState: 'missing' }, play: async ({ canvasElement }) => {
@@ -131,13 +131,13 @@ export const MissingBase: Story = { parameters: { compareState: 'missing' }, pla
 } };
 export const OneModelFails: Story = { parameters: { compareState: 'failure' }, play: async ({ canvasElement }) => {
   const canvas = await enable(canvasElement); await userEvent.type(canvas.getByLabelText('Message', { exact: true }), 'Prompt'); await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
-  await expect(canvas.findByRole('heading', { name: 'Trained answer' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Trained answer' })).toBeVisible());
   await expect(canvas.getByText('Demo base model memory unavailable')).toBeVisible(); await waitFor(() => expect(canvas.getByRole('button', { name: 'Send message' })).toBeEnabled());
   expect(inputs).toHaveLength(2); expect(pairCount).toBe(0); canvasElement.dataset.demoVerified = 'passed';
 } };
 export const StopGeneration: Story = { parameters: { compareState: 'stop' }, play: async ({ canvasElement }) => {
   const canvas = await enable(canvasElement); await userEvent.type(canvas.getByLabelText('Message', { exact: true }), 'Prompt'); await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
-  await expect(canvas.findByRole('heading', { name: 'Base answer' })).resolves.toBeVisible(); await userEvent.click(canvas.getByRole('button', { name: /^Stop$/ }));
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Base answer' })).toBeVisible()); await userEvent.click(canvas.getByRole('button', { name: /^Stop$/ }));
   await waitFor(() => expect(canvas.getByRole('button', { name: 'Send message' })).toBeEnabled()); expect(inputs).toHaveLength(1); expect(pairCount).toBe(0); canvasElement.dataset.demoVerified = 'passed';
 } };
 export const FromTraining: Story = { parameters: { demoRoute: '#training?tab=current-run&run=30000000-0000-4000-8000-000000000001' }, play: async ({ canvasElement }) => {
@@ -161,7 +161,7 @@ export const RepeatHandoff: Story = { parameters: { demoRoute: `#chat?model_vers
 } };
 export const LoadingHandoff: Story = { parameters: { compareState: 'loading', demoRoute: `#chat?model_version=${trainedId}&compare_base=1` }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Loading models and saved conversations…')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('Loading models and saved conversations…')).toBeVisible());
   expect(canvas.queryByText(/The exact base model is unavailable/)).not.toBeInTheDocument();
   expect(canvas.queryByText(/No completed trained models are available/)).not.toBeInTheDocument();
   await waitFor(() => expect(window.location.hash).toBe('#chat'));
@@ -171,14 +171,14 @@ export const LoadingHandoff: Story = { parameters: { compareState: 'loading', de
 export const Dark: Story = { ...GeneratePair, parameters: { demoTheme: 'dark' } };
 export const LoadingComparison: Story = { parameters: { compareState: 'loading', restoreComparison: true }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('heading', { name: 'Loading base model…' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Loading base model…' })).toBeVisible());
   await expect(canvas.getByRole('heading', { name: 'Loading trained model…' })).toBeVisible();
   expect(canvas.queryByRole('heading', { name: 'Base model unavailable' })).not.toBeInTheDocument();
   const models = canvas.getByLabelText('Trained model', { exact: true });
   await waitFor(() => expect(within(models).getAllByRole('option').length).toBeGreaterThan(1));
   if (isCompactComparison()) await userEvent.click(canvas.getByRole('button', { name: 'Chat options' }));
   await userEvent.selectOptions(models, trainedId);
-  await expect(canvas.findByRole('heading', { name: 'Base model · Demo' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Base model · Demo' })).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const Preview: Story = { play: async ({ canvasElement }) => { await enable(canvasElement); await generate(canvasElement); canvasElement.dataset.demoVerified = 'passed'; } };
@@ -188,7 +188,7 @@ async function openCompactSaved(canvasElement: HTMLElement) {
   await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
   await waitFor(() => expect(within(canvas.getByLabelText('Saved conversation', { exact: true })).getByRole('option', { name: 'Saved base comparison' })).toBeInTheDocument());
   await userEvent.selectOptions(canvas.getByLabelText('Saved conversation', { exact: true }), conversationId);
-  await expect(canvas.findByRole('article', { name: 'Trained model response' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('article', { name: 'Trained model response' })).toBeVisible());
   if (isCompactComparison()) {
     const composer = canvas.getByLabelText('Message', { exact: true }).getBoundingClientRect();
     for (const name of ['Base model response', 'Trained model response']) {

@@ -1,5 +1,5 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
-import { expect, within } from 'storybook/test';
+import { expect, waitFor, within } from 'storybook/test';
 import { http, HttpResponse } from 'msw';
 import { ArenaLeaderboard } from '../components/evaluation/ArenaLeaderboard';
 import { SmallWinBanner } from '../components/delight/Celebration';
@@ -38,22 +38,22 @@ type Story = StoryObj<typeof meta>;
 
 /** A fine-tuned small model winning most blind votes against a stock big model. */
 export const ArenaGiantSlayer: Story = { play: async ({ canvasElement }) => {
-  await expect(within(canvasElement).findByText('Support SLM 360M · Demo beat General 8B · Demo in blind votes')).resolves.toBeVisible();
+  await waitFor(async () => expect(await within(canvasElement).findByText('Support SLM 360M · Demo beat General 8B · Demo in blind votes')).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const ArenaGiantSlayerDark: Story = { ...ArenaGiantSlayer, parameters: { demoTheme: 'dark' } };
 export const FunOff: Story = { parameters: { fun: false }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByRole('table')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('table')).toBeVisible());
   await expect(canvas.queryByText('Small but mighty')).not.toBeInTheDocument();
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const PlayfulEmptyArena: Story = { parameters: { msw: { handlers: handlers({ ...arena, votes: 0, models: [] }) } }, play: async ({ canvasElement }) => {
-  await expect(within(canvasElement).findByText('The arena is empty')).resolves.toBeVisible();
+  await waitFor(async () => expect(await within(canvasElement).findByText('The arena is empty')).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 } };
 export const PlainEmptyArena: Story = { parameters: { fun: false, msw: { handlers: handlers({ ...arena, votes: 0, models: [] }) } }, play: async ({ canvasElement }) => {
-  await expect(within(canvasElement).findByText('No votes yet')).resolves.toBeVisible();
+  await waitFor(async () => expect(await within(canvasElement).findByText('No votes yet')).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 } };
 /** The banner the small vs big comparison shows when the small model keeps up. */

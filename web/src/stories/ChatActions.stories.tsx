@@ -104,7 +104,7 @@ export const ChatComposerKeyboard: Story = {
     await expect(message).toHaveValue('First line\nSecond line');
     expect(savedBody).toBeNull();
     await userEvent.keyboard('{Enter}');
-    await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Conversation saved.')).toBeVisible());
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
     const heading = await transcript.findByRole('heading', { name: 'Example answer' });
     await waitFor(() => expect(heading).toBeVisible());
@@ -129,13 +129,13 @@ export const BaseCompletionDefaults: Story = {
     const select = await canvas.findByLabelText('Model', { exact: true });
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Tiny base · Demo · base completion' })).toBeInTheDocument());
     await userEvent.selectOptions(select, 'storybook-base-completion');
-    await expect(canvas.findByText('Base completion model')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Base completion model')).toBeVisible());
     await userEvent.click(canvas.getByText('Generation settings', { selector: 'summary' }));
     await expect(canvas.getByLabelText('Temperature')).toHaveValue(0.7);
     await expect(canvas.getByLabelText('Prompt formatting')).toHaveValue('plain');
     await userEvent.type(canvas.getByLabelText('Message', { exact: true }), 'Once upon a time');
     await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
-    await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Conversation saved.')).toBeVisible());
     expect(inputs).toHaveLength(1);
     expect(inputs[0]).toMatchObject({ prompt_format: 'plain', temperature: 0.7, messages: [{ role: 'user', content: 'Once upon a time' }] });
     // A continuation keeps the visible history but sends plain text one prompt at a time.

@@ -32,8 +32,8 @@ const meta = {
   decorators: [(Story, context) => <><div className="storybook-demo-banner" role="note">DEMO WORKSPACE · Synthetic data · Actions stay in this Storybook session</div><Story key={context.id} /></>],
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: parameters.demoHeading, level: 1 })).resolves.toBeVisible();
-    await waitFor(() => expect(canvas.getByText('Library assistant', { selector: 'option' })).toBeInTheDocument());
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: parameters.demoHeading, level: 1 })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
     await waitFor(() => expect(demoRequests.some(r => r.path === parameters.demoApiPath && r.status === 200)).toBe(true));
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await waitFor(() => expect(canvas.queryByText('Loading workspace data…')).not.toBeInTheDocument());
@@ -79,7 +79,7 @@ export const ContextLab: Story = {
     await waitFor(() => expect(within(recipe).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(recipe, 'a0000000-0000-4000-8000-000000000001');
     await userEvent.click(canvas.getByRole('button', { name: 'Compile context recipe' }));
-    await expect(canvas.findByLabelText('Exact compiled prompt')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByLabelText('Exact compiled prompt')).toBeVisible());
     await expect(canvas.getByText('Estimated token allocation')).toBeVisible();
     canvasElement.dataset.demoVerified = 'passed';
     canvasElement.dataset.demoRoute = parameters.demoRoute;
@@ -99,11 +99,11 @@ export const Audio: Story = {
   name: '19 · Audio', parameters: { demoRoute: '#audio', demoHeading: 'Audio', demoApiPath: '/api/v1/audio/' },
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: 'Audio', level: 1 })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Audio', level: 1 })).toBeVisible());
     const job = await canvas.findByLabelText('Job');
     await waitFor(() => expect(within(job).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(job, 'b0000000-0000-4000-8000-000000000001');
-    await expect(canvas.findByText('Download WAV')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Download WAV')).toBeVisible());
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;
@@ -113,14 +113,14 @@ export const ToolsChat: Story = {
   name: '20 · Tools chat', parameters: { demoRoute: '#chat', demoHeading: 'Playground', demoApiPath: '/api/v1/tools/' },
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: 'Playground', level: 1 })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Playground', level: 1 })).toBeVisible());
     await userEvent.click(await canvas.findByRole('button', { name: 'Tools' }));
     const model = await canvas.findByLabelText('Tool model');
     await waitFor(() => expect(within(model).getAllByRole('option').length).toBeGreaterThan(1));
     const runs = canvas.getByLabelText('Recent tool runs');
     await waitFor(() => expect(within(runs).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(runs, 'b1000000-0000-4000-8000-000000000001');
-    await expect(canvas.findByRole('region', { name: 'Tool run result' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Tool run result' })).toBeVisible());
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;
@@ -130,12 +130,12 @@ export const ResearchChat: Story = {
   name: '21 · Research chat', parameters: { demoRoute: '#chat', demoHeading: 'Playground', demoApiPath: '/api/v1/research-sessions/' },
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: 'Playground', level: 1 })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Playground', level: 1 })).toBeVisible());
     await userEvent.click(await canvas.findByRole('button', { name: 'Documents & research' }));
     const session = await canvas.findByLabelText('Saved session');
     await waitFor(() => expect(within(session).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(session, 'b2000000-0000-4000-8000-000000000001');
-    await expect(canvas.findByRole('heading', { name: 'Ask with evidence' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Ask with evidence' })).toBeVisible());
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;

@@ -110,9 +110,9 @@ export const ClipboardFailure: Story = {
       write.mockRejectedValueOnce(new Error('Clipboard denied'));
       const copy = canvas.getByRole('button', { name: 'Copy response' });
       await userEvent.click(copy);
-      await expect(canvas.findByText('Copy unavailable. Select the text to copy it.')).resolves.toBeVisible();
+      await waitFor(async () => expect(await canvas.findByText('Copy unavailable. Select the text to copy it.')).toBeVisible());
       await expect(copy).toBeEnabled(); await userEvent.click(copy);
-      await expect(canvas.findByText('Response copied.')).resolves.toBeVisible();
+      await waitFor(async () => expect(await canvas.findByText('Response copied.')).toBeVisible());
     });
     canvasElement.dataset.demoVerified = 'passed';
   },

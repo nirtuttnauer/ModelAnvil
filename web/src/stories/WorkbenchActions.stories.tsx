@@ -48,7 +48,7 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 async function ready(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Library assistant', { selector: 'option' })).resolves.toBeInTheDocument();
+  await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
 function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }
@@ -67,7 +67,7 @@ export const TrainingLaunch: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
     const preflight = await canvas.findByRole('region', { name: 'Training preflight' }); await expect(preflight).toHaveFocus();
     await userEvent.click(within(preflight).getByRole('button', { name: 'Start training' }));
-    await expect(canvas.findByText(/Training started/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText(/Training started/)).toBeVisible());
     await expect(canvas.getByRole('tab', { name: /Current run/ })).toHaveAttribute('aria-selected', 'true');
     const payload = [...demoRequests].reverse().find(request => request.path === '/api/v1/training-runs/' && request.method === 'POST')?.body;
     await expect(payload).toMatchObject({ base_model_version: 1, dataset_revision: 1, preflight_token: 'storybook-demo-preflight-only' }); verified(canvasElement);
@@ -77,13 +77,13 @@ export const EvaluationComparison: Story = {
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    await expect(canvas.findByRole('region', { name: 'All measurements' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'All measurements' })).toBeVisible());
     const start = canvas.getByRole('button', { name: 'New evaluation' }); await waitFor(() => expect(start).toBeEnabled()); await userEvent.click(start);
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation suite version'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Candidate model', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Baseline model (optional)', { exact: true }), '2');
     await userEvent.click(canvas.getByRole('button', { name: 'Create evaluation configuration' }));
-    await expect(canvas.findByText(/Evaluation configuration created/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText(/Evaluation configuration created/)).toBeVisible());
     await expect([...demoRequests].reverse().find(request => request.path === '/api/v1/evaluation-runs/' && request.method === 'POST')?.body).toMatchObject({ suite_version: 1, candidate_model_version: 1, baseline_model_version: 2 }); verified(canvasElement);
   },
 };
@@ -145,7 +145,7 @@ export const TrainingModesAndTabs: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Use this model' }));
-    await expect(canvas.findByRole('heading', { name: 'Add your training examples' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Add your training examples' })).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced settings' }));
     await waitFor(() => expect(canvas.getByLabelText('Base model version', { exact: true })).toHaveValue('1'));
     await expect(canvas.getByLabelText('Tokenizer version', { exact: true })).toHaveValue('1');
@@ -153,7 +153,7 @@ export const TrainingModesAndTabs: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Training plan', { exact: true }), 'custom');
     await userEvent.clear(canvas.getByLabelText('Total steps')); await userEvent.type(canvas.getByLabelText('Total steps'), '72');
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
-    await expect(canvas.findByRole('region', { name: 'Training preflight' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Training preflight' })).toBeVisible());
     await userEvent.clear(canvas.getByLabelText('Total steps')); await userEvent.type(canvas.getByLabelText('Total steps'), '73');
     await waitFor(() => expect(canvas.queryByRole('region', { name: 'Training preflight' })).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole('button', { name: 'Hide advanced settings' }));
@@ -214,7 +214,7 @@ export const TrainingCurrentRunAndHistory: Story = {
     const activeId = '30000000-0000-4000-8000-000000000004';
     await waitFor(() => expect(canvas.getByLabelText('Current training run')).toHaveValue(activeId));
     await userEvent.click(canvas.getByRole('button', { name: 'Cancel run' }));
-    await expect(canvas.findByText('Run cancelled.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Run cancelled.')).toBeVisible());
     await userEvent.click(canvas.getByRole('tab', { name: 'History' }));
     await expect(canvas.getAllByText('Cancelled', { selector: '.state' }).length).toBeGreaterThan(0);
     await userEvent.click(canvas.getAllByRole('button', { name: 'Inspect run' })[0]);

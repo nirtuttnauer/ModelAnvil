@@ -66,7 +66,7 @@ const download = (format = 'native'): Story['play'] => async ({ canvasElement })
   const exportCard = await card(canvasElement);
   await userEvent.selectOptions(exportCard.getByLabelText('Export format'), format);
   await userEvent.click(exportCard.getByRole('button', { name: 'Download export' }));
-  await expect(exportCard.findByText(/^Downloading/)).resolves.toBeVisible();
+  await waitFor(async () => expect(await exportCard.findByText(/^Downloading/)).toBeVisible());
   await waitFor(() => expect(exportCard.getByText('Transfer complete')).toBeVisible(), { timeout: 6000 });
   await expect(exportCard.getByText('Export transferred. Check your browser’s downloads to finish saving.')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
@@ -79,9 +79,9 @@ export const CancelledDownload: Story = {
   play: async ({ canvasElement }) => {
     const exportCard = await card(canvasElement);
     await userEvent.click(exportCard.getByRole('button', { name: 'Download export' }));
-    await expect(exportCard.findByText(/^Downloading/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await exportCard.findByText(/^Downloading/)).toBeVisible());
     await userEvent.click(exportCard.getByRole('button', { name: 'Cancel download' }));
-    await expect(exportCard.findByText('Download cancelled. You can start again.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await exportCard.findByText('Download cancelled. You can start again.')).toBeVisible());
     await expect(exportCard.getByRole('button', { name: 'Download export' })).toBeEnabled();
     canvasElement.dataset.demoVerified = 'passed';
   },
@@ -99,7 +99,7 @@ export const Retry: Story = {
   },
 };
 export const ActiveRun: Story = { parameters: { exportState: 'active' }, play: async ({ canvasElement }) => {
-  const canvas = within(canvasElement); await expect(canvas.findByRole('region', { name: 'Live training progress' })).resolves.toBeVisible();
+  const canvas = within(canvasElement); await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Live training progress' })).toBeVisible());
   await expect(canvas.queryByRole('region', { name: 'Model export' })).not.toBeInTheDocument(); canvasElement.dataset.demoVerified = 'passed';
 } };
 export const Dark: Story = { ...NativeSnapshot, parameters: { demoTheme: 'dark' } };
@@ -126,10 +126,10 @@ export const PublishToHuggingFace: Story = {
     await expect(field).toHaveValue('acme-labs/support-slm-v2');
     await expect(exportCard.getByRole('checkbox', { name: /Private repository/ })).toBeDisabled();
     await userEvent.clear(field); await userEvent.type(field, 'someone/else');
-    await expect(exportCard.findByText(/Publish to one of nir-t, acme-labs/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await exportCard.findByText(/Publish to one of nir-t, acme-labs/)).toBeVisible());
     await userEvent.clear(field); await userEvent.type(field, 'acme-labs/support-slm-v2');
     await userEvent.click(exportCard.getByRole('button', { name: 'Publish' }));
-    await expect(exportCard.findByText(/Created/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await exportCard.findByText(/Created/)).toBeVisible());
   },
 };
 
@@ -137,7 +137,7 @@ export const PublishNeedsWriteToken: Story = {
   parameters: { hubPublish: 'blocked' },
   play: async ({ canvasElement }) => {
     const exportCard = await card(canvasElement);
-    await expect(exportCard.findByText(/can only read/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await exportCard.findByText(/can only read/)).toBeVisible());
     await expect(exportCard.getByRole('link', { name: 'Connect Hugging Face' })).toHaveAttribute('href', '#models?tab=discover');
   },
 };
