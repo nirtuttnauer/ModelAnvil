@@ -90,9 +90,13 @@ export const AuditFilters: Story = { parameters: { demoRoute: '#audit' }, play: 
 export const SourceInspector: Story = { parameters: { demoRoute: '#dataset-bank' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   const inspect = (await canvas.findAllByRole('button', { name: /^Inspect / }))[0];
-  const name = inspect.getAttribute('aria-label')!.replace(/^Inspect /, '');
+  // The row action can render before its data arrives; clicking a disabled button does nothing.
+  await waitFor(() => expect(inspect).toBeEnabled());
+  const label = inspect.getAttribute('aria-label');
+  expect(label).toBeTruthy();
+  const name = label!.replace(/^Inspect /, '');
   await userEvent.click(inspect);
-  await waitFor(() => expect(canvas.getByRole('complementary', { name })).toHaveFocus());
+  await waitFor(() => expect(canvas.getByRole('complementary', { name })).toHaveFocus(), { timeout: 5000 });
   passed(canvasElement);
 } };
 
