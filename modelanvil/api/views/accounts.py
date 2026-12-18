@@ -14,6 +14,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import permissions, serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
@@ -314,7 +315,12 @@ class AccountAccess(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get(self, request):
-        response = Response({'role': request.modelanvil_role})
+        role = getattr(request, 'modelanvil_role', None)
+        if role is None:
+            # A Django admin session authenticates the user but carries no
+            # ModelAnvil tenant role; only API keys and browser sessions do.
+            raise PermissionDenied('A ModelAnvil API key or browser session is required.')
+        response = Response({'role': role})
         response['Cache-Control'] = 'no-store'
         return response
 

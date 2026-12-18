@@ -2,8 +2,9 @@ from datetime import timedelta
 from decimal import Decimal
 from django.test import TestCase
 from django.utils import timezone
+from rest_framework.test import APIClient
 from modelanvil.runners.training import test_cpu_runtime as cpu
-from modelanvil.identity.models import ApiKey, Role, Team, Project
+from modelanvil.identity.models import ApiKey, Role, Team, Project, generate_api_key
 from modelanvil.jobs.models import Job, claim_job
 from modelanvil.jobs.executor import execute_claim
 from modelanvil.runners.training.executor import training_worker_executor
@@ -20,6 +21,30 @@ class OperationsP1Tests(TestCase):
 
     def admin(self):
         key = ApiKey.objects.get(tenant=self.tenant); key.role = Role.ADMIN; key.save()
+
+    def project_admin(self):
+        """An administrator key locked to a single project."""
+        team = Team.objects.create(tenant_id=self.tenant.pk, name='Team', slug='team')
+        project = Project.objects.create(tenant_id=self.tenant.pk, team=team, name='Project', slug='project')
+        secret, hashed = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name='project admin', role=Role.ADMIN, secret_hash=hashed, project=project)
+        client = APIClient(); client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+        return client
+
+    def test_project_restricted_admin_cannot_manage_tenant_wide_workers(self):
+        # Pools and workers serve every project in the tenant, so the same
+        # organization-scoped rule as /workers/ applies to these routes.
+        client = self.project_admin()
+        for path, body in [
+            (f'/api/v1/worker-pools/{self.pool.pk}/drain/', {'draining': True}),
+            (f'/api/v1/worker-pools/{self.pool.pk}/result-policy/', {'result_egress': 'metadata_only'}),
+            (f'/api/v1/worker-inventory/{self.worker.pk}/drain/', {'draining': True}),
+        ]:
+            with self.subTest(path=path):
+                response = client.post(path, body, format='json')
+                self.assertEqual(response.status_code, 403, response.data)
+        self.pool.refresh_from_db(); self.assertEqual(self.pool.status, 'active')
+        self.worker.refresh_from_db(); self.assertFalse(self.worker.drain_requested)
 
     def test_drain_acknowledges_claim_loop_and_preserves_active_execution_and_slots(self):
         self.admin(); self.worker.slots = 3; self.worker.last_heartbeat_at = timezone.now(); self.worker.save()
