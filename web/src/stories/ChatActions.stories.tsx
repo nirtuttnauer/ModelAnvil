@@ -113,6 +113,25 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const RateAStreamedReply: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const select = await canvas.findByLabelText('Model', { exact: true });
+    await waitFor(() => expect(within(select).getAllByRole('option').length).toBe(3));
+    await userEvent.selectOptions(select, model);
+    await userEvent.type(canvas.getByLabelText('Message', { exact: true }), 'Show an example.');
+    await userEvent.click(canvas.getByRole('button', { name: 'Send message' }));
+    await waitFor(async () => expect(await canvas.findByText('Conversation saved.')).toBeVisible());
+    // While the streamed answer is shown, the transcript hides the saved duplicate, so
+    // this is the streamed reply's own rating control.
+    const rating = canvas.getByRole('button', { name: 'Rate reply helpful' });
+    await expect(rating).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(rating);
+    await expect(canvas.getByRole('button', { name: 'Rate reply helpful' })).toHaveAttribute('aria-pressed', 'true');
+    await expect(canvas.getByRole('button', { name: 'Rate reply not helpful' })).toHaveAttribute('aria-pressed', 'false');
+  },
+};
+
 export const InlineTemperatureControl: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
