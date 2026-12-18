@@ -118,6 +118,12 @@ def resolve_inputs(*, hyperparameters=None, **kwargs):
     for sample in inputs['samples']:
         optimization.supervision(sample)
     inputs['pins'].update(optimization=profile, optimizer=optimization.OPTIMIZERS[profile['optimizer']])
+    # Storing adapter and optimizer state after every step dominated short runs: keep about
+    # ten checkpoints per run (always including step 1 and the final step).
+    steps = kwargs.get('steps') or 1
+    interval = max(1, min(50, (steps + 9) // 10))
+    inputs['pins']['checkpoint_interval'] = interval
+    inputs['checkpoint_count'] = (steps + interval - 1) // interval
     return inputs
 
 
@@ -189,7 +195,8 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
     from mlx.utils import tree_flatten
     from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
     profile = run.hardware_config['pins']['optimization']
-    model = optimizer = batch = base = None
+    interval = run.hardware_config['pins'].get('checkpoint_interval', 1)
+    pending, model, optimizer, batch, base = [], None, None, None, None
     try:
         with staged_files(recovery, run.tenant_id, run.project_id) as directory:
             model, tokenizer, config, adapter_config = load_candidate(directory, run.initialization_seed, training=True)
@@ -231,6 +238,9 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                     'compute_precision': profile['compute_precision'],
                     'tokens_per_second': batch['pairs'] / elapsed, 'measured_at': timezone.now().isoformat(),
                     'quantization': QUANTIZATION}
+                pending.append(metrics)
+                if step % interval and step not in (1, run.total_steps):
+                    continue
                 mx.save_safetensors(str(directory / 'adapters.safetensors'), dict(tree_flatten(model.trainable_parameters())))
                 mx.save_safetensors(str(directory / 'optimizer.safetensors'), dict(tree_flatten(optimizer.state)))
                 (directory / 'adapter_config.json').write_text(json.dumps(adapter_config, sort_keys=True))
@@ -238,7 +248,7 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                     return
                 with transaction.atomic():
                     locked = _locked_live_run(context, run.run_id)
-                    if locked.current_step != step - 1:
+                    if locked.current_step >= step:
                         raise ValueError('MLX training cursor changed; publication refused.')
                     if not latest and step == 1:
                         files = {**files, **{n: hf._store_file(directory / n, run, context, step) for n in ('model.safetensors', 'config.json')}}
@@ -251,7 +261,8 @@ def _execute_updates(run, context, inputs, files, recovery, latest):
                     TrainingCheckpoint.all_objects.create(tenant_id=run.tenant_id, training_run=locked, step=step,
                         state_digest=digest(state), weights_manifest=state, metrics=metrics)
                     locked.current_step, locked.latest_loss = step, metrics['loss']
-                    locked.metrics_log = [*locked.metrics_log, metrics]
+                    locked.metrics_log = [*locked.metrics_log, *pending]
+                    pending = []
                     locked.status, locked.started_at = TrainingRun.Status.RUNNING, locked.started_at or timezone.now()
                     locked.save(update_fields=['current_step', 'latest_loss', 'metrics_log', 'status', 'started_at', 'updated_at'])
     except Exception as exc:
