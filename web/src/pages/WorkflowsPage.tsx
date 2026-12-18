@@ -174,7 +174,7 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
           </div>}
           {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? t('jobs.noMatch') : t('jobs.empty')} description={jobs.length ? undefined : t('jobs.emptyHint')} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
-            <thead><tr><th>{t('jobs.col.job')}</th><th>{t('jobs.col.status')}</th><th>{t('infra.pool')}</th><th>{t('jobs.col.attempts')}</th><th>{t('jobs.col.updated')}</th><th aria-label={t('common.actions')} /></tr></thead>
+            <thead><tr><th>{t('jobs.col.job')}</th><th>{t('jobs.col.status')}</th><th>{t('infra.pool')}</th><th>{t('jobs.col.attempts')}</th><th>{t('jobs.col.updated')}</th><th><span className="sr-only">{t('common.actions')}</span></th></tr></thead>
             <tbody>{filtered.map(j => <tr key={j.job_id} aria-selected={selected?.job_id === j.job_id || undefined}>
               <td><a href={runHash('job', j.job_id)}>{j.name}</a></td>
               <td><StatusBadge status={j.status} />{j.desired_action === 'cancel' && j.status !== 'cancelled' && <small>{t('jobs.cancelRequestedShort')}</small>}</td>
