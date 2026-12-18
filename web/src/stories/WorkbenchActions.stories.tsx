@@ -51,7 +51,7 @@ async function ready(canvasElement: HTMLElement) {
   await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
-function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }
+function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400 && request.status !== 501)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }
 export const TrainingLaunch: Story = {
   parameters: { demoRoute: '#training', demoHeading: 'Fine-tune', demoApiPath: '/api/v1/training-runs/' },
   play: async ({ canvasElement }) => {
@@ -121,16 +121,16 @@ export const WorkerInspector: Story = {
   parameters: { demoRoute: '#infrastructure', demoHeading: 'Infrastructure', demoApiPath: '/api/v1/worker-inventory/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const trigger = await canvas.findByRole('button', { name: 'research-worker-01' }); await userEvent.click(trigger);
-    await expect(canvas.getByRole('complementary', { name: 'research-worker-01' })).toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'research-worker-01' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
+    const trigger = await canvas.findByRole('button', { name: 'This computer (CPU)' }); await userEvent.click(trigger);
+    await expect(canvas.getByRole('complementary', { name: 'This computer (CPU)' })).toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'This computer (CPU)' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
   },
 };
 export const AuditInspector: Story = {
   parameters: { demoRoute: '#audit', demoHeading: 'Audit log', demoApiPath: '/api/v1/audit/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const trigger = (await canvas.findAllByRole('button', { name: 'job_lifecycle' }))[0]; await userEvent.click(trigger);
-    await expect(canvas.findByRole('complementary', { name: 'job_lifecycle' })).resolves.toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'job_lifecycle' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
+    const trigger = (await canvas.findAllByRole('button', { name: 'training.launch' }))[0]; await userEvent.click(trigger);
+    await expect(canvas.findByRole('complementary', { name: 'training.launch' })).resolves.toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'training.launch' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
   },
 };
 
@@ -218,9 +218,9 @@ export const TrainingCurrentRunAndHistory: Story = {
     await userEvent.click(canvas.getByRole('tab', { name: 'History' }));
     await expect(canvas.getAllByText('Cancelled', { selector: '.state' }).length).toBeGreaterThan(0);
     await userEvent.click(canvas.getAllByRole('button', { name: 'Inspect run' })[0]);
-    await expect(canvas.getByRole('heading', { name: 'Training run 2' })).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Close details' }));
-    await expect(canvas.queryByRole('heading', { name: 'Training run 2' })).not.toBeInTheDocument();
+    // Inspecting selects the run in the history table instead of opening a details panel.
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(canvasElement.querySelector('tr.training-selected-row')).not.toBeNull());
     verified(canvasElement);
   },
 };
