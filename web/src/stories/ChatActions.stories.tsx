@@ -113,6 +113,18 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const CommandPaletteNavigation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Go to/ })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: /Go to/ }));
+    const palette = within(await canvas.findByRole('dialog', { name: 'Command palette' }));
+    await userEvent.type(palette.getByLabelText('Search pages and actions'), 'fine');
+    await userEvent.click(await palette.findByRole('option', { name: /Fine-tune/ }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Fine-tune', level: 1 })).toBeVisible());
+  },
+};
+
 export const PlaygroundGuideSkills: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
