@@ -19,7 +19,7 @@ export function ImprovementDecision({ token, run, decision, eligible, onRecorded
       setSaved(value); onRecorded?.(value);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <Card as="section" padded tone="subtle" className="improvement-decision" aria-label="Improvement decision">
+  return <Card as="section" padded tone="subtle" className="improvement-decision">
     <h3>Record your decision</h3>
     <p className="muted">After reviewing the comparison, record whether you accept or reject this candidate. This saves your choice locally and does not deploy the model. A new comparison is required to change a recorded decision.</p>
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}

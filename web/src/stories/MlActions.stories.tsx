@@ -70,7 +70,10 @@ export const GuidedClassificationComparison: Story = {
     await waitFor(async () => expect(await canvas.findByText(/^smollm2-gpu-sft-/)).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Run comparison' }));
     await waitFor(async () => expect(await canvas.findByText('5 improved · 0 regressed · 4 unchanged cases.')).toBeVisible());
-    await expect(canvas.getByRole('button', { name: 'Record accept decision' })).toBeDisabled();
+    // A completed comparison of a trained candidate against a distinct baseline is eligible
+    // for a decision, so both actions are enabled.
+    await expect(canvas.getByRole('button', { name: 'Record accept decision' })).toBeEnabled();
+    await expect(canvas.getByRole('button', { name: 'Record reject decision' })).toBeEnabled();
     await expect(demoRequests.filter(request => request.path.endsWith('/execute/'))[0]?.body).toMatchObject({ profile: 'guided-native', max_tokens: 32 });
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';

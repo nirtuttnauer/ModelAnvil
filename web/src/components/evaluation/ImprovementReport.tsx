@@ -31,7 +31,7 @@ export function ImprovementReport({ report, runId, candidateName, baselineName }
     <header data-ui="section-header"><div><h3 id="improvement-report-title">Did the candidate improve?</h3><p>{report.complete_cases} of {report.total_cases} paired cases complete.</p></div>
       <div data-ui="actions"><Button type="button" disabled={!report.available} onClick={download}>Download decision report</Button></div></header>
     {!report.available ? <Notice as="p">{report.reason || 'Complete the verified candidate and baseline comparison to review this report.'}</Notice> : <>
-      <div className="table-scroll"><RecordTable><caption>Classification on the same held-out cases</caption><thead><tr><th scope="col">Measure</th><th scope="col">{candidateName}</th><th scope="col">{baselineName}</th></tr></thead><tbody>
+      <div className="table-scroll" role="region" aria-label="Classification on the same held-out cases" tabIndex={0}><RecordTable><caption>Classification on the same held-out cases</caption><thead><tr><th scope="col">Measure</th><th scope="col">{candidateName}</th><th scope="col">{baselineName}</th></tr></thead><tbody>
         <tr><th scope="row">Accuracy</th><td>{percentage(report.candidate?.accuracy)}</td><td>{percentage(report.baseline?.accuracy)}</td></tr>
         <tr><th scope="row">Macro-F1</th><td>{score(report.candidate?.macro_f1)}</td><td>{score(report.baseline?.macro_f1)}</td></tr>
       </tbody></RecordTable></div>
