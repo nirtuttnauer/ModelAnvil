@@ -432,7 +432,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {!loading && !models.length && <EmptyState title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     {helpOpen && <ChatHelpPanel id="chat-help" model={selectedModel}
-      onOpenSkill={skill => { if (skill.id === 'tools') setWorkspace('tools'); else if (skill.id === 'documents') setWorkspace('research'); else { setWorkspace('conversation'); changeView(skill.id === 'compare'); } }}
+      onOpenSkill={skill => { setHelpOpen(false); if (skill.id === 'tools') setWorkspace('tools'); else if (skill.id === 'documents') setWorkspace('research'); else { setWorkspace('conversation'); changeView(skill.id === 'compare'); } }}
       onClose={() => { setHelpOpen(false); localStorage.setItem('modelanvil_playground_help', 'closed'); }} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}

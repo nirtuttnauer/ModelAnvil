@@ -113,6 +113,20 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const PlaygroundGuideSkills: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const modelSelect = await canvas.findByLabelText('Model', { exact: true });
+    await waitFor(() => expect(within(modelSelect).getAllByRole('option').length).toBe(3));
+    await userEvent.click(canvas.getByRole('button', { name: 'Playground help' }));
+    const guide = within(await canvas.findByRole('complementary', { name: 'Playground help' }));
+    await expect(guide.getByText('Skills here')).toBeVisible();
+    await userEvent.click(guide.getByRole('button', { name: 'Tools' }));
+    // Opening a skill leaves the conversation view, so the guide goes with it.
+    await waitFor(() => expect(canvas.queryByRole('complementary', { name: 'Playground help' })).not.toBeInTheDocument());
+  },
+};
+
 export const BaseCompletionDefaults: Story = {
   beforeEach(context) {
     context.msw.use(http.get('/api/v1/inference/models/', () => HttpResponse.json({ data: [
