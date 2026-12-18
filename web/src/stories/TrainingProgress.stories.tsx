@@ -55,7 +55,7 @@ export const LiveRun: Story = {
     await expect(card.getByText(/^About /)).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Validation loss$/ })).toBeVisible();
     await waitFor(() => expect(card.getByText('40% complete')).toBeVisible(), { timeout: 7000 });
-    await expect(card.getByText('30 steps saved in checkpoints · 2 additional steps reported by the worker.')).toBeVisible();
+    await expect(card.getByText('30 steps saved in checkpoints. · 2 additional steps reported by the worker')).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Training loss: Committed step 30,/ })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: /^Validation loss$/ }));
     await expect(canvas.queryByRole('button', { name: /^Validation loss: Committed step 30,/ })).not.toBeInTheDocument();
