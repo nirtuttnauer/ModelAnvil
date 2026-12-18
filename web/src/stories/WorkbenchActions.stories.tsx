@@ -186,7 +186,7 @@ export const TrainingModesAndTabs: Story = {
 export const TrainingDraftMigration: Story = {
   parameters: { demoRoute: '#training', demoHeading: 'Fine-tune', demoApiPath: '/api/v1/training-runs/' },
   beforeEach() {
-    writeDraft(sessionStorage, draftKey('demo-tenant', '1', 'guided-fine-tune'), {
+    writeDraft(sessionStorage, draftKey('01a26384-56d0-7b9f-844b-958dec955711', '1', 'guided-fine-tune'), {
       ...legacyGuidedDefaults, stage: 3, steps: 73, preset: 'custom', modelName: 'Saved model', name: 'Saved dataset', runId,
       inputsJson: JSON.stringify({ execution_mode: 'worker', recipe_type: 'full_sft', base_model_version: 1, tokenizer_version: 1,
         runner_manifest: 1, pool: 1, budget_policy_id: '50000000-0000-4000-8000-000000000011', initialization_seed: 42 }),
@@ -202,7 +202,7 @@ export const TrainingDraftMigration: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced settings' }));
     await expect(canvas.getByLabelText('Base model version', { exact: true })).toHaveValue('1');
     await expect(canvas.getByLabelText('Dataset version', { exact: true })).toHaveValue('1');
-    await expect(sessionStorage.getItem(draftKey('demo-tenant', '1', 'guided-fine-tune'))).toBeNull();
+    await expect(sessionStorage.getItem(draftKey('01a26384-56d0-7b9f-844b-958dec955711', '1', 'guided-fine-tune'))).toBeNull();
     verified(canvasElement);
   },
 };

@@ -49,13 +49,13 @@ export function TrainingPresetPicker({ token, draft, refreshKey }: {
 
   return <section className="training-full training-presets" aria-labelledby="training-presets-title">
     <header>
-      <h3 id="training-presets-title"><SlidersHorizontal size={16} aria-hidden="true" />{t('train.preset.title')}</h3>
+      <h2 id="training-presets-title"><SlidersHorizontal size={16} aria-hidden="true" />{t('train.preset.title')}</h2>
       <p>{t('train.preset.intro')}</p>
     </header>
-    <div className="training-preset-grid" role="list">
+    <div className="training-preset-grid" role="group" aria-label={t('train.preset.title')}>
       {presets.map(preset => {
         const key = `${preset.plugin}/${preset.id}`;
-        return <button key={key} type="button" role="listitem" className="training-preset" aria-pressed={applied?.key === key} onClick={() => apply(preset)}
+        return <button key={key} type="button" className="training-preset" aria-pressed={applied?.key === key} onClick={() => apply(preset)}
           title={preset.notes || preset.description}>
           <span className="training-preset-top"><strong>{preset.name}</strong>{preset.model_size && <span className="training-preset-size">{preset.model_size}</span>}</span>
           <span className="training-preset-description">{preset.description}</span>
