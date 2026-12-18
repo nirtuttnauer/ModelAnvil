@@ -13,7 +13,7 @@ import { allResources, downloadAnnotationSnapshot, type RegisteredModel, type Sn
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart, SegmentBar } from '../components/shared/Charts';
-import { initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
+import { campaignFromHash, campaignOverride, initialLabel, matchesQueue, nextPending, parseSamples, preferenceLabels, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance, type AnnotationTask as Task, type Review } from '../api/annotation';
 import './styles/ml-pages.css';
 import './styles/annotation.css';
 import { ApplicationFeedback } from '../components/annotation/ApplicationFeedback';
@@ -68,7 +68,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const campaignFormId = useId(), batchFormId = useId();
   const [campaigns, setCampaigns] = useState<Campaign[]>([]);
   const [models, setModels] = useState<RegisteredModel[]>([]);
-  const selectionDraft = useDraft('annotation-selection', { campaignId: new URLSearchParams(window.location.hash.split('?')[1]).get('campaign') || '', batchId: '', taskId: '', blindReview: false as boolean });
+  const selectionDraft = useDraft('annotation-selection', { campaignId: campaignFromHash(window.location.hash), batchId: '', taskId: '', blindReview: false as boolean });
   const [campaignId, setCampaignId] = selectionDraft.field('campaignId');
   const [batchId, setBatchId] = selectionDraft.field('batchId');
   const [queue, setQueue] = useState<{ key: string; tasks: Task[] }>({ key: '', tasks: [] });
@@ -82,6 +82,18 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
   const tasks = queue.key === queueKey ? queue.tasks : [];
   function setTasks(update: (current: Task[]) => Task[]) { setQueue(current => current.key === queueKey ? { ...current, tasks: update(current.tasks) } : current); }
   const [taskId, setTaskId] = selectionDraft.field('taskId');
+  const [hash, setHash] = useState(() => window.location.hash);
+  const campaignIdRef = useRef(campaignId); campaignIdRef.current = campaignId;
+  useEffect(() => {
+    const sync = () => setHash(window.location.hash);
+    window.addEventListener('hashchange', sync);
+    return () => window.removeEventListener('hashchange', sync);
+  }, []);
+  useEffect(() => {
+    // An explicit campaign in the URL wins over a restored selection draft.
+    const next = campaignOverride(hash, campaignIdRef.current);
+    if (next) selectCampaign(next);
+  }, [hash]);
   const [history, setHistory] = useState<Review[] | null>(null);
   const [historyNext, setHistoryNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);

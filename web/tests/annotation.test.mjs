@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AUTO_ADVANCE_KEY, autoAdvanceKey, initialLabel, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
+import { AUTO_ADVANCE_KEY, autoAdvanceKey, campaignFromHash, campaignOverride, initialLabel, matchesQueue, nextPending, parseSamples, readAutoAdvance, validLabel, validateSamples, writeAutoAdvance } from '../src/api/annotation.ts';
 
 const schema = { kind: 'classification', classes: ['positive', 'negative'] };
 const task = (id, review = null, flagged = false) => ({ task_id: id, sample_ref: `sample-${id}`, status: 'pending', needs_adjudication: flagged, assigned_reviewer: '', content: { text: `Source ${id}`, draft_prediction: { predicted_label: 'positive' } }, latest_review: review });
@@ -96,6 +96,15 @@ test('save-advance defaults to enabled and persists as a sticky user preference'
   const broken = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
   assert.equal(readAutoAdvance(broken), true);
   assert.doesNotThrow(() => writeAutoAdvance(false, broken));
+});
+
+test('an explicit campaign deep link wins over the saved selection draft', () => {
+  assert.equal(campaignFromHash('#annotation?campaign=fresh'), 'fresh');
+  assert.equal(campaignFromHash('#annotation?batch=b1&campaign=fresh'), 'fresh');
+  for (const hash of ['', '#annotation', '#annotation?batch=b1']) assert.equal(campaignFromHash(hash), '');
+  assert.equal(campaignOverride('#annotation?campaign=fresh', 'old'), 'fresh');
+  assert.equal(campaignOverride('#annotation?campaign=same', 'same'), '', 'the draft keeps its batch and task for the same campaign');
+  for (const hash of ['#annotation', '#annotation?batch=b1']) assert.equal(campaignOverride(hash, 'kept'), '', 'without a campaign in the URL the draft wins');
 });
 
 test('save-advance steps cleanly through a 50-sample batch without pointer navigation', () => {

@@ -78,7 +78,7 @@ export function SpecialistsPage({ token, refreshKey }: { token: string; refreshK
     setBusy(label); setError(''); setNotice('');
     try { await operation(c.signal); }
     catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); }
-    finally { if (!c.signal.aborted) setBusy(''); lock.current = false; }
+    finally { lock.current = false; setBusy(''); }
   }
 
   function acquire(e: FormEvent) {

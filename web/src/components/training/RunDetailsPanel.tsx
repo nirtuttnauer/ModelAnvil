@@ -35,7 +35,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
     {earlyStop && <Notice tone="success" className="training-early-stop-note">{earlyStopSummary(earlyStop)}</Notice>}
     {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
-    {trained && <DeployModel token={token} modelVersionId={run.output_model_version_uuid!}
+    {trained && <DeployModel key={run.output_model_version_uuid} token={token} modelVersionId={run.output_model_version_uuid!}
       modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}
       plainPrompt={['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(run.runtime?.pins?.runtime || '')} />}
     {variant === 'history' && summary && <p>{t('train.current.checkpoint', { step: summary.selected_step, total: run.total_steps })}{summary.validation_loss != null && summary.baseline_loss != null ? ` ${t('train.details.lossChange', { before: summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), after: summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), count: summary.validation_examples })}` : ` ${t('train.details.noValidation')}`}</p>}
