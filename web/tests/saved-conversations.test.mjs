@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { filterConversations } from '../src/api/saved-conversations.ts';
+import { filterConversations, orderConversations, readFavorites, toggleFavorite } from '../src/api/saved-conversations.ts';
 
 const rows = [
   { conversation_id: 'c1', title: 'Pricing page review' },
@@ -19,4 +19,21 @@ test('saved conversations filter by title and keep recent order by default', () 
 test('saved conversations can be ordered by title, case-insensitively', () => {
   assert.deepEqual(filterConversations(rows, '', 'title').map(r => r.title), ['billing triage', 'Empty states', 'Pricing page review']);
   assert.deepEqual(filterConversations(rows, 'e', 'title').map(r => r.conversation_id), ['c2', 'c3', 'c1']);
+});
+
+test('favorites are remembered and ordered first without losing the rest', () => {
+  const rows = [
+    { conversation_id: 'c1', title: 'Pricing page review' },
+    { conversation_id: 'c2', title: 'billing triage' },
+    { conversation_id: 'c3', title: 'Empty states' },
+  ];
+  let value = null;
+  const store = { getItem: () => value, setItem: (_key, next) => { value = next; } };
+  assert.deepEqual([...readFavorites(store)], []);
+  assert.deepEqual([...toggleFavorite(store, 'c2')], ['c2']);
+  assert.deepEqual(orderConversations(rows, readFavorites(store)).map(r => r.conversation_id), ['c2', 'c1', 'c3']);
+  assert.deepEqual([...toggleFavorite(store, 'c2')], []);
+  assert.deepEqual(orderConversations(rows, readFavorites(store)).map(r => r.conversation_id), ['c1', 'c2', 'c3']);
+  value = '{broken';
+  assert.deepEqual([...readFavorites(store)], []);
 });
