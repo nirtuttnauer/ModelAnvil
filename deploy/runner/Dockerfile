@@ -1,5 +1,5 @@
 FROM python:3.12-slim AS runner-base
-ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
+ENV PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 PYTHONPATH=/app
 WORKDIR /app
 COPY requirements.txt requirements.gpu.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
