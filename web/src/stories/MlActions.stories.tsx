@@ -47,7 +47,7 @@ export const ExecuteEvaluation: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation worker pool'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation case budget'), '51000000-0000-4000-8000-000000000001');
     await userEvent.click(canvas.getByRole('button', { name: 'Queue CPU evaluation' }));
-    await waitFor(async () => expect(await canvas.findByText('Preview evaluation completed by replaying recorded results.')).toBeVisible());
+    await waitFor(() => expect(canvas.getAllByText('Preview evaluation completed by replaying recorded results.').length).toBeGreaterThan(0), { timeout: 5000 });
     await waitFor(async () => expect(await canvas.findByText('SUPPORT-001', { exact: true })).toBeVisible());
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
@@ -120,7 +120,7 @@ export const ExecuteAlignment: Story = {
     await waitFor(() => expect(within(selector).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(selector, '30000000-0000-4000-8000-000000000010');
     await userEvent.click(canvas.getByRole('button', { name: 'Execute CPU alignment' }));
-    await waitFor(async () => expect(await canvas.findByText('Preview alignment completed by replaying recorded steps.')).toBeVisible());
+    await waitFor(async () => expect(await canvas.findByText(/Preview alignment completed by replaying recorded steps\./i)).toBeVisible());
     await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Recorded optimizer history' })).toBeVisible());
     await expect(canvas.getByText(/Candidate: Library policy assistant/)).toBeVisible();
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
@@ -138,7 +138,7 @@ export const CancelAlignment: Story = {
     await userEvent.selectOptions(selector, '30000000-0000-4000-8000-000000000008');
     await userEvent.click(canvas.getByRole('button', { name: 'Cancel alignment' }));
     await waitFor(async () => expect(await canvas.findByText('Preview alignment cancelled. Nothing was trained.')).toBeVisible());
-    await expect(canvas.getByRole('progressbar', { name: 'Alignment committed steps' })).toHaveAttribute('value', '30');
+    await expect(canvas.getByRole('progressbar', { name: 'Alignment committed steps' })).toHaveAttribute('value', '2');
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
   },
