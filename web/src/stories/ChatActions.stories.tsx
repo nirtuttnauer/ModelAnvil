@@ -113,6 +113,18 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const OverviewFirstRunHint: Story = {
+  parameters: { demoRoute: '#overview', demoHeading: 'Project overview', demoApiPath: '/api/v1/training-runs/' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    const title = await canvas.findByRole('heading', { name: 'New here? Get your first reply in a few minutes.' });
+    const card = within(title.closest('section') as HTMLElement);
+    await expect(card.getByRole('progressbar')).toBeInTheDocument();
+    // A fresh browser has no first-run milestones, so the hint names the first step.
+    await expect(card.getByText('Check your computer')).toBeInTheDocument();
+  },
+};
+
 export const ChatStarterPrompts: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
