@@ -73,7 +73,7 @@ export const GuidedExistingSuite: Story = {
     await userEvent.click(register);
     await userEvent.type(canvas.getByLabelText('Suite name'), 'Protected classification checks');
     await userEvent.click(canvas.getByRole('button', { name: 'Pin evaluation suite' }));
-    const suite = await canvas.findByRole('option', { name: 'Protected classification checks · r1 · 1 cases' });
+    const suite = await canvas.findByRole('option', { name: 'Protected classification checks · r1 · 1 case' });
     const suiteVersion = (suite as HTMLOptionElement).value;
     await userEvent.selectOptions(canvas.getByLabelText('Protected comparison examples'), suiteVersion);
     await waitFor(() => expect(window.location.hash).toContain(`suite_version=${suiteVersion}`));
