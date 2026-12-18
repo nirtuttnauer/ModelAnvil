@@ -27,6 +27,9 @@ const meta = {
     localStorage.setItem('modelanvil_theme', parameters.demoTheme ?? 'light');
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${parameters.demoRoute}`);
     delete document.getElementById('storybook-root')?.dataset.demoVerified;
+    // Each story gets only its own handlers: a previous story's handlers otherwise keep
+    // serving stale fixtures for paths the new story does not override.
+    (msw as { resetHandlers?: () => void }).resetHandlers?.();
     msw.use(...demoHandlers(parameters.demoState as DemoState));
   },
   decorators: [(Story, context) => <><div className="storybook-demo-banner" role="note">DEMO WORKSPACE · Synthetic data · Actions stay in this Storybook session</div><Story key={context.id} /></>],
