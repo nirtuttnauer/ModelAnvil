@@ -19,6 +19,23 @@ def loss_curve(points, start=2.0, end=0.6, falling_to_end=True):
     return rows
 
 
+class PagingContext:
+    """A tool context that serves dataset revision pages and stops at the fine-tuning options read."""
+
+    def __init__(self, pages):
+        self.pages = pages
+        self.calls = []
+
+    def ok(self, method, path, step, **kwargs):
+        query = kwargs.get("query") or {}
+        self.calls.append((path, query))
+        if path == "/dataset-revisions/":
+            return self.pages[query.get("cursor", "")]
+        if path == "/fine-tuning/options/":
+            return {"compute": {"available": False, "message": "no GPU here"}}
+        raise AssertionError(path)
+
+
 class JourneyToolTests(AgentAccessTestCase):
     def setUp(self):
         super().setUp()
@@ -101,6 +118,24 @@ class JourneyToolTests(AgentAccessTestCase):
         self.assertIn("report", preview["structuredContent"])
         refused = self.call("mix_datasets", {"components": components, "confirm": True}, scopes)
         self.assertTrue(refused["isError"])
+
+    def test_start_fine_tune_finds_a_revision_past_the_first_page(self):
+        pages = {
+            "": {"results": [{"id": 7, "state": "published"}],
+                 "next": "http://testserver/api/v1/dataset-revisions/?cursor=second"},
+            "second": {"results": [{"id": 3, "state": "published"}], "next": None},
+        }
+        ctx = PagingContext(pages)
+        with self.assertRaises(tool_module.ToolError) as caught:
+            tool_module.start_fine_tune(ctx, {"dataset_revision": 3})
+        self.assertIn("Compute is not available", caught.exception.message)
+        self.assertEqual([query.get("cursor") for _, query in ctx.calls], [None, "second", None])
+
+    def test_start_fine_tune_keeps_the_error_for_a_missing_revision(self):
+        ctx = PagingContext({"": {"results": [{"id": 7}], "next": None}})
+        with self.assertRaises(tool_module.ToolError) as caught:
+            tool_module.start_fine_tune(ctx, {"dataset_revision": 8})
+        self.assertIn("Dataset revision not found", caught.exception.message)
 
     def test_deployments_and_hub_publish_are_reachable(self):
         scopes = ("modelanvil:read", "deploy:write")

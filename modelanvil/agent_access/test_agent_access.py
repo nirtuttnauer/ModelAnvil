@@ -242,6 +242,18 @@ class ClientMetadataDocumentTests(AgentAccessTestCase):
             with self.assertRaises(client_metadata.MetadataError):
                 client_metadata.fetch(self.URL)
 
+    def test_a_bad_port_is_a_metadata_error(self):
+        for url in ("https://agent.example:99999/oauth/client.json", "https://agent.example:abc/oauth/client.json"):
+            with self.subTest(url=url):
+                with self.assertRaises(client_metadata.MetadataError):
+                    client_metadata.fetch(url)
+
+    def test_authorize_with_a_bad_port_client_id_is_a_clean_error(self):
+        _, challenge = pkce()
+        response = self.authorize("https://agent.example:99999/oauth/client.json", challenge)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn(b"This agent can", response.content)
+
 
 class McpProtocolTests(AgentAccessTestCase):
     def test_legacy_initialize_and_tool_list_follow_scopes(self):

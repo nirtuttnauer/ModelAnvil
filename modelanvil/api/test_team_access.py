@@ -183,6 +183,13 @@ class TeamAccessTests(TestCase):
         self.assertEqual(other.get('/api/v1/accounts/invitations/').data['invitations'], [])
         self.assertEqual(other.delete(f'/api/v1/accounts/invitations/{action.pk}/', HTTP_X_CSRFTOKEN=other.cookies['csrftoken'].value).status_code, 404)
 
+    def test_django_session_without_a_workspace_role_cannot_read_access(self):
+        # A user signed into /admin has a Django session but no ModelAnvil
+        # tenant role; /accounts/access/ must refuse instead of raising.
+        user = User.objects.create_user('admin-session@example.invalid', 'admin-testing-password-937!')
+        client = APIClient(); client.force_login(user)
+        self.assertEqual(client.get('/api/v1/accounts/access/').status_code, 403)
+
     def test_invitation_methods_fail_closed_without_server_errors(self):
         self.invite(); action = AccountAction.objects.get(purpose='invitation')
         self.assertEqual(self.owner.get(f'/api/v1/accounts/invitations/{action.pk}/').status_code, 405)

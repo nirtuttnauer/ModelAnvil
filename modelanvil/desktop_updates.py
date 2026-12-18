@@ -121,7 +121,10 @@ def snapshot_before_migrate(data_dir: Path, version: str, database: Path) -> dic
 
     Runs on every start; it only copies when the database was last migrated
     by a different version. The copy is what a rollback restores, since an
-    older version cannot read a newer schema. One snapshot is kept.
+    older version cannot read a newer schema. One snapshot is kept: when a
+    version's migration fails, the marker still names the old version and the
+    next start must keep the copy taken before the first attempt, not replace
+    it with the already half-migrated database.
     """
     folder = updates_dir(data_dir)
     marker = folder / 'db-version'
@@ -132,6 +135,10 @@ def snapshot_before_migrate(data_dir: Path, version: str, database: Path) -> dic
     if previous == version or not Path(database).is_file():
         return None
     target_dir = folder / 'rollback'
+    existing = _read(target_dir / 'snapshot.json') or {}
+    if (existing.get('from') == previous and existing.get('to') == version
+            and (target_dir / 'modelanvil.db').is_file()):
+        return None
     target_dir.mkdir(parents=True, exist_ok=True)
     temporary = target_dir / 'modelanvil.db.tmp'
     temporary.unlink(missing_ok=True)

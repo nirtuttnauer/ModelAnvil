@@ -3,7 +3,7 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
+from modelanvil.identity.models import ApiKey, Role, Tenant, User, generate_api_key
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
@@ -19,6 +19,13 @@ class DeploymentCapabilitiesTests(TestCase):
 
     def test_requires_authentication(self):
         self.assertEqual(self.client.get('/api/v1/deployment-capabilities/').status_code, 401)
+
+    def test_django_session_without_a_workspace_role_is_refused(self):
+        # /admin signs in through Django's session, which carries no ModelAnvil
+        # tenant or role; that must be a 403, not an AttributeError.
+        user = User.objects.create_user('admin-session@example.invalid', 'admin-testing-password-937!')
+        self.client.force_login(user)
+        self.assertEqual(self.client.get('/api/v1/deployment-capabilities/').status_code, 403)
 
     @patch('modelanvil.api.views.deployment.host_status')
     def test_observed_capacity_and_role_do_not_grant_permission(self, host):

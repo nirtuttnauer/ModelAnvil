@@ -52,10 +52,17 @@ def canonical_endpoint(value: str) -> str:
     """Lower-case scheme and host, no fragment, no trailing slash: the resource indicator."""
     if not isinstance(value, str) or not value.strip() or len(value) > 2048:
         raise ConnectError("Enter the server's MCP address, for example https://mcp.example.com/mcp.")
-    parts = urlsplit(value.strip())
+    try:
+        parts = urlsplit(value.strip())
+    except ValueError:
+        raise ConnectError("Enter the server's MCP address, for example https://mcp.example.com/mcp.") from None
     if parts.scheme not in ("https", "http") or not parts.hostname or parts.username or parts.password or parts.fragment:
         raise ConnectError("Enter an https address without a user name, password or #fragment.")
-    netloc = parts.hostname.lower() + (f":{parts.port}" if parts.port else "")
+    try:
+        port = parts.port
+    except ValueError:
+        raise ConnectError("Enter the server's MCP address with a valid port, for example https://mcp.example.com/mcp.") from None
+    netloc = parts.hostname.lower() + (f":{port}" if port else "")
     path = parts.path.rstrip("/") if parts.path not in ("", "/") else ""
     return urlunsplit((parts.scheme.lower(), netloc, path, parts.query, ""))
 

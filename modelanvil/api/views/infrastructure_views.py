@@ -6,14 +6,21 @@ from rest_framework.exceptions import PermissionDenied
 from django.db import transaction
 from django.utils import timezone
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.api.views.workers import _require_worker_admin
 from modelanvil.jobs.models import Worker, WorkerPool, Job, JobAttempt
 from modelanvil.identity.models import Role, role_at_least
 from modelanvil.core.models import record_audit
 
 
 def require_operator(request):
-    if not role_at_least(request.modelanvil_role, Role.ADMIN):
+    """Return a refusal response unless the caller may administer tenant-wide compute.
+
+    Pools and the workers in them serve every project in the tenant, so this
+    applies the same organization-scoped administrator rule as ``/workers/``.
+    """
+    if not role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN):
         raise PermissionDenied('Compute administration requires an administrator.')
+    return _require_worker_admin(request)
 
 
 class PoolSerializer(serializers.ModelSerializer):
@@ -34,7 +41,9 @@ class PoolViewSet(TenantScopedViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def drain(self, request, pk=None):
-        require_operator(request)
+        denied = require_operator(request)
+        if denied is not None:
+            return denied
         pool = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         draining = serializers.BooleanField().run_validation(request.data.get('draining', True))
         pool.status = 'draining' if draining else 'active'; pool.save(update_fields=['status', 'updated_at'])
@@ -46,7 +55,9 @@ class PoolViewSet(TenantScopedViewSet):
     @action(detail=True, methods=['post'], url_path='result-policy')
     @transaction.atomic
     def result_policy(self, request, pk=None):
-        require_operator(request)
+        denied = require_operator(request)
+        if denied is not None:
+            return denied
         pool = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         if pool.jobs.filter(status='running').exists():
             raise serializers.ValidationError('Wait until all active or unresolved ownership is released before changing result egress.')
@@ -95,7 +106,9 @@ class WorkerViewSet(TenantScopedViewSet):
     @action(detail=True, methods=['post'])
     @transaction.atomic
     def drain(self, request, pk=None):
-        require_operator(request)
+        denied = require_operator(request)
+        if denied is not None:
+            return denied
         worker = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
         draining = serializers.BooleanField().run_validation(request.data.get('draining', True))
         worker.drain_requested = draining; worker.drain_requested_at = timezone.now() if draining else None

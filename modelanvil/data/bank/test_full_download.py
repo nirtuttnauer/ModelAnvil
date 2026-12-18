@@ -9,7 +9,7 @@ from unittest.mock import patch
 
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
-from django.test import TestCase, override_settings
+from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
@@ -337,6 +337,34 @@ class FullReleaseTests(TestCase):
         self.assertEqual(launch.snapshot.state, "ready")
         self.assertEqual(len(calls), 2 * len(file["chunks"]))
 
+    def test_qualified_mirror_falls_back_on_range_integrity_failure(self):
+        file = self.manifest["files"][0]
+        file["mirrors"] = ["https://openslr.elda.org/resources/141/fixture.zip"]
+        self.write_manifest()
+        source = self.catalog.get_source("numeric-iris")
+        self.catalog._sources[source.id] = replace(
+            source,
+            full_acquisition=replace(
+                source.full_acquisition,
+                pinned_revision=self.pin,
+                qualified_revisions=[self.pin],
+            ),
+        )
+        calls = []
+
+        def transport(url, headers):
+            calls.append(url)
+            if "elda.org" in url:
+                return 206, b"", {"Content-Range": "bytes 0-0/1"}
+            return self.transport(url, headers)
+
+        launch = self.launch()
+        with patch("modelanvil.data.bank.acquisition.https_transport", transport):
+            self.execute(launch)
+        launch.snapshot.refresh_from_db()
+        self.assertEqual(launch.snapshot.state, "ready")
+        self.assertEqual(len(calls), 2 * len(file["chunks"]))
+
     def test_forged_foreign_job_cannot_mutate_snapshot_or_download_cache(self):
         launch = self.launch()
         other = Tenant.objects.create(slug="foreign-worker", name="Foreign worker")
@@ -378,6 +406,59 @@ class FullReleaseTests(TestCase):
         launch.snapshot.refresh_from_db()
         self.assertEqual(launch.snapshot.state, "failed")
         self.assertFalse(acquisition_state(launch.snapshot)["source_files"])
+
+
+class FetchVerifiedChunkTests(SimpleTestCase):
+    def setUp(self):
+        self.raw = b"0123456789"
+        self.file = {
+            "url": "https://archive.ics.uci.edu/primary.bin",
+            "mirrors": ["https://openslr.elda.org/resources/141/mirror.bin"],
+            "size": len(self.raw),
+        }
+        self.chunk = {"start": 2, "length": 4, "sha256": digest(self.raw[2:6])}
+
+    def test_range_failure_on_mirror_falls_back_to_primary(self):
+        calls = []
+
+        def transport(url, headers):
+            calls.append(url)
+            if "elda.org" in url:
+                return 206, b"x", {"Content-Range": "bytes 0-0/1"}
+            return RangeTransport(self.raw)(url, headers)
+
+        self.assertEqual(
+            full._fetch_verified_chunk(self.file, self.chunk, transport), self.raw[2:6]
+        )
+        self.assertEqual(len(calls), 2)
+
+    def test_short_body_on_mirror_falls_back_to_primary(self):
+        def transport(url, headers):
+            if "elda.org" in url:
+                return 206, b"01", {"Content-Range": "bytes 2-5/10"}
+            return RangeTransport(self.raw)(url, headers)
+
+        self.assertEqual(
+            full._fetch_verified_chunk(self.file, self.chunk, transport), self.raw[2:6]
+        )
+
+    def test_digest_mismatch_on_mirror_falls_back_to_primary(self):
+        def transport(url, headers):
+            if "elda.org" in url:
+                corrupted = bytes([self.raw[2] ^ 1]) + self.raw[3:6]
+                return 206, corrupted, {"Content-Range": "bytes 2-5/10"}
+            return RangeTransport(self.raw)(url, headers)
+
+        self.assertEqual(
+            full._fetch_verified_chunk(self.file, self.chunk, transport), self.raw[2:6]
+        )
+
+    def test_last_upstream_range_failure_is_raised(self):
+        def transport(url, headers):
+            return 206, b"x", {"Content-Range": "bytes 0-0/1"}
+
+        with self.assertRaises(SnapshotError):
+            full._fetch_verified_chunk(self.file, self.chunk, transport)
 
 
 class QualificationParserTests(TestCase):
