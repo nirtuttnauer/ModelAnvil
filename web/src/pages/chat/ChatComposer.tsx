@@ -7,12 +7,13 @@ import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
 export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
-  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange }: {
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange, maxTokens, maxOutputTokens, onMaxTokensChange }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
   baseComparison: boolean; baseCompletion: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean; modelSummary?: string | null;
   temperature: number; onTemperatureChange(value: number): void;
+  maxTokens: number; maxOutputTokens: number; onMaxTokensChange(value: number): void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -41,6 +42,11 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
           <span>Temp</span>
           <input type="number" min={0} max={2} step={0.1} value={temperature} disabled={busy || locked}
             aria-label="Sampling temperature" onChange={event => onTemperatureChange(Math.min(2, Math.max(0, Number(event.target.value) || 0)))} />
+        </label>
+        <label className="chat-inline-control" title="Maximum tokens in the reply.">
+          <span>Max</span>
+          <input type="number" min={1} max={maxOutputTokens} step={1} value={maxTokens} disabled={busy || locked}
+            aria-label="Maximum output tokens" onChange={event => onMaxTokensChange(Math.min(maxOutputTokens, Math.max(1, Math.round(Number(event.target.value) || 1))))} />
         </label>
       </div>
       <div data-ui="actions">

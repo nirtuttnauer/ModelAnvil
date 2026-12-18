@@ -139,10 +139,14 @@ export const InlineTemperatureControl: Story = {
     const inline = canvasElement.querySelector('.chat-inline-control input') as HTMLInputElement;
     expect(inline).not.toBeNull();
     await userEvent.clear(inline); await userEvent.type(inline, '0.3');
+    const inlineMax = canvasElement.querySelectorAll('.chat-inline-control input')[1] as HTMLInputElement;
+    // The control clamps an empty value to 1, so replace the selection instead of clearing it.
+    await userEvent.tripleClick(inlineMax); await userEvent.keyboard('64');
     await userEvent.click(canvas.getByText('Generation settings', { selector: 'summary' }));
     const panel = within(canvas.getByText('Generation settings').closest('details') as HTMLElement);
-    // The inline control and the settings panel share one draft value.
+    // The inline controls and the settings panel share one draft value each.
     await waitFor(() => expect(Number((panel.getByLabelText('Temperature') as HTMLInputElement).value)).toBeCloseTo(0.3));
+    await waitFor(() => expect(Number((panel.getByLabelText('Output tokens') as HTMLInputElement).value)).toBe(64));
   },
 };
 

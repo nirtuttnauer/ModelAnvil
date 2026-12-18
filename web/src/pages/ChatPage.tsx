@@ -454,6 +454,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       modelReady={!!model} canRegenerate={messages.length > 0} composerRef={composer} onAttach={attachFiles}
       modelSummary={composerModelSummary(selectedModel, device)}
       temperature={temperature} onTemperatureChange={setTemperature}
+      maxTokens={maxTokens} maxOutputTokens={maxOutputTokens} onMaxTokensChange={value => setMaxTokens(value)}
       onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
       onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}
