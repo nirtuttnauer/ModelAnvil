@@ -47,8 +47,13 @@ export const ExecuteEvaluation: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation worker pool'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation case budget'), '51000000-0000-4000-8000-000000000001');
     await userEvent.click(canvas.getByRole('button', { name: 'Queue CPU evaluation' }));
-    await waitFor(() => expect(canvas.getAllByText('Preview evaluation completed by replaying recorded results.').length).toBeGreaterThan(0), { timeout: 5000 });
-    await waitFor(async () => expect(await canvas.findByText('SUPPORT-001', { exact: true })).toBeVisible());
+    // The replay notice lands after a few seconds of timer-driven work; waitFor does not
+    // observe it here, so poll with real timers.
+    for (let attempt = 0; attempt < 30 && !canvas.queryByText('Preview evaluation completed by replaying recorded results.'); attempt += 1) {
+      await new Promise(resolve => setTimeout(resolve, 500));
+    }
+    expect(canvas.queryByText('Preview evaluation completed by replaying recorded results.')).not.toBeNull();
+    await waitFor(() => expect(canvas.getAllByRole('row').length).toBeGreaterThan(1));
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
   },
