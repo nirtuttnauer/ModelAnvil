@@ -14,19 +14,19 @@ export interface ChatSettingsChange {
 
 /** Saved conversations plus the generation settings shared by chat and comparison. */
 export function ChatOptionsPanel({ id, systemId, templateId, conversations, conversation, historyOpen, onToggleHistory, onSelectConversation, locked, busy, baseComparison,
-  model, models, selectedModel, devices, comparisonDevices, settings, maxOutputTokens, onChange }: {
+  model, models, selectedModel, devices, comparisonDevices, settings, maxOutputTokens, onChange, token }: {
   id: string; systemId: string; templateId: string;
   conversations: Conversation[]; conversation: Conversation | null; historyOpen: boolean;
   onToggleHistory(open: boolean): void; onSelectConversation(conversationId: string): void;
   locked: boolean; busy: boolean; baseComparison: boolean;
   model: string; models: LocalModel[]; selectedModel?: LocalModel;
   devices: string[]; comparisonDevices: string[];
-  settings: ChatSettings; maxOutputTokens: number; onChange: ChatSettingsChange;
+  settings: ChatSettings; maxOutputTokens: number; onChange: ChatSettingsChange; token?: string;
 }) {
   const baseCompletion = isBaseCompletionModel(selectedModel);
   return <div className="chat-options" id={id}>
     <SavedConversations conversations={conversations} selectedId={conversation?.conversation_id || ''} locked={locked} open={historyOpen} onToggle={onToggleHistory}
-      onSelect={onSelectConversation} />
+      onSelect={onSelectConversation} token={token} />
     <Disclosure summary={t('chat.generationSettings')} variant="quiet">
       <div data-ui="field-grid" className="chat-settings-grid">
         {!baseComparison && <Select label="Compare with" value={settings.compare} disabled={busy} onChange={event => onChange.compare(event.target.value)}>

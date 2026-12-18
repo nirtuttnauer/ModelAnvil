@@ -51,6 +51,14 @@ class ChatReplyRatingTests(TestCase):
         self.assertEqual(removed.status_code, 204, removed.content)
         self.assertEqual(ChatReplyRating.all_objects.count(), 0)
 
+    def test_summary_counts_each_conversation(self):
+        for conversation, index, rating in ((CONVERSATION, 1, 'up'), (CONVERSATION, 2, 'up'), (CONVERSATION, 3, 'down'), ('other', 1, 'down')):
+            self.client.post(PATH, {'conversation_id': conversation, 'message_index': index, 'rating': rating}, format='json')
+        rows = self.client.get(PATH + 'summary/').data
+        self.assertEqual(rows, [{'conversation_id': CONVERSATION, 'up': 2, 'down': 1, 'total': 3},
+                                {'conversation_id': 'other', 'up': 0, 'down': 1, 'total': 1}])
+        self.assertEqual(self.other.get(PATH + 'summary/').data, [])
+
     def test_only_known_turns_and_ratings_are_accepted(self):
         for body in ({'conversation_id': CONVERSATION, 'message_index': 1, 'rating': 'sideways'},
                      {'conversation_id': CONVERSATION, 'rating': 'up'},

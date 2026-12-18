@@ -203,6 +203,15 @@ class ChatReplyRatingViewSet(TenantScopedViewSet):
         conversation = self.request.query_params.get('conversation_id')
         return rows.filter(conversation_id=conversation) if conversation else rows
 
+    @action(detail=False, methods=['get'])
+    def summary(self, request):
+        """Helpful / not-helpful counts per conversation in this project."""
+        from django.db.models import Count, Q
+        rows = self.get_queryset().values('conversation_id').annotate(
+            up=Count('pk', filter=Q(rating=ChatReplyRating.Rating.UP)),
+            down=Count('pk', filter=Q(rating=ChatReplyRating.Rating.DOWN))).order_by('conversation_id')
+        return Response([{**row, 'total': row['up'] + row['down']} for row in rows])
+
     def create(self, request, *args, **kwargs):
         serializer = self.get_serializer(data=request.data)
         serializer.is_valid(raise_exception=True)

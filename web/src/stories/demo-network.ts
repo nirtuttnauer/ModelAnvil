@@ -94,6 +94,7 @@ export function demoHandlers(state: DemoState = 'populated') {
     if (request.method === 'GET' && path === '/api/v1/observability/inference/') return respond(observabilityInference(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/observability/timeline/') return respond(observabilityTimeline(new URL(request.url).searchParams.get('window') || '24h'));
     if (request.method === 'GET' && path === '/api/v1/context-experiments/') return respond({ results: [], next: null, count: 0 });
+    if (request.method === 'GET' && path === '/api/v1/chat-reply-ratings/summary/') return respond([]);
     if (request.method === 'GET' && path === '/api/v1/desktop/workers/') return respond({ workers: [] });
     if (request.method === 'GET' && path === '/api/v1/chat-comparisons/leaderboard/') return respond(state === 'empty' ? { models: [], votes: 0, method: { rating: 'elo', start: 1000, k: 32, provisional_below: 10 } } : {
       // The one recorded blind vote: SmolLM2-135M on CPU against the same weights on mps:0, judged a tie.

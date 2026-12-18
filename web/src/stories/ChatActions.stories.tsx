@@ -190,6 +190,22 @@ export const FavoriteASavedConversation: Story = {
   },
 };
 
+export const ServerRatingSummary: Story = {
+  beforeEach(context) {
+    context.msw.use(http.get('/api/v1/chat-reply-ratings/summary/', () => HttpResponse.json([
+      { conversation_id: conversationId, up: 3, down: 2, total: 5 }])));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const select = canvas.getByLabelText('Saved conversation', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, conversationId);
+    // Counts come from the server summary when it is available.
+    await waitFor(() => expect(canvas.getByLabelText('Rated 3 helpful and 2 not helpful')).toBeInTheDocument());
+  },
+};
+
 export const RateASavedReply: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

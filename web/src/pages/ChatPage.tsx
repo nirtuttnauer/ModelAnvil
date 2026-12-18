@@ -429,7 +429,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       onToggleHistory={setHistoryOpen} onSelectConversation={id => { select(conversations.find(c => c.conversation_id === id) || null); setHistoryOpen(false); }}
       locked={locked} busy={busy} baseComparison={baseComparison} model={model} models={models} selectedModel={selectedModel}
       devices={devices} comparisonDevices={comparisonDevices} settings={settings} maxOutputTokens={maxOutputTokens}
-      onChange={{ compare: changeCompare, device: setDevice, compareDevice: setCompareDevice, promptFormat: setPromptFormat, maxTokens: setMaxTokens, temperature: setTemperature, seed: setSeed, system: setSystem }} />
+      onChange={{ compare: changeCompare, device: setDevice, compareDevice: setCompareDevice, promptFormat: setPromptFormat, maxTokens: setMaxTokens, temperature: setTemperature, seed: setSeed, system: setSystem }} token={token} />
     {handoffError && <p className="error-text" role="alert">{handoffError}</p>}
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
