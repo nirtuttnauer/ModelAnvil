@@ -1,0 +1,22 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { filterConversations } from '../src/api/saved-conversations.ts';
+
+const rows = [
+  { conversation_id: 'c1', title: 'Pricing page review' },
+  { conversation_id: 'c2', title: 'billing triage' },
+  { conversation_id: 'c3', title: 'Empty states' },
+];
+
+test('saved conversations filter by title and keep recent order by default', () => {
+  assert.deepEqual(filterConversations(rows, '').map(r => r.conversation_id), ['c1', 'c2', 'c3']);
+  assert.deepEqual(filterConversations(rows, '  BILLING ').map(r => r.conversation_id), ['c2']);
+  assert.deepEqual(filterConversations(rows, 'missing'), []);
+  // The input list is not mutated.
+  assert.deepEqual(rows.map(r => r.conversation_id), ['c1', 'c2', 'c3']);
+});
+
+test('saved conversations can be ordered by title, case-insensitively', () => {
+  assert.deepEqual(filterConversations(rows, '', 'title').map(r => r.title), ['billing triage', 'Empty states', 'Pricing page review']);
+  assert.deepEqual(filterConversations(rows, 'e', 'title').map(r => r.conversation_id), ['c2', 'c3', 'c1']);
+});
