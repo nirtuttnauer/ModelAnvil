@@ -36,6 +36,7 @@ const meta = {
         const body = await request.json() as Record<string, unknown>;
         return HttpResponse.json({ rating_id: 'rate-1', conversation_id: body.conversation_id, message_index: body.message_index, rating: body.rating }, { status: 201 });
       }),
+      http.delete('/api/v1/chat-reply-ratings/:id/', () => new HttpResponse(null, { status: 204 })),
       http.post('/api/v1/chat-conversations/', async ({ request }) => {
         const body = await request.json() as typeof conversations[0]; savedBody = body;
         const saved = { ...body, conversation_id: conversationId, revision_no: 1 };
@@ -207,6 +208,9 @@ export const RateASavedReply: Story = {
     await userEvent.click(canvas.getByText('Saved conversations', { selector: 'summary' }));
     await userEvent.click(canvas.getByText('Saved conversations', { selector: 'summary' }));
     await waitFor(() => expect(canvas.getByLabelText('Rated 0 helpful and 1 not helpful')).toBeInTheDocument());
+    // Pressing the same thumb again removes the rating.
+    await userEvent.click(canvas.getByRole('button', { name: 'Rate reply not helpful' }));
+    await expect(canvas.getByRole('button', { name: 'Rate reply not helpful' })).toHaveAttribute('aria-pressed', 'false');
   },
 };
 

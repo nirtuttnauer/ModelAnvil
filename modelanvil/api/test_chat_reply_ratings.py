@@ -44,6 +44,13 @@ class ChatReplyRatingTests(TestCase):
         self.assertEqual(mine.data[0]['rating'], 'up')
         self.assertEqual(self.other.get(PATH).data, [])
 
+    def test_a_rating_can_be_removed_again(self):
+        saved = self.client.post(PATH, {'conversation_id': CONVERSATION, 'message_index': 2, 'rating': 'up'}, format='json')
+        self.assertEqual(self.other.delete(f"{PATH}{saved.data['rating_id']}/").status_code, 404)
+        removed = self.client.delete(f"{PATH}{saved.data['rating_id']}/")
+        self.assertEqual(removed.status_code, 204, removed.content)
+        self.assertEqual(ChatReplyRating.all_objects.count(), 0)
+
     def test_only_known_turns_and_ratings_are_accepted(self):
         for body in ({'conversation_id': CONVERSATION, 'message_index': 1, 'rating': 'sideways'},
                      {'conversation_id': CONVERSATION, 'rating': 'up'},

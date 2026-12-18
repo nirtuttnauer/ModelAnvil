@@ -17,6 +17,7 @@ export function MessageRatingButtons({ token, conversationId, index, disabled }:
   const key = ratingKey(conversationId, index);
   const [rating, setCurrent] = useState<MessageRating | undefined>(() => readRatings(localStorage)[key]);
   const [saved, setSaved] = useState('');
+  const [ratingIds, setRatingIds] = useState<Record<number, string>>({});
   useEffect(() => {
     if (!token || !conversationId) return;
     let live = true;
@@ -24,20 +25,34 @@ export function MessageRatingButtons({ token, conversationId, index, disabled }:
       .then(rows => {
         if (!live) return;
         for (const row of rows) setRating(localStorage, ratingKey(row.conversation_id, row.message_index), row.rating);
+        setRatingIds(Object.fromEntries(rows.map(row => [row.message_index, row.rating_id])));
         setCurrent(readRatings(localStorage)[key]);
       })
       .catch(() => { /* offline: the local mirror still answers */ });
     return () => { live = false; };
   }, [token, conversationId, key]);
   async function choose(next: MessageRating) {
-    if (rating === next) return;
+    if (rating === next) {
+      // Clicking the pressed thumb again removes the rating, on the server too when it is known there.
+      setRating(localStorage, key, null);
+      setCurrent(undefined);
+      const savedId = ratingIds[index];
+      if (!savedId) { setSaved('Rating removed.'); return; }
+      try {
+        await apiRequest(`/api/v1/chat-reply-ratings/${savedId}/`, token, { method: 'DELETE' });
+        setRatingIds(current => { const rest = { ...current }; delete rest[index]; return rest; });
+        setSaved('Rating removed.');
+      } catch { setSaved('Removed in this browser only; the server copy failed.'); }
+      return;
+    }
     setRating(localStorage, key, next);
     setCurrent(next);
     try {
-      await apiRequest<SavedRating>('/api/v1/chat-reply-ratings/', token, {
+      const stored = await apiRequest<SavedRating>('/api/v1/chat-reply-ratings/', token, {
         method: 'POST',
         body: JSON.stringify({ conversation_id: conversationId, message_index: index, rating: next }),
       });
+      setRatingIds(current => ({ ...current, [index]: stored.rating_id }));
       setSaved(next === 'up' ? 'Rated helpful.' : 'Rated not helpful.');
     } catch {
       setSaved('Saved in this browser only; the server copy failed.');

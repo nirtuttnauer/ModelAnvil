@@ -195,7 +195,7 @@ class ChatReplyRatingViewSet(TenantScopedViewSet):
     queryset = ChatReplyRating.objects.all()
     serializer_class = ChatReplyRatingSerializer
     lookup_field = 'rating_id'
-    http_method_names = ['get', 'post', 'head', 'options']
+    http_method_names = ['get', 'post', 'delete', 'head', 'options']
     pagination_class = None
 
     def get_queryset(self):
