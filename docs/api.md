@@ -252,6 +252,20 @@ The route index below is generated from Django's URL configuration. After adding
 | `/api/v1/chat-examples/export/` | GET |  | `api.views._workspace.examples.ExampleViewSet` |
 | `/api/v1/chat-examples/{example_id}/` | GET, PUT, PATCH, DELETE |  | `api.views._workspace.examples.ExampleViewSet` |
 
+### `chat-reply-ratings`
+
+| Path | Methods | OpenAPI | View |
+| --- | --- | --- | --- |
+| `/api/v1/chat-reply-ratings/` | GET, POST |  | `api.views._workspace.examples.ChatReplyRatingViewSet` |
+| `/api/v1/chat-reply-ratings/summary/` | GET |  | `api.views._workspace.examples.ChatReplyRatingViewSet` |
+| `/api/v1/chat-reply-ratings/{rating_id}/` | GET, DELETE |  | `api.views._workspace.examples.ChatReplyRatingViewSet` |
+
+A thumbs up or down on one assistant reply: one row per conversation turn, project scoped.
+`GET /api/v1/chat-reply-ratings/?conversation_id=...` lists a conversation's ratings,
+`POST` with `conversation_id`, `message_index` and `rating` (`up` or `down`) creates or
+replaces the turn's rating, `summary/` returns helpful/not-helpful counts per conversation,
+and `DELETE` withdraws one.
+
 ### `chat-presets`
 
 | Path | Methods | OpenAPI | View |
