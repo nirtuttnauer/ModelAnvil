@@ -111,6 +111,35 @@ class PublicModelTests(SharedModelSetup):
         out = StringIO(); call_command('recheck_public_scores', stdout=out)
         self.assertIn('within 30 days', out.getvalue())
 
+    def test_publishing_again_while_the_re_run_is_in_flight_does_not_queue_a_second(self):
+        from modelanvil.budgets.models import BudgetPolicy, BudgetReservation
+        from modelanvil.runners.eval_worker import BUILD_DIGEST, CONTRACT_DIGEST, MEMORY_BYTES
+
+        policy = BudgetPolicy.objects.create(tenant_id=self.tenant.pk, name='checks', period='lifetime',
+                                             unit='evaluation_cases', limit_amount=10)
+        self.worker.last_heartbeat_at = timezone.now()
+        self.worker.capabilities = {**self.worker.capabilities, 'evaluation_runtime': CONTRACT_DIGEST,
+                                    'evaluation_build': BUILD_DIGEST,
+                                    'memory_bytes': max(self.worker.capabilities.get('memory_bytes', 0), MEMORY_BYTES)}
+        self.worker.save(update_fields=['last_heartbeat_at', 'capabilities', 'updated_at'])
+        # Make the claimed evaluation look like one that ran on a worker pool, so its re-run stays pending.
+        self.evaluation.protocol_ref = {**self.evaluation.protocol_ref, 'execution_request': {
+            'pool': self.pool.pk, 'budget_policy_id': str(policy.policy_id), 'max_tokens': 4}}
+        self.evaluation.save(update_fields=['protocol_ref', 'updated_at'])
+
+        self.publish()
+        check = ScoreCheck.all_objects.get()
+        self.assertEqual(check.status, ScoreCheck.Status.QUEUED)
+        first = check.rerun_id
+        self.assertIsNotNone(first)
+
+        self.assertEqual(self.publish().status_code, 200)  # publish again while the re-run is still pending
+        self.assertEqual(ScoreCheck.all_objects.count(), 1)
+        self.assertEqual(EvaluationRun.all_objects.filter(protocol_ref__score_check_of=str(self.evaluation.run_id)).count(), 1)
+        self.assertEqual(BudgetReservation.all_objects.filter(policy=policy).count(), 1)
+        check.refresh_from_db()
+        self.assertEqual((check.status, check.rerun_id), (ScoreCheck.Status.QUEUED, first))
+
     def test_only_a_manager_of_the_sharing_project_can_publish(self):
         self.assertEqual(self.publish(client=self.client).status_code, 403)  # engineer
         refused = self.publish(project=self.b)

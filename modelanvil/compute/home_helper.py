@@ -134,6 +134,7 @@ class Job:
         self.folder, self.client_id, self.lease = folder, client_id, lease
         self.events: list[dict] = []
         self.changed = threading.Condition()
+        self.output_closed = False  # set by the reader after stdout is drained
         self.touched = time.monotonic()
         self.log = open(folder / 'trainer.log', 'w+b')
         kwargs = {'start_new_session': True} if os.name != 'nt' else {
@@ -151,26 +152,31 @@ class Job:
         return event
 
     def _read(self):
-        for raw in self.process.stdout:
-            line = raw.decode('utf-8', 'replace').rstrip('\n')
-            if line.startswith(EVENT_PREFIX):
-                try:
-                    event = json.loads(line[len(EVENT_PREFIX):])
-                except ValueError:
-                    continue
-                with self.changed:
-                    self.events.append(self._relative(event))
-                    self.changed.notify_all()
-        self.process.wait()
-        if self.lease is not None:
-            self.lease.close()
-            self.lease = None
-        with self.changed:
-            self.changed.notify_all()
+        try:
+            for raw in self.process.stdout:
+                line = raw.decode('utf-8', 'replace').rstrip('\n')
+                if line.startswith(EVENT_PREFIX):
+                    try:
+                        event = json.loads(line[len(EVENT_PREFIX):])
+                    except ValueError:
+                        continue
+                    with self.changed:
+                        self.events.append(self._relative(event))
+                        self.changed.notify_all()
+        finally:
+            self.process.wait()
+            if self.lease is not None:
+                self.lease.close()
+                self.lease = None
+            with self.changed:
+                self.output_closed = True
+                self.changed.notify_all()
 
     @property
     def done(self):
-        return self.process.poll() is not None
+        # poll() reaps the child as soon as it exits, while this thread may still be
+        # draining buffered stdout; done means no more events can arrive.
+        return self.process.poll() is not None and self.output_closed
 
     def wait_events(self, after: int, timeout: float):
         self.touched = time.monotonic()

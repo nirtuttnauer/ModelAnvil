@@ -79,12 +79,30 @@ def unpublish(listing, *, actor: str = '') -> None:
                  actor_kind='user', input_snapshot={'listing': str(listing.listing_id)})
 
 
+def _in_flight(check) -> bool:
+    """Whether the check's re-run is still pending or running, so a second one must not be queued."""
+    from modelanvil.runners.models import EvaluationRun, ScoreCheck
+    if check.status != ScoreCheck.Status.QUEUED or check.rerun_id is None:
+        return False
+    return EvaluationRun.all_objects.filter(pk=check.rerun_id, status__in=(
+        EvaluationRun.Status.PENDING, EvaluationRun.Status.RUNNING)).exists()
+
+
 def recheck(listing) -> list:
-    """Queue a fresh re-run for every evaluation the public passport claims. Returns the checks."""
+    """Queue a fresh re-run for every evaluation the public passport claims. Returns the checks.
+
+    A check whose re-run is still pending or running is left alone: publishing or re-checking the same
+    listing again must not start a second re-run (and reserve its budget) while the first one is in flight.
+    """
     from modelanvil.runners.models import ScoreCheck
     checks = []
     for evaluation in (listing.public_passport or {}).get('evaluations') or []:
         if not isinstance(evaluation, dict) or not evaluation.get('run_id'):
+            continue
+        existing = ScoreCheck.all_objects.filter(tenant_id=listing.tenant_id, listing=listing,
+                                                 claimed_run_id=evaluation['run_id']).first()
+        if existing is not None and _in_flight(existing):
+            checks.append(existing)
             continue
         check, _ = ScoreCheck.all_objects.update_or_create(
             tenant_id=listing.tenant_id, listing=listing, claimed_run_id=evaluation['run_id'],
