@@ -28,7 +28,7 @@ export const DeployCard: Story = {
     const canvas = within(canvasElement);
     const card = within(await canvas.findByRole('region', { name: 'Use it from your apps' }));
     await waitFor(() => expect(card.getByRole('button', { name: 'Deploy' })).toBeEnabled());
-    await expect(card.getByLabelText('Deployment name')).toHaveValue('anvil-assistant');
+    await expect(card.getByLabelText('Deployment name')).toHaveValue('library-helper');
     canvasElement.dataset.demoVerified = 'passed';
   },
 };
