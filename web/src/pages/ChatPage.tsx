@@ -453,6 +453,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       attachments={attachments} fitted={fittedAttachments} contextWarning={contextWarning} baseComparison={baseComparison} baseCompletion={baseCompletion} pairReady={pairReady}
       modelReady={!!model} canRegenerate={messages.length > 0} composerRef={composer} onAttach={attachFiles}
       modelSummary={composerModelSummary(selectedModel, device)}
+      temperature={temperature} onTemperatureChange={setTemperature}
       onRemoveAttachment={index => setAttachments(prior => prior.filter((_, i) => i !== index))}
       onSubmit={send} onStop={() => controller.current?.abort()} onRegenerate={regenerate} />
     {draftUnsaved && <DraftIndicator draft={draft} disabled={locked} />}

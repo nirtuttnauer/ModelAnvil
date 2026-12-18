@@ -7,11 +7,12 @@ import { Button, MultilineField } from '../../components/ui';
 
 /** The message box with attachments, drag-and-drop, stop and regenerate controls. */
 export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, attaching, attachments, fitted, contextWarning, baseComparison, baseCompletion, pairReady, modelReady, canRegenerate,
-  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary }: {
+  composerRef, onAttach, onRemoveAttachment, onSubmit, onStop, onRegenerate, modelSummary, temperature, onTemperatureChange }: {
   prompt: string; onPromptChange(value: string): void;
   busy: boolean; locked: boolean; voteBusy: boolean; attaching: boolean;
   attachments: ChatAttachment[]; fitted: ChatAttachment[]; contextWarning: string;
   baseComparison: boolean; baseCompletion: boolean; pairReady: boolean; modelReady: boolean; canRegenerate: boolean; modelSummary?: string | null;
+  temperature: number; onTemperatureChange(value: number): void;
   composerRef: RefObject<HTMLTextAreaElement | null>;
   onAttach(files: FileList | File[] | null): void; onRemoveAttachment(index: number): void;
   onSubmit(event: FormEvent): void; onStop(): void; onRegenerate(): void;
@@ -36,6 +37,11 @@ export function ChatComposer({ prompt, onPromptChange, busy, locked, voteBusy, a
         <Button type="button" variant="quiet" icon aria-label={t('chat.attach')} title={t('chat.attachTitle')} disabled={locked || attaching} onClick={() => fileInput.current?.click()}><Paperclip size={17} aria-hidden="true" /></Button>
         <small id="chat-keyboard-hint">{attaching ? t('chat.readingDocument') : t('chat.keyboardHint')}</small>
         {modelSummary && <small className="chat-model-summary" title={modelSummary}>{modelSummary}</small>}
+        <label className="chat-inline-control" title="Sampling temperature: 0 is deterministic, higher is more varied.">
+          <span>Temp</span>
+          <input type="number" min={0} max={2} step={0.1} value={temperature} disabled={busy || locked}
+            aria-label="Sampling temperature" onChange={event => onTemperatureChange(Math.min(2, Math.max(0, Number(event.target.value) || 0)))} />
+        </label>
       </div>
       <div data-ui="actions">
         {busy ? <Button type="button" onClick={onStop}><Square size={16} aria-hidden="true" />{t('chat.stop')}</Button>

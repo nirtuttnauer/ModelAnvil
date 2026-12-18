@@ -113,6 +113,20 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const InlineTemperatureControl: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText('Model', { exact: true });
+    const inline = canvasElement.querySelector('.chat-inline-control input') as HTMLInputElement;
+    expect(inline).not.toBeNull();
+    await userEvent.clear(inline); await userEvent.type(inline, '0.3');
+    await userEvent.click(canvas.getByText('Generation settings', { selector: 'summary' }));
+    const panel = within(canvas.getByText('Generation settings').closest('details') as HTMLElement);
+    // The inline control and the settings panel share one draft value.
+    await waitFor(() => expect(Number((panel.getByLabelText('Temperature') as HTMLInputElement).value)).toBeCloseTo(0.3));
+  },
+};
+
 export const FavoriteASavedConversation: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
