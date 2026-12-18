@@ -117,6 +117,19 @@ export const ReleaseReview: Story = {
     await expect(canvas.getAllByRole('button', { name: 'Deploy selected locally' }).every(button => (button as HTMLButtonElement).disabled)).toBe(true); verified(canvasElement);
   },
 };
+export const AlignmentRunFiltering: Story = {
+  parameters: { demoRoute: '#alignment', demoHeading: 'Alignment', demoApiPath: '/api/v1/alignment-runs/' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement); await ready(canvasElement);
+    await waitFor(() => expect(canvas.getAllByRole('row').length).toBeGreaterThan(1));
+    const search = await canvas.findByLabelText('Search alignment runs');
+    await userEvent.type(search, 'zzz');
+    await waitFor(() => expect(canvas.getByText(/^0 of \d+ runs$/)).toBeVisible());
+    await userEvent.clear(search);
+    await waitFor(() => expect(canvas.getAllByRole('row').length).toBeGreaterThan(1));
+  },
+};
+
 export const EvaluationRunFiltering: Story = {
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
   play: async ({ canvasElement }) => {

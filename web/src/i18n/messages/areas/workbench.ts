@@ -224,6 +224,8 @@ export const workbench = {
   'align.snapshot': ['Latest metric snapshot', 'תמונת המדדים האחרונה', 'Última instantánea de métricas', 'Neuester Metrik-Schnappschuss'],
   'align.metricsAfter': ['Metrics appear after execution.', 'המדדים יופיעו אחרי ההרצה.', 'Las métricas aparecen tras la ejecución.', 'Metriken erscheinen nach der Ausführung.'],
   'align.metricSelect': ['Alignment metric to visualize', 'מדד יישור להצגה', 'Métrica a visualizar', 'Anzuzeigende Ausrichtungsmetrik'],
+  'align.searchRuns': ['Search alignment runs', 'חיפוש ריצות יישור', 'Buscar alineaciones', 'Ausrichtungsläufe durchsuchen'],
+  'align.showingRuns': ['{shown} of {total} runs', '{shown} מתוך {total} ריצות', '{shown} de {total} alineaciones', '{shown} von {total} Ausrichtungsläufen'],
   'align.metric': ['Metric', 'מדד', 'Métrica', 'Metrik'],
   'align.recordedValue': ['Recorded value', 'ערך שנרשם', 'Valor registrado', 'Erfasster Wert'],
   'align.noMetrics': ['No numeric alignment metrics have been recorded. Pending plans have no measured preference scores.', 'לא נרשמו מדדי יישור מספריים. לתוכניות ממתינות אין ציוני העדפה מדודים.', 'No se han registrado métricas numéricas. Los planes pendientes no tienen puntuaciones medidas.', 'Es wurden keine numerischen Ausrichtungsmetriken erfasst. Ausstehende Pläne haben keine gemessenen Werte.'],

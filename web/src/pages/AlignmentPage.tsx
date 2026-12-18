@@ -1,4 +1,5 @@
 import { Identifier } from '../components/shared/Identifier';
+import { filterRuns } from '../api/run-filter';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { ConfigFields, RecordListEditor, VerifierFields } from '../components/shared/FormEditors';
@@ -26,6 +27,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   const planFormId = useId(), pairsFormId = useId();
   const draft = useDraft('alignment', { setup: false as boolean, upload: false as boolean, algorithm: 'dpo', policy: '', reference: '', reward: '', dataset: '', heldOut: '', steps: '10', hyperparameters: '{"learning_rate":0.05}', verifier: '{"type":"exact_match"}', artifactName: '', pairsJson: '', stepBudgetId: '' });
   const [runs, setRuns] = useState<AlignmentRun[]>([]), [models, setModels] = useState<ModelInput[]>([]), [artifacts, setArtifacts] = useState<PreferenceArtifact[]>([]);
+  const [runQuery, setRunQuery] = useState('');
   const [stepBudgets, setStepBudgets] = useState<StepBudget[]>([]), [stepBudgetId, setStepBudgetId] = draft.field('stepBudgetId');
   const [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null), [retry, setRetry] = useState(0), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [setup, setSetup] = draft.field('setup'), [upload, setUpload] = draft.field('upload'), [algorithm, setAlgorithm] = draft.field('algorithm');
@@ -114,7 +116,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   }
   function modelSelect(title: string, value: string, change: (value: string) => void, required = false, rewardOnly = false) {
     const available = models.filter(m => rewardOnly ? m.metadata?.model_role === 'reward_model' : m.metadata?.model_role !== 'reward_model');
-    return <Select label={title} required={required} disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{required ? t('align.selectVersion') : t('align.none')}</option>{available.map(m => <option key={m.id} value={m.id}>{m.model_name} · r{m.revision_no}</option>)}</Select>;
+  return <Select label={title} required={required} disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{required ? t('align.selectVersion') : t('align.none')}</option>{available.map(m => <option key={m.id} value={m.id}>{m.model_name} · r{m.revision_no}</option>)}</Select>;
   }
   function artifactSelect(title: string, value: string, change: (value: string) => void) {
     return <Select label={title} required disabled={busy} value={value} onChange={e => change(e.target.value)}><option value="">{t('align.selectBytes')}</option>{artifacts.map(a => <option key={a.artifact_id} value={a.artifact_id}>{t('align.pairs', { name: a.name, n: String(a.row_count) })}</option>)}</Select>;
@@ -128,10 +130,11 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   const modelName = (id: number | null | undefined) => { const m = models.find(model => model.id === id); return m ? `${m.model_name} · r${m.revision_no}` : id == null ? t('align.notConfigured') : t('align.modelUnavailable'); };
   const artifactName_ = (id: string | null | undefined, fallback: string) => artifacts.find(item => item.artifact_id === id)?.name || fallback;
 
+  const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, r.algorithm, statusLabel(r.status)]);
   return <div className="ml-page">
     <Section title={t('align.title')} description={t('align.hint')} actions={<>
       <Select aria-label={t('align.toVisualize')} value={run?.run_id || ''} onChange={e => setSelected(e.target.value)}>
-        <option value="" disabled>{t('align.selectRun')}</option>{runs.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {r.algorithm} · {statusLabel(r.status)}</option>)}
+        <option value="" disabled>{t('align.selectRun')}</option>{shownRuns.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {r.algorithm} · {statusLabel(r.status)}</option>)}
       </Select>
       <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}>{t('align.newPlan')}</Button>
       <Button type="button" disabled={loading || busy} onClick={() => setUpload(true)}>{t('align.registerPairs')}</Button>
@@ -171,9 +174,11 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
     </Section>
     <Section title={t('align.historyTitle')} description={t('align.historyHint')}>
       {!loading && !error && !runs.length && <p className="muted">{t('align.noRuns')}</p>}
+      {!!runs.length && <div className="run-history-filter"><TextControl type="search" label={t('align.searchRuns')} value={runQuery} onChange={event => setRunQuery(event.target.value)} />
+        <span className="muted" role="status">{t('align.showingRuns', { shown: String(shownRuns.length), total: String(runs.length) })}</span></div>}
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>{t('align.col.run')}</th><th>{t('align.algorithm')}</th><th>{t('common.state')}</th><th>{t('align.col.progress')}</th><th>{t('align.stopReason')}</th></tr></thead>
-        <tbody>{runs.map(r => <tr key={r.run_id} aria-selected={run?.run_id === r.run_id || undefined}>
+        <tbody>{shownRuns.map(r => <tr key={r.run_id} aria-selected={run?.run_id === r.run_id || undefined}>
           <td><Button type="button" variant="quiet" size="sm" onClick={() => setSelected(r.run_id)}>{runLabel(r.run_id)}</Button></td>
           <td>{r.algorithm}</td><td><StatusBadge status={r.status} /></td><td>{r.current_step}/{r.total_steps}</td><td>{r.stop_reason || t('align.none')}</td>
         </tr>)}</tbody>
