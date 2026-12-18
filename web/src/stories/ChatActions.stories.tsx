@@ -113,6 +113,23 @@ export const ChatComposerKeyboard: Story = {
   },
 };
 
+export const FavoriteASavedConversation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const select = canvas.getByLabelText('Saved conversation', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, conversationId);
+    const star = canvas.getByRole('button', { name: 'Favorite this conversation' });
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(star);
+    await expect(canvas.getByRole('button', { name: 'Favorite this conversation' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(within(select).getByRole('option', { name: '★ Markdown example' })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: 'Favorite this conversation' }));
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+  },
+};
+
 export const RateASavedReply: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);

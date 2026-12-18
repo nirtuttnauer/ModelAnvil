@@ -333,6 +333,7 @@ export const es: Messages = {
   'chat.savedTitle': 'Título A–Z',
   'chat.savedShowing': '{shown} de {total} mostradas',
   'chat.savedCount': '{total} guardadas',
+  'chat.savedFavorite': 'Marcar conversación como favorita',
   'chat.conversation': 'Conversación',
   'chat.emptyTitle': '¿Qué te gustaría probar?',
   'chat.emptyWithModel': 'Hazle una pregunta a tu modelo o prueba un ejemplo de tu conjunto de datos.',

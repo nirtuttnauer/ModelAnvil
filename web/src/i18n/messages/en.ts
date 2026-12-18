@@ -342,6 +342,7 @@ export const en = {
   'chat.savedTitle': 'Title A–Z',
   'chat.savedShowing': '{shown} of {total} shown',
   'chat.savedCount': '{total} saved',
+  'chat.savedFavorite': 'Favorite this conversation',
   'chat.conversation': 'Conversation',
   'chat.emptyTitle': 'What would you like to try?',
   'chat.emptyWithModel': 'Ask your model a question, or try an example from your dataset.',

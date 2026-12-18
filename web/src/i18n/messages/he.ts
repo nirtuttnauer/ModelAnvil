@@ -333,6 +333,7 @@ export const he: Messages = {
   'chat.savedTitle': 'כותרת א–ת',
   'chat.savedShowing': '{shown} מתוך {total} מוצגות',
   'chat.savedCount': '{total} שמורות',
+  'chat.savedFavorite': 'סימון השיחה כמועדפת',
   'chat.conversation': 'שיחה',
   'chat.emptyTitle': 'מה תרצו לנסות?',
   'chat.emptyWithModel': 'שאלו את המודל שאלה, או נסו דוגמה ממערך הנתונים שלכם.',
