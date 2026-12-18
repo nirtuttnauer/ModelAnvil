@@ -1,5 +1,6 @@
 import type { Meta, StoryObj } from '@storybook/react-vite';
 import { expect, within, userEvent, waitFor } from 'storybook/test';
+import { delay, http } from 'msw';
 import { App } from '../main';
 import { demoHandlers, demoRequests, resetDemoRequests, type DemoState } from './demo-network';
 import { resetMlFixtures } from './ml-fixtures';
@@ -48,11 +49,50 @@ const apiPaths: Record<string, string> = { Overview: 'training-runs', 'Dataset B
 const headings: Record<string, string> = { Overview: 'Project overview', RAG: 'Retrieval workbench', Datasets: 'Data Lab', Training: 'Fine-tune', Evaluation: 'Evaluate', Releases: 'Release gate', Audit: 'Audit log', Chat: 'Playground', Observability: 'Logs & metrics' };
 const route = (name: string, hash?: string) => ({ demoHeading: headings[name] ?? name, demoApiPath: `/api/v1/${apiPaths[name]}/`, demoRoute: hash ?? `#${name.toLowerCase().replaceAll(' ', '-')}` });
 export const Overview: Story = { name: '01 · Overview', parameters: route('Overview') };
+export const OverviewNewWorkspace: Story = {
+  name: '01b · Overview, new workspace',
+  parameters: { ...route('Overview'), demoState: 'empty' },
+  play: async ({ canvasElement, parameters }) => {
+    const canvas = within(canvasElement);
+    // No training runs and no build in the last day: describing the model is the one hero, with one primary button.
+    const hero = await canvas.findByRole('region', { name: 'Describe the model you want' });
+    await expect(hero.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
+    await expect(canvasElement.querySelector('.next-step')).toBeNull();
+    const draft = within(hero).getByRole('button', { name: 'Draft a plan' });
+    await expect(draft).toBeDisabled();
+    await userEvent.type(within(hero).getByLabelText('What should your model do?'), 'Sort support tickets by urgency');
+    // Training drops the text from the address once it has it, so read the hash the button navigated to.
+    const navigated = new Promise<string>(resolve => window.addEventListener('hashchange', event => resolve(new URL(event.newURL).hash), { once: true }));
+    await userEvent.click(draft);
+    await expect(navigated).resolves.toBe('#training?describe=Sort%20support%20tickets%20by%20urgency');
+    canvasElement.dataset.demoVerified = 'passed';
+    canvasElement.dataset.demoRoute = parameters.demoRoute;
+  },
+};
 export const DatasetBank: Story = { name: '02 · Dataset Bank', parameters: route('Dataset Bank') };
 export const Datasets: Story = { name: '03 · Datasets', parameters: route('Datasets') };
 export const Annotation: Story = { name: '04 · Annotation', parameters: route('Annotation', '#annotation?campaign=60000000-0000-4000-8000-000000000001') };
 export const Models: Story = { name: '05 · Models', parameters: route('Models') };
 export const Training: Story = { name: '06 · Training', parameters: route('Training') };
+const specDrafts: unknown[] = [];
+export const TrainingDescribed: Story = {
+  name: '06b · Training, described on Overview',
+  parameters: route('Training', '#training?describe=classify%20tickets'),
+  beforeEach({ msw }) {
+    specDrafts.length = 0;
+    // Keep the draft pending so the filled-in description stays on screen.
+    msw.use(http.post('/api/v1/model-specs/draft/', async ({ request }) => { specDrafts.push(await request.json()); await delay('infinite'); return new Response(); }));
+  },
+  play: async ({ canvasElement, parameters }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.findByRole('heading', { name: 'Fine-tune', level: 1 })).resolves.toBeVisible();
+    await waitFor(() => expect(canvas.getByLabelText('What should your model do?')).toHaveValue('classify tickets'));
+    await waitFor(() => expect(specDrafts).toEqual([{ description: 'classify tickets' }]));
+    await expect(window.location.hash).not.toContain('describe=');
+    canvasElement.dataset.demoVerified = 'passed';
+    canvasElement.dataset.demoRoute = parameters.demoRoute;
+  },
+};
 export const Alignment: Story = { name: '07 · Alignment', parameters: route('Alignment') };
 export const Evaluation: Story = { name: '08 · Evaluation', parameters: route('Evaluation') };
 export const Workflows: Story = { name: '09 · Workflows', parameters: route('Workflows') };

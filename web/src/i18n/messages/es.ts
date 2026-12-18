@@ -231,7 +231,7 @@ export const es: Messages = {
   'welcome.haveInvite': '¿Tienes un código de invitación? Únete a tu equipo',
   'welcome.backToSignIn': 'Volver a iniciar sesión',
 
-  'getStarted.title': '¿Eres nuevo? Obtén tu primera respuesta en unos minutos.', 'getStarted.body': 'Comprobamos tu equipo, configuramos un modelo adecuado y abrimos un chat con él.',
+  'getStarted.link': '¿Necesitas primero un modelo en este equipo?',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',
   'overview.viewOnly': 'Espacio de solo lectura: tu rol te permite ver todos los proyectos, conjuntos de datos, ejecuciones y modelos. Los cambios están ocultos.',
   'overview.team': 'Acceso del equipo',

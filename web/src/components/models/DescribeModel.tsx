@@ -5,20 +5,21 @@ import { BuildProgress } from './BuildProgress';
 import { listBuilds, startBuild, type BuildDetail, type BuildSummary } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
+  DESCRIPTION_EXAMPLES, SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
   type ModelSpec, type SpecDevice, type SpecDraft, type SpecField, type SpecPlan, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
 
-const EXAMPLES = ['triage', 'extract', 'guard'] as const;
 const OPEN_BUILD = 'modelanvil_open_build';
 
 /** Describe it, get a model: a paragraph becomes an editable spec and the plan that builds it. Changes nothing until applied. */
-export function DescribeModel({ token, disabled, onApply, openRequest }: {
+export function DescribeModel({ token, disabled, onApply, openRequest, initialText }: {
   token: string; disabled?: boolean; onApply(brief: SpecPlan['teacher_brief'], spec: ModelSpec): void;
   /** Open this build (a new key re-opens the same one), e.g. from a link on Overview. */
   openRequest?: { id: string; key: number } | null;
+  /** A description written elsewhere (the Overview hero): fills the box and drafts it once. */
+  initialText?: string;
 }) {
   const [text, setText] = useState('');
   const [draft, setDraft] = useState<SpecDraft | null>(null);
@@ -61,6 +62,16 @@ export function DescribeModel({ token, disabled, onApply, openRequest }: {
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
+
+  // Draft a description handed over from Overview once per text, so a re-render does not draft it again.
+  const handedOver = useRef('');
+  useEffect(() => {
+    const description = initialText?.trim();
+    if (!description || description === handedOver.current) return;
+    handedOver.current = description;
+    setSpec(null); setDraft(null); setText(description);
+    void read(description);
+  }, [initialText]);
 
   async function read(description: string) {
     const id = ++generation.current;
@@ -121,7 +132,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest }: {
         onChange={event => setText(event.target.value)} disabled={disabled || !!busy} />
       <div className="describe-examples" role="group" aria-label={t('describe.try')}>
         <span className="muted">{t('describe.try')}</span>
-        {EXAMPLES.map(key => <button key={key} type="button" className="describe-chip" disabled={disabled || !!busy}
+        {DESCRIPTION_EXAMPLES.map(key => <button key={key} type="button" className="describe-chip" disabled={disabled || !!busy}
           onClick={() => { const value = t(`describe.example.${key}` as MessageKey); setText(value); void read(value); }}>{t(`describe.exampleName.${key}` as MessageKey)}</button>)}
       </div>
       <div data-ui="actions"><Button type="submit" variant="primary" disabled={disabled || !!busy || text.trim().length < 12}>

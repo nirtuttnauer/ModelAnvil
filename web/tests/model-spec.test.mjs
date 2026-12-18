@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices } from '../src/api/model-spec.ts';
+import { describeHash, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices } from '../src/api/model-spec.ts';
 
 test('sizes read the way people write them', () => {
   assert.equal(formatSize(135e6), '135M');
@@ -31,4 +31,10 @@ test('drafting posts either the words or the edited spec', async () => {
   assert.match(bodies[0][0], /\/api\/v1\/model-specs\/draft\/$/);
   assert.deepEqual(Object.keys(bodies[0][1]), ['description']);
   assert.deepEqual(Object.keys(bodies[1][1]), ['spec']);
+});
+
+test('a description from Overview travels to Training in the address, trimmed and encoded', () => {
+  assert.equal(describeHash('  Sort tickets into billing & bugs?  '), '#training?describe=Sort%20tickets%20into%20billing%20%26%20bugs%3F');
+  const query = new URLSearchParams(describeHash('מיון פניות, בעברית').split('?')[1]);
+  assert.equal(query.get('describe'), 'מיון פניות, בעברית');
 });
