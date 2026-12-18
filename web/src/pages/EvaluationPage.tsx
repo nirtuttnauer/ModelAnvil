@@ -17,6 +17,7 @@ import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { EvaluationCase } from '../components/shared/DataInspector';
 import { useEffect, useId, useRef, useState } from 'react';
+import { filterRuns } from '../api/run-filter';
 import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { allResources, type RegisteredModel } from '../api/resources';
 import { ResourceState } from '../components/shared/ResourceState';
@@ -55,6 +56,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const [runs, setRuns] = useState<Run[]>([]); const [models, setModels] = useState<RegisteredModel[]>([]); const [suites, setSuites] = useState<Suite[]>([]);
   const [pools, setPools] = useState<Pool[]>([]); const [budgets, setBudgets] = useState<Budget[]>([]); const [pool, setPool] = draft.field('pool'); const [budget, setBudget] = draft.field('budget');
   const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [retry, setRetry] = useState(0); const [selectedPoll, setSelectedPoll] = useState(0); const [busy, setBusy] = useState(false); const [notice, setNotice] = useState('');
+  const [runQuery, setRunQuery] = useState('');
   const [showSuiteForm, setShowSuiteForm] = draft.field('showSuiteForm'); const [suiteName, setSuiteName] = draft.field('suiteName'); const [suiteTarget, setSuiteTarget] = draft.field('suiteTarget'); const [suiteScorer, setSuiteScorer] = draft.field('suiteScorer'); const [suiteRole, setSuiteRole] = draft.field('suiteRole'); const [suiteCases, setSuiteCases] = draft.field('suiteCases'); const [maxTokens, setMaxTokens] = draft.field('maxTokens');
   const [setup, setSetup] = draft.field('setup'); const [suite, setSuite] = draft.field('suite'); const [candidate, setCandidate] = draft.field('candidate'); const [baseline, setBaseline] = draft.field('baseline');
   const [route, setRoute] = useState(() => evaluationSelection(window.location.hash));
@@ -157,13 +159,15 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const allSamples = t('eval.allSamples');
   const sliceCases = [...new Set(cases.map(c => c.slice_name || allSamples))].map(slice => ({ label: slice, value: cases.filter(c => (c.slice_name || allSamples) === slice).length, color: 0 }));
   const canQueue = !!selected && selected.status === 'pending' && !selected.job && !route.trainingRun && !selected.decision_report?.training_run_id;
+  const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, modelName(r.candidate_model_version),
+    modelName(r.baseline_model_version), suites.find(s => s.id === r.suite_version)?.suite_name, statusLabel(r.status)]);
   const modelOptions = models.map(m => ({ value: String(m.id), id: m.model_version_id, name: m.model_name, revision: m.revision_no, state: m.state, href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.evaluate.reason, unavailable: m.capabilities?.evaluate.eligible === false ? m.capabilities.evaluate.reason || t('eval.unavailable') : undefined }));
 
   const handoffError = useResourceHandoff(token, (kind, value) => { if (kind === 'model-version') { setCandidate(String(value.id)); setSetup(true); } });
   return <div className="ml-page">
     <Section title={t('eval.comparison')} description={t('eval.comparisonHint')} actions={<>
       {runs.length > 0 && <Select aria-label={t('eval.runToShow')} disabled={busy} value={selectedId} onChange={e => selectRun(e.target.value)}>
-        <option value="">{t('eval.select')}</option>{runs.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {modelName(r.candidate_model_version)} · {statusLabel(r.status)}</option>)}
+        <option value="">{t('eval.select')}</option>{shownRuns.map(r => <option key={r.run_id} value={r.run_id}>{runLabel(r.run_id)} · {modelName(r.candidate_model_version)} · {statusLabel(r.status)}</option>)}
       </Select>}
       <Button type="button" variant="quiet" disabled={loading || busy || !token.trim()} onClick={() => setShowSuiteForm(true)}><ListPlus size={16} aria-hidden="true" />{t('eval.registerSuite')}</Button>
       <Button type="button" variant="primary" disabled={loading || busy} onClick={() => setSetup(true)}><Plus size={16} aria-hidden="true" />{t('eval.new')}</Button>
@@ -233,9 +237,11 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     <ModelShowdown token={token} />
     <ArenaLeaderboard token={token} refreshKey={refreshKey} />
     <Section title={t('eval.history')} description={t('eval.historyHint')}>
+      {!!runs.length && <div className="run-history-filter"><TextControl type="search" label={t('eval.searchRuns')} value={runQuery} onChange={event => setRunQuery(event.target.value)} />
+        <span className="muted" role="status">{t('eval.showingRuns', { shown: String(shownRuns.length), total: String(runs.length) })}</span></div>}
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>{t('eval.col.run')}</th><th>{t('eval.col.candidate')}</th><th>{t('eval.col.baseline')}</th><th>{t('eval.col.suite')}</th><th>{t('eval.col.state')}</th><th><span className="sr-only">{t('eval.col.actions')}</span></th></tr></thead>
-        <tbody>{runs.map(r => <tr key={r.run_id} aria-selected={r.run_id === selectedId || undefined}>
+        <tbody>{shownRuns.map(r => <tr key={r.run_id} aria-selected={r.run_id === selectedId || undefined}>
           <td><a href={runHash('evaluation', r.run_id)}>{runLabel(r.run_id)}</a></td>
           <td>{modelName(r.candidate_model_version)}</td><td>{modelName(r.baseline_model_version)}</td>
           <td>{suites.find(s => s.id === r.suite_version)?.suite_name || t('eval.suiteUnavailable')}</td>
