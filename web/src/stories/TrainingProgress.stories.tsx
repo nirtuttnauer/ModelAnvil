@@ -43,7 +43,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 const check = (text: string): Story['play'] => async ({ canvasElement }) => {
   const card = within(await within(canvasElement).findByRole('region', { name: 'Live training progress' }));
-  await expect(card.getByText(text, { exact: true })).toBeVisible();
+  // The card renders in stages; retry instead of sampling one instant.
+  await waitFor(() => expect(card.getByText(text, { exact: true })).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 };
 export const LiveRun: Story = {
