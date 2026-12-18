@@ -89,7 +89,7 @@ export const Releases: Story = { name: '12 · Releases', parameters: route('Rele
 export const Infrastructure: Story = { name: '13 · Infrastructure', parameters: route('Infrastructure') };
 export const Budgets: Story = { name: '14 · Budgets', parameters: route('Budgets') };
 export const Audit: Story = { name: '15 · Audit', parameters: route('Audit') };
-export const RunDetail: Story = { name: '16 · Run Detail', parameters: route('Run Detail', '#runs/training/30000000-0000-4000-8000-000000000001') };
+export const RunDetail: Story = { name: '16 · Run Detail', parameters: { demoRoute: '#runs/job/40000000-0000-4000-8000-000000000001', demoHeading: 'Library helper · CPU fine-tune', demoApiPath: '/api/v1/run-details/job/40000000-0000-4000-8000-000000000001/' } };
 export const Recipes: Story = { name: '17 · Recipes', parameters: { demoRoute: '#recipes', demoHeading: 'Recipes', demoApiPath: '/api/v1/recipes/' } };
 export const Specialists: Story = { name: '18 · Specialists', parameters: { demoRoute: '#specialists', demoHeading: 'Specialists', demoApiPath: '/api/v1/specialists/' } };
 export const Observability: Story = { name: '19 · Logs & metrics', parameters: route('Observability', '#observability?tab=logs') };
