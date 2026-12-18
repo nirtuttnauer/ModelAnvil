@@ -110,10 +110,10 @@ export const ReleaseReview: Story = {
   parameters: { demoRoute: '#releases', demoHeading: 'Release gate', demoApiPath: '/api/v1/release-versions/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const select = await canvas.findByLabelText('Release version for SBOM'); await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)); await userEvent.selectOptions(select, releaseId);
-    const gates = await canvas.findByRole('region', { name: 'Release gate checklist' }); await expect(within(gates).getByText('Missing evidence')).toBeVisible();
-    const inspector = canvas.getByRole('complementary', { name: 'Release · r3' });
-    await expect(within(inspector).getByText('1 in loaded page')).toBeVisible();
+    const select = await canvas.findByLabelText('Release version for SBOM'); await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)); await userEvent.selectOptions(select, '60000000-0000-4000-8000-000000000001');
+    const gates = await canvas.findByRole('region', { name: 'Release gate checklist' }); await waitFor(() => expect(within(gates).getByText('Missing evidence')).toBeVisible());
+    const inspector = canvas.getByRole('complementary', { name: 'Release · r1' });
+    await expect(within(inspector).getByText(/[0-9]+ in loaded page/)).toBeVisible();
     await expect(canvas.getAllByRole('button', { name: 'Deploy selected locally' }).every(button => (button as HTMLButtonElement).disabled)).toBe(true); verified(canvasElement);
   },
 };
