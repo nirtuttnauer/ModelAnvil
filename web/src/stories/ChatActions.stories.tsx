@@ -225,6 +225,10 @@ export const SavedConversationFiltering: Story = {
     await expect(canvas.getByText('0 of 1 shown')).toBeVisible();
     await userEvent.clear(search);
     await waitFor(() => expect(canvas.getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    // A term that only appears in the conversation's answer still matches.
+    await userEvent.type(search, 'published');
+    await waitFor(() => expect(canvas.getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.clear(search);
     await userEvent.selectOptions(canvas.getByLabelText('Sort saved conversations'), 'title');
     await expect(canvas.getByText('1 of 1 shown')).toBeVisible();
   },

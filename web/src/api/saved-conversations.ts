@@ -2,7 +2,7 @@
 
 export type ConversationSort = 'recent' | 'title';
 
-export interface SavedConversation { conversation_id: string; title: string }
+export interface SavedConversation { conversation_id: string; title: string; messages?: { content: string }[] }
 
 /**
  * Search by title and order for display. "Recent first" keeps the API's order,
@@ -10,7 +10,9 @@ export interface SavedConversation { conversation_id: string; title: string }
  */
 export function filterConversations<T extends SavedConversation>(conversations: T[], query: string, sort: ConversationSort = 'recent'): T[] {
   const needle = query.trim().toLowerCase();
-  const matched = needle ? conversations.filter(item => item.title.toLowerCase().includes(needle)) : [...conversations];
+  // Match the title or anything said in the conversation.
+  const matched = needle ? conversations.filter(item => item.title.toLowerCase().includes(needle)
+    || (item.messages || []).some(message => (message.content || '').toLowerCase().includes(needle))) : [...conversations];
   return sort === 'title' ? matched.sort((a, b) => a.title.localeCompare(b.title, undefined, { sensitivity: 'base' })) : matched;
 }
 

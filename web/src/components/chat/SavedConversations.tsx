@@ -7,7 +7,7 @@ import { readRatings, summarizeRatings } from '../../api/message-ratings';
 
 /** Search, order and pick a saved conversation; "New conversation" clears the selection. */
 export function SavedConversations({ conversations, selectedId, locked, open, onToggle, onSelect }: {
-  conversations: Array<{ conversation_id: string; title: string }>; selectedId: string; locked: boolean; open: boolean;
+  conversations: Array<{ conversation_id: string; title: string; messages?: { content: string }[] }>; selectedId: string; locked: boolean; open: boolean;
   onToggle(open: boolean): void; onSelect(conversationId: string): void;
 }) {
   const [query, setQuery] = useState('');
