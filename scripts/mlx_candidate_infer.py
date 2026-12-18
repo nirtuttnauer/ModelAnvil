@@ -16,15 +16,16 @@ def load_candidate(directory, seed=42, training=False):
     from mlx_lm.utils import load_model, load_tokenizer
     from mlx_lm.tuner.utils import linear_to_lora_layers
     directory = Path(directory)
-    for name in ('model.safetensors', 'config.json', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'):
+    for name in ('model.safetensors', 'config.json', 'tokenizer.json'):
         if not (directory / name).is_file():
             raise ValueError('The complete local model and tokenizer snapshot is required.')
     config = json.loads((directory / 'config.json').read_text())
-    dimensions = {'hidden_size': 576, 'num_hidden_layers': 30, 'intermediate_size': 1536, 'num_attention_heads': 9, 'num_key_value_heads': 3, 'vocab_size': 49152, 'tie_word_embeddings': True}
-    if config.get('model_type') != 'llama' or any(config.get(key) != value for key, value in dimensions.items()):
-        raise ValueError('This adapter consumer supports the pinned SmolLM2-135M dimensions only.')
-    if config.get('quantization') not in (None, QUANTIZATION) or config.get('quantization_config'):
-        raise ValueError('Use the four-bit affine group-32 profile.')
+    if config.get('model_type') not in {'llama', 'qwen2', 'mistral', 'gemma', 'gemma2', 'gpt2', 'qwen3'}:
+        raise ValueError('This adapter consumer supports Llama, Qwen2, Mistral, Gemma and GPT-2 MLX snapshots.')
+    quantization = config.get('quantization') or config.get('quantization_config')
+    if quantization is not None and (not isinstance(quantization, dict) or quantization.get('bits') != 4
+                                     or quantization.get('mode') != 'affine'):
+        raise ValueError('Use the four-bit affine MLX quantization profile.')
     model, config = load_model(directory, strict=True)
     model.apply(lambda p: p.astype(mx.float32) if mx.issubdtype(p.dtype, mx.floating) else p)
     if not config.get('quantization'):
@@ -34,9 +35,10 @@ def load_candidate(directory, seed=42, training=False):
     mx.random.seed(seed)
     linear_to_lora_layers(model, len(model.layers), LORA)
     expected = dict(tree_flatten(model.trainable_parameters()))
-    if len(expected) != 120 or any(not n.endswith(('.lora_a', '.lora_b')) for n in expected):
+    # Two tensors (a, b) for each q and v projection in every layer.
+    if len(expected) != 4 * len(model.layers) or any(not n.endswith(('.lora_a', '.lora_b')) for n in expected):
         raise ValueError('Only rank-eight q/v adapter tensors may be trainable.')
-    adapter_config = {'num_layers': 30, 'fine_tune_type': 'lora', 'lora_parameters': LORA}
+    adapter_config = {'num_layers': len(model.layers), 'fine_tune_type': 'lora', 'lora_parameters': LORA}
     if (directory / 'adapters.safetensors').exists():
         if json.loads((directory / 'adapter_config.json').read_text()) != adapter_config:
             raise ValueError('Adapter configuration changed.')

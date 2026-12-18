@@ -217,7 +217,9 @@ def _artifact(ref, tenant, project, *, weight=False):
 @contextlib.contextmanager
 def staged_files(files, tenant, project):
     """Only verified bytes enter a library loader; filenames are server allowlisted."""
-    allowed = set(FILE_HASHES) | {'optimizer.safetensors', 'adapter_model.safetensors', 'adapters.safetensors', 'adapter_config.json'}
+    allowed = set(FILE_HASHES) | {'optimizer.safetensors', 'adapter_model.safetensors', 'adapters.safetensors', 'adapter_config.json',
+                                  'model.safetensors.index.json', 'chat_template.jinja', 'vocab.json', 'merges.txt',
+                                  'special_tokens_map.json', 'tokenizer.model', 'added_tokens.json', 'generation_config.json'}
     if not isinstance(files, dict) or not files or set(files) - allowed:
         raise ValueError('Model file manifest contains missing or unsupported filenames.')
     backend = artifact_storage_backend()
@@ -385,16 +387,26 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     if not all([dataset, base, tokenizer, runner, pool]) or any(not check_resource_access(r, project, tenant) for r in [dataset, base, tokenizer, runner, pool]):
         raise ValueError('Select accessible published data, base weights, tokenizer, runner and pool.')
     source = base.metadata.get('source', SOURCE)
-    if recipe_type == 'continued_pretraining' and source != SOURCE:
-        raise ValueError('Continued pretraining requires the pinned plain SmolLM2-135M base; instruction-model profiles are separate recipes.')
-    guided = source in (GUIDED_SOURCE, LARGE_GUIDED_SOURCE) and profile.RUNTIME_ID == RUNTIME_ID
-    large_guided = source == LARGE_GUIDED_SOURCE
-    expected_hashes = LARGE_GUIDED_FILE_HASHES if large_guided else GUIDED_FILE_HASHES if guided else FILE_HASHES
-    if large_guided and recipe_type != 'lora_adapter':
-        raise ValueError('The recommended 1.7B model uses lightweight LoRA training on this computer.')
-    if (source not in (SOURCE, GUIDED_SOURCE, LARGE_GUIDED_SOURCE) or base.architecture_ref != profile.RUNTIME_ID or base.tokenizer_id != tokenizer.pk
-            or (tokenizer.chat_template and not guided) or tokenizer.compatibility.get('hf_snapshot') != source):
-        raise ValueError('Select a pinned SmolLM2 snapshot and its matching tokenizer.')
+    from modelanvil.runners.training import mlx_runtime
+    # The MLX adapter runtime accepts any dense MLX snapshot it validates itself; the
+    # pretrained HF profiles pin the exact SmolLM2 sources.
+    pinned_source = profile is not mlx_runtime
+    if pinned_source:
+        if recipe_type == 'continued_pretraining' and source != SOURCE:
+            raise ValueError('Continued pretraining requires the pinned plain SmolLM2-135M base; instruction-model profiles are separate recipes.')
+        guided = source in (GUIDED_SOURCE, LARGE_GUIDED_SOURCE) and profile.RUNTIME_ID == RUNTIME_ID
+        large_guided = source == LARGE_GUIDED_SOURCE
+        expected_hashes = LARGE_GUIDED_FILE_HASHES if large_guided else GUIDED_FILE_HASHES if guided else FILE_HASHES
+        if large_guided and recipe_type != 'lora_adapter':
+            raise ValueError('The recommended 1.7B model uses lightweight LoRA training on this computer.')
+        if (source not in (SOURCE, GUIDED_SOURCE, LARGE_GUIDED_SOURCE) or base.architecture_ref != profile.RUNTIME_ID or base.tokenizer_id != tokenizer.pk
+                or (tokenizer.chat_template and not guided) or tokenizer.compatibility.get('hf_snapshot') != source):
+            raise ValueError('Select a pinned SmolLM2 snapshot and its matching tokenizer.')
+    else:
+        guided = large_guided = False
+        expected_hashes = None
+        if base.architecture_ref != profile.RUNTIME_ID or base.tokenizer_id != tokenizer.pk:
+            raise ValueError('Select an MLX snapshot and its matching tokenizer.')
     if (not runner.enabled or runner.manifest != profile.runner_manifest() or runner.digest != digest(profile.runner_manifest())
             or runner.compatibility.get('contract_digest') != profile.CONTRACT_DIGEST or (pool.status != 'active' and (require_capacity or pool.status != 'draining'))):
         raise ValueError('Enable the exact training runtime manifest and activate its worker pool.')
@@ -406,9 +418,13 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     if not isinstance(bundle, dict):
         raise ValueError('Base snapshot manifest must be an object.')
     files = bundle.get('files', {})
-    if (bundle.get('source') != source or not isinstance(files, dict) or set(files) != set(expected_hashes)
-            or any(not isinstance(files[n], dict) or files[n].get('sha256') != h for n, h in expected_hashes.items())):
-        raise ValueError('Base must contain the exact immutable SmolLM2 snapshot files.')
+    if pinned_source:
+        if (bundle.get('source') != source or not isinstance(files, dict) or set(files) != set(expected_hashes)
+                or any(not isinstance(files[n], dict) or files[n].get('sha256') != h for n, h in expected_hashes.items())):
+            raise ValueError('Base must contain the exact immutable SmolLM2 snapshot files.')
+    elif not isinstance(files, dict) or not files or any(not isinstance(ref, dict) or not ref.get('sha256') or not ref.get('artifact_id')
+                                                         for ref in files.values()):
+        raise ValueError('The MLX snapshot manifest must list verified files.')
     workers = list(Worker.all_objects.filter(tenant_id=tenant, pool=pool, status__in=['available', 'busy']))
     matching = [w for w in workers if profile.capable_worker(w)]
     # This first local runtime does not share GPUs between independently registered workers.
@@ -431,7 +447,10 @@ def resolve_inputs(*, dataset, base, tokenizer, runner, pool, tenant, project, s
     with staged_files(files, tenant, project) as directory:
         spec = _tokenizer(directory)
         config = json.loads((directory / 'config.json').read_text())
-        if len(spec) != tokenizer.vocabulary_size or config['vocab_size'] != tokenizer.vocabulary_size:
+        # Pinned snapshots match exactly; a general MLX snapshot may reserve unused embedding rows.
+        if (len(spec) != tokenizer.vocabulary_size
+                or (config['vocab_size'] != tokenizer.vocabulary_size if pinned_source
+                    else config['vocab_size'] < tokenizer.vocabulary_size)):
             raise ValueError('Tokenizer vocabulary does not match the pinned transformer.')
         samples, splits = _training_samples(dataset, spec, tenant, project, sequence_tokens=profile.LIMITS['sequence_tokens'])
         if guided and tokenizer.chat_template != spec.chat_template:
