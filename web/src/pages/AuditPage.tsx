@@ -79,7 +79,7 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
       const url = URL.createObjectURL(new Blob([JSON.stringify({ metadata, events: rows }, null, 2)], { type: 'application/json' }));
       const link = document.createElement('a'); link.href = url; link.download = `modelanvil-audit-${metadata.complete ? 'complete' : 'PARTIAL'}.json`; link.click(); setTimeout(() => URL.revokeObjectURL(url), 1000);
       setExportNotice(t('audit.exported', { kind: metadata.complete ? t('ledger.complete') : t('ledger.partial'), n: String(rows.length) }));
-    } catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); } finally { if (!c.signal.aborted) setExportBusy(false); }
+    } catch (e) { if (!c.signal.aborted) setError(errorMessage(e)); } finally { setExportBusy(false); }
   }
   const resourceHref = selected ? auditResourceHash(selected.resource_type, selected.resource_id || '') : null;
 

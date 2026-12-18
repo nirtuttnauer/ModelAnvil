@@ -96,3 +96,14 @@ export function writeAutoAdvance(enabled: boolean, storage?: Pick<Storage, 'setI
     /* Browser storage may be unavailable. */
   }
 }
+
+/** The campaign named by an #annotation?campaign=... deep link, or '' when the link has none. */
+export function campaignFromHash(hash: string): string {
+  return new URLSearchParams(hash.split('?')[1] ?? '').get('campaign') || '';
+}
+
+/** An explicit campaign in the URL wins over a restored selection draft; '' keeps the current selection. */
+export function campaignOverride(hash: string, current: string): string {
+  const campaignId = campaignFromHash(hash);
+  return campaignId && campaignId !== current ? campaignId : '';
+}
