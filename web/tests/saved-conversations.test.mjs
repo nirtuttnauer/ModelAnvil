@@ -37,3 +37,13 @@ test('favorites are remembered and ordered first without losing the rest', () =>
   value = '{broken';
   assert.deepEqual([...readFavorites(store)], []);
 });
+
+test('saved conversations also match what was said in them', () => {
+  const rows = [
+    { conversation_id: 'c1', title: 'Pricing page review', messages: [{ content: 'Use a 4px grid.' }] },
+    { conversation_id: 'c2', title: 'billing triage', messages: [{ content: 'Check the invoice total.' }] },
+  ];
+  assert.deepEqual(filterConversations(rows, 'invoice').map(r => r.conversation_id), ['c2']);
+  assert.deepEqual(filterConversations(rows, 'PRICING').map(r => r.conversation_id), ['c1']);
+  assert.deepEqual(filterConversations(rows, 'zzz'), []);
+});
