@@ -259,7 +259,7 @@ export function RunDetailPage({
         <>
           <header className="runs-states">
             <div className="runs-head-main">
-              <h1>{displayName ?? t('run.detail')}</h1>
+              <h2>{displayName ?? t('run.detail')}</h2>
               <div data-ui="actions">
                 <StatusBadge status={detail.observed.state} />
                 <span className="muted">{t(KIND_LABEL[kind])}</span>
