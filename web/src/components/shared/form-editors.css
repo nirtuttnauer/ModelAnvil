@@ -6,7 +6,7 @@
 .editor-input > input, .editor-input > textarea, .editor-input > select { width: 100%; min-width: 0; min-height: 44px; }
 .editor-input > span { font-weight: var(--weight-medium); }
 .editor-wide { grid-column: 1 / -1; }
-.editor-required { color: var(--primary-text); }
+.editor-required { color: var(--text-secondary); }
 .editor-help { color: var(--text-muted); font-size: var(--type-12); line-height: 1.6; font-weight: 400; }
 .editor-help:empty { display: none; }
 .editor-error { color: var(--error); font-size: var(--type-12); line-height: 1.5; }
@@ -19,7 +19,7 @@
 .editor-remove:hover:not(:disabled) { color: var(--error); background: var(--error-surface); }
 .editor-add { justify-self: start; min-height: 44px; }
 .editor-empty { margin: 0; padding: var(--space-18); border: 1px dashed var(--control-border); border-radius: var(--radius-sm); color: var(--text-muted); font-size: var(--type-13); }
-.editor-nested { padding-inline-start: var(--space-12); border-inline-start: 2px solid var(--primary-border); min-width: 0; }
+.editor-nested { padding-inline-start: var(--space-12); border-inline-start: 2px solid var(--border); min-width: 0; }
 .editor-record { margin: 0; padding: 14px var(--space-16) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-sm); min-width: 0; background: var(--surface-subtle); }
 .editor-record > legend { font-size: var(--type-13); padding: 0 var(--space-6); color: var(--text); font-weight: var(--weight-strong); }
 .editor-record-heading { display: flex; justify-content: space-between; gap: var(--space-12); align-items: center; margin-bottom: var(--space-10); }

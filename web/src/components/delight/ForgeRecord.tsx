@@ -47,7 +47,7 @@ export function ForgeRecord({ runs, evaluations, project, loading, now = Date.no
   const summary = runs.length
     ? `${plural(runs.length, 'run', 'runs')} · ${plural(record.improved, 'model improved', 'models improved')} · ${earned.length} of ${record.list.length} milestones`
     : 'Your first training run lights the first spark.';
-  return <Section title="Forge record" variant="card" className="forge-record" description={summary}>
+  return <Section collapsible title="Forge record" variant="card" className="forge-record" description={summary}>
     {fresh.length > 0 && <div className="milestone-toast" role="status">
       <Medal size={16} aria-hidden="true" />
       <span>{fresh.length === 1 ? 'Milestone' : `${fresh.length} milestones`}: <strong>{fresh.map(item => item.title).join(', ')}</strong></span>

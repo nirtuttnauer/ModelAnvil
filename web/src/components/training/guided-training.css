@@ -7,7 +7,7 @@
 .welcome-intro p { color: var(--text-secondary); font-size: var(--type-17); max-width: 480px; }
 .welcome-journey { display: grid; gap: var(--space-12); margin-top: var(--space-32); padding: 0; list-style: none; counter-reset: welcome; color: var(--text-secondary); }
 .welcome-journey li { display: flex; align-items: center; gap: var(--space-12); counter-increment: welcome; font-weight: var(--weight-medium); }
-.welcome-journey li::before { content: counter(welcome); display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); color: var(--primary-text); font-size: var(--type-13); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+.welcome-journey li::before { content: counter(welcome); display: inline-grid; place-items: center; width: 32px; height: 32px; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); color: var(--text-secondary); font-size: var(--type-13); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
 .welcome-card { background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius-overlay); padding: var(--space-32); box-shadow: var(--shadow-md); }
 .welcome-card h2 { margin-top: 0; font-size: var(--type-24); }
 .welcome-card details { border-top: 1px solid var(--border); padding-top: var(--space-20); margin-top: var(--space-20); }
@@ -20,7 +20,7 @@
 .guided-training > * { animation: surface-in var(--duration) var(--ease-out); }
 .guided-progress svg { animation: feedback-spin 900ms linear infinite; }
 .guided-model { display: flex; align-items: flex-start; gap: var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
-.guided-model-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-control); background: var(--primary-gradient); color: var(--on-primary); box-shadow: var(--primary-shadow); }
+.guided-model-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); box-shadow: var(--shadow-xs); }
 .guided-model-body { display: grid; gap: var(--space-6); min-width: 0; }
 .guided-model strong { font-size: var(--type-16); }
 .guided-model p { margin: 0; }
@@ -35,7 +35,7 @@
 .guided-starter:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .guided-starter:disabled { cursor: not-allowed; opacity: .6; }
 .guided-starter[aria-pressed="true"] { border-color: var(--primary); background: var(--primary-surface); }
-.guided-starter > svg { flex-shrink: 0; margin-top: 2px; color: var(--primary-text); }
+.guided-starter > svg { flex-shrink: 0; margin-top: 2px; color: var(--text-secondary); }
 .guided-starter span { display: grid; gap: 2px; min-width: 0; text-align: start; }
 .guided-starter strong { font-weight: var(--weight-strong); }
 .guided-starter small { color: var(--text-secondary); font-size: var(--type-13); }

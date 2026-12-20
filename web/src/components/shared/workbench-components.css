@@ -53,7 +53,7 @@
 .wb-token-legend span { display: inline-block; inline-size: 12px; block-size: 12px; border-radius: var(--radius-xs); background: var(--code-surface); border: 1px solid var(--border); }
 .wb-token-legend span:not(:first-child) { margin-inline-start: var(--space-8); }
 .wb-token-legend span.wb-token-learned { background: var(--primary-surface); border-color: var(--primary-border); }
-.preflight-conversation-note { margin: var(--space-8) 0 0; padding: var(--space-8) var(--space-12); border-inline-start: 3px solid var(--primary-border); background: var(--surface-subtle); border-radius: var(--radius-sm); }
+.preflight-conversation-note { margin: var(--space-8) 0 0; padding: var(--space-8) var(--space-12); border-inline-start: 3px solid var(--border); background: var(--surface-subtle); border-radius: var(--radius-sm); }
 .lineage-path h4 { font-size: var(--type-13); margin: var(--space-18) 0 var(--space-10); color: var(--text-secondary); }
 .lineage-path ol { display: flex; flex-wrap: wrap; list-style: none; padding: 0; margin: 0; gap: var(--space-12); }
 .lineage-path li { display: flex; align-items: center; gap: var(--space-12); flex: 1 1 180px; min-width: 0; }

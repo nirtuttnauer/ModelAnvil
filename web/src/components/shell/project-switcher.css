@@ -11,7 +11,7 @@
 .project-switcher-trigger:disabled { cursor: wait; opacity: .7; }
 .project-switcher-avatar {
   display: inline-grid; flex-shrink: 0; place-items: center; inline-size: 28px; block-size: 28px;
-  border: 1px solid var(--primary-border); border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary-text);
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary);
   font-size: var(--type-13); font-weight: var(--weight-strong);
 }
 .project-switcher-names { display: grid; min-inline-size: 0; line-height: 1.2; }

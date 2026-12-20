@@ -10,7 +10,7 @@
 .response-markdown :is(ul, ol) { padding-inline-start: 24px; margin: var(--space-12) 0; }
 .response-markdown li + li { margin-top: 5px; }
 .response-markdown li > p { margin: var(--space-4) 0; }
-.response-markdown blockquote { margin: 14px 0; padding: 2px var(--space-16); border-inline-start: 3px solid var(--primary-border); color: var(--text-secondary); background: var(--surface-subtle); }
+.response-markdown blockquote { margin: 14px 0; padding: 2px var(--space-16); border-inline-start: 3px solid var(--border); color: var(--text-secondary); background: var(--surface-subtle); }
 .response-markdown a { color: var(--primary-text); text-decoration: underline; text-underline-offset: 3px; }
 .response-markdown hr { border: 0; border-top: 1px solid var(--border); margin: var(--space-20) 0; }
 .response-markdown :not(pre) > code { background: var(--code-surface); border: 1px solid var(--border); border-radius: var(--radius-xs); padding: 2px 5px; font-size: .9em; }

@@ -5,7 +5,7 @@
   .deploy-model-head > div { flex: 1; min-width: 0; }
   .deploy-model-head h3 { margin: 0 0 var(--space-4); font-size: var(--type-16); }
   .deploy-model-head p { margin: 0; color: var(--text-secondary); max-width: 70ch; }
-  .deploy-model-icon { display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--chart-1); }
+  .deploy-model-icon { display: inline-grid; place-items: center; flex: none; inline-size: 36px; block-size: 36px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--chart-1); }
   .deploy-model-form { display: grid; grid-template-columns: minmax(0, 360px) max-content; justify-content: start; align-items: start; gap: var(--space-12); }
   .deploy-model-form > button { margin-top: calc(var(--type-14) * 1.5 + var(--space-6)); }
   .deploy-model-intent { margin: calc(var(--space-8) * -1) 0 0; color: var(--text-secondary); font-size: var(--type-13); }

@@ -1,5 +1,5 @@
 export { Button, LinkButton, type ButtonVariant } from './Button';
-export { Card, Notice, Badge, PageHeader, Section, Divider, StatRow, Stat, KeyValueList, Toolbar, DetailLayout, PropertiesPanel, type Tone } from './Surfaces';
+export { Card, Notice, Badge, PageHeader, Section, Divider, StatRow, Stat, KeyValueList, Toolbar, DetailLayout, PropertiesPanel, usePhone, type Tone } from './Surfaces';
 export { StatusBadge } from './StatusBadge';
 export { Field, MultilineField, TextControl, MultilineControl, Select, Checkbox, Radio, FileInput, SegmentedControl, Disclosure, DisclosureGroup, type SelectOption } from './Fields';
 export { Tab, TabList } from './Tabs';

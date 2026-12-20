@@ -3,13 +3,13 @@
   .first-run { display: grid; gap: var(--space-24); max-width: 880px; }
 
   .first-run-hero { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-16) var(--space-24);
-    padding: var(--space-24) var(--space-24) var(--space-20); border: 1px solid var(--primary-border); border-radius: var(--radius-panel);
+    padding: var(--space-24) var(--space-24) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel);
     background: var(--surface); box-shadow: var(--shadow-xs); }
   .first-run-hero > div:first-child { flex: 1 1 420px; min-width: 0; }
   .first-run-hero h1 { margin: var(--space-6) 0 var(--space-8); font-size: var(--type-24); line-height: 1.15; letter-spacing: var(--tracking-display); }
   .first-run-hero p { margin: 0; max-width: 62ch; color: var(--text-secondary); }
   .first-run-eyebrow { display: inline-flex; align-items: center; gap: var(--space-6); font-size: var(--type-12); font-weight: var(--weight-strong); }
-  .first-run-hero .first-run-eyebrow { color: var(--primary-text); }
+  .first-run-hero .first-run-eyebrow { color: var(--text-secondary); }
 
   .first-run-clock { display: inline-flex; align-items: center; gap: var(--space-10); padding: var(--space-10) var(--space-16);
     border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: var(--text-secondary); box-shadow: var(--shadow-xs); }

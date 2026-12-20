@@ -1,7 +1,7 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .dataset-mixer-title { display: inline-flex; align-items: center; gap: var(--space-8); }
-  .dataset-mixer-title svg { color: var(--primary); }
+  .dataset-mixer-title svg { color: var(--text-secondary); }
   .dataset-mixer { display: grid; gap: var(--space-16); }
   .dataset-mixer-sources { display: grid; gap: var(--space-8); max-width: 760px; }
   .dataset-mixer-row { display: grid; grid-template-columns: 10px minmax(0, 1fr) 120px auto; align-items: end; gap: var(--space-12); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }

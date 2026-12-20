@@ -2,7 +2,7 @@
 .data-inspector-heading { display: flex; align-items: flex-start; gap: var(--space-12); margin-bottom: var(--space-18); }
 .data-inspector-heading h3 { margin: 0; font-size: var(--type-16); }
 .data-inspector-heading p { margin: 5px 0 0; color: var(--text-muted); font-size: var(--type-13); }
-.data-inspector-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; background: var(--primary-surface); color: var(--primary-text); border-radius: var(--radius-sm); }
+.data-inspector-icon { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; flex-shrink: 0; background: var(--surface-subtle); color: var(--text-secondary); border-radius: var(--radius-sm); }
 .data-fields { min-width: 0; }
 .data-fields > .data-facts { margin: 0; display: grid; }
 .data-fields > .data-facts:empty { display: none; }
@@ -21,7 +21,7 @@
 .data-boolean { display: inline-flex; align-items: center; gap: 5px; padding: 1px var(--space-8); border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--surface-subtle); font-size: var(--type-12); }
 .data-identifier { min-width: 0; margin: 0; }
 .data-identifier > summary { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-6) var(--space-12); min-height: 44px; cursor: pointer; color: var(--text-secondary); }
-.data-identifier > summary span { color: var(--primary-text); font-size: var(--type-12); text-decoration: underline; text-underline-offset: 3px; }
+.data-identifier > summary span { color: var(--text-secondary); font-size: var(--type-12); text-decoration: underline; text-underline-offset: 3px; }
 .data-identifier code { font-size: var(--type-12); overflow-wrap: anywhere; }
 .data-identifier[open] > code { display: block; padding: var(--space-10) var(--space-12); margin: 5px 0; border: 1px solid var(--border); border-radius: var(--radius-xs); background: var(--code-surface); }
 .data-records { list-style: none; padding: 0; margin: 0; display: grid; gap: var(--space-12); }

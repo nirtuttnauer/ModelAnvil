@@ -317,7 +317,7 @@ export function RunDetailPage({
 
           {kind === 'training' && detail.observed.state === 'completed' && detail.report?.output_model && <ModelPassport runId={detail.id} token={token} />}
 
-          <Section title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
+          <Section collapsible title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
           <DisclosureGroup>
           {Boolean(detail.links.job) && (
             <Disclosure summary={t(attemptsNext ? 'run.attemptsLoaded' : 'run.attemptsCount', { count: attempts.length })} variant="card">

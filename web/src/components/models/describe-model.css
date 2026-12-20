@@ -4,13 +4,13 @@
   .describe-head { display: flex; align-items: flex-start; gap: var(--space-12); }
   .describe-head h2 { margin: 0; font-size: var(--type-17); }
   .describe-head p { margin: var(--space-4) 0 0; }
-  .describe-icon { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); color: var(--primary); }
+  .describe-icon { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-secondary); }
   .describe-form { display: grid; gap: var(--space-12); }
   .describe-examples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
   .describe-chip { padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-13); cursor: pointer; }
   .describe-chip:hover:not(:disabled) { border-color: var(--primary-border); background: var(--primary-surface); }
   .describe-chip:disabled { opacity: 0.6; cursor: default; }
-  .describe-quote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin: 0; padding: var(--space-12) var(--space-16); border-inline-start: 3px solid var(--primary); background: var(--surface); border-radius: var(--radius-control); font-size: var(--type-14); }
+  .describe-quote { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); margin: 0; padding: var(--space-12) var(--space-16); border-inline-start: 3px solid var(--border); background: var(--surface); border-radius: var(--radius-control); font-size: var(--type-14); }
   .describe-columns { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: var(--space-16); align-items: start; }
   .describe-spec, .describe-plan { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
   .describe-spec h3, .describe-plan h3 { margin: 0; font-size: var(--type-16); }

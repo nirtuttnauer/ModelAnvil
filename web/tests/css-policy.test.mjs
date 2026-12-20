@@ -84,3 +84,29 @@ test('sizes come from the design scales: no raw font sizes, radii or stacking nu
   }
   assert.deepEqual(offenders, []);
 });
+
+// Accent colour means "the main action" or "what is selected, current or in progress" (plus chart series and
+// the opt-in fun layer). A decorative icon tile, heading glyph or callout border stays neutral, so the one
+// accent on a screen is always the thing to press or the thing you picked.
+const ACCENT = /var\(--(?:primary|primary-surface|primary-border|primary-gradient|primary-shadow|primary-pressed|primary-text|on-primary)\)/;
+const ACCENT_STATES = [
+  /:hover|:focus|:active|:checked|\[open\]|::selection|^\d+%|^from$|^to$/, // interaction states and keyframes
+  /aria-(?:selected|current|pressed|checked|expanded)|data-(?:selected|active|current|state|next|phase)|selected|active|current|next|check/i, // selection and the current step
+  /primary|\ba\b|\ba:|link/i, // the main action and links
+  /progress|running|live|spinner|drag|drop|caret|range|slider|thumb/i, // work in progress and direct manipulation
+  /chart|bar\b|bar[ >\][]|meter|graph|dot|regions|activity|rank|leader|trained|learned|candidate|data-human|data-write|chat-user|data-role="user"|data-connected/i, // data series: your model, your message, the leader
+  /celebrat|fun|milestone|finish|embers/i, // the opt-in fun layer
+];
+test('accent colour is kept for the main action and for selection, never decoration', () => {
+  const offenders = [];
+  for (const [name, css] of [...pages, ...components]) {
+    for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = selector.trim();
+      if (ACCENT_STATES.some(pattern => pattern.test(sel))) continue;
+      for (const declaration of body.split(';')) {
+        if (ACCENT.test(declaration) && !/^\s*accent-color\s*:/.test(declaration)) offenders.push(`${name}: ${sel} { ${declaration.trim()} }`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], 'use a neutral token (--surface-subtle, --border, --text-secondary) for decoration');
+});
