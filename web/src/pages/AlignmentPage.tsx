@@ -138,7 +138,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
     </>}>
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title={t('align.empty')} description={t('align.emptyHint')} />}
+      {!loading && !error && !runs.length && <EmptyState kind="runs" title={t('align.empty')} description={t('align.emptyHint')} />}
       {run && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(run.run_id)}</h3><StatusBadge status={run.status} />{run.output_model_version && <span className="muted">{t('align.candidate', { name: modelName(run.output_model_version) })}</span>}</div>
         <p className="muted">{run.execution_capabilities?.reason || t('align.bounded')}</p>

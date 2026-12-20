@@ -89,7 +89,7 @@ export function RegressionTests({ token, refreshKey }: { token: string; refreshK
 
   const running = !!progress;
   return <Section title={t('regress.title')} description={t('regress.description')}>
-    {sets === null ? <p className="muted">{t('rel.loading')}</p> : !sets.length ? <EmptyState title={t('regress.empty')} description={t('regress.emptyHint')} />
+    {sets === null ? <p className="muted">{t('rel.loading')}</p> : !sets.length ? <EmptyState kind="evaluations" title={t('regress.empty')} description={t('regress.emptyHint')} />
       : <>
         <div className="regression-form">
           <Select label={t('regress.set')} value={selected} onChange={e => setSelected(e.target.value)} disabled={running} options={sets.map(s => ({ value: s.set_id, label: `${s.name} · ${tp('regress.conversations', s.cases.length)}` }))} />

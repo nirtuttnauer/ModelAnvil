@@ -176,7 +176,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
       {handoffError && <p role="alert" className="error-text">{handoffError}</p>}
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title={funTitle(t('eval.empty'), 'fun.empty.evaluations')} description={t('eval.emptyHint')}
+      {!loading && !error && !runs.length && <EmptyState kind="evaluations" title={funTitle(t('eval.empty'), 'fun.empty.evaluations')} description={t('eval.emptyHint')}
         action={<LinkButton variant="secondary" size="sm" href="#training">{t('eval.goTrain')}</LinkButton>} />}
       {selected && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>{t('eval.openRun')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>{t('eval.closeDetails')}</Button></div>

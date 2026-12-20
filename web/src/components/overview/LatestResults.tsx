@@ -19,7 +19,7 @@ export function LatestResults({ evaluations, loading, error, onNavigate }: { eva
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
   return <Section title={t('overview.latestResults')} variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
     <ResourceState loading={loading} error={error} />
-    {!loading && !error && !completed.length && !running && <EmptyState layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
+    {!loading && !error && !completed.length && !running && <EmptyState kind="evaluations" layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
     {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">
       {completed.map(e => { const result = outcome(e); const metric = e.metrics[0]; return <li key={e.run_id}>
         <span><strong>{t('overview.candidate', { version: String(e.candidate_model_version) })}</strong><StatusBadge status={result.status} label={result.label} /></span>

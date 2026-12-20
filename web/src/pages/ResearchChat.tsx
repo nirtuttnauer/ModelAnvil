@@ -86,7 +86,7 @@ export function ResearchChat({ token, refreshKey }: { token: string; refreshKey?
               <strong dir="auto">{r.title}</strong><TextContent text={r.url} />{r.snippet && <p className="muted" dir="auto">{r.snippet}</p>}
               <div data-ui="actions">{r.fetchable ? <Button type="button" size="sm" disabled={busy} onClick={() => void action('fetch', { urls: [r.url] })}>{t('rchat.fetchPage')}</Button>
                 : <span className="muted">{t('rchat.approveOrigin', { origin: r.origin })}</span>}</div></li>)}</ol>
-              : <EmptyState title={t('rchat.noResults')} description={t('rchat.noResultsDesc', { provider: found.provider, query: found.query })} />; })()}
+              : <EmptyState kind="search" title={t('rchat.noResults')} description={t('rchat.noResultsDesc', { provider: found.provider, query: found.query })} />; })()}
         </Disclosure> : session.web_search?.reason ? <p className="muted" dir="auto">{session.web_search.reason}</p> : null}
         <Disclosure summary={t('rchat.reviewedPages')} variant="quiet">
           <p className="muted">{t('rchat.fetchNote')}</p>
@@ -94,7 +94,7 @@ export function ResearchChat({ token, refreshKey }: { token: string; refreshKey?
           <div data-ui="actions"><Button type="button" disabled={busy || !urls.trim()} onClick={() => void action('fetch', { urls: urls.split('\n').map(s => s.trim()).filter(Boolean) })}>{t('rchat.fetchPages')}</Button></div>
         </Disclosure>
         {session.documents.length ? <ul className="research-sources">{session.documents.map(d => <li key={d.document_id}><strong dir="auto">{d.title}</strong>{d.available ? <><TextContent text={d.source_uri} /><Disclosure summary={t('rchat.provenance')} variant="quiet"><DataInspector value={d.metadata} /></Disclosure><div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void action('remove-source', { document_id: d.document_id })}>{t('rchat.removeSource')}</Button></div></> : <p className="muted">{t('rchat.excluded')}</p>}</li>)}</ul>
-          : <EmptyState title={t('rchat.noSources')} description={t('rchat.noSourcesDesc')} />}
+          : <EmptyState kind="sources" title={t('rchat.noSources')} description={t('rchat.noSourcesDesc')} />}
         {!!session.research_steps.length && <Disclosure summary={t('rchat.steps')} variant="quiet"><DataInspector value={session.research_steps} /></Disclosure>}
       </Section>
       <Section title={t('rchat.ask')} description={t('rchat.askDesc')}>

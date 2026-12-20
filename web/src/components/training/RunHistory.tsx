@@ -24,7 +24,7 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
     const revision = datasets.find(item => item.id === id);
     return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
   };
-  if (!runs.length) return <EmptyState title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
+  if (!runs.length) return <EmptyState kind="runs" title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
   return <>
     {/* One scannable line per run, like an issue list: compare tick, name over what it trained, then status, verdict, time and steps. Row actions are icon buttons. */}
     <div className="table-scroll run-history" tabIndex={0}>

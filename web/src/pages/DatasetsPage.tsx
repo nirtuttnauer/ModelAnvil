@@ -1,3 +1,4 @@
+import { EmptyState } from '../components/shared/Feedback';
 import { TrafficCapture } from '../components/operations/TrafficCapture';
 import { PanelRightOpen, RefreshCw } from 'lucide-react';
 import { ContextTip } from '../components/shared/ContextTip';
@@ -184,7 +185,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
             <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
             <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
-          </tr>)}{!datasets.length && <tr><td colSpan={3} className="muted">{visiblePages ? (visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')) : emptyMessage}</td></tr>}</tbody>
+          </tr>)}{!datasets.length && <tr><td colSpan={3}>{visiblePages ? <EmptyState kind={visiblePages.datasets.results.length ? 'search' : 'datasets'} title={visiblePages.datasets.results.length ? t('data.noMatch') : t('data.noDatasets')} /> : <span className="muted">{emptyMessage}</span>}</td></tr>}</tbody>
         </RecordTable>
       </div>
       {visiblePages?.datasets.next && <div data-ui="actions"><Button disabled={listingLoading} onClick={() => void more('datasets')}>{t('data.moreDatasets')}</Button></div>}
@@ -198,7 +199,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
                 <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
                 <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>
                 <td className="datasets-row-end"><Button type="button" variant="quiet" size="sm" icon onClick={() => setSelectedRevision(item)} aria-label={t('data.inspectVersion', { number: item.revision_no })} title={t('data.inspect')}><PanelRightOpen size={16} aria-hidden="true" /></Button></td>
-              </tr>)}{!revisions.length && <tr><td colSpan={6} className="muted">{visiblePages ? (visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')) : emptyMessage}</td></tr>}</tbody>
+              </tr>)}{!revisions.length && <tr><td colSpan={6}>{visiblePages ? <EmptyState kind={visiblePages.revisions.results.length ? 'search' : 'datasets'} title={visiblePages.revisions.results.length ? t('data.noVersionMatch') : t('data.noVersions')} /> : <span className="muted">{emptyMessage}</span>}</td></tr>}</tbody>
             </RecordTable>
           </div>
           {visibleRevision && <DatasetVersionInspector key={visibleRevision.revision_id} revision={visibleRevision} onClose={() => setSelectedRevision(null)} />}

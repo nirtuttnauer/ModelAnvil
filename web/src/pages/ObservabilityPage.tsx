@@ -127,7 +127,7 @@ function LogsPanel({ token, refreshKey }: { token: string; refreshKey: number })
     <p className="obs-count">{t('obs.shown', { n: entries.length.toLocaleString('en-US') })}{counts.errors ? tp('obs.errors', counts.errors) : ''}{counts.warnings ? tp('obs.warnings', counts.warnings) : ''}{meta.capacity ? t('obs.keeps', { n: meta.capacity.toLocaleString('en-US') }) : ''}</p>
     {error && <ResourceState loading={false} error={error} onRetry={() => { cursor.current = 0; setEntries([]); setLive(true); }} />}
     {!loaded && !error && <p role="status" className="obs-count">{t('obs.connecting')}</p>}
-    {loaded && !entries.length && !error ? <EmptyState title={appliedQuery || level || source !== 'all' ? t('obs.noMatch') : funTitle(t('obs.nothing'), 'fun.empty.logs')}
+    {loaded && !entries.length && !error ? <EmptyState kind={appliedQuery || level || source !== 'all' ? 'search' : 'logs'} title={appliedQuery || level || source !== 'all' ? t('obs.noMatch') : funTitle(t('obs.nothing'), 'fun.empty.logs')}
       description={t('obs.nothingHint')} /> : null}
     {entries.length > 0 && <div className="obs-log" ref={list} tabIndex={0} role="log" aria-label={t('obs.entries')} aria-live="off"
       onScroll={event => { const el = event.currentTarget; pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight < 24; }}>
@@ -210,7 +210,7 @@ function InferencePanel({ token, refreshKey }: { token: string; refreshKey: numb
           <td>{formatNumber(row.requests)}</td><td>{formatPercent(row.error_rate)}</td><td>{formatSeconds(row.latency_p50_s)}</td>
           <td>{formatSeconds(row.latency_p95_s)}</td><td>{formatRate(row.tokens_per_second_avg)}</td><td>{formatNumber(row.completion_tokens)}</td>
         </tr>)}</tbody>
-      </RecordTable></div> : <EmptyState title={t('obs.noChat')} description={t('obs.noChatHint')} />}
+      </RecordTable></div> : <EmptyState kind="chat" title={t('obs.noChat')} description={t('obs.noChatHint')} />}
     </>}
   </section>;
 }
@@ -265,6 +265,6 @@ function TimelinePanel({ token, refreshKey }: { token: string; refreshKey: numbe
           </div>;
         })}
       </div>
-    </> : <EmptyState title={t('obs.noJobs')} description={t('obs.noJobsHint')} />)}
+    </> : <EmptyState kind="jobs" title={t('obs.noJobs')} description={t('obs.noJobsHint')} />)}
   </section>;
 }

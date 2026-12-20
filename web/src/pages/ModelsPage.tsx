@@ -117,7 +117,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
       <div className={current ? 'models-split models-split-open' : 'models-split'}>
         <div className="models-main">
           {count && <p className="muted models-count">{count}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={models.length ? t('models.noMatch') : funTitle(t('models.empty'), 'fun.empty.models')} description={models.length ? t('models.noMatchHint') : t('models.emptyHint')}
+          {!loading && !error && !filtered.length && <EmptyState kind={models.length ? 'search' : 'models'} title={models.length ? t('models.noMatch') : funTitle(t('models.empty'), 'fun.empty.models')} description={models.length ? t('models.noMatchHint') : t('models.emptyHint')}
             action={models.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>{t('models.clearSearch')}</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">{t('models.setupRecommended')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>{t('models.addA')}</Button></>} />}
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>{t('models.more')}</Button>}

@@ -178,7 +178,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
         }} />
         <Button type="button" disabled={busy !== null} onClick={() => upload.current?.click()}><Upload size={16} aria-hidden="true" />{busy === 'upload' ? t('plug.checking') : t('plug.upload')}</Button>
       </>}>
-      {listing && !installed.length && <EmptyState title={t('plug.empty')} description={t('plug.emptyHint')}
+      {listing && !installed.length && <EmptyState kind="plugins" title={t('plug.empty')} description={t('plug.emptyHint')}
         action={canManage && notInstalled.length > 0 ? <Button type="button" size="sm" variant="primary" disabled={busy !== null} onClick={installAll}><PackageCheck size={14} aria-hidden="true" />{busy === 'all' ? t('plug.installing') : t('plug.installAllN', { n: String(notInstalled.length) })}</Button> : undefined} />}
       {installed.length > 0 && <div className="plugin-grid">
         {installed.map(plugin => <article key={plugin.id} className="plugin-card" data-enabled={plugin.enabled}>
