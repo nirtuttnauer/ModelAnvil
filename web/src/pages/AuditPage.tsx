@@ -111,7 +111,7 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
         <div className="ops-main">
           {!loading && !error && <p className="ops-count">{t('audit.loaded', { n: String(events.length) })}{next ? t('audit.moreAvailable') : ''}</p>}
           {!loading && !error && !events.length && <EmptyState kind="audit" title={t('audit.empty')} description={t('audit.emptyHint')} />}
-          {!!events.length && <div className="table-scroll" tabIndex={0}><RecordTable>
+          {!!events.length && <div className="table-scroll" tabIndex={0}><RecordTable density="compact">
             <thead><tr><th>{t('audit.col.time')}</th><th>{t('audit.col.action')}</th><th>{t('audit.col.resource')}</th><th>{t('audit.col.actor')}</th><th>{t('audit.col.outcome')}</th></tr></thead>
             <tbody>{events.map(e => <tr key={e.event_id} aria-selected={selected?.event_id === e.event_id || undefined}>
               <td><When value={e.created_at} /></td>
