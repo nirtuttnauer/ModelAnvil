@@ -10,7 +10,7 @@
   .obs-search { width: 280px; max-width: 100%; }
   .obs-sources { justify-self: start; max-width: 100%; overflow-x: auto; }
 
-  .obs-live { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-10); border: 1px solid var(--success-border); border-radius: 999px; background: var(--success-surface); color: var(--success); font-size: var(--type-12); font-weight: var(--weight-strong); }
+  .obs-live { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-10); border: 1px solid var(--success-border); border-radius: var(--radius-pill); background: var(--success-surface); color: var(--success); font-size: var(--type-12); font-weight: var(--weight-strong); }
   .obs-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: obs-pulse 1.6s ease-in-out infinite; }
   .obs-live-paused { border-color: var(--border); background: var(--surface-subtle); color: var(--text-muted); }
   .obs-live-paused::before { animation: none; }
@@ -26,8 +26,8 @@
   .obs-log-line { transition: background var(--duration-fast) var(--ease-out); display: grid; grid-template-columns: 7.5ch 9ch 10ch minmax(16ch, 1fr) minmax(0, 1.4fr); gap: var(--space-12); align-items: baseline; width: 100%; padding: var(--space-6) var(--space-12); border: 0; background: transparent; color: var(--text); font: inherit; text-align: start; white-space: normal; cursor: pointer; }
   .obs-log-line:hover { background: var(--surface-hover); }
   .obs-log-line:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
-  .obs-log-line time { color: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
-  .obs-level { justify-self: start; padding: 0 var(--space-6); border-radius: 4px; background: var(--surface-subtle); color: var(--text-secondary); font-size: 11px; font-weight: var(--weight-strong); line-height: 18px; letter-spacing: .03em; }
+  .obs-log-line time { color: var(--text-muted); font-size: var(--type-12); font-variant-numeric: tabular-nums; }
+  .obs-level { justify-self: start; padding: 0 var(--space-6); border-radius: var(--radius-xs); background: var(--surface-subtle); color: var(--text-secondary); font-size: var(--type-12); font-weight: var(--weight-strong); line-height: 18px; letter-spacing: .03em; }
   .obs-tone-error .obs-level { background: var(--error); color: var(--surface); }
   .obs-tone-caution .obs-level { background: var(--caution-surface); color: var(--caution); box-shadow: inset 0 0 0 1px var(--caution-border); }
   .obs-tone-neutral .obs-level { background: transparent; color: var(--text-muted); }
@@ -48,7 +48,7 @@
   .obs-gantt-row { transition: background var(--duration-fast) var(--ease-out); display: grid; grid-template-columns: minmax(180px, 26%) minmax(0, 1fr) 12ch; gap: var(--space-16); align-items: center; padding: var(--space-10) var(--space-16); border-top: 1px solid var(--border); }
   .obs-gantt-row:first-child { border-top: 0; }
   .obs-gantt-row:not(.obs-gantt-axis):hover { background: var(--surface-hover); }
-  .obs-gantt-axis { position: sticky; top: 0; z-index: 1; padding-block: var(--space-8); background: var(--surface-subtle); color: var(--text-muted); font-size: var(--type-12); font-weight: var(--weight-strong); }
+  .obs-gantt-axis { position: sticky; top: 0; z-index: var(--z-raised); padding-block: var(--space-8); background: var(--surface-subtle); color: var(--text-muted); font-size: var(--type-12); font-weight: var(--weight-strong); }
   .obs-gantt-label { display: flex; flex-direction: column; align-items: flex-start; gap: var(--space-4) var(--space-8); min-width: 0; font-size: var(--type-13); }
   .obs-gantt-label a, .obs-gantt-label > span:first-child { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
   .obs-gantt-track { position: relative; height: 22px; border-radius: var(--radius-control); background: linear-gradient(to right, var(--chart-grid) 1px, transparent 1px) 0 0 / 25% 100%, var(--surface-subtle); box-shadow: inset -1px 0 0 var(--chart-grid); }

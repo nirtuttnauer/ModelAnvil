@@ -65,3 +65,22 @@ test('every stylesheet uses logical properties, so Hebrew and other right-to-lef
       .filter(line => physical.test(line)).map(line => `${name}: ${line.trim().slice(0, 100)}`));
   assert.deepEqual(offenders, []);
 });
+
+test('sizes come from the design scales: no raw font sizes, radii or stacking numbers outside the design system', () => {
+  const root = new URL('../src/', import.meta.url);
+  const definitions = new Set(['design-system/tokens.css', 'design-system/semantic.css']);
+  const offenders = [];
+  for (const name of readdirSync(root, { recursive: true })) {
+    const path = name.replaceAll('\\', '/');
+    if (!path.endsWith('.css') || definitions.has(path) || path.startsWith('stories/')) continue;
+    for (const rule of stripComments(readFileSync(new URL(name, root), 'utf8')).matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      const [selector, body] = [rule[1].trim(), rule[2]];
+      // SVG text is sized in the chart's own user units, so it keeps a number.
+      const svgText = /(^|[\s>,])text$/.test(selector.split(',').at(-1).trim());
+      for (const [, value] of body.matchAll(/font-size:\s*([^;]+)/g)) if (/\d+px/.test(value) && !/max\(|clamp\(/.test(value) && !svgText) offenders.push(`${path}: font-size ${value.trim()} (use --type-*)`);
+      for (const [, value] of body.matchAll(/border-(?:[a-z-]+-)?radius:\s*([^;]+)/g)) if (/\b[1-9]\d*px/.test(value)) offenders.push(`${path}: radius ${value.trim()} (use --radius-xs|sm|control|panel|lg|overlay|pill)`);
+      for (const [, value] of body.matchAll(/z-index:\s*([^;]+)/g)) if (/^\d+$/.test(value.trim()) && Number(value) > 2) offenders.push(`${path}: z-index ${value.trim()} (use --z-*)`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});

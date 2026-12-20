@@ -84,6 +84,9 @@ export function demoHandlers(state: DemoState = 'populated') {
       })) });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/settings/') return respond({ enabled: false, model_ids: [], counts: { new: 0, kept: 0, dismissed: 0 }, limit: 2000 });
     if (request.method === 'GET' && path === '/api/v1/captured-exchanges/') return respond({ results: [], count: 0 });
+    // A new project's failure inbox: nothing reported yet.
+    if (request.method === 'GET' && path === '/api/v1/failures/summary/') return respond({ counts: { new: 0, trained: 0, tested: 0, dismissed: 0 }, reasons: {}, deployments: [], last_7_days: 0, limit: 2000 });
+    if (request.method === 'GET' && path === '/api/v1/failures/') return respond({ results: [] });
     if (request.method === 'GET' && platformResponses[path] !== undefined) return respond(platformResponses[path]);
     let value = request.method === 'GET' ? responses[path] : undefined;
     if (value === undefined) {

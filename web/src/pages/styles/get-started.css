@@ -25,12 +25,12 @@
   .first-run-steps { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
   .first-run-step { position: relative; display: grid; grid-template-columns: 32px minmax(0, 1fr); gap: var(--space-16); padding-bottom: var(--space-24); }
   .first-run-step:last-child { padding-bottom: 0; }
-  .first-run-step::before { content: ""; position: absolute; inset-inline-start: 15px; top: 36px; bottom: 4px; width: 2px; border-radius: 1px; background: var(--border); }
+  .first-run-step::before { content: ""; position: absolute; inset-inline-start: 15px; top: 36px; bottom: 4px; width: 2px; border-radius: var(--radius-xs); background: var(--border); }
   .first-run-step:last-child::before { display: none; }
   .first-run-step[data-state="done"]::before { background: var(--success-border); }
   .first-run-marker { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface); color: var(--text-muted); }
   .first-run-step[data-state="open"] .first-run-marker { border-color: var(--primary); background: var(--primary); color: var(--on-primary);
-    box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent); }
+    box-shadow: var(--halo); }
   .first-run-step[data-state="done"] .first-run-marker { border-color: var(--success-border); background: var(--success-surface); color: var(--success); }
   .first-run-body { min-width: 0; padding-top: var(--space-4); }
   .first-run-body h2 { margin: 0; font-size: var(--type-17); line-height: 1.4; letter-spacing: var(--tracking-heading); }
@@ -59,7 +59,7 @@
   .first-run-composer textarea { resize: vertical; min-height: 44px; }
 
   .first-run-transcript { display: grid; gap: var(--space-10); }
-  .first-run-bubble { max-width: 85%; padding: var(--space-10) var(--space-16); border-radius: var(--radius-12); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .first-run-bubble { max-width: 85%; padding: var(--space-10) var(--space-16); border-radius: var(--radius-lg); line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; }
   .first-run-bubble[data-role="user"] { justify-self: end; background: var(--primary-surface); border: 1px solid var(--primary-border); }
   .first-run-bubble[data-role="assistant"] { justify-self: start; display: grid; gap: var(--space-8); background: var(--surface-subtle); border: 1px solid var(--border); }
   .first-run-meta { font-size: var(--type-12); color: var(--text-muted); white-space: normal; }

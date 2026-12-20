@@ -19,7 +19,7 @@
 .org-listing-foot [data-ui="actions"] { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
 .org-search { min-width: 220px; }
 /* Public listing (experimental): published state and ModelAnvil's own re-runs of each claimed score. */
-.org-public { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-10); background: var(--surface-subtle); font-size: var(--type-13); }
+.org-public { display: grid; gap: var(--space-8); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); font-size: var(--type-13); }
 .org-public[data-verdict="checked"] { border-color: var(--success-border); }
 .org-public[data-verdict="differs"] { border-color: var(--error-border); }
 .org-public-off { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }

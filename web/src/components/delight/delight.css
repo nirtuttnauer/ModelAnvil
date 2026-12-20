@@ -31,12 +31,12 @@
   .loss-reveal-change span { color: var(--text-muted); font-size: var(--type-13); }
 
   .fun-line { display: flex; align-items: center; gap: var(--space-10); margin: 0; color: var(--text-secondary); font-weight: var(--weight-medium); }
-  .fun-line::before { content: ""; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--primary) 18%, transparent); animation: fun-pulse 2.4s ease-in-out infinite; }
+  .fun-line::before { content: ""; flex-shrink: 0; width: 8px; height: 8px; border-radius: 50%; background: var(--primary); box-shadow: var(--halo); animation: fun-pulse 2.4s ease-in-out infinite; }
 
   .forge-record { position: relative; }
   .forge-activity { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-16); margin-bottom: var(--space-16); }
   .forge-activity ol { display: flex; gap: 4px; margin: 0; padding: 0; list-style: none; }
-  .forge-activity li { width: 16px; height: 16px; border-radius: 4px; background: var(--color-chart-track); }
+  .forge-activity li { width: 16px; height: 16px; border-radius: var(--radius-xs); background: var(--color-chart-track); }
   .forge-activity li[data-level="1"] { background: color-mix(in srgb, var(--primary) 38%, var(--color-chart-track)); }
   .forge-activity li[data-level="2"] { background: var(--primary); }
   .forge-activity p { margin: 0; color: var(--text-muted); font-size: var(--type-13); }
@@ -51,7 +51,7 @@
   .milestones li:not([data-earned]) strong { color: var(--text-secondary); font-weight: var(--weight-medium); }
   .milestone-progress { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
   .milestone-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-  .milestone-toast { position: absolute; top: var(--space-12); inset-inline-end: var(--space-12); z-index: 1; display: flex; align-items: center; gap: var(--space-8); max-width: calc(100% - 2 * var(--space-12));
+  .milestone-toast { position: absolute; top: var(--space-12); inset-inline-end: var(--space-12); z-index: var(--z-raised); display: flex; align-items: center; gap: var(--space-8); max-width: calc(100% - 2 * var(--space-12));
     padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12); border-radius: var(--radius-control); background: var(--inverse); color: var(--inverse-text); box-shadow: var(--shadow-overlay); font-size: var(--type-13);
     animation: toast-in var(--duration) var(--ease-out) 1 both; }
   .milestone-toast > svg, .milestone-toast strong { color: var(--inverse-accent); }

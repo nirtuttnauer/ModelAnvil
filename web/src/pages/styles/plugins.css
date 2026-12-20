@@ -20,7 +20,7 @@
   .plugin-meta { margin: 2px 0 0; font-size: var(--type-12); color: var(--text-muted); }
   .plugin-description { margin: 0; color: var(--text-secondary); font-size: var(--type-13); line-height: 1.5; }
   .plugin-chips { display: flex; flex-wrap: wrap; gap: var(--space-6); margin: 0; padding: 0; list-style: none; }
-  .plugin-chips li { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: 999px; background: var(--surface-subtle); border: 1px solid var(--border); font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-secondary); }
+  .plugin-chips li { display: inline-flex; align-items: center; gap: var(--space-4); padding: 2px var(--space-8); border-radius: var(--radius-pill); background: var(--surface-subtle); border: 1px solid var(--border); font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-secondary); }
   .plugin-chips svg { color: var(--primary); }
   .plugin-permissions { display: flex; align-items: flex-start; gap: var(--space-6); margin: 0; font-size: var(--type-12); color: var(--text-muted); }
   .plugin-permissions svg { flex: none; margin-top: 2px; color: var(--success); }
@@ -49,7 +49,7 @@
   .plugin-steps h3 { margin: 0; font-size: var(--type-14); }
   .plugin-steps p { margin: var(--space-4) 0 var(--space-8); font-size: var(--type-13); line-height: 1.5; color: var(--text-secondary); }
   .plugin-steps code { font-family: var(--font-mono); font-size: var(--type-12); }
-  .plugin-step-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: 999px; background: var(--primary-surface); color: var(--primary-text); border: 1px solid var(--primary-border); }
+  .plugin-step-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--primary-surface); color: var(--primary-text); border: 1px solid var(--primary-border); }
   .plugin-commands { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.6 var(--font-mono); }
   .plugin-limits { display: grid; gap: var(--space-12); margin: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
   .plugin-limits dt { font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-muted); }

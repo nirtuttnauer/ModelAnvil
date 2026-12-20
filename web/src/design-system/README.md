@@ -10,7 +10,21 @@ The React UI implements the native [FigCraft project](../../../design/figcraft/M
 
 Two text utilities live in `base.css` because every page needs them: `.muted` for secondary lines and `.error-text` for inline errors. Everything else is keyed on `data-ui`.
 
-Type scale: page title `--type-24`, section `--type-17`, subsection `--type-14`, body `--type-14`, buttons and labels `--type-13`, captions and badges `--type-12` (the minimum). Weights are Inter Variable's 400, `--weight-medium` (510) and `--weight-strong` (590); no uppercase labels. Spacing uses `--space-4/8/12/16/24/32`; controls use `--radius-control` (6 px) and panels `--radius-panel` (8 px); only floating surfaces carry `--shadow-overlay`. A bordered container never holds another bordered box: nested cards, form grids and feedback lose their border inside cards, inspectors, dialogs and card sections.
+## Scales
+
+Pick sizes by role. `tests/css-policy.test.mjs` fails on a raw `font-size` in px, a raw radius or a raw `z-index` above 2 anywhere outside `tokens.css` and `semantic.css` (SVG `text` is the one exception: it is sized in the chart's own units).
+
+| Scale | Roles |
+| --- | --- |
+| Type | `--text-display` 28 (one hero figure) · `--text-page-title` 24 (h1) · `--text-hero-title` 20 (the one next-step card) · `--text-section-title` 17 (h2) · `--text-card-title` 16 (h3) · `--text-body` 14 · `--text-label` 13 (buttons, labels, cells) · `--text-caption` 12 (the minimum). The `--type-*` sizes stay available for figures. |
+| Weight | Inter Variable's 400, `--weight-medium` (510), `--weight-strong` (590); no uppercase labels |
+| Radius | `--radius-xs` 4 (kbd, code, bars) · `--radius-sm` 6 (items inside a panel) · `--radius-control` 8 · `--radius-panel` 10 · `--radius-lg` 12 (sheet, hero cards) · `--radius-overlay` 16 (dialogs, popovers, chat bubbles) · `--radius-pill` |
+| Space | `--space-4/6/8/10/12/16/18/20/24/32`; comfortable density scales space, radius and type together |
+| Elevation | `--shadow-xs` (cards) · `--shadow-sm` (raised controls) · `--shadow-md` (hover lift) · `--shadow-overlay` (only floating surfaces) |
+| Rings | `--ring` (focus) · `--ring-error` · `--ring-success` · `--halo` (live markers, the current step) |
+| Stacking | `--z-raised` 1 · `--z-sticky` 2 · `--z-header` 30 · `--z-popover` 40 · `--z-dialog` 50 · `--z-toast` 60 · `--z-skip-link` 100 · `--z-tooltip` |
+
+A bordered container never holds another bordered box: nested cards, form grids and feedback lose their border inside cards, inspectors, dialogs and card sections.
 
 ## Primitives
 

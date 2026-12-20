@@ -36,7 +36,7 @@
   .training-preset > span { min-width: 0; }
   .training-preset-top { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); }
   .training-preset-top strong { font-size: var(--type-14); }
-  .training-preset-size { flex: none; padding: 0 var(--space-6); border-radius: 999px; border: 1px solid var(--border); background: var(--surface); font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-secondary); }
+  .training-preset-size { flex: none; padding: 0 var(--space-6); border-radius: var(--radius-pill); border: 1px solid var(--border); background: var(--surface); font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-secondary); }
   .training-preset-description { font-size: var(--type-12); line-height: 1.45; color: var(--text-secondary); }
   .training-preset-facts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-8); font-size: var(--type-12); line-height: 1.4; font-variant-numeric: tabular-nums; color: var(--text-muted); }
   .training-preset-facts span + span::before { content: "·"; margin-inline-end: var(--space-8); }
@@ -135,7 +135,7 @@
   .training-advice-segment + .training-advice-segment { border-inline-start: 2px solid var(--surface); }
   .training-advice-legend { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); margin: 0; padding: 0; list-style: none; font-size: var(--type-12); }
   .training-advice-legend li { display: inline-flex; align-items: center; gap: var(--space-6); }
-  .training-advice-swatch { inline-size: 8px; block-size: 8px; border-radius: 2px; }
+  .training-advice-swatch { inline-size: 8px; block-size: 8px; border-radius: var(--radius-xs); }
   .training-advice-weights { background: var(--chart-1); }
   .training-advice-gradients { background: var(--chart-2); }
   .training-advice-optimizer { background: var(--chart-3); }
