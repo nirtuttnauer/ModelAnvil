@@ -50,6 +50,7 @@ Numbers in parentheses are pull requests.
 - Calmer surfaces: icon-only row actions stay neutral until hovered, model hub staff picks use neutral borders with a secondary Download (the hub's Search stays the one primary action), and helper strips and forms (recipe plugins, context tips, pairing and server forms, recovery review) drop accent borders and tints.
 - Run details: the run's properties (state, progress, worker, lease, evidence, run ID) now sit in a quiet side panel beside the report on wide screens, and in a compact two-column list on phones, instead of a card or a collapsed "Run operations" section.
 
+- Design system: every corner radius, heading size and stacking level now comes from a named role, so pages share one scale and comfortable density scales corners too. Text below 12px is gone, and Fine-tune's model heading matches the other sections. (329)
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.
 - A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
 
