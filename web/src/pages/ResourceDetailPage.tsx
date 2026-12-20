@@ -1,4 +1,5 @@
-import { Button, Disclosure, LinkButton, Section, StatusBadge, TextControl } from '../components/ui';
+import { Button, DetailLayout, Disclosure, LinkButton, PropertiesPanel, Section, StatusBadge, TextControl, When } from '../components/ui';
+import { Identifier } from '../components/shared/Identifier';
 import { LineagePanel, type LineagePath } from '../components/shared/LineagePanel';
 import { VersionChip } from '../components/shared/ResourcePicker';
 import { useEffect, useState } from 'react';
@@ -63,8 +64,15 @@ export function ResourceDetailPage({ token, kind, id, refreshKey }: { token: str
   return <div className="ml-page">
     <Section title={record ? t('res.titleRevision', { name, n: String(record.revision_no) }) : name} description={kind === 'model-version' ? t('res.modelHint') : t('res.datasetHint')} actions={<LinkButton variant="quiet" href={kind === 'model-version' ? '#models' : '#datasets'}>{kind === 'model-version' ? t('res.backModels') : t('res.backDatasets')}</LinkButton>}>
       <ResourceState loading={loading && !record} error={error} onRetry={() => setRetry(v => v + 1)} />
-      {record && lineage && <>
-        <div data-ui="actions"><VersionChip {...current} state={state} />{state && <StatusBadge status={state} />}</div>
+      {record && lineage && <DetailLayout properties={<PropertiesPanel title={t('run.properties')} items={[
+        { key: 'kind', label: t('res.prop.kind'), value: current.kind },
+        { key: 'revision', label: t('res.prop.revision'), value: String(record.revision_no) },
+        ...(state ? [{ key: 'state', label: t('res.prop.state'), value: <StatusBadge status={state} /> }] : []),
+        ...(typeof record.created_at === 'string' ? [{ key: 'created', label: t('res.prop.created'), value: <When value={record.created_at} /> }] : []),
+        { key: 'runs', label: t('res.prop.runs'), value: String(lineage.training_runs?.length ?? 0) },
+        { key: 'id', label: t('res.prop.id'), value: <Identifier value={id} label={t('res.prop.id')} display="code" /> },
+      ]} />}>
+        <div data-ui="actions"><VersionChip {...current} state={state} /></div>
         {actions.length > 0 && <div data-ui="actions" aria-label={t('res.actions')}>{actions.map((action, index) => <LinkButton key={action.label} variant={index === 0 ? 'primary' : 'secondary'} href={action.href}>{action.label}</LinkButton>)}</div>}
         <p className="muted">{t('res.carry')}{lineage.capabilities?.limits ? ` ${lineage.capabilities.limits}` : ''}</p>
         <LineagePanel paths={paths} />
@@ -77,7 +85,7 @@ export function ResourceDetailPage({ token, kind, id, refreshKey }: { token: str
           <DataInspector value={record} title={t('res.rawRevision')} />
           <DataInspector value={lineage} title={t('res.rawLineage')} />
         </Disclosure>
-      </>}
+      </DetailLayout>}
     </Section>
   </div>;
 }

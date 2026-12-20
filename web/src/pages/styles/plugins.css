@@ -50,7 +50,7 @@
   .plugin-steps p { margin: var(--space-4) 0 var(--space-8); font-size: var(--type-13); line-height: 1.5; color: var(--text-secondary); }
   .plugin-steps code { font-family: var(--font-mono); font-size: var(--type-12); }
   .plugin-step-mark { display: inline-grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-pill); background: var(--primary-surface); color: var(--primary-text); border: 1px solid var(--primary-border); }
-  .plugin-commands { margin: 0; padding: var(--space-12); overflow-x: auto; border-radius: var(--radius-control); background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.6 var(--font-mono); }
+  .plugin-commands { display: grid; gap: var(--space-6); }
   .plugin-limits { display: grid; gap: var(--space-12); margin: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
   .plugin-limits dt { font-size: var(--type-12); font-weight: var(--weight-strong); color: var(--text-muted); }
   .plugin-limits dd { margin: 2px 0 0; font-size: var(--type-13); color: var(--text-secondary); }

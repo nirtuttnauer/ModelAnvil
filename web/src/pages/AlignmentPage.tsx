@@ -1,4 +1,4 @@
-import { Identifier } from '../components/shared/Identifier';
+import { Identifier, PathText } from '../components/shared/Identifier';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { ConfigFields, RecordListEditor, VerifierFields } from '../components/shared/FormEditors';
@@ -162,7 +162,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
         <ChartPanel title={points.length ? t('align.history') : t('align.snapshot')} description={run ? `${runLabel(run.run_id)} · ${run.algorithm}` : t('align.metricsAfter')} action={recordedMetrics.length > 0 && <Select aria-label={t('align.metricSelect')} value={focusedMetric?.label || ''} onChange={e => setMetricKey(e.target.value)}>{recordedMetrics.map(m => <option key={m.label}>{m.label}</option>)}</Select>}>
           {points.length ? <LineChart series={[{ name: focusedMetric?.label || t('align.metric'), points }]} yLabel={focusedMetric?.label} /> : <BarChart data={focusedMetric ? [focusedMetric] : []} unit={focusedMetric?.label || t('align.recordedValue')} emptyMessage={t('align.noMetrics')} />}
         </ChartPanel>
-        {run.execution_evidence && <p className="ml-footnote">{run.execution_evidence.source}</p>}
+        {run.execution_evidence && <p className="ml-footnote"><PathText text={run.execution_evidence.source} /></p>}
         <Disclosure summary={t('align.details')} variant="quiet">
           <p className="muted">{t('align.trainingManifest')} <Identifier value={run.dataset_manifest_digest} label={t('align.trainingDigest')} display="code" /> · {t('align.heldOutManifest')} <Identifier value={run.held_out_validation_digest} label={t('align.heldOutDigest')} display="code" /></p>
           <DataInspector value={{ policy_model_record: run.policy_model_version, reference_model_record: run.reference_model_version, reward_model_record: run.reward_model_version, train_dataset_artifact: run.train_dataset_artifact, held_out_dataset_artifact: run.held_out_dataset_artifact, training_manifest: run.dataset_manifest_digest, validation_manifest: run.held_out_validation_digest, execution_pins: run.execution_pins, hyperparameters: run.hyperparameters, verifier: run.verifier_spec, output_model_version: run.output_model_version, latest_metrics: run.latest_metrics }} />

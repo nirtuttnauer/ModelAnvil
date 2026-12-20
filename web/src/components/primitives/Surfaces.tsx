@@ -45,6 +45,24 @@ export function KeyValueList({ items, columns = 1, labels, ...props }: Component
   return <dl data-ui="kv" data-columns={columns} data-labels={labels} {...props}>{items.map((item, index) => <div key={item.key ?? index}><dt>{item.label}</dt><dd>{item.value}</dd></div>)}</dl>;
 }
 
+/**
+ * The page for one thing (a run, a model version, a dataset revision): its story in the main column and its facts in
+ * a quiet properties panel, beside it from 1280px and above it on narrower screens.
+ */
+export function DetailLayout({ properties, children, ...props }: ComponentPropsWithRef<'div'> & { properties?: ReactNode }) {
+  return <div data-ui="detail" {...props}>{properties}<div data-ui="detail-main">{children}</div></div>;
+}
+
+/** The facts about one thing, as label and value rows, for `DetailLayout`'s side panel. */
+export function PropertiesPanel({ title, items, footer, ...props }: ComponentPropsWithRef<'aside'> & { title: ReactNode; items: { label: ReactNode; value: ReactNode; key?: string }[]; footer?: ReactNode }) {
+  const id = useId();
+  return <aside data-ui="properties" aria-labelledby={id} {...props}>
+    <h2 id={id}>{title}</h2>
+    <KeyValueList items={items} />
+    {footer}
+  </aside>;
+}
+
 export function Toolbar({ label, actions, children, ...props }: ComponentPropsWithRef<'div'> & { label?: string; actions?: ReactNode }) {
   return <div data-ui="toolbar" role={label ? 'group' : undefined} aria-label={label} {...props}><div data-ui="toolbar-filters">{children}</div>{actions && <div data-ui="toolbar-actions">{actions}</div>}</div>;
 }

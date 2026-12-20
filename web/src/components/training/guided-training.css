@@ -76,7 +76,7 @@
 :root[data-theme="dark"] .welcome-logo-dark { display: inline-block; }
 
 }
-.guided-command { padding: 1px var(--space-6); border-radius: var(--radius-xs); background: var(--code-surface); border: 1px solid var(--border); font: var(--type-12)/1.6 var(--font-mono); overflow-wrap: anywhere; }
+.guided-command { margin-top: var(--space-8); }
 @media (max-width: 720px) {
   .guided-training { padding: var(--space-20) var(--space-16) var(--space-24); }
   .guided-model { gap: var(--space-12); padding: var(--space-12) var(--space-16); }

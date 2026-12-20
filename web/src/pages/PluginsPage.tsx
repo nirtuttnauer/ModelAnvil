@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
-import { Badge, Button, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
+import { Badge, Button, CommandLine, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { errorMessage } from '../api/client';
 import {
@@ -253,10 +253,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
           <li><span className="plugin-step-mark" aria-hidden="true"><Terminal size={16} /></span><div>
             <h3>{t('plug.step3')}</h3>
             <p>{t('plug.step3Body')}</p>
-            <pre className="plugin-commands"><code>{`python manage.py plugin new my-plugin
-python manage.py plugin validate plugins/my-plugin
-python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'
-python manage.py plugin pack plugins/my-plugin`}</code></pre>
+            <div className="plugin-commands"><CommandLine command={`python manage.py plugin new my-plugin`} /><CommandLine command={`python manage.py plugin validate plugins/my-plugin`} /><CommandLine command={`python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'`} /><CommandLine command={`python manage.py plugin pack plugins/my-plugin`} /></div>
           </div></li>
           <li><span className="plugin-step-mark" aria-hidden="true"><Upload size={16} /></span><div>
             <h3>{t('plug.step4')}</h3>

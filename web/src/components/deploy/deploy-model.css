@@ -15,7 +15,7 @@
   .deploy-model-facts > div { display: grid; gap: var(--space-4); }
   .deploy-model-facts dt { font-weight: var(--weight-strong); font-size: var(--type-13); }
   .deploy-model-facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
-  .deploy-model-facts code { overflow-wrap: anywhere; }
+  .deploy-model-facts .deploy-model-value { flex: 1 1 100%; }
   .deploy-model-facts small { flex-basis: 100%; color: var(--text-muted); }
   .deploy-model-snippet { display: grid; gap: var(--space-8); min-width: 0; align-content: start; }
   .deploy-model-snippet-head { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }

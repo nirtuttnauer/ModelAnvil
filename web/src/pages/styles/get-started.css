@@ -44,9 +44,7 @@
     border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }
   .first-run-content > p { margin: 0; color: var(--text-secondary); }
 
-  .first-run-command { display: flex; align-items: center; justify-content: space-between; gap: var(--space-12); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-16);
-    border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--code-surface); }
-  .first-run-command code { font-family: var(--font-mono); font-size: var(--type-14); overflow-wrap: anywhere; }
+  .first-run-command { margin-top: var(--space-8); }
   .first-run-waiting { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-13); color: var(--text-muted); }
 
   .first-run-model { display: grid; gap: var(--space-8); }

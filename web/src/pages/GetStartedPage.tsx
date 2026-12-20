@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
-import { ArrowRight, ArrowUp, Check, Copy, Cpu, Flame, LoaderCircle, MessageSquare, Package, Sparkles, Timer, X } from 'lucide-react';
-import { Badge, Button, MultilineField, Notice, Select } from '../components/ui';
+import { ArrowRight, ArrowUp, Check, Cpu, Flame, LoaderCircle, MessageSquare, Package, Sparkles, Timer, X } from 'lucide-react';
+import { Badge, Button, CommandLine, MultilineField, Notice, Select } from '../components/ui';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
@@ -31,16 +31,6 @@ function Step({ step, open, done, icon, title, summary, children }: { step: Firs
       {open && children && <div className="first-run-content">{children}</div>}
     </div>
   </li>;
-}
-
-function CopyCommand({ command }: { command: string }) {
-  const [copied, setCopied] = useState(false);
-  return <div className="first-run-command">
-    <code>{command}</code>
-    <Button type="button" variant="quiet" size="sm" onClick={() => { void navigator.clipboard?.writeText(command).then(() => { setCopied(true); setTimeout(() => setCopied(false), 2000); }); }}>
-      {copied ? <Check size={14} aria-hidden="true" /> : <Copy size={14} aria-hidden="true" />}{copied ? t('start.copied') : t('start.copy')}
-    </Button>
-  </div>;
 }
 
 interface Reply { text: string; status: 'idle' | 'waiting' | 'streaming' | 'done' | 'failed'; firstTokenMs?: number; totalMs?: number; usage?: TokenUsage; error?: string }
@@ -163,7 +153,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
           {options.compute.desktop_runtime.state === 'installed' && <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> {t('start.waitingDesktop')}</p>}
         </> : <>
           <p>{t('start.runService')}</p>
-          <CopyCommand command={START_COMMAND} />
+          <CommandLine command={START_COMMAND} className="first-run-command" />
           <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> {t('start.waitingService')}</p>
           {options && !options.compute.available && options.compute.message && !options.compute.message.includes('run_local') && <Notice tone="caution" as="p">{options.compute.message}</Notice>}
         </>}

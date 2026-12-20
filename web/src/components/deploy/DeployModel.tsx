@@ -7,7 +7,7 @@ import { CopyResponseButton } from '../shared/MarkdownResponse';
 import { CanaryCard } from './LiveDeployments';
 import { CANARY_DEFAULTS, canaryAvailable, startCanary } from '../../api/canary';
 import { t } from '../../i18n';
-import { Button, Disclosure, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from '../ui';
+import { Button, CommandLine, Disclosure, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from '../ui';
 import './deploy-model.css';
 
 type Snippet = 'curl' | 'python';
@@ -94,10 +94,10 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {shown && <div className="deploy-model-live">
       <dl className="deploy-model-facts">
-        <div><dt>Base URL</dt><dd><code>{baseUrl}</code><CopyResponseButton text={baseUrl} label="Copy base URL" /></dd></div>
-        <div><dt>Model</dt><dd><code>{shown.name}</code><CopyResponseButton text={shown.name} label="Copy model name" /></dd></div>
+        <div><dt>Base URL</dt><dd><CommandLine className="deploy-model-value" command={baseUrl} label="Base URL" /></dd></div>
+        <div><dt>Model</dt><dd><CommandLine className="deploy-model-value" command={shown.name} label="Model" /></dd></div>
         <div><dt>API key</dt><dd>{key
-          ? <><code>{key.secret}</code><CopyResponseButton text={key.secret} label="Copy API key" /><small>Shown once. It can chat with this project's models only.</small></>
+          ? <><CommandLine className="deploy-model-value" command={key.secret} label="API key" /><small>Shown once. It can chat with this project's models only.</small></>
           : <Button type="button" size="sm" disabled={busy || !project} onClick={() => void createKey()}><KeyRound size={15} aria-hidden="true" />Create a key for this project</Button>}</dd></div>
       </dl>
       <div className="deploy-model-snippet">
