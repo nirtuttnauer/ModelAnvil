@@ -110,3 +110,17 @@ test('accent colour is kept for the main action and for selection, never decorat
   }
   assert.deepEqual(offenders, [], 'use a neutral token (--surface-subtle, --border, --text-secondary) for decoration');
 });
+
+// Motion has named roles in semantic.css (--duration-fast/-/slow/reveal/spin/pulse/celebrate, --ease-out/in-out/linear).
+// A raw time or easing in a transition or animation would drift from them; 1ms is kept for reduced-motion resets.
+test('motion uses the named duration and easing roles', () => {
+  const sheets = [...pages, ...components, ['../src/app.css', read('../src/app.css')], ['../src/design-system/base.css', read('../src/design-system/base.css')], ['../src/design-system/primitives.css', read('../src/design-system/primitives.css')]];
+  const offenders = [];
+  for (const [name, css] of sheets) {
+    for (const [, declaration] of stripComments(css).matchAll(/((?:transition|animation)(?:-[a-z-]+)?\s*:[^;}]+)/g)) {
+      const raw = declaration.replace(/var\([^)]*\)/g, '');
+      if (/(?<![\w.-])(?!1ms\b)\d*\.?\d+m?s\b|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out|linear)(?![\w-])|cubic-bezier|steps\(/.test(raw)) offenders.push(`${name}: ${declaration.trim()}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'use --duration-* and --ease-* from semantic.css');
+});

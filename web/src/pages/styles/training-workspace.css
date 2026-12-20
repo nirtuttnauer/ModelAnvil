@@ -169,7 +169,7 @@
   .distillation-listen > span { font-weight: var(--weight-strong); font-size: var(--type-14); }
   .distillation-blend { display: grid; gap: var(--space-8); }
   .distillation-blend-bar { display: flex; block-size: 10px; border-radius: var(--radius-pill); overflow: hidden; background: var(--border); }
-  .distillation-blend-bar > span { transition: inline-size 160ms ease; }
+  .distillation-blend-bar > span { transition: inline-size var(--duration-fast) var(--ease-in-out); }
   .distillation-blend-teacher { background: var(--chart-1); }
   .distillation-blend-data { background: var(--chart-2); }
   .distillation-legend { display: flex; flex-wrap: wrap; gap: var(--space-16); margin: 0; padding: 0; list-style: none; color: var(--text-secondary); font-size: var(--type-13); }

@@ -18,7 +18,7 @@
 .guided-training h3 { font-size: var(--type-16); }
 .guided-progress { display: flex; align-items: center; gap: var(--space-8); margin: 0; color: var(--text-secondary); }
 .guided-training > * { animation: surface-in var(--duration) var(--ease-out); }
-.guided-progress svg { animation: feedback-spin 900ms linear infinite; }
+.guided-progress svg { animation: feedback-spin var(--duration-spin) var(--ease-linear) infinite; }
 .guided-model { display: flex; align-items: flex-start; gap: var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
 .guided-model-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); box-shadow: var(--shadow-xs); }
 .guided-model-body { display: grid; gap: var(--space-6); min-width: 0; }

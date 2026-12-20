@@ -11,7 +11,7 @@
   .obs-sources { justify-self: start; max-width: 100%; overflow-x: auto; }
 
   .obs-live { display: inline-flex; align-items: center; gap: var(--space-6); padding: var(--space-4) var(--space-10); border: 1px solid var(--success-border); border-radius: var(--radius-pill); background: var(--success-surface); color: var(--success); font-size: var(--type-12); font-weight: var(--weight-strong); }
-  .obs-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: obs-pulse 1.6s ease-in-out infinite; }
+  .obs-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: currentColor; animation: obs-pulse var(--duration-pulse) var(--ease-in-out) infinite; }
   .obs-live-paused { border-color: var(--border); background: var(--surface-subtle); color: var(--text-muted); }
   .obs-live-paused::before { animation: none; }
   @keyframes obs-pulse { 0%, 100% { opacity: 1; } 50% { opacity: .3; } }
@@ -61,7 +61,7 @@
   .obs-gantt-bar { position: absolute; top: 4px; height: 14px; min-width: 6px; border-radius: var(--radius-pill); overflow: hidden; background: var(--text-muted); transition: width var(--duration) var(--ease-out), left var(--duration) var(--ease-out); }
   .obs-gantt-bar i { position: absolute; top: 0; inset-inline-end: 0; bottom: 0; background: var(--surface); opacity: .4; }
   .obs-bar-running { background: var(--primary-gradient); }
-  .obs-bar-running::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 35%, color-mix(in srgb, var(--surface) 45%, transparent) 50%, transparent 65%) 0 0 / 300% 100%; animation: skeleton-shimmer 1.8s linear infinite; }
+  .obs-bar-running::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent 35%, color-mix(in srgb, var(--surface) 45%, transparent) 50%, transparent 65%) 0 0 / 300% 100%; animation: skeleton-shimmer var(--duration-pulse) var(--ease-linear) infinite; }
   .obs-bar-success { background: color-mix(in srgb, var(--success) 82%, var(--surface)); }
   .obs-bar-error { background: var(--error); }
   .obs-bar-caution { background: var(--caution); }

@@ -3,7 +3,7 @@
   .update-banner { margin-block-end: var(--space-16); }
   .update-banner > div > div { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; }
   .update-banner progress { inline-size: min(320px, 100%); block-size: 6px; accent-color: var(--primary); }
-  .update-banner-spin { animation: update-banner-spin 1.2s linear infinite; }
+  .update-banner-spin { animation: update-banner-spin var(--duration-spin) var(--ease-linear) infinite; }
   @keyframes update-banner-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .update-banner-spin { animation: none; } }
 }

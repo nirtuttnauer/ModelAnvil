@@ -103,10 +103,20 @@
   --inverse-text: #f4f4f5;
   --inverse-secondary: #b6b6bd;
   --inverse-accent: #ff8a5c;
-  /* Motion */
+  /* Motion roles. fast: hover, press, colour and small toggles. base: something entering, opening or moving.
+     slow: a page or a large panel arriving. reveal: a result being revealed once. Loops: spin for working
+     indicators, pulse for live status. celebrate: the opt-in fun layer only. Everything stops under
+     prefers-reduced-motion (base.css). */
   --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --ease-linear: linear;
   --duration-fast: 120ms;
   --duration: 200ms;
+  --duration-slow: 320ms;
+  --duration-reveal: 900ms;
+  --duration-spin: 1s;
+  --duration-pulse: 1.6s;
+  --duration-celebrate: 2.4s;
   /* Navigation rail: dark in both themes */
   --rail: var(--color-rail);
   --rail-text: var(--color-rail-text);

@@ -37,7 +37,7 @@
   .chat-message-author .chat-message-tools { display: inline-flex; align-items: center; gap: var(--space-4); margin-inline-start: auto; }
   .chat-version-switcher { display: inline-flex; align-items: center; gap: 2px; padding: 0 2px; border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text-secondary); font-size: var(--type-12); font-variant-numeric: tabular-nums; }
   .chat-version-switcher > span { min-width: 3.2em; text-align: center; }
-  .chat-message .chat-edit-button { opacity: 0; transition: opacity .15s; }
+  .chat-message .chat-edit-button { opacity: 0; transition: opacity var(--duration-fast); }
   .chat-message:hover .chat-edit-button, .chat-message:focus-within .chat-edit-button { opacity: 1; }
   @media (hover: none) { .chat-message .chat-edit-button { opacity: 1; } }
   .chat-message[data-editing] { width: min(100%, 720px); max-width: 100%; }

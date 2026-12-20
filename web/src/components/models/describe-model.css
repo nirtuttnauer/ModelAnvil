@@ -32,7 +32,7 @@
   .describe-step-title { font-weight: var(--weight-strong); margin-inline-end: var(--space-8); }
   .describe-today { margin: 0; font-size: var(--type-13); }
   .describe-applied { display: flex; align-items: center; gap: var(--space-8); }
-  .describe-spin { animation: describe-spin 1s linear infinite; }
+  .describe-spin { animation: describe-spin var(--duration-spin) var(--ease-linear) infinite; }
   @keyframes describe-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .describe-spin { animation: none; } }
 }

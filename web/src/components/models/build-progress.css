@@ -32,7 +32,7 @@
   .build-cases th, .build-cases td { padding: var(--space-8) var(--space-12); text-align: start; vertical-align: top; border-bottom: 1px solid var(--border); }
   .build-cases th { position: sticky; top: 0; background: var(--surface); font-weight: var(--weight-strong); }
   .build-answer { display: inline-flex; align-items: flex-start; gap: var(--space-8); }
-  .build-spin { animation: build-spin 1s linear infinite; }
+  .build-spin { animation: build-spin var(--duration-spin) var(--ease-linear) infinite; }
   @keyframes build-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .build-spin { animation: none; } }
 }

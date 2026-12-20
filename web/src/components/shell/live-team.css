@@ -41,15 +41,15 @@
 
   /* Drawn over the page content; never takes the pointer. */
   .live-canvas { position: absolute; inset: 0; pointer-events: none; overflow: clip; z-index: var(--z-header); }
-  .live-cursor { position: absolute; will-change: transform; transition: transform 90ms linear, opacity 400ms ease; }
+  .live-cursor { position: absolute; will-change: transform; transition: transform var(--duration-fast) var(--ease-linear), opacity var(--duration-slow) var(--ease-in-out); }
   .live-cursor[data-idle] { opacity: .45; }
   .live-cursor svg { display: block; filter: drop-shadow(0 1px 2px rgb(0 0 0 / .25)); }
   .live-cursor path { fill: var(--live); stroke: var(--live-on); stroke-width: 1.5; stroke-linejoin: round; }
   :root[dir="rtl"] .live-cursor svg { transform: scaleX(-1); }
   .live-tag { position: absolute; top: 18px; inset-inline-start: 12px; padding: 2px 8px; border-radius: var(--radius-pill); background: var(--live); color: var(--live-on); font-size: var(--type-12); font-weight: var(--weight-strong); line-height: 18px; white-space: nowrap; box-shadow: 0 2px 6px rgb(0 0 0 / .18); }
-  .live-field { position: absolute; border: 2px solid var(--live); border-radius: var(--radius-control); box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 18%, transparent); transition: top 120ms ease, left 120ms ease, right 120ms ease, width 120ms ease, height 120ms ease; }
+  .live-field { position: absolute; border: 2px solid var(--live); border-radius: var(--radius-control); box-shadow: 0 0 0 4px color-mix(in srgb, var(--live) 18%, transparent); transition: top var(--duration-fast) var(--ease-in-out), left var(--duration-fast) var(--ease-in-out), right var(--duration-fast) var(--ease-in-out), width var(--duration-fast) var(--ease-in-out), height var(--duration-fast) var(--ease-in-out); }
   .live-field > .live-tag { top: auto; bottom: calc(100% + 4px); inset-inline-start: auto; inset-inline-end: -2px; }
-  .live-click { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 2px solid var(--live); animation: live-click 800ms var(--ease-out) forwards; }
+  .live-click { position: absolute; width: 36px; height: 36px; margin: -18px 0 0 -18px; border-radius: 50%; border: 2px solid var(--live); animation: live-click var(--duration-reveal) var(--ease-out) forwards; }
   :root[dir="rtl"] .live-click { margin: -18px -18px 0 0; }
   @keyframes live-click { from { transform: scale(.3); opacity: 1; } to { transform: scale(1.4); opacity: 0; } }
 
