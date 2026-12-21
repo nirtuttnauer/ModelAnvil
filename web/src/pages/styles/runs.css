@@ -14,24 +14,8 @@
   .runs-freshness[data-tone="caution"] { color: var(--caution); }
   .runs-freshness[data-tone="error"] { color: var(--error); }
   .runs-back-icon:dir(rtl) { transform: scaleX(-1); }
-  /* Body: the run's story on the left, its properties in a quiet side panel on wide screens. */
-  .runs-layout { display: grid; gap: var(--space-24); min-width: 0; }
-  .runs-main { display: grid; gap: var(--space-24); min-width: 0; align-content: start; }
-  .runs-properties { display: grid; gap: var(--space-12); min-width: 0; align-content: start; padding-block-end: var(--space-20); border-block-end: 1px solid var(--border); }
-  .runs-properties h2 { margin: 0; font-size: var(--type-13); font-weight: var(--weight-medium); color: var(--text-muted); }
-  .runs-properties-list { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: var(--space-12) var(--space-20); }
-  .runs-properties-list > div { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); align-content: start; }
-  .runs-properties-list dd { font-size: var(--type-13); }
   .runs-property-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); }
   .runs-property-status small { color: var(--text-muted); }
-  @media (min-width: 1280px) {
-    .runs-layout { grid-template-columns: minmax(0, 1fr) 272px; grid-template-areas: "main side"; align-items: start; gap: var(--space-32); }
-    .runs-main { grid-area: main; }
-    .runs-properties { grid-area: side; position: sticky; inset-block-start: calc(var(--header-height) + var(--space-16)); padding-inline: var(--space-24) 0; padding-block: 0; border-block-end: 0; border-inline-start: 1px solid var(--border); }
-    .runs-properties-list { grid-template-columns: minmax(0, 1fr); gap: var(--space-4); }
-    .runs-properties-list > div { grid-template-columns: 96px minmax(0, 1fr); gap: var(--space-12); padding-block: var(--space-6); align-items: baseline; }
-    .runs-properties-list dt { font-size: var(--type-12); }
-  }
   .runs-records { margin-block-start: var(--space-16); }
   .runs-hint { margin: 0; font-size: var(--type-13); color: var(--text-muted); line-height: 1.5; }
   .runs-blockers { margin: 0; padding-inline-start: var(--space-20); display: grid; gap: var(--space-4); font-size: var(--type-13); color: var(--text-secondary); }

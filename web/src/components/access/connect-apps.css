@@ -6,7 +6,7 @@
   .connect-apps-facts > div { display: grid; gap: var(--space-4); }
   .connect-apps-facts dt { font-weight: var(--weight-strong); font-size: var(--type-13); }
   .connect-apps-facts dd { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); min-width: 0; }
-  .connect-apps-facts code { overflow-wrap: anywhere; }
+  .connect-apps-facts .connect-apps-value { flex: 1 1 100%; }
   .connect-apps-facts small { flex-basis: 100%; color: var(--text-muted); }
   .connect-apps-snippet { display: grid; gap: var(--space-8); min-width: 0; }
   .connect-apps-snippet-heading { display: flex; justify-content: space-between; align-items: center; gap: var(--space-12); }

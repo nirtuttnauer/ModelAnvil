@@ -172,8 +172,8 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
             ]} />
             <p className="ops-count">{t('jobs.count', { shown: String(filtered.length), total: String(jobs.length) })}</p>
           </div>}
-          {!loading && !error && !filtered.length && <EmptyState title={jobs.length ? t('jobs.noMatch') : t('jobs.empty')} description={jobs.length ? undefined : t('jobs.emptyHint')} />}
-          {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
+          {!loading && !error && !filtered.length && <EmptyState kind={jobs.length ? 'search' : 'jobs'} title={jobs.length ? t('jobs.noMatch') : t('jobs.empty')} description={jobs.length ? undefined : t('jobs.emptyHint')} />}
+          {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable density="compact">
             <thead><tr><th>{t('jobs.col.job')}</th><th>{t('jobs.col.status')}</th><th>{t('infra.pool')}</th><th>{t('jobs.col.attempts')}</th><th>{t('jobs.col.updated')}</th><th aria-label={t('common.actions')} /></tr></thead>
             <tbody>{filtered.map(j => <tr key={j.job_id} aria-selected={selected?.job_id === j.job_id || undefined}>
               <td><a href={runHash('job', j.job_id)}>{j.name}</a></td>

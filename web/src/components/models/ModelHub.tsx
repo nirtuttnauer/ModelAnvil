@@ -143,7 +143,7 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
         {hidden > 0 && <span className="muted">{tp('hub.hidden', hidden)}</span>}
         <Button type="button" size="sm" variant="quiet" onClick={reset}>{t('hub.backToPicks')}</Button>
       </div>
-      {!busy && !shown.length && !error && <EmptyState title={t('hub.noMatch')} description={t('hub.noMatchHint')} />}
+      {!busy && !shown.length && !error && <EmptyState kind="search" title={t('hub.noMatch')} description={t('hub.noMatchHint')} />}
       <ul className="hub-grid">{shown.map(model => <li key={model.repo_id}><HubCard model={model} capacity={capacity} now={now} onDownload={() => onDownload(presetFor({ model }))} onDetails={() => setDetails({ repo: model.repo_id })} /></li>)}</ul>
     </div> : <>
       {linked && <div className="hub-collection hub-mine">
@@ -155,7 +155,7 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
         {mineError && <p className="muted" role="status">{t('hub.mineUnavailable', { error: mineError })}</p>}
         {!mine && !mineError && <p className="muted" role="status">{t('hub.mineLoading')}</p>}
         {mine && mine.unavailable.length > 0 && <p className="muted">{t('hub.couldNotList', { owners: mine.unavailable.join(', ') })}</p>}
-        {mine && !mine.results.length && <EmptyState title={t('hub.mineEmpty')} description={t('hub.mineEmptyHint')} />}
+        {mine && !mine.results.length && <EmptyState kind="models" title={t('hub.mineEmpty')} description={t('hub.mineEmptyHint')} />}
         {mine && mine.results.length > 0 && <ul className="hub-grid">{mine.results.filter(row => !owner || row.owner === owner).slice(0, 12).map(model => <li key={model.repo_id}><HubCard model={model} capacity={capacity} now={now} onDownload={() => onDownload(presetFor({ model }))} onDetails={() => setDetails({ repo: model.repo_id })} /></li>)}</ul>}
       </div>}
       {picksError && <p className="muted" role="status">{t('hub.picksUnavailable', { error: picksError })}</p>}
@@ -171,7 +171,7 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
           <ul className="hub-grid">{rows.map(item => <li key={item.repo_id}><HubCard model={item} pick={item.pick} capacity={capacity} now={now} busy={resolving === item.repo_id} onDownload={() => void choose({ model: item, pick: item.pick })} onDetails={() => setDetails(pickDetails(item.pick))} /></li>)}</ul>
         </div>;
       })}
-      {picks && filters.fits && !pickList.length && <EmptyState title={t('hub.picksNoFit')} description={t('hub.picksNoFitHint')} />}
+      {picks && filters.fits && !pickList.length && <EmptyState kind="search" title={t('hub.picksNoFit')} description={t('hub.picksNoFitHint')} />}
       {picks && <p className="hub-note muted">{picks.note} {t('hub.reviewed', { date: picks.reviewed })}</p>}
     </>}
     <ModelCard token={token} repo={details?.repo || null} pick={details?.pick} capacity={capacity} onClose={() => setDetails(null)} onDownload={preset => { setDetails(null); onDownload(preset); }} />

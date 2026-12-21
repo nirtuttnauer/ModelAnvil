@@ -8,7 +8,7 @@
   .build-steps { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
   .build-steps li { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-12); align-items: start; }
   .build-steps li p { margin: 2px 0 0; font-size: var(--type-13); color: var(--text-secondary); }
-  .build-step-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .build-step-icon { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: var(--radius-pill); border: 1px solid var(--border); color: var(--text-secondary); }
   .build-steps li[data-state="done"] .build-step-icon { color: var(--success); border-color: var(--success-border); background: var(--success-surface); }
   .build-steps li[data-state="running"] .build-step-icon, .build-steps li[data-state="waiting"] .build-step-icon { color: var(--primary); border-color: var(--primary-border); background: var(--primary-surface); }
   .build-steps li[data-state="failed"] .build-step-icon { color: var(--error); border-color: var(--error-border); background: var(--error-surface); }
@@ -32,7 +32,7 @@
   .build-cases th, .build-cases td { padding: var(--space-8) var(--space-12); text-align: start; vertical-align: top; border-bottom: 1px solid var(--border); }
   .build-cases th { position: sticky; top: 0; background: var(--surface); font-weight: var(--weight-strong); }
   .build-answer { display: inline-flex; align-items: flex-start; gap: var(--space-8); }
-  .build-spin { animation: build-spin 1s linear infinite; }
+  .build-spin { animation: build-spin var(--duration-spin) var(--ease-linear) infinite; }
   @keyframes build-spin { to { transform: rotate(360deg); } }
   @media (prefers-reduced-motion: reduce) { .build-spin { animation: none; } }
 }

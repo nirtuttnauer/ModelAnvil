@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { BookOpen, ChartNoAxesColumn, Download, FileJson, FlaskConical, LayoutPanelTop, PackageCheck, ShieldCheck, SlidersHorizontal, Terminal, Upload, Wrench } from 'lucide-react';
-import { Badge, Button, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
+import { Badge, Button, CommandLine, Dialog, MultilineControl, Notice, Section, SegmentedControl, Stat, StatRow, StatusBadge } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { errorMessage } from '../api/client';
 import {
@@ -178,7 +178,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
         }} />
         <Button type="button" disabled={busy !== null} onClick={() => upload.current?.click()}><Upload size={16} aria-hidden="true" />{busy === 'upload' ? t('plug.checking') : t('plug.upload')}</Button>
       </>}>
-      {listing && !installed.length && <EmptyState title={t('plug.empty')} description={t('plug.emptyHint')}
+      {listing && !installed.length && <EmptyState kind="plugins" title={t('plug.empty')} description={t('plug.emptyHint')}
         action={canManage && notInstalled.length > 0 ? <Button type="button" size="sm" variant="primary" disabled={busy !== null} onClick={installAll}><PackageCheck size={14} aria-hidden="true" />{busy === 'all' ? t('plug.installing') : t('plug.installAllN', { n: String(notInstalled.length) })}</Button> : undefined} />}
       {installed.length > 0 && <div className="plugin-grid">
         {installed.map(plugin => <article key={plugin.id} className="plugin-card" data-enabled={plugin.enabled}>
@@ -253,10 +253,7 @@ export function PluginsPage({ token, refreshKey }: { token: string; refreshKey: 
           <li><span className="plugin-step-mark" aria-hidden="true"><Terminal size={16} /></span><div>
             <h3>{t('plug.step3')}</h3>
             <p>{t('plug.step3Body')}</p>
-            <pre className="plugin-commands"><code>{`python manage.py plugin new my-plugin
-python manage.py plugin validate plugins/my-plugin
-python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'
-python manage.py plugin pack plugins/my-plugin`}</code></pre>
+            <div className="plugin-commands"><CommandLine command={`python manage.py plugin new my-plugin`} /><CommandLine command={`python manage.py plugin validate plugins/my-plugin`} /><CommandLine command={`python manage.py plugin test-tool plugins/my-plugin reverse_text '{"text":"hi"}'`} /><CommandLine command={`python manage.py plugin pack plugins/my-plugin`} /></div>
           </div></li>
           <li><span className="plugin-step-mark" aria-hidden="true"><Upload size={16} /></span><div>
             <h3>{t('plug.step4')}</h3>

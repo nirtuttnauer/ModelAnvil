@@ -1,6 +1,6 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
-  .canary-card { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-inline-start: 3px solid var(--primary); border-radius: var(--radius-panel); background: var(--surface-subtle); min-width: 0; }
+  .canary-card { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-inline-start: 3px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); min-width: 0; }
   .canary-card p { margin: 0; }
   .canary-card-head { display: flex; align-items: center; gap: var(--space-8); min-width: 0; }
   .canary-card-head strong { overflow-wrap: anywhere; }

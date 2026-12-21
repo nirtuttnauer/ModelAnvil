@@ -1,5 +1,5 @@
-import { Identifier } from '../components/shared/Identifier';
-import { Button, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, RecordTable, StatusBadge, When } from '../components/ui';
+import { Identifier, PathText } from '../components/shared/Identifier';
+import { Button, DetailLayout, Disclosure, DisclosureGroup, KeyValueList, Section, LinkButton, MultilineControl, Notice, PropertiesPanel, RecordTable, StatusBadge, When } from '../components/ui';
 import { TrainingReport } from '../components/run-detail/TrainingReport';
 import { ModelPassport } from '../components/run-detail/ModelPassport';
 import { RunMetrics } from '../components/run-detail/RunMetrics';
@@ -238,9 +238,7 @@ export function RunDetailPage({
   const freshnessTone = connectionError ? 'error' : live && stale ? 'caution' : undefined;
 
   const properties = detail && (
-    <aside className="runs-properties" aria-labelledby="run-properties-title">
-      <h2 id="run-properties-title">{t('run.properties')}</h2>
-      <KeyValueList className="runs-properties-list" items={[
+    <PropertiesPanel title={t('run.properties')} footer={detail.ownership.reason && <p>{detail.ownership.reason}</p>} items={[
         { key: 'observed', label: t('run.observed'), value: <span className="runs-property-status"><StatusBadge status={detail.observed.state} />{detail.observed.job_state && detail.observed.job_state !== detail.observed.state && <small>{t('run.jobState', { state: statusLabel(detail.observed.job_state) })}</small>}</span> },
         { key: 'desired', label: t('run.desired'), value: desiredAction },
         { key: 'progress', label: t('train.col.progress'), value: detail.observed.current_step === null ? t('run.notTracked') : `${detail.observed.current_step} / ${detail.observed.total_steps}` },
@@ -248,12 +246,10 @@ export function RunDetailPage({
         { key: 'worker', label: t('run.worker'), value: `${detail.ownership.worker ?? t('run.notAssigned')} · ${statusLabel(detail.ownership.state)}` },
         { key: 'lease', label: t('run.lease'), value: detail.ownership.lease_expires_at ? new Date(detail.ownership.lease_expires_at).toLocaleString() : t('run.noLease') },
         { key: 'mode', label: t('run.executionMode'), value: detail.execution_mode },
-        { key: 'evidence', label: t('train.details.evidence'), value: detail.evidence ? `${detail.evidence.level} · ${detail.evidence.source}` : t('run.noEvidence') },
+        { key: 'evidence', label: t('train.details.evidence'), value: detail.evidence ? <>{detail.evidence.level} · <PathText text={detail.evidence.source} /></> : t('run.noEvidence') },
         { key: 'updated', label: t('run.updated'), value: new Date(detail.observed.updated_at).toLocaleString() },
         { key: 'id', label: t('train.details.runId'), value: <Identifier value={runId} label={t('train.details.runId')} display="code" /> },
       ]} />
-      {detail.ownership.reason && <p className="runs-hint">{detail.ownership.reason}</p>}
-    </aside>
   );
 
   return (
@@ -299,9 +295,7 @@ export function RunDetailPage({
             </div>
           </header>
 
-          <div className="runs-layout">
-          {properties}
-          <div className="runs-main">
+          <DetailLayout properties={properties}>
           {actionError && <Notice tone="error" role="alert">{actionError}</Notice>}
           {blockers.length > 0 && detail.observed.state !== 'completed' && <ul className="runs-blockers">{blockers.map((reason) => <li key={reason}>{reason}</li>)}</ul>}
 
@@ -323,7 +317,7 @@ export function RunDetailPage({
 
           {kind === 'training' && detail.observed.state === 'completed' && detail.report?.output_model && <ModelPassport runId={detail.id} token={token} />}
 
-          <Section title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
+          <Section collapsible title={t('run.records')} description={t('run.recordsHint')} className="runs-records">
           <DisclosureGroup>
           {Boolean(detail.links.job) && (
             <Disclosure summary={t(attemptsNext ? 'run.attemptsLoaded' : 'run.attemptsCount', { count: attempts.length })} variant="card">
@@ -407,8 +401,7 @@ export function RunDetailPage({
           </Disclosure>
           </DisclosureGroup>
           </Section>
-          </div>
-          </div>
+          </DetailLayout>
         </>
       )}
     </div>

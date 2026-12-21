@@ -1,4 +1,4 @@
-import { Button, Dialog, Notice, Select, TextControl } from '../ui';
+import { Button, CommandLine, Dialog, Notice, Select, TextControl } from '../ui';
 import { useEffect, useId, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { computeReadiness, type ComputeWorker } from '../../api/compute';
@@ -76,7 +76,7 @@ export function ComputeSetup({ token, open, onClose, onRegistered, onPermission 
       <TextControl label={t('compute.credential')} type={revealed ? 'text' : 'password'} readOnly autoComplete="off" value={registration.worker_token} />
       <div data-ui="actions"><Button type="button" size="sm" onClick={() => setRevealed(v => !v)}>{revealed ? t('compute.hide') : t('compute.reveal')}</Button><span className="muted">{t('compute.expires', { time: new Date(registration.worker_token_expires_at).toLocaleString() })}</span></div>
       <p>{t('compute.runCommand')}</p>
-      <pre tabIndex={0} className="ops-command">{registration.startup_command}</pre>
+      <CommandLine command={registration.startup_command} label={t('compute.runCommand')} />
       <p role="status">{worker ? computeReadiness(worker) : t('compute.waiting')}</p>
     </div>}
   </Dialog>;

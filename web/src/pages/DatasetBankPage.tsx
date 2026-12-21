@@ -205,7 +205,7 @@ export function DatasetBankPage({ token, onImportSuccess, refreshKey = 0 }: Data
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ml-list">
           {!loading && !error && <p className="ml-footnote">{t('bank.count', { shown: String(filtered.length), total: String(sources.length) })}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={t('bank.noMatch')} description={t('bank.noMatchHint')} />}
+          {!loading && !error && !filtered.length && <EmptyState kind="search" title={t('bank.noMatch')} description={t('bank.noMatchHint')} />}
           {filtered.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>{t('bank.col.source')}</th><th>{t('bank.modality')}</th><th>{t('bank.col.license')}</th><th>{t('bank.col.eligibility')}</th><th>{t('bank.col.details')}</th></tr></thead>
             <tbody>{filtered.map(source => <tr key={source.id} aria-selected={selected?.id === source.id || undefined}>

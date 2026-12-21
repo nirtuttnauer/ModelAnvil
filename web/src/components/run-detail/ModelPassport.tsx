@@ -77,7 +77,7 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
   const chain = lineageChain(passport);
   const base = passport.base_model;
 
-  return <Section title={t('passport.title')} description={t('passport.hint')} className="passport">
+  return <Section collapsible title={t('passport.title')} description={t('passport.hint')} className="passport">
     <Card as="div" padded className="passport-card">
       <header className="passport-head">
         <span className="passport-seal" aria-hidden="true"><ShieldCheck size={22} /></span>

@@ -3,7 +3,7 @@ import { KeyRound } from 'lucide-react';
 import { errorMessage, getActiveProjectId } from '../../api/client';
 import { CONNECT_APPS, MAX_OUTPUT_TOKENS, connectionSnippet, createAppKey, inferenceBaseUrl, loadConnectModels, type ConnectApp, type ConnectModel, type CreatedKey } from '../../api/connect-apps';
 import { CopyResponseButton } from '../shared/MarkdownResponse';
-import { Button, Notice, Select } from '../ui';
+import { Button, CommandLine, Notice, Select } from '../ui';
 import './connect-apps.css';
 
 /** Ready-to-paste settings for editors, agents and chat apps that speak the OpenAI chat API. */
@@ -32,9 +32,9 @@ export function ConnectApps({ token }: { token: string }) {
   return <div className="connect-apps">
     <p>ModelAnvil serves this project's models through an OpenAI-compatible API. Point any app that accepts an OpenAI base URL at it.</p>
     <dl className="connect-apps-facts">
-      <div><dt>Base URL</dt><dd><code>{baseUrl}</code> <CopyResponseButton text={baseUrl} label="Copy base URL" /></dd></div>
+      <div><dt>Base URL</dt><dd><CommandLine className="connect-apps-value" command={baseUrl} label="Base URL" /></dd></div>
       <div><dt>API key</dt><dd>{key
-        ? <><code>{key.secret}</code> <CopyResponseButton text={key.secret} label="Copy API key" /><small>Shown once. It can chat with this project's models only. An administrator can revoke it.</small></>
+        ? <><CommandLine className="connect-apps-value" command={key.secret} label="API key" /><small>Shown once. It can chat with this project's models only. An administrator can revoke it.</small></>
         : <><Button type="button" size="sm" disabled={busy || !project} onClick={() => void create()}><KeyRound size={15} aria-hidden="true" />{busy ? 'Creating…' : 'Create a key for this project'}</Button>
           {!project && <small>Select a project first.</small>}</>}</dd></div>
     </dl>

@@ -71,7 +71,7 @@ export function ApplicationFeedback({ token, refreshKey, reviewOnly, onReview, o
         <div data-ui="actions"><Button variant="primary" disabled={busy || !policy.enabled || !authorized}>Import application feedback</Button></div>
       </form></Disclosure>}
     </>}
-    {!loading && !receipts.length && <EmptyState title="No application feedback in this project" description="Imported receipts and their review state appear here." />}
+    {!loading && !receipts.length && <EmptyState kind="annotations" title="No application feedback in this project" description="Imported receipts and their review state appear here." />}
     {receipts.map(receipt => <Disclosure key={receipt.feedback_id} variant="plain" aria-label={`Feedback receipt ${receipt.feedback_id}`}
       summary={<span data-ui="actions"><span>{receipt.application || 'Erased feedback'}{receipt.application_version ? ` · ${receipt.application_version}` : ''}</span><StatusBadge status={receipt.review_state} /></span>}>
       <KeyValueList items={[

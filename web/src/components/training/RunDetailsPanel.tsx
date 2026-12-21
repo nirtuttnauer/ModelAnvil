@@ -1,5 +1,5 @@
 import { Button, Disclosure, KeyValueList, LinkButton, Notice, StatusBadge } from '../ui';
-import { Identifier } from '../shared/Identifier';
+import { Identifier, PathText } from '../shared/Identifier';
 import { evaluationHash } from '../../api/improvement';
 import { runHash } from '../../api/runs';
 import { trainingMethodLabel, type ModelVersion, type Tokenizer, type TrainingRun } from '../../api/training';
@@ -48,7 +48,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
       { label: run.runtime?.execution_mode === 'worker' ? t('train.details.weights') : t('train.details.seed'), value: run.runtime?.execution_mode === 'worker' ? t('train.details.pinnedWeights') : String(run.initialization_seed) },
       ...(run.dataset_manifest_digest ? [{ label: t('train.details.datasetManifest'), value: <Identifier value={run.dataset_manifest_digest} label={t('train.form.manifestDigest')} display="code" /> }] : []),
       ...(run.job ? [{ label: t('train.details.job'), value: <Identifier value={run.job} label={t('train.details.jobId')} display="code" /> }] : []),
-      { label: t('train.details.evidence'), value: run.execution_evidence ? `${run.execution_evidence.level} · ${run.execution_evidence.source}` : t('common.notReported') },
+      { label: t('train.details.evidence'), value: run.execution_evidence ? <>{run.execution_evidence.level} · <PathText text={run.execution_evidence.source} /></> : t('common.notReported') },
     ]} />
     <div className="training-checkpoints">
       <h3>{t('train.details.checkpoints', { count: run.checkpoints.length })}{run.checkpoints.length > 5 ? ` ${t('train.details.latestFive')}` : ''}</h3>

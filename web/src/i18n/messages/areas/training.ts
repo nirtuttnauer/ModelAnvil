@@ -26,6 +26,7 @@ export const training = {
   'train.workspace': ['Training workspace', 'סביבת האימון', 'Espacio de entrenamiento', 'Trainingsbereich'],
   'train.active': ['Training active', 'אימון פעיל', 'Entrenamiento activo', 'Training läuft'],
   'train.prepareSteps': ['Prepare steps', 'שלבי ההכנה', 'Pasos de preparación', 'Vorbereitungsschritte'],
+  'journey.stepOf': ['Step {current} of {total}', 'שלב {current} מתוך {total}', 'Paso {current} de {total}', 'Schritt {current} von {total}'],
   'train.hideAdvanced': ['Hide advanced settings', 'הסתרת הגדרות מתקדמות', 'Ocultar ajustes avanzados', 'Erweiterte Einstellungen ausblenden'],
   'train.advanced': ['Advanced settings', 'הגדרות מתקדמות', 'Ajustes avanzados', 'Erweiterte Einstellungen'],
   'train.adviceApplied': ['Recommended settings applied. Run preflight to check them on your hardware.', 'ההגדרות המומלצות הוחלו. הריצו בדיקה מקדימה כדי לבדוק אותן על החומרה שלכם.', 'Ajustes recomendados aplicados. Ejecuta la comprobación previa para verificarlos en tu hardware.', 'Empfohlene Einstellungen übernommen. Starte die Vorabprüfung, um sie auf deiner Hardware zu testen.'],

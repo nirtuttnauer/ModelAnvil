@@ -74,7 +74,7 @@ export function InfrastructurePage({ token, refreshKey }: { token: string; refre
       <div data-ui="split" data-open={selectedWorker ? '' : undefined}>
         <div className="ops-main">
           {!loading && !error && <p className="ops-count">{t('infra.count', { shown: String(filtered.length), total: String(workers.length) })} · {tp('infra.poolCount', pools.length)}</p>}
-          {!loading && !error && !filtered.length && <EmptyState title={workers.length ? t('infra.noMatch') : t('infra.noWorkers')} description={workers.length ? t('infra.noMatchHint') : t('infra.noWorkersHint')} />}
+          {!loading && !error && !filtered.length && <EmptyState kind={workers.length ? 'search' : 'workers'} title={workers.length ? t('infra.noMatch') : t('infra.noWorkers')} description={workers.length ? t('infra.noMatchHint') : t('infra.noWorkersHint')} />}
           {!!filtered.length && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>{t('infra.worker')}</th><th>{t('infra.pool')}</th><th>{t('common.state')}</th><th>{t('infra.slots')}</th><th>{t('infra.lastHeartbeat')}</th></tr></thead>
             <tbody>{filtered.map(w => <tr key={w.id} aria-selected={selectedWorker?.id === w.id || undefined}>

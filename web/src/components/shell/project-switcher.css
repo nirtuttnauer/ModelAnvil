@@ -11,7 +11,7 @@
 .project-switcher-trigger:disabled { cursor: wait; opacity: .7; }
 .project-switcher-avatar {
   display: inline-grid; flex-shrink: 0; place-items: center; inline-size: 28px; block-size: 28px;
-  border: 1px solid var(--primary-border); border-radius: var(--radius-8); background: var(--primary-surface); color: var(--primary-text);
+  border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary);
   font-size: var(--type-13); font-weight: var(--weight-strong);
 }
 .project-switcher-names { display: grid; min-inline-size: 0; line-height: 1.2; }
@@ -19,7 +19,7 @@
 .project-switcher-project { overflow: hidden; color: var(--text); font-size: var(--type-14); font-weight: var(--weight-strong); text-overflow: ellipsis; white-space: nowrap; }
 .project-switcher-chevron { flex-shrink: 0; color: var(--text-muted); }
 .project-switcher-panel {
-  position: absolute; z-index: 40; inset-block-start: calc(100% + var(--space-6)); inset-inline-start: 0;
+  position: absolute; z-index: var(--z-popover); inset-block-start: calc(100% + var(--space-6)); inset-inline-start: 0;
   inline-size: min(320px, calc(100vw - var(--space-24)));
   padding: var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-panel);
   background: var(--surface); box-shadow: var(--shadow-overlay);
