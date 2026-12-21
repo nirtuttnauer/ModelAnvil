@@ -1,4 +1,4 @@
-/** Keep per-reply ratings in this browser. No server call: the API has no chat rating endpoint. */
+/** The browser-side mirror of per-reply ratings; the chat-reply-ratings API keeps the durable copy. No React. */
 
 export type MessageRating = 'up' | 'down';
 export const RATINGS_KEY = 'modelanvil_message_ratings';

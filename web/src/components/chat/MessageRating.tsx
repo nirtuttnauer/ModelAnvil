@@ -18,8 +18,11 @@ export function MessageRatingButtons({ token, conversationId, index, disabled }:
   const [rating, setCurrent] = useState<MessageRating | undefined>(() => readRatings(localStorage)[key]);
   const [saved, setSaved] = useState('');
   const [ratingIds, setRatingIds] = useState<Record<number, string>>({});
+  // An unsaved chat has no conversation id yet ('new'); its ratings stay in this browser
+  // only, so every unsaved chat in the tenant does not share one server row per turn.
+  const shared = !!token && !!conversationId && conversationId !== 'new';
   useEffect(() => {
-    if (!token || !conversationId) return;
+    if (!shared) return;
     let live = true;
     apiRequest<SavedRating[]>(`/api/v1/chat-reply-ratings/?conversation_id=${encodeURIComponent(conversationId)}`, token)
       .then(rows => {
@@ -30,7 +33,7 @@ export function MessageRatingButtons({ token, conversationId, index, disabled }:
       })
       .catch(() => { /* offline: the local mirror still answers */ });
     return () => { live = false; };
-  }, [token, conversationId, key]);
+  }, [shared, token, conversationId, key]);
   async function choose(next: MessageRating) {
     if (rating === next) {
       // Clicking the pressed thumb again removes the rating, on the server too when it is known there.
@@ -47,6 +50,7 @@ export function MessageRatingButtons({ token, conversationId, index, disabled }:
     }
     setRating(localStorage, key, next);
     setCurrent(next);
+    if (!shared) { setSaved('Saved in this browser; save the conversation to keep it on the server.'); return; }
     try {
       const stored = await apiRequest<SavedRating>('/api/v1/chat-reply-ratings/', token, {
         method: 'POST',
