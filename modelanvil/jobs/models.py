@@ -725,6 +725,19 @@ def _record_reconcile_failure(attempt, now, error: Exception) -> None:
                 job.lease_expires_at = None
                 job.fencing_token = ""
                 job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
+                if job.payload.get('type') == 'qualified_training':
+                    # Best effort in a savepoint: settle the run and its budget
+                    # reservation too, or giving up would leak them forever.
+                    try:
+                        with transaction.atomic():
+                            from modelanvil.runners.training.registry import finalize_job
+                            finalize_job(job, Job.Status.FAILED)
+                    except Exception:  # noqa: BLE001 - the failure above still stands
+                        logger.exception(
+                            "Could not finalize training job %s after giving up on attempt %s; "
+                            "its run and budget reservation may need manual settlement",
+                            job.job_id, attempt.attempt_id,
+                        )
         logger.error("Gave up reconciling expired attempt %s: %s", attempt.attempt_id, reason)
     except Exception:  # noqa: BLE001 - keep reconciling the other leases
         logger.exception("Could not fail unreconcilable attempt %s", attempt.attempt_id)
