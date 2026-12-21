@@ -3,12 +3,14 @@ import { Dialog } from '../ui';
 import { t } from '../../i18n';
 
 const isMac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform || navigator.userAgent);
+/** The key held with Enter or K: ⌘ on Apple devices, Ctrl elsewhere. */
+export const modifierKey = isMac ? '⌘' : 'Ctrl';
 
 /** Keys joined by + are pressed together; keys joined by "or" are alternatives. */
 function shortcutGroups(): { title: string; items: [keys: string[], action: string, either?: boolean][] }[] {
   return [
     { title: t('shortcuts.anywhere'), items: [
-      [[isMac ? '⌘' : 'Ctrl', 'K'], t('shortcuts.goTo')],
+      [[modifierKey, 'K'], t('shortcuts.goTo')],
       [['?'], t('shortcuts.show')],
       [['Esc'], t('shortcuts.close')],
       [['Tab'], t('shortcuts.next')],
@@ -16,6 +18,12 @@ function shortcutGroups(): { title: string; items: [keys: string[], action: stri
     { title: t('shortcuts.playground'), items: [
       [['Enter'], t('shortcuts.send')],
       [['Shift', 'Enter'], t('shortcuts.newLine')],
+    ] },
+    { title: t('nav.annotation'), items: [
+      [['1–9'], t('shortcuts.chooseLabel')],
+      [[modifierKey, 'Enter'], t('shortcuts.saveLabel')],
+      [['Alt', '←'], t('shortcuts.previousSample')],
+      [['Alt', '→'], t('shortcuts.nextSample')],
     ] },
     { title: t('shortcuts.tabs'), items: [
       [['←', '→'], t('shortcuts.moveTabs'), true],

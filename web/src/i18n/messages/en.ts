@@ -204,6 +204,11 @@ export const en = {
   'shortcuts.moveTabs': 'Move between tabs',
   'shortcuts.firstLast': 'First or last tab',
   'shortcuts.or': 'or',
+  'shortcuts.chooseLabel': 'Choose a label',
+  'shortcuts.saveLabel': 'Save the label',
+  'shortcuts.previousSample': 'Previous sample',
+  'shortcuts.nextSample': 'Next sample',
+  'shortcuts.moveSamples': 'Move between samples',
 
   // Sign-in
   'welcome.headline': 'Fine-tune an LLM with your own data.',
@@ -237,7 +242,7 @@ export const en = {
   'welcome.backToSignIn': 'Back to sign in',
 
   // Overview
-  'getStarted.title': 'New here? Get your first reply in a few minutes.', 'getStarted.body': 'We check your computer, set up a model that fits it, and open a chat with it.',
+  'getStarted.link': 'Need a model on this computer first?',
   'overview.reviewOnly': 'Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.',
   'overview.viewOnly': 'View-only workspace: your role lets you look at every project, dataset, run and model. Changes are hidden.',
   'overview.team': 'Team access',

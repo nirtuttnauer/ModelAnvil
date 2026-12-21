@@ -130,6 +130,29 @@ export const QueueKeyboardAndDrafts: Story = {
   },
 };
 
+export const KeysWithoutFocus: Story = {
+  name: 'Review keys after a queue click, without focusing the editor',
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await expect(canvas.findByText('55 of 55 samples')).resolves.toBeVisible();
+    await expect(canvasElement.querySelector('.annotation-key-hint')).toHaveTextContent(/1–3 Choose a label/);
+    // A digit typed in Find sample stays in the field instead of picking a label.
+    await userEvent.type(canvas.getByLabelText('Find sample'), '2');
+    await expect(canvas.getByLabelText('Find sample')).toHaveValue('2');
+    await expect(canvas.getByRole('radio', { name: /Needs correction/ })).not.toBeChecked();
+    await userEvent.clear(canvas.getByLabelText('Find sample'));
+    await userEvent.click(queueButton(canvas, 51));
+    await userEvent.keyboard('2{Control>}{Enter}{/Control}');
+    await waitFor(() => expect(editor(canvas, 52)).toBeVisible());
+    await expect(reviews[0]).toMatchObject({ taskId: id(51), body: { human_label: { label: 'Needs correction' } } });
+    await userEvent.keyboard('?');
+    const shortcuts = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Keyboard shortcuts' }));
+    await expect(shortcuts.getByRole('heading', { name: 'Annotation' })).toBeVisible();
+    await expect(shortcuts.getByText('Choose a label')).toBeVisible();
+    canvasElement.dataset.demoVerified = 'passed';
+  },
+};
+
 export const ConflictRecovery: Story = {
   name: 'Preserve draft through concurrent review conflict',
   parameters: { annotationConflict: true },

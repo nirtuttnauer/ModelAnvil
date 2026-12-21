@@ -75,10 +75,9 @@ class AccountStatus(APIView):
             tenant__status='active', created_by__is_active=True).first() if secret else None
         membership = Membership.objects.filter(tenant_id=key.tenant_id, user_id=key.created_by_id).first() if key else None
         authenticated = bool(membership)
-        from modelanvil.core.pilot_gate import commercial_status
         response = Response({'signup_enabled': settings.MODELANVIL_SELF_SERVICE_ACCOUNTS, 'authenticated': authenticated,
             'role': membership.role if membership else None, 'can_invite': bool(membership and can_invite(membership.role)),
-            'email': key.created_by.email if membership else None, **commercial_status()})
+            'email': key.created_by.email if membership else None})
         response['Cache-Control'] = 'no-store'
         return response
 

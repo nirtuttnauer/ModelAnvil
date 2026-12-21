@@ -14,7 +14,7 @@ from modelanvil.annotation.feedback import assert_uninspected_cases
 from modelanvil.compute.plugins import DEFERRED_UNTIL_PILOT, PluginError, definition, provider_claim
 from modelanvil.core.decision_report import DECISIVE_CASES, build_report
 from modelanvil.core.evaluation_gate import gate_status
-from modelanvil.core.pilot_gate import paid_packaging_allowed
+from modelanvil.core.pilot_gate import REASON, paid_packaging_allowed
 from modelanvil.core.restore_rehearsal import rehearse_copy
 from modelanvil.core.tenancy import reset_context, set_active_tenant
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
@@ -218,9 +218,14 @@ class CapabilityLedgerHttpTests(TestCase):
         self.assertFalse(response.json()['production_qualified'])
         self.assertEqual(response.json()['paid_packaging'], 'closed')
         self.assertEqual(response.json()['guided_sequence_tokens'], hf_runtime.LIMITS['sequence_tokens'])
-        status = client.get('/api/v1/accounts/status/')
-        self.assertEqual(status.json()['paid_packaging'], 'closed')
-        self.assertEqual(status.json()['customer_discovery'], 'open')
+        self.assertEqual(response.json()['customer_discovery'], 'open')
+
+    def test_public_account_status_leaves_out_the_commercial_note(self):
+        status = APIClient().get('/api/v1/accounts/status/')
+        self.assertEqual(status.status_code, 200, status.content)
+        for field in ('commercial_reason', 'paid_packaging', 'customer_discovery'):
+            self.assertNotIn(field, status.json())
+        self.assertNotIn(REASON, status.content.decode())
 
 
 class DeferredProviderTests(TestCase):

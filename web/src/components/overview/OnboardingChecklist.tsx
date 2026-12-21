@@ -6,14 +6,19 @@ import { setupItems, type SetupItem } from '../../api/setup-readiness';
 import { useSetupReadiness } from './useSetupReadiness';
 import { t } from '../../i18n';
 
-/** Setup: every prerequisite on one row, with a single next action. */
-export function OnboardingChecklist({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onCreateProject }: {
+/** Setup: every prerequisite on one row, with a single next action. Compact shows only the meter line until "Show all". */
+export function OnboardingChecklist({ token, refreshKey, activeProject, onNavigate, onOpenConnection, onCreateProject, compact }: {
   token: string; refreshKey: number; activeProject: Project | null;
   onNavigate: (page: string) => void; onOpenConnection: () => void; onCreateProject: () => void;
   onProjectCreated?: (project: Project) => void; onPrerequisiteAdded?: () => void;
+  /** Another card leads the page: start collapsed and hold back the next-action notice while collapsed. */
+  compact?: boolean;
 }) {
   const { state, loading, error, reload } = useSetupReadiness(token, refreshKey, activeProject);
-  const [collapsed, setCollapsed] = useState<boolean>(() => localStorage.getItem('modelanvil_onboarding_collapsed') === 'true');
+  const [collapsed, setCollapsed] = useState<boolean>(() => {
+    const saved = localStorage.getItem('modelanvil_onboarding_collapsed');
+    return saved === 'true' || (!!compact && saved === null);
+  });
   const toggle = () => setCollapsed(previous => { const next = !previous; localStorage.setItem('modelanvil_onboarding_collapsed', String(next)); return next; });
   const items = setupItems(state, activeProject, token.trim().length > 0);
   const act = (item: SetupItem) => item.action.kind === 'connection' ? onOpenConnection() : item.action.kind === 'project' ? onCreateProject() : onNavigate(item.action.page ?? 'Training');
@@ -30,7 +35,7 @@ export function OnboardingChecklist({ token, refreshKey, activeProject, onNaviga
       </div>
     </header>
     {error && <Notice tone="error" role="alert"><span>{error}</span><Button type="button" onClick={reload}>{t('common.retry')}</Button></Notice>}
-    {allReady
+    {compact && collapsed ? null : allReady
       ? <Notice tone="success"><span><strong>{t('setup.readyToTrain')}</strong></span><Button type="button" variant="primary" onClick={() => onNavigate('Training')}>{t('setup.startTraining')} <ArrowRight size={14} aria-hidden="true" /></Button></Notice>
       : !loading && next && <Notice tone="info"><span className="setup-next"><strong>{t('setup.nextAction', { title: next.title })}</strong><small>{next.detail}</small></span><Button type="button" variant="secondary" onClick={() => act(next)}>{next.action.label} <ArrowRight size={14} aria-hidden="true" /></Button></Notice>}
     {!collapsed && <ul id="onboarding-checklist-body" className="setup-rows" aria-label={t('setup.prerequisites')}>

@@ -36,6 +36,13 @@ export function nextPending(tasks: AnnotationTask[], current: string): string | 
   return ordered.find(task => matchesQueue(task, 'pending'))?.task_id || null;
 }
 
+/** Fields where a key types text, so review keys leave it alone. Radios and checkboxes are not: a digit there still picks a label. */
+export function isTypingTarget(element: { tagName: string; isContentEditable?: boolean; type?: string } | null): boolean {
+  if (!element) return false;
+  if (element.isContentEditable || element.tagName === 'TEXTAREA' || element.tagName === 'SELECT') return true;
+  return element.tagName === 'INPUT' && !['radio', 'checkbox', 'button', 'submit', 'reset'].includes(element.type || 'text');
+}
+
 // Batches are bounded to 500 samples, matching the API's import limit.
 export function parseSamples(text: string): Record<string, unknown>[] {
   const raw = text.replace(/^\uFEFF/, '').trim();
