@@ -532,6 +532,11 @@ def _safe_svg_attribute_value(name: str, value: str, tag: str = "") -> Optional[
         return _safe_svg_href(tag, value)
     if name == "style":
         return _safe_svg_style(value)
+    # Presentation attributes are parsed as CSS, so an escape like ``\75 rl(``
+    # would decode to ``url(`` in the browser and load an off-document resource
+    # past the plain-text checks below. The style path rejects escapes too.
+    if "\\" in value:
+        return None
     if _SVG_EXTERNAL_SCHEME.search(value):
         return None
     for reference in _SVG_URL_REFERENCE.findall(value):

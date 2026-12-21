@@ -27,6 +27,7 @@ import json
 import os
 import platform
 import secrets
+import select
 import shutil
 import signal
 import socket
@@ -176,7 +177,21 @@ class Job:
     def done(self):
         # poll() reaps the child as soon as it exits, while this thread may still be
         # draining buffered stdout; done means no more events can arrive.
-        return self.process.poll() is not None and self.output_closed
+        if self.process.poll() is None:
+            return False
+        if self.output_closed:
+            return True
+        # A grandchild that inherited stdout can keep the pipe open after the
+        # trainer exits. With the process gone and nothing ready to read, no
+        # more trainer events can arrive, so don't wait on the pipe forever.
+        if os.name == 'nt' or self.process.stdout is None:
+            return False
+        try:
+            return not select.select([self.process.stdout], [], [], 0)[0]
+        except TypeError:  # not a real pipe (tests, odd file objects): keep waiting
+            return False
+        except (OSError, ValueError):  # the pipe is gone: nothing can arrive
+            return True
 
     def wait_events(self, after: int, timeout: float):
         self.touched = time.monotonic()
