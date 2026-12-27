@@ -125,7 +125,7 @@
   .training-advice-grid > div { display: grid; align-content: start; gap: var(--space-4); padding: var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface-subtle); }
   .training-advice-grid dt { font-size: var(--type-12); color: var(--text-muted); }
   .training-advice-grid dd { margin: 0; font-size: var(--type-17); font-weight: var(--weight-strong); color: var(--text); font-variant-numeric: tabular-nums; }
-  .training-advice-grid p { margin: 0; font-size: var(--type-12); color: var(--text-secondary); }
+  .training-advice-grid p { margin: var(--space-4) 0 0; font-family: var(--font-sans); font-size: var(--type-12); font-weight: normal; color: var(--text-secondary); }
   .training-advice .mono { font-family: var(--font-mono); }
   .training-advice-memory { display: grid; gap: var(--space-8); }
   .training-advice-memory-head { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); font-size: var(--type-13); }
