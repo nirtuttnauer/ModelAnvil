@@ -119,7 +119,7 @@ The first release that installed apps can update to on their own. It turns Model
 - Train imported models of any size, from 0.5B to 8B and up, with LoRA and QLoRA (experimental) (#256).
 - Learn from a bigger model while fine-tuning (distillation, experimental) (#197).
 - Reinforcement learning with checked answers on SmolLM2 (experimental) (#226).
-- Desktop app: one-click training runtime install and training on your GPU, including NVIDIA GPUs on Windows (#211, #221).
+- Desktop app: one-click training runtime install and training on your GPU. The NVIDIA setup was included, but no training run on an NVIDIA card is recorded; it is being tested and is not ready yet (#211, #221).
 
 #### Data
 
