@@ -20,7 +20,7 @@ export type SpecRequest =
   | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
   | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
   | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
-export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string };
+export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string; message_characters: number | null };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
   /** Previews show answers side by side: no verdict, and the build never deploys them. */

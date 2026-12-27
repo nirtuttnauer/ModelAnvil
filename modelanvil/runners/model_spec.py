@@ -39,6 +39,9 @@ LANGUAGE_EVIDENCE = {
     'English': ('weak', 'Two recorded builds in English did better than their base model, on 9 test cases each. '
                         'That is too few to call it tested.'),
 }
+# About how many characters of one message fit in a training example, from docs/engineering/language-evidence.md.
+# Training refuses a longer example instead of cutting it, so one long message stops the build.
+MESSAGE_ROOM = {'English': 410, 'Hebrew': 80, 'Spanish': 240, 'German': 240}
 
 LANGUAGES = {
     'english': 'English', 'hebrew': 'Hebrew', 'arabic': 'Arabic', 'spanish': 'Spanish', 'german': 'German',
@@ -283,14 +286,16 @@ def is_preview(task):
 
 
 def language_evidence(language):
-    """What is known about building in this language: ``{'language', 'level', 'note'}``."""
-    name = next((known for known in LANGUAGE_EVIDENCE if known.lower() == language.strip().lower()), None)
-    if name:
-        level, note = LANGUAGE_EVIDENCE[name]
-        return {'language': name, 'level': level, 'note': note}
-    return {'language': language.strip(), 'level': 'not_tested',
-            'note': f'No build in {language.strip()} has been recorded, so nobody knows how well it works. The checks that catch '
-                    'messages which describe themselves or give their label away read English only; here the two reviewers are the only check.'}
+    """What is known about building in this language: ``{'language', 'level', 'note', 'message_characters'}``."""
+    known = {name.lower(): name for name in (*MESSAGE_ROOM, *LANGUAGE_EVIDENCE)}
+    name = known.get(language.strip().lower(), language.strip())
+    level, note = LANGUAGE_EVIDENCE.get(name) or (
+        'not_tested', f'No build in {name} has been recorded, so nobody knows how well it works. The checks that catch '
+                      'messages which describe themselves or give their label away read English only; here the two reviewers are the only check.')
+    room = MESSAGE_ROOM.get(name)
+    if room:
+        note += f' Messages of up to about {room} characters fit in training; a longer one stops the build.'
+    return {'language': name, 'level': level, 'note': note, 'message_characters': room}
 
 
 def _size_text(parameters):

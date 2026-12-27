@@ -338,7 +338,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Anything it had to guess is marked Guessed. I can edit every field, and the plan updates. Every field changes the build or its test; the model size and the place it runs are shown as facts, because this computer decides them.
 - The plan names the model it will really train, the training time on this computer and each step.
 - If I asked for a size or a place the build will not use, "This build will differ from what you asked" shows each request beside what will happen, and I confirm once before I can start. A speed I asked for is marked as not promised, and is timed on the blind test.
-- The plan says how much evidence there is for the language: tested, little evidence or not tested yet. I can still build in an untested language.
+- The plan says how much evidence there is for the language: tested, little evidence or not tested yet. For the languages we counted, it also says how long one message can be. I can still build in an untested language.
 - Sorting and checks are supported jobs. Replies and pulling out fields are marked as previews.
 - The three examples can be built exactly as written, in every app language.
 - "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.

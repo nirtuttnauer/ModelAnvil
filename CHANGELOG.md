@@ -38,7 +38,7 @@ Numbers in parentheses are pull requests.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
 
-- Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model.
+- Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
 
 ### Fixed
 
@@ -62,11 +62,11 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- Build plans say what will really happen. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer.
-- Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks.
-- The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only.
-- The three example descriptions can be built exactly as written, in every app language.
-- The desktop app offers the training install only on Macs with Apple silicon. NVIDIA training is being tested and is not ready yet; AMD and Intel GPUs are not offered. Testers can still turn it on with `MODELANVIL_DESKTOP_TRAINING_DEVICE`, labelled untested.
+- Build plans say what will really happen. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
+- Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks. (337)
+- The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
+- The three example descriptions can be built exactly as written, in every app language. (337)
+- The desktop app offers the training install only on Macs with Apple silicon. NVIDIA training is being tested and is not ready yet; AMD and Intel GPUs are not offered. Testers can still turn it on with `MODELANVIL_DESKTOP_TRAINING_DEVICE`, labelled untested. (337)
 - The built-in CPU transformer trains and answers hundreds of times faster: the 4-step reference run that `setup_general_training_reference` installs went from 74 seconds to 0.2 seconds on a 4-CPU server, with the same trained weights. (333)
 - Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
 - Data Lab: each dataset version opens with a quiet panel icon at the end of its row, the same as Workflows and run history, instead of an "Inspect" button.

@@ -201,7 +201,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </dl>}
           {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
             <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
-            {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}</Notice>}
+            {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}
+            {plan.language.message_characters ? ` ${t('describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
         {plan && <section className="describe-plan" aria-labelledby="describe-plan-title" aria-live="polite">
           <header>

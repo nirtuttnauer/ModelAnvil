@@ -1,4 +1,5 @@
 """Describe-a-model specs: reading a paragraph, checking edits and planning the build."""
+import json
 import re
 from pathlib import Path
 
@@ -9,6 +10,7 @@ from rest_framework.test import APIClient
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
 from modelanvil.runners import model_spec
+from modelanvil.runners.training import hf_runtime
 
 
 SMALL = {'name': 'SmolLM2-135M-Instruct', 'parameters': 135_000_000}
@@ -174,6 +176,24 @@ class PlanTests(SimpleTestCase):
                 evidence = model_spec.plan({**spec, 'language': name}, {}, SMALL)['language']
                 self.assertEqual((evidence['language'], evidence['level']), (name, 'not_tested'))
                 self.assertIn('English only', evidence['note'])
+
+    def test_the_language_notice_says_how_long_a_message_can_be(self):
+        report = json.loads((Path(__file__).resolve().parents[2] / 'docs/engineering/language-evidence/token-counts.json').read_text())
+        self.assertEqual(report['limit'], hf_runtime.LIMITS['sequence_tokens'])
+        for language, counted in report['languages'].items():
+            with self.subTest(language=language):
+                evidence = model_spec.language_evidence(language.lower())
+                self.assertLessEqual(evidence['message_characters'], counted['characters_that_fit'])
+                self.assertIn(f'about {evidence["message_characters"]} characters', evidence['note'])
+        self.assertIsNone(model_spec.language_evidence('Klingon')['message_characters'])
+
+    def test_the_four_language_cases_are_complete(self):
+        data = json.loads((Path(__file__).resolve().parents[2] / 'docs/engineering/language-evidence/support-sorting.json').read_text(encoding='utf-8'))
+        self.assertGreaterEqual(len(data['cases']), 30)
+        self.assertEqual({case['label'] for case in data['cases']}, set(data['labels']))
+        for language in data['checked_by']:
+            texts = {case['text'][language].strip() for case in data['cases']}
+            self.assertEqual(len(texts - {''}), len(data['cases']), language)
 
     def test_reads_fields_after_pull(self):
         for text in ('Pull the invoice number, total and due date out of supplier emails as JSON',

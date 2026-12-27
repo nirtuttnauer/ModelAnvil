@@ -1,0 +1,424 @@
+{
+ "version": 1,
+ "job": "Sort customer support messages into billing, delivery, technical or account.",
+ "labels": [
+  "billing",
+  "delivery",
+  "technical",
+  "account"
+ ],
+ "source": {
+  "written_by": "Claude Opus 5.6",
+  "written_on": "2026-12-27",
+  "method": "Written for this project in English, then in the other three languages with the same meaning. No customer message was used.",
+  "license": "Apache-2.0"
+ },
+ "checked_by": {
+  "English": null,
+  "Hebrew": null,
+  "Spanish": null,
+  "German": null
+ },
+ "cases": [
+  {
+   "id": "billing-01",
+   "label": "billing",
+   "text": {
+    "English": "I was charged twice for my October subscription. Please refund one of the payments.",
+    "Hebrew": "חויבתי פעמיים על המינוי של אוקטובר. בבקשה תחזירו לי את אחד התשלומים.",
+    "Spanish": "Me cobraron dos veces la suscripción de octubre. Por favor, devuélvanme uno de los pagos.",
+    "German": "Mein Abo für Oktober wurde zweimal abgebucht. Bitte erstatten Sie mir eine der Zahlungen."
+   }
+  },
+  {
+   "id": "billing-02",
+   "label": "billing",
+   "text": {
+    "English": "Why did the price go up from 9 to 14 euros without any notice?",
+    "Hebrew": "למה המחיר עלה מ-9 ל-14 אירו בלי שום הודעה?",
+    "Spanish": "¿Por qué subió el precio de 9 a 14 euros sin ningún aviso?",
+    "German": "Warum ist der Preis ohne Ankündigung von 9 auf 14 Euro gestiegen?"
+   }
+  },
+  {
+   "id": "billing-03",
+   "label": "billing",
+   "text": {
+    "English": "I need an invoice with my company's tax number for the last order.",
+    "Hebrew": "אני צריך חשבונית עם מספר העוסק של החברה שלי על ההזמנה האחרונה.",
+    "Spanish": "Necesito una factura con el número fiscal de mi empresa para el último pedido.",
+    "German": "Ich brauche für die letzte Bestellung eine Rechnung mit der Steuernummer meiner Firma."
+   }
+  },
+  {
+   "id": "billing-04",
+   "label": "billing",
+   "text": {
+    "English": "The discount code was accepted but the full amount was taken from my card.",
+    "Hebrew": "קוד ההנחה התקבל, אבל ירד לי מהכרטיס הסכום המלא.",
+    "Spanish": "El código de descuento fue aceptado, pero me cobraron el importe completo en la tarjeta.",
+    "German": "Der Rabattcode wurde angenommen, aber von meiner Karte wurde der volle Betrag abgebucht."
+   }
+  },
+  {
+   "id": "billing-05",
+   "label": "billing",
+   "text": {
+    "English": "I returned the shoes two weeks ago and still have not got my money back.",
+    "Hebrew": "החזרתי את הנעליים לפני שבועיים ועדיין לא קיבלתי את הכסף בחזרה.",
+    "Spanish": "Devolví los zapatos hace dos semanas y todavía no me han reembolsado el dinero.",
+    "German": "Ich habe die Schuhe vor zwei Wochen zurückgeschickt und mein Geld immer noch nicht zurückbekommen."
+   }
+  },
+  {
+   "id": "billing-06",
+   "label": "billing",
+   "text": {
+    "English": "Can I pay in three instalments instead of all at once?",
+    "Hebrew": "אפשר לשלם בשלושה תשלומים במקום הכול בבת אחת?",
+    "Spanish": "¿Puedo pagar en tres plazos en lugar de todo de una vez?",
+    "German": "Kann ich in drei Raten zahlen statt alles auf einmal?"
+   }
+  },
+  {
+   "id": "billing-07",
+   "label": "billing",
+   "text": {
+    "English": "My bank says the payment went through, but your page shows it as unpaid.",
+    "Hebrew": "הבנק שלי אומר שהתשלום עבר, אבל אצלכם בעמוד זה מופיע כלא שולם.",
+    "Spanish": "Mi banco dice que el pago se realizó, pero en su página aparece como no pagado.",
+    "German": "Meine Bank sagt, die Zahlung sei durchgegangen, aber auf Ihrer Seite steht sie als unbezahlt."
+   }
+  },
+  {
+   "id": "billing-08",
+   "label": "billing",
+   "text": {
+    "English": "There is a fee of 4.50 on my statement that I do not recognise.",
+    "Hebrew": "יש בפירוט החיובים שלי עמלה של 4.50 שאני לא מזהה.",
+    "Spanish": "En mi extracto hay un cargo de 4,50 que no reconozco.",
+    "German": "Auf meiner Abrechnung steht eine Gebühr von 4,50, die ich nicht zuordnen kann."
+   }
+  },
+  {
+   "id": "billing-09",
+   "label": "billing",
+   "text": {
+    "English": "I cancelled during the free trial, on the sixth day out of fourteen, and I even have the email that confirms it. This morning I was charged for a whole year anyway. I did not agree to that and I want the full amount back this week.",
+    "Hebrew": "ביטלתי בתקופת הניסיון החינמית, ביום השישי מתוך ארבעה עשר, ויש לי אפילו אימייל שמאשר את זה. הבוקר חויבתי בכל זאת על שנה שלמה. לא הסכמתי לזה ואני רוצה את כל הסכום בחזרה השבוע.",
+    "Spanish": "Cancelé durante la prueba gratuita, el sexto día de catorce, e incluso tengo el correo que lo confirma. Esta mañana me cobraron igualmente un año entero. No acepté eso y quiero que me devuelvan todo el importe esta semana.",
+    "German": "Ich habe während der kostenlosen Probezeit gekündigt, am sechsten von vierzehn Tagen, und habe sogar die E-Mail, die das bestätigt. Heute Morgen wurde mir trotzdem ein ganzes Jahr berechnet. Dem habe ich nicht zugestimmt und ich möchte den vollen Betrag noch diese Woche zurück."
+   }
+  },
+  {
+   "id": "billing-10",
+   "label": "billing",
+   "text": {
+    "English": "Please switch my payment from credit card to bank transfer starting next month.",
+    "Hebrew": "בבקשה תעבירו את התשלום שלי מכרטיס אשראי להעברה בנקאית החל מהחודש הבא.",
+    "Spanish": "Por favor, cambien mi pago de tarjeta de crédito a transferencia bancaria a partir del próximo mes.",
+    "German": "Bitte stellen Sie meine Zahlung ab nächstem Monat von Kreditkarte auf Überweisung um."
+   }
+  },
+  {
+   "id": "delivery-01",
+   "label": "delivery",
+   "text": {
+    "English": "My parcel was due on Monday and it is still not here.",
+    "Hebrew": "החבילה שלי הייתה אמורה להגיע ביום שני והיא עדיין לא כאן.",
+    "Spanish": "Mi paquete debía llegar el lunes y todavía no está aquí.",
+    "German": "Mein Paket sollte am Montag kommen und ist immer noch nicht da."
+   }
+  },
+  {
+   "id": "delivery-02",
+   "label": "delivery",
+   "text": {
+    "English": "The tracking page has shown the same city for five days.",
+    "Hebrew": "עמוד המעקב מראה את אותה עיר כבר חמישה ימים.",
+    "Spanish": "La página de seguimiento muestra la misma ciudad desde hace cinco días.",
+    "German": "Die Sendungsverfolgung zeigt seit fünf Tagen dieselbe Stadt an."
+   }
+  },
+  {
+   "id": "delivery-03",
+   "label": "delivery",
+   "text": {
+    "English": "The courier left the box outside in the rain and everything inside is wet.",
+    "Hebrew": "השליח השאיר את הקופסה בחוץ בגשם וכל מה שבפנים רטוב.",
+    "Spanish": "El repartidor dejó la caja fuera bajo la lluvia y todo lo que hay dentro está mojado.",
+    "German": "Der Kurier hat den Karton draußen im Regen stehen lassen und alles darin ist nass."
+   }
+  },
+  {
+   "id": "delivery-04",
+   "label": "delivery",
+   "text": {
+    "English": "Can you send the order to my office instead of my home? It has not shipped yet.",
+    "Hebrew": "אפשר לשלוח את ההזמנה למשרד במקום הביתה? היא עוד לא יצאה.",
+    "Spanish": "¿Pueden enviar el pedido a mi oficina en vez de a mi casa? Aún no ha salido.",
+    "German": "Können Sie die Bestellung in mein Büro statt nach Hause schicken? Sie wurde noch nicht versendet."
+   }
+  },
+  {
+   "id": "delivery-05",
+   "label": "delivery",
+   "text": {
+    "English": "I ordered a blue lamp and a green one arrived.",
+    "Hebrew": "הזמנתי מנורה כחולה והגיעה ירוקה.",
+    "Spanish": "Pedí una lámpara azul y llegó una verde.",
+    "German": "Ich habe eine blaue Lampe bestellt und eine grüne ist angekommen."
+   }
+  },
+  {
+   "id": "delivery-06",
+   "label": "delivery",
+   "text": {
+    "English": "It says delivered, but nobody at home received anything.",
+    "Hebrew": "כתוב שזה נמסר, אבל אף אחד בבית לא קיבל כלום.",
+    "Spanish": "Dice que está entregado, pero nadie en casa recibió nada.",
+    "German": "Da steht zugestellt, aber niemand zu Hause hat etwas bekommen."
+   }
+  },
+  {
+   "id": "delivery-07",
+   "label": "delivery",
+   "text": {
+    "English": "Do you ship to the islands, and how many days does it take?",
+    "Hebrew": "אתם שולחים לאיים, וכמה ימים זה לוקח?",
+    "Spanish": "¿Hacen envíos a las islas y cuántos días tarda?",
+    "German": "Liefern Sie auf die Inseln, und wie viele Tage dauert das?"
+   }
+  },
+  {
+   "id": "delivery-08",
+   "label": "delivery",
+   "text": {
+    "English": "One of the four chairs was missing from the shipment.",
+    "Hebrew": "אחד מארבעת הכיסאות היה חסר במשלוח.",
+    "Spanish": "En el envío faltaba una de las cuatro sillas.",
+    "German": "In der Lieferung fehlte einer der vier Stühle."
+   }
+  },
+  {
+   "id": "delivery-09",
+   "label": "delivery",
+   "text": {
+    "English": "I took a day off work because your message said the washing machine would come between eight and twelve. At one o'clock the driver called to say he was in another town and would try again next week. I need a fixed day and a two hour window, not another guess.",
+    "Hebrew": "לקחתי יום חופש מהעבודה כי בהודעה שלכם נכתב שמכונת הכביסה תגיע בין שמונה לשתים עשרה. באחת הנהג התקשר ואמר שהוא בעיר אחרת וינסה שוב בשבוע הבא. אני צריך יום קבוע וחלון של שעתיים, לא עוד ניחוש.",
+    "Spanish": "Me tomé un día libre en el trabajo porque su mensaje decía que la lavadora llegaría entre las ocho y las doce. A la una el conductor llamó para decir que estaba en otra ciudad y que lo intentaría de nuevo la semana que viene. Necesito un día fijo y una franja de dos horas, no otra suposición.",
+    "German": "Ich habe mir einen Tag freigenommen, weil in Ihrer Nachricht stand, dass die Waschmaschine zwischen acht und zwölf Uhr kommt. Um ein Uhr rief der Fahrer an und sagte, er sei in einer anderen Stadt und versuche es nächste Woche wieder. Ich brauche einen festen Tag und ein Zeitfenster von zwei Stunden, nicht noch eine Schätzung."
+   }
+  },
+  {
+   "id": "delivery-10",
+   "label": "delivery",
+   "text": {
+    "English": "Please hold my package at the pickup point until Friday, I am travelling.",
+    "Hebrew": "בבקשה תשמרו את החבילה שלי בנקודת האיסוף עד יום שישי, אני בנסיעה.",
+    "Spanish": "Por favor, guarden mi paquete en el punto de recogida hasta el viernes, estoy de viaje.",
+    "German": "Bitte bewahren Sie mein Paket bis Freitag an der Abholstelle auf, ich bin verreist."
+   }
+  },
+  {
+   "id": "technical-01",
+   "label": "technical",
+   "text": {
+    "English": "The app closes by itself every time I open the camera.",
+    "Hebrew": "האפליקציה נסגרת מעצמה בכל פעם שאני פותח את המצלמה.",
+    "Spanish": "La aplicación se cierra sola cada vez que abro la cámara.",
+    "German": "Die App schließt sich jedes Mal von selbst, wenn ich die Kamera öffne."
+   }
+  },
+  {
+   "id": "technical-02",
+   "label": "technical",
+   "text": {
+    "English": "After the update the search box returns nothing, whatever I type.",
+    "Hebrew": "אחרי העדכון תיבת החיפוש לא מחזירה כלום, לא משנה מה אני מקליד.",
+    "Spanish": "Después de la actualización, el buscador no devuelve nada, escriba lo que escriba.",
+    "German": "Seit dem Update liefert das Suchfeld nichts mehr, egal was ich eingebe."
+   }
+  },
+  {
+   "id": "technical-03",
+   "label": "technical",
+   "text": {
+    "English": "The export file opens with strange symbols instead of letters.",
+    "Hebrew": "קובץ הייצוא נפתח עם סימנים מוזרים במקום אותיות.",
+    "Spanish": "El archivo exportado se abre con símbolos raros en lugar de letras.",
+    "German": "Die Exportdatei öffnet sich mit seltsamen Zeichen statt Buchstaben."
+   }
+  },
+  {
+   "id": "technical-04",
+   "label": "technical",
+   "text": {
+    "English": "Your website is blank in my browser, but it works on my phone.",
+    "Hebrew": "האתר שלכם ריק בדפדפן שלי, אבל בטלפון הוא עובד.",
+    "Spanish": "Su sitio web aparece en blanco en mi navegador, pero funciona en mi teléfono.",
+    "German": "Ihre Website bleibt in meinem Browser leer, auf dem Handy funktioniert sie aber."
+   }
+  },
+  {
+   "id": "technical-05",
+   "label": "technical",
+   "text": {
+    "English": "Notifications arrive hours late or not at all.",
+    "Hebrew": "ההתראות מגיעות באיחור של שעות או לא מגיעות בכלל.",
+    "Spanish": "Las notificaciones llegan con horas de retraso o no llegan.",
+    "German": "Benachrichtigungen kommen Stunden zu spät oder gar nicht an."
+   }
+  },
+  {
+   "id": "technical-06",
+   "label": "technical",
+   "text": {
+    "English": "The headphones connect, but there is sound only on the left side.",
+    "Hebrew": "האוזניות מתחברות, אבל יש צליל רק בצד שמאל.",
+    "Spanish": "Los auriculares se conectan, pero solo se oye por el lado izquierdo.",
+    "German": "Die Kopfhörer verbinden sich, aber der Ton kommt nur auf der linken Seite."
+   }
+  },
+  {
+   "id": "technical-07",
+   "label": "technical",
+   "text": {
+    "English": "I press Save and I get error 502. My text is gone.",
+    "Hebrew": "אני לוחץ על שמירה ומקבל שגיאה 502. הטקסט שלי נעלם.",
+    "Spanish": "Pulso Guardar y me sale el error 502. Mi texto ha desaparecido.",
+    "German": "Ich drücke auf Speichern und bekomme Fehler 502. Mein Text ist weg."
+   }
+  },
+  {
+   "id": "technical-08",
+   "label": "technical",
+   "text": {
+    "English": "The battery drains in two hours since the last version.",
+    "Hebrew": "מאז הגרסה האחרונה הסוללה נגמרת תוך שעתיים.",
+    "Spanish": "Desde la última versión, la batería se agota en dos horas.",
+    "German": "Seit der letzten Version ist der Akku nach zwei Stunden leer."
+   }
+  },
+  {
+   "id": "technical-09",
+   "label": "technical",
+   "text": {
+    "English": "I tried to import a table with about three thousand rows. The bar reached ninety percent, stayed there for twenty minutes, and then the page asked me to start again. I tried two browsers and a smaller file, and the same thing happened each time. How can I get my rows in?",
+    "Hebrew": "ניסיתי לייבא טבלה עם בערך שלושת אלפים שורות. הסרגל הגיע לתשעים אחוז, נתקע שם עשרים דקות, ואז העמוד ביקש ממני להתחיל מחדש. ניסיתי שני דפדפנים וקובץ קטן יותר, ובכל פעם קרה אותו דבר. איך אני מכניס את השורות שלי?",
+    "Spanish": "Intenté importar una tabla con unas tres mil filas. La barra llegó al noventa por ciento, se quedó ahí veinte minutos y luego la página me pidió que empezara de nuevo. Probé con dos navegadores y con un archivo más pequeño, y siempre pasó lo mismo. ¿Cómo puedo cargar mis filas?",
+    "German": "Ich habe versucht, eine Tabelle mit etwa dreitausend Zeilen zu importieren. Der Balken kam auf neunzig Prozent, blieb zwanzig Minuten dort stehen, und dann sollte ich von vorn beginnen. Ich habe zwei Browser und eine kleinere Datei probiert, und jedes Mal passierte dasselbe. Wie bekomme ich meine Zeilen hinein?"
+   }
+  },
+  {
+   "id": "technical-10",
+   "label": "technical",
+   "text": {
+    "English": "The video plays, but the picture freezes every few seconds.",
+    "Hebrew": "הסרטון מתנגן, אבל התמונה קופאת כל כמה שניות.",
+    "Spanish": "El vídeo se reproduce, pero la imagen se congela cada pocos segundos.",
+    "German": "Das Video läuft, aber das Bild friert alle paar Sekunden ein."
+   }
+  },
+  {
+   "id": "account-01",
+   "label": "account",
+   "text": {
+    "English": "I forgot my password and the reset email never arrives.",
+    "Hebrew": "שכחתי את הסיסמה ומייל האיפוס לא מגיע אף פעם.",
+    "Spanish": "Olvidé mi contraseña y el correo para restablecerla nunca llega.",
+    "German": "Ich habe mein Passwort vergessen und die E-Mail zum Zurücksetzen kommt nie an."
+   }
+  },
+  {
+   "id": "account-02",
+   "label": "account",
+   "text": {
+    "English": "Please change the email on my profile, I no longer use the old one.",
+    "Hebrew": "בבקשה תשנו את האימייל בפרופיל שלי, אני כבר לא משתמש בישן.",
+    "Spanish": "Por favor, cambien el correo de mi perfil, ya no uso el antiguo.",
+    "German": "Bitte ändern Sie die E-Mail-Adresse in meinem Profil, die alte benutze ich nicht mehr."
+   }
+  },
+  {
+   "id": "account-03",
+   "label": "account",
+   "text": {
+    "English": "I want to delete my profile and everything you store about me.",
+    "Hebrew": "אני רוצה למחוק את הפרופיל שלי ואת כל מה שאתם שומרים עליי.",
+    "Spanish": "Quiero eliminar mi perfil y todo lo que guardan sobre mí.",
+    "German": "Ich möchte mein Profil und alles löschen, was Sie über mich gespeichert haben."
+   }
+  },
+  {
+   "id": "account-04",
+   "label": "account",
+   "text": {
+    "English": "Someone logged in as me from another country last night.",
+    "Hebrew": "מישהו נכנס בשמי ממדינה אחרת אתמול בלילה.",
+    "Spanish": "Anoche alguien entró con mi usuario desde otro país.",
+    "German": "Letzte Nacht hat sich jemand aus einem anderen Land mit meinen Zugangsdaten angemeldet."
+   }
+  },
+  {
+   "id": "account-05",
+   "label": "account",
+   "text": {
+    "English": "How do I add my colleague as a second user?",
+    "Hebrew": "איך אני מוסיף את הקולגה שלי כמשתמש שני?",
+    "Spanish": "¿Cómo añado a mi compañero como segundo usuario?",
+    "German": "Wie füge ich meinen Kollegen als zweiten Benutzer hinzu?"
+   }
+  },
+  {
+   "id": "account-06",
+   "label": "account",
+   "text": {
+    "English": "I am locked out after three wrong attempts. Can you unlock me?",
+    "Hebrew": "ננעלתי בחוץ אחרי שלושה ניסיונות שגויים. אפשר לשחרר אותי?",
+    "Spanish": "Mi acceso quedó bloqueado tras tres intentos fallidos. ¿Pueden desbloquearlo?",
+    "German": "Nach drei falschen Versuchen bin ich gesperrt. Können Sie mich freischalten?"
+   }
+  },
+  {
+   "id": "account-07",
+   "label": "account",
+   "text": {
+    "English": "My name is spelled wrong on my profile and I cannot edit it.",
+    "Hebrew": "השם שלי כתוב לא נכון בפרופיל ואני לא מצליח לערוך אותו.",
+    "Spanish": "Mi nombre está mal escrito en mi perfil y no puedo corregirlo.",
+    "German": "Mein Name ist in meinem Profil falsch geschrieben und ich kann ihn nicht ändern."
+   }
+  },
+  {
+   "id": "account-08",
+   "label": "account",
+   "text": {
+    "English": "I have two profiles by mistake. Please merge them into one.",
+    "Hebrew": "יש לי שני פרופילים בטעות. בבקשה תאחדו אותם לאחד.",
+    "Spanish": "Tengo dos perfiles por error. Por favor, únanlos en uno solo.",
+    "German": "Ich habe versehentlich zwei Profile. Bitte führen Sie sie zu einem zusammen."
+   }
+  },
+  {
+   "id": "account-09",
+   "label": "account",
+   "text": {
+    "English": "I changed my phone number last month, and now the sign-in code goes to the old number, which belongs to somebody else. I cannot get in to change it, and the form asks me to sign in first. Please tell me how to prove that the profile is mine.",
+    "Hebrew": "החלפתי מספר טלפון בחודש שעבר, ועכשיו קוד הכניסה נשלח למספר הישן, ששייך כבר למישהו אחר. אני לא יכול להיכנס כדי לשנות אותו, והטופס דורש ממני להיכנס קודם. בבקשה תגידו לי איך להוכיח שהפרופיל שלי.",
+    "Spanish": "Cambié de número de teléfono el mes pasado y ahora el código de acceso llega al número antiguo, que es de otra persona. No puedo entrar para cambiarlo y el formulario me pide que primero inicie sesión. Díganme, por favor, cómo demostrar que el perfil es mío.",
+    "German": "Ich habe letzten Monat meine Telefonnummer gewechselt, und jetzt geht der Anmeldecode an die alte Nummer, die jemand anderem gehört. Ich komme nicht hinein, um sie zu ändern, und das Formular verlangt, dass ich mich zuerst anmelde. Bitte sagen Sie mir, wie ich beweisen kann, dass das Profil mir gehört."
+   }
+  },
+  {
+   "id": "account-10",
+   "label": "account",
+   "text": {
+    "English": "Turn on two-step sign-in for my user, please.",
+    "Hebrew": "תפעילו בבקשה כניסה דו-שלבית למשתמש שלי.",
+    "Spanish": "Activen el inicio de sesión en dos pasos para mi usuario, por favor.",
+    "German": "Bitte aktivieren Sie die Anmeldung in zwei Schritten für meinen Benutzer."
+   }
+  }
+ ]
+}
