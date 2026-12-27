@@ -1,0 +1,136 @@
+{
+  "build": "sort-short-customer-reviews",
+  "kept_as": "sort-customer-reviews-2026-12-27",
+  "built_on_commit": "e65126d",
+  "shown_by_commit": "1e9fd8183f6b4ba5513949fe6772990222f81ab7",
+  "verdict": "Too few cases to tell",
+  "case_count": 9,
+  "evaluation": {
+    "outcome": "too_few_cases",
+    "cases": 9,
+    "base_passed": 5,
+    "trained_passed": 8,
+    "wins": 3,
+    "losses": 0,
+    "base_score": 0.556,
+    "trained_score": 0.889,
+    "base_instructions": "Sort the user's message into exactly one of these labels: praise, complaint, question. Reply with the label only, nothing else.",
+    "p_value": 0.25,
+    "reason": "9 cases cannot be called a win or a loss; at least 30 are needed.",
+    "base_range": {
+      "lower": 0.2667,
+      "upper": 0.8112,
+      "confidence": 0.95,
+      "method": "wilson"
+    },
+    "trained_range": {
+      "lower": 0.565,
+      "upper": 0.9801,
+      "confidence": 0.95,
+      "method": "wilson"
+    },
+    "test_author": "unknown",
+    "test_authors": null
+  },
+  "cases": [
+    {
+      "input": "Honestly, for what I paid I expected much better quality. The price feels way too high for something that started falling apart after two weeks.",
+      "expected": "complaint",
+      "target": "complaint",
+      "base_answer": "complaint",
+      "trained_answer": "complaint",
+      "base_passed": true,
+      "trained_passed": true,
+      "base_score": 1.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "Ordered Monday and it showed up Wednesday afternoon, packed really well. Love how fast you guys got it to my door.",
+      "expected": "praise",
+      "target": "praise",
+      "base_answer": "praise",
+      "trained_answer": "praise",
+      "base_passed": true,
+      "trained_passed": true,
+      "base_score": 1.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "I ordered the blue medium on Monday and it still says processing—can you tell me when it will ship?",
+      "expected": "question",
+      "target": "question",
+      "base_answer": "complaint",
+      "trained_answer": "question",
+      "base_passed": false,
+      "trained_passed": true,
+      "base_score": 0.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "Oh great, my order arrived two days early and only one item was smashed this time. Truly outstanding packaging, love the extra crunch in my cereal.",
+      "expected": "complaint",
+      "target": "complaint",
+      "base_answer": "praise",
+      "trained_answer": "praise",
+      "base_passed": false,
+      "trained_passed": false,
+      "base_score": 0.0,
+      "trained_score": 0.0
+    },
+    {
+      "input": "I recieved my order way faster then expected and the quality is amazing, honestly best purchase Ive made all year. deff will be ordering again",
+      "expected": "praise",
+      "target": "praise",
+      "base_answer": "praise",
+      "trained_answer": "praise",
+      "base_passed": true,
+      "trained_passed": true,
+      "base_score": 1.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "What are your customer service hours on weekends? I'd like to ask about returning an item.",
+      "expected": "question",
+      "target": "question",
+      "base_answer": "complaint",
+      "trained_answer": "question",
+      "base_passed": false,
+      "trained_passed": true,
+      "base_score": 0.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "Why did I get charged twice and have to email three times just to get anyone to respond?",
+      "expected": "complaint",
+      "target": "complaint",
+      "base_answer": "complaint",
+      "trained_answer": "complaint",
+      "base_passed": true,
+      "trained_passed": true,
+      "base_score": 1.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "honestly my new headphones are amazing the battery lasts all day and they feel so comfortable i am really happy with this purchase",
+      "expected": "praise",
+      "target": "praise",
+      "base_answer": "praise",
+      "trained_answer": "praise",
+      "base_passed": true,
+      "trained_passed": true,
+      "base_score": 1.0,
+      "trained_score": 1.0
+    },
+    {
+      "input": "I orderd the blue one last week but it still hasnt came, can you tell me where my package is? Is it posible to change my adress?",
+      "expected": "question",
+      "target": "question",
+      "base_answer": "complaint",
+      "trained_answer": "question",
+      "base_passed": false,
+      "trained_passed": true,
+      "base_score": 0.0,
+      "trained_score": 1.0
+    }
+  ]
+}
