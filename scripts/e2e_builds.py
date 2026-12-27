@@ -27,7 +27,9 @@ def main():
     def train(ctx, args):
         revision = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
         run = f'e2e-{revision.pk}'
-        trained_on[run] = [(row['input'], row['answer']) for row in own_data.rows_of(prepared_manifest(revision))]
+        with pipeline.acting_for(revision):
+            prepared = prepared_manifest(revision)
+        trained_on[run] = [(row['input'], row['answer']) for row in own_data.rows_of(prepared)]
         return {'run': {'run_id': run}, 'steps': 30}
 
     def chat_with(ctx, model, **options):
