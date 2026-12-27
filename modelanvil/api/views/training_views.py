@@ -530,32 +530,11 @@ class TrainingRunViewSet(TenantScopedViewSet):
         if run.status in (TrainingRun.Status.COMPLETED, TrainingRun.Status.FAILED, TrainingRun.Status.CANCELLED):
             return Response({"detail": f"Run is already in terminal state '{run.status}'."}, status=status.HTTP_400_BAD_REQUEST)
 
-        from modelanvil.runners.training.registry import is_worker_run, finalize_job
-        from modelanvil.jobs.models import Job
-        if is_worker_run(run):
-            job = Job.all_objects.select_for_update().get(pk=run.job_id)
-            run = TrainingRun.all_objects.select_for_update().get(pk=run.pk)
-            if job.status in (Job.Status.SUCCEEDED, Job.Status.FAILED, Job.Status.CANCELLED, Job.Status.INTERRUPTED):
-                raise serializers.ValidationError('Job is already terminal.')
-            job.desired_action = Job.DesiredAction.CANCEL
-            if job.status == Job.Status.QUEUED:
-                job.status = Job.Status.CANCELLED
-                finalize_job(job, job.status)
-            job.save(update_fields=['desired_action', 'status', 'updated_at'])
-            run.refresh_from_db()
-        else:
-            run.status = TrainingRun.Status.CANCELLED
-            run.save(update_fields=['status', 'updated_at'])
-            # Cleanup old fixture jobs created before worker mode was separated.
-            if run.job:
-                run.job.desired_action = Job.DesiredAction.CANCEL
-                run.job.save(update_fields=['desired_action', 'updated_at'])
-            if run.resource_reservation_id:
-                from modelanvil.budgets.models import BudgetReservation
-                reservation = BudgetReservation.all_objects.filter(tenant_id=run.tenant_id,
-                    reservation_id=run.resource_reservation_id, state=BudgetReservation.State.RESERVED).first()
-                if reservation:
-                    reservation.release()
+        from modelanvil.runners.training.registry import cancel_run
+        try:
+            run = cancel_run(run)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
 
         return Response(self.get_serializer(run).data, status=status.HTTP_200_OK)
 

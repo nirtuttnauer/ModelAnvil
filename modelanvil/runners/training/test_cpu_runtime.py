@@ -215,6 +215,34 @@ class CpuRuntimeTests(TestCase):
         run = self.execute(run)
         self.assertEqual(run.checkpoints.get(step=4).weights_manifest['weights']['weights_sha256'], expected['weights_sha256'])
 
+    def build_with(self, run):
+        from modelanvil.builds.models import ModelBuild
+        from modelanvil.identity.models import Project, Team
+        team = Team.all_objects.create(tenant_id=self.tenant.pk, name='Builds', slug='cancel-builds')
+        project = Project.all_objects.create(tenant_id=self.tenant.pk, team=team, name='Builds', slug='cancel-builds')
+        return ModelBuild.all_objects.create(tenant_id=self.tenant.pk, project=project, name='tickets', spec={}, status='running',
+                                             step='train', training_run=str(run.run_id))
+
+    def cancel_build(self, build):
+        response = self.client.post(f'/api/v1/model-builds/{build.build_id}/cancel/', HTTP_X_PROJECT_ID=str(build.project_id))
+        self.assertEqual((response.status_code, response.data['status']), (200, 'cancelled'), response.content)
+
+    def test_cancelling_a_build_stops_its_queued_training(self):
+        run = self.launch()
+        self.cancel_build(self.build_with(run))
+        run.refresh_from_db()
+        self.assertEqual(run.status, 'cancelled'); self.assertIsNone(claim_job(self.worker))
+        self.assertEqual(BudgetReservation.all_objects.get().settled_amount, 0)
+
+    def test_training_of_a_cancelled_build_does_not_carry_on_after_a_restart(self):
+        run = self.launch(); descriptor = claim_job(self.worker)
+        self.cancel_build(self.build_with(run))
+        # The worker goes away before it hears about the cancel; the next one must not pick the job up again.
+        JobAttempt.all_objects.filter(attempt_id=descriptor['attempt_id']).update(lease_expires_at=timezone.now() - timedelta(seconds=1))
+        reconcile_expired_leases()
+        self.assertIsNone(claim_job(self.worker)); run.refresh_from_db()
+        self.assertNotIn(run.status, ('pending', 'running', 'completed'))
+
     def test_queued_cancel_and_exhausted_retry_settle_reservation(self):
         run = self.launch()
         response = self.client.post(f'/api/v1/training-runs/{run.run_id}/cancel/')
