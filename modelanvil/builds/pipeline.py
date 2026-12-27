@@ -257,6 +257,18 @@ def rank_teacher(model):
     return (external, 0 if external else size_in_name(model.get('name') or str(model.get('id'))))
 
 
+def planned_teacher(tenant, project, chosen=''):
+    """The teacher a plan names: ``{'id', 'name', 'outside'}``. Outside means the text leaves this computer.
+
+    A local teacher that nobody chose has no id: the largest one is picked when writing starts."""
+    from modelanvil.runners.external_inference import catalog
+    connected = catalog(tenant, project)
+    found = next((m for m in connected if not chosen or m['id'] == chosen), None)
+    if found:
+        return {'id': found['id'], 'name': found['name'], 'outside': True}
+    return {'id': chosen, 'name': '', 'outside': False}
+
+
 def pick_teacher(ctx, build):
     """``(model id, note)``. The teacher writes and reviews every example, so the strongest available model is used."""
     if build.teacher_model:
@@ -264,6 +276,9 @@ def pick_teacher(ctx, build):
     from modelanvil.agent_access.tools import rows
     models = [m for m in rows(ctx.ok('GET', '/inference/models/', 'Listing chat models'))
               if not m.get('training_run_id') and not m.get('deployment')]
+    if (build.plan.get('teacher') or {}).get('outside') is False:
+        # The plan said nothing leaves this computer, so a provider connected since then is not used.
+        models = [m for m in models if m.get('owned_by') != 'external-provider']
     if not models:
         raise StepError('No chat model is available to write examples. Download a model in Models first.')
     choice = max(models, key=rank_teacher)

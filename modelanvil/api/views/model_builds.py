@@ -1,4 +1,6 @@
 """Model builds: start one from a spec, watch it, approve its test cases, cancel it."""
+import json
+
 from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, serializers
@@ -95,19 +97,20 @@ class ModelBuilds(APIView):
         teacher = data.get('teacher_model') or ''
         if not isinstance(teacher, str) or len(teacher) > 128:
             raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
-        accepted = data.get('accept_differences', False)
-        if type(accepted) is not bool:
-            raise serializers.ValidationError({'accept_differences': 'Send true or false.'})
+        accepted = data.get('accept_differences', [])
+        if not isinstance(accepted, list) or not all(isinstance(key, str) for key in accepted):
+            raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
         project = project_or_400()
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk))
-        unmet = model_spec.differences(plan)
-        if unmet and not accepted:
-            raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in unmet)
-                                               + ' Send accept_differences true once the person agrees, or change the spec.'})
+        planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy)
+        needed = model_spec.difference_keys(plan)
+        if set(needed) - set(accepted):
+            raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in model_spec.differences(plan))
+                                               + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
-                                          deploy_policy=deploy, teacher_model=teacher, host=request.get_host(),
+                                          deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])

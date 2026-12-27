@@ -322,7 +322,9 @@ def compare(spec, base):
                              f'which has {_size_text(base["parameters"])}.'})
     if spec['device'] is not None:
         from django.conf import settings
-        met = spec['device'] == 'laptop' or (spec['device'] == 'server' and not settings.MODELANVIL_DESKTOP)
+        # The desktop app and a development checkout run on the person's own computer; a production install is a server.
+        own = settings.MODELANVIL_DESKTOP or settings.DEBUG
+        met = own if spec['device'] == 'laptop' else spec['device'] == 'server' and not settings.MODELANVIL_DESKTOP
         rows.append({'code': 'device', 'status': 'met' if met else 'different', 'requested': spec['device'], 'actual': 'this_computer',
                      'text': f'You asked for a model that runs on a {spec["device"]}. It will run on this computer, where ModelAnvil runs.'})
     if spec['latency_ms'] is not None:
@@ -337,6 +339,11 @@ def differences(plan):
     return [row for row in plan.get('comparison') or [] if row['status'] == 'different']
 
 
+def difference_keys(plan):
+    """Names each difference with what the build will do instead, so agreeing to one plan never agrees to a changed one."""
+    return [f'{row["code"]}:{row["actual"]}' for row in differences(plan)]
+
+
 def writing(spec, pace=None):
     """How many examples the teacher writes and about how long that takes, as ``minutes: [low, high]``.
 
@@ -347,10 +354,11 @@ def writing(spec, pace=None):
             'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)]}
 
 
-def plan(spec, compute=None, trains=None, pace=None):
+def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_better'):
     """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
 
     ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
+    ``teacher`` comes from ``pipeline.planned_teacher()``; ``deploy`` is the build's 'if_better' or 'never'.
     """
     from modelanvil.runners.training import advisor
     if spec['task'] is None:
@@ -363,6 +371,8 @@ def plan(spec, compute=None, trains=None, pace=None):
     # Specs saved before the test was counted separately get the default test size.
     spec = {'test_cases': TEST_COUNTS[0], **spec}
     training_examples = spec['examples']
+    outside = teacher if teacher and teacher['outside'] else None
+    writer = f'{outside["name"]}, a model outside this computer, writes' if outside else 'A teacher model writes'
     write = writing(spec, pace)
     write_low = max(1, round(write['minutes'][0]))
     write_high = max(write_low + 1, round(write['minutes'][1]))
@@ -377,16 +387,16 @@ def plan(spec, compute=None, trains=None, pace=None):
         warnings.append(f'Training settings could not be planned yet: {exc}')
     steps = [
         {'id': 'write', 'title': 'Write examples', 'automatic': True,
-         'detail': f'A larger teacher model writes {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
-                   f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'},
+         'detail': f'{writer} {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
+                   f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'
+                   + (f' Your description and every example are sent to its provider, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.' if outside else '')},
         {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
          'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
                    + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},
         {'id': 'approve', 'title': 'You approve 10 test cases', 'automatic': False,
          'detail': 'The one step that needs you: check that the test cases ask for the right thing.'},
         {'id': 'train', 'title': 'Train', 'automatic': True,
-         'detail': (f'{base["name"]} with {METHOD_LABEL.get(advice["method"], advice["method"])}, '
-                    f'{advice["epochs"]} epochs on {training_examples} examples.') if advice else f'{base["name"]} on {training_examples} examples.'},
+         'detail': f'{base["name"]} learns from the examples that pass review, up to {training_examples}. A tenth of them only check its progress.'},
         ({'id': 'evaluate', 'title': 'Answer the blind test side by side', 'automatic': True,
           'detail': 'Both models answer the blind test. You read the answers next to each other; there is no score or verdict.'} if preview else
          {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
@@ -395,14 +405,17 @@ def plan(spec, compute=None, trains=None, pace=None):
          'detail': 'Served from this computer. Export a 4-bit GGUF file from Models when you need one for another device.'},
         ({'id': 'deploy', 'title': 'Deploying is up to you', 'automatic': True,
           'detail': 'A preview is never deployed by the build. If you like its answers, deploy it from Models.'} if preview else
+         {'id': 'deploy', 'title': 'Deploying is up to you', 'automatic': True,
+          'detail': 'Deploying is turned off for this build. If the result is good, deploy it from Models.'} if deploy == 'never' else
          {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
           'detail': 'Served behind an OpenAI-compatible endpoint only if it scored better than the base model. The previous version stays one click away.'}),
     ]
     return {'base_model': base, 'support': {'level': 'preview' if preview else 'supported', 'reason': PREVIEW_REASON.get(spec['task'], '') if preview else ''},
             'comparison': compare(spec, base), 'language': language_evidence(spec['language']),
-            'advice': advice, 'writing': write, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
+            'teacher': teacher, 'advice': advice, 'writing': write, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 
-METHOD_LABEL = {'full': 'a full fine-tune', 'lora': 'a LoRA adapter', 'qlora': 'a QLoRA adapter'}
+# One to write, one for a reply's answer and two to review; a rejected example is tried once more (builds/teacher.py).
+CALLS_PER_EXAMPLE = '3 to 8'
 METRIC_LABEL = {'label': 'exact label accuracy', 'json_match': 'share of fields extracted exactly',
                 'token_f1': 'word overlap with the reference answer', 'regex': 'a pattern match'}

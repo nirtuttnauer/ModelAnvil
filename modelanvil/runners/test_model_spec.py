@@ -139,7 +139,7 @@ class PlanTests(SimpleTestCase):
 
     def test_requests_the_build_meets_are_not_differences(self):
         for text, base in (('A 135M model that sorts notes into a and b on my laptop', SMALL), ('A 1.7B model that sorts notes into a and b, offline', LARGE)):
-            with self.subTest(text=text):
+            with self.subTest(text=text), override_settings(MODELANVIL_DESKTOP=True):
                 plan, rows = self.rows(text, base)
                 self.assertEqual({row['status'] for row in rows.values()}, {'met'})
                 self.assertEqual(model_spec.differences(plan), [])
@@ -150,6 +150,7 @@ class PlanTests(SimpleTestCase):
         for desktop, status in ((True, 'different'), (False, 'met')):
             with self.subTest(desktop=desktop), override_settings(MODELANVIL_DESKTOP=desktop):
                 self.assertEqual(self.rows(text, LARGE)[1]['device']['status'], status)
+                self.assertNotEqual(self.rows('Sort notes into a and b on my laptop', LARGE)[1]['device']['status'], status)
 
     def test_only_sorting_and_checks_are_supported(self):
         self.assertEqual([task for task in model_spec.TASKS if not model_spec.is_preview(task)], ['classification', 'guardrail'])

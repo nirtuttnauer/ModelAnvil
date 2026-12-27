@@ -27,6 +27,8 @@ export type SpecPlan = {
   /** Previews show answers side by side: no verdict, and the build never deploys them. */
   support: { level: 'supported' | 'preview'; reason: string };
   comparison: SpecRequest[]; language: LanguageEvidence;
+  /** Who writes the examples. outside: the description and the examples leave this computer. */
+  teacher?: { id: string; name: string; outside: boolean } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
@@ -49,7 +51,7 @@ export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
 
-export function draftSpec(token: string, body: { description: string } | { spec: ModelSpec }, signal?: AbortSignal) {
+export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never' }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
 }
 
@@ -63,6 +65,9 @@ export function formatSize(parameters: number): string {
 export function differences(plan: SpecPlan | null | undefined): SpecRequest[] {
   return (plan?.comparison || []).filter(item => item.status === 'different');
 }
+
+/** What the API needs to hear back for each accepted difference: its code and what the build does instead. */
+export const acceptedDifferences = (plan: SpecPlan | null | undefined) => differences(plan).map(item => `${item.code}:${item.actual}`);
 
 /** Identifies a set of differences, so accepting one set never accepts a later, different one. */
 export function differencesKey(plan: SpecPlan | null | undefined): string {

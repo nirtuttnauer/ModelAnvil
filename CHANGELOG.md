@@ -69,7 +69,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- Build plans say what will really happen. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
+- Build plans say what will really happen. The plan names a teacher that runs outside this computer and says its provider may charge. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
 - Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks. (337)
 - The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
 - The three example descriptions can be built exactly as written, in every app language. (337)

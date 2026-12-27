@@ -860,7 +860,7 @@ def _build_view(data: dict) -> dict:
                        "description": "For example: 'Sort support tickets into billing, access and technical, in English.'"}},
       required=("description",), read_only=True, idempotent=True)
 def describe_model(ctx, args):
-    data = ctx.ok("POST", "/model-specs/draft/", "Reading the description", body={"description": args["description"]})
+    data = ctx.ok("POST", "/model-specs/draft/", "Reading the description", body={"description": args["description"], "deploy": "never"})
     plan = data.get("plan")
     if plan is None:
         return {"spec": data.get("spec"), "assumptions": data.get("assumptions"), "plan": None,
@@ -868,11 +868,14 @@ def describe_model(ctx, args):
                         "(classification), check them against a policy (guardrail), pull out fields (extraction, a preview) or write replies "
                         "(chat, a preview). Then describe it again with that job named."}
     unmet = [row["text"] for row in plan.get("comparison") or [] if row.get("status") == "different"]
+    keys = [f"{row['code']}:{row['actual']}" for row in plan.get("comparison") or [] if row.get("status") == "different"]
+    outside = (plan.get("teacher") or {}).get("outside")
     return {"spec": data.get("spec"), "assumptions": data.get("assumptions"),
-            "plan": {key: plan.get(key) for key in ("base_model", "support", "comparison", "language", "steps", "warnings")},
+            "plan": {key: plan.get(key) for key in ("base_model", "support", "comparison", "language", "teacher", "steps", "warnings")},
             "next": ("This build will not do everything that was asked. Tell the person each difference: " + " ".join(unmet) + " Only if they "
-                     "agree, pass spec to start_model_build with accept_differences true." if unmet else
-                     "Check the assumptions and the language note with the person, then pass spec to start_model_build.")}
+                     "agree, pass spec to start_model_build with accept_differences " + json.dumps(keys) + "." if unmet else
+                     "Check the assumptions and the language note with the person, then pass spec to start_model_build.")
+                    + (" Also tell the person that the examples are written by a model outside this computer, whose provider may charge." if outside else "")}
 
 
 @tool("start_model_build", "Build a model from a spec", TRAINING,
@@ -883,8 +886,9 @@ def describe_model(ctx, args):
       {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
        "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
-       "accept_differences": {"type": "boolean", "default": False,
-                              "description": "True only after the person agreed to every 'different' row of the plan's comparison."},
+       "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
+                              "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
+                                             "as describe_model's next line gives them."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
       required=("spec",))
@@ -894,7 +898,7 @@ def start_model_build(ctx, args):
         raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
                         "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
     body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy,
-            "accept_differences": bool(args.get("accept_differences", False))}
+            "accept_differences": list(args.get("accept_differences") or [])}
     if args.get("teacher_model"):
         body["teacher_model"] = args["teacher_model"]
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))

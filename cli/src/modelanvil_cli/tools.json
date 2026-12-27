@@ -1614,9 +1614,13 @@
     "additionalProperties": false,
     "properties": {
      "accept_differences": {
-      "default": false,
-      "description": "True only after the person agreed to every 'different' row of the plan's comparison.",
-      "type": "boolean"
+      "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, as describe_model's next line gives them.",
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "type": "array"
      },
      "deploy": {
       "default": "never",

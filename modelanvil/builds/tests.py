@@ -300,8 +300,43 @@ class BuildFlowTests(TestCase):
         self.assertIn('run on this computer', refused.content.decode())
         self.assertFalse(ModelBuild.all_objects.exists())
         self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'accept_differences': 'yes'}, format='json').status_code, 400)
-        started = self.start(accept_differences=True)
+        phone_only = {'spec': self.spec, 'accept_differences': ['device:this_computer']}
+        self.assertEqual(self.client.post('/api/v1/model-builds/', phone_only, format='json').status_code, 400)
+        other_model = {'spec': self.spec, 'accept_differences': ['device:this_computer', 'model_size:1']}
+        self.assertEqual(self.client.post('/api/v1/model-builds/', other_model, format='json').status_code, 400)
+        started = self.start(accept_differences=model_spec.difference_keys(model_spec.plan(self.spec)))
         self.assertEqual([row['code'] for row in started['plan']['comparison']], ['model_size', 'device'])
+
+    def test_the_plan_names_an_outside_teacher_and_the_build_uses_it(self):
+        listed = [{'id': 'far', 'name': 'Far Model'}, {'id': 'other', 'name': 'Other Model'}]
+        with patch('modelanvil.runners.external_inference.catalog', return_value=listed):
+            started = self.start()
+            chosen = self.start(teacher_model='other')
+            near = self.start(teacher_model='local-id')
+            drafted = self.client.post('/api/v1/model-specs/draft/', {'spec': self.spec, 'teacher_model': 'other', 'deploy': 'never'}, format='json').json()['plan']
+        write = {step['id']: step for step in started['plan']['steps']}['write']['detail']
+        self.assertEqual((started['teacher_model'], started['plan']['teacher']), ('far', {'id': 'far', 'name': 'Far Model', 'outside': True}))
+        self.assertIn('Far Model, a model outside this computer', write)
+        self.assertIn('sent to its provider, which may charge you', write)
+        self.assertEqual((chosen['teacher_model'], chosen['plan']['teacher']['name']), ('other', 'Other Model'))
+        self.assertEqual((near['teacher_model'], near['plan']['teacher']['outside']), ('local-id', False))
+        self.assertEqual(drafted['teacher']['name'], 'Other Model')
+        self.assertIn('turned off', {step['id']: step for step in drafted['steps']}['deploy']['detail'])
+
+    def test_a_provider_connected_later_is_not_used_by_a_local_plan(self):
+        started = self.start()
+        self.assertFalse(started['plan']['teacher']['outside'])
+        build = ModelBuild.all_objects.get(build_id=started['build_id'])
+        listing = lambda models: type('Ctx', (), {'ok': lambda self, *a, **k: {'data': models}})()  # noqa: E731
+        far = {'id': 'far', 'name': 'Far Model', 'owned_by': 'external-provider'}
+        self.assertEqual(pipeline.pick_teacher(listing([far, {'id': 'near', 'name': 'Near-1B'}]), build)[0], 'near')
+        with self.assertRaises(pipeline.StepError):
+            pipeline.pick_teacher(listing([far]), build)
+
+    def test_a_build_that_never_deploys_says_so_in_its_plan(self):
+        details = lambda started: {step['id']: step for step in started['plan']['steps']}['deploy']['detail']  # noqa: E731
+        self.assertIn('turned off', details(self.start(deploy='never')))
+        self.assertIn('only if it scored better', details(self.start(deploy='if_better')))
 
     def test_a_build_needs_a_chosen_job(self):
         spec = model_spec.draft('Help me with customers')['spec']

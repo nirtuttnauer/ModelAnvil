@@ -1,4 +1,6 @@
 """MCP tools for model builds: describe a model, start a build, follow it, approve its blind test, cancel it."""
+import json
+
 from unittest import mock
 
 from django.core.cache import cache
@@ -52,7 +54,9 @@ class BuildToolTests(AgentAccessTestCase):
         refused = self.call("start_model_build", {"spec": described["spec"]})
         self.assertTrue(refused["isError"])
         self.assertFalse(ModelBuild.all_objects.exists())
-        self.data(self.call("start_model_build", {"spec": described["spec"], "accept_differences": True}))
+        keys = [f"{row['code']}:{row['actual']}" for row in described["plan"]["comparison"] if row["status"] == "different"]
+        self.assertIn(json.dumps(keys), described["next"])
+        self.data(self.call("start_model_build", {"spec": described["spec"], "accept_differences": keys}))
 
     def test_an_unclear_job_is_a_question_for_the_person(self):
         described = self.data(self.call("describe_model", {"description": "Help me with customers"}))

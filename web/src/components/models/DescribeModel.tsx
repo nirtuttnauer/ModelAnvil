@@ -5,7 +5,7 @@ import { BuildProgress } from './BuildProgress';
 import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
@@ -76,7 +76,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: true } : {}), ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -91,11 +91,14 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     void read(description);
   }, [initialText]);
 
+  // The plan names the teacher and says whether the build deploys, so it follows both choices.
+  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}) };
+
   async function read(description: string) {
     const id = ++generation.current;
     setBusy('drafting'); setError(''); setApplied(false);
     try {
-      const result = await draftSpec(token, { description });
+      const result = await draftSpec(token, { description, ...choices });
       if (id !== generation.current) return;
       edited.current = false;
       setDraft(result); setSpec(result.spec); setLabels(result.spec.labels.join(', '));
@@ -110,13 +113,13 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     const timer = setTimeout(async () => {
       setBusy('replanning'); setError('');
       try {
-        const result = await draftSpec(token, { spec });
+        const result = await draftSpec(token, { spec, ...choices });
         if (id === generation.current) setDraft(current => current ? { ...result, assumptions: current.assumptions } : result);
       } catch (e) { if (id === generation.current) setError(errorMessage(e)); }
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token]);
+  }, [spec, token, teacher, deploy]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);
@@ -216,6 +219,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               return t(range.unit === 'hours' ? 'describe.writingHours' : 'describe.writingMinutes', { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
+          {plan.teacher?.outside && <Notice tone="caution" as="p"><strong>{t('describe.outsideTitle', { model: plan.teacher.name })}</strong>{' '}{t('describe.outsideNote')}{teachers.length > 1 ? ` ${t('describe.outsideChoice')}` : ''}</Notice>}
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
           <ol className="describe-steps">
             {plan.steps.map((step, index) => <li key={step.id} data-human={!step.automatic || undefined}>
@@ -236,11 +240,11 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {unmet.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
-          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => setTeacher(event.target.value)}
+          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
             options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
-            {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => setDeploy(event.target.checked)} disabled={disabled || !!busy} />}
+            {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
           <div data-ui="actions">
             <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
