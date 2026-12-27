@@ -922,7 +922,7 @@ def list_model_builds(ctx, args):
 
 @tool("get_model_build", "Check a model build", READ,
       "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and "
-      "cases, and where it is served. Pass wait_seconds to wait until it "
+      "cases, where it is served, and in sent what left this computer (never the text; not_recorded is not the same as nothing). Pass wait_seconds to wait until it "
       "finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
       {"build_id": UUID, **WAIT}, required=("build_id",), read_only=True, idempotent=True)
 def get_model_build(ctx, args):

@@ -23,6 +23,8 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (PRNUM)
+- A check that a build on this computer reaches nothing outside it: `scripts/local_only_build.py` runs a complete build with outside connections refused and names any address that was tried. (PRNUM)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.
 - Bring your labels from Label Studio and Argilla: upload a Label Studio JSON export or an Argilla export (2.x records, flattened or Hub datasets, and 1.x Hub datasets) straight into Fine-tune. Only human labels are used, never predictions or suggestions; a ground-truth annotation or a strict majority decides when people disagree, and the preview says how many tasks were left out and why.

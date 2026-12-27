@@ -17,10 +17,16 @@ export type BuildSummary = {
 };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
+/** One connected model asked for one purpose. Calls include the failed and repeated ones. */
+export type SentCalls = { provider: string; host: string; model: string; upstream_model: string; purpose: 'writing' | 'checking';
+  kinds: ('description' | 'rules' | 'labels' | 'examples')[]; calls: number; failed: number; retries: number; first_at: string; last_at: string };
+export type SentRecord = { state: 'not_recorded' | 'nothing' | 'sent'; calls: SentCalls[]; downloads: { name: string; revision: string; host: string }[] };
 export type BuildDetail = BuildSummary & {
   teacher_model: string;
   /** Who the person let write the examples; `not_recorded` for builds from before this was saved. */
   teacher_choice?: { where: 'not_recorded' } | (Omit<TeacherOption, 'id'> & { model: string });
+  /** What the build sent outside this computer, without the text; `not_recorded` for builds from before this was kept. */
+  sent?: SentRecord;
   test_cases: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;

@@ -252,6 +252,9 @@ jobs:
           .venv/bin/python manage.py bootstrap_dev
           make check
           MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false .venv/bin/python scripts/golden_path.py --train --steps 3
+      # A whole build in its real processes; any attempt to reach outside this computer fails it by address.
+      - name: Build a tiny model with outside connections refused
+        run: .venv/bin/python scripts/local_only_build.py --tiny
   desktop-macos:
     needs: changes
     if: needs.changes.outputs.desktop == 'true'
