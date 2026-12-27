@@ -355,7 +355,7 @@ def _cancelled(build):
     return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
 
-def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), private=(), pause=lambda: False):
+def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), pause=lambda: False):
     """Let the teacher write one set of examples into ``build.<field>``, saving after each. Returns whether it is complete.
 
     Every finished example is saved, so a build that was paused or restarted carries on after the last one."""
@@ -386,7 +386,7 @@ def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), private=()
     try:
         chat = chat_with(ctx, model, seed=build_seed(build) + seed + SEEDS_PER_EXAMPLE * len(done), place=place, beat=lambda: _renew(build))
         written = teacher.write_examples(brief, chat, seed=PLAN_SEED + seed, progress=progress, cancelled=stop,
-                                         dimensions=build.result.get('dimensions'), done=done, taken=taken, private=private)
+                                         dimensions=build.result.get('dimensions'), done=done, taken=taken)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
     setattr(build, field, written['examples'])
@@ -442,8 +442,9 @@ def fill_gaps(build, ctx):
     if not wanted:
         _written(build, 'skipped', 'Not needed: your own examples are enough to train on, so no teacher model was used.')
         return
-    private = [*(row['input'] for row in own_rows(build)['rows']), *fixed_tests.kept_apart(build)]
-    if _write(build, ctx, 'write', 'examples', fill_brief(build.spec, wanted), seed=0, private=private, pause=lambda: _another_test_is_due(build)):
+    rows = [row['input'] for row in own_rows(build)['rows']]
+    if _write(build, ctx, 'write', 'examples', fill_brief(build.spec, wanted), seed=0, pause=lambda: _another_test_is_due(build),
+              taken=lambda: [*rows, *fixed_tests.kept_apart(ModelBuild.all_objects.get(pk=build.pk))]):
         finish_filling(build, wanted, build.result.get('teacher_warning', ''))
 
 

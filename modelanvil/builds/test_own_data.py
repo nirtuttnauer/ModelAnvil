@@ -233,7 +233,7 @@ class FillTests(SimpleTestCase):
             if 'write the one message they send' in messages[0]['content']:
                 return next(replies, None) or fake_chat()(messages, *args)
             return fake_chat()(messages, *args)
-        examples = teacher.write_examples(self.brief, chat, private=[secret])['examples']
+        examples = teacher.write_examples(self.brief, chat, taken=lambda: [secret])['examples']
         self.assertEqual(examples[0]['status'], 'repeat')
         self.assertFalse([e for e in examples if e['status'] == 'verified' and teacher.similarity(e['input'], secret) >= teacher.NEAR_COPY])
         self.assertNotIn(secret, ''.join(asked))
