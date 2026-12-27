@@ -1,0 +1,96 @@
+import { expect, openPage, signUp, test, uniqueEmail } from './fixtures';
+
+// Reading, checking, splitting and scoring use the real API. Only the models and the trainer are
+// stand-ins (scripts/e2e_builds.py), so this journey needs no GPU.
+const TOPICS = {
+  billing: ['invoice shows a wrong amount', 'card was charged twice', 'refund has not arrived', 'receipt is missing'],
+  bugs: ['app crashes on start', 'export button does nothing', 'screen stays blank', 'search returns an error'],
+  other: ['please update my address', 'which plan includes training', 'thanks for the quick help', 'when does the office open'],
+};
+const PRODUCTS = ['Aster', 'Birch', 'Cedar', 'Dahlia', 'Elm', 'Fern', 'Ginkgo', 'Hazel', 'Iris', 'Juniper'];
+const CITIES = ['Haifa', 'Lisbon', 'Oslo', 'Lima', 'Kyoto', 'Quito', 'Turin'];
+
+/** 200 labelled messages, no two alike, plus two labels spelled differently and one pair that contradicts itself. */
+function tickets(): string {
+  const labels = Object.keys(TOPICS) as (keyof typeof TOPICS)[];
+  const rows = Array.from({ length: 200 }, (_, n) => {
+    const label = labels[n % 3];
+    return [`${PRODUCTS[n % 10]} ${CITIES[n % 7]} order ${1000 + n} ticket ${5000 + 7 * n}: ${TOPICS[label][n % 4]}`, label];
+  });
+  rows.push(['Delivery came to the wrong door in Porto', 'Billing'], ['Two discounts missing from order 77', 'Billing']);
+  rows.push(['Password reset mail never comes', 'bugs'], ['Password reset mail never comes', 'other']);
+  return ['Ticket,Team', ...rows.map(row => row.join(','))].join('\n');
+}
+
+test('a build from my own file: labels, checks, fixes, split and scorecard', async ({ page }) => {
+  await signUp(page, { name: 'Data Owner', email: uniqueEmail(), password: 'my-own-rows-123' });
+  await openPage(page, 'training', 'Fine-tune');
+  const card = page.locator('.describe-model');
+  await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+
+  const choose = card.getByRole('region', { name: 'Use my examples' });
+  await choose.getByLabel('A file from this computer').setInputFiles({ name: 'tickets.csv', mimeType: 'text/csv', buffer: Buffer.from(tickets()) });
+  await choose.getByLabel('Training data structure').selectOption('prompt_response');
+  await choose.getByLabel('Prompt column').selectOption({ label: 'ticket' });
+  await choose.getByLabel('Response column').selectOption({ label: 'team' });
+  await expect(choose.getByText('204 rows can be read', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Draft my model' }).click();
+
+  // The labels and their counts come from the file.
+  const panel = card.getByRole('region', { name: 'Your examples' });
+  await expect(panel.getByText('tickets, version 1')).toBeVisible({ timeout: 20_000 });
+  await expect(panel.getByRole('row', { name: 'billing 67' })).toBeVisible();
+  await expect(card.getByText(/202 of your 204 rows are used: 172 to train on and 30 for the blind test/)).toBeVisible();
+
+  // Joining a label and removing the contradiction each make a new version, and can be undone.
+  await panel.getByRole('button', { name: 'Join into "billing"' }).click();
+  await expect(panel.getByText('tickets, version 2')).toBeVisible();
+  await expect(panel.getByRole('row', { name: 'billing 69' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Undo' }).click();
+  await expect(panel.getByRole('row', { name: 'Billing Few rows 2' })).toBeVisible();
+  await panel.getByRole('button', { name: 'Join into "billing"' }).click();
+  await expect(panel.getByRole('row', { name: 'billing 69' })).toBeVisible();
+  await expect(panel.getByText('Password reset mail never comes')).toHaveCount(2);
+  await panel.getByRole('button', { name: 'Remove these 2 rows' }).click();
+  await expect(panel.getByText('No problems found in 204 rows.')).toBeVisible();
+
+  await card.getByLabel('Let me approve the test cases first').uncheck();
+  await card.getByRole('button', { name: 'Build it overnight' }).click();
+
+  // Every row is accounted for, and the score comes from the person's own rows.
+  const rows = card.getByRole('region', { name: 'Your examples' });
+  await expect(rows.locator('[data-count="test"]')).toHaveText('Blind test30', { timeout: 30_000 });
+  await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on172');
+  await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out2');
+  await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
+  const score = card.getByRole('region', { name: 'Scorecard' });
+  await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 40_000 });
+  await expect(score.getByText('The score measures agreement with your own answers.', { exact: false })).toBeVisible();
+});
+
+test('the start waits for the labels to be settled, and removing the examples goes back to a described build', async ({ page }) => {
+  await signUp(page, { name: 'Label Owner', email: uniqueEmail(), password: 'my-own-rows-123' });
+  await openPage(page, 'training', 'Fine-tune');
+  const card = page.locator('.describe-model');
+  await card.getByLabel('What should your model do?').fill('Sort support tickets into billing, bugs and refunds');
+  await card.getByLabel('A file from this computer').setInputFiles({ name: 'support.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n').replace('Ticket,Team', 'message,label')) });
+  await expect(card.getByText('200 rows can be read', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Draft my model' }).click();
+  await expect(card.getByText('Your description and your file name different labels')).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByRole('button', { name: 'Choose which labels to use first' })).toBeDisabled();
+  await card.getByRole('button', { name: 'Use the labels in my file' }).click();
+  await expect(card.getByRole('button', { name: 'Build it overnight' })).toBeEnabled();
+
+  await card.getByRole('button', { name: 'Build without them' }).click();
+  await expect(card.getByRole('region', { name: 'Your examples' })).toHaveCount(0);
+  await expect(card.getByLabel('Training examples')).toBeVisible();
+
+  // The same file again: its name is taken, so this copy is saved under a dated one.
+  await card.getByRole('button', { name: 'Edit description' }).click();
+  await card.getByLabel('A file from this computer').setInputFiles({ name: 'support.csv', mimeType: 'text/csv',
+    buffer: Buffer.from('message,label\nhello there,a\ngood morning,a\nnice to meet you,a\nbye now,b\nsee you soon,b\nuntil tomorrow,b\n') });
+  await card.getByRole('button', { name: 'Draft my model' }).click();
+  await expect(card.getByText(/support \d{4}-\d\d-\d\d .*, version 1/)).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByRole('button', { name: 'Fix first: Too few rows' })).toBeDisabled();
+});

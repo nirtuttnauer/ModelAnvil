@@ -1,5 +1,6 @@
 /** Describe a model in words: the spec the server reads from it, and the plan that builds it. Changes nothing. */
 import { apiRequest } from './client.ts';
+import type { ExamplesReport } from './build-examples.ts';
 
 export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
@@ -20,7 +21,11 @@ export type SpecStep = { id: 'write' | 'hold_out' | 'approve' | 'train' | 'evalu
 export type SpecRequest =
   | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
   | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
+  | LabelDifference
   | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
+/** The description and the person's examples name different labels. `actual` identifies this exact difference. */
+export type LabelDifference = { code: 'labels'; status: 'different'; requested: string[]; actual: string; text: string;
+  only_in_examples: { label: string; count: number }[]; only_in_description: string[] };
 export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string; message_characters: number | null };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
@@ -36,7 +41,8 @@ export type SpecPlan = {
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
-export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
+export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
+  /** What the server found in the person's own examples, when the build starts from them. */ examples?: ExamplesReport | null };
 
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
 export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
@@ -51,7 +57,7 @@ export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
 
-export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never' }, signal?: AbortSignal) {
+export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never'; dataset_revision?: string | number }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
 }
 

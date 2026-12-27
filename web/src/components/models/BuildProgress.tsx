@@ -8,6 +8,7 @@ import {
 } from '../../api/model-builds';
 import { t, type MessageKey } from '../../i18n';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
+import { RowCounts } from './OwnExamples';
 import './build-progress.css';
 
 const POLL_MS = 4000;
@@ -75,6 +76,11 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
           {step.note && <p>{step.note}</p>}</div>
       </li>)}
     </ol>
+    {build.source && build.split && <section className="build-rows" aria-labelledby={`rows-${build.build_id}`}>
+      <h4 id={`rows-${build.build_id}`}>{t('own.report')}</h4>
+      <p className="muted" dir="auto">{t('own.version', { name: build.source.dataset_name, version: build.source.revision_no })}</p>
+      <RowCounts split={build.split} />
+    </section>}
     {waiting && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
       <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
       <p className="muted">{t('build.approveIntro')}</p>

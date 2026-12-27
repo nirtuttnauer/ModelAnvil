@@ -350,7 +350,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-17 Build my model overnight
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
-- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
+- Without examples of my own, the teacher model writes them; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
 - If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
@@ -372,6 +372,18 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
 - "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+
+### FT-19 Build from my own examples
+**As a** person with answered messages from my work, **I want** to build a model from them **so that** it learns my answers and is tested on them.
+- Where: `#training?tab=configure`, "Use my examples" under the description in "Describe the model you want". I choose a CSV, JSON or JSONL file (up to 16 MB and 1,000 rows), or a saved dataset. For a file I check the columns first; a message column beside a label column is recognized.
+- The job and the labels come from my answers, with how many rows each label has. When the answers do not show the job, I am asked. When my description names other labels than my file, I see both and must choose before I can start.
+- "Check before you start" lists rows that are too long, copies, the same message with different answers (side by side), rows with several turns, answers that are not a label, labels spelled two ways, labels with too few rows, and likely private details. Each has a count and one next step. More than 12 labels, or fewer than 8 usable rows, stops the start, and the button says why.
+- Removing rows or joining labels saves a new version of the dataset; the earlier one stays, and Undo goes back to it.
+- Rows for the blind test are set aside first: at least 30 when there are enough, spread over the labels. Rows of one group stay on one side, and no copy of a test row is trained on. With too few rows the result is "Too few cases to tell".
+- A teacher model is used only when a label has fewer than 8 rows left to train on. It writes training rows only, never test cases, and is never shown my rows. When nothing is missing, no chat model is needed.
+- The build shows the dataset and version it used, and counts every row: trained on, blind test, left out and why, and added by a teacher model. A later version of the dataset does not change it.
+- "Build without them" goes back to a build from the description alone.
+- **Limit:** a message and its answer must fit in 128 tokens, about 410 characters in English and less in other languages. Longer rows are left out and listed.
 
 ## 5. Run report
 

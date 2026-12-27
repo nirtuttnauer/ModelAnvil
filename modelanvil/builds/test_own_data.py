@@ -19,7 +19,7 @@ from modelanvil.artifacts.models import DatasetRevision, LineageEdge
 from modelanvil.builds import own_data, pipeline, teacher
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
-from modelanvil.core.tenancy import reset_context
+from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import training_allowance
@@ -398,6 +398,13 @@ class OwnBuildTests(TestCase):
                 self.assertEqual((started['source']['revision_id'], started['source']['revision_no'], started['source']['dataset_name']), (revision['revision_id'], 1, fmt))
                 self.assertEqual(started['source']['mapping'], {'mode': 'prompt_response', 'prompt_field': 'ticket', 'response_field': 'team'} if fmt == 'csv' else {'mode': 'auto'})
                 self.post(f'model-builds/{started["build_id"]}/cancel', {})
+
+    def test_a_build_from_another_workspace_just_before_does_not_get_in_the_way(self):
+        """One runner carries every workspace's builds, so the last one's workspace must not decide what this build may read."""
+        started = self.start(self.upload()['id'])
+        set_active_tenant(uuid.uuid4())
+        set_active_project(uuid.uuid4())
+        self.run_build(started['build_id'], self.models())
 
     def test_a_later_version_does_not_change_the_build(self):
         revision = self.upload()

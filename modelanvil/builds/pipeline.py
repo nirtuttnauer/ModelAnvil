@@ -15,7 +15,7 @@ import math
 import re
 import time
 import zlib
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 from statistics import median
 
@@ -26,6 +26,7 @@ from django.utils.dateparse import parse_datetime
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil.builds import own_data, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
+from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
 
 log = logging.getLogger(__name__)
 CLAIM = timedelta(minutes=10)
@@ -379,6 +380,21 @@ def finish_filling(build, wanted, warning):
     _next(build, 'write', note=f'The teacher model wrote {sum(kept.values())} training rows for what was short. None are in the blind test. {warning}'.strip())
 
 
+@contextmanager
+def acting_for(build):
+    """Read as this build's workspace and project. One runner serves every workspace, and the last build's must not linger.
+
+    Keep it around single reads: views imported inside it would be tied to this one workspace."""
+    before = get_active_tenant(), get_active_project()
+    set_active_tenant(build.tenant_id)
+    set_active_project(build.project_id)
+    try:
+        yield
+    finally:
+        set_active_tenant(before[0])
+        set_active_project(before[1])
+
+
 def own_rows(build):
     """The rows of the exact dataset version this build was started from, examined for its spec."""
     from modelanvil.api.resource_inspection import prepared_manifest
@@ -387,7 +403,8 @@ def own_rows(build):
     if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):
         raise StepError('The dataset version this build was started from is no longer available.')
     try:
-        prepared = prepared_manifest(revision)
+        with acting_for(build):
+            prepared = prepared_manifest(revision)
     except (ValueError, OSError) as exc:
         raise StepError(f'The examples could not be read. {exc if isinstance(exc, ValueError) else ""}'.strip()) from None
     return own_data.examine(prepared, build.spec, guided_tokenizer())

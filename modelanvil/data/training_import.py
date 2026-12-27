@@ -160,6 +160,11 @@ def mapped_record(record, mapping, number):
     return result
 
 
+# A column of messages beside a column of short answers is a labelled file, such as a support export.
+MESSAGE_COLUMNS = ('message', 'text', 'ticket', 'review', 'comment', 'sentence', 'question', 'input')
+LABEL_COLUMNS = ('label', 'category', 'answer', 'class', 'topic', 'intent', 'sentiment')
+
+
 def inspect_training_source(raw, source_mapping=None):
     records, summary = read_source(raw)
     columns = list(dict.fromkeys(key for record in records for key in record))
@@ -174,6 +179,8 @@ def inspect_training_source(raw, source_mapping=None):
         if pair:
             recommended = {'mode': 'prompt_response', 'prompt_field': pair[0], 'response_field': pair[1]}
             if pair[0] == 'instruction' and 'input' in columns: recommended['context_field'] = 'input'
+        elif labelled := next(((a, b) for a in MESSAGE_COLUMNS if a in columns for b in LABEL_COLUMNS if b in columns), None):
+            recommended = {'mode': 'prompt_response', 'prompt_field': labelled[0], 'response_field': labelled[1]}
         elif 'text' in columns:
             recommended = {'mode': 'text', 'text_field': 'text'}
     if recommended['mode'] != 'auto':
@@ -201,7 +208,7 @@ def validate_training_source(records, source, source_mapping=None):
     columns = list(dict.fromkeys(key for record in records for key in record))
     required = set(mapping[key] for key in mapping if key != 'mode') if mapping else set()
     missing = {column: [] for column in columns}
-    missing_rows, invalid_rows, formatting, duplicates, whitespace = set(), set(), [], [], []
+    missing_rows, invalid_rows, formatting, duplicates, whitespace, blank = set(), set(), [], [], [], []
     seen, sample_ids, unique_rows = {}, set(), []
     for number, record in enumerate(records, 1):
         empty = {column for column in columns if record.get(column) is None or isinstance(record.get(column), str) and not record[column].strip()}
@@ -231,7 +238,9 @@ def validate_training_source(records, source, source_mapping=None):
             sample_ids.add(row['sample_id'])
         except ValueError as exc:
             invalid_rows.add(number)
-            if not empty_required:
+            if empty_required:
+                blank.append(number)
+            else:
                 formatting.append({'row': number, 'message': str(exc)})
             continue
         digest = content_digest(row)
@@ -257,6 +266,8 @@ def validate_training_source(records, source, source_mapping=None):
                        'message': 'Leading or trailing whitespace is present. Check formatting; text is preserved exactly as supplied.'})
     health = health_report(unique_rows)
     issues.extend(health.pop('issues'))
+    if blank and len(blank) < len(records):
+        health['fixable']['missing_values'] = blank
     return {'health': health, 'checked_rows': len(records), 'invalid_rows': len(invalid_rows), 'missing_value_rows': len(missing_rows),
             'duplicate_rows': len(duplicates), 'formatting_error_rows': len(formatting), 'issues': issues,
             'mapping': mapping or {'mode': 'auto'}, 'can_prepare': not invalid_rows}
