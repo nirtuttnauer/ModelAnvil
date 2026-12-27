@@ -357,7 +357,7 @@ def plan(spec, compute=None, trains=None):
           'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'}),
         {'id': 'package', 'title': 'Make it ready to use', 'automatic': True,
          'detail': 'Served from this computer. Export a 4-bit GGUF file from Models when you need one for another device.'},
-        ({'id': 'deploy', 'title': 'Deploying is up to you', 'automatic': False,
+        ({'id': 'deploy', 'title': 'Deploying is up to you', 'automatic': True,
           'detail': 'A preview is never deployed by the build. If you like its answers, deploy it from Models.'} if preview else
          {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
           'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'}),

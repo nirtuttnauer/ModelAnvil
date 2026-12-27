@@ -27,7 +27,7 @@
   .describe-ask h3, .describe-ask p { margin: 0; }
   .describe-ask h3 { font-size: var(--type-16); }
   .describe-ask-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-12); }
-  .describe-ask-choice { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; gap: var(--space-4) var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-14); text-align: start; cursor: pointer; }
+  .describe-ask-choice { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; justify-content: flex-start; white-space: normal; gap: var(--space-4) var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-14); text-align: start; cursor: pointer; }
   .describe-ask-choice .muted { flex-basis: 100%; font-size: var(--type-13); }
   .describe-ask-choice .describe-step-title { margin-inline-end: 0; }
   .describe-ask-choice:hover:not(:disabled) { border-color: var(--primary-border); background: var(--primary-surface); }

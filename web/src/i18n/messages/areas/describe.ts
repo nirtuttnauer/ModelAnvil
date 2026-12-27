@@ -71,7 +71,7 @@ export const describe = {
   'describe.realSize': ['{model}, {size} parameters', '{model}, {size} פרמטרים', '{model}, {size} parámetros', '{model}, {size} Parameter'],
   'describe.realDevice': ['It runs on this computer', 'הוא רץ על המחשב הזה', 'Se ejecuta en este ordenador', 'Es läuft auf diesem Computer'],
   'describe.realSpeed': ['Not promised. It is timed on the blind test, on this computer', 'לא מובטח. הזמן נמדד במבחן העיוור, על המחשב הזה', 'No se promete. Se mide en la prueba ciega, en este ordenador', 'Nicht zugesagt. Es wird im Blindtest auf diesem Computer gemessen'],
-  'describe.askedDevice': ['Runs on: {device}', 'רץ על: {device}', 'Se ejecuta en: {device}', 'Läuft auf: {device}'],
+  'describe.askedDevice': ['{device}', '{device}', '{device}', '{device}'],
   'describe.askedSpeed': ['Answers within {ms} ms', 'תשובה תוך {ms} מ״ש', 'Respuestas en {ms} ms', 'Antworten in {ms} ms'],
   'describe.youAsked': ['You asked for: {asked}', 'ביקשתם: {asked}', 'Pediste: {asked}', 'Sie wollten: {asked}'],
   'describe.differencesTitle': ['This build will differ from what you asked', 'הבנייה תהיה שונה ממה שביקשתם', 'Esta construcción será distinta de lo que pediste', 'Dieser Build weicht von Ihrem Wunsch ab'],
