@@ -13,6 +13,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import signal
 import subprocess
@@ -27,8 +28,48 @@ MANAGE = str(ROOT / 'manage.py')
 PROVIDERS = {'echo': ('E2E echo provider', 'e2e-echo-1', 'Echo'), 'second': ('E2E second provider', 'e2e-second-1', 'Second')}
 
 
+# A workspace of its own for model builds, so a build never shows up on the bootstrap workspace's screens.
+BUILDS_KEY = 'mkv_e2e_builds_owner_key_1234567890'
+
+
+OPENINGS = {
+    'billing': ['My card was charged twice', 'The invoice shows the wrong amount', 'I still wait for my refund', 'Your receipt lists a plan I never chose',
+                'Why did the monthly price go up', 'My discount is missing', 'I paid but it still says overdue', 'Please send me a new invoice'],
+    'access': ['I cannot sign in', 'The reset link never arrives', 'My password stopped working', 'It says my account is locked',
+               'The code from my phone is refused', 'I lost the phone I sign in with', 'A new colleague has no invitation', 'I am signed out every few minutes'],
+    'technical': ['The app crashes when I open a report', 'Uploads stop at ninety percent', 'The page stays white', 'Search finds nothing at all',
+                  'Export gives me an empty file', 'Notifications arrive hours late', 'The dashboard loads forever', 'Buttons do nothing on my tablet'],
+}
+CONTEXTS = ['since the update this morning', 'and my boss needs it before noon', 'even after restarting the laptop twice', 'while I am travelling in Spain',
+            'which never happened last year', 'and nobody answered the chat yesterday', 'for the second time this week', 'on both Chrome and Safari',
+            'right before our big launch', 'and I already tried everything in the help pages']
+
+
+def teacher_reply(messages):
+    """What a teacher model says when a build asks it for examples (modelanvil/builds/teacher.py), or None for ordinary chat.
+
+    It writes support messages for the label asked for, never the same one twice in a build, and its reviewers know the right label."""
+    system, asked = str(messages[0].get('content')), str(messages[-1].get('content'))
+    if 'You design diverse test data' in system:
+        return json.dumps([{'name': 'tone', 'values': ['calm', 'in a hurry']}, {'name': 'length', 'values': ['short', 'long']}])
+    if 'write the one message they send' in system:
+        label = re.search(r'correct label is "([^"]+)"', asked)
+        openings = OPENINGS.get(label.group(1) if label else '', OPENINGS['technical'])
+        n = teacher_reply.count = teacher_reply.count + 1
+        return f'{openings[n % len(openings)]} {CONTEXTS[(n // len(openings)) % len(CONTEXTS)]}.'
+    if 'careful reviewer of training data' in system:
+        label = next((label for label, openings in OPENINGS.items() if any(opening in asked for opening in openings)), 'pass')
+        return f'LABEL: {label}\nREASON: It fits.'
+    return None
+
+
+teacher_reply.count = 0
+
+
 def reply_for(model, messages):
     """Deterministic answer so tests and snapshots never depend on a real model."""
+    if messages and (written := teacher_reply(messages)) is not None:
+        return written
     last = next((m.get('content') for m in reversed(messages) if m.get('role') == 'user'), '')
     if isinstance(last, list):
         last = ' '.join(part.get('text', '') for part in last if isinstance(part, dict))
@@ -101,17 +142,27 @@ def main():
         'p = Project.all_objects.order_by("created_at").first(); '
         'print(json.dumps({"tenant": str(p.tenant_id), "project": str(p.pk)}))'), env=env, capture=True).strip().splitlines()[-1])
     key = f'{scope["tenant"]}:{scope["project"]}'
+    builds = json.loads(manage('shell', '-c', (
+        'import json; from modelanvil.identity.models import ApiKey, Project, Team, Tenant, hash_api_key; '
+        'from modelanvil.runners.training.managed import training_allowance; '
+        't = Tenant.objects.create(slug="e2e-builds", name="Builds workspace"); '
+        'team = Team.all_objects.create(tenant_id=t.pk, name="Builds", slug="builds"); '
+        'p = Project.all_objects.create(tenant_id=t.pk, team=team, name="Support tickets", slug="support-tickets"); '
+        f'ApiKey.objects.create(tenant=t, name="Builds owner", role="owner", secret_hash=hash_api_key("{BUILDS_KEY}")); '
+        'training_allowance(t.pk, allow_new=True); '
+        'print(json.dumps({"tenant": str(t.pk), "project": str(p.pk)}))'), env=env, capture=True).strip().splitlines()[-1])
     endpoint = f'http://127.0.0.1:{provider.server_port}/v1/chat/completions'
-    env['MODELANVIL_EXTERNAL_PROVIDERS'] = json.dumps({key: {
-        slug: {'name': name, 'endpoint': endpoint, 'model': upstream, 'credential_id': 'e2e'}
-        for slug, (name, upstream, _) in PROVIDERS.items()}})
-    env['MODELANVIL_EXTERNAL_PROVIDER_KEYS'] = json.dumps({key: {'e2e': 'e2e-test-key'}})
-    # The project's privacy policy must opt in to the installed provider before chat can use it.
-    manage('shell', '-c', (
-        'from modelanvil.core.models import ProjectPrivacyPolicy; from modelanvil.runners import external_inference; '
-        f'targets = [t["id"] for t in external_inference.installed_targets("{scope["tenant"]}", "{scope["project"]}")]; '
-        f'ProjectPrivacyPolicy.all_objects.update_or_create(tenant_id="{scope["tenant"]}", project_id="{scope["project"]}", '
-        'defaults={"external_generation_targets": targets})'), env=env)
+    providers = {slug: {'name': name, 'endpoint': endpoint, 'model': upstream, 'credential_id': 'e2e'} for slug, (name, upstream, _) in PROVIDERS.items()}
+    scopes = {key: (scope, providers), f'{builds["tenant"]}:{builds["project"]}': (builds, {'echo': {**providers['echo'], 'name': 'E2E teacher'}})}
+    env['MODELANVIL_EXTERNAL_PROVIDERS'] = json.dumps({name: installed for name, (_, installed) in scopes.items()})
+    env['MODELANVIL_EXTERNAL_PROVIDER_KEYS'] = json.dumps({name: {'e2e': 'e2e-test-key'} for name in scopes})
+    # Each project's privacy policy must opt in to the installed providers before chat can use them.
+    for place, _ in scopes.values():
+        manage('shell', '-c', (
+            'from modelanvil.core.models import ProjectPrivacyPolicy; from modelanvil.runners import external_inference; '
+            f'targets = [t["id"] for t in external_inference.installed_targets("{place["tenant"]}", "{place["project"]}")]; '
+            f'ProjectPrivacyPolicy.all_objects.update_or_create(tenant_id="{place["tenant"]}", project_id="{place["project"]}", '
+            'defaults={"external_generation_targets": targets})'), env=env)
 
     server = subprocess.Popen([sys.executable, MANAGE, 'runserver', f'127.0.0.1:{options.port}', '--noreload'], cwd=ROOT, env=env)
     # The live channel (presence, cursors, change events) shares the same database.
@@ -119,9 +170,13 @@ def main():
     # Model builds run for real except for the models and the trainer.
     builds = subprocess.Popen([sys.executable, str(ROOT / 'scripts' / 'e2e_builds.py')], cwd=ROOT, env=env)
 
+    # Carries model builds up to training, which needs a GPU.
+    runner = subprocess.Popen([sys.executable, MANAGE, 'run_model_builds', '--interval', '1'], cwd=ROOT, env=env)
+
     def stop(signum, frame):
         builds.terminate()
         live.terminate()
+        runner.terminate()
         server.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
@@ -130,6 +185,7 @@ def main():
     finally:
         builds.terminate()
         live.terminate()
+        runner.terminate()
         provider.shutdown()
         if not options.state_dir:
             shutil.rmtree(state, ignore_errors=True)

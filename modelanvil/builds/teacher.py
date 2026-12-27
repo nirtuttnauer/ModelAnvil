@@ -258,15 +258,33 @@ def overlap(first, second):
     return shared / (len(first) + len(second) - shared)
 
 
+def same_words(a, b):
+    """The same message once case, spacing and punctuation are ignored."""
+    first, second = re.findall(r'\w+', a.casefold()), re.findall(r'\w+', b.casefold())
+    return first == second if first or second else a.strip() == b.strip()
+
+
 def similarity(a, b):
     return overlap(words_in(a), words_in(b))
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), private=()):
+def is_copy(a, b):
+    """Whether one message repeats the other, exactly or nearly."""
+    return same_words(a, b) or similarity(a, b) >= NEAR_COPY
+
+
+def _copied(message, examples, others):
+    """The kept example, or the message kept elsewhere, that this message repeats."""
+    kept = (e['input'] for e in examples if e['status'] == 'verified')
+    return next((other for other in (*kept, *others) if is_copy(message, other)), None)
+
+
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), taken=lambda: (), private=()):
     """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
 
     ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
     starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
+    ``taken()`` returns messages kept elsewhere, such as the blind test's: a near-copy of one is dropped like any other.
 
     ``brief['wanted']`` asks for that many examples of each target instead of an even plan. ``private`` are the person's
     own messages: a written message that is a near-copy of one is thrown away, and the teacher is never shown their text.
@@ -286,13 +304,13 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
         if cancelled():
             break
         example = {**cell, 'input': '', 'answer': '', 'status': 'rejected', 'verdicts': [], 'rewritten': False}
-        previous, objections = '', []
+        previous, objections, others = '', [], list(taken())
         for attempt in range(2):
             message = clean_message(chat(generator_messages(brief, cell, objections, previous), 96, 0.9))
-            copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+            copy = _copied(message, examples, others)
             if copy and attempt == 0:
-                message = clean_message(chat(generator_messages(brief, cell, avoid=copy['input']), 96, 0.9))
-                copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+                message = clean_message(chat(generator_messages(brief, cell, avoid=copy), 96, 0.9))
+                copy = _copied(message, examples, others)
             if message and any(overlap(words_in(message), words) >= NEAR_COPY for words in own):
                 example.update(input=message, status='repeat', rewritten=attempt > 0)
                 continue
@@ -349,6 +367,8 @@ def extra_cell(dimensions, brief, examples, seed):
     """
     if brief.get('wanted'):
         return missing_cell(dimensions, brief, examples, seed)
+    if brief.get('fill'):
+        return _missing_cell(dimensions, brief, examples, seed)
     if brief['mode'] != 'label' or len(examples) >= 2 * brief['count']:
         return None
     share = max(1, brief['count'] // len(brief['labels']))
@@ -378,6 +398,23 @@ def missing_cell(dimensions, brief, examples, seed):
     rng = random.Random(f'{seed}:{len(examples)}')
     dimension = rng.choice(dimensions)
     return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': target}
+def _missing_cell(dimensions, brief, examples, seed):
+    """One more try at a target that is short of its exact share, for a blind test, whose size decides what it can show.
+
+    Stops at three times the planned attempts, and gives up on a target that has never passed in twice its share."""
+    if len(examples) >= 3 * brief['count']:
+        return None
+    short = {}
+    for target, share in quotas(brief, brief['count']).items():
+        tried = [e for e in examples if e['target'] == target]
+        kept = sum(e['status'] == 'verified' for e in tried)
+        if kept < share and (kept or len(tried) < 2 * share):
+            short[target] = share - kept
+    if not short:
+        return None
+    rng = random.Random(f'{seed}:{len(examples)}')
+    dimension = rng.choice(dimensions)
+    return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': max(short, key=short.get)}
 
 
 def training_floor(brief):

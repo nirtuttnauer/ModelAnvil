@@ -28,6 +28,7 @@ export const own = {
   'own.drop.contradiction': ['Same message, different answers', 'אותה הודעה, תשובות שונות', 'Mismo mensaje, respuestas distintas', 'Gleiche Nachricht, verschiedene Antworten'],
   'own.drop.copy': ['Copies of another row', 'עותקים של שורה אחרת', 'Copias de otra fila', 'Kopien einer anderen Zeile'],
   'own.drop.reserved': ['Kept for testing by the dataset', 'שמורות לבדיקה באוסף הנתונים', 'Reservadas para pruebas en el conjunto', 'Vom Datensatz für Tests reserviert'],
+  'own.drop.repeats_test': ['Same as a blind test case', 'זהות למקרה במבחן העיוור', 'Iguales a un caso de la prueba ciega', 'Gleich wie ein Fall im Blindtest'],
   'own.drop.removed_before': ['Removed from the dataset earlier', 'הוסרו מאוסף הנתונים קודם', 'Quitadas antes del conjunto', 'Früher aus dem Datensatz entfernt'],
   'own.labels': ['Labels in your file', 'התוויות בקובץ', 'Etiquetas de tu archivo', 'Labels in Ihrer Datei'],
   'own.label': ['Label', 'תווית', 'Etiqueta', 'Label'],

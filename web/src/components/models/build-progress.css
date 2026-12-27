@@ -17,6 +17,7 @@
   .build-approve, .build-scorecard, .build-rows { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
   .build-approve h4, .build-scorecard h4, .build-rows h4 { margin: 0; font-size: var(--type-16); }
   .build-approve p, .build-rows > p { margin: 0; }
+  .build-approval { margin: 0; }
   .build-how { display: grid; gap: var(--space-8); margin: 0; padding-inline-start: var(--space-20); color: var(--text-secondary); }
   .build-anyway { display: grid; gap: var(--space-8); justify-items: start; }
   .build-anyway p { margin: 0; }

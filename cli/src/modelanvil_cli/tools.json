@@ -130,6 +130,62 @@
     "idempotentHint": false,
     "openWorldHint": false,
     "readOnlyHint": false,
+    "title": "Correct a build's blind test"
+   },
+   "description": "Pass on a person's correction to the blind test of a build that is waiting for review: change a case's message or expected answer, remove a case, put a removed one back, or add one the person gave you. Only make changes the person asked for; the test is theirs. A message that copies a training example is refused. Afterwards call approve_model_build once the person agrees.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "correct",
+       "remove",
+       "put_back",
+       "add"
+      ],
+      "type": "string"
+     },
+     "build_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "case_id": {
+      "description": "The case's id from get_model_build, such as c4. Not used by add.",
+      "maxLength": 12,
+      "type": "string"
+     },
+     "expected": {
+      "description": "The right answer; for a sorting job, one of its labels. Needed to add.",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "input": {
+      "description": "The message. Needed to add; optional when correcting.",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "build_id",
+     "action"
+    ],
+    "type": "object"
+   },
+   "name": "change_build_test_case",
+   "scope": "training:write",
+   "title": "Correct a build's blind test"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
     "title": "Chat with a model"
    },
    "description": "Send chat messages to a model in the project and get its reply. Use list_chat_models for ids.",
@@ -1609,7 +1665,7 @@
     "readOnlyHint": false,
     "title": "Build a model from a spec"
    },
-   "description": "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
+   "description": "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -1661,6 +1717,11 @@
      "teacher_model": {
       "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used.",
       "maxLength": 128,
+      "type": "string"
+     },
+     "test_version": {
+      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. Leave out to write a new test.",
+      "format": "uuid",
       "type": "string"
      }
     },

@@ -310,7 +310,7 @@ class OwnBuildTests(TestCase):
              patch.object(tools, 'deploy_model', return_value={}) as self.deploy:
             for _ in range(20):
                 build = ModelBuild.all_objects.get(build_id=build_id)
-                if build.status in ('completed', 'failed'):
+                if build.status in ('completed', 'failed') or (until == 'waiting' and build.status == 'waiting' and pipeline.work_step(build) is None):
                     break
                 pipeline.advance(build.pk)
         self.assertEqual(build.status, until, build.error)
@@ -333,7 +333,7 @@ class OwnBuildTests(TestCase):
         self.assertEqual((drafted['spec']['task'], sorted(drafted['spec']['labels'])), ('classification', sorted(LABELS)))
         self.assertEqual({item['label']: item['count'] for item in drafted['examples']['labels']}, {'billing': 67, 'bugs': 67, 'other': 66})
         self.assertEqual((drafted['examples']['split']['test'], drafted['examples']['split']['train'], drafted['examples']['split']['teacher']), (30, 170, 0))
-        self.assertEqual([step['id'] for step in drafted['plan']['steps']][:3], ['hold_out', 'write', 'approve'])
+        self.assertEqual([step['id'] for step in drafted['plan']['steps']][:3], ['test', 'approve', 'write'])
         self.assertIn('30 of your 200 rows', drafted['plan']['steps'][0]['detail'])
         self.assertIsNone(drafted['plan']['teacher'])
         build = self.run_build(self.start(revision['id'])['build_id'], self.models())
@@ -366,7 +366,7 @@ class OwnBuildTests(TestCase):
         models = self.models(teacher=fake_chat())
         models['trained'] = lambda messages, *args: known.get(messages[-1]['content']) or written.sub(r'\1', messages[-1]['content'])
         started = self.start(self.upload()['id'])
-        self.assertIn('never your rows', started['plan']['steps'][1]['detail'])
+        self.assertIn('never your rows', next(step for step in started['plan']['steps'] if step['id'] == 'write')['detail'])
         build = self.run_build(started['build_id'], models)
         split = build.result['split']
         rows = self.trained_rows()
@@ -381,6 +381,38 @@ class OwnBuildTests(TestCase):
         self.assertTrue(teacher_saw)
         for text in known:
             self.assertNotIn(text, teacher_saw)
+
+    def test_a_person_checks_the_test_and_training_leaves_out_what_they_add(self):
+        build = self.run_build(self.start(self.upload()['id'], review='me')['build_id'], self.models(), until='waiting')
+        self.assertEqual({step['id']: step['state'] for step in build.steps if step['id'] in ('test', 'approve', 'write')},
+                         {'test': 'done', 'approve': 'waiting', 'write': 'skipped'})
+        kept = next(text for text, answer in self.items if text not in {case['input'] for case in build.test_cases})
+        self.post(f'model-builds/{build.build_id}/test-cases', {'input': kept.upper(), 'expected': self.truth()[kept]}, 201)
+        self.post(f'model-builds/{build.build_id}/approve', {})
+        build = self.run_build(build.build_id, self.models())
+        learned = {item['blocks'][0]['text'] for item in self.trained_rows()}
+        self.assertNotIn(kept, learned)
+        split = build.result['split']
+        self.assertEqual((split['train'], split['test'], split['dropped'], len(learned)), (169, 30, {'repeats_test': 1}, 169))
+        self.assertEqual(build.test_version.cases_count, 31)
+
+    def test_rows_an_earlier_test_of_the_model_asked_are_not_trained_on(self):
+        first = self.run_build(self.start(self.upload()['id'], review='me')['build_id'], self.models(), until='waiting')
+        self.post(f'model-builds/{first.build_id}/approve', {})
+        first = self.run_build(first.build_id, self.models())
+        asked = {case['input'] for case in first.test_cases}
+        self.items += [(message(400 + n), LABELS[n % 3]) for n in range(100)]
+        second = self.run_build(self.start(self.upload(name='more')['id'])['build_id'], self.models())
+        self.assertEqual(second.name, first.name)
+        self.assertFalse(asked & {item['blocks'][0]['text'] for item in self.trained_rows()})
+        split = second.result['split']
+        self.assertEqual(split['train'] + split['test'] + sum(split['dropped'].values()), 300)
+
+    def test_a_saved_test_and_own_rows_are_not_mixed(self):
+        refused = self.client.post('/api/v1/model-builds/', {'description': 'Sort support tickets', 'dataset_revision': self.upload()['id'],
+                                                            'test_version': str(uuid.uuid4())}, format='json')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('sets its blind test aside', refused.content.decode())
 
     def test_short_labels_without_a_chat_model_stop_early_with_a_way_on(self):
         self.items = [(message(n), LABELS[n % 2]) for n in range(100)] + [(message(300), 'other')]

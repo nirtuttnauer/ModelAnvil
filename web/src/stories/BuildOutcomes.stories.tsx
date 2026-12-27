@@ -20,14 +20,14 @@ function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher')
     trained_range: ranges[0], base_range: ranges[1], test_author: author, test_authors: author === 'teacher' ? { teacher: cases, person: 0 } : null };
   return {
     build_id: 'b0000000-0000-4000-8000-000000000001', name: 'support-tickets', status: 'completed', step: 'deploy', review: 'me', deploy_policy: 'if_better', error: '',
-    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, teacher_model: 'demo-teacher',
+    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, approved_by: outcome === 'better' ? { name: 'Rina Levi', agent: '' } : outcome === 'worse' ? { name: 'Rina Levi', agent: 'Desk Agent' } : {}, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, teacher_model: 'demo-teacher',
     steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'package' || (id === 'deploy' && !deployed) ? 'skipped' : 'done', note: '', started_at: at, finished_at: at })),
     spec: { name: 'support-tickets', description: 'Sort support tickets into billing, access and technical.', task: 'classification', labels: ['billing', 'access', 'technical'], language: 'English',
       parameters: 135e6, device: 'laptop', latency_ms: null, metric: 'label', examples: 48, test_cases: 30 },
     test_cases: [], verdict: outcome, evaluation, deployment: deployed ? 'support-tickets' : null,
     result: { evaluation, deployment: deployed ? 'support-tickets' : undefined, cases: [
-      { input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
-      { input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
+      { id: 'c1', input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
+      { id: 'c2', input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
     ] },
   };
 }
@@ -49,11 +49,13 @@ export const Better: Story = { args: { initial: build('better') }, play: async (
   await expect(canvas.getByText('28 of 30 right')).toBeVisible();
   await expect(canvas.getByText('Likely between 79% and 98%')).toBeVisible();
   await expect(canvas.getByText(/measures agreement with the teacher/)).toBeVisible();
+  await expect(canvas.getByText(/^Test approved by Rina Levi, /)).toBeVisible();
   await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
   await fits(canvasElement);
 } };
 export const Worse: Story = { args: { initial: build('worse') }, play: async ({ canvas }) => {
   await expect(canvas.getByText('Worse than the base model')).toBeVisible();
+  await expect(canvas.getByText(/^Test approved by Rina Levi through the agent Desk Agent, /)).toBeVisible();
   await userEvent.click(canvas.getByText('How this was tested'));
   await expect(canvas.getByText(/The base model was given written instructions/)).toBeVisible();
 } };

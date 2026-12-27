@@ -8,7 +8,7 @@ class Migration(migrations.Migration):
 
     dependencies = [
         ("artifacts", "0007_uuid7_identifiers"),
-        ("builds", "0001_initial"),
+        ("builds", "0005_test_version"),
     ]
 
     operations = [
