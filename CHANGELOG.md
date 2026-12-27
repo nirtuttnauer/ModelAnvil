@@ -37,6 +37,7 @@ Numbers in parentheses are pull requests.
 
 - Overnight builds hold up for a whole night:
   - A connected provider can be the teacher. Builds pick it first, but every call to it was refused. Apps and agents that chat with a provider without naming a device now reach it too.
+  - Replies from hosted providers that add their own fields (refusals, reasoning, empty closing chunks) are read instead of rejected.
   - The teacher and the two scored models load once per step instead of once per question. Scoring 10 cases with a 135M-parameter model loaded files 2 times instead of 20 and copied 1.3 GB instead of 13 GB. They also use the Apple GPU when they can.
   - When the computer is busy with a chat or another training run, a build waits and carries on instead of stopping. A provider that times out is asked again three times.
   - A build that is interrupted while writing or scoring keeps the examples and answers it already has, and carries on as soon as a runner starts again.

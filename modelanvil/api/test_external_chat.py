@@ -42,7 +42,7 @@ class ExternalChatTests(TransactionTestCase):
             def log_message(self, *args):
                 pass
             def do_POST(self):
-                owner.received.append({'path': self.path, 'authorization': self.headers.get('Authorization'),
+                owner.received.append({'path': self.path, 'authorization': self.headers.get('Authorization'), 'agent': self.headers.get('User-Agent'),
                     'body': json.loads(self.rfile.read(int(self.headers['Content-Length'])))})
                 if owner.mode == 'redirect':
                     self.send_response(307); self.send_header('Location', owner.endpoint.replace('/chat/completions', '/stolen')); self.end_headers(); return
@@ -52,6 +52,13 @@ class ExternalChatTests(TransactionTestCase):
                 chunks = [{'choices': [{'delta': {'content': 'hello'}, 'finish_reason': None}]},
                     {'choices': [{'delta': {}, 'finish_reason': 'stop'}]}]
                 if owner.mode != 'no_usage': chunks.append({'choices': [], 'usage': usage})
+                if owner.mode == 'hosted':
+                    chunks = [{'choices': [{'delta': {'role': 'assistant', 'content': '', 'refusal': None}, 'finish_reason': None}]},
+                        {'choices': [{'delta': {'content': None, 'reasoning': 'private thoughts', 'tool_calls': None}, 'finish_reason': None}]}, *chunks[:1],
+                        {'choices': [{'delta': {'content': ''}, 'finish_reason': 'stop'}]}, {'choices': [{'delta': {'content': ''}, 'finish_reason': None}]},
+                        {'usage': usage}]
+                if owner.mode == 'tools':
+                    chunks[0] = {'choices': [{'delta': {'tool_calls': [{'index': 0}]}, 'finish_reason': None}]}
                 if owner.mode == 'error': chunks = [{'error': {'message': 'secret-test-upstream-key'}}]
                 for value in chunks:
                     value['model'] = 'explicit-upstream-revision'
@@ -123,6 +130,15 @@ class ExternalChatTests(TransactionTestCase):
         with override_settings(MODELANVIL_OFFLINE=True), patch('socket.socket.connect') as connect:
             self.assertEqual(self.client.post('/api/v1/inference/chat/completions', self.body, format='json').status_code, 404)
             connect.assert_not_called()
+
+    def test_fields_hosted_providers_add_are_ignored_but_tool_calls_are_not(self):
+        self.enable(); self.mode = 'hosted'
+        result = self.complete()
+        self.assertEqual(result.json()['choices'][0]['message']['content'], 'hello')
+        self.assertNotIn(b'private thoughts', result.content)
+        self.assertEqual(self.received[0]['agent'], 'ModelAnvil')
+        self.mode = 'tools'
+        self.assertEqual(self.client.post('/api/v1/inference/chat/completions', self.body, format='json').status_code, 400)
 
     def test_redirect_errors_and_invalid_usage_fail_without_secret_disclosure(self):
         self.enable()

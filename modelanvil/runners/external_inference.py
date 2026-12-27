@@ -87,11 +87,13 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
     body = json.dumps({'model': value['model'], 'messages': messages, 'max_tokens': max_tokens,
         'temperature': temperature, 'seed': seed, 'stream': True, 'stream_options': {'include_usage': True}}, allow_nan=False).encode()
     request = urllib.request.Request(value['endpoint'], data=body,
-        headers={'Authorization': 'Bearer ' + value['api_key'], 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json'}, method='POST')
+        headers={'Authorization': 'Bearer ' + value['api_key'], 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json',
+                 # Hosted gateways commonly refuse urllib's default agent.
+                 'User-Agent': 'ModelAnvil'}, method='POST')
     # No environment proxy, netrc, cookies, redirects or browser credential transport.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        with opener.open(request, timeout=10) as response:
+        with opener.open(request, timeout=30) as response:
             if response.headers.get_content_type() != 'text/event-stream':
                 raise ValueError('Expected a compatible event stream.')
             yield parts(response)
@@ -105,7 +107,7 @@ def parts(response):
     pending, total, output_size = b'', 0, 0
     usage, finish, reported_model = None, None, None
     while True:
-        if time.monotonic() - started > 30:
+        if time.monotonic() - started > 60:
             raise ValueError('External generation exceeded its time limit.')
         raw = response.read1(4096)
         if not raw:
@@ -139,17 +141,18 @@ def parts(response):
                         or supplied['prompt_tokens'] + supplied['completion_tokens'] != supplied['total_tokens']):
                     raise ValueError('Invalid provider token usage.')
                 usage = {k: supplied[k] for k in keys}
-            choices = item.get('choices')
+            choices = item.get('choices') or []  # usage and keep-alive events may leave it out
             if not isinstance(choices, list) or len(choices) > 1:
                 raise ValueError('Expected one external completion.')
             if choices:
                 choice = choices[0]
-                delta = choice.get('delta', {})
-                if not isinstance(delta, dict) or set(delta) - {'role', 'content'}:
+                delta = choice.get('delta') or {}
+                # Providers add their own fields (refusal, reasoning, annotations): only the answer's text is used.
+                if not isinstance(delta, dict) or delta.get('tool_calls') or delta.get('function_call'):
                     raise ValueError('Only text completions are supported.')
                 text = delta.get('content')
                 if text is not None:
-                    if not isinstance(text, str) or finish is not None:
+                    if not isinstance(text, str) or text and finish is not None:
                         raise ValueError('Invalid external text output.')
                     output_size += len(text)
                     if output_size > 32000:
