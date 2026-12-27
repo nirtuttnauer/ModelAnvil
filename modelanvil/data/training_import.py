@@ -329,7 +329,7 @@ def _training_records(records, source, mapping, start=1):
                      'provenance': {'source_snapshot_ref': f'sha256:{source}', 'source_record_key': f'example/{number}',
                                     'content_sha256': hashlib.sha256(content.encode()).hexdigest(),
                                     'transformation_revision_ref': VERSION},
-                     'metadata': {'source_format': 'training'}})
+                     'metadata': {'source_format': 'training', **({'written_by': record['written_by']} if record.get('written_by') in ('person', 'teacher') else {})}})
     return rows
 
 

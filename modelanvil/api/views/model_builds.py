@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import examples, own_data, pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -23,19 +23,19 @@ SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_poli
 
 def summary(build):
     data = {key: getattr(build, key) for key in SUMMARY}
-    examples = build.examples or []
+    written = build.examples or []
     evaluation = pipeline.evaluation_of(build)
     if evaluation:
         data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
                          for step in build.steps]
-    data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
+    data.update(source=build.source or None, split=(build.result or {}).get('split'), spec=build.spec, written=len(written), kept=sum(e.get('status') == 'verified' for e in written),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
                 deployment=(build.result or {}).get('deployment'))
     return data
 
 
 def detail(build):
-    result = {**(build.result or {})}
+    result = {key: value for key, value in (build.result or {}).items() if key != 'split_rows'}
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
@@ -83,14 +83,24 @@ class ModelBuilds(APIView):
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) - {'spec', 'review', 'deploy', 'teacher_model', 'accept_differences'}:
-            raise serializers.ValidationError('Send spec, and optionally review, deploy, teacher_model and accept_differences.')
+        if set(data) - {'spec', 'description', 'review', 'deploy', 'teacher_model', 'accept_differences', 'dataset_revision'} or ('spec' in data) == ('description' in data):
+            raise serializers.ValidationError('Send spec or description, and optionally dataset_revision, review, deploy, teacher_model and accept_differences.')
+        revision = examples.find_revision(data['dataset_revision']) if data.get('dataset_revision') else None
+        prepared = examples.read(revision) if revision else None
         try:
-            spec = model_spec.validate(data.get('spec'))
+            if 'spec' in data:
+                spec, asked = model_spec.validate(data['spec']), []
+            else:
+                drafted = model_spec.draft(data['description'])
+                drafted = own_data.fit_spec(drafted, prepared) if prepared else drafted
+                spec, asked = drafted['spec'], [item['reason'] for item in drafted['assumptions'] if item['field'] == 'task']
         except ValueError as exc:
-            raise serializers.ValidationError({'spec': str(exc)}) from None
+            raise serializers.ValidationError({'spec' if 'spec' in data else 'description': str(exc)}) from None
         if spec['task'] is None:
-            raise serializers.ValidationError({'spec': 'Choose the job first: classification, guardrail, extraction or chat.'})
+            raise serializers.ValidationError({'spec': ' '.join(['Choose the job first: classification, guardrail, extraction or chat.', *asked])})
+        own = examples.describe(revision, prepared, spec) if revision else None
+        if stop := next((item for item in own['checks'] if item['severity'] == 'blocking'), None) if own else None:
+            raise serializers.ValidationError({'dataset_revision': stop['message']})
         review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
         if review not in ('me', 'skip') or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('review must be me or skip; deploy must be if_better or never.')
@@ -102,19 +112,79 @@ class ModelBuilds(APIView):
             raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
         project = project_or_400()
         planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy)
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy, own)
         needed = model_spec.difference_keys(plan)
         if set(needed) - set(accepted):
             raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in model_spec.differences(plan))
                                                + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
+        steps = pipeline.initial_steps(spec['task'], own=bool(own))
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
-                                          plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
+                                          plan=plan, steps=steps, step=steps[0]['id'], review=review,
+                                          source_revision=revision, source=own['source'] if own else {},
                                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])
         return Response(detail(build), status=201)
+
+
+class BuildExamplesReport(APIView):
+    """POST ``{"dataset_revision": ..., "spec": {...}}`` checks the person's rows for a build. Changes nothing and logs no row text."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    def post(self, request):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {'dataset_revision', 'spec'}:
+            raise serializers.ValidationError('Send dataset_revision and spec.')
+        revision = examples.find_revision(data['dataset_revision'])
+        try:
+            spec = model_spec.validate(data['spec'])
+        except ValueError as exc:
+            raise serializers.ValidationError({'spec': str(exc)}) from None
+        return Response(examples.describe(revision, examples.read(revision), spec))
+
+
+class BuildExamplesEdit(APIView):
+    """POST leaves rows out (``exclude``: row numbers) or joins labels (``merge``: ``{"labels": [...], "into": "..."}``).
+
+    The result is a new version of the dataset; the one it starts from stays as it is, so going back to it undoes the change."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    def post(self, request):
+        from modelanvil.data import revise
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) not in ({'dataset_revision', 'exclude'}, {'dataset_revision', 'merge'}):
+            raise serializers.ValidationError('Send dataset_revision with either exclude or merge.')
+        revision = examples.find_revision(data['dataset_revision'])
+        if revision.dataset.project_id and str(revision.dataset.project_id) != str(get_active_project()):
+            raise serializers.ValidationError({'dataset_revision': 'This dataset belongs to another project. Upload a copy here to change it.'})
+        prepared = examples.read(revision)
+        rows = own_data.rows_of(prepared)
+        exclude, rename = [], {}
+        if 'exclude' in data:
+            wanted = data['exclude']
+            if not isinstance(wanted, list) or not wanted or not all(type(number) is int for number in wanted):
+                raise serializers.ValidationError({'exclude': 'Send the row numbers to leave out.'})
+            if set(wanted) - {row['row'] for row in rows}:
+                raise serializers.ValidationError({'exclude': 'Some of these rows are not in this dataset version.'})
+            exclude = [row['id'] for row in rows if row['row'] in set(wanted)]
+        else:
+            merge = data['merge'] if isinstance(data['merge'], dict) else {}
+            labels, into = merge.get('labels'), merge.get('into')
+            if (set(merge) != {'labels', 'into'} or not isinstance(labels, list) or not all(isinstance(label, str) for label in labels)
+                    or not isinstance(into, str) or not own_data.clean(into)):
+                raise serializers.ValidationError({'merge': 'Send the labels to join and the one label they become.'})
+            rename = {row['id']: own_data.clean(into) for row in rows if row['answer'] in set(map(own_data.clean, labels)) - {own_data.clean(into)}}
+        try:
+            made = revise.publish_edit(revision, revise.edited(prepared, exclude=exclude, rename=rename, parent=revision.manifest_digest))
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit('dataset.edit', 'dataset_revision', made.revision_id,
+                     input_snapshot={'parent_revision': str(revision.revision_id), 'excluded': len(exclude), 'renamed': len(rename)})
+        return Response({'source': examples.source_of(made), 'previous': str(revision.revision_id), 'changed': len(exclude) or len(rename)}, status=201)
 
 
 class ModelBuildDetail(APIView):

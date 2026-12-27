@@ -96,6 +96,8 @@ def parse_dimensions(text):
 
 def quotas(brief, count):
     """How many of ``count`` examples each target gets."""
+    if brief.get('wanted'):
+        return dict(brief['wanted'])
     if brief['mode'] == 'label':
         labels = brief['labels']
         return {label: count // len(labels) + (i < count % len(labels)) for i, label in enumerate(labels)}
@@ -104,6 +106,8 @@ def quotas(brief, count):
 
 
 def _targets(brief, count):
+    if brief.get('wanted'):
+        return [target for target, n in brief['wanted'].items() for _ in range(n)][:count]
     if brief['mode'] == 'label':
         return [brief['labels'][i % len(brief['labels'])] for i in range(count)]
     declines = round(count * brief.get('decline_share', 0))
@@ -242,20 +246,32 @@ def names_label(message, target):
     return bool(re.search(rf'\b{re.escape(str(target))}\b', message or '', re.I))
 
 
-def similarity(a, b):
-    first, second = set(re.findall(r'\w+', a.lower())), set(re.findall(r'\w+', b.lower()))
+def words_in(text):
+    return set(re.findall(r'\w+', text.lower()))
+
+
+def overlap(first, second):
+    """Share of words two word sets have in common, 0 to 1."""
     if not first or not second:
         return 0.0
     shared = len(first & second)
     return shared / (len(first) + len(second) - shared)
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=()):
+def similarity(a, b):
+    return overlap(words_in(a), words_in(b))
+
+
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), private=()):
     """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
 
     ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
     starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
+
+    ``brief['wanted']`` asks for that many examples of each target instead of an even plan. ``private`` are the person's
+    own messages: a written message that is a near-copy of one is thrown away, and the teacher is never shown their text.
     """
+    own = [words_in(text) for text in private]
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
     if not dimensions:
@@ -277,6 +293,10 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             if copy and attempt == 0:
                 message = clean_message(chat(generator_messages(brief, cell, avoid=copy['input']), 96, 0.9))
                 copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+            if message and any(overlap(words_in(message), words) >= NEAR_COPY for words in own):
+                example.update(input=message, status='repeat', rewritten=attempt > 0)
+                continue
+            example['status'] = 'rejected'
             if not message or copy:
                 example.update(input=message, status='repeat' if copy else 'failed')
                 break
@@ -327,6 +347,8 @@ def extra_cell(dimensions, brief, examples, seed):
     most as many extra attempts as the plan had. A label that has never once passed in
     twice its share is given up on: this teacher cannot write or recognise it.
     """
+    if brief.get('wanted'):
+        return missing_cell(dimensions, brief, examples, seed)
     if brief['mode'] != 'label' or len(examples) >= 2 * brief['count']:
         return None
     share = max(1, brief['count'] // len(brief['labels']))
@@ -343,6 +365,19 @@ def extra_cell(dimensions, brief, examples, seed):
     rng = random.Random(f'{seed}:{len(examples)}')
     dimension = rng.choice(dimensions)
     return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': label}
+
+
+def missing_cell(dimensions, brief, examples, seed):
+    """The next example for a target still short of ``brief['wanted']``, or None. Each target gets at most three times its share of attempts."""
+    rows = {target: [e for e in examples if e['target'] == target] for target in brief['wanted']}
+    missing = {target: n - sum(e['status'] == 'verified' for e in rows[target])
+               for target, n in brief['wanted'].items() if len(rows[target]) < 3 * n}
+    target = max(missing, key=missing.get, default=None)
+    if target is None or missing[target] <= 0:
+        return None
+    rng = random.Random(f'{seed}:{len(examples)}')
+    dimension = rng.choice(dimensions)
+    return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': target}
 
 
 def training_floor(brief):

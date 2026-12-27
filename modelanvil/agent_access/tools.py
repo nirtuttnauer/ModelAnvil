@@ -298,12 +298,14 @@ def get_dataset_revision(ctx, args):
 @tool("upload_dataset", "Upload a dataset", DATASETS,
       "Create a dataset from text you provide and publish a revision with train, validation and test splits. "
       "For fine-tuning use purpose 'training' with JSONL lines like {\"messages\":[{\"role\":\"user\",\"content\":\"…\"},{\"role\":\"assistant\",\"content\":\"…\"}]} "
-      "or {\"prompt\":\"…\",\"response\":\"…\"}, or CSV with prompt and response columns. Up to 4 MiB.",
+      "or {\"prompt\":\"…\",\"response\":\"…\"}, or CSV with prompt and response columns (or name yours in message_column and answer_column). Up to 4 MiB.",
       {"name": {"type": "string", "minLength": 1, "maxLength": 200},
        "content": {"type": "string", "minLength": 1, "description": "The file content: JSONL, JSON or CSV text."},
        "format": {"type": "string", "enum": ["jsonl", "json", "csv"], "default": "jsonl"},
        "purpose": {"type": "string", "enum": ["training", "general"], "default": "training",
                    "description": "training validates chat or prompt/response examples for fine-tuning."},
+       "message_column": {"type": "string", "minLength": 1, "maxLength": 128, "description": "CSV column with the message. Default: prompt."},
+       "answer_column": {"type": "string", "minLength": 1, "maxLength": 128, "description": "CSV column with the answer or label. Default: response."},
        "validation_percent": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10},
        "test_percent": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10}},
       required=("name", "content"))
@@ -313,7 +315,9 @@ def upload_dataset(ctx, args):
         raise ToolError("Dataset content is over 4 MiB. Split it or upload it in the app.")
     fmt = args.get("format", "jsonl")
     sha = hashlib.sha256(raw).hexdigest()
-    media = {"jsonl": "application/x-ndjson", "json": "application/json", "csv": "text/csv"}[fmt]
+    training = args.get("purpose", "training") == "training"
+    # The training importer reads all three formats itself, under one media type.
+    media = "application/x-ndjson" if training else {"jsonl": "application/x-ndjson", "json": "application/json", "csv": "text/csv"}[fmt]
     artifact = ctx.ok("POST", "/artifacts/", "Registering the file", body={
         "storage_location_id": "local", "object_key": f"inputs/{uuid.uuid4()}.{fmt}", "sha256": sha, "byte_size": len(raw), "media_type": media})
     if artifact.get("state") != "committed":
@@ -322,10 +326,11 @@ def upload_dataset(ctx, args):
                      headers={"Idempotency-Key": f"mcp-dataset:{artifact['artifact_id']}"})
     preparation = {"input_artifact_id": artifact["artifact_id"], "split_seed": "0",
                    "validation_percent": args.get("validation_percent", 10), "test_percent": args.get("test_percent", 10)}
-    if args.get("purpose", "training") == "training":
+    if training:
         preparation.update(source_format="training", dedup={"exact": True, "near": False})
         if fmt == "csv":
-            preparation["source_mapping"] = {"prompt": "prompt", "response": "response"}
+            columns = {"prompt_field": args.get("message_column", "prompt"), "response_field": args.get("answer_column", "response")}
+            preparation["source_mapping"] = {"mode": "prompt_response", **{key: name.strip().lower() for key, name in columns.items()}}
     elif fmt != "jsonl":
         preparation["source_format"] = fmt
     revision = ctx.ok("POST", f"/datasets/{dataset['dataset_id']}/prepare/", "Preparing the dataset", body=preparation,
@@ -335,7 +340,7 @@ def upload_dataset(ctx, args):
                                                    "manifest_digest", "published_at")}
     summary.update({key: metadata[key] for key in ("split_counts", "dropped_count", "warnings", "quality") if key in metadata})
     return {"dataset_id": dataset["dataset_id"], "revision": summary,
-            "next": "Train on it with start_fine_tune(dataset_revision=revision.id). get_dataset_revision shows sample rows."}
+            "next": "Train on it with start_fine_tune(dataset_revision=revision.id), or build, test and score a model from it with start_model_build(dataset_revision=revision.id). get_dataset_revision shows sample rows."}
 
 
 @tool("mix_datasets", "Mix datasets", DATASETS,
@@ -824,7 +829,7 @@ BUILD_VERDICT = {
 def _build_view(data: dict) -> dict:
     """The parts of a build an agent acts on; the full example list stays in the app."""
     keys = ("build_id", "name", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
-            "written", "kept", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
+            "written", "kept", "source", "split", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
     view = {key: data.get(key) for key in keys}
     view["steps"] = [{"id": step.get("id"), "state": step.get("state"), "note": step.get("note")} for step in data.get("steps") or []]
     result = data.get("result") or {}
@@ -883,7 +888,12 @@ def describe_model(ctx, args):
       "the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind "
       "test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, "
       "and needs the deploy permission. Follow it with get_model_build.",
-      {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
+      {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed. Send this or description."},
+       "description": {"type": "string", "minLength": 12, "maxLength": 2000,
+                       "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples."},
+       "dataset_revision": {"type": "integer", "minimum": 1,
+                            "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set "
+                                           "aside as the blind test when there are enough; a teacher only fills labels with too few rows and never sees a row."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
        "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
        "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
@@ -891,13 +901,15 @@ def describe_model(ctx, args):
                                              "as describe_model's next line gives them."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
-      required=("spec",))
+      required=())
 def start_model_build(ctx, args):
+    if ("spec" in args) == ("description" in args):
+        raise ToolError("Send either spec or description.")
     deploy = args.get("deploy", "never")
     if deploy == "if_better" and ctx.scopes and DEPLOY not in ctx.scopes:
         raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
                         "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
-    body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy,
+    body = {**{key: args[key] for key in ("spec", "description", "dataset_revision") if key in args}, "review": args.get("review", "me"), "deploy": deploy,
             "accept_differences": list(args.get("accept_differences") or [])}
     if args.get("teacher_model"):
         body["teacher_model"] = args["teacher_model"]

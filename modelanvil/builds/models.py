@@ -30,6 +30,10 @@ class ModelBuild(TenantContextModel):
     result = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True)
     host = models.CharField(max_length=255, default='localhost')
+    # The dataset version a build learns from, for a build from the person's own rows; both stay empty for a described one.
+    # ``source`` pins its digest and columns, so the build can tell if the version it was started from is gone.
+    source_revision = models.ForeignKey('artifacts.DatasetRevision', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
+    source = models.JSONField(default=dict, blank=True)
     agent_key = models.ForeignKey('identity.ApiKey', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_by = models.CharField(max_length=128, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
