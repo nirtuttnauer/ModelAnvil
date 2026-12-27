@@ -39,7 +39,7 @@ Run the API and managed service together in the trusted environment containing D
 .venv-gpu/bin/python manage.py run_local
 ```
 
-On this Mac, the default accelerator is `mps:0`. The command applies migrations and starts both services with a shared database and artifact store. The web development server retains its normal `/api` proxy to port 8000. A different local port can be passed as `run_local 127.0.0.1:8010`, with `VITE_API_URL` pointing to that API for Vite.
+On this Mac, the default accelerator is `mps:0`. The command applies migrations and starts both services, plus the runner that carries overnight builds (`run_model_builds`), with a shared database and artifact store. The web development server retains its normal `/api` proxy to port 8000. A different local port can be passed as `run_local 127.0.0.1:8010`, with `VITE_API_URL` pointing to that API for Vite.
 
 The managed service verifies the pinned local model files, fetching the allowlisted public snapshot if files are missing. It uses one installation lock, observes hardware, publishes a live heartbeat, and runs the shipped training executor and the guided comparison executor. Browser requests cannot choose executable code, host paths or device selectors. Existing job leases, cancellation, device admission and budget settlement remain in force. Email accounts can reset a password; this installation does not send mail, so a local development install shows the reset code in the browser and a production install does not.
 

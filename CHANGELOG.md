@@ -35,6 +35,12 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Overnight builds hold up for a whole night:
+  - A connected provider can be the teacher. Builds pick it first, but every call to it was refused. Apps and agents that chat with a provider without naming a device now reach it too.
+  - The teacher and the two scored models load once per step instead of once per question. Scoring 10 cases with a 135M-parameter model loaded files 2 times instead of 20 and copied 1.3 GB instead of 13 GB. They also use the Apple GPU when they can.
+  - When the computer is busy with a chat or another training run, a build waits and carries on instead of stopping. A provider that times out is asked again three times.
+  - A build that is interrupted while writing or scoring keeps the examples and answers it already has.
+  - `manage.py run_local` now runs builds; before, a build started in the browser stayed at "Starting soon" unless `run_model_builds` was started by hand. A build that nothing is working on says so.
 - Turning home-computer helper mode on or off no longer fails with a server error while recording it in the audit log.
 - Model builds, from the first real run on a laptop: the teacher's answer is read even when split over several JSON arrays; sampled teacher calls get fresh seeds so rewrites are not word-for-word repeats; the teacher must write the user's own words, and messages that describe themselves or name their label are rewritten and kept out of the blind test; the strongest available chat model is the teacher (with a warning when it is the model being trained); the blind test scores a sorting answer only when it is the label, not a reply that mentions it, and the base model is given the job's instructions; a failed model call shows its real reason instead of "internal error".
 - Loading a model for training or chat on a nearly full disk now says it needs free space (and how much) instead of "Model artifact bytes are unavailable" or "Model could not load or generate".

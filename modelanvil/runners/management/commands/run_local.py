@@ -1,4 +1,4 @@
-"""Start the local API and managed GPU service together with one lifecycle."""
+"""Start the local API, managed GPU service and model build runner together with one lifecycle."""
 import os
 import subprocess
 import sys
@@ -23,6 +23,7 @@ class Command(BaseCommand):
         try:
             processes.append(subprocess.Popen([sys.executable, manage, 'run_managed_training', '--device', options['device']]))
             processes.append(subprocess.Popen([sys.executable, manage, 'runserver', options['addrport'], '--noreload']))
+            processes.append(subprocess.Popen([sys.executable, manage, 'run_model_builds']))
             while all(p.poll() is None for p in processes):
                 time.sleep(1)
             if any(p.returncode for p in processes if p.returncode is not None):

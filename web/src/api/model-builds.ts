@@ -15,6 +15,8 @@ export type BuildSummary = {
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; base_score: number | null; trained_score: number | null };
 export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
+  /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
+  stalled?: boolean;
   result: { evaluation?: BuildEvaluation; cases?: BuildCase[]; deployment?: string; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
 };
 

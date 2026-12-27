@@ -29,7 +29,7 @@ def summary(build):
 
 def detail(build):
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
-            'test_cases': build.test_cases, 'result': build.result}
+            'test_cases': build.test_cases, 'result': build.result, 'stalled': pipeline.stalled(build)}
 
 
 def project_or_400():

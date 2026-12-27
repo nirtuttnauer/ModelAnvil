@@ -223,15 +223,24 @@ def similarity(a, b):
     return shared / (len(first) + len(second) - shared)
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False):
-    """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten."""
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=()):
+    """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
+
+    ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
+    starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
+    """
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
-    dimensions = parse_dimensions(chat(dimension_messages(brief), 256, 0.7))
+    if not dimensions:
+        dimensions, done = parse_dimensions(chat(dimension_messages(brief), 256, 0.7)), ()
     if not dimensions:
         raise TeacherError('The teacher model could not describe how requests vary. Try a stronger teacher model.')
-    examples = []
+    examples = list(done)
+    if progress and not examples:
+        progress(0, examples, dimensions)
     for index, cell in enumerate(plan_samples(dimensions, brief, seed)):
+        if index < len(examples):
+            continue
         if cancelled():
             break
         example = {**cell, 'input': '', 'answer': '', 'status': 'rejected', 'verdicts': [], 'rewritten': False}
@@ -264,7 +273,7 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             objections = [v['reason'] for v in verdicts if v['label'] != expected(brief, cell['target'])] or ['Too long for a small model.']
         examples.append(example)
         if progress:
-            progress(index + 1, examples)
+            progress(index + 1, examples, dimensions)
     return {'dimensions': dimensions, 'examples': examples}
 
 
