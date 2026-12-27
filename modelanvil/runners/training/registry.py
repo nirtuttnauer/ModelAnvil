@@ -92,6 +92,39 @@ def finalize_job(job, status):
     return module.finalize_job(job, status)
 
 
+def cancel_run(run):
+    """Stop a queued or running training run and its worker job. Raises ValueError when the job has already ended."""
+    from django.db import transaction
+    from modelanvil.budgets.models import BudgetReservation
+    from modelanvil.jobs.models import Job
+    from modelanvil.runners.models import TrainingRun
+    with transaction.atomic():
+        if is_worker_run(run):
+            job = Job.all_objects.select_for_update().get(pk=run.job_id)
+            run = TrainingRun.all_objects.select_for_update().get(pk=run.pk)
+            if job.status in (Job.Status.SUCCEEDED, Job.Status.FAILED, Job.Status.CANCELLED, Job.Status.INTERRUPTED):
+                raise ValueError('Job is already terminal.')
+            job.desired_action = Job.DesiredAction.CANCEL
+            if job.status == Job.Status.QUEUED:
+                job.status = Job.Status.CANCELLED
+                finalize_job(job, job.status)
+            job.save(update_fields=['desired_action', 'status', 'updated_at'])
+            run.refresh_from_db()
+            return run
+        run.status = TrainingRun.Status.CANCELLED
+        run.save(update_fields=['status', 'updated_at'])
+        # Cleanup old fixture jobs created before worker mode was separated.
+        if run.job:
+            run.job.desired_action = Job.DesiredAction.CANCEL
+            run.job.save(update_fields=['desired_action', 'updated_at'])
+        if run.resource_reservation_id:
+            reservation = BudgetReservation.all_objects.filter(tenant_id=run.tenant_id,
+                reservation_id=run.resource_reservation_id, state=BudgetReservation.State.RESERVED).first()
+            if reservation:
+                reservation.release()
+    return run
+
+
 def runtime_contract(runtime_id=None):
     module = _BY_ID.get(runtime_id, character_runtime)
     return {'contract': module.CONTRACT, 'contract_digest': module.CONTRACT_DIGEST}

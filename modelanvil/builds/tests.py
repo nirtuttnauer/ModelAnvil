@@ -520,6 +520,18 @@ class BuildFlowTests(TestCase):
         self.assertEqual((build.status, build.error), ('cancelled', ''))
         self.assertEqual(ModelBuild.all_objects.get(pk=build.pk).status, 'cancelled')
 
+    def test_cancelling_while_training_is_being_queued_stops_that_training(self):
+        data = self.start(review='skip')
+        build = ModelBuild.all_objects.get(build_id=data['build_id'])
+
+        def queue_then_cancel(b, ctx):
+            b.training_run = '0190a1b2-0000-7000-8000-000000000001'
+            ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
+        with patch.dict(pipeline.RUN, {'write': queue_then_cancel}), patch.object(pipeline, 'stop_training') as stop:
+            build = pipeline.advance(build.pk)
+        self.assertEqual(build.status, 'cancelled')
+        self.assertEqual(stop.call_args.args[0].training_run, '0190a1b2-0000-7000-8000-000000000001')
+
     def test_key_is_extended_when_a_build_moves_again(self):
         data = self.start(review='skip')
         build = ModelBuild.all_objects.get(build_id=data['build_id'])

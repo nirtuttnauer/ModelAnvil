@@ -402,6 +402,22 @@ def step_train(build, ctx):
         _mark(build, 'train', 'running', f'Step {run.get("current_step") or 0} of {run.get("total_steps") or "?"}.')
 
 
+def stop_training(build):
+    """Cancel the build's training run, if one is still going. Left alone, its job would keep the computer busy and
+    even carry on after a restart, for a model nobody will use."""
+    from modelanvil.runners.models import TrainingRun
+    from modelanvil.runners.training.registry import cancel_run
+    if not build.training_run:
+        return
+    run = TrainingRun.all_objects.filter(tenant_id=build.tenant_id, run_id=build.training_run).first()
+    if run is None or run.status in ('completed', 'failed', 'cancelled'):
+        return
+    try:
+        cancel_run(run)
+    except ValueError:
+        pass  # its job ended a moment ago, so there is nothing left to stop
+
+
 def trained_models(build):
     """(trained, base) model version ids of the build's finished training run."""
     from modelanvil.runners.models import TrainingRun
@@ -688,6 +704,7 @@ def advance(build_pk, *, heavy=True):
     if build.status != 'cancelled' and cancelled():
         _mark(build, build.step, 'skipped', 'Cancelled.')
         _finish(build, 'cancelled')
+        stop_training(build)  # the cancel may have come while this step was queueing the training
     build.claimed_until = None
     build.save()
     # A paused build did nothing, so the runner waits its usual interval instead of coming straight back.

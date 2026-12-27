@@ -68,6 +68,8 @@ small models.
 
 - 200,000 steps and 200,000 rows per run, up to 64 devices in one machine.
 - Models that need `trust_remote_code` are refused.
+- No training run on an NVIDIA or AMD card is recorded yet, so those paths are
+  untested.
 - Chat in the app with the trained model still follows the inference limits for
   Safetensors models; larger models are best exported to GGUF for chat.
 - Training speed estimates are rough until measured on your hardware.
