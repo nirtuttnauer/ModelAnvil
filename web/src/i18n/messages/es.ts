@@ -352,6 +352,7 @@ export const es: Messages = {
   'chat.send': 'Enviar',
   'chat.sendMessage': 'Enviar mensaje',
   'chat.loading': 'Cargando modelos y conversaciones guardadas…',
+  'chat.unavailable': '{name} no se puede usar ahora. {reason}',
   'chat.replied.assistant': 'El asistente respondió', 'chat.replied.base': 'El modelo base respondió', 'chat.replied.trained': 'El modelo entrenado respondió', 'chat.replied.anonymous': 'Una respuesta ha terminado',
   // Playful empty-state titles, shown only while fun touches are on
   'fun.empty.activeWork': 'El yunque está en silencio',

@@ -7,6 +7,7 @@ import zipfile
 import venv
 import os
 from pathlib import Path
+from unittest.mock import patch
 
 from django.test import TestCase
 
@@ -89,6 +90,20 @@ class CandidateReviewTests(TestCase):
         self.assertEqual(self.client.post('/api/v1/release-versions/create-candidate/', self.body, format='json').status_code, 400)
         self.assertFalse(ReleaseVersion.all_objects.exists())
 
+    def test_a_trained_model_that_fails_its_check_is_named_with_the_reason(self):
+        from modelanvil.identity.models import Team, Project
+        team = Team.objects.create(tenant_id=self.tenant.pk, name='team', slug='team')
+        project = Project.objects.create(tenant_id=self.tenant.pk, team=team, name='pilot', slug='pilot')
+        listed = lambda: self.client.get('/api/v1/inference/models/', HTTP_X_PROJECT_ID=str(project.pk)).data  # noqa: E731
+        candidate = str(self.candidate.model_version_id)
+        self.assertEqual(listed()['unavailable'], [])
+        with patch('modelanvil.runners.local_execution.load_reference_bundle', side_effect=ValueError('broken')):
+            broken = listed()
+        self.assertNotIn(candidate, [model['id'] for model in broken['data']])
+        self.assertEqual([(model['id'], 'missing, corrupt' in model['reason']) for model in broken['unavailable']], [(candidate, True)])
+        self.candidate.state = 'archived'; self.candidate.save(update_fields=['state'])
+        self.assertEqual(listed()['unavailable'], [])
+
     def test_trained_reference_candidate_is_available_in_authenticated_chat(self):
         # Project scope is mandatory for chat; the model remains tenant-shared.
         from modelanvil.identity.models import Team, Project
@@ -106,7 +121,6 @@ class CandidateReviewTests(TestCase):
         self.assertLessEqual(response.data['usage']['completion_tokens'], 2)
 
     def test_repeated_downloads_have_identical_bytes_and_frozen_consumer(self):
-        from unittest.mock import patch
         data = self.review(); path=f'/api/v1/release-versions/{data["release_version_id"]}/download/'
         first=self.client.get(path)
         with patch('modelanvil.releases.review._consumer', side_effect=AssertionError('Current source must not replace frozen consumer')):

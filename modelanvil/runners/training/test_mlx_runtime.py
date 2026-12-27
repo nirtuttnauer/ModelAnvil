@@ -170,14 +170,14 @@ class OptimizationProfileTests(SimpleTestCase):
         def checkpoint(pins, optimizer):
             state = {'pins': pins, 'step': 1, 'run_id': str(run.run_id), 'optimizer': {**optimizer, 'updates': 1}, 'metrics': {}}
             return SimpleNamespace(is_valid=True, weights_manifest=state, state_digest=runtime.digest(state), step=1, metrics={})
-        with patch.object(runtime, 'staged_files') as staged:
+        with patch.object(runtime, 'check_files') as checked:
             with self.assertRaisesRegex(ValueError, 'different optimization profile'):
                 runtime.checkpoint_bundle(run, checkpoint(default, profiles.ADAMW))
             adafactor = {**default, 'optimization': {**profiles.DEFAULT_PROFILE, 'optimizer': 'adafactor'}, 'optimizer': profiles.ADAFACTOR}
             run.hardware_config = {'pins': adafactor}
             with self.assertRaisesRegex(ValueError, 'pinned optimizer'):
                 runtime.checkpoint_bundle(run, checkpoint(adafactor, profiles.ADAMW))
-            staged.assert_not_called()
+            checked.assert_not_called()
 
 
 class OptimizationPreflightTests(TestCase):

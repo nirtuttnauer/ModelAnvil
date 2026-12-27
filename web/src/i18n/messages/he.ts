@@ -352,6 +352,7 @@ export const he: Messages = {
   'chat.send': 'שליחה',
   'chat.sendMessage': 'שליחה',
   'chat.loading': 'טוען מודלים ושיחות שמורות…',
+  'chat.unavailable': 'אי אפשר להשתמש כרגע ב-{name}. {reason}',
   'chat.replied.assistant': 'העוזר השיב', 'chat.replied.base': 'מודל הבסיס השיב', 'chat.replied.trained': 'המודל המאומן השיב', 'chat.replied.anonymous': 'תשובה הסתיימה',
   // Playful empty-state titles, shown only while fun touches are on
   'fun.empty.activeWork': 'הסדן שקט',

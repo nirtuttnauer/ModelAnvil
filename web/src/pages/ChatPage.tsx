@@ -36,6 +36,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const funTitle = useFunTitle();
   useLocale();
   const [models, setModels] = useState<LocalModel[]>([]);
+  const [unavailable, setUnavailable] = useState<{ id: string; name: string; reason: string }[]>([]);
   const [loading, setLoading] = useState(true);
   const [conversations, setConversations] = useState<Conversation[]>([]);
   const selectionDraft = useDraft('chat-selection', { conversationId: '' });
@@ -119,11 +120,11 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   const controller = useRef<AbortController | null>(null);
   const load = useCallback(async (signal?: AbortSignal) => {
     const [catalog, history, pairs] = await Promise.all([
-      apiRequest<{ data: LocalModel[] }>('/api/v1/inference/models/', token, { signal }),
+      apiRequest<{ data: LocalModel[]; unavailable?: { id: string; name: string; reason: string }[] }>('/api/v1/inference/models/', token, { signal }),
       allResources<Conversation>('/api/v1/chat-conversations/', token, signal).then(results => ({ results })),
       allResources<Comparison>('/api/v1/chat-comparisons/', token, signal).then(results => ({ results })),
     ]);
-    if (!signal?.aborted) { setModels(versionModels(catalog.data)); setConversations(history.results); setComparisons(pairs.results); }
+    if (!signal?.aborted) { setModels(versionModels(catalog.data)); setUnavailable(catalog.unavailable ?? []); setConversations(history.results); setComparisons(pairs.results); }
   }, [token]);
   useEffect(() => {
     if (!token.trim()) return;
@@ -405,9 +406,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {error && <p className="error-text" role="alert">{error}</p>}
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
     {loading && <p className="muted" role="status">{t('chat.loading')}</p>}
-    {baseComparison && !loading && !pairReady && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
+    {!loading && unavailable.map(item => <p key={item.id} className="muted" role="status">{t('chat.unavailable', { name: modelDisplayName(item.name), reason: item.reason })}</p>)}
+    {baseComparison && !loading && !pairReady && (trainedModels.length > 0 || !unavailable.length) && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
-    {!loading && !models.length && <EmptyState kind="chat" title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
+    {!loading && !models.length && !unavailable.length && <EmptyState kind="chat" title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}

@@ -534,9 +534,8 @@ def finalize_job(job, status):
                     or type(evaluation.get('passed')) is not bool
                     or evaluation.get('status') == 'unavailable' and evaluation['passed']):
                 raise ValueError('DPO requires explicit independent evaluation evidence or a blocked unavailable gate.')
-            with hf.staged_files({**bundle['files'], 'optimizer.safetensors': checkpoint.policy_state['adam']},
-                                 run.tenant_id, run.project_id):
-                pass
+            hf.check_files({**bundle['files'], 'optimizer.safetensors': checkpoint.policy_state['adam']},
+                           run.tenant_id, run.project_id)
             payload = json.dumps(bundle, sort_keys=True, allow_nan=False).encode()
             artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,
                 storage_location_id='local', object_key=f'alignment/{run.run_id}/candidate-{uuid.uuid4()}.json',

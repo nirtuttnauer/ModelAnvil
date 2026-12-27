@@ -26,6 +26,8 @@ _parked = None
 # Set by keep_loaded(): Safetensors models may be parked too, for a run of calls made in this context.
 # Holds the file sets already checked byte for byte in this context, or None outside keep_loaded().
 _keep_loaded = ContextVar('modelanvil_keep_loaded', default=None)
+# Set by listing_models(): say which models can be used without reading their weights.
+_listing = ContextVar('modelanvil_listing_models', default=False)
 DEFAULT_KEEP_ALIVE_SECONDS = 300
 MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
@@ -157,7 +159,8 @@ def verified_artifact(ref, tenant, project):
     return artifact
 
 
-def copy_verified(ref, tenant, project, target):
+def copy_verified(ref, tenant, project, target=None):
+    """Check a file's size and checksum, writing it to target when one is given."""
     artifact = verified_artifact(ref, tenant, project)
     sha, size = hashlib.sha256(), 0
     with artifact_storage_backend().open(tenant, artifact.object_key) as source:
@@ -166,7 +169,8 @@ def copy_verified(ref, tenant, project, target):
             if size > artifact.byte_size:
                 raise ValueError('Model artifact exceeds its committed size.')
             sha.update(block)
-            target.write(block)
+            if target is not None:
+                target.write(block)
     if size != artifact.byte_size or sha.hexdigest() != artifact.sha256:
         raise ValueError('Model artifact checksum or size changed; loading refused.')
 
@@ -183,19 +187,18 @@ def staged_snapshot(files, tenant, project):
     if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts) if not n.endswith(('.safetensors', '.gguf'))):
         raise ValueError('Auxiliary model files must fit within 8 MiB.')
     from modelanvil.runners import disk_space
-    with tempfile.TemporaryDirectory(prefix='modelanvil-inference-') as temp:
-        directory = Path(temp)
+    with disk_space.model_folder('inference') as directory:
         # Every load copies the files here first; on a nearly full disk say so instead of "could not load".
         needed = sum(a.byte_size for a in artifacts)
-        disk_space.require(needed, temp)
         try:
-            for name, ref in files.items():
-                (directory / name).parent.mkdir(exist_ok=True)
-                with (directory / name).open('wb') as target:
-                    copy_verified(ref, tenant, project, target)
+            with disk_space.copying(needed, directory):
+                for name, ref in files.items():
+                    (directory / name).parent.mkdir(exist_ok=True)
+                    with (directory / name).open('wb') as target:
+                        copy_verified(ref, tenant, project, target)
         except OSError as exc:
             if disk_space.is_full(exc):
-                raise ValueError(disk_space.message(needed, temp)) from None
+                raise ValueError(disk_space.message(needed, directory)) from None
             raise
         yield directory
 
@@ -450,20 +453,48 @@ def keep_loaded():
                 _evict()
 
 
-def verified_once(files, tenant, project, stage):
-    """Check a checkpoint's bytes by staging a copy; inside keep_loaded(), only the first time.
+@contextmanager
+def listing_models():
+    """Inside this block, checkpoint files are looked up but their bytes are not read.
+
+    A model list asks about every model each time a page opens, and reading them all takes gigabytes. Access,
+    commit state, recorded digests, presence and size are still checked, and every load checks the bytes.
+    """
+    token = _listing.set(True)
+    try:
+        yield
+    finally:
+        _listing.reset(token)
+
+
+def _check_records(files, tenant, project):
+    for ref in files.values():
+        artifact = verified_artifact(ref, tenant, project)
+        try:
+            with artifact_storage_backend().open(tenant, artifact.object_key) as source:
+                size = source.seek(0, 2)
+        except OSError:
+            raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
+        if size != artifact.byte_size:
+            raise ValueError('Model artifact checksum or size changed; loading refused.')
+
+
+def verified_once(files, tenant, project, check):
+    """Check a checkpoint's bytes; inside keep_loaded(), only the first time.
 
     Later calls still check access, commit state and recorded digests. The weights that answer were loaded
-    from bytes verified at load, so copying gigabytes again for each question would prove nothing more.
+    from bytes verified at load, so reading gigabytes again for each question would prove nothing more.
     """
+    if _listing.get():
+        _check_records(files, tenant, project)
+        return
     checked = _keep_loaded.get()
     key = json.dumps([str(tenant), str(project), files], sort_keys=True, default=str)
     if checked is not None and key in checked:
         for ref in files.values():
             verified_artifact(ref, tenant, project)
         return
-    with stage(files, tenant, project):
-        pass
+    check(files, tenant, project)
     if checked is not None:
         checked.add(key)
 

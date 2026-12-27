@@ -11,7 +11,8 @@ from django.db import transaction
 from modelanvil.artifacts.storage import LocalArtifactStorage, artifact_storage_backend
 from modelanvil.identity.models import check_resource_access
 from modelanvil.jobs.models import Worker
-from modelanvil.runners.inference import verified_artifact, copy_verified, runtime_input_identity
+from modelanvil.runners import disk_space
+from modelanvil.runners.inference import verified_artifact, copy_verified, verified_once, runtime_input_identity
 from modelanvil.runners.training import hf_runtime as hf, cpu_hf_runtime as cpu
 from modelanvil.runners.training.runtime import digest, read_artifact
 from . import audio_math as math, audio_data
@@ -101,19 +102,31 @@ def capable_worker(worker):
         and worker.slots in (0,1) and worker.status in ('available','busy','draining'))
 
 
-@contextmanager
-def staged_files(files,tenant,project):
+def _allowed_files(files,tenant,project):
     allowed=set(FILE_HASHES)|set(EVALUATOR_FILE_HASHES)|{'audio_head.safetensors','optimizer.safetensors','rng.safetensors'}
     if not isinstance(files,dict) or not files or set(files)-allowed: raise ValueError('Audio snapshot contains unsupported filenames.')
     total=0
-    with tempfile.TemporaryDirectory(prefix='modelanvil-audio-') as temp:
-        directory=Path(temp)
-        for name,ref in files.items():
-            artifact=verified_artifact(ref,tenant,project);total+=artifact.byte_size
-            maximum=LIMITS['weight_bytes'] if name=='model.safetensors' else 200*1024**2 if name=='evaluator/model.safetensors' else 64*1024**2 if name=='vocoder/model.safetensors' else LIMITS['aux_bytes']
-            if artifact.byte_size>maximum or total>2*1024**3:raise ValueError('Audio snapshot file or staging size exceeds its bound.')
-            path=directory/name;path.parent.mkdir(parents=True,exist_ok=True)
-            with path.open('wb') as output:copy_verified(ref,tenant,project,output)
+    for name,ref in files.items():
+        artifact=verified_artifact(ref,tenant,project);total+=artifact.byte_size
+        maximum=LIMITS['weight_bytes'] if name=='model.safetensors' else 200*1024**2 if name=='evaluator/model.safetensors' else 64*1024**2 if name=='vocoder/model.safetensors' else LIMITS['aux_bytes']
+        if artifact.byte_size>maximum or total>2*1024**3:raise ValueError('Audio snapshot file or staging size exceeds its bound.')
+    return total
+
+
+def check_files(files,tenant,project):
+    """Check the same things as staged_files() without writing a copy."""
+    _allowed_files(files,tenant,project)
+    for ref in files.values():copy_verified(ref,tenant,project)
+
+
+@contextmanager
+def staged_files(files,tenant,project):
+    total=_allowed_files(files,tenant,project)
+    with disk_space.model_folder('audio') as directory:
+        with disk_space.copying(total,directory):
+            for name,ref in files.items():
+                path=directory/name;path.parent.mkdir(parents=True,exist_ok=True)
+                with path.open('wb') as output:copy_verified(ref,tenant,project,output)
         yield directory
 
 
@@ -186,7 +199,7 @@ def checkpoint_bundle(run,checkpoint):
             or state.get('run_id')!=str(run.run_id) or state.get('step')!=checkpoint.step or state.get('metrics')!=checkpoint.metrics
             or set(state.get('files',{}))!=set(FILE_HASHES)|{'audio_head.safetensors'}):
         raise ValueError('Audio checkpoint, cursor, source or processor identity changed.')
-    with staged_files({**state['files'],'optimizer.safetensors':state['adam'],'rng.safetensors':state['rng']},run.tenant_id,run.project_id):pass
+    verified_once({**state['files'],'optimizer.safetensors':state['adam'],'rng.safetensors':state['rng']},run.tenant_id,run.project_id,check_files)
     return {'config.json':state['pins']['config'],'source':SOURCE,'files':state['files'],
         'weights_manifest.json':{'weights_sha256':state['files']['audio_head.safetensors']['sha256'],
             'base_weights_sha256':state['files']['model.safetensors']['sha256']},
