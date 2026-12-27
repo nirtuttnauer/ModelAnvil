@@ -1,0 +1,10 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .teacher-choice { display: grid; gap: var(--space-12); min-width: 0; margin: 0; padding: 0; border: 0; }
+  .teacher-choice > legend { margin-block-end: var(--space-4); padding: 0; font-size: var(--type-16); font-weight: var(--weight-strong); }
+  .teacher-choice p { margin: 0; font-size: var(--type-13); }
+  .teacher-option { display: grid; gap: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+  .teacher-option[data-chosen] { border-color: var(--text-secondary); }
+  .teacher-receives { display: grid; gap: var(--space-8); font-size: var(--type-13); overflow-wrap: anywhere; }
+  .teacher-receives ul { display: grid; gap: var(--space-4); margin: 0; padding-inline-start: var(--space-16); }
+}

@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import pipeline, teachers
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -38,7 +38,7 @@ def detail(build):
     result = {**(build.result or {})}
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
-    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
+    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'examples': build.examples,
             'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build)}
 
 
@@ -84,7 +84,7 @@ class ModelBuilds(APIView):
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         if set(data) - {'spec', 'review', 'deploy', 'teacher_model', 'accept_differences'}:
-            raise serializers.ValidationError('Send spec, and optionally review, deploy, teacher_model and accept_differences.')
+            raise serializers.ValidationError('Send spec and teacher_model, and optionally review, deploy and accept_differences.')
         try:
             spec = model_spec.validate(data.get('spec'))
         except ValueError as exc:
@@ -94,15 +94,18 @@ class ModelBuilds(APIView):
         review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
         if review not in ('me', 'skip') or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('review must be me or skip; deploy must be if_better or never.')
-        teacher = data.get('teacher_model') or ''
-        if not isinstance(teacher, str) or len(teacher) > 128:
+        wanted = data.get('teacher_model') or ''
+        if not isinstance(wanted, str) or len(wanted) > 128:
             raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
         accepted = data.get('accept_differences', [])
         if not isinstance(accepted, list) or not all(isinstance(key, str) for key in accepted):
             raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
         project = project_or_400()
-        planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy)
+        try:
+            choice = teachers.choose(get_active_tenant(), project.pk, wanted)
+        except ValueError as exc:
+            raise serializers.ValidationError({'teacher_model': str(exc)}) from None
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), teachers.in_plan(choice), deploy)
         needed = model_spec.difference_keys(plan)
         if set(needed) - set(accepted):
             raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in model_spec.differences(plan))
@@ -110,7 +113,7 @@ class ModelBuilds(APIView):
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
-                                          deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
+                                          deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])

@@ -352,9 +352,11 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
 - The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
 - If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
-- The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
+- Before the start button, "Who writes the examples?" asks me to pick a model on this computer or one outside it. It appears even when there is only one. For an outside model it names the provider and its address, lists what is sent (the description, its rules and labels, and every example, never uploaded data), and says whether the provider may keep or learn from it, or that this is not known.
+- The build keeps that choice through a restart and "Carry on from here". If the chosen model is gone, the build stops and says so; it never uses another provider, and a build on this computer never goes outside. Builds from before this was saved say "not recorded".
+- On this computer the largest chat model writes unless I pick one; the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
-- When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
+- With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
 - It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name by itself only when the result is "Better than the base model" and I left "Deploy if it beats the base model" on.
 - For a preview (replies, pulling out fields) I see both models' answers side by side, with no pass marks, score or verdict, and the build never deploys it, whoever asks.
@@ -765,7 +767,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### AG-04 Let an agent build a model from a sentence
 **As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
-- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`. It has to ask the person who writes the examples and pass the answer; without it the start is refused with the options.
 - By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when the result is "Better than the base model" needs the deploy permission on that connection.
 - The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 

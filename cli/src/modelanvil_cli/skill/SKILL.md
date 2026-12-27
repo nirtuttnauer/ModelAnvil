@@ -14,8 +14,8 @@ ModelAnvil trains small language models (SLMs) on a person's examples. You can d
 
 When the person says what the model should do rather than handing you examples:
 
-1. `describe_model --description "Sort support tickets into billing, access and technical, in English."` returns a `spec`, the `assumptions` it guessed, and the plan. Check the guesses with the person and edit the spec.
-2. `start_model_build --spec @spec.json` runs the whole build in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains and is scored against its base model. By default it waits for the person to approve the blind test (`--review skip` goes straight on) and does not deploy (`--deploy if_better` deploys only when the blind test comes out `better`, and needs the deploy permission).
+1. `describe_model --description "Sort support tickets into billing, access and technical, in English."` returns a `spec`, the `assumptions` it guessed, and the plan. Check the guesses with the person and edit the spec. It also returns `teachers`: ask the person which one writes the examples, and say what an outside provider receives.
+2. `start_model_build --spec @spec.json --teacher-model this_computer` (or the id the person picked) runs the whole build in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains and is scored against its base model. By default it waits for the person to approve the blind test (`--review skip` goes straight on) and does not deploy (`--deploy if_better` deploys only when the blind test comes out `better`, and needs the deploy permission).
 3. `get_model_build --build-id <id> --wait-seconds 55` answers when it finishes or needs someone. When it is `waiting`, show the person its `test_cases`, then `approve_model_build`. When it is done, report the `verdict` as given (`better`, `worse`, `no_clear_difference` or `too_few_cases`), its reason, the scores and a few `cases`. `cancel_model_build` stops it.
 
 ## The step-by-step loop

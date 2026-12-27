@@ -358,7 +358,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
 
     ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
-    ``teacher`` comes from ``pipeline.planned_teacher()``; ``deploy`` is the build's 'if_better' or 'never'.
+    ``teacher`` comes from ``builds.teachers.in_plan()``, None until someone chose; ``deploy`` is the build's 'if_better' or 'never'.
     """
     from modelanvil.runners.training import advisor
     if spec['task'] is None:
@@ -389,7 +389,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
         {'id': 'write', 'title': 'Write examples', 'automatic': True,
          'detail': f'{writer} {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
                    f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'
-                   + (f' Your description and every example are sent to its provider, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.' if outside else '')},
+                   + (f' Your description, its rules and labels, and every example are sent to {outside["provider"]}, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.' if outside else '')},
         {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
          'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
                    + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},

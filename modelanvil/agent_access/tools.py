@@ -869,13 +869,17 @@ def describe_model(ctx, args):
                         "(chat, a preview). Then describe it again with that job named."}
     unmet = [row["text"] for row in plan.get("comparison") or [] if row.get("status") == "different"]
     keys = [f"{row['code']}:{row['actual']}" for row in plan.get("comparison") or [] if row.get("status") == "different"]
-    outside = (plan.get("teacher") or {}).get("outside")
+    choices = data.get("teachers") or []
     return {"spec": data.get("spec"), "assumptions": data.get("assumptions"),
-            "plan": {key: plan.get(key) for key in ("base_model", "support", "comparison", "language", "teacher", "steps", "warnings")},
+            "plan": {key: plan.get(key) for key in ("base_model", "support", "comparison", "language", "steps", "warnings")},
+            "teachers": choices,
             "next": ("This build will not do everything that was asked. Tell the person each difference: " + " ".join(unmet) + " Only if they "
-                     "agree, pass spec to start_model_build with accept_differences " + json.dumps(keys) + "." if unmet else
-                     "Check the assumptions and the language note with the person, then pass spec to start_model_build.")
-                    + (" Also tell the person that the examples are written by a model outside this computer, whose provider may charge." if outside else "")}
+                     "agree, pass spec to start_model_build with accept_differences " + json.dumps(keys) + ". " if unmet else
+                     "Check the assumptions and the language note with the person, then pass spec to start_model_build. ")
+                    + ("Ask the person who should write the examples: a model on this computer, which sends nothing outside, or one of the others in "
+                       "teachers. For those, name the provider, what it receives and what is known about whether it learns from it, and say it may charge. Pass "
+                       "the id they pick as teacher_model." if len(choices) > 1 else
+                       "Pass teacher_model \"this_computer\": a model on this computer writes the examples and nothing is sent outside.")}
 
 
 @tool("start_model_build", "Build a model from a spec", TRAINING,
@@ -890,7 +894,8 @@ def describe_model(ctx, args):
                               "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
                                              "as describe_model's next line gives them."},
        "teacher_model": {"type": "string", "maxLength": 128,
-                         "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
+                         "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends "
+                                        "nothing outside. A build does not start without it, and never uses another teacher."}},
       required=("spec",))
 def start_model_build(ctx, args):
     deploy = args.get("deploy", "never")

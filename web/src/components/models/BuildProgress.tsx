@@ -16,6 +16,11 @@ const ICONS: Record<BuildStepState, ReactNode> = {
   running: <LoaderCircle size={14} className="build-spin" />, waiting: <UserRound size={14} />, pending: <CircleDashed size={14} />,
 };
 
+function teacherWords(choice: BuildDetail['teacher_choice']) {
+  if (choice?.where === 'outside') return t('build.choice.was.outside', { model: choice.name, provider: choice.provider ?? '' });
+  return t(choice?.where === 'this_computer' ? 'build.choice.was.this_computer' : 'build.choice.was.not_recorded');
+}
+
 /** One model build: live steps, the approval of its blind test, and the scorecard when it finishes. */
 export function BuildProgress({ token, buildId, initial, onClose }: { token: string; buildId: string; initial?: BuildDetail | null; onClose?(): void }) {
   const [build, setBuild] = useState<BuildDetail | null>(initial ?? null);
@@ -68,6 +73,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
       <span className="muted">{t('build.resumeHint')}</span></div>}
+    <p className="build-teacher muted">{teacherWords(build.teacher_choice)}</p>
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>
         <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>

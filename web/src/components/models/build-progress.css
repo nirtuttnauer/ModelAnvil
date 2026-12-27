@@ -22,6 +22,7 @@
   .build-anyway p { margin: 0; }
   .build-anyway-ask { display: grid; gap: var(--space-12); inline-size: 100%; padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); }
   .build-speed { margin: 0; font-size: var(--type-14); }
+  .build-teacher { margin: 0; font-size: var(--type-13); }
   .build-deployed { display: flex; align-items: center; justify-content: flex-start; gap: var(--space-8); text-align: start; }
   .build-cases { overflow-x: auto; max-height: 360px; border: 1px solid var(--border); border-radius: var(--radius-control); }
   .build-cases table { width: 100%; min-width: 560px; border-collapse: collapse; font-size: var(--type-13); }

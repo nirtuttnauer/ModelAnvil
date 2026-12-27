@@ -153,7 +153,7 @@ class BuildFlowTests(TestCase):
 
     def test_a_fresh_workspace_is_settled_before_the_teacher_starts(self):
         BudgetPolicy.all_objects.all().delete()
-        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json')
+        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer'}, format='json')
         self.assertEqual(refused.status_code, 400)
         self.assertIn('training allowance', refused.content.decode())
         self.assertFalse(ModelBuild.all_objects.exists())
@@ -164,7 +164,7 @@ class BuildFlowTests(TestCase):
         # The build's own engineer key passes the check that stopped it at training.
         self.assertTrue(training_allowance(self.tenant.pk, allow_new=False).enabled)
         BudgetPolicy.all_objects.update(enabled=False)
-        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer'}, format='json').status_code, 400)
 
     def test_a_failed_build_carries_on_with_what_it_made(self):
         from modelanvil.agent_access import tools
@@ -192,7 +192,7 @@ class BuildFlowTests(TestCase):
         self.assertTrue(ApiKey.objects.get(pk=build.agent_key_id).is_active)
 
     def start(self, **extra):
-        response = self.client.post('/api/v1/model-builds/', {'spec': self.spec, **extra}, format='json')
+        response = self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer', **extra}, format='json')
         self.assertEqual(response.status_code, 201, response.data)
         return response.data
 
@@ -294,44 +294,18 @@ class BuildFlowTests(TestCase):
 
     def test_differences_need_one_confirmation(self):
         self.spec = {**model_spec.draft('A 300M model that sorts tickets into billing, bugs and other on a phone')['spec'], 'examples': 24}
-        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json')
+        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer'}, format='json')
         self.assertEqual(refused.status_code, 400)
         self.assertIn('300M', refused.content.decode())
         self.assertIn('run on this computer', refused.content.decode())
         self.assertFalse(ModelBuild.all_objects.exists())
-        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'accept_differences': 'yes'}, format='json').status_code, 400)
-        phone_only = {'spec': self.spec, 'accept_differences': ['device:this_computer']}
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'accept_differences': 'yes', 'teacher_model': 'this_computer'}, format='json').status_code, 400)
+        phone_only = {'spec': self.spec, 'accept_differences': ['device:this_computer'], 'teacher_model': 'this_computer'}
         self.assertEqual(self.client.post('/api/v1/model-builds/', phone_only, format='json').status_code, 400)
-        other_model = {'spec': self.spec, 'accept_differences': ['device:this_computer', 'model_size:1']}
+        other_model = {'spec': self.spec, 'accept_differences': ['device:this_computer', 'model_size:1'], 'teacher_model': 'this_computer'}
         self.assertEqual(self.client.post('/api/v1/model-builds/', other_model, format='json').status_code, 400)
         started = self.start(accept_differences=model_spec.difference_keys(model_spec.plan(self.spec)))
         self.assertEqual([row['code'] for row in started['plan']['comparison']], ['model_size', 'device'])
-
-    def test_the_plan_names_an_outside_teacher_and_the_build_uses_it(self):
-        listed = [{'id': 'far', 'name': 'Far Model'}, {'id': 'other', 'name': 'Other Model'}]
-        with patch('modelanvil.runners.external_inference.catalog', return_value=listed):
-            started = self.start()
-            chosen = self.start(teacher_model='other')
-            near = self.start(teacher_model='local-id')
-            drafted = self.client.post('/api/v1/model-specs/draft/', {'spec': self.spec, 'teacher_model': 'other', 'deploy': 'never'}, format='json').json()['plan']
-        write = {step['id']: step for step in started['plan']['steps']}['write']['detail']
-        self.assertEqual((started['teacher_model'], started['plan']['teacher']), ('far', {'id': 'far', 'name': 'Far Model', 'outside': True}))
-        self.assertIn('Far Model, a model outside this computer', write)
-        self.assertIn('sent to its provider, which may charge you', write)
-        self.assertEqual((chosen['teacher_model'], chosen['plan']['teacher']['name']), ('other', 'Other Model'))
-        self.assertEqual((near['teacher_model'], near['plan']['teacher']['outside']), ('local-id', False))
-        self.assertEqual(drafted['teacher']['name'], 'Other Model')
-        self.assertIn('turned off', {step['id']: step for step in drafted['steps']}['deploy']['detail'])
-
-    def test_a_provider_connected_later_is_not_used_by_a_local_plan(self):
-        started = self.start()
-        self.assertFalse(started['plan']['teacher']['outside'])
-        build = ModelBuild.all_objects.get(build_id=started['build_id'])
-        listing = lambda models: type('Ctx', (), {'ok': lambda self, *a, **k: {'data': models}})()  # noqa: E731
-        far = {'id': 'far', 'name': 'Far Model', 'owned_by': 'external-provider'}
-        self.assertEqual(pipeline.pick_teacher(listing([far, {'id': 'near', 'name': 'Near-1B'}]), build)[0], 'near')
-        with self.assertRaises(pipeline.StepError):
-            pipeline.pick_teacher(listing([far]), build)
 
     def test_a_build_that_never_deploys_says_so_in_its_plan(self):
         details = lambda started: {step['id']: step for step in started['plan']['steps']}['deploy']['detail']  # noqa: E731
@@ -340,7 +314,7 @@ class BuildFlowTests(TestCase):
 
     def test_a_build_needs_a_chosen_job(self):
         spec = model_spec.draft('Help me with customers')['spec']
-        response = self.client.post('/api/v1/model-builds/', {'spec': spec}, format='json')
+        response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'teacher_model': 'this_computer'}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('Choose the job first', response.content.decode())
 
@@ -505,7 +479,7 @@ class BuildFlowTests(TestCase):
         self.assertEqual(self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/').status_code, 400)
         for _ in range(3):
             self.start()
-        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 400)
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer'}, format='json').status_code, 400)
         self.assertEqual(len(self.client.get('/api/v1/model-builds/').data['results']), 4)
 
     def test_cancelling_mid_step_ends_cancelled_not_failed(self):
@@ -556,7 +530,7 @@ class BuildFlowTests(TestCase):
         ApiKey.objects.create(tenant=self.tenant, name='viewer', role=Role.VIEWER, secret_hash=hashed)
         viewer = APIClient()
         viewer.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}', HTTP_X_PROJECT_ID=str(self.project.pk))
-        self.assertEqual(viewer.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 403)
+        self.assertEqual(viewer.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer'}, format='json').status_code, 403)
         self.assertEqual(viewer.get('/api/v1/model-builds/').status_code, 200)
         self.assertEqual(self.client.get('/api/v1/model-builds/00000000-0000-0000-0000-000000000000/').status_code, 404)
 
@@ -712,18 +686,6 @@ class RealRunFindingsTests(SimpleTestCase):
         with patch.object(tools, '_chat', side_effect=too_long), patch.object(pipeline.time, 'sleep'), self.assertRaises(tools.ToolError):
             pipeline.chat_with(object(), 'base', place=place)([], 10, 0.0)
         self.assertEqual((seen, place), (['mps:0', 'mps:0'], {'device': 'mps:0'}))
-
-    def test_teacher_is_the_strongest_model_and_warns_when_it_is_the_trained_one(self):
-        build = ModelBuild(plan={'base_model': {'name': 'SmolLM2-1.7B-Instruct'}}, teacher_model='')
-        listing = lambda models: type('Ctx', (), {'ok': lambda self, *a, **k: {'data': models}})()  # noqa: E731
-        local = [{'id': 'small', 'name': 'SmolLM2-360M-Instruct'}, {'id': 'big', 'name': 'SmolLM2-1.7B-Instruct'},
-                 {'id': 'mine', 'name': 'triage', 'training_run_id': 'r1'}, {'id': 'triage', 'name': 'triage', 'deployment': {}}]
-        model, note = pipeline.pick_teacher(listing(local), build)
-        self.assertEqual(model, 'big')
-        self.assertIn('same model being trained', note)
-        model, note = pipeline.pick_teacher(listing([*local, {'id': 'qwen', 'name': 'qwen', 'owned_by': 'external-provider'}]), build)
-        self.assertEqual((model, note), ('qwen', ''))
-        self.assertEqual(pipeline.size_in_name('Qwen2.5-0.5B'), 0.5e9)
 
     def test_strict_label_scoring_fails_replies_that_only_mention_the_label(self):
         from modelanvil.runners.task_metrics import score

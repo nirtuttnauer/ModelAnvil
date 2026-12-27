@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
-from modelanvil.builds import teacher
+from modelanvil.builds import teacher, teachers
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -248,46 +248,43 @@ def size_in_name(name):
     return max((float(n) * (1e9 if unit.lower() == 'b' else 1e6) for n, unit in found), default=0)
 
 
-def rank_teacher(model):
-    """Connected providers first (usually far larger than anything local), then the largest local model.
-
-    Among providers the first listed wins: their names rarely say a size, and a small one that does isn't better for it.
-    """
-    external = model.get('owned_by') == 'external-provider'
-    return (external, 0 if external else size_in_name(model.get('name') or str(model.get('id'))))
-
-
-def planned_teacher(tenant, project, chosen=''):
-    """The teacher a plan names: ``{'id', 'name', 'outside'}``. Outside means the text leaves this computer.
-
-    A local teacher that nobody chose has no id: the largest one is picked when writing starts."""
-    from modelanvil.runners.external_inference import catalog
-    connected = catalog(tenant, project)
-    found = next((m for m in connected if not chosen or m['id'] == chosen), None)
-    if found:
-        return {'id': found['id'], 'name': found['name'], 'outside': True}
-    return {'id': chosen, 'name': '', 'outside': False}
-
-
 def pick_teacher(ctx, build):
-    """``(model id, note)``. The teacher writes and reviews every example, so the strongest available model is used."""
-    if build.teacher_model:
-        return build.teacher_model, ''
+    """``(model id, note)``: the teacher the person chose, or the largest local model when they chose this computer.
+
+    Only the choice saved with the build counts. When it cannot be used the build stops and says why; it never
+    moves to another provider, and never from this computer to an outside one."""
     from modelanvil.agent_access.tools import rows
-    models = [m for m in rows(ctx.ok('GET', '/inference/models/', 'Listing chat models'))
-              if not m.get('training_run_id') and not m.get('deployment')]
-    if (build.plan.get('teacher') or {}).get('outside') is False:
-        # The plan said nothing leaves this computer, so a provider connected since then is not used.
-        models = [m for m in models if m.get('owned_by') != 'external-provider']
-    if not models:
-        raise StepError('No chat model is available to write examples. Download a model in Models first.')
-    choice = max(models, key=rank_teacher)
+    choice = build.teacher_choice or {}
+    if choice.get('where') == teachers.OUTSIDE:
+        now = next((item for item in teachers.outside(build.tenant_id, build.project_id) if item['id'] == choice['model']), None)
+        if now is None or any(now[key] != choice[key] for key in ('endpoint', 'upstream_model')):
+            changed = 'is not available in this project any more' if now is None else 'now goes to a different address or model'
+            raise StepError(f'{choice["name"]}, the teacher chosen for this build, {changed}. Nothing was sent to another model. '
+                            'Allow it again under Privacy and data in Settings and carry on, or start a new build with another teacher.')
+        return choice['model'], ''
+    listed = rows(ctx.ok('GET', '/inference/models/', 'Listing chat models'))
+    if not choice and ((build.plan.get('teacher') or {}).get('outside') or any(
+            m['id'] == build.teacher_model and m.get('owned_by') == 'external-provider' for m in listed)):
+        raise StepError('This build was started before ModelAnvil saved who may receive its text, so nothing more is sent outside this computer. '
+                        'Start it again and choose who writes the examples.')
+    local = [m for m in listed if m.get('owned_by') != 'external-provider']
+    wanted = build.teacher_model or choice.get('model')
+    if wanted:
+        if not any(str(m['id']) == wanted for m in local):
+            raise StepError(f'{choice.get("name") or "The local model chosen as teacher"} cannot be used on this computer any more. '
+                            'Nothing was sent outside. Add the model again in Models and carry on, or start a new build with another teacher.')
+        return wanted, ''
+    untrained = [m for m in local if not m.get('training_run_id') and not m.get('deployment')]
+    if not untrained:
+        raise StepError('This build stays on this computer, and there is no chat model here to write the examples. '
+                        'Download one in Models and carry on, or start a new build with another teacher.')
+    best = max(untrained, key=lambda m: size_in_name(m.get('name') or str(m.get('id'))))
     trained = (build.plan.get('base_model') or {}).get('name') or ''
     note = ''
-    if trained and trained.lower() in str(choice.get('name') or '').lower():
-        note = (f'The only teacher available is {choice.get("name")}, the same model being trained, so examples and reviews '
+    if trained and trained.lower() in str(best.get('name') or '').lower():
+        note = (f'The only teacher available is {best.get("name")}, the same model being trained, so examples and reviews '
                 'may be weaker. Connect a larger chat model for better results.')
-    return str(choice['id']), note
+    return str(best['id']), note
 
 
 def step_write(build, ctx):
@@ -663,6 +660,7 @@ def stalled(build):
 def advance(build_pk, *, heavy=True):
     """Run one unit of work on a build. Returns the build after it, or None when nothing was done."""
     from modelanvil.agent_access.tools import ToolError
+    from modelanvil.runners.external_inference import only_target
     from modelanvil.runners.inference import keep_loaded
     build = claim(build_pk, heavy=heavy)
     if build is None:
@@ -679,7 +677,8 @@ def advance(build_pk, *, heavy=True):
         build.status = 'running'
         extend_key(build)
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
-        with keep_loaded() if build.step in HEAVY else nullcontext():
+        # Whatever a step asks for, only the connected model the person chose can be reached from here.
+        with only_target(teachers.allowed_target(build)), keep_loaded() if build.step in HEAVY else nullcontext():
             RUN[build.step](build, context_for(build))
     except (KeyboardInterrupt, SystemExit):
         # The runner is being stopped. Let go of the build so the next runner need not wait out the claim.

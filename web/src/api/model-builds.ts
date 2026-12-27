@@ -1,6 +1,6 @@
 /** Model builds: one spec carried from teacher-written examples to a scored, deployed model without clicks. */
 import { apiRequest } from './client.ts';
-import type { ModelSpec } from './model-spec.ts';
+import type { ModelSpec, TeacherOption } from './model-spec.ts';
 
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type BuildStepState = 'pending' | 'running' | 'waiting' | 'done' | 'skipped' | 'failed';
@@ -18,7 +18,10 @@ export type BuildSummary = {
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
-  teacher_model: string; test_cases: BuildCase[];
+  teacher_model: string;
+  /** Who the person let write the examples; `not_recorded` for builds from before this was saved. */
+  teacher_choice?: { where: 'not_recorded' } | (Omit<TeacherOption, 'id'> & { model: string });
+  test_cases: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
   result: { evaluation?: BuildEvaluation;
@@ -32,7 +35,7 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[] }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model: string; accept_differences?: string[] }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
 }
 export type TeacherChoice = { id: string; name: string; owned_by?: string };
