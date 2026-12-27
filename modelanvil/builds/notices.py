@@ -25,7 +25,7 @@ from modelanvil.core.decision_report import BETTER, NO_CLEAR_DIFFERENCE, TOO_FEW
 
 log = logging.getLogger(__name__)
 ANNOUNCED = ('waiting', 'completed', 'failed')
-# Builds that had already ended or were waiting when notices were added (migration 0004) are never announced.
+# Builds that had already ended or were waiting when notices were added (migration 0008) are never announced.
 BEFORE = 'before'
 FINISHED = {BETTER: 'Finished: better than the base model.', WORSE: 'Finished: worse than the base model.',
             NO_CLEAR_DIFFERENCE: 'Finished: no clear difference from the base model.', TOO_FEW_CASES: 'Finished: too few test cases to tell.'}
@@ -74,7 +74,9 @@ def body(build) -> str:
     if build.status == 'waiting':
         return 'Waiting for you: check the blind test so it can train.'
     if build.status == 'failed':
-        return f'Stopped at "{pipeline.TITLES[build.step]}". Open it to see why and carry on.'
+        # Not always build.step: training examples are written while the test waits for approval.
+        stopped = next((item['id'] for item in build.steps if item['state'] == 'failed'), build.step)
+        return f'Stopped at "{pipeline.TITLES[stopped]}". Open it to see why and carry on.'
     evaluation = pipeline.evaluation_of(build)
     return FINISHED[evaluation['outcome']] if evaluation else 'Finished. Compare the answers of both models.'
 

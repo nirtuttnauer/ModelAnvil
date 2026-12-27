@@ -43,7 +43,8 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 const check = (text: string): Story['play'] => async ({ canvasElement }) => {
   const card = within(await within(canvasElement).findByRole('region', { name: 'Live training progress' }));
-  await expect(card.getByText(text, { exact: true })).toBeVisible();
+  // The card renders in stages; retry instead of sampling one instant.
+  await waitFor(() => expect(card.getByText(text, { exact: true })).toBeVisible());
   canvasElement.dataset.demoVerified = 'passed';
 };
 export const LiveRun: Story = {
@@ -55,7 +56,7 @@ export const LiveRun: Story = {
     await expect(card.getByText(/^About /)).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Validation loss$/ })).toBeVisible();
     await waitFor(() => expect(card.getByText('40% complete')).toBeVisible(), { timeout: 7000 });
-    await expect(card.getByText('30 steps saved in checkpoints · 2 additional steps reported by the worker.')).toBeVisible();
+    await expect(card.getByText('30 steps saved in checkpoints. · 2 additional steps reported by the worker')).toBeVisible();
     await expect(canvas.getByRole('button', { name: /^Training loss: Committed step 30,/ })).toBeVisible();
     await userEvent.click(canvas.getByRole('button', { name: /^Validation loss$/ }));
     await expect(canvas.queryByRole('button', { name: /^Validation loss: Committed step 30,/ })).not.toBeInTheDocument();
@@ -70,7 +71,7 @@ export const Completed: Story = { parameters: { progressState: 'completed' }, pl
 export const SmallValidationLoss: Story = { parameters: { progressState: 'small-loss' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
   // The before/after reveal keeps tiny losses readable instead of rounding them to zero.
-  await expect(canvas.findByText('3.838')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('3.838')).toBeVisible());
   await expect(canvas.getByText('0.0003534')).toBeVisible();
   await expect(canvas.getByText('100% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
@@ -78,7 +79,7 @@ export const SmallValidationLoss: Story = { parameters: { progressState: 'small-
 /** A trained model that lowered its loss: the "your model learned your examples" reveal. */
 export const Smarter: Story = { parameters: { progressState: 'smarter' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Your model learned your examples')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('Your model learned your examples')).toBeVisible());
   await expect(canvas.getByText('38% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };

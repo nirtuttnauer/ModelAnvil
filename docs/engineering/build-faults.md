@@ -17,9 +17,9 @@ blind test as a build that nothing happened to.
 
 | Step | Process killed | Network down | Disk full | Disk nearly full | Asleep for 4 days | Clock set back 5 h |
 | --- | --- | --- | --- | --- | --- | --- |
-| `write` | goes on | stops, says why | goes on | waits for room | goes on | goes on |
-| `hold_out` | goes on | not used | goes on | goes on | goes on | goes on |
+| `test` | goes on | stops, says why | goes on | waits for room | goes on | goes on |
 | `approve` | goes on | not used | goes on | goes on | goes on | goes on |
+| `write` | goes on | stops, says why | goes on | waits for room | goes on | goes on |
 | `train` | goes on | not used | goes on | waits for room | goes on | goes on |
 | `evaluate` | goes on | stops, says why | goes on | waits for room | goes on | goes on |
 | `package` | goes on | not used | goes on | goes on | goes on | goes on |

@@ -83,11 +83,42 @@ class BuildToolTests(AgentAccessTestCase):
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(
             status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
         seen = self.data(self.call("get_model_build", {"build_id": started["build_id"], "wait_seconds": 30}))
-        self.assertEqual(seen["test_cases"], [{"input": "I was charged twice", "expected": "billing"}])
+        self.assertEqual(seen["test_cases"], [{"id": "c1", "input": "I was charged twice", "expected": "billing"}])
         self.assertIn("approve_model_build", seen["next"])
         approved = self.data(self.call("approve_model_build", {"build_id": started["build_id"]}))
         self.assertEqual(approved["status"], "running")
         self.assertNotIn("test_cases", approved)
+
+    def test_an_agent_scores_a_second_model_on_the_same_test(self):
+        first = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        ModelBuild.all_objects.filter(build_id=first["build_id"]).update(
+            status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
+        version = self.data(self.call("approve_model_build", {"build_id": first["build_id"]}))["test_version"]
+        self.assertEqual((version["version"], version["cases"], version["used"]), (1, 1, 0))
+        second = self.data(self.call("start_model_build", {"spec": self.spec(), "test_version": version["id"]}))
+        self.assertEqual((second["step"], second["test_version"]["id"]), ("approve", version["id"]))
+        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "test_version": "../x"})["isError"])
+
+    def test_an_agent_passes_on_a_correction_and_then_asks_for_approval(self):
+        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        cases = [{"input": f"message {n}", "expected": "billing", "target": "billing", "author": "teacher"} for n in range(3)]
+        ModelBuild.all_objects.filter(build_id=started["build_id"]).update(status="waiting", step="approve", test_cases=cases)
+        change = lambda **arguments: self.call("change_build_test_case", {"build_id": started["build_id"], **arguments})  # noqa: E731
+        corrected = self.data(change(action="correct", case_id="c2", expected="access"))
+        self.assertEqual(corrected["test_cases"][1], {"id": "c2", "input": "message 1", "expected": "access"})
+        self.assertEqual(corrected["status"], "waiting")
+        self.assertIn("approve_model_build", corrected["next"])
+        self.assertEqual(len(self.data(change(action="remove", case_id="c1"))["test_cases"]), 2)
+        self.assertEqual(len(self.data(change(action="put_back", case_id="c1"))["test_cases"]), 3)
+        self.assertEqual(self.data(change(action="add", input="I forgot my password", expected="access"))["test_cases"][3]["id"], "c4")
+        for refused in (change(action="correct", case_id="c2", expected="sales"), change(action="correct", case_id="c2"),
+                        change(action="add", input="only a message"), change(action="remove", case_id="../approve")):
+            self.assertTrue(refused["isError"])
+        self.assertEqual(self.data(self.call("approve_model_build", {"build_id": started["build_id"]}))["status"], "running")
+        build = ModelBuild.all_objects.get(build_id=started["build_id"])
+        self.assertEqual(build.approved_by, {"name": "dana", "agent": "Desk Agent"})  # the person's approval, made through the agent
+        self.assertEqual(build.test_cases[1]["changed"]["by"], "dana (Desk Agent)")
+        self.assertTrue(change(action="correct", case_id="c2", expected="billing")["isError"])
 
     def finished(self, cases, deployment=""):
         started = self.data(self.call("start_model_build", {"spec": self.spec()}))

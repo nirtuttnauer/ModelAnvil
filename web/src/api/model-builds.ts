@@ -9,22 +9,35 @@ export type BuildStep = { id: string; title: string; state: BuildStepState; note
 export type BuildVerdict = 'better' | 'worse' | 'no_clear_difference' | 'too_few_cases';
 export type ScoreRange = { lower: number; upper: number };
 export type TestAuthor = 'teacher' | 'person' | 'both' | 'unknown';
-export type BuildCase = { input: string; expected: string; target: string; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
+/** Who did something to a case, and when. */
+export type CaseStamp = { by: string; at: string };
+export type BuildCase = { id: string; input: string; expected: string; target: string; author?: 'teacher' | 'person';
+  /** The first text and answer of a case a person changed. */ original?: { input: string; expected: string; author?: 'teacher' | 'person' };
+  checked?: CaseStamp; changed?: CaseStamp; added?: CaseStamp; removed?: CaseStamp; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
+/** An approved blind test, fixed so several builds can be scored on the same questions. */
+export type TestVersion = { id: string; name: string; model: string; version: number; cases: number; task: string; metric: string; labels: string[]; digest: string;
+  approved_by: { name?: string; agent?: string }; approved_at: string | null; /** How many models it has scored. */ used: number; add_fresh_cases: boolean };
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
   /** Seconds the build worked, and seconds it was asleep, waiting or stopped. Null for builds from before this was counted. */
   worked_seconds?: number | null; waited_seconds?: number | null;
+  /** The fixed test this build is scored on, once approved. */ test_version?: TestVersion | null;
+  /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
+  /** Taken out of the test by a person; each can be put back until the test is approved. */
+  removed_cases?: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
   /** Whether the computer that builds is kept awake (see pipeline.awake_state). Null when nobody knows. */
   awake?: 'on' | 'unsupported' | 'released' | null;
+  /** When the blind test is expected to be ready for a person; null once it is, or in builds that write it later. */
+  test_ready_at?: string | null;
   result: { evaluation?: BuildEvaluation;
     /** What was tight on the computer when the build started or was carried on. */
     start_warnings?: string[];
@@ -38,8 +51,16 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[] }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; test_version?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
+}
+export function listTestVersions(token: string, signal?: AbortSignal) {
+  return apiRequest<{ results: TestVersion[] }>('/api/v1/model-builds/test-versions/', token, { signal }).then(data => data.results);
+}
+/** The tests that fit a job: the same kind, scored the same way, with the same labels. The server refuses the others. */
+export function fittingTests(tests: TestVersion[], spec: ModelSpec): TestVersion[] {
+  const key = (labels: string[]) => labels.map(label => label.toLowerCase()).sort().join('\n');
+  return tests.filter(test => test.task === spec.task && test.metric === spec.metric && key(test.labels) === key(spec.labels));
 }
 export type TeacherChoice = { id: string; name: string; owned_by?: string };
 /** Chat models that can write a build's examples: not a trained model or a deployment. */
@@ -59,6 +80,27 @@ export function approveBuild(token: string, id: string) {
 export function cancelBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/cancel/`, token, { method: 'POST', body: '{}' });
 }
+/** Fewest cases that can show which model is better (modelanvil/core/decision_report.py). */
+export const DECISIVE_CASES = 30;
+const casePath = (id: string, caseId = '') => `/api/v1/model-builds/${encodeURIComponent(id)}/test-cases/${caseId && `${encodeURIComponent(caseId)}/`}`;
+/** Correct a case of a waiting blind test, or mark it as checked. Every call saves one change. */
+export function changeTestCase(token: string, id: string, caseId: string, change: { input?: string; expected?: string; checked?: boolean }) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'PATCH', body: JSON.stringify(change) });
+}
+export function addTestCase(token: string, id: string, input: string, expected: string) {
+  return apiRequest<BuildDetail>(casePath(id), token, { method: 'POST', body: JSON.stringify({ input, expected }) });
+}
+export function removeTestCase(token: string, id: string, caseId: string) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'DELETE' });
+}
+export function putBackTestCase(token: string, id: string, caseId: string) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'PATCH', body: JSON.stringify({ removed: false }) });
+}
+export const caseNumber = (item: { id: string }) => item.id.replace(/^c/, '');
+export const checkedCases = (cases: BuildCase[]) => cases.filter(item => item.checked).length;
+/** The id of the case ``step`` rows away, or undefined past either end. */
+export const neighbour = (cases: { id: string }[], id: string, step: 1 | -1) => cases[cases.findIndex(item => item.id === id) + step]?.id;
+
 /** Carry a failed build on from the step that failed. */
 export function resumeBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/resume/`, token, { method: 'POST', body: '{}' });
@@ -95,8 +137,10 @@ export function elapsedMinutes(start: string | null, end: string | null, now = D
   return Number.isFinite(from) && Number.isFinite(to) ? Math.max(1, Math.round((to - from) / 60000)) : null;
 }
 
-/** Link that opens a build on Fine-tune > Configure. */
-export const buildHash = (id: string) => `#training?tab=configure&build=${encodeURIComponent(id)}`;
+/** Link that opens a build on Fine-tune > Configure, or for reviewers and viewers, who do not have that page, on Overview. */
+export const buildHash = (id: string, reviewOnly = false) => `${reviewOnly ? '#overview?' : '#training?tab=configure&'}build=${encodeURIComponent(id)}`;
+/** The build an Overview link names, or an empty string. */
+export const overviewBuild = (hash: string) => /^#overview\?/.test(hash) ? new URLSearchParams(hash.split('?')[1]).get('build') ?? '' : '';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NEEDS_YOU: BuildStatus[] = ['waiting', 'failed'];

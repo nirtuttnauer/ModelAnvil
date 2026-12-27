@@ -177,6 +177,8 @@ class StartTests(TestCase):
     def test_carrying_on_checks_the_steps_that_are_left(self):
         build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])
         build.status, build.step, build.error, build.finished_at = 'failed', 'train', 'It stopped.', timezone.now()
+        for item in build.steps[:3]:
+            item['state'] = 'done'
         build.save()
         url = f'/api/v1/model-builds/{build.build_id}/resume/'
         self.models, self.free = [], 3 * GB  # the examples are written, so no teacher is needed any more

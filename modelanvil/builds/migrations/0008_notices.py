@@ -9,7 +9,7 @@ def leave_old_builds_alone(apps, schema_editor):
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("builds", "0003_working_time"),
+        ("builds", "0007_working_time"),
     ]
 
     operations = [

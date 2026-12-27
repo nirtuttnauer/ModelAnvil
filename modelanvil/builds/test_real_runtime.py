@@ -229,9 +229,9 @@ class ConnectedTeacherTests(BuildFixture):
 
     def test_a_connected_teacher_writes_the_examples(self):
         build = pipeline.advance(self.start().pk)
-        self.assertEqual((build.status, build.step, build.error), ('running', 'hold_out', ''))
+        self.assertEqual((build.status, build.step, build.error), ('running', 'approve', ''))
         self.assertEqual(build.teacher_model, self.target)
-        self.assertEqual(sum(e['status'] == 'verified' for e in build.examples), 42)
+        self.assertEqual(sum(e['status'] == 'verified' for e in build.test_examples), 30)
 
     def test_chat_without_a_device_reaches_the_provider(self):
         body = {'model': self.target, 'messages': [{'role': 'user', 'content': 'hello'}]}
@@ -243,7 +243,7 @@ class ConnectedTeacherTests(BuildFixture):
         self.failures = 2
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
             build = pipeline.advance(started.pk)
-        self.assertEqual((build.step, build.error), ('hold_out', ''))
+        self.assertEqual((build.step, build.error), ('approve', ''))
 
     def test_a_provider_that_stays_down_fails_with_its_reason(self):
         started = self.start()

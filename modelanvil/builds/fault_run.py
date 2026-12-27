@@ -27,7 +27,7 @@ import threading
 from unittest.mock import patch
 
 FAULTS = ('kill', 'network', 'disk_full', 'disk_nearly_full', 'clock_forward', 'clock_back')
-ASKING = ('write', 'evaluate')  # the steps that ask models questions
+ASKING = ('test', 'write', 'evaluate')  # the steps that ask models questions
 QUESTIONS_FIRST = 25  # a fault in those strikes at this question
 LABELS = ('billing', 'bugs', 'other')
 
@@ -272,10 +272,10 @@ def run(home, step=None, fault=None):
                 if wait > pipeline.CLAIM:
                     break
                 faults.moved += wait + timedelta(seconds=1)
-        records = Records(home).read()
+        records, rows = Records(home).read(), build.test_examples + build.examples
         return {'struck': faults.done, 'refused': faults.refused, 'seen': seen, 'status': build.status, 'step': build.step, 'error': build.error,
-                'examples': sum(e['status'] == 'verified' for e in build.examples), 'inputs': len({e['input'] for e in build.examples}),
-                'written': len(build.examples), 'tests': [case['input'] for case in build.test_cases],
+                'examples': sum(e['status'] == 'verified' for e in rows), 'inputs': len({e['input'] for e in rows}),
+                'written': len(rows), 'tests': [case['input'] for case in build.test_cases],
                 'cases': len(build.result.get('cases') or []), 'verdict': (pipeline.evaluation_of(build) or {}).get('outcome'),
                 'deployment': build.result.get('deployment'), 'runs': len(records['runs']), 'deployed': len(set(records['deployed'])),
                 'steps': {item['id']: item['state'] for item in build.steps}}

@@ -1,5 +1,6 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
 import type { Browser, Page } from '@playwright/test';
+import { api, projectId, read, waitingBuild } from './builds';
 import { expect, projectSwitcher, signUp, test, unique, uniqueEmail } from './fixtures';
 
 /**
@@ -193,4 +194,62 @@ test('each role can do exactly what it allows, through real sign-ins', async ({ 
   await call(page, 'DELETE', `/api/v1/memberships/${engineerMembership.id}/`);
   expect(await call(engineer.page, 'GET', '/api/v1/data-sources/', undefined, projectA)).toBe(401);
   await expect(projectSwitcher(page)).toBeVisible();
+});
+
+test('builder, reviewer and viewer each get their part of the same waiting blind test', async ({ page, browser }) => {
+  test.setTimeout(150_000);
+  const build = await waitingBuild(page);
+  const project = await projectId(page), path = `/api/v1/model-builds/${build.build_id}/`;
+  const people = {} as Record<'engineer' | 'reviewer' | 'viewer', Page>;
+  for (const role of ['engineer', 'reviewer', 'viewer'] as const) {
+    const email = uniqueEmail();
+    const invitation = await api<{ invite_code: string }>(page, 'POST', '/api/v1/accounts/invitations/', { email, role });
+    people[role] = await join(browser, email, invitation.invite_code, role);
+  }
+  const { engineer, reviewer, viewer } = people;
+  const buttons = (who: Page) => ({
+    approve: who.getByRole('button', { name: 'Approve and train' }), correct: who.getByRole('button', { name: 'Correct case 1', exact: true }),
+    add: who.getByRole('button', { name: 'Add a case' }), cancel: who.getByRole('button', { name: 'Cancel build' }),
+  });
+
+  // The builder has the test and the build around it.
+  await engineer.goto(`/#training?tab=configure&build=${build.build_id}`);
+  for (const button of Object.values(buttons(engineer))) await expect(button).toBeVisible();
+
+  // Reviewer and viewer start from the waiting build on their Overview.
+  for (const who of [reviewer, viewer]) {
+    await who.goto('/#overview');
+    await expect(who.getByText(/^(Review|View-only) workspace:/)).toBeVisible();
+    await expect(who.getByRole('button', { name: 'Describe a model' })).toHaveCount(0);
+    await who.locator(`a[href="#overview?build=${build.build_id}"]`).click();
+  }
+  await expect(viewer.getByText('Your role can look at it but not change it.')).toBeVisible();
+  await expect(viewer.getByRole('region', { name: 'Blind test cases' }).getByRole('row')).toHaveCount(31);
+  for (const button of Object.values(buttons(viewer))) await expect(button).toHaveCount(0);
+  await expect(buttons(reviewer).approve).toBeVisible();
+  await expect(buttons(reviewer).cancel).toHaveCount(0);
+
+  // The API holds the same line for everything a role cannot do.
+  const edit = { method: 'PATCH', url: `${path}test-cases/c3/`, body: { checked: true } };
+  for (const [who, refused] of [
+    [viewer, [edit, { method: 'POST', url: `${path}test-cases/`, body: { input: 'x', expected: 'billing' } }, { method: 'DELETE', url: `${path}test-cases/c3/` }, { method: 'POST', url: `${path}approve/` }]],
+    [reviewer, []],
+  ] as [Page, { method: string; url: string; body?: unknown }[]][]) {
+    for (const { method, url, body } of [...refused, { method: 'POST', url: '/api/v1/model-builds/', body: {} }, ...['cancel', 'resume', 'deploy'].map(action => ({ method: 'POST', url: `${path}${action}/`, body: {} }))]) {
+      expect(await call(who, method, url, body, project), `${method} ${url}`).toBe(403);
+    }
+  }
+
+  // The reviewer corrects a case and approves; the builder sees who did.
+  const other = build.test_cases[0].expected === 'billing' ? 'access' : 'billing';
+  await buttons(reviewer).correct.click();
+  await reviewer.getByLabel('Right answer').selectOption(other);
+  await reviewer.getByRole('button', { name: 'Save', exact: true }).click();
+  await expect(reviewer.getByText('Changed by Test reviewer')).toBeVisible();
+  await buttons(reviewer).approve.click();
+  for (const who of [reviewer, viewer, engineer]) await expect(who.getByText(/Test approved by Test reviewer, /)).toBeVisible({ timeout: 15_000 });
+  await expect(reviewer.getByRole('button', { name: /Carry on|Cancel build/ })).toHaveCount(0);
+  const kept = await read(page, build.build_id);
+  expect(kept.test_cases[0].expected).toBe(other);
+  if (['queued', 'running'].includes(kept.status)) await api(page, 'POST', `${path}cancel/`, {});
 });

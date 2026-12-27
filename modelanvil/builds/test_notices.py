@@ -112,7 +112,7 @@ class NoticeTests(TestCase):
 
     def test_builds_from_before_the_upgrade_stay_quiet_until_they_do_something_new(self):
         ended, working = self.build('failed', 'train'), self.build('running')
-        importlib.import_module('modelanvil.builds.migrations.0004_notices').leave_old_builds_alone(apps, None)
+        importlib.import_module('modelanvil.builds.migrations.0008_notices').leave_old_builds_alone(apps, None)
         self.assertEqual(notices.catch_up(), 0)
         working.refresh_from_db()
         self.assertEqual(working.noticed, '')
@@ -166,4 +166,4 @@ class NoticeTests(TestCase):
 class AddressTests(SimpleTestCase):
     def test_the_address_is_the_one_the_web_app_opens(self):
         source = (Path(__file__).resolve().parents[2] / 'web/src/api/model-builds.ts').read_text(encoding='utf-8')
-        self.assertIn('`#training?tab=configure&build=${encodeURIComponent(id)}`', source)
+        self.assertIn("'#training?tab=configure&'}build=${encodeURIComponent(id)}`", source)

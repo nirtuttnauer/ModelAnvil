@@ -62,7 +62,7 @@ class FaultCase:
         self.assertEqual((len(result['tests']), result['cases'], result['verdict']), (30, 30, 'better'))
         self.assertEqual((result['runs'], result['deployed']), (1, 1), 'trained once and deployed once')
         self.assertEqual(result['steps'], {s: 'skipped' if s in ('approve', 'package') else 'done' for s in STEPS})
-        if step in STEPS[STEPS.index('hold_out') + 1:]:
+        if step in STEPS[STEPS.index('test') + 1:]:
             self.assertEqual(result['tests'], self.good['tests'], 'the blind test stays the same')
 
     def saw(self, step, seen, result):

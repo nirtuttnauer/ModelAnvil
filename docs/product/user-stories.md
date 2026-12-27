@@ -132,6 +132,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** reviewer, **I want** a workspace that shows only what my role allows **so that** I can review without seeing setup and training controls.
 - Reviewers see a "Review workspace" notice; setup and training actions are hidden.
 - The reviewer navigation shows Overview, Annotation, Evaluate and Release gate.
+- Blind tests that wait for approval are on the reviewer's Overview (see WS-11).
 
 ### WS-07 Celebrate milestones quietly
 **As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
@@ -147,7 +148,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-09 Roles are enforced everywhere
 **As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
-- Viewers are refused on every API write. Reviewers can only add labels and accept or reject decisions. A test walks every API route to keep this true.
+- Viewers are refused on every API write. Reviewers can only add labels, accept or reject decisions, and check and approve a blind test. A test walks every API route to keep this true.
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
@@ -160,6 +161,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Off in the single-user desktop app. Self-hosted installs run it as the `live` service.
 
 ---
+
+### WS-11 Let a teammate check the blind test
+**As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
+- Where: Overview, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
+- Viewers see the same test without anything to change.
+- The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
 
 ## 3. Data Lab
 
@@ -350,8 +358,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-17 Build my model overnight
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
-- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
-- If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
+- The teacher model writes the blind test first (30 cases unless I choose 60 or 100), spread over the labels, and then the training examples. Two reviewers check each one and near-copies are dropped, also copies of a test case. A dropped test case is replaced.
+- If I tick "Let me approve the test cases first", the start says "Stay for about N minutes, then you can leave", and the build shows when the test should be ready. Then it waits for me and shows every case with "Approve and train". Otherwise it keeps going.
+- While the test waits, the build already writes its training examples, but it never trains before I approve. After I approve, nothing else needs me. A training example that repeats a test case I changed or added is left out, with a count.
+- When I start a second build, its test goes before the first one's training examples. A build started on an older version carries on in its old order.
+- While it waits, the test is mine: I keep, correct or remove each case and add my own. Every change is saved as I make it, keeps the first text and who changed it, and a removed case can be put back. A case that copies a training example is refused with that reason, and the screen warns when fewer than 30 cases are left. The whole list works with the keyboard.
+- When I approve the test, it is saved as a fixed version that never changes. Under "Blind test" I can choose it for a later build, so two models answer the same questions; only tests with the same job and labels are offered. If I edit it before approving, it becomes the next version. No later build of that model trains on a question from any of its tests, and the build says how many it left out.
+- The scorecard names the test version and how many models it has scored. From five on, it asks me to add fresh cases. A new version starts its own count.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
 - The build shows how long it worked and, apart from that, how long it waited: asleep, stopped, busy with something else or waiting for me. A build stopped for an hour shows the same working time as one that was not. Builds from before this was counted show the time from start to finish.
@@ -377,7 +390,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
 - A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
-- "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+- "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on the Overview instead (see WS-11).
 
 ## 5. Run report
 
@@ -771,7 +784,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### AG-04 Let an agent build a model from a sentence
 **As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
-- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `change_build_test_case` (passes on my corrections to the blind test), `approve_model_build`, `cancel_model_build`.
 - By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when the result is "Better than the base model" needs the deploy permission on that connection.
 - The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 
