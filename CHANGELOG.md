@@ -50,8 +50,10 @@ Numbers in parentheses are pull requests.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
 - Get started offers "Open labeling": label a sample campaign and export the result without setting up a model. (320)
+- Search the training, evaluation and alignment histories by anything a row shows: name, model, dataset or status. (351)
 
 - Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
+- Saved conversations: search what was said in them, sort by title, mark favorites, and export one as Markdown. (352)
 
 ### Fixed
 

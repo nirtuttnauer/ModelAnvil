@@ -321,6 +321,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-13 Run history at a glance
 **As a** model builder, **I want** a history of every run with its outcome **so that** I can find my best model quickly.
 - History shows what each run trained on, a verdict badge, time, and "Best on this data" for the lowest validation loss among finished runs on the same dataset revision.
+- I search the history by name, model, dataset, method or status; the evaluation and alignment histories have the same search.
 
 ### FT-14 Recover an interrupted run
 **As a** model builder, **I want** to resume from the last verified checkpoint **so that** an interruption doesn't waste finished work.
@@ -596,6 +597,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
 - Conversations are saved, renamed, exported and deleted.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
+- I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 
 ### PG-06 Save a reply as a training example
 **As a** model builder, **I want** to fix a reply and save it **so that** the next fine-tune learns the answer I want.

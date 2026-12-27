@@ -90,6 +90,8 @@ export const evaluation = {
   'eval.coverageEmpty': ['Load case results to inspect slice coverage.', 'טענו תוצאות מקרים כדי לבדוק כיסוי לפי פלח.', 'Carga resultados para ver la cobertura por segmento.', 'Lade Fallergebnisse, um die Abdeckung pro Segment zu sehen.'],
   'eval.history': ['History', 'היסטוריה', 'Historial', 'Verlauf'],
   'eval.historyHint': ['Each run keeps its own suite, candidate and evidence.', 'כל הרצה שומרת את החבילה, המועמד והראיות שלה.', 'Cada ejecución conserva su propio conjunto, candidato y evidencia.', 'Jeder Lauf behält seine eigene Suite, seinen Kandidaten und seine Nachweise.'],
+  'eval.searchRuns': ['Search evaluation runs', 'חיפוש ריצות הערכה', 'Buscar evaluaciones', 'Bewertungsläufe durchsuchen'],
+  'eval.showingRuns': ['{shown} of {total} runs', '{shown} מתוך {total} ריצות', '{shown} de {total} evaluaciones', '{shown} von {total} Bewertungsläufen'],
   'eval.col.run': ['Run', 'הרצה', 'Ejecución', 'Lauf'],
   'eval.col.candidate': ['Candidate', 'מועמד', 'Candidato', 'Kandidat'],
   'eval.col.baseline': ['Baseline', 'בסיס', 'Referencia', 'Basis'],

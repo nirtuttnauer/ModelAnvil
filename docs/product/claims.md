@@ -94,5 +94,5 @@ Reviewed on 27 December 2026, before the README was rewritten.
 | `cli/README.md` | Every command is one of the server's tools | Proven by tests | [End-to-end tests](../../modelanvil/agent_access/test_cli_end_to_end.py) |
 | `setup.ts`, `start.lead` | "Nothing leaves this machine" | Wrong when a connected teacher is used | [Private data policy](../engineering/private-data-policy.md) |
 | `setup.ts`, `start.title` | A first reply in a few minutes | Unproven on other computers | None |
-| `describe.ts`, examples | Hebrew on a phone, and answers in the browser | Wrong: neither can be built today | `step_package` in the [build steps](../../modelanvil/builds/pipeline.py) |
+| `describe.ts`, examples | Hebrew on a phone, and answers in the browser | Was wrong, now replaced: the three examples can be built as written | [Pull request 337](https://github.com/nirtuttnauer/ModelAnvil/pull/337) |
 | `describe.ts`, `describe.today` | A build runs every step on its own | Proven in recorded runs | [Pull request 331](https://github.com/nirtuttnauer/ModelAnvil/pull/331) |
