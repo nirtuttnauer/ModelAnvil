@@ -75,10 +75,10 @@ export const SmallValidationLoss: Story = { parameters: { progressState: 'small-
   await expect(canvas.getByText('100% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };
-/** A trained model that beat its base model: the "your model got smarter" reveal. */
+/** A trained model that lowered its loss: the "your model learned your examples" reveal. */
 export const Smarter: Story = { parameters: { progressState: 'smarter' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Your model got smarter')).resolves.toBeVisible();
+  await expect(canvas.findByText('Your model learned your examples')).resolves.toBeVisible();
   await expect(canvas.getByText('38% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };

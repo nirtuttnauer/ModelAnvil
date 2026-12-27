@@ -15,7 +15,7 @@ from modelanvil.core.privacy import PrivacyRefused, open_acquisition, refuse_whe
 
 POLICY = Path(settings.BASE_DIR) / 'docs/engineering/private-data-policy.md'
 NETWORK = re.compile(r'^\s*(?:import|from) (?:urllib\.request|http\.client|requests|httpx|huggingface_hub|smtplib|boto3|ftplib)\b'
-                     r'|\bsend_mail\(|socket\.create_connection\(|(?:-m\', \'pip\')', re.M)
+                     r'|\bsend_mail\(|socket\.create_connection\(|(?:-m\', \'pip\')|[\'"](?:ssh|scp|rsync)[\'"], ?[\'"]-', re.M)
 
 
 class OfflineTests(TestCase):
@@ -38,8 +38,7 @@ class OfflineTests(TestCase):
 
     @override_settings(MODELANVIL_OFFLINE=True, MODELANVIL_OPENCODE=True, MODELANVIL_OPENCODE_KEYS=True)
     def test_an_offline_installation_opens_no_connection(self):
-        with (patch('socket.socket.connect') as connect, patch('socket.getaddrinfo') as resolve, patch('subprocess.Popen') as process,
-              patch('modelanvil.desktop_runtime.platform_support', return_value=(True, ''))):
+        with patch('socket.socket.connect') as connect, patch('socket.getaddrinfo') as resolve, patch('subprocess.Popen') as process:
             for name, call in self.outside_calls():
                 with self.subTest(name):
                     try:

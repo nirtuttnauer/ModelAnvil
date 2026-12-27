@@ -698,7 +698,7 @@
     "readOnlyHint": true,
     "title": "Check an evaluation"
    },
-   "description": "Show an evaluation run's status, metrics against the baseline, and per-case results. Pass wait_seconds to wait for it to finish.",
+   "description": "Show an evaluation run's status, metrics against the baseline, and per-case results. result says whether the model is better: outcome is better, worse, no_clear_difference or too_few_cases (null when nothing can be compared yet), with the case count and the reason. Do not judge from the scores yourself. Pass wait_seconds to wait for it to finish.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -762,7 +762,7 @@
     "readOnlyHint": true,
     "title": "Check a model build"
    },
-   "description": "Show one build: each step, the blind-test verdict and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+   "description": "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -858,7 +858,7 @@
     "readOnlyHint": true,
     "title": "Read a training report"
    },
-   "description": "Read a finished run's report: the verdict (healthy, still_improving, overfitting, stopped_early, barely_learned, diverged), what it means, the loss numbers behind it, what was trained, the output model and the suggested next step.",
+   "description": "Read a finished run's report: the verdict (healthy, still_improving, overfitting, stopped_early, barely_learned, diverged), which is about how training went and never says the model is better (get_evaluation says that), the loss numbers behind it, what was trained, the output model and the suggested next step.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -1609,7 +1609,7 @@
     "readOnlyHint": false,
     "title": "Build a model from a spec"
    },
-   "description": "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when training clearly helped, and needs the deploy permission. Follow it with get_model_build.",
+   "description": "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {

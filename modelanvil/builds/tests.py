@@ -74,11 +74,66 @@ class TeacherTests(SimpleTestCase):
         with self.assertRaises(teacher.TeacherError):
             teacher.write_examples(self.brief, lambda *args: 'no json here')
 
-    def test_verdict_needs_a_clear_margin(self):
-        case = lambda b, t: {'base_passed': b, 'trained_passed': t}  # noqa: E731
-        self.assertEqual(pipeline.verdict([case(False, True)] * 4 + [case(True, True)] * 6)['outcome'], 'better')
-        self.assertEqual(pipeline.verdict([case(False, True)] + [case(True, True)] * 9)['outcome'], 'unclear')
-        self.assertEqual(pipeline.verdict([case(True, False)] * 3 + [case(False, False)] * 2)['outcome'], 'worse')
+    def test_the_blind_test_is_planned_on_top_of_the_training_examples(self):
+        for count in (24, 48):
+            brief = {**self.brief, 'count': count + 30, 'test': 30}
+            examples = teacher.write_examples(brief, fake_chat())['examples']
+            train, test = teacher.split_planned(examples, brief)
+            self.assertEqual((len(train), len(test)), (count, 30))
+            for part, each in ((test, 10), (train, count // 3)):
+                self.assertEqual({label: sum(e['target'] == label for e in part) for label in brief['labels']}, dict.fromkeys(brief['labels'], each))
+            again = teacher.split_planned(json.loads(json.dumps(examples)), brief)[1]
+            self.assertEqual([e['input'] for e in again], [e['input'] for e in test])
+
+    def test_a_short_blind_test_keeps_training_alive(self):
+        brief = {**self.brief, 'count': 54, 'test': 30}
+        examples = [{'input': f'{label} {i}', 'target': label, 'status': 'verified'} for label in brief['labels'] for i in range(9)]
+        train, test = teacher.split_planned(examples, brief)
+        self.assertEqual((len(train), len(test)), (12, 15))
+        self.assertEqual({e['target'] for e in train}, {e['target'] for e in test})
+
+
+def scored(both=0, wins=0, losses=0, neither=0, **extra):
+    """Scored blind cases: how many both models got right, only the trained one, only the base one, and neither."""
+    pairs = [(True, True)] * both + [(False, True)] * wins + [(True, False)] * losses + [(False, False)] * neither
+    return [{'input': f'message {i}', 'expected': 'billing', 'target': 'billing', 'base_answer': 'x', 'trained_answer': 'y',
+             'base_passed': base, 'trained_passed': trained, **extra} for i, (base, trained) in enumerate(pairs)]
+
+
+OUTCOME_CASES = {'better': scored(both=20, wins=10), 'worse': scored(both=20, losses=10),
+                 'no_clear_difference': scored(both=20, wins=5, neither=5), 'too_few_cases': scored(wins=10)}
+
+
+class VerdictTests(SimpleTestCase):
+    def build(self, cases, evaluation=None):
+        return ModelBuild(result={'evaluation': evaluation or pipeline.verdict(cases), 'cases': cases})
+
+    def test_builds_and_evaluation_reports_agree(self):
+        from modelanvil.core.decision_report import build_report
+        for wins, losses, both in ((6, 0, 24), (5, 0, 25), (0, 6, 24), (12, 3, 40), (10, 0, 19), (0, 0, 30)):
+            cases = scored(both=both, wins=wins, losses=losses)
+            rows = {side: [{'case_id': str(i), 'passed': case[f'{side}_passed'], 'slice_name': 'all'} for i, case in enumerate(cases)] for side in ('trained', 'base')}
+            report = build_report(candidate_rows=rows['trained'], baseline_rows=rows['base'], evidence_level='integrated_execution', status='completed')
+            with self.subTest(wins=wins, losses=losses):
+                verdict = pipeline.verdict(cases)
+                self.assertEqual([verdict[k] for k in ('outcome', 'wins', 'losses', 'p_value')], [report[k] for k in ('outcome', 'wins', 'losses', 'p_value')])
+
+    def test_a_stored_win_on_nine_cases_now_reads_too_few(self):
+        cases = scored(both=4, wins=5)
+        old = {'outcome': 'better', 'cases': 9, 'base_passed': 4, 'trained_passed': 9, 'wins': 5, 'losses': 0, 'base_score': 0.444, 'trained_score': 1.0}
+        for kept in (cases, []):
+            summary = pipeline.evaluation_of(self.build(kept, old))
+            self.assertEqual((summary['outcome'], summary['trained_passed'], summary['base_passed']), ('too_few_cases', 9, 4))
+            self.assertEqual((summary['test_author'], summary['test_authors']), ('unknown', None))  # never guessed
+
+    def test_ranges_and_author_come_with_the_scores(self):
+        summary = pipeline.evaluation_of(self.build(scored(both=20, wins=10, author='teacher')))
+        self.assertEqual((summary['test_author'], summary['test_authors']), ('teacher', {'teacher': 30, 'person': 0}))
+        self.assertLess(summary['base_range']['upper'], 0.85)
+        self.assertGreater(summary['trained_range']['lower'], 0.85)
+        mixed = scored(both=20, author='teacher') + scored(wins=10, author='person')
+        self.assertEqual(pipeline.evaluation_of(self.build(mixed))['test_author'], 'both')
+        self.assertIsNone(pipeline.evaluation_of(ModelBuild(result={})))
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
@@ -168,19 +223,19 @@ class BuildFlowTests(TestCase):
              patch.object(tools, 'deploy_model', return_value={}) as deploy:
             build = self.run_until(data['build_id'], status='waiting')
             self.assertEqual(build.step, 'approve')
-            self.assertEqual(len(build.test_cases), 5)
+            self.assertEqual(len(build.test_cases), 30)
             self.assertIsNone(pipeline.advance(build.pk))  # waiting on a person is not work
             detail = self.client.get(f'/api/v1/model-builds/{data["build_id"]}/').data
-            self.assertEqual((detail['kept'], len(detail['test_cases'])), (24, 5))
+            self.assertEqual((detail['kept'], len(detail['test_cases'])), (54, 30))
             self.assertEqual(self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/').status_code, 200)
             build = self.run_until(data['build_id'], status='completed')
         rows = [json.loads(line) for line in upload.call_args.args[1]['content'].splitlines()]
-        self.assertEqual(len(rows), 19)
+        self.assertEqual(len(rows), 24)
         test_inputs = {case['input'] for case in build.test_cases}
         self.assertFalse(test_inputs & {row['messages'][0]['content'] for row in rows}, 'test cases must never be trained on')
         self.assertEqual(start.call_args.args[1], {'dataset_revision': 7})
         self.assertEqual(build.result['evaluation']['outcome'], 'better')
-        self.assertEqual((build.result['evaluation']['trained_passed'], build.result['evaluation']['base_passed']), (5, 0))
+        self.assertEqual((build.result['evaluation']['trained_passed'], build.result['evaluation']['base_passed']), (30, 0))
         deploy.assert_called_once()
         self.assertEqual(deploy.call_args.args[1], {'name': self.spec['name'], 'model_version': 'trained'})
         self.assertEqual([s['state'] for s in build.steps], ['done', 'done', 'done', 'done', 'done', 'skipped', 'done'])
@@ -199,9 +254,66 @@ class BuildFlowTests(TestCase):
              patch.object(tools, 'deploy_model') as deploy:
             build = self.run_until(data['build_id'], status='completed')
         deploy.assert_not_called()
-        self.assertEqual(build.result['evaluation']['outcome'], 'unclear')
+        self.assertEqual(build.result['evaluation']['outcome'], 'no_clear_difference')
         self.assertEqual(build.steps[2]['state'], 'skipped')
-        self.assertIn('did not clearly beat', build.steps[-1]['note'])
+        self.assertIn('no clear difference', build.steps[-1]['note'])
+
+    def test_only_a_better_outcome_deploys_by_itself(self):
+        from modelanvil.agent_access import tools
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        for policy in ('if_better', 'never'):
+            for outcome, cases in OUTCOME_CASES.items():
+                build.deploy_policy, build.step = policy, 'deploy'
+                build.steps = [{**step, 'state': 'pending'} for step in build.steps]
+                build.result = {'trained_model': 'trained', 'evaluation': pipeline.verdict(cases), 'cases': cases}
+                self.assertEqual(build.result['evaluation']['outcome'], outcome)
+                with self.subTest(policy=policy, outcome=outcome), patch.object(tools, 'deploy_model', return_value={}) as deploy:
+                    pipeline.step_deploy(build, object())
+                    goes_live = policy == 'if_better' and outcome == 'better'
+                    self.assertEqual(deploy.call_count, int(goes_live))
+                    self.assertEqual(build.steps[-1]['state'], 'done' if goes_live else 'skipped')
+                    if policy == 'if_better' and not goes_live:
+                        self.assertEqual(build.steps[-1]['note'], pipeline.HELD_BACK[outcome])
+
+    def held_back(self, outcome='too_few_cases'):
+        from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion, TrainingRun
+        tenant = self.tenant.pk
+        tokenizer = TokenizerVersion.all_objects.create(tenant_id=tenant, name='tok', vocabulary_size=16)
+        model = Model.all_objects.create(tenant_id=tenant, name='tickets')
+        base, version = [ModelVersion.all_objects.create(tenant_id=tenant, model=model, revision_no=n, tokenizer=tokenizer, architecture_ref='llama') for n in (1, 2)]
+        run = TrainingRun.all_objects.create(tenant_id=tenant, base_model_version=base, tokenizer_version=tokenizer, output_model_version=version,
+                                             recipe_type='lora_adapter', status='completed')
+        cases = OUTCOME_CASES[outcome]
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        build.status, build.step, build.training_run = 'completed', 'deploy', str(run.run_id)
+        build.result = {'trained_model': str(version.model_version_id), 'evaluation': pipeline.verdict(cases), 'cases': cases}
+        build.save()
+        return build, version
+
+    def test_a_person_can_use_a_held_back_model_and_the_history_says_so(self):
+        from modelanvil.runners.models import ModelDeployment
+        build, version = self.held_back()
+        url = f'/api/v1/model-builds/{build.build_id}/deploy/'
+        with patch('modelanvil.runners.capabilities.model_capabilities', return_value={'chat': {'eligible': True, 'reason': ''}}):
+            for body in ({}, {'outcome': 'better'}, {'outcome': 'too_few_cases', 'extra': 1}):
+                refused = self.client.post(url, body, format='json')
+                self.assertEqual(refused.status_code, 400)
+                self.assertIn('too_few_cases', refused.content.decode())
+            done = self.client.post(url, {'outcome': 'too_few_cases'}, format='json')
+            self.assertEqual(done.status_code, 200, done.content)
+            self.assertEqual(self.client.post(url, {'outcome': 'too_few_cases'}, format='json').status_code, 400)  # once is enough
+        self.assertEqual(done.json()['deployment'], build.name)
+        self.assertIn('because a person chose to', done.json()['steps'][-1]['note'])
+        entry = ModelDeployment.all_objects.get(name=build.name).history[-1]
+        self.assertEqual((entry['chosen_by'], entry['unproven']), ('person', 'too_few_cases'))
+        self.assertEqual(pipeline.unproven_outcome(version), 'too_few_cases')
+
+    def test_a_viewer_cannot_use_a_held_back_model(self):
+        build, _ = self.held_back()
+        secret, hashed = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name='viewer', role=Role.VIEWER, secret_hash=hashed)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}', HTTP_X_PROJECT_ID=str(self.project.pk))
+        self.assertEqual(self.client.post(f'/api/v1/model-builds/{build.build_id}/deploy/', {'outcome': 'too_few_cases'}, format='json').status_code, 403)
 
     def test_a_failed_step_fails_the_build_with_its_reason(self):
         from modelanvil.agent_access import tools
@@ -234,10 +346,10 @@ class BuildFlowTests(TestCase):
             self.assertIsNone(build.claimed_until)  # let go on the way out, so the next runner starts at once
             with patch.object(pipeline, 'chat_with', return_value=chat) as chat_with:
                 build = pipeline.advance(build.pk)
-        self.assertEqual((build.step, len(build.examples)), ('hold_out', 24), build.error)
+        self.assertEqual((build.step, len(build.examples)), ('hold_out', 54), build.error)
         self.assertEqual([e['input'] for e in build.examples[:10]], saved)
         self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + 10 * pipeline.SEEDS_PER_EXAMPLE)
-        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 8))
+        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 18))
 
     def test_lopsided_examples_stop_the_build_before_training(self):
         """A weak teacher called almost everything one label; the trained model then gave that answer to everything."""
@@ -251,7 +363,7 @@ class BuildFlowTests(TestCase):
         self.assertEqual(build.step, 'write')
         self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
         self.assertIn('stronger teacher', build.error)
-        self.assertLessEqual(len(build.examples), 48)
+        self.assertLessEqual(len(build.examples), 108)
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools

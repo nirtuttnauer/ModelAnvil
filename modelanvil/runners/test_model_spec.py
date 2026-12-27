@@ -81,6 +81,24 @@ class PlanTests(SimpleTestCase):
         self.assertIn('billing, bugs, other', brief['rules'])
         self.assertIn('Hebrew', brief['rules'])
 
+    def test_plan_counts_training_and_blind_cases_apart(self):
+        spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
+        self.assertEqual((spec['examples'], spec['test_cases']), (48, 30))
+        plan = model_spec.plan(spec, {})
+        self.assertEqual({k: plan['writing'][k] for k in ('examples', 'training', 'test')}, {'examples': 78, 'training': 48, 'test': 30})
+        write = next(step for step in plan['steps'] if step['id'] == 'write')['detail']
+        self.assertIn('78 varied English examples: 48 to train on and 30 for the blind test', write)
+        fewer = model_spec.plan({**spec, 'examples': 24}, {})['writing']['minutes']
+        self.assertLess(fewer[1], plan['writing']['minutes'][1])
+        with self.assertRaises(ValueError):
+            model_spec.validate({**spec, 'test_cases': 10})
+
+    def test_a_spec_saved_without_a_test_count_still_loads(self):
+        spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
+        old = {k: v for k, v in spec.items() if k != 'test_cases'}
+        self.assertEqual(model_spec.validate(old)['test_cases'], 30)
+        self.assertEqual(model_spec.plan(old, {})['writing']['test'], 30)
+
     def test_plan_names_the_model_it_will_really_train(self):
         spec = model_spec.draft('A 300M model that triages tickets into billing, bugs and other, in Hebrew, on a phone')['spec']
         plan = model_spec.plan(spec, {}, {'name': 'SmolLM2-135M-Instruct', 'parameters': 135_000_000})

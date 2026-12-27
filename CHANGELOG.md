@@ -6,6 +6,13 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+### Changed
+
+- One rule decides whether a model is better, in builds, evaluation reports, the CI gate, agent tools and passports: at least 30 cases answered by both models and an exact paired test below 0.05. The result is better, worse, no clear difference or too few cases. Before, a build could say "Training clearly helped" on a 2-case lead. Results of older builds are worked out again from their saved cases. (341)
+- Described builds write a blind test of at least 30 cases on top of the training examples, and the plan shows both counts and the extra time. A build deploys by itself only when its result is better; a sorting build that was held back can be used anyway after a notice that names the result, and the history shows a person chose it. (341)
+- The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)
+- Model passports (now version 2) carry the build's blind test. Version 1 passports still verify. (341)
+
 ### Added
 
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.
@@ -78,7 +85,7 @@ Numbers in parentheses are pull requests.
 ### Security
 
 - A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
-- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
+- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity, passports made before no longer show as issued by this installation, and a checkpoint reference from an earlier run on a rented GPU has to be made again. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 
 ## [0.2.1] - 2026-12-09
 

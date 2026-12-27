@@ -58,7 +58,7 @@ export const PlainEmptyArena: Story = { parameters: { fun: false, msw: { handler
 } };
 /** The banner the small vs big comparison shows when the small model keeps up. */
 export const ShowdownWin: Story = {
-  render: () => <SmallWinBanner id="storybook-showdown" title="Support SLM 360M · Demo kept up with General 8B · Demo" detail="92% of its answers were judged as good, and it replied 4.3× faster, with no API bill." />,
+  render: () => <SmallWinBanner id="storybook-showdown" title="Support SLM 360M · Demo answered faster than General 8B · Demo" detail="92% of its answers were judged as good, and it replied 4.3× faster, with no API bill." />,
   play: async ({ canvasElement }) => {
     await expect(within(canvasElement).getByText('Small but mighty')).toBeVisible();
     canvasElement.dataset.demoVerified = 'passed';

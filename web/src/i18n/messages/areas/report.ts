@@ -3,6 +3,7 @@ import type { Rows } from './column.ts';
 /** Training run report: what was trained, how it went and what to try next. [English, Hebrew, Spanish, German] */
 export const report = {
   'report.title': ['How this run went', 'איך הלכה ההרצה', 'Cómo fue esta ejecución', 'So lief dieser Lauf'],
+  'report.aboutTraining': ['This is about how training went, not whether the model is better than the one it started from.', 'זה מתאר איך הלך האימון, לא אם המודל טוב יותר מזה שהתחיל ממנו.', 'Esto describe cómo fue el entrenamiento, no si el modelo es mejor que el de partida.', 'Hier geht es darum, wie das Training lief, nicht darum, ob das Modell besser ist als sein Ausgangsmodell.'],
   'report.verdict.healthy': ['Learned and levelled off', 'למד והתייצב', 'Aprendió y se estabilizó', 'Gelernt und eingependelt'],
   'report.verdict.healthy.body': ['Loss fell and flattened out. More steps are unlikely to help; more varied examples will.', 'ההפסד ירד והתייצב. עוד צעדים כנראה לא יעזרו; דוגמאות מגוונות יותר כן.', 'La pérdida bajó y se estabilizó. Más pasos difícilmente ayudarán; ejemplos más variados sí.', 'Der Verlust sank und flachte ab. Mehr Schritte helfen kaum, vielfältigere Beispiele schon.'],
   'report.verdict.still_improving': ['Still improving when it stopped', 'עדיין השתפר כשנעצר', 'Seguía mejorando al terminar', 'Wurde beim Ende noch besser'],
