@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Download, LoaderCircle } from 'lucide-react';
-import { Button, Notice } from '../ui';
+import { Badge, Button, Notice } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import type { DesktopRuntime } from '../../api/guided-training';
+import { offersTraining } from '../../api/first-run';
 import './desktop-runtime.css';
 
 const ENDPOINT = '/api/v1/desktop/training-runtime/';
@@ -10,7 +11,8 @@ const ENDPOINT = '/api/v1/desktop/training-runtime/';
 /**
  * In the desktop app, offers to install the training runtime (PyTorch) that the
  * installer leaves out, and shows its progress. The app starts training on this
- * computer by itself once it is installed. Renders nothing on server installs.
+ * computer by itself once it is installed. Renders nothing on server installs, or where
+ * training is not ready; the message above it says why.
  */
 export function DesktopRuntimeSetup({ token, runtime, onChange }: { token: string; runtime?: DesktopRuntime; onChange?: () => void }) {
   const [current, setCurrent] = useState<DesktopRuntime | undefined>(runtime);
@@ -30,7 +32,7 @@ export function DesktopRuntimeSetup({ token, runtime, onChange }: { token: strin
     return () => window.clearInterval(timer);
   }, [installing, token, onChange]);
 
-  if (!current || !current.supported || current.state === 'installed') return null;
+  if (!offersTraining(current)) return null;
 
   async function install() {
     setStarting(true); setError('');
@@ -46,6 +48,7 @@ export function DesktopRuntimeSetup({ token, runtime, onChange }: { token: strin
           <Button type="button" variant="primary" onClick={() => void install()} disabled={starting}>
             <Download size={16} aria-hidden="true" /> {current.state === 'failed' ? 'Try the install again' : 'Install training runtime'}
           </Button>
+          {current.untested && <Badge tone="caution">Untested</Badge>}
           <span className="muted">{current.detail}</span>
         </div>}
     {current.state === 'failed' && current.error && <Notice tone="error" as="p">{current.error}</Notice>}

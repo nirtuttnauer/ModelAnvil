@@ -62,6 +62,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#get-started`.
 - The guide says that the model runs on this computer once it is downloaded, and that Privacy and data in Settings shows what else can use the network.
 - The first step reports the accelerator (or "CPU only") and memory, and how long detection took.
+- In the desktop app, only a Mac with Apple silicon is offered the training install. With an NVIDIA GPU the step says training is being tested and is not ready yet; with an AMD or Intel GPU, or none, it says training is not supported here. Both say what still works, and neither shows an install button.
 - If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up.
 - If the service is offline but a model already exists, the guide says so and lets me keep chatting.
 
@@ -336,9 +337,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-16 Describe the model I want
 **As a** model builder, **I want** to describe the model in a sentence **so that** I get a spec and a build plan without knowing training settings.
 - Where: `#training?tab=configure`, "Describe the model you want" above the guided steps.
-- I type what it should do (or pick an example); it reads the job (sort, extract, check a policy, chat), labels or fields, language, size, device and a latency target.
-- Anything it had to guess is marked Guessed. I can edit every field, and the plan updates.
-- The plan names the base model, how many examples the teacher writes for training and how many for the blind test, about how long writing and training take on this computer, and each step; only approving the test cases needs me.
+- I type what it should do (or pick an example); it reads the job (sort, check a policy, extract, chat), labels or fields and the language. If the job is unclear, it asks me one question instead of guessing.
+- Anything it had to guess is marked Guessed. I can edit every field, and the plan updates. Every field changes the build or its test; the model size and the place it runs are shown as facts, because this computer decides them.
+- The plan names the model it will really train, how many examples the teacher writes for training and how many for the blind test, about how long writing and training take on this computer, and each step.
+- If I asked for a size or a place the build will not use, "This build will differ from what you asked" shows each request beside what will happen, and I confirm once before I can start. A speed I asked for is marked as not promised, and is timed on the blind test.
+- The plan says how much evidence there is for the language: tested, little evidence or not tested yet. For the languages we counted, it also says how long one message can be. I can still build in an untested language.
+- Sorting and checks are supported jobs. Replies and pulling out fields are marked as previews.
+- The three examples can be built exactly as written, in every app language.
 - "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.
 
 ### FT-17 Build my model overnight
@@ -351,6 +356,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
 - It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name by itself only when the result is "Better than the base model" and I left "Deploy if it beats the base model" on.
+- For a preview (replies, pulling out fields) I see both models' answers side by side, with no pass marks, score or verdict, and the build never deploys it, whoever asks.
+- When I asked for a speed, the result shows the middle answer time, how many answers were timed and on which computer. A slow model is not a failed one.
 - The result is one of four, by the same rule everywhere: better than the base model, worse than the base model, no clear difference, or too few cases to tell. Better or worse needs at least 30 cases and a difference too large to be chance.
 - The scorecard says which one, what it means and what to do next. It shows both scores with the range each is likely in, who wrote the test (the teacher, a person, both, or not recorded for older builds), and "How this was tested". A test only the teacher wrote says it measures agreement with the teacher.
 - When a sorting build was held back, "Use it anyway" says why, names the result before I confirm, and the deployment history shows that a person chose it.

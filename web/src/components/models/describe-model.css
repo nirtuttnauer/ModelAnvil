@@ -19,9 +19,19 @@
   .describe-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-12); }
   .describe-label { display: inline-flex; align-items: center; gap: var(--space-8); }
   .describe-guessed { font-size: var(--type-12); }
-  .describe-device { display: grid; gap: var(--space-8); }
-  .describe-device .describe-label { font-weight: var(--weight-strong); font-size: var(--type-13); }
-  .describe-metric { margin: 0; font-size: var(--type-13); }
+  .describe-facts { display: grid; gap: var(--space-8); margin: 0; font-size: var(--type-13); }
+  .describe-facts div { display: grid; grid-template-columns: minmax(90px, 1fr) 2fr; gap: var(--space-12); }
+  .describe-facts dt { color: var(--text-secondary); }
+  .describe-facts dd { margin: 0; overflow-wrap: anywhere; }
+  .describe-ask { display: grid; gap: var(--space-12); }
+  .describe-ask h3, .describe-ask p { margin: 0; }
+  .describe-ask h3 { font-size: var(--type-16); }
+  .describe-ask-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: var(--space-12); }
+  .describe-ask-choice { display: flex; flex-wrap: wrap; align-items: center; align-content: flex-start; justify-content: flex-start; white-space: normal; gap: var(--space-4) var(--space-8); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-14); text-align: start; cursor: pointer; }
+  .describe-ask-choice .muted { flex-basis: 100%; font-size: var(--type-13); }
+  .describe-ask-choice .describe-step-title { margin-inline-end: 0; }
+  .describe-ask-choice:hover:not(:disabled) { border-color: var(--primary-border); background: var(--primary-surface); }
+  .describe-ask-choice:disabled { opacity: 0.6; cursor: default; }
   .describe-base { display: grid; gap: var(--space-4); margin: 0; }
   .describe-status { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--type-13); }
   .describe-steps { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
@@ -39,6 +49,10 @@
 @layer pages {
   .describe-launch { display: grid; gap: var(--space-12); }
   .describe-launch > p { margin: 0; }
+  .describe-differences { display: grid; gap: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-inline-start: 3px solid var(--text-secondary); border-radius: var(--radius-control); background: var(--surface); }
+  .describe-differences h3 { margin: 0; font-size: var(--type-14); }
+  .describe-differences ul { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; font-size: var(--type-14); }
+  .describe-differences li { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 2px var(--space-16); }
   .describe-options { display: flex; flex-wrap: wrap; gap: var(--space-8) var(--space-24); }
   .describe-recent { display: grid; gap: var(--space-8); }
   .describe-recent h3 { margin: 0; font-size: var(--type-14); }

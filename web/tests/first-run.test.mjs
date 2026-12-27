@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, parameterLabel, preferredDevice, readFirstRun } from '../src/api/first-run.ts';
+import { chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, offersTraining, parameterLabel, preferredDevice, readFirstRun } from '../src/api/first-run.ts';
 
 test('first-run record survives reloads and rejects damaged values', () => {
   assert.deepEqual(readFirstRun(null, 100), { startedAt: 100 });
@@ -49,6 +49,17 @@ test('hardware and model labels', () => {
   assert.equal(memoryLabel(null), 'Not reported');
   assert.equal(parameterLabel(135_000_000), '135M parameters');
   assert.equal(parameterLabel(1_700_000_000), '1.7B parameters');
+});
+
+test('training is offered only where it is ready', () => {
+  const runtime = { support: 'ready', supported: true, untested: false, state: 'missing', detail: '', error: null, restart_required: false };
+  assert.equal(offersTraining(runtime), true);
+  assert.equal(offersTraining({ ...runtime, state: 'failed' }), true);
+  assert.equal(offersTraining({ ...runtime, untested: true }), true);
+  assert.equal(offersTraining({ ...runtime, state: 'installed' }), false);
+  assert.equal(offersTraining({ ...runtime, support: 'being_tested', supported: false }), false);
+  assert.equal(offersTraining({ ...runtime, support: 'not_supported', supported: false }), false);
+  assert.equal(offersTraining(undefined), false);
 });
 
 test('chat models and device choice', () => {

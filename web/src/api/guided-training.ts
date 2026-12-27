@@ -7,6 +7,8 @@ export interface GuidedInputs {
 }
 /** Only the desktop app reports this: the optional training runtime it can install. */
 export interface DesktopRuntime {
+  /** 'ready' only where a complete build is recorded; `untested` when a tester turned training on by hand. */
+  support: 'ready' | 'being_tested' | 'not_supported'; untested: boolean;
   supported: boolean; state: 'missing' | 'installing' | 'installed' | 'failed'; detail: string; error: string | null; restart_required: boolean;
 }
 export interface GuidedOptions {
