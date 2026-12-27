@@ -15,9 +15,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (346)
-- Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux. (346)
-- Playground names a trained model it cannot use and says why, instead of saying there are no trained models. (346)
+- Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
+- Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux. (347)
+- Playground names a trained model it cannot use and says why, instead of saying there are no trained models. (347)
 
 ### Added
 
