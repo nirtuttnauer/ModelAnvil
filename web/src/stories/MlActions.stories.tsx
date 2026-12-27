@@ -130,7 +130,7 @@ export const ExecuteAlignment: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Execute CPU alignment' }));
     await waitFor(async () => expect(await canvas.findByText(/Preview alignment completed by replaying recorded steps\./i)).toBeVisible());
     await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Recorded optimizer history' })).toBeVisible());
-    await expect(canvas.getByText(/Candidate: Library policy assistant/)).toBeVisible();
+    await waitFor(() => expect(canvas.getByText(/Candidate: Library policy assistant/)).toBeVisible());
     await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
   },

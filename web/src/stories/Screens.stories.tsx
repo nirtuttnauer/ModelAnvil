@@ -41,7 +41,8 @@ const meta = {
     await waitFor(() => expect(demoRequests.some(r => r.path === parameters.demoApiPath && r.status === 200)).toBe(true));
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await waitFor(() => expect(canvas.queryByText('Loading workspace data…')).not.toBeInTheDocument());
-    await expect(demoRequests.filter(r => r.status >= 400)).toHaveLength(0);
+    // Desktop workers answer 404 outside the desktop app, and the screens expect that.
+    await expect(demoRequests.filter(r => r.status >= 400 && r.path !== '/api/v1/desktop/workers/')).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
     canvasElement.dataset.demoRoute = parameters.demoRoute;
   },
@@ -88,9 +89,9 @@ export const TrainingDescribed: Story = {
   },
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByRole('heading', { name: 'Fine-tune', level: 1 })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Fine-tune', level: 1 })).toBeVisible());
     await waitFor(() => expect(canvas.getByLabelText('What should your model do?')).toHaveValue('classify tickets'));
-    await waitFor(() => expect(specDrafts).toEqual([{ description: 'classify tickets' }]));
+    await waitFor(() => expect(specDrafts).toEqual([{ description: 'classify tickets', deploy: 'if_better' }]));
     await expect(window.location.hash).not.toContain('describe=');
     canvasElement.dataset.demoVerified = 'passed';
     canvasElement.dataset.demoRoute = parameters.demoRoute;
@@ -132,7 +133,7 @@ export const Releases: Story = { name: '12 · Releases', parameters: route('Rele
 export const Infrastructure: Story = { name: '13 · Infrastructure', parameters: route('Infrastructure') };
 export const Budgets: Story = { name: '14 · Budgets', parameters: route('Budgets') };
 export const Audit: Story = { name: '15 · Audit', parameters: route('Audit') };
-export const RunDetail: Story = { name: '16 · Run Detail', parameters: { demoRoute: '#runs/job/40000000-0000-4000-8000-000000000001', demoHeading: 'Library helper · CPU fine-tune', demoApiPath: '/api/v1/run-details/job/40000000-0000-4000-8000-000000000001/' } };
+export const RunDetail: Story = { name: '16 · Run Detail', parameters: { demoRoute: '#runs/job/40000000-0000-4000-8000-000000000001', demoHeading: 'Run details', demoApiPath: '/api/v1/run-details/job/40000000-0000-4000-8000-000000000001/' } };
 export const Recipes: Story = { name: '17 · Recipes', parameters: { demoRoute: '#recipes', demoHeading: 'Recipes', demoApiPath: '/api/v1/recipes/' } };
 export const Specialists: Story = { name: '18 · Specialists', parameters: { demoRoute: '#specialists', demoHeading: 'Specialists', demoApiPath: '/api/v1/specialists/' } };
 export const Observability: Story = { name: '19 · Logs & metrics', parameters: route('Observability', '#observability?tab=logs') };

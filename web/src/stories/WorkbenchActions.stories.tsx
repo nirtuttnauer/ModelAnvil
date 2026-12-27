@@ -57,6 +57,8 @@ export const TrainingLaunch: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Advanced settings' }));
+    // The choices load after the form opens.
+    await waitFor(() => expect(within(canvas.getByLabelText('Tokenizer version', { exact: true })).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(canvas.getByLabelText('Tokenizer version', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Base model version', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Dataset version', { exact: true }), '1');
@@ -65,7 +67,7 @@ export const TrainingLaunch: Story = {
     await userEvent.selectOptions(budget, (options[0] as HTMLOptionElement).value);
     await userEvent.selectOptions(canvas.getByLabelText('Training runner'), '1');
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
-    const preflight = await canvas.findByRole('region', { name: 'Training preflight' }); await expect(preflight).toHaveFocus();
+    const preflight = await canvas.findByRole('region', { name: 'Training preflight' }); await waitFor(() => expect(preflight).toHaveFocus());
     await userEvent.click(within(preflight).getByRole('button', { name: 'Start training' }));
     await waitFor(async () => expect(await canvas.findByText(/Training started/)).toBeVisible());
     await expect(canvas.getByRole('tab', { name: /Current run/ })).toHaveAttribute('aria-selected', 'true');

@@ -68,7 +68,7 @@ export const WorkflowDetails: Story = { parameters: { demoRoute: '#workflows' },
   await waitFor(() => expect(panel).toHaveFocus());
   await userEvent.keyboard('{Escape}');
   expect(panel).not.toBeInTheDocument();
-  await expect(trigger).toHaveFocus();
+  await waitFor(() => expect(trigger).toHaveFocus());
   await userEvent.click(canvas.getByText('Execution overview', { selector: 'summary' }));
   await expect(canvas.getByRole('heading', { name: 'Observed execution states' })).toBeVisible();
   passed(canvasElement);

@@ -134,7 +134,7 @@ export const KeysWithoutFocus: Story = {
   name: 'Review keys after a queue click, without focusing the editor',
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement);
-    await expect(canvas.findByText('55 of 55 samples')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('55 of 55 samples')).toBeVisible());
     await expect(canvasElement.querySelector('.annotation-key-hint')).toHaveTextContent(/1–3 Choose a label/);
     // A digit typed in Find sample stays in the field instead of picking a label.
     await userEvent.type(canvas.getByLabelText('Find sample'), '2');
@@ -147,7 +147,7 @@ export const KeysWithoutFocus: Story = {
     await expect(reviews[0]).toMatchObject({ taskId: id(51), body: { human_label: { label: 'Needs correction' } } });
     await userEvent.keyboard('?');
     const shortcuts = within(await within(canvasElement.ownerDocument.body).findByRole('dialog', { name: 'Keyboard shortcuts' }));
-    await expect(shortcuts.getByRole('heading', { name: 'Annotation' })).toBeVisible();
+    await waitFor(() => expect(shortcuts.getByRole('heading', { name: 'Annotation' })).toBeVisible());
     await expect(shortcuts.getByText('Choose a label')).toBeVisible();
     canvasElement.dataset.demoVerified = 'passed';
   },
@@ -164,12 +164,13 @@ export const ConflictRecovery: Story = {
     await userEvent.click(canvas.getByRole('button', { name: 'Save label' }));
     await waitFor(async () => expect(await canvas.findByRole('button', { name: 'Refresh latest review' })).toBeVisible());
     await expect(canvas.getByRole('radio', { name: /Needs correction/ })).toBeChecked();
-    await expect(canvas.getByRole('button', { name: 'Save label' })).toBeDisabled();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save label' })).toBeDisabled());
     await userEvent.click(canvas.getByRole('button', { name: 'Refresh latest review' }));
     const keep = await canvas.findByRole('button', { name: 'Keep my label against latest revision' });
     await waitFor(() => expect(keep).toBeEnabled());
-    await expect(canvas.getByRole('button', { name: 'Save label' })).toBeDisabled();
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save label' })).toBeDisabled());
     await userEvent.click(keep);
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Save label' })).toBeEnabled());
     await userEvent.click(canvas.getByRole('button', { name: 'Save label' }));
     await waitFor(() => expect(reviews).toHaveLength(2));
     await expect(reviews[1].body).toMatchObject({ expected_revision: 2, human_label: { label: 'Needs correction' } });
@@ -219,8 +220,8 @@ export const CreateAndImportFiles: Story = {
     await waitFor(async () => expect(await canvas.findByText('1 samples added from samples.json. Review them before opening the batch.')).toBeVisible());
     await userEvent.upload(upload, new File(['{"id":"jsonl-2","text":"JSONL source"}\n'], 'samples.jsonl', { type: 'application/x-ndjson' }));
     await waitFor(async () => expect(await canvas.findByText('1 samples added from samples.jsonl. Review them before opening the batch.')).toBeVisible());
-    await expect(canvas.getByRole('group', { name: 'Sample 1' })).toBeVisible();
-    await expect(canvas.getByRole('group', { name: 'Sample 2' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('group', { name: 'Sample 1' })).toBeVisible());
+    await waitFor(() => expect(canvas.getByRole('group', { name: 'Sample 2' })).toBeVisible());
     await userEvent.upload(upload, new File(['[{"id":"json-1","text":"Duplicate source"}]'], 'duplicate.json', { type: 'application/json' }));
     await waitFor(async () => expect(await canvas.findByText('Duplicate sample id: json-1.')).toBeVisible());
     await expect(canvas.getAllByRole('group', { name: /^Sample \d+$/ })).toHaveLength(2);

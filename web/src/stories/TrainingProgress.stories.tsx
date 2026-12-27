@@ -79,7 +79,7 @@ export const SmallValidationLoss: Story = { parameters: { progressState: 'small-
 /** A trained model that lowered its loss: the "your model learned your examples" reveal. */
 export const Smarter: Story = { parameters: { progressState: 'smarter' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  await expect(canvas.findByText('Your model learned your examples')).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText('Your model learned your examples')).toBeVisible());
   await expect(canvas.getByText('38% lower loss')).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };

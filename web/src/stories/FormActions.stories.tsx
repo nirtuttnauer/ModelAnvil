@@ -101,7 +101,7 @@ export const TokenizerSymbols: Story = {
     await expect(dialog.getAllByLabelText('Token symbol')[0]).toHaveValue('<s>');
     await userEvent.click(dialog.getByRole('button', { name: 'Register tokenizer' }));
     await waitFor(() => expect(submitted('/api/v1/tokenizers/')).toMatchObject({ name: 'Mistral-Tokenizer', special_tokens: { bos_token: '<s>', eos_token: '</s>' } }));
-    await expect(canvas.queryByRole('dialog')).not.toBeInTheDocument();
+    await waitFor(() => expect(canvas.queryByRole('dialog')).not.toBeInTheDocument());
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed';
   },
