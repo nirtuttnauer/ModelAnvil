@@ -1,0 +1,32 @@
+# Current capabilities
+
+What ModelAnvil runs today, area by area, with the evidence behind each row. The sentences we use in public are on the [claims page](../product/claims.md).
+
+<!-- capability-evidence:start -->
+| Area | Implemented scope | Guide | Evidence |
+| --- | --- | --- | --- |
+| Dataset preparation | Source snapshots, canonical sample validation, verified artifacts, protected source groups, and versioned dataset publication | [Source import](source-import.md), [Dataset Bank](../open-dataset-bank.md) | Integrated execution: [1](verification/modelanvil-source-import-2026-10-12.json), [2](verification/modelanvil-pdf-import-2026-10-12.json) |
+| Team labeling | Reviewed snapshots plus an opt-in bounded CPU retraining/evaluation cycle, explicit advance/rollback and protected-suite gates; draft predictions remain imported | [Labeling workflow](../iterative-labeling.md), [actual cycle evidence](verification/task10-labeling-2026-10-23/report.md) | Integrated execution: [1](verification/task10-labeling-2026-10-23/execution.json), [2](verification/task10-labeling-2026-10-23/browser-setup.json) |
+| Post-training on CPU | Bounded CPU reference runtimes; committed checkpoints and candidate weight exports | [CPU runtime](qualification-reports/text-finetuning-runtime.md) | Integrated execution: [1](qualification-reports/task4-browser-run.json), [2](verification/task15-cpu-pretrained-2026-10-23/actual-report.json), [3](verification/task27-cpu-exports-2026-10-23/consumer-report.json) |
+| Post-training on Apple GPU | Pinned SmolLM2 GPU training profiles on Apple MPS and MLX, checked for three steps on one Mac; committed checkpoints and candidate weight exports | [GPU setup](smollm2-gpu-training.md), [Apple adapters](native-apple-adapter-training.md) | Integrated execution: [1](verification/task40-current-mps-2026-10-23/actual-report.json), [2](verification/task77-gpu-recipes-2026-10-23/actual-report.json) |
+| Post-training on CUDA, ROCm and XPU | Pinned SmolLM2 GPU training profiles; no training run on these devices is recorded | [GPU setup](smollm2-gpu-training.md) | Configuration only |
+| Evaluation and alignment | Versioned suites, actual bounded CPU character-model evaluation, and bounded character-model DPO, reward training, PPO and verifier-RL paths | [Backend/frontend support](backend-frontend-support.md), [CPU alignment](cpu-character-alignment.md) | Integrated execution: [1](verification/anvil-021-cpu-character-eval/repeat-1.json), [2](verification/task6-evaluation-2026-10-23/browser-checks.json), [3](verification/task22-blind-preferences-2026-10-23/alignment-report.json), [4](../../modelanvil/runners/alignment/test_alignment_execution.py) |
+| Document and recipe jobs | Actual text/PDF/DOCX/CSV parsers and durable recipe/specialist control-plane jobs; current OCR/layout model qualification remains open | [Specialists](local-specialists.md), [Recipes and recovery](resumable-pages-and-data-recipes.md) | Integrated execution: [1](verification/modelanvil-source-import-2026-10-12.json), [2](verification/task62-documents-2026-10-23/fixtures.json), [3](verification/task21-cpu-recipes-2026-10-23/execution-report.json), [4](verification/task62-current-documents-2026-10-23/actual-report.json), [5](verification/issue-290-documents-2026-12-14/actual-report.json) |
+| RAG, embeddings and context | Token-aware source chunks, actual pinned CPU embedding serving/builds/fine-tuning, SQL retrieval, local cited generation and measured context protocols | [Embedding indexes](embedding-indexes.md), [SQL retrieval](sql-retrieval.md), [grounded generation](grounded-generation.md), [reproducible report](verification/task73-end-to-end-2026-10-23/report.md) | Integrated execution: [1](verification/task73-end-to-end-2026-10-23/actual-report.json), [2](verification/task66-token-chunks-2026-10-23/browser.json), [3](verification/task30-embedding-foundation-2026-10-23/browser-report.json), [4](verification/task30-embedding-finetuning-2026-10-23/actual-runtime.json) |
+| Control plane | Tenant identity/roles, private-team invitations, current project access, worker leases/fencing, artifact integrity and budget accounting | [Worker and artifact operations](worker-operations.md) | Integrated execution: [1](verification/task49-team-access-2026-10-23/browser.json), [2](verification/p0-local/budget-browser.json), [3](verification/p0-local/compute-browser.json), [4](verification/p0-local/restore-drill.json) |
+
+Each Evidence cell is generated from [supported-capabilities.json](supported-capabilities.json), which pins every linked record by SHA-256. `python scripts/capability_labels.py --check-readme` fails when a row, level, record or cell disagrees.
+<!-- capability-evidence:end -->
+
+A labeling campaign can use the opt-in bounded reviewed-label CPU training/evaluation cycle. Closing a reviewed batch queues training; **Check cycle and advance** explicitly evaluates and records promotion/rejection before the next batch. Draft predictions remain imported. The broader [iterative-labeling specification](../iterative-labeling.md) retains its separate general-model goals and acceptance criteria.
+
+The [developer and execution reference](development-and-evidence.md) retains the detailed control-plane contracts, runtime evidence, Storybook coverage and integration-test procedures.
+
+GPU detection does not establish that a device can run a particular recipe. The checked-in SmolLM2 pilot covers one Apple MPS environment; CUDA, ROCm, Intel XPU and other configurations need their own qualification. The native Apple adapter report also records a bounded candidate's quality failure. Training completion alone does not authorize production promotion.
+
+## Limits and work in progress
+
+- Runtime contracts impose model, input, sequence, step and memory limits. The supported local profiles and their measured envelopes are narrower than the full product plan.
+- Some domain workflows, quantization paths and evaluation fallbacks use simulation. Read the recorded execution origin before interpreting a result.
+- Automatic label-review/retraining cycles, broad GPU qualification, distributed allocation, managed-S3 qualification and a complete private-worker gateway remain open work.
+- Production qualification and live promotion remain unavailable through unverified execution paths. Operator-installed executor code is trusted code; the worker protocol does not sandbox it.

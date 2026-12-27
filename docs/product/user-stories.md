@@ -1,6 +1,6 @@
 # ModelAnvil user stories
 
-ModelAnvil helps a person or a small team train a small language model (SLM) on their own examples, on their own computer, and prove that it got better before they ship it. This file lists what the product does today as user stories, grouped by area, each with acceptance criteria that can be checked in the running app.
+ModelAnvil helps a person or a small team train a small language model (SLM) on their own examples, on their own computer, and test honestly whether it got better before they ship it. This file lists what the product does today as user stories, grouped by area, each with acceptance criteria that can be checked in the running app.
 
 **Scope.** Every story describes behaviour on `main` (last reviewed at `3406b90`, 8 December 2026). Stories marked **Experimental** sit behind an environment flag that is off by default. Stories marked **Limit** call out a deliberate boundary. When a feature lands, changes or is removed, update its story in the same pull request.
 
@@ -50,6 +50,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FR-01 Create a workspace
 **As a** newcomer, **I want** to create an account in one form **so that** I can start a fine-tune without any setup steps.
 - Where: sign-in screen (shown before any page).
+- The screen opens with the promise, "Your examples, your test, your model.", and one sentence on what ModelAnvil does, both from the [claims page](claims.md).
 - The form asks for name, email and a password of at least 10 characters.
 - A new account comes with a project ready for the first fine-tune.
 - Returning users can sign in; failed sign-in says to check email and password.
@@ -59,6 +60,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FR-02 Check my computer
 **As a** newcomer, **I want** ModelAnvil to check my hardware for me **so that** I know what I can run before I download anything.
 - Where: `#get-started`.
+- The guide says that the model runs on this computer once it is downloaded, and that Privacy and data in Settings shows what else can use the network.
 - The first step reports the accelerator (or "CPU only") and memory, and how long detection took.
 - In the desktop app, only a Mac with Apple silicon is offered the training install. With an NVIDIA GPU the step says training is being tested and is not ready yet; with an AMD or Intel GPU, or none, it says training is not supported here. Both say what still works, and neither shows an install button.
 - If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up.
@@ -67,6 +69,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FR-03 Get a model that fits
 **As a** newcomer, **I want** a recommended model for my computer **so that** I don't have to judge model sizes myself.
 - Where: `#get-started`.
+- The heading says what comes first: meet a small model, then make it your own.
 - One model is marked "Recommended for this computer", with parameter count, licence and the device and memory it fits.
 - "Set up this model" downloads and registers it; "Choose a different model" lists the others.
 - If the model is registered but not yet loaded, the guide says it will appear as soon as it is ready.

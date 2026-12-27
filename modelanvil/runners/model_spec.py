@@ -36,8 +36,8 @@ MAX_LABELS = 12
 # What is recorded about building in each language. 'tested' needs at least 30 checked cases measured against English;
 # 'weak' means there is some evidence but not enough, or poor results; any language not listed is 'not_tested'.
 LANGUAGE_EVIDENCE = {
-    'English': ('weak', 'Two recorded builds in English did better than their base model, on 9 test cases each. '
-                        'That is too few to call it tested.'),
+    'English': ('weak', 'Three builds in English are recorded. Two did better than their base model, on 9 test cases each, '
+                        'and one did worse, on 4. That is too few to call it tested.'),
 }
 # About how many characters of one message fit in a training example, from docs/engineering/language-evidence.md.
 # Training refuses a longer example instead of cutting it, so one long message stops the build.

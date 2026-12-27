@@ -67,6 +67,9 @@ Numbers in parentheses are pull requests.
 - The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
 - The three example descriptions can be built exactly as written, in every app language. (337)
 - The desktop app offers the training install only on Macs with Apple silicon. NVIDIA training is being tested and is not ready yet; AMD and Intel GPUs are not offered. Testers can still turn it on with `MODELANVIL_DESKTOP_TRAINING_DEVICE`, labelled untested. (337)
+- The README, the sign-in screen, Get started and shared links now tell the same short story: what ModelAnvil does, what it runs on, how to start and its limits. "Nothing leaves this machine" is gone, because a connected teacher or a model download uses the network. Developer setup, the capability table and retrieval results moved to their own pages, and every public sentence has its proof on the claims page. (336)
+- Release pages open with a written summary: which file to download, how to open it the first time, what is new and what the limits are. The Mac steps are correct for macOS Sequoia and later. (336)
+- Three short forms for telling us that something broke, that something was confusing, or how a build went, with a code of conduct and a stated reply time. (336)
 - The built-in CPU transformer trains and answers hundreds of times faster: the 4-step reference run that `setup_general_training_reference` installs went from 74 seconds to 0.2 seconds on a 4-CPU server, with the same trained weights. (333)
 - Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
 - Data Lab: each dataset version opens with a quiet panel icon at the end of its row, the same as Workflows and run history, instead of an "Inspect" button.

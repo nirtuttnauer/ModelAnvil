@@ -4,7 +4,7 @@ A build trains a SmolLM2 model, which learned mostly from English text. This pag
 
 | Language | Build result | Messages that fit | Characters that fit |
 | --- | --- | --- | --- |
-| English | Little evidence: two builds, 9 test cases each | 40 of 40 | about 410 |
+| English | Little evidence: two builds did better (9 cases each), one did worse (4 cases) | 40 of 40 | about 410 |
 | Hebrew | Not tested | 36 of 40 | about 80 |
 | Spanish | Not tested | 37 of 40 | about 240 |
 | German | Not tested | 36 of 40 | about 240 |
