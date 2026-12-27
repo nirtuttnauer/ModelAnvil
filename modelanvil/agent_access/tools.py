@@ -938,7 +938,7 @@ def approve_model_build(ctx, args):
 
 
 @tool("cancel_model_build", "Cancel a model build", TRAINING,
-      "Stop a build that is still running or waiting. Anything it already trained stays; nothing more is deployed.",
+      "Stop a build that is still running or waiting, and its training if that has started. A model it already finished stays; nothing more is deployed.",
       {"build_id": UUID}, required=("build_id",), destructive=True)
 def cancel_model_build(ctx, args):
     return _build_view(ctx.ok("POST", f"/model-builds/{uid(args['build_id'], 'build_id')}/cancel/", "Cancelling"))

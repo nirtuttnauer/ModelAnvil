@@ -39,7 +39,7 @@
     "readOnlyHint": false,
     "title": "Cancel a model build"
    },
-   "description": "Stop a build that is still running or waiting. Anything it already trained stays; nothing more is deployed.",
+   "description": "Stop a build that is still running or waiting, and its training if that has started. A model it already finished stays; nothing more is deployed.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {

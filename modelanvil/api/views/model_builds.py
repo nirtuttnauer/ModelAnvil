@@ -194,4 +194,5 @@ class ModelBuildCancel(APIView):
         build.status, build.finished_at = 'cancelled', timezone.now()
         build.save(update_fields=['status', 'finished_at', 'updated_at'])
         pipeline.revoke_key(build)
+        pipeline.stop_training(build)
         return Response(detail(build))
