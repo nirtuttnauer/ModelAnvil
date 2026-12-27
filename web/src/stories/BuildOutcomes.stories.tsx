@@ -59,6 +59,15 @@ export const Worse: Story = { args: { initial: build('worse') }, play: async ({ 
 } };
 export const NoClearDifference: Story = { args: { initial: build('no_clear_difference') }, play: async ({ canvas }) => { await expect(canvas.getByText('No clear difference')).toBeVisible(); } };
 const sent: unknown[] = [];
+/** A refusal is said next to the button that was pressed. */
+export const DeployRefused: Story = { args: { initial: build('no_clear_difference') }, beforeEach({ msw }) {
+  msw.use(http.post('/api/v1/model-builds/:id/deploy/', () => HttpResponse.json({ error: { code: 'conflict', message: 'The trained model is no longer in this project.' } }, { status: 409 })));
+}, play: async ({ canvas }) => {
+  await userEvent.click(canvas.getByRole('button', { name: 'Use it anyway' }));
+  const ask = within(canvas.getByRole('group', { name: 'Use it anyway' }));
+  await userEvent.click(ask.getByRole('button', { name: 'Use it anyway' }));
+  await expect(ask.findByRole('alert')).resolves.toHaveTextContent('no longer in this project');
+} };
 /** A small test is never called a win, and using the model anyway names that result first. */
 export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unknown') }, parameters: { viewport: { defaultViewport: 'mobile1' } }, beforeEach({ msw }) {
   sent.length = 0;

@@ -116,7 +116,7 @@ def publish_run(run, repo_id, *, private=True, actor=''):
         (directory / 'README.md').write_text(model_card(run, bundle, repo_id, files))
         from modelanvil.runners import passport
         try:
-            (directory / 'modelanvil-passport.json').write_text(json.dumps(passport.build(run), sort_keys=True, ensure_ascii=False))
+            (directory / 'modelanvil-passport.json').write_text(json.dumps(passport.build(run, include_instructions=False), sort_keys=True, ensure_ascii=False))
         except Exception:  # noqa: BLE001 - the passport is extra evidence; it never blocks a publish
             logging.getLogger(__name__).info('No passport for run %s', getattr(run, 'run_id', None), exc_info=True)
         receipt = _run_worker({'path': str(directory), 'repo_id': repo_id, 'private': bool(private), 'token': token,

@@ -62,7 +62,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       </div>
     </header>
     <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />
-    {error && <Notice tone="error" role="alert">{error}</Notice>}
+    {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
@@ -95,14 +95,14 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       </ul></Disclosure>
       {build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
         {build.result.used_anyway && build.result.used_anyway !== 'better' && <> {t('build.usedAnyway', { outcome: t(`build.verdict.${build.result.used_anyway}` as MessageKey) })}</>}</span></Notice>
-        : build.status === 'completed' && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
+        : build.status === 'completed' && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
       {!!build.result.cases?.length && <CaseTable cases={build.result.cases} answers />}
     </section>}
   </section>;
 }
 
 /** A build that did not go live by itself: why, and a way to use it that names the outcome before anything happens. */
-function UseAnyway({ name, outcome, busy, onUse }: { name: string; outcome: BuildVerdict; busy: boolean; onUse(): void }) {
+function UseAnyway({ name, outcome, busy, error, onUse }: { name: string; outcome: BuildVerdict; busy: boolean; error: string; onUse(): void }) {
   const [asking, setAsking] = useState(false);
   const proven = outcome === 'better';
   return <div className="build-anyway">
@@ -112,6 +112,7 @@ function UseAnyway({ name, outcome, busy, onUse }: { name: string; outcome: Buil
         <p role="status"><strong>{t('build.useOutcome', { outcome: t(`build.verdict.${outcome}` as MessageKey) })}</strong> {t('build.useConfirm', { name })}</p>
         <div data-ui="actions"><Button type="button" variant="primary" autoFocus disabled={busy} onClick={onUse}><Rocket size={16} aria-hidden="true" />{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
           <Button type="button" variant="quiet" disabled={busy} onClick={() => setAsking(false)}>{t('common.cancel')}</Button></div>
+        {error && <Notice tone="error" role="alert">{error}</Notice>}
       </div>}
   </div>;
 }

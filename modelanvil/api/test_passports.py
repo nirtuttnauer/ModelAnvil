@@ -276,3 +276,7 @@ class BuildTestSectionTests(PassportFixture):
         card = model_card(self.child, {}, 'nir/tickets', ['model.safetensors'])
         self.assertIn('**Better than the base model**, on 30 cases', card)
         self.assertNotIn('SECRET', card)
+        shared = passport.build(self.child, include_instructions=False)
+        self.assertNotIn('Sort into billing', json.dumps(shared))
+        self.assertEqual(shared['build_test']['outcome'], 'better')
+        self.assertTrue(passport.verify(shared)['valid'])

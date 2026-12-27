@@ -423,7 +423,12 @@ def build_test(run, include_examples: bool = False) -> dict[str, Any] | None:
     return row
 
 
-def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
+def without_instructions(tested):
+    """A build test for readers outside the project: the instructions describe the owner's job in their own words."""
+    return {**{k: v for k, v in tested.items() if k != 'failures'}, 'base': {**tested['base'], 'instructions': None}}
+
+
+def build(run, *, include_examples: bool = False, include_instructions: bool = True, now=None) -> dict[str, Any]:
     """The signed passport for one finished training run."""
     from modelanvil.runners.models import TrainingRun
     from modelanvil.runners.training.run_report import report as training_report
@@ -436,6 +441,9 @@ def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
     report = training_report(run, list(run.checkpoints.all()))
     training = _training(run, report)
     model = _version_ref(output)
+    tested = build_test(run, include_examples)
+    if tested and not include_instructions:
+        tested = without_instructions(tested)
     model |= {'description': output.model.description or None, 'intended_tasks': list(output.model.intended_tasks or []),
               'state': output.state}
     body = {
@@ -447,7 +455,7 @@ def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
         'lineage': lineage(run),
         'data': _data(run, report.get('recipe') or {}),
         'training': training,
-        'build_test': build_test(run, include_examples),
+        'build_test': tested,
         'evaluations': _evaluations(output),
         'device_benchmarks': _device_benchmarks(run, output, report, training),
         'known_failures': _failures(output, include_examples),
@@ -466,8 +474,7 @@ def public_copy(card: dict[str, Any]) -> dict[str, Any]:
     training = dict(body.get('training') or {})
     training['cost'] = None
     if tested := body.get('build_test'):
-        # The instructions describe the owner's job in their own words, so they stay in the private passport.
-        body['build_test'] = {**{k: v for k, v in tested.items() if k != 'failures'}, 'base': {**tested['base'], 'instructions': None}}
+        body['build_test'] = without_instructions(tested)
     body |= {'audience': 'public', 'known_failures': [], 'known_failure_count': len(failures),
              'includes_examples': False, 'training': training}
     return sign(_clean(body))

@@ -1,6 +1,6 @@
 # Model passport
 
-A model passport is a signed JSON card (`schema: modelanvil.passport/v1`) for one finished training run. It is built only from records ModelAnvil already keeps; nothing is typed in by hand.
+A model passport is a signed JSON card (`schema: modelanvil.passport/v2`) for one finished training run. It is built only from records ModelAnvil already keeps; nothing is typed in by hand.
 
 ## What it holds
 
@@ -11,10 +11,17 @@ A model passport is a signed JSON card (`schema: modelanvil.passport/v1`) for on
 | `data` | The dataset revision, its source snapshots or mixed revisions, and any license recorded on them. `licenses_declared` is false when any source has none |
 | `training` | Method, runtime, device backend and name, steps, learning rate, verdict, best step, losses, duration, cost |
 | `evaluations` | Up to 10 completed evaluation runs of the output model, with baseline metrics when frozen together |
+| `build_test` | The blind test of the build that made the model: metric, cases, both scores with 95% ranges, wins, losses, p-value, outcome, who wrote the test, a digest of the frozen cases and the instructions the base model was given. `null` means no build tested this model |
 | `device_benchmarks` | Measured only: training throughput on the device that trained it, and p50/p95 latency and tokens/s from completed chat requests served here |
 | `known_failures` | Up to 5 failed cases of the latest evaluation. Prompts and answers only with `?examples=1` |
 
 Host keys, device UUIDs and worker ids are never included.
+
+`build_test.outcome` is `better`, `worse`, `no_clear_difference` or `too_few_cases`, from the rule every comparison uses (`core/decision_report.py`: at least 30 paired cases and an exact two-sided McNemar p-value below 0.05). A result that was too small to judge is shown as such, never left out. The case texts and answers are included only with `?examples=1`.
+
+## Versions
+
+Version 2 added `build_test`. Version 1 passports still verify; they have no `build_test`, which means the passport does not say, not that the model failed a test.
 
 ## Signing
 
@@ -26,7 +33,7 @@ The body (everything except `digest` and `signature`) is serialised as canonical
 - `POST /api/v1/passports/verify/` takes a passport (or `{"passport": ...}`) and answers `valid`, `digest_matches`, `signature_valid`, `issued_here` and a reason.
 - `GET /api/v1/passports/issuer/` returns this installation's public key so others can pin it.
 
-Publishing to the Hugging Face Hub adds `modelanvil-passport.json` next to the model card.
+Publishing to the Hugging Face Hub adds `modelanvil-passport.json` next to the model card, without the instructions the base model was given.
 
 ## Private exchange (experimental)
 
@@ -48,7 +55,7 @@ Tests: `modelanvil/api/test_exchange.py` (grants, release bookkeeping) and `mode
 
 Off unless `MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` together with `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`. A model shared in the organization can also be published to anyone who can reach this server, and every score it claims is re-run by ModelAnvil before it counts.
 
-- **Publish**: on the shared model's card under Models > Organization, "Publish publicly" (manager role, from the project that shared it) explains what becomes visible, then stores a public copy of the frozen passport (`passport.public_copy`): failure cases, examples and cost are left out (`known_failure_count` says how many failure cases the private passport lists), `audience` is `public`, and it is signed again. Project and organization names are never shown.
+- **Publish**: on the shared model's card under Models > Organization, "Publish publicly" (manager role, from the project that shared it) explains what becomes visible, then stores a public copy of the frozen passport (`passport.public_copy`): failure cases, examples, cost and the instructions and case texts of the build test are left out (`known_failure_count` says how many failure cases the private passport lists), `audience` is `public`, and it is signed again. Project and organization names are never shown.
 - **Re-checked scores**: publishing creates one `ScoreCheck` per evaluation in the passport and re-runs it: a new `EvaluationRun` on the same frozen suite version, candidate and baseline (`protocol_ref.score_check_of` names the original). Queued evaluations go back to the pool and evaluation budget the original used; small CPU models that were scored in-process are scored again in-process at once. When the re-run finishes, each claimed metric is compared with the re-run's: equal within 0.01 (scores between 0 and 1) or 1% counts as reproduced, otherwise the check says the score differs. A score whose evaluation is gone, has no numbers, ran outside a queued evaluation, or whose pool, budget or worker is unavailable is marked as one that cannot be re-run here, with the reason.
 - **Freshness**: a reproduced score counts for 30 days (`public_models.FRESH_DAYS`), then shows as needing a new check. `manage.py recheck_public_scores` (daily from cron) settles finished re-runs and re-runs stale ones. "Check scores again" re-runs them on demand.
 - **Verdict** per model: `checked` (every score reproduced and fresh), `partly_checked`, `checking`, `differs` (any score did not reproduce) or `unchecked`.
