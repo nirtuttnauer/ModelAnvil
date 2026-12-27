@@ -155,7 +155,7 @@ export function OrganizationModels({ token, listings: initial, onChanged }: { to
     className="org-models">
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
     <ResourceState loading={loading && !listings.length} error={error} onRetry={() => void load()} />
-    {!loading && !error && !listings.length && <EmptyState title={t('exchange.empty')} description={t('exchange.emptyHint')} />}
+    {!loading && !error && !listings.length && <EmptyState kind="models" title={t('exchange.empty')} description={t('exchange.emptyHint')} />}
     {shown.length > 0 && <ul className="org-listings">{shown.map(item => <ListingCard key={item.id} listing={item} busy={busy === item.id} onAction={action => void act(item, action)} onPublic={action => void publicAction(item, action)} />)}</ul>}
   </Section>;
 }

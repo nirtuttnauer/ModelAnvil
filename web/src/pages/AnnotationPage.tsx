@@ -367,7 +367,7 @@ export function AnnotationPage({ token, refreshKey }: { token: string; refreshKe
       {!dialogOpen && errorNotice}
       <ResourceState loading={loading} onRetry={() => { setRetry(v => v + 1); setQueueRetry(v => v + 1); }} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !campaigns.length && !setup && <EmptyState title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<><Button type="button" variant="primary" disabled={busy} onClick={() => void startSampleCampaign()}>Try sample campaign</Button><Button type="button" disabled={busy} onClick={() => setSetup(true)}>{t('ann.setUp')}</Button></>} />}
+      {!loading && !error && !campaigns.length && !setup && <EmptyState kind="annotations" title={t('ann.emptyTitle')} description={t('ann.emptyDesc')} action={<><Button type="button" variant="primary" disabled={busy} onClick={() => void startSampleCampaign()}>Try sample campaign</Button><Button type="button" disabled={busy} onClick={() => setSetup(true)}>{t('ann.setUp')}</Button></>} />}
       {campaign && <Disclosure summary={t('ann.settings')} variant="quiet">
         <div className="annotation-campaign">
           <div><h3>{campaign.name} <StatusBadge status={campaign.status} /></h3><p className="muted">{kindLabel(campaign.label_schema.kind)} · {campaign.seed_mode === 'manual' ? t('ann.manualSeed') : t('ann.importedDrafts')} · {t('ann.cyclesClosed', { current: String(campaign.current_cycle), max: String(campaign.max_cycles) })} · {t('ann.spend', { spent: `$${campaign.accumulated_cost_dollars.toFixed(2)}`, limit: `$${campaign.budget_limit_dollars.toFixed(2)}` })}</p></div>
