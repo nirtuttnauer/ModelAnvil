@@ -58,6 +58,8 @@ if not isinstance(MODELANVIL_EXTERNAL_PROVIDERS, dict) or not isinstance(MODELAN
 # Offer the open models of the OpenCode program installed here (1 or 0). Everyone who can use this server would use its
 # owner's OpenCode account, so only the desktop app does it without being asked.
 MODELANVIL_OPENCODE = os.environ.get('MODELANVIL_OPENCODE', '1' if MODELANVIL_DESKTOP else '0') == '1'
+# Whether a project administrator may save their own OpenCode API key. production.py turns it off unless the operator allows it.
+MODELANVIL_OPENCODE_KEYS = os.environ.get('MODELANVIL_OPENCODE_KEYS', '1') == '1'
 if not isinstance(MODELANVIL_HUB_TOKENS, dict) or any(not isinstance(v, str) or not v for v in MODELANVIL_HUB_TOKENS.values()):
     raise ValueError('MODELANVIL_HUB_TOKENS must map tenant:project identifiers to nonempty tokens.')
 

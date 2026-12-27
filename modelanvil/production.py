@@ -45,6 +45,8 @@ for name in ('DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD', 'DATABASE_HO
     required(name)
 
 MODELANVIL_SELF_SERVICE_ACCOUNTS = False
+# A project's own key sends its prompts to another company, so here the operator decides whether that is possible at all.
+MODELANVIL_OPENCODE_KEYS = os.environ.get('MODELANVIL_OPENCODE_KEYS', '0') == '1'
 SESSION_COOKIE_SECURE = True
 CSRF_COOKIE_SECURE = True
 SECURE_SSL_REDIRECT = True

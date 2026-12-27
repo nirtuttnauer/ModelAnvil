@@ -3,7 +3,7 @@ import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, 
 import { Badge, Button, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, percent, readBuild,
+  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, percent, readBuild, resumeBuild,
   type BuildCase, type BuildDetail, type BuildStepState,
 } from '../../api/model-builds';
 import { t, type MessageKey } from '../../i18n';
@@ -64,6 +64,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
+    {build.status === 'failed' && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
+      <span className="muted">{t('build.resumeHint')}</span></div>}
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>
         <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>

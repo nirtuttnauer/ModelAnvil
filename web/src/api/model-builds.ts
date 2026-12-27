@@ -44,6 +44,10 @@ export function approveBuild(token: string, id: string) {
 export function cancelBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/cancel/`, token, { method: 'POST', body: '{}' });
 }
+/** Carry a failed build on from the step that failed. */
+export function resumeBuild(token: string, id: string) {
+  return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/resume/`, token, { method: 'POST', body: '{}' });
+}
 
 /** Finished steps out of all steps, counting skipped ones, for the progress bar. */
 export function buildProgress(steps: BuildStep[]): { done: number; total: number } {

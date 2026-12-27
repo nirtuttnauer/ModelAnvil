@@ -33,8 +33,47 @@ LIST_SECONDS = 600
 RETRY_LIST_SECONDS = 60
 ANSWER_SECONDS = 180
 MOST_MODELS = 64
-_lock = threading.Lock()
-_listed = {'at': None, 'models': [], 'refreshing': False}
+
+
+class Listing:
+    """A list worth keeping for ten minutes. The first reader waits for it; later ones refresh it behind the scenes.
+
+    ``read`` returns the list, or None when it could not be read: then the last one stays, and is read again soon.
+    """
+
+    def __init__(self, read, name):
+        self.read, self.name, self.lock = read, name, threading.Lock()
+        self.clear()
+
+    def clear(self):
+        self.at, self.found, self.refreshing = None, [], False
+
+    def refresh(self):
+        found = None
+        try:
+            found = self.read()
+        finally:
+            with self.lock:
+                self.refreshing = False
+                if found is not None:
+                    self.found = found
+                self.at = time.monotonic() - (0 if found else LIST_SECONDS - RETRY_LIST_SECONDS)
+
+    def get(self):
+        with self.lock:
+            first = self.at is None
+            start = (first or time.monotonic() - self.at > LIST_SECONDS) and not self.refreshing
+            if start:
+                self.refreshing = True
+        if start and first:
+            self.refresh()
+        elif start:
+            threading.Thread(target=self.refresh, name=self.name, daemon=True).start()
+        elif first:
+            deadline = time.monotonic() + 35
+            while self.at is None and time.monotonic() < deadline:
+                time.sleep(0.05)
+        return list(self.found)
 
 
 def enabled():
@@ -78,6 +117,10 @@ def _program():
     """The installed program and its major version: 1 and 2 take different options. ``(None, 0)`` when there is none."""
     executable = shutil.which('opencode', path=_path())
     return (executable, _version_of(executable, os.stat(executable).st_mtime_ns)) if executable else (None, 0)
+
+
+def is_open(name):
+    return bool(_OPEN.match(name))
 
 
 def _offered(model, name, *, free, variant):
@@ -134,38 +177,12 @@ def _read_list():
     return parse_models(said) if version == 1 else parse_ids(said)
 
 
-def _refresh():
-    found = None
-    try:
-        found = _read_list()
-    finally:
-        with _lock:
-            _listed['refreshing'] = False
-            if found is not None:
-                _listed['models'] = found
-            # After a failed read the last list stays, and is read again soon.
-            _listed['at'] = time.monotonic() - (0 if found else LIST_SECONDS - RETRY_LIST_SECONDS)
+_listed = Listing(lambda: _read_list(), 'opencode-models')
 
 
 def models():
-    """The open models OpenCode has for its owner. The first call waits for the list; later ones refresh it behind the scenes."""
-    if not enabled():
-        return []
-    with _lock:
-        first = _listed['at'] is None
-        stale = first or time.monotonic() - _listed['at'] > LIST_SECONDS
-        start = stale and not _listed['refreshing']
-        if start:
-            _listed['refreshing'] = True
-    if start and first:
-        _refresh()
-    elif start:
-        threading.Thread(target=_refresh, name='opencode-models', daemon=True).start()
-    elif first:
-        deadline = time.monotonic() + 35
-        while _listed['at'] is None and time.monotonic() < deadline:
-            time.sleep(0.05)
-    return list(_listed['models'])
+    """The open models the installed OpenCode has for its owner."""
+    return _listed.get() if enabled() else []
 
 
 def _question(messages):

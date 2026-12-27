@@ -72,9 +72,10 @@ class Installed:
         (self.root / 'models.txt').write_text(LIST)
         self.seen = self.root / 'seen.json'
         for patcher in (patch.dict(os.environ, {'PATH': f'{self.root}:/usr/bin:/bin', 'FAKE_OPENCODE_SEEN': str(self.seen), 'MODELANVIL_SECRET': 'server-only'}),
-                        patch.object(opencode, '_PLACES', ()), patch.dict(opencode._listed, {'at': None, 'models': [], 'refreshing': False}),
+                        patch.object(opencode, '_PLACES', ()),
                         override_settings(MODELANVIL_OPENCODE=True, MODELANVIL_OFFLINE=False)):
             patcher.__enter__(); self.addCleanup(patcher.__exit__, None, None, None)
+        opencode._listed.clear(); self.addCleanup(opencode._listed.clear)
 
     def ask(self, text='hello', system='Sort it.', model='opencode/deepseek-v4.1-flash', temperature=0.7):
         with opencode.session({'model': model}, [{'role': 'system', 'content': system}, {'role': 'user', 'content': text}], temperature=temperature) as parts:
@@ -95,7 +96,7 @@ class OpenCodeProgramTests(Installed, SimpleTestCase):
     def test_a_failed_refresh_keeps_the_last_list(self):
         listed = opencode.models()
         with patch.object(opencode, '_read_list', return_value=None):
-            opencode._refresh()
+            opencode._listed.refresh()
         self.assertEqual(opencode.models(), listed)
 
     def test_an_answer_and_its_tokens(self):

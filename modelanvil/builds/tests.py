@@ -14,6 +14,7 @@ from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
 from modelanvil.runners import model_spec
+from modelanvil.runners.training.managed import BudgetPolicy, training_allowance
 
 WORDS = itertools.count()
 
@@ -93,6 +94,47 @@ class BuildFlowTests(TestCase):
         self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}', HTTP_X_PROJECT_ID=str(self.project.pk))
         self.spec = model_spec.draft('Sort support tickets into billing, bugs and other')['spec']
         self.spec['examples'] = 24
+        training_allowance(self.tenant.pk, allow_new=True)
+
+    def test_a_fresh_workspace_is_settled_before_the_teacher_starts(self):
+        BudgetPolicy.all_objects.all().delete()
+        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('training allowance', refused.content.decode())
+        self.assertFalse(ModelBuild.all_objects.exists())
+        secret, hashed = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name='admin', role=Role.ADMIN, secret_hash=hashed)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}', HTTP_X_PROJECT_ID=str(self.project.pk))
+        self.start()
+        # The build's own engineer key passes the check that stopped it at training.
+        self.assertTrue(training_allowance(self.tenant.pk, allow_new=False).enabled)
+        BudgetPolicy.all_objects.update(enabled=False)
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 400)
+
+    def test_a_failed_build_carries_on_with_what_it_made(self):
+        from modelanvil.agent_access import tools
+        build_id = self.start(review='skip')['build_id']
+        url = f'/api/v1/model-builds/{build_id}/resume/'
+        self.assertEqual(self.client.post(url, {}, format='json').status_code, 400)  # not failed
+        runs = iter([{'status': 'failed'}, {'status': 'completed', 'total_steps': 30, 'latest_loss': 0.4}])
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', return_value=fake_chat()) as chat, \
+             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}) as upload, \
+             patch.object(tools, 'start_fine_tune', side_effect=[{'run': {'run_id': r}, 'steps': 30} for r in ('r1', 'r2')]), \
+             patch.object(tools, 'get_training_run', side_effect=lambda ctx, args: next(runs)):
+            failed = self.run_until(build_id, status='failed')
+            self.assertEqual(failed.step, 'train')
+            asked = chat.call_count
+            resumed = self.client.post(url, {}, format='json')
+            self.assertEqual(resumed.status_code, 200, resumed.content)
+            self.assertEqual((resumed.json()['status'], resumed.json()['error'], resumed.json()['finished_at']), ('running', '', None))
+            self.assertEqual(self.client.post(url, {}, format='json').status_code, 400)  # a second click
+            build = self.run_until(build_id, step='evaluate')
+        self.assertEqual((build.training_run, build.examples, build.test_cases), ('r2', failed.examples, failed.test_cases))
+        self.assertEqual((upload.call_count, chat.call_count), (1, asked))
+        self.assertNotEqual(build.agent_key_id, failed.agent_key_id)
+        self.assertTrue(ApiKey.objects.get(pk=build.agent_key_id).is_active)
 
     def start(self, **extra):
         response = self.client.post('/api/v1/model-builds/', {'spec': self.spec, **extra}, format='json')

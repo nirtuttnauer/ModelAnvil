@@ -140,11 +140,28 @@ def _stored_model_files(tenant, project, directory, hashes):
     return files
 
 
+ALLOWANCE = 'Guided training allowance'
+
+
+def training_allowance(tenant, *, allow_new):
+    """The workspace's allowance for guided training. Only its owner or an administrator (``allow_new``) may set up the first one."""
+    if allow_new:
+        policy, _ = BudgetPolicy.all_objects.get_or_create(tenant_id=tenant, name=ALLOWANCE,
+            defaults={'unit': 'training_steps', 'period': 'lifetime', 'limit_amount': 10000})
+    else:
+        policy = BudgetPolicy.all_objects.filter(tenant_id=tenant, name=ALLOWANCE).first()
+        if policy is None:
+            raise ValueError('The workspace owner needs to enable its guided training allowance before you can train.')
+    if not policy.enabled or policy.unit != 'training_steps':
+        raise ValueError('Managed compute or its training allowance has been paused by the workspace owner.')
+    return policy
+
+
 def prepare_resources(tenant, project, *, allow_new_allowance=True):
     if not host_status()['available']:
         raise ValueError(host_status()['message'])
-    if not allow_new_allowance and not BudgetPolicy.all_objects.filter(tenant_id=tenant, name='Guided training allowance').exists():
-        raise ValueError('The workspace owner needs to enable its guided training allowance before you can train.')
+    if not allow_new_allowance:
+        training_allowance(tenant, allow_new=False)
     hf_runtime.require_packages()
     source = recommended_source()
     large = source == hf_runtime.LARGE_GUIDED_SOURCE
@@ -195,9 +212,8 @@ def prepare_resources(tenant, project, *, allow_new_allowance=True):
         if not worker.capabilities.get('managed_local') or worker.capabilities.get('training_runtime') != hf_runtime.CONTRACT_DIGEST:
             raise ValueError('The managed worker registration changed. Restart local training to repair its runtime.')
         refresh_evaluation_capabilities(worker, host)
-        policy, _ = BudgetPolicy.all_objects.get_or_create(tenant_id=tenant, name='Guided training allowance',
-            defaults={'unit': 'training_steps', 'period': 'lifetime', 'limit_amount': 10000})
-        if pool.status != 'active' or not runner.enabled or not policy.enabled or policy.unit != 'training_steps':
+        policy = training_allowance(tenant, allow_new=True)
+        if pool.status != 'active' or not runner.enabled:
             raise ValueError('Managed compute or its training allowance has been paused by the workspace owner.')
         return {'project': str(project), 'execution_mode': 'worker', 'recipe_type': 'lora_adapter' if large else 'full_sft',
                 'base_model_version': base.pk, 'tokenizer_version': base.tokenizer_id,

@@ -376,6 +376,17 @@ class HubCredential(TenantContextModel):
     verified_at = models.DateTimeField(null=True)
 
 
+class OpenCodeCredential(TenantContextModel):
+    """One project's OpenCode API key, encrypted at rest and never returned by the API."""
+
+    project = models.OneToOneField("identity.Project", on_delete=models.CASCADE, related_name="opencode_credential")
+    key_ciphertext = models.TextField()
+    key_hint = models.CharField(max_length=8, blank=True)
+    covers_go = models.BooleanField(default=False)
+    connected_by = models.CharField(max_length=200, blank=True)
+    verified_at = models.DateTimeField(null=True)
+
+
 def validate_model_tokenizer_compatibility(model_version: ModelVersion, tokenizer_version: TokenizerVersion) -> None:
     """Validate compatibility between a ModelVersion and a TokenizerVersion."""
     model_vocab = (model_version.metadata or {}).get("vocab_size")

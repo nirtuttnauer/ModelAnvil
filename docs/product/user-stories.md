@@ -344,6 +344,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test (20%, at least 4) is held out and never trained on.
 - If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
+- If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
 - When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
 - It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
@@ -881,6 +882,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - "Run this project offline" blocks remote targets; allowed destinations may read models and datasets but never receive examples.
 - I set interaction measurement retention; expired measurements can be purged.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
+- I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 
 ### ST-03 Local measurements
 **As a** workspace admin, **I want** local workflow measurements **so that** I can see time to first decision without sending telemetry anywhere.

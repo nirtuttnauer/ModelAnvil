@@ -1,4 +1,5 @@
 """Model builds: start one from a spec, watch it, approve its test cases, cancel it."""
+from django.db import transaction
 from django.utils import timezone
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import NotFound
@@ -9,9 +10,9 @@ from modelanvil.builds import pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Project, Role
+from modelanvil.identity.models import Project, Role, role_at_least
 from modelanvil.runners import model_spec
-from modelanvil.runners.training.managed import host_status
+from modelanvil.runners.training.managed import host_status, training_allowance
 
 SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_policy', 'error', 'created_at', 'started_at',
            'finished_at', 'approved_at', 'training_run', 'dataset_revision')
@@ -37,6 +38,16 @@ def project_or_400():
     if project is None:
         raise serializers.ValidationError('Select a project before starting a build.')
     return project
+
+
+def check_can_train(request, project):
+    """A build trains hours after it starts, with a key that may not set up the allowance, so what it needs is settled now."""
+    if ModelBuild.objects.filter(project=project, status__in=ACTIVE).count() >= 3:
+        raise serializers.ValidationError('Three builds are already running in this project. Wait for one to finish or cancel one.')
+    try:
+        training_allowance(project.tenant_id, allow_new=role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN))
+    except ValueError as exc:
+        raise serializers.ValidationError(str(exc)) from None
 
 
 def find(build_id):
@@ -76,8 +87,7 @@ class ModelBuilds(APIView):
         if not isinstance(teacher, str) or len(teacher) > 128:
             raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
         project = project_or_400()
-        if ModelBuild.objects.filter(project=project, status__in=ACTIVE).count() >= 3:
-            raise serializers.ValidationError('Three builds are already running in this project. Wait for one to finish or cancel one.')
+        check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=model_spec.plan(spec, host_status(), model_spec.guided_base()), steps=pipeline.initial_steps(), review=review,
                                           deploy_policy=deploy, teacher_model=teacher, host=request.get_host(),
@@ -110,6 +120,22 @@ class ModelBuildApprove(APIView):
             raise serializers.ValidationError('This build is not waiting for approval.')
         build.approved_at, build.status = timezone.now(), 'running'
         build.save(update_fields=['approved_at', 'status', 'updated_at'])
+        return Response(detail(build))
+
+
+class ModelBuildResume(APIView):
+    """POST carries a failed build on from the step that failed; its examples, test cases and dataset are kept."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    @transaction.atomic
+    def post(self, request, build_id):
+        build = find(build_id)
+        build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks start it once
+        if build.status != 'failed':
+            raise serializers.ValidationError('Only a build that stopped on a problem can carry on.')
+        check_can_train(request, project_or_400())
+        pipeline.resume(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         return Response(detail(build))
 
 

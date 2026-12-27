@@ -77,3 +77,15 @@ With `MODELANVIL_OPENCODE=1` (the desktop app's default; a server stays off, bec
 - OpenCode normally adds the person's own instructions to every question (`~/.claude/CLAUDE.md`, the `AGENTS.md` and settings in its own folders). ModelAnvil gives it an empty settings folder instead, so those files, plugins and connected servers are left out, and a provider set up only in OpenCode's settings file is not used. OpenCode itself still adds the model's name, the temporary folder's path, the platform and the date.
 - Nothing is sent until a project administrator ticks a model under Settings > Privacy and data. Some free models keep prompts and learn from them, so don't use those with private data.
 - The program has no seed or answer-length setting, so `seed` and `max_tokens` are not applied. Each answer takes about two seconds longer than a direct call.
+
+### A project's own OpenCode API key
+
+A project administrator can save an OpenCode API key under Settings > Privacy and data (`/api/v1/opencode-connection/`). Then ModelAnvil asks OpenCode's hosted models directly, without the program, also on a server where `MODELANVIL_OPENCODE` is off. Only paid models with open weights are listed; the free ones refuse every client but OpenCode itself. A model that both ways offer keeps one id, and the key is used for it. Each model must still be ticked before anything is sent.
+
+A server with production settings refuses keys until its operator sets `MODELANVIL_OPENCODE_KEYS=1`, because a saved key lets a project send its prompts and examples to OpenCode. The desktop app and a development install allow them; `MODELANVIL_OPENCODE_KEYS=0` turns that off, and saved keys then stay unused.
+
+- The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from `MODELANVIL_SECRETS_KEY` (or `DJANGO_SECRET_KEY`) and the project, so it opens for no other project. A development install that still has the default secret makes a random one in `storage/opencode-sealing-key`, readable only by its owner. Someone who can read both the database and that secret can read the key.
+- No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. Changing the installation's secret means adding the key again.
+- It is sent only to `https://opencode.ai/inference`, and never follows a redirect. Refusals name the reason by HTTP status, without the provider's own words.
+- Offline mode stops both the models and the key check. Removing the key deletes it here; delete it in OpenCode to stop it working elsewhere.
+- OpenCode describes its Go plan as meant for coding agents, so use pay-as-you-go models for builds that write many examples. Thinking models get up to 4,096 more output tokens than `max_tokens`, because thinking counts towards the limit.
