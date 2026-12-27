@@ -129,3 +129,25 @@ test('the test comes first, and the start says how long to stay', async ({ page 
   expect(after.examples.length).toBe(ready.examples.length);
   if (['queued', 'running'].includes(after.status)) await api(page, 'POST', `/api/v1/model-builds/${build.build_id}/cancel/`, {});
 });
+
+test('a second model is scored on the same fixed test', async ({ page }) => {
+  const first = await waitingBuild(page);
+  await openBuild(page, first.build_id);
+  await page.getByRole('button', { name: 'Approve and train' }).click();
+  await expect(page.getByText(/^Test approved by Builds owner, /)).toBeVisible();
+  const { test_version: version } = await api<{ test_version: { id: string; name: string; version: number } }>(page, 'GET', `/api/v1/model-builds/${first.build_id}/`);
+  await api(page, 'POST', `/api/v1/model-builds/${first.build_id}/cancel/`, {});
+
+  await page.locator('.build-progress').getByRole('button', { name: 'Close' }).click();
+  await page.goto('/#training?tab=configure&describe=Sort%20support%20tickets%20into%20billing%2C%20access%20and%20technical');
+  await page.getByLabel('Blind test', { exact: true }).selectOption(version.id);
+  await expect(page.getByText('Use an approved blind test')).toBeVisible();
+  await expect(page.getByText(/^Stay for about/)).toHaveCount(0);
+  const started = page.waitForResponse(response => response.url().endsWith('/api/v1/model-builds/') && response.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Build it overnight' }).click();
+  const second = await (await started).json() as { build_id: string };
+  await expect.poll(async () => (await read(page, second.build_id)).status, { timeout: 30_000 }).toBe('waiting');
+  const reused = await read(page, second.build_id);
+  expect(reused.test_cases.map(item => item.input)).toEqual(first.test_cases.map(item => item.input));
+  await api(page, 'POST', `/api/v1/model-builds/${second.build_id}/cancel/`, {});
+});

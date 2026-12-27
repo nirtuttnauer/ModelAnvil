@@ -14,9 +14,13 @@ export type CaseStamp = { by: string; at: string };
 export type BuildCase = { id: string; input: string; expected: string; target: string; author?: 'teacher' | 'person';
   /** The first text and answer of a case a person changed. */ original?: { input: string; expected: string; author?: 'teacher' | 'person' };
   checked?: CaseStamp; changed?: CaseStamp; added?: CaseStamp; removed?: CaseStamp; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
+/** An approved blind test, fixed so several builds can be scored on the same questions. */
+export type TestVersion = { id: string; name: string; model: string; version: number; cases: number; task: string; metric: string; labels: string[]; digest: string;
+  approved_by: { name?: string; agent?: string }; approved_at: string | null; /** How many models it has scored. */ used: number; add_fresh_cases: boolean };
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
+  /** The fixed test this build is scored on, once approved. */ test_version?: TestVersion | null;
   /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
@@ -41,8 +45,16 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[] }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; test_version?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
+}
+export function listTestVersions(token: string, signal?: AbortSignal) {
+  return apiRequest<{ results: TestVersion[] }>('/api/v1/model-builds/test-versions/', token, { signal }).then(data => data.results);
+}
+/** The tests that fit a job: the same kind, scored the same way, with the same labels. The server refuses the others. */
+export function fittingTests(tests: TestVersion[], spec: ModelSpec): TestVersion[] {
+  const key = (labels: string[]) => labels.map(label => label.toLowerCase()).sort().join('\n');
+  return tests.filter(test => test.task === spec.task && test.metric === spec.metric && key(test.labels) === key(spec.labels));
 }
 export type TeacherChoice = { id: string; name: string; owned_by?: string };
 /** Chat models that can write a build's examples: not a trained model or a deployment. */

@@ -28,7 +28,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
-from modelanvil.builds import blind_test, teacher
+from modelanvil.builds import blind_test, fixed_tests, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -36,7 +36,7 @@ CLAIM = timedelta(minutes=10)
 KEY_LIFETIME = timedelta(days=3)
 HEAVY = ('test', 'write', 'evaluate')
 # Fields that people change through the API while a runner may be working on the same build.
-PEOPLES = ('test_cases', 'removed_cases', 'approved_at', 'approved_by')
+PEOPLES = ('test_cases', 'removed_cases', 'approved_at', 'approved_by', 'test_version_id')
 # A connected provider that times out or rate-limits is asked again after these waits before the build gives up.
 RETRY_SECONDS = (2, 15, 60)
 # An unclaimed build that a runner has not touched for this long has no runner.
@@ -71,6 +71,13 @@ class Paused(Exception):
 def is_busy(exc):
     """Whether a refused call only means the device or the model slot is taken right now (device_admission, inference)."""
     return 'is busy' in f'{exc.message} {exc.details or ""}'
+
+
+def use_version(build, version):
+    """Give a new build a fixed test instead of letting the teacher write one. With review on, a person can still change it,
+    which makes a new version; without, the approval it already has counts."""
+    build.test_version, build.test_cases = version, fixed_tests.cases_of(version)
+    _next(build, 'test', 'skipped', f'Uses version {version.revision_no} of "{version.suite.name}": {version.cases_count} cases.')
 
 
 def initial_steps(task):
@@ -408,7 +415,7 @@ def step_write(build, ctx):
         brief = {**brief, 'count': build.spec['examples'], 'test': 0}
 
     def taken():
-        return [case['input'] for case in ModelBuild.all_objects.only('test_cases').get(pk=build.pk).test_cases] if apart else ()
+        return fixed_tests.kept_apart(ModelBuild.all_objects.get(pk=build.pk)) if apart else ()
 
     if not _write(build, ctx, 'write', 'examples', brief, seed=0, taken=taken, pause=(lambda: _another_test_is_due(build)) if apart else (lambda: False)):
         return  # cancelled, or another build's test goes first; this one carries on after it
@@ -434,8 +441,8 @@ def _tests_first(build):
 
 def keep_test_apart(build):
     """Take training examples that repeat a blind case out of training: people may have corrected or added cases since
-    they were written. Returns how many were taken out."""
-    cases, count = [case['input'] for case in build.test_cases], 0
+    they were written, and a fixed test of an earlier build may score this model again. Returns how many were taken out."""
+    cases, count = fixed_tests.kept_apart(build), 0
     for example in build.examples:
         if example.get('split') == 'train' and any(teacher.is_copy(example['input'], case) for case in cases):
             example['split'], count = 'dropped', count + 1
@@ -479,7 +486,7 @@ def step_hold_out(build, ctx):
 
 def step_approve(build, ctx):
     if build.review == 'skip':
-        _next(build, 'approve', 'skipped', 'Review was skipped when the build started.')
+        _next(build, 'approve', 'skipped', 'The test was approved before.' if build.test_version_id else 'Review was skipped when the build started.')
     elif build.approved_at:
         approve(build)
     else:

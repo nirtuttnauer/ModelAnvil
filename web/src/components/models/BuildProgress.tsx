@@ -106,6 +106,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
         base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
       <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
       <Approval build={build} />
+      {build.test_version && <p className="build-approval">{t('build.testVersion', { name: build.test_version.name, version: build.test_version.version })} {build.test_version.used === 1 ? t('build.testUsedOnce') : t('build.testUsed', { count: build.test_version.used })}
+        {build.test_version.add_fresh_cases && <> <strong>{t('build.addFresh')}</strong></>}</p>}
       <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
         <li>{t('build.how.blind', { cases: evaluation.cases })}</li>
         <li>{t('build.how.instructions')}</li>
@@ -130,9 +132,11 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
 
 /** Who approved the blind test, and when. A build started with "skip" says that nobody did. */
 function Approval({ build }: { build: BuildDetail }) {
-  const { name, agent } = build.approved_by ?? {};
-  if (!build.approved_at) return build.review === 'skip' ? <p className="build-approval">{t('build.notApproved')}</p> : null;
-  const when = new Date(build.approved_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+  // A build that reuses a fixed test without a new check goes by the approval that test already has.
+  const from = build.approved_at ? build : build.test_version;
+  const { name, agent } = from?.approved_by ?? {};
+  if (!from?.approved_at) return build.review === 'skip' ? <p className="build-approval">{t('build.notApproved')}</p> : null;
+  const when = new Date(from.approved_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
   return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}{isActive(build.status) && <> {t('build.nothingElse')}</>}</p>;
 }
 

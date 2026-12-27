@@ -29,6 +29,7 @@ class ModelBuild(TenantContextModel):
     test_examples = models.JSONField(default=list, blank=True)  # everything written for the blind test, kept or not
     test_cases = models.JSONField(default=list, blank=True)
     removed_cases = models.JSONField(default=list, blank=True)  # taken out of the blind test by a person; can be put back
+    test_version = models.ForeignKey('runners.EvaluationSuiteVersion', on_delete=models.RESTRICT, null=True, blank=True, related_name='model_builds')
     dataset_revision = models.PositiveIntegerField(null=True, blank=True)
     training_run = models.CharField(max_length=64, blank=True)
     result = models.JSONField(default=dict, blank=True)

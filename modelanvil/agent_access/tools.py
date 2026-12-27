@@ -828,6 +828,8 @@ def _build_view(data: dict) -> dict:
             "written", "kept", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
     view = {key: data.get(key) for key in keys}
     view["steps"] = [{"id": step.get("id"), "state": step.get("state"), "note": step.get("note")} for step in data.get("steps") or []]
+    if test := data.get("test_version"):
+        view["test_version"] = {key: test.get(key) for key in ("id", "name", "version", "cases", "used", "add_fresh_cases")}
     result = data.get("result") or {}
     if result.get("evaluation"):
         view["evaluation"] = result["evaluation"]
@@ -895,6 +897,8 @@ def describe_model(ctx, args):
        "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
                               "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
                                              "as describe_model's next line gives them."},
+       "test_version": {**UUID, "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same "
+                                              "questions. Its labels must match the spec. Leave out to write a new test."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
       required=("spec",))
@@ -907,6 +911,8 @@ def start_model_build(ctx, args):
             "accept_differences": list(args.get("accept_differences") or [])}
     if args.get("teacher_model"):
         body["teacher_model"] = args["teacher_model"]
+    if args.get("test_version"):
+        body["test_version"] = uid(args["test_version"], "test_version")
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
 
 
@@ -916,7 +922,7 @@ def start_model_build(ctx, args):
 def list_model_builds(ctx, args):
     items = rows(ctx.ok("GET", "/model-builds/", "Listing builds"))
     limit = args.get("limit", 20)
-    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at")}
+    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at", "test_version")}
                        for item in items[:limit]], "more_available": len(items) > limit}
 
 

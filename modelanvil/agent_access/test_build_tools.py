@@ -85,6 +85,16 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertEqual(approved["status"], "running")
         self.assertNotIn("test_cases", approved)
 
+    def test_an_agent_scores_a_second_model_on_the_same_test(self):
+        first = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        ModelBuild.all_objects.filter(build_id=first["build_id"]).update(
+            status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
+        version = self.data(self.call("approve_model_build", {"build_id": first["build_id"]}))["test_version"]
+        self.assertEqual((version["version"], version["cases"], version["used"]), (1, 1, 0))
+        second = self.data(self.call("start_model_build", {"spec": self.spec(), "test_version": version["id"]}))
+        self.assertEqual((second["step"], second["test_version"]["id"]), ("approve", version["id"]))
+        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "test_version": "../x"})["isError"])
+
     def test_an_agent_passes_on_a_correction_and_then_asks_for_approval(self):
         started = self.data(self.call("start_model_build", {"spec": self.spec()}))
         cases = [{"input": f"message {n}", "expected": "billing", "target": "billing", "author": "teacher"} for n in range(3)]

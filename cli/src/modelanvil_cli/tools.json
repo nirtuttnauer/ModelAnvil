@@ -1707,6 +1707,11 @@
       "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used.",
       "maxLength": 128,
       "type": "string"
+     },
+     "test_version": {
+      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. Leave out to write a new test.",
+      "format": "uuid",
+      "type": "string"
      }
     },
     "required": [

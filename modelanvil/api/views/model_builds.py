@@ -1,5 +1,6 @@
 """Model builds: start one from a spec, watch it, approve its test cases, cancel it."""
 import json
+import uuid
 
 from django.db import transaction
 from django.utils import timezone
@@ -8,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, pipeline
+from modelanvil.builds import blind_test, fixed_tests, pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -30,7 +31,7 @@ def summary(build):
                          for step in build.steps]
     data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
-                deployment=(build.result or {}).get('deployment'))
+                deployment=(build.result or {}).get('deployment'), test_version=fixed_tests.view(build.test_version) if build.test_version_id else None)
     return data
 
 
@@ -50,6 +51,18 @@ def project_or_400():
     if project is None:
         raise serializers.ValidationError('Select a project before starting a build.')
     return project
+
+
+def chosen_test(project, version_id, spec):
+    """The fixed test a build should be scored on, or None when it writes its own."""
+    if version_id in (None, ''):
+        return None
+    try:
+        return fixed_tests.find(project, uuid.UUID(str(version_id)), spec)
+    except fixed_tests.VersionError as exc:
+        raise serializers.ValidationError({'test_version': str(exc)}) from None
+    except ValueError:
+        raise serializers.ValidationError({'test_version': 'Send the id of a test version.'}) from None
 
 
 def check_can_train(request, project):
@@ -81,13 +94,13 @@ class ModelBuilds(APIView):
         return super().get_permissions()
 
     def get(self, request):
-        builds = ModelBuild.objects.filter(project_id=get_active_project())[:50]
+        builds = ModelBuild.objects.filter(project_id=get_active_project()).select_related('test_version__suite')[:50]
         return Response({'results': [summary(build) for build in builds]})
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) - {'spec', 'review', 'deploy', 'teacher_model', 'accept_differences'}:
-            raise serializers.ValidationError('Send spec, and optionally review, deploy, teacher_model and accept_differences.')
+        if set(data) - {'spec', 'review', 'deploy', 'teacher_model', 'accept_differences', 'test_version'}:
+            raise serializers.ValidationError('Send spec, and optionally review, deploy, teacher_model, test_version and accept_differences.')
         try:
             spec = model_spec.validate(data.get('spec'))
         except ValueError as exc:
@@ -104,8 +117,9 @@ class ModelBuilds(APIView):
         if not isinstance(accepted, list) or not all(isinstance(key, str) for key in accepted):
             raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
         project = project_or_400()
+        version = chosen_test(project, data.get('test_version'), spec)
         planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy)
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy, fixed_tests.view(version) if version else None)
         needed = model_spec.difference_keys(plan)
         if set(needed) - set(accepted):
             raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in model_spec.differences(plan))
@@ -116,8 +130,19 @@ class ModelBuilds(APIView):
                                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
-        build.save(update_fields=['agent_key'])
+        if version:
+            pipeline.use_version(build, version)
+        build.save()
         return Response(detail(build), status=201)
+
+
+class BlindTestVersions(APIView):
+    """GET the approved blind tests of this project, newest first. A new build can use one again with ``test_version``."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+
+    def get(self, request):
+        return Response({'results': [fixed_tests.view(version) for version in fixed_tests.versions(project_or_400()).order_by('-created_at')[:50]]})
 
 
 class ModelBuildDetail(APIView):
@@ -164,8 +189,9 @@ class ModelBuildApprove(APIView):
         if not build.test_cases:
             raise serializers.ValidationError('The blind test is empty. Add cases or put removed ones back first.')
         build.approved_at, build.approved_by = timezone.now(), actor(request)
+        fixed_tests.freeze(build)
         pipeline.approve(build)
-        build.save(update_fields=['approved_at', 'approved_by', 'status', 'step', 'steps', 'updated_at'])
+        build.save(update_fields=['approved_at', 'approved_by', 'test_cases', 'test_version', 'status', 'step', 'steps', 'updated_at'])
         record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases), 'agent': build.approved_by['agent']})
         return Response(detail(build))
 

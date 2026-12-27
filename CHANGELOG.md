@@ -23,6 +23,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- An approved blind test is saved as a fixed version that nobody can change, and a later build can be scored on the same questions. Approving an edited test makes the next version. A build leaves out training examples that repeat a case from any earlier test of the same model and says how many, and the scorecard names the test version, how many models it has scored, and when to add fresh cases. (PRNUM34)
 - The blind test of a build is yours: while it waits for approval you see every case, not only ten, and can keep, correct, remove or add cases. Each change is saved as you make it, with the first text and who changed it. A case that copies a training example is refused, and the screen warns below 30 cases. Agents can pass on a person's corrections with `change_build_test_case`. (365)
 - A reviewer can check, correct and approve the blind test of a waiting build from the Overview, without the buttons that start, cancel or deploy it. Viewers see the test and cannot change it. The build page, the scorecard and the API name who approved the test and when, and through which connected agent if they used one. (PRNUM)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
