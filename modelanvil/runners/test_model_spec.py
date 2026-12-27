@@ -76,6 +76,14 @@ class DraftTests(SimpleTestCase):
         self.assertEqual(result['spec']['task'], 'classification')
         self.assertIn('labels', {a['field'] for a in result['assumptions']})
 
+    def test_a_language_or_place_after_the_list_is_not_a_label(self):
+        for text, labels in (('מודל של 300M שממיין פניות: חיוב, תקלות, אחר, בעברית, על טלפון', ['חיוב', 'תקלות', 'אחר']),
+                             ('Tickets sortieren: Rechnung, Fehler, auf Deutsch, auf dem Handy', ['Rechnung', 'Fehler']),
+                             ('Clasificar tickets: facturas, errores, en español, en un teléfono', ['facturas', 'errores']),
+                             ('Sort messages by language: Hebrew, English, German', ['Hebrew', 'English', 'German'])):
+            with self.subTest(text=text):
+                self.assertEqual(model_spec.draft(text)['spec']['labels'], labels)
+
     def test_rejects_unusable_descriptions(self):
         for value in ('', 'short', None, 'x' * 2001):
             with self.assertRaises(ValueError):

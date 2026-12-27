@@ -129,6 +129,14 @@ def _latency(text):
 OUT_OF = re.compile(r'\bout of\b.*$', re.IGNORECASE)
 
 
+# "..., in Hebrew, on a phone" at the end of a list says how the model should work; it is not a label.
+IN_LANGUAGE = re.compile(rf'^(?:in |en |auf |ב)(?:{"|".join(LANGUAGES)})$', re.IGNORECASE)
+
+
+def _is_request(part):
+    return bool(IN_LANGUAGE.match(part)) or any(words.search(part) for _, words in DEVICE_WORDS)
+
+
 def _items(phrase, *, pulled=False):
     if pulled:
         phrase = OUT_OF.sub('', phrase)
@@ -137,7 +145,7 @@ def _items(phrase, *, pulled=False):
     items = []
     for part in parts:
         part = re.sub(r'^(?:and|or|the|a|an)\s+', '', part.strip(' "\'()'), flags=re.IGNORECASE).strip()
-        if part and len(part.split()) <= 4 and len(part) <= 40 and part.lower() not in (i.lower() for i in items):
+        if part and not _is_request(part) and len(part.split()) <= 4 and len(part) <= 40 and part.lower() not in (i.lower() for i in items):
             items.append(part)
     return items[:MAX_LABELS] if len(items) >= 2 or (items and ',' in phrase) else []
 
