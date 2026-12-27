@@ -112,6 +112,7 @@
   .settings-menu [data-ui="menu-section"] [data-ui="button"][data-variant="quiet"]:hover:not(:disabled) { background: var(--surface-subtle); color: var(--text); }
   .build-info { display: grid; gap: var(--space-4); font-size: var(--type-12); color: var(--text-secondary); }
   .build-info small { display: block; color: var(--text-muted); }
+  .build-info-key code { display: block; font-family: var(--font-mono); text-align: start; overflow-wrap: anywhere; }
 
   /* Page chrome */
   .page-content { position: relative; max-width: var(--content-max); margin: 0 auto; padding: var(--space-32) 40px 56px; min-width: 0; animation: page-in var(--duration) var(--ease-out); }

@@ -107,6 +107,7 @@ export const he: Messages = {
   'settings.updateAvailable': 'גרסה {version} זמינה.',
   'settings.updateSeeRelease': 'מה חדש',
   'settings.upToDate': 'יש לך את הגרסה החדשה ביותר.',
+  'settings.updateKey': 'האפליקציה מתקינה רק עדכונים שנחתמו במפתח {id}. טביעת האצבע שלו (SHA-256):',
   'updates.reloadTitle': 'ModelAnvil עודכן לגרסה {version}.',
   'updates.reloadDetail': 'צריך לטעון מחדש כדי להשתמש בגרסה החדשה. שום דבר ששמרת לא יאבד.',
   'updates.reload': 'טעינה מחדש',

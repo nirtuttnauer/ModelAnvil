@@ -4,7 +4,7 @@
     python scripts/version.py check            # every package carries VERSION
     python scripts/version.py bump minor       # or major, patch, or 1.4.0
     python scripts/version.py notes 0.3.0      # its release page: the written summary, then the CHANGELOG section
-    python scripts/version.py tag-check v0.2.0 # a release tag matches VERSION
+    python scripts/version.py tag-check v0.2.0 # a release tag matches VERSION, and this commit is on main
 
 The repository's one-line VERSION file is the single source. `bump` writes
 the new version into VERSION and every package manifest (web, desktop app,
@@ -21,6 +21,7 @@ import argparse
 import datetime
 import json
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -192,7 +193,7 @@ def command_bump(args) -> int:
     VERSION_FILE.write_text(version + '\n', encoding='utf-8')
     for _, _, write in TARGETS:
         write(version)
-    print(f'{current} -> {version}. Commit and merge; CI then tags v{version}, builds and publishes the release.')
+    print(f'{current} -> {version}. Commit and merge; CI then builds v{version}, waits for your approval to sign it, and publishes the release.')
     return 0
 
 
@@ -201,17 +202,44 @@ def command_notes(args) -> int:
     return 0
 
 
-def command_tag_check(args) -> int:
-    match = TAG.match(args.tag)
+def git(*arguments: str, cwd: Path | None = None) -> subprocess.CompletedProcess:
+    return subprocess.run(['git', *arguments], cwd=cwd or ROOT, capture_output=True, text=True)
+
+
+def tag_commit(tag: str, cwd: Path | None = None) -> str | None:
+    result = git('rev-parse', '-q', '--verify', f'refs/tags/{tag}^{{commit}}', cwd=cwd)
+    return result.stdout.strip() if result.returncode == 0 else None
+
+
+def check_on_main(commit: str = 'HEAD', cwd: Path | None = None) -> None:
+    """Fail unless the commit is part of origin/main. When git can't tell, that is a failure too."""
+    if git('rev-parse', '--is-shallow-repository', cwd=cwd).stdout.strip() != 'false':
+        raise VersionError('This checkout does not have the full history, so it can\'t tell whether the commit is on main. '
+                           'Fetch everything first: git fetch --unshallow origin main')
+    if git('rev-parse', '-q', '--verify', 'refs/remotes/origin/main^{commit}', cwd=cwd).returncode:
+        raise VersionError('This checkout does not know origin/main. Run: git fetch origin main')
+    if git('merge-base', '--is-ancestor', commit, 'refs/remotes/origin/main', cwd=cwd).returncode:
+        raise VersionError(f'{commit} is not on main. Releases are made only from commits that were merged to main.')
+
+
+def check_tag(tag: str) -> str:
+    """The tag, VERSION, every package and the release notes agree."""
+    match = TAG.match(tag)
     if not match:
-        raise VersionError(f'{args.tag} is not a release tag. Use vX.Y.Z.')
+        raise VersionError(f'{tag} is not a release tag. Use vX.Y.Z.')
     version = read_version()
     if match.group(1) != version:
-        raise VersionError(f'Tag {args.tag} does not match VERSION ({version}). Bump VERSION first, or tag v{version}.')
+        raise VersionError(f'Tag {tag} does not match VERSION ({version}). Bump VERSION first, or tag v{version}.')
     problems = mismatches(version)
     if problems:
         raise VersionError('; '.join(problems))
     release_notes(version)
+    return version
+
+
+def command_tag_check(args) -> int:
+    version = check_tag(args.tag)
+    check_on_main()
     print(version)
     return 0
 

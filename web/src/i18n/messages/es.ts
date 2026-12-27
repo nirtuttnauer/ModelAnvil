@@ -107,6 +107,7 @@ export const es: Messages = {
   'settings.updateAvailable': 'La versión {version} está disponible.',
   'settings.updateSeeRelease': 'Ver novedades',
   'settings.upToDate': 'Tienes la versión más reciente.',
+  'settings.updateKey': 'Esta app solo instala actualizaciones firmadas con la clave {id}. Su huella SHA-256:',
   'updates.reloadTitle': 'ModelAnvil se actualizó a {version}.',
   'updates.reloadDetail': 'Recarga para usar la nueva versión. No se pierde nada de lo que guardaste.',
   'updates.reload': 'Recargar',

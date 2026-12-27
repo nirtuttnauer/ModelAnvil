@@ -1,190 +1,213 @@
+import base64
 import importlib.util
+import io
 import json
+import re
+import shutil
+import tarfile
 import tempfile
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 from unittest import mock
 
+import yaml
 from django.test import SimpleTestCase
 
-SCRIPT = Path(__file__).resolve().parent.parent / "desktop" / "scripts" / "release.py"
+ROOT = Path(__file__).resolve().parent.parent
+SCRIPT = ROOT / "desktop" / "scripts" / "release.py"
 spec = importlib.util.spec_from_file_location("desktop_release", SCRIPT)
 release = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(release)
 
-KEYS = {
-    "MODELANVIL_UPDATER_PUBKEY": "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk=",
-    "TAURI_SIGNING_PRIVATE_KEY": "secret",
-    "GITHUB_REPOSITORY": "owner/ModelAnvil",
-}
+signature = release.update_signature
+
+# The public key of the first releases, as installed apps carry it.
+FIRST_PUBKEY = (
+    "dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM2NDlCREJGMzVERjVGOUUKUldTZVg5ODF2NzFKTnFEUFR2VGg2Rno2"
+    "Q2hlREtCMTNhUHN6akJsOVhLNnpLS1lZaDBoMHJ4SjEK"
+)
+BUILD = {"MODELANVIL_UPDATER_PUBKEY": FIRST_PUBKEY, "GITHUB_REPOSITORY": "owner/ModelAnvil"}
+FIRST_KEY = release.FIRST_KEY
+
+
+def temporary(test):
+    folder = Path(tempfile.mkdtemp())
+    test.addCleanup(shutil.rmtree, folder, ignore_errors=True)
+    return folder
 
 
 class ReleaseConfigTests(SimpleTestCase):
     def test_tag_sets_the_version(self):
         self.assertEqual(release.version_from_tag("desktop-v1.4.0"), "1.4.0")
-        self.assertEqual(
-            release.version_from_tag("desktop-v2.0.0-beta.1"), "2.0.0-beta.1"
-        )
+        self.assertEqual(release.version_from_tag("desktop-v2.0.0-beta.1"), "2.0.0-beta.1")
         self.assertEqual(release.version_from_tag("v1.4.0"), "1.4.0")
         self.assertIsNone(release.version_from_tag("vnext"))
-        # CI building a release from main passes the tag it just made.
-        self.assertEqual(
-            release.build_config(
-                {"MODELANVIL_RELEASE_TAG": "v1.5.0", "GITHUB_REF_NAME": "main", "GITHUB_REF_TYPE": "branch"}
-            ).get("version"),
-            "1.5.0",
-        )
         self.assertIsNone(release.version_from_tag("main"))
         overlay = release.build_config(
-            {"GITHUB_REF_NAME": "desktop-v1.4.0", "GITHUB_REF_TYPE": "tag"}
+            {"MODELANVIL_RELEASE_TAG": "v1.5.0", "GITHUB_REF_NAME": "main", "GITHUB_REF_TYPE": "branch"}
         )
-        self.assertEqual(overlay, {"version": "1.4.0"})
+        self.assertEqual(overlay, {"version": "1.5.0"})
 
     def test_branch_builds_keep_the_configured_version(self):
-        overlay = release.build_config(
-            {"GITHUB_REF_NAME": "desktop-v1.4.0", "GITHUB_REF_TYPE": "branch"}
-        )
-        self.assertEqual(overlay, {})
+        self.assertEqual(release.build_config({"GITHUB_REF_NAME": "desktop-v1.4.0", "GITHUB_REF_TYPE": "branch"}), {})
 
-    def test_no_signing_key_means_no_updater(self):
-        self.assertEqual(
-            release.build_config(
-                {"GITHUB_REF_NAME": "42/merge", "GITHUB_REF_TYPE": "branch"}
-            ),
-            {},
-        )
-
-    def test_signing_key_turns_on_signed_updates(self):
-        overlay = release.build_config(
-            {**KEYS, "GITHUB_REF_NAME": "desktop-v1.0.0", "GITHUB_REF_TYPE": "tag"}
-        )
+    def test_the_app_gets_the_public_key_and_its_own_update_list(self):
+        overlay = release.build_config({**BUILD, "MODELANVIL_RELEASE_TAG": "v1.0.0"})
         self.assertEqual(overlay["version"], "1.0.0")
-        self.assertTrue(overlay["bundle"]["createUpdaterArtifacts"])
-        updater = overlay["plugins"]["updater"]
-        self.assertEqual(updater["pubkey"], KEYS["MODELANVIL_UPDATER_PUBKEY"])
+        self.assertNotIn("bundle", overlay)  # nothing is signed in a build
         self.assertEqual(
-            updater["endpoints"],
-            [
-                "https://github.com/owner/ModelAnvil/releases/latest/download/latest.json"
-            ],
+            overlay["plugins"],
+            {
+                "updater": {
+                    "pubkey": FIRST_PUBKEY,
+                    "endpoints": [
+                        f"https://github.com/owner/ModelAnvil/releases/latest/download/latest-{release.FIRST_KEY}.json"
+                    ],
+                    "requireSignedVersion": True,
+                    "windows": {"installMode": "passive"},
+                }
+            },
         )
-        self.assertEqual(updater["windows"], {"installMode": "passive"})
+
+    def test_the_key_before_this_one_is_kept_for_going_back(self):
+        new = signature.PublicKey(b"12345678", bytes(32)).encoded()
+        overlay = release.build_config(
+            {**BUILD, "MODELANVIL_UPDATER_PUBKEY": new, "MODELANVIL_UPDATER_PREVIOUS_PUBKEY": FIRST_PUBKEY}
+        )
+        self.assertEqual(overlay["plugins"]["modelanvil"], {"previousPubkeys": [FIRST_PUBKEY]})
+        same = release.build_config({**BUILD, "MODELANVIL_UPDATER_PREVIOUS_PUBKEY": FIRST_PUBKEY})
+        self.assertNotIn("modelanvil", same["plugins"])
+
+    def test_a_private_key_in_a_build_is_an_error(self):
+        with self.assertRaisesMessage(release.ReleaseError, "only in the signing job"):
+            release.build_config({**BUILD, "TAURI_SIGNING_PRIVATE_KEY": "secret"})
+
+    def test_a_broken_public_key_is_an_error(self):
+        with self.assertRaisesMessage(release.ReleaseError, "MODELANVIL_UPDATER_PUBKEY"):
+            release.build_config({**BUILD, "MODELANVIL_UPDATER_PUBKEY": "not a key"})
 
     def test_endpoint_can_be_overridden_but_must_be_https(self):
-        overlay = release.build_config(
-            {
-                **KEYS,
-                "MODELANVIL_UPDATER_ENDPOINT": "https://updates.example.com/latest.json",
-            }
-        )
-        self.assertEqual(
-            overlay["plugins"]["updater"]["endpoints"],
-            ["https://updates.example.com/latest.json"],
-        )
+        address = "https://updates.example.com/latest.json"
+        overlay = release.build_config({**BUILD, "MODELANVIL_UPDATER_ENDPOINT": address})
+        self.assertEqual(overlay["plugins"]["updater"]["endpoints"], [address])
         with self.assertRaisesMessage(release.ReleaseError, "https"):
-            release.build_config(
-                {
-                    **KEYS,
-                    "MODELANVIL_UPDATER_ENDPOINT": "http://updates.example.com/latest.json",
-                }
-            )
-
-    def test_half_configured_signing_is_an_error(self):
-        with self.assertRaisesMessage(
-            release.ReleaseError, "MODELANVIL_UPDATER_PUBKEY"
-        ):
-            release.build_config({"TAURI_SIGNING_PRIVATE_KEY": "secret"})
-        with self.assertRaisesMessage(
-            release.ReleaseError, "TAURI_SIGNING_PRIVATE_KEY"
-        ):
-            release.build_config({"MODELANVIL_UPDATER_PUBKEY": "key"})
+            release.build_config({**BUILD, "MODELANVIL_UPDATER_ENDPOINT": address.replace("https", "http")})
 
 
-class CollectAndManifestTests(SimpleTestCase):
+class CollectTests(SimpleTestCase):
+    def test_collect_packs_the_app_and_copies_the_installers(self):
+        root = temporary(self)
+        files = (
+            "dmg/ModelAnvil_1.0.0_aarch64.dmg",
+            "macos/ModelAnvil.app/Contents/MacOS/modelanvil-desktop",
+            "nsis/ModelAnvil_1.0.0_x64-setup.exe",
+            "msi/ModelAnvil_1.0.0_x64_en-US.msi",
+            "deb/ModelAnvil_1.0.0_amd64.deb",
+            "rpm/ModelAnvil-1.0.0-1.x86_64.rpm",
+        )
+        for name in files:
+            (root / "bundle" / name).parent.mkdir(parents=True, exist_ok=True)
+            (root / "bundle" / name).write_text(name)
+        release.collect(root / "bundle", root / "dist", "1.0.0", arch="aarch64")
+        self.assertEqual(
+            sorted(path.name for path in (root / "dist").iterdir()),
+            [
+                "ModelAnvil-1.0.0-1.x86_64.rpm",
+                "ModelAnvil_1.0.0_aarch64.app.tar.gz",
+                "ModelAnvil_1.0.0_aarch64.dmg",
+                "ModelAnvil_1.0.0_amd64.deb",
+                "ModelAnvil_1.0.0_x64-setup.exe",
+                "ModelAnvil_1.0.0_x64_en-US.msi",
+            ],
+        )
+        with tarfile.open(root / "dist" / "ModelAnvil_1.0.0_aarch64.app.tar.gz") as archive:
+            self.assertIn("ModelAnvil.app/Contents/MacOS/modelanvil-desktop", archive.getnames())
+
+
+class SealTests(SimpleTestCase):
+    """The signing jobs refuse anything that is not exactly what the build made."""
+
     def setUp(self):
-        self.root = Path(tempfile.mkdtemp())
-        self.bundle = self.root / "bundle"
-        files = {
-            "dmg/ModelAnvil_1.0.0_aarch64.dmg": "dmg",
-            "macos/ModelAnvil.app.tar.gz": "app",
-            "macos/ModelAnvil.app.tar.gz.sig": "sig-app",
-            "nsis/ModelAnvil_1.0.0_x64-setup.exe": "exe",
-            "nsis/ModelAnvil_1.0.0_x64-setup.exe.sig": "sig-exe",
-            "msi/ModelAnvil_1.0.0_x64_en-US.msi": "msi",
-            "msi/ModelAnvil_1.0.0_x64_en-US.msi.sig": "sig-msi",
-            "deb/ModelAnvil_1.0.0_amd64.deb": "deb",
-            "rpm/ModelAnvil-1.0.0-1.x86_64.rpm": "rpm",
-        }
-        for name, content in files.items():
-            path = self.bundle / name
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_text(content)
+        self.folder = temporary(self)
+        (self.folder / "a.deb").write_bytes(b"package a")
+        (self.folder / "b.rpm").write_bytes(b"package b")
+        self.digest = release.seal(self.folder)
 
-    def fake_signer(self, path):
-        path.with_name(path.name + ".sig").write_text(f"sig-{path.suffix[1:]}")
-        self.signed.append(path.name)
+    def refuse(self, message, digest=None):
+        with self.assertRaisesMessage(release.ReleaseError, message):
+            release.check(self.folder, self.digest if digest is None else digest)
 
-    def test_collect_names_and_signs_update_files(self):
-        self.signed = []
-        out = self.root / "dist"
-        release.collect(
-            self.bundle,
-            out,
-            "1.0.0",
-            sign_updates=True,
-            signer=self.fake_signer,
-            arch="aarch64",
-        )
-        names = sorted(path.name for path in out.iterdir())
-        self.assertIn("ModelAnvil_1.0.0_aarch64.app.tar.gz", names)
-        self.assertIn("ModelAnvil_1.0.0_aarch64.app.tar.gz.sig", names)
-        self.assertNotIn("ModelAnvil.app.tar.gz", names)
-        # Tauri signs the app archive and Windows installers; deb and rpm are signed here.
+    def test_unchanged_packages_pass(self):
+        self.assertEqual([path.name for path in release.check(self.folder, self.digest)], ["a.deb", "b.rpm"])
+
+    def test_a_changed_package_is_refused(self):
+        (self.folder / "a.deb").write_bytes(b"package A")
+        self.refuse("changed after the build: a.deb")
+
+    def test_a_changed_package_with_a_new_list_of_hashes_is_refused(self):
+        (self.folder / "a.deb").write_bytes(b"package A")
+        release.seal(self.folder)
+        self.refuse("not the one the build made")
+
+    def test_added_and_missing_packages_are_refused(self):
+        (self.folder / "c.msi").write_bytes(b"extra")
+        self.refuse("added or removed after the build: c.msi")
+        (self.folder / "c.msi").unlink()
+        (self.folder / "b.rpm").unlink()
+        self.refuse("added or removed after the build: b.rpm")
+
+    def test_a_missing_digest_is_refused(self):
+        self.refuse("not the one the build made", digest="")
+
+    def test_the_command_fails(self):
+        (self.folder / "a.deb").write_bytes(b"package A")
+        with redirect_stderr(io.StringIO()), redirect_stdout(io.StringIO()):
+            self.assertEqual(release.main(["check", "--digest", self.digest, str(self.folder)]), 1)
+
+
+def new_key():
+    private, _ = signature.throwaway()
+    return signature.read_private(private)
+
+
+class SignReleaseTests(SimpleTestCase):
+    BASE = "https://github.com/owner/ModelAnvil/releases/download/v"
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.old, cls.new = new_key(), new_key()
+
+    def setUp(self):
+        self.root = temporary(self)
+        # The rehearsal's old key stands in for the first real one.
+        patch = mock.patch.object(release, "FIRST_KEY", self.old.public.name)
+        patch.start()
+        self.addCleanup(patch.stop)
+
+    def release(self, version, key, app_key, previous=None):
+        folder = self.root / version
+        folder.mkdir()
+        for name in (
+            f"ModelAnvil_{version}_aarch64.app.tar.gz",
+            f"ModelAnvil_{version}_aarch64.dmg",
+            f"ModelAnvil_{version}_x64-setup.exe",
+            f"ModelAnvil_{version}_x64_en-US.msi",
+            f"ModelAnvil_{version}_amd64.deb",
+            f"ModelAnvil-{version}-1.x86_64.rpm",
+        ):
+            (folder / name).write_text(name)
+        release.sign_release(folder, previous, version, self.BASE + version, key, "Faster", (), app_key.public.name)
+        return folder
+
+    def lists(self, folder):
+        return {path.name: json.loads(path.read_text())["version"] for path in folder.glob("latest*.json")}
+
+    def test_every_platform_is_listed_with_a_signature_the_app_accepts(self):
+        folder = self.release("1.0.0", self.old, self.old)
+        manifest = json.loads((folder / "latest.json").read_text())
         self.assertEqual(
-            sorted(self.signed),
-            ["ModelAnvil-1.0.0-1.x86_64.rpm", "ModelAnvil_1.0.0_amd64.deb"],
-        )
-        # The disk image is not an update file, so it is never signed.
-        self.assertNotIn("ModelAnvil_1.0.0_aarch64.dmg.sig", names)
-
-    def test_collect_without_a_key_copies_installers_only(self):
-        self.signed = []
-        out = self.root / "dist"
-        release.collect(
-            self.bundle,
-            out,
-            "1.0.0",
-            sign_updates=False,
-            signer=self.fake_signer,
-            arch="aarch64",
-        )
-        self.assertEqual(self.signed, [])
-        self.assertTrue((out / "ModelAnvil_1.0.0_amd64.deb").exists())
-
-    def test_sign_windows_is_a_registered_command(self):
-        # The desktop build action runs `release.py sign-windows <files>` to sign the bundled Python.
-        with mock.patch.object(release, "windows_signing", return_value=None):
-            self.assertEqual(release.main(["sign-windows", "python.exe", "pythonw.exe"]), 0)
-
-    def test_manifest_lists_every_signed_platform(self):
-        self.signed = []
-        out = self.root / "dist"
-        release.collect(
-            self.bundle,
-            out,
-            "1.0.0",
-            sign_updates=True,
-            signer=self.fake_signer,
-            arch="aarch64",
-        )
-        manifest = release.build_manifest(
-            out,
-            "1.0.0",
-            "https://github.com/owner/ModelAnvil/releases/download/desktop-v1.0.0",
-            notes="Faster",
-        )
-        platforms = manifest["platforms"]
-        self.assertEqual(
-            sorted(platforms),
+            sorted(manifest["platforms"]),
             [
                 "darwin-aarch64",
                 "darwin-aarch64-app",
@@ -195,23 +218,58 @@ class CollectAndManifestTests(SimpleTestCase):
                 "windows-x86_64-nsis",
             ],
         )
-        self.assertEqual(platforms["windows-x86_64"], platforms["windows-x86_64-nsis"])
-        self.assertEqual(platforms["windows-x86_64-nsis"]["signature"], "sig-exe")
-        self.assertEqual(
-            platforms["linux-x86_64-rpm"]["url"],
-            "https://github.com/owner/ModelAnvil/releases/download/desktop-v1.0.0/ModelAnvil-1.0.0-1.x86_64.rpm",
-        )
-        self.assertEqual(manifest["version"], "1.0.0")
-        self.assertEqual(manifest["notes"], "Faster")
-        json.dumps(manifest)
+        self.assertEqual((manifest["version"], manifest["notes"]), ("1.0.0", "Faster"))
+        self.assertFalse((folder / "ModelAnvil_1.0.0_aarch64.dmg.sig").exists())  # not an update file
+        deb = folder / "ModelAnvil_1.0.0_amd64.deb"
+        entry = manifest["platforms"]["linux-x86_64-deb"]
+        self.assertEqual(entry["url"], self.BASE + "1.0.0/ModelAnvil_1.0.0_amd64.deb")
+        self.assertEqual(entry["signature"], (folder / (deb.name + ".sig")).read_text().strip())
+        signature.verify_file(deb, self.old.public, "1.0.0")
+        for key, version in ((self.new.public, "1.0.0"), (self.old.public, "1.0.1")):
+            with self.assertRaises(signature.SignatureError):
+                signature.verify_file(deb, key, version)
+        deb.write_text("changed")
+        with self.assertRaises(signature.SignatureError):
+            signature.verify_file(deb, self.old.public, "1.0.0")
 
-    def test_manifest_needs_signed_files(self):
-        out = self.root / "unsigned"
-        release.collect(self.bundle, out, "1.0.0", sign_updates=False)
-        for signature in out.glob("*.sig"):
-            signature.unlink()
-        with self.assertRaises(release.ReleaseError):
-            release.build_manifest(out, "1.0.0", "https://example.com")
+    def test_changing_the_key_strands_nobody(self):
+        old, new = (f"latest-{key.public.name}.json" for key in (self.old, self.new))
+        first = self.release("1.0.0", self.old, self.old)
+        self.assertEqual(self.lists(first), {"latest.json": "1.0.0", old: "1.0.0"})
+        bridge = self.release("1.1.0", self.old, self.new, first)
+        self.assertEqual(self.lists(bridge), {"latest.json": "1.1.0", old: "1.1.0", new: "1.1.0"})
+        # From here on the old lists stay on the bridge, for people who were away.
+        after = self.release("1.2.0", self.new, self.new, bridge)
+        self.assertEqual(self.lists(after), {"latest.json": "1.1.0", old: "1.1.0", new: "1.2.0"})
+        later = self.release("1.3.0", self.new, self.new, after)
+        self.assertEqual(self.lists(later), {"latest.json": "1.1.0", old: "1.1.0", new: "1.3.0"})
+
+    def test_a_new_key_without_the_last_lists_is_refused(self):
+        with self.assertRaisesMessage(release.ReleaseError, "latest.json is missing"):
+            self.release("1.2.0", self.new, self.new)
+
+    def test_a_missing_platform_is_refused(self):
+        folder = self.root / "partial"
+        folder.mkdir()
+        (folder / "ModelAnvil_1.0.0_amd64.deb").write_text("deb")
+        with self.assertRaisesMessage(release.ReleaseError, "windows-x86_64-nsis"):
+            release.sign_release(folder, None, "1.0.0", self.BASE, self.old, require=("windows-x86_64-nsis",))
+
+    def test_the_private_key_must_belong_to_the_configured_public_one(self):
+        private, public = signature.throwaway()
+        env = {"TAURI_SIGNING_PRIVATE_KEY": private, "MODELANVIL_UPDATER_PUBKEY": public.encoded()}
+        self.assertEqual(release.signing_key(env).public, public)
+        env["MODELANVIL_UPDATER_PUBKEY"] = self.new.public.encoded()
+        with self.assertRaisesMessage(release.ReleaseError, "Changing the update key"):
+            release.signing_key(env)
+        env["MODELANVIL_UPDATER_PREVIOUS_PUBKEY"] = public.encoded()
+        with redirect_stdout(io.StringIO()):  # a bridge release
+            self.assertEqual(release.signing_key(env).public, public)
+
+    def test_the_first_key_is_the_one_in_the_docs(self):
+        key = signature.read_public(FIRST_PUBKEY)
+        self.assertEqual(FIRST_KEY, key.name)
+        self.assertEqual(base64.b64decode(key.encoded()), base64.b64decode(FIRST_PUBKEY))
 
 
 AZURE = {
@@ -227,12 +285,13 @@ AZURE = {
 class WindowsSigningTests(SimpleTestCase):
     def test_unsigned_without_settings(self):
         self.assertIsNone(release.windows_signing({}))
-        self.assertNotIn("bundle", release.build_config({}))
+        with redirect_stderr(io.StringIO()), mock.patch.dict("os.environ", clear=True):
+            self.assertEqual(release.main(["sign-windows", "setup.exe"]), 1)
 
     def test_certificate_thumbprint(self):
-        overlay = release.build_config({"WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"})
+        overlay = release.windows_signing({"WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"})
         self.assertEqual(
-            overlay["bundle"]["windows"],
+            overlay,
             {
                 "certificateThumbprint": "ABC123",
                 "digestAlgorithm": "sha256",
@@ -241,11 +300,11 @@ class WindowsSigningTests(SimpleTestCase):
         )
 
     def test_azure_artifact_signing_wins(self):
-        overlay = release.build_config(
+        overlay = release.windows_signing(
             {**AZURE, "WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"}
         )
         self.assertEqual(
-            overlay["bundle"]["windows"],
+            overlay,
             {
                 "signCommand": "artifact-signing-cli -e https://eus.codesigning.azure.net "
                 "-a modelanvil -c public -d ModelAnvil %1"
@@ -256,21 +315,79 @@ class WindowsSigningTests(SimpleTestCase):
         settings = dict(AZURE)
         del settings["AZURE_SIGNING_PROFILE"]
         with self.assertRaisesMessage(release.ReleaseError, "AZURE_SIGNING_PROFILE"):
-            release.build_config(settings)
+            release.windows_signing(settings)
 
-    def test_signing_and_updates_share_the_bundle_block(self):
-        overlay = release.build_config(
-            {**KEYS, "WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"}
-        )
-        self.assertTrue(overlay["bundle"]["createUpdaterArtifacts"])
-        self.assertEqual(
-            overlay["bundle"]["windows"]["certificateThumbprint"], "ABC123"
-        )
+    def test_installers_are_signed_with_the_certificate(self):
+        env = {"WINDOWS_CERTIFICATE_THUMBPRINT": "ABC123"}
+        with mock.patch.dict("os.environ", env, clear=True), mock.patch.object(release.subprocess, "run") as run:
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(release.main(["sign-windows", "a.exe", "b.msi"]), 0)
+        commands = [call.args[0] for call in run.call_args_list]
+        self.assertEqual([(command[0], command[-1]) for command in commands], [("signtool", "a.exe"), ("signtool", "b.msi")])
 
 
-SIGN_SCRIPT = (
-    Path(__file__).resolve().parent.parent / "desktop" / "scripts" / "sign_macos.py"
-)
+WORKFLOW = ROOT / ".github" / "workflows" / "desktop.yml"
+ACTION = ROOT / ".github" / "actions" / "desktop-build" / "action.yml"
+SIGNING_JOBS = {"sign-macos", "sign-windows", "sign-updates"}
+
+
+class ReleaseWorkflowTests(SimpleTestCase):
+    """Who gets a secret, who may write, and in what order."""
+
+    @classmethod
+    def setUpClass(cls):
+        super().setUpClass()
+        cls.workflow = yaml.safe_load(WORKFLOW.read_text())
+        cls.jobs = cls.workflow["jobs"]
+
+    def test_only_a_version_change_on_main_or_a_person_starts_it(self):
+        triggers = self.workflow[True]  # YAML reads the key `on` as true
+        self.assertEqual(triggers, {"push": {"branches": ["main"], "paths": ["VERSION"]}, "workflow_dispatch": None})
+
+    def test_every_job_waits_for_the_plan(self):
+        for name, job in self.jobs.items():
+            if name != "plan":
+                self.assertIn("plan", [job["needs"]] if isinstance(job["needs"], str) else job["needs"], name)
+
+    def test_builds_get_no_secret(self):
+        self.assertNotIn("secrets.", ACTION.read_text())
+        for name, job in self.jobs.items():
+            if name not in SIGNING_JOBS | {"publish"}:
+                self.assertNotIn("secrets.", json.dumps(job), name)
+                self.assertNotIn("environment", job, name)
+
+    def test_signing_waits_for_approval_and_installs_nothing(self):
+        for name in SIGNING_JOBS:
+            job = self.jobs[name]
+            self.assertEqual(job["environment"], "release", name)
+            self.assertNotIn("permissions", job, name)
+            text = json.dumps(job)
+            for word in ("desktop-build", "actions/cache", "setup-", "npm ", "npx ", "pip install", "cargo "):
+                self.assertNotIn(word, text, name)
+
+    def test_signing_checks_the_packages_before_it_touches_a_secret(self):
+        for name in SIGNING_JOBS:
+            steps = [json.dumps(step) for step in self.jobs[name]["steps"]]
+            check = next(i for i, step in enumerate(steps) if "release.py check --digest" in step)
+            self.assertLess(check, next(i for i, step in enumerate(steps) if "secrets." in step), name)
+
+    def test_only_publishing_can_write(self):
+        self.assertEqual(self.workflow["permissions"], {"contents": "read"})
+        writers = [name for name, job in self.jobs.items() if "write" in job.get("permissions", {}).values()]
+        self.assertEqual(writers, ["publish"])
+        self.assertIn("release.py check --digest", json.dumps(self.jobs["publish"]))
+
+    def test_actions_are_pinned_and_checkouts_keep_no_token(self):
+        for path in (WORKFLOW, ACTION):
+            for use in re.findall(r"uses: (\S+)", path.read_text()):
+                self.assertRegex(use, r"^(\./|[\w./-]+@[0-9a-f]{40}$)")
+        for name, job in self.jobs.items():
+            for step in job["steps"]:
+                if step.get("uses", "").startswith("actions/checkout@"):
+                    self.assertIs(step["with"]["persist-credentials"], False, name)
+
+
+SIGN_SCRIPT = ROOT / "desktop" / "scripts" / "sign_macos.py"
 sign_spec = importlib.util.spec_from_file_location("desktop_sign_macos", SIGN_SCRIPT)
 sign_macos = importlib.util.module_from_spec(sign_spec)
 sign_spec.loader.exec_module(sign_macos)

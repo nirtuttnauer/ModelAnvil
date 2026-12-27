@@ -1,0 +1,13 @@
+# A small check for CI: does the installed app's verifier accept our signatures?
+# Separate from the app, so it builds in seconds. The versions match src-tauri/Cargo.lock.
+[package]
+name = "verify-update"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+base64 = "0.23"
+minisign-verify = "0.3"
+
+[workspace]

@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { t } from '../../i18n';
 
-type UpdateStatus = { current: string; latest: string | null; update_available: boolean; checked: boolean; release_url?: string; releases_url: string };
+type UpdateStatus = { current: string; latest: string | null; update_available: boolean; checked: boolean; release_url?: string; releases_url: string; desktop?: { key?: { id: string; fingerprint: string } | null } };
 
 export function BuildIdentity({ token, refreshKey }: { token: string; refreshKey: number }) {
   const [server, setServer] = useState<typeof __API_BUILD__ | null>(null);
@@ -32,6 +32,9 @@ export function BuildIdentity({ token, refreshKey }: { token: string; refreshKey
       <a href={update.release_url || update.releases_url} target="_blank" rel="noreferrer">{t('settings.updateSeeRelease')}</a>
     </small>}
     {update?.checked && !update.update_available && <small>{t('settings.upToDate')}</small>}
+    {update?.desktop?.key && <small className="build-info-key">
+      {t('settings.updateKey', { id: update.desktop.key.id })} <code dir="ltr">{update.desktop.key.fingerprint}</code>
+    </small>}
     <span>ModelAnvil <Identifier value={__API_BUILD__.revision} label="Client source revision" /><Identifier value={__API_BUILD__.source_digest} label="Client source digest" /></span>
     {server && <small role={matching ? undefined : 'alert'}>{matching ? 'API build matches' : compatible ? 'API build changed; rebuild or reload this client before acceptance testing' : 'API protocol incompatible; install matching browser and API builds'} · Imports: {server.dataset_formats.join(', ').toUpperCase()}</small>}
     {error && <small>API build check unavailable: {error}</small>}
