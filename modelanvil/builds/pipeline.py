@@ -378,7 +378,7 @@ def verdict(cases):
 def answer_tokens(cases):
     """Room for the longest expected answer (about 3 characters a token, doubled), so JSON and chat replies are not cut off."""
     longest = max((len(str(case.get('expected') or '')) for case in cases), default=0)
-    return min(512, max(64, 2 * math.ceil(longest / 3)))
+    return min(256, max(64, 2 * math.ceil(longest / 3)))  # 256 is the most a chat call accepts
 
 
 def build_seed(build):

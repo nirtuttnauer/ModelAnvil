@@ -278,7 +278,7 @@ class BuildFlowTests(TestCase):
     def test_answers_get_room_for_the_longest_expected_reply(self):
         self.assertEqual(pipeline.answer_tokens([{'expected': 'billing'}]), 64)
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 300}]), 200)
-        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 512)
+        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 256)
 
     def test_rejects_bad_requests_and_viewers(self):
         for body in ({'spec': {**self.spec, 'task': 'x'}}, {'spec': self.spec, 'review': 'later'}, {'spec': self.spec, 'extra': 1}):
