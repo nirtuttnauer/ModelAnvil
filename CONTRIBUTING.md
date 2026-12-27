@@ -28,7 +28,29 @@ If you add or change an API route, run `.venv/bin/python scripts/api_routes.py` 
 
 ## Pull requests
 
-`main` is protected: every change lands through a pull request with one approving review and green required checks (lint, backend, frontend, production, pgvector and golden-path). Merges use merge commits.
+`main` is protected: every change lands through a pull request with one approving review and green required checks. Merges use merge commits.
+
+These checks block a merge. The list matches the `protect-main` ruleset in the repository settings; change both together.
+
+| Required check | What it protects |
+| --- | --- |
+| `lint` | Code that would break at runtime, such as undefined names |
+| `backend` | The server tests, migrations, a fresh local setup and the `anvil` CLI |
+| `frontend` | The web tests, the web build and Storybook |
+| `production` | The production images start and answer over HTTPS |
+| `pgvector` | The tests that need PostgreSQL and RabbitMQ, and the retrieval report |
+| `golden-path` | Installing, training a small model and loading the result |
+
+These run too, but do not block a merge by themselves. Look at a red one before you merge.
+
+- `browser` (the E2E workflow) runs the browser journeys and compares screenshots.
+- `deploy-validation` checks the Helm chart, the Compose profiles and the installer.
+- `desktop-macos`, `desktop-windows` and `desktop-linux` build the installers. On a pull request they run only when desktop, packaging or dependency files change; on `main` they always run, and the release workflow builds them again.
+- `docker` builds the server images. A pull request builds only the images its files end up in; `main` builds and publishes all four. It does not wait for the desktop builds.
+
+[`scripts/ci_changes.py`](scripts/ci_changes.py) holds the list of files that trigger the slow builds.
+
+Sometimes GitHub has no free machine and cancels a job before its first step. The Retry machine shortages workflow runs such a job again, twice at most, and puts a **Build machines** status on the commit. It never re-runs a failed test. If the status says there was still no machine, no check found a problem with your change.
 
 - Keep changes focused. Use a title that says what changes for the person using ModelAnvil, such as "Stop fine-tuning early when validation stops improving".
 - Add a line to the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) for anything a user, operator or API client would notice, under Added, Changed, Deprecated, Removed, Fixed or Security, with the pull request number. Internal refactors, tests and CI changes don't need one.
