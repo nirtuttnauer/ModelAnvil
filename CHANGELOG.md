@@ -53,7 +53,7 @@ Numbers in parentheses are pull requests.
 
 - Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
 - Saved conversations: search what was said in them, sort by title, mark favorites, and export one as Markdown. (352)
-- Rate chat replies: thumbs up or down is saved with the conversation, and thumbs down still offers to send the reply to the failure inbox. Another version of a reply gets its own rating. (330)
+- Rate chat replies: thumbs up or down is saved with the conversation, and thumbs down still offers to send the reply to the failure inbox. Another version of a reply gets its own rating. (355)
 
 ### Fixed
 
