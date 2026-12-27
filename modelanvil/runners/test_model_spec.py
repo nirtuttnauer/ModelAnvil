@@ -195,6 +195,24 @@ class PlanTests(SimpleTestCase):
             texts = {case['text'][language].strip() for case in data['cases']}
             self.assertEqual(len(texts - {''}), len(data['cases']), language)
 
+    def test_plan_counts_training_and_blind_cases_apart(self):
+        spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
+        self.assertEqual((spec['examples'], spec['test_cases']), (48, 30))
+        plan = model_spec.plan(spec, {}, SMALL)
+        self.assertEqual({k: plan['writing'][k] for k in ('examples', 'training', 'test')}, {'examples': 78, 'training': 48, 'test': 30})
+        write = next(step for step in plan['steps'] if step['id'] == 'write')['detail']
+        self.assertIn('78 varied English examples: 48 to train on and 30 for the blind test', write)
+        fewer = model_spec.plan({**spec, 'examples': 24}, {}, SMALL)['writing']['minutes']
+        self.assertLess(fewer[1], plan['writing']['minutes'][1])
+        with self.assertRaises(ValueError):
+            model_spec.validate({**spec, 'test_cases': 10})
+
+    def test_a_spec_saved_without_a_test_count_still_loads(self):
+        spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
+        old = {k: v for k, v in spec.items() if k != 'test_cases'}
+        self.assertEqual(model_spec.validate(old)['test_cases'], 30)
+        self.assertEqual(model_spec.plan(old, {}, SMALL)['writing']['test'], 30)
+
     def test_reads_fields_after_pull(self):
         for text in ('Pull the invoice number, total and due date out of supplier emails as JSON',
                      'Pull out the invoice number, total and due date from supplier emails'):
