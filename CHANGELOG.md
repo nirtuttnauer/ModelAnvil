@@ -15,6 +15,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (PRNUM)
 - Cancelling a build now also stops its training. Before, the training job kept running, and carried on after a restart, for a model nobody would use. (358)
 - Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
 - Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux. (347)
@@ -22,6 +23,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Builds from your own examples, for agents and the API (screens follow): give a build a sentence and a saved dataset version, and it reads the job and labels from your answers, sets real rows aside for the blind test before anything else, and trains on the rest. A teacher model writes only training rows for labels that have too few, and is never shown a row. Before the start, a check lists rows that are too long, near-copies, contradicting, unanswered or likely to hold private details, with one fix each; a fix makes a new dataset version, so it can be undone. The result counts every row: trained on, tested on, written by a teacher, or left out and why. (PRNUM)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.
 - Bring your labels from Label Studio and Argilla: upload a Label Studio JSON export or an Argilla export (2.x records, flattened or Hub datasets, and 1.x Hub datasets) straight into Fine-tune. Only human labels are used, never predictions or suggestions; a ground-truth annotation or a strict majority decides when people disagree, and the preview says how many tasks were left out and why.

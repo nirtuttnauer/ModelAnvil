@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import math
 import re
 import unicodedata
 from collections import Counter
@@ -170,18 +171,25 @@ def without_copies(rows):
 
     No two kept rows are near-copies, so whatever the split, a copy never sits on both sides."""
     kept, copies, exact = [], [], {}
+    words = {row['row']: words_in(row['input']) for row in rows}
+    common = Counter(word for found in words.values() for word in found)
+    # Two messages this alike must share one of their few rarest words, so only rows listed under those are compared.
+    by_rare_word = {}
     for row in sorted(rows, key=lambda item: not item['reserved']):
-        words, key = words_in(row['input']), _message_key(row['input'])
+        mine, key = words[row['row']], _message_key(row['input'])
+        rare = sorted(mine, key=lambda word: (common[word], word))[:len(mine) - math.ceil(NEAR_COPY * len(mine)) + 1]
         twin = exact.get(key)
         if twin is None:
-            low, high = len(words) * NEAR_COPY, len(words) / NEAR_COPY
-            twin = next((other for other, theirs in kept if low <= len(theirs) <= high and overlap(words, theirs) >= NEAR_COPY), None)
+            near = {other['row']: other for word in rare for other in by_rare_word.get(word, ())}
+            twin = next((near[number] for number in sorted(near) if overlap(mine, words[number]) >= NEAR_COPY), None)
         if twin is not None:
             copies.append({**row, 'copy_of': twin['row']})
             continue
         exact[key] = row
-        kept.append((row, words))
-    return sorted((row for row, _ in kept), key=lambda item: item['row']), sorted(copies, key=lambda item: item['row'])
+        kept.append(row)
+        for word in rare:
+            by_rare_word.setdefault(word, []).append(row)
+    return sorted(kept, key=lambda item: item['row']), sorted(copies, key=lambda item: item['row'])
 
 
 def usable(rows, spec, fits):
