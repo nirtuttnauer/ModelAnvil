@@ -203,6 +203,25 @@ class RemoteServerTests(TestCase):
         policy = ProjectPrivacyPolicy.all_objects.get(project=self.project)
         self.assertIn(str(row.pk), policy.mcp_targets)
 
+    def test_an_offline_project_never_contacts_its_connected_servers(self):
+        self.connect()
+        row = RemoteMcpServer.objects.get()
+        ProjectPrivacyPolicy.all_objects.filter(project=self.project).update(offline=True)
+        with patch("socket.create_connection") as connection:
+            response = self.api("post", "servers/", {"name": "Other", "endpoint": self.fake.url + "/mcp"})
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn("offline", response.content.decode())
+            with self.assertRaisesRegex(remote.ConnectError, "offline"):
+                remote.refresh_tools(row)
+            RemoteMcpServer.objects.filter(pk=row.pk).update(token_expires_at=timezone.now() - timedelta(minutes=5))
+            with self.assertRaisesRegex(remote.ConnectError, "offline"):
+                remote.refresh(row)
+            row.refresh_from_db()
+            self.assertEqual(row.status, "connected")  # being offline is not a fault of the server
+            remote.disconnect(row)
+            connection.assert_not_called()
+        self.assertFalse(RemoteMcpServer.objects.exists())
+
     def test_state_is_single_use_and_checked(self):
         response = self.api("post", "servers/", {"endpoint": self.fake.url + "/mcp"})
         query = self.fake.approve(response.json()["authorize_url"])

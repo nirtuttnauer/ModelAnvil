@@ -10,7 +10,7 @@
   .models-row { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-12) var(--space-16); padding: var(--space-16) var(--space-20); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); min-width: 0; transition: border-color var(--duration-fast) var(--ease-out), box-shadow var(--duration) var(--ease-out), transform var(--duration) var(--ease-out); }
   .models-row:hover { border-color: var(--control-border); box-shadow: var(--shadow-xs); transform: translateY(-1px); }
   .models-row-selected, .models-row-selected:hover { border-color: var(--primary-border); background: var(--primary-surface); box-shadow: 0 0 0 1px var(--primary-border), var(--shadow-sm); }
-  .models-row-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary); border: 1px solid var(--primary-border); }
+  .models-row-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
   .models-row-selected .models-row-glyph { background: var(--primary); color: var(--on-primary); border-color: transparent; }
   .models-row-main { flex: 1 1 280px; min-width: 0; display: grid; gap: var(--space-8); }
   .models-row-main h3 { margin: 0; font-size: var(--type-16); overflow-wrap: anywhere; }

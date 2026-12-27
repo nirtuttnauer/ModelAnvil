@@ -7,12 +7,13 @@ import hashlib
 from django.conf import settings
 from django.utils import timezone
 
+from modelanvil.core.installation_secrets import sealing_material
 from modelanvil.core.privacy import PrivacyRefused
 
 
-def _fernet():
+def _fernet(secret=None):
     from cryptography.fernet import Fernet
-    secret = getattr(settings, 'MODELANVIL_SECRETS_KEY', '') or settings.SECRET_KEY
+    secret = secret or sealing_material()
     key = hashlib.sha256(b'modelanvil.hub-credential.v1:' + secret.encode()).digest()
     return Fernet(base64.urlsafe_b64encode(key))
 

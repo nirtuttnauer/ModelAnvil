@@ -33,7 +33,7 @@ To prepare an air-gapped installation bundle on a connected staging machine:
    ```bash
    docker load -i modelanvil-images.tar
    ```
-2. Initialize database and schemas:
+2. Initialize database and schemas. Copy `deploy/compose/.env.example` to `deploy/compose/.env` first and fill in every secret with a value of your own; the stack does not start without them:
    ```bash
    docker compose -f deploy/compose/docker-compose.yml up -d postgres rabbitmq seaweedfs
    # Run Django schema migrations locally

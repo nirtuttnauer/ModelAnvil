@@ -1,4 +1,5 @@
-import { Identifier } from '../components/shared/Identifier';
+import { Identifier, PathText } from '../components/shared/Identifier';
+import { filterRuns } from '../api/run-filter';
 import { Button, Dialog, Disclosure, FileInput, KeyValueList, Notice, RecordTable, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { ConfigFields, RecordListEditor, VerifierFields } from '../components/shared/FormEditors';
@@ -27,6 +28,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   const planFormId = useId(), pairsFormId = useId();
   const draft = useDraft('alignment', { setup: false as boolean, upload: false as boolean, algorithm: 'dpo', policy: '', reference: '', reward: '', dataset: '', heldOut: '', steps: '10', hyperparameters: '{"learning_rate":0.05}', verifier: '{"type":"exact_match"}', artifactName: '', pairsJson: '', stepBudgetId: '' });
   const [runs, setRuns] = useState<AlignmentRun[]>([]), [models, setModels] = useState<ModelInput[]>([]), [artifacts, setArtifacts] = useState<PreferenceArtifact[]>([]);
+  const [runQuery, setRunQuery] = useState('');
   const [stepBudgets, setStepBudgets] = useState<StepBudget[]>([]), [stepBudgetId, setStepBudgetId] = draft.field('stepBudgetId');
   const [loading, setLoading] = useState(true), [error, setError] = useState<string | null>(null), [retry, setRetry] = useState(0), [busy, setBusy] = useState(false), [notice, setNotice] = useState('');
   const [setup, setSetup] = draft.field('setup'), [upload, setUpload] = draft.field('upload'), [algorithm, setAlgorithm] = draft.field('algorithm');
@@ -129,6 +131,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
   const modelName = (id: number | null | undefined) => { const m = models.find(model => model.id === id); return m ? `${m.model_name} · r${m.revision_no}` : id == null ? t('align.notConfigured') : t('align.modelUnavailable'); };
   const artifactName_ = (id: string | null | undefined, fallback: string) => artifacts.find(item => item.artifact_id === id)?.name || fallback;
 
+  const shownRuns = filterRuns(runs, runQuery, r => [runLabel(r.run_id), r.run_id, r.algorithm, statusLabel(r.status)]);
   return <div className="ml-page">
     <Section title={t('align.title')} description={t('align.hint')} actions={<>
       <Select aria-label={t('align.toVisualize')} value={run?.run_id || ''} onChange={e => setSelected(e.target.value)}>
@@ -139,7 +142,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
     </>}>
       <ResourceState loading={loading && !runs.length} error={error} onRetry={() => setRetry(v => v + 1)} />
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
-      {!loading && !error && !runs.length && <EmptyState title={t('align.empty')} description={t('align.emptyHint')} />}
+      {!loading && !error && !runs.length && <EmptyState kind="runs" title={t('align.empty')} description={t('align.emptyHint')} />}
       {run && <div className="ml-run">
         <div className="ml-run-head"><h3>{runLabel(run.run_id)}</h3><StatusBadge status={run.status} />{run.output_model_version && <span className="muted">{t('align.candidate', { name: modelName(run.output_model_version) })}</span>}</div>
         <p className="muted">{run.execution_capabilities?.reason || t('align.bounded')}</p>
@@ -162,7 +165,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
         <ChartPanel title={points.length ? t('align.history') : t('align.snapshot')} description={run ? `${runLabel(run.run_id)} · ${run.algorithm}` : t('align.metricsAfter')} action={recordedMetrics.length > 0 && <Select aria-label={t('align.metricSelect')} value={focusedMetric?.label || ''} onChange={e => setMetricKey(e.target.value)}>{recordedMetrics.map(m => <option key={m.label}>{m.label}</option>)}</Select>}>
           {points.length ? <LineChart series={[{ name: focusedMetric?.label || t('align.metric'), points }]} yLabel={focusedMetric?.label} /> : <BarChart data={focusedMetric ? [focusedMetric] : []} unit={focusedMetric?.label || t('align.recordedValue')} emptyMessage={t('align.noMetrics')} />}
         </ChartPanel>
-        {run.execution_evidence && <p className="ml-footnote">{run.execution_evidence.source}</p>}
+        {run.execution_evidence && <p className="ml-footnote"><PathText text={run.execution_evidence.source} /></p>}
         <Disclosure summary={t('align.details')} variant="quiet">
           <p className="muted">{t('align.trainingManifest')} <Identifier value={run.dataset_manifest_digest} label={t('align.trainingDigest')} display="code" /> · {t('align.heldOutManifest')} <Identifier value={run.held_out_validation_digest} label={t('align.heldOutDigest')} display="code" /></p>
           <DataInspector value={{ policy_model_record: run.policy_model_version, reference_model_record: run.reference_model_version, reward_model_record: run.reward_model_version, train_dataset_artifact: run.train_dataset_artifact, held_out_dataset_artifact: run.held_out_dataset_artifact, training_manifest: run.dataset_manifest_digest, validation_manifest: run.held_out_validation_digest, execution_pins: run.execution_pins, hyperparameters: run.hyperparameters, verifier: run.verifier_spec, output_model_version: run.output_model_version, latest_metrics: run.latest_metrics }} />
@@ -171,9 +174,11 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
     </Section>
     <Section title={t('align.historyTitle')} description={t('align.historyHint')}>
       {!loading && !error && !runs.length && <p className="muted">{t('align.noRuns')}</p>}
+      {!!runs.length && <div className="run-history-filter"><TextControl type="search" label={t('align.searchRuns')} value={runQuery} onChange={event => setRunQuery(event.target.value)} />
+        <span className="muted" role="status">{t('align.showingRuns', { shown: String(shownRuns.length), total: String(runs.length) })}</span></div>}
       {!!runs.length && <div className="table-scroll" tabIndex={0}><RecordTable>
         <thead><tr><th>{t('align.col.run')}</th><th>{t('align.algorithm')}</th><th>{t('common.state')}</th><th>{t('align.col.progress')}</th><th>{t('align.stopReason')}</th></tr></thead>
-        <tbody>{runs.map(r => <tr key={r.run_id} aria-selected={run?.run_id === r.run_id || undefined}>
+        <tbody>{shownRuns.map(r => <tr key={r.run_id} aria-selected={run?.run_id === r.run_id || undefined}>
           <td><Button type="button" variant="quiet" size="sm" onClick={() => setSelected(r.run_id)}>{runLabel(r.run_id)}</Button></td>
           <td>{r.algorithm}</td><td><StatusBadge status={r.status} /></td><td>{r.current_step}/{r.total_steps}</td><td>{r.stop_reason || t('align.none')}</td>
         </tr>)}</tbody>

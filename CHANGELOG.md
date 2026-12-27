@@ -13,6 +13,12 @@ Numbers in parentheses are pull requests.
 - The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)
 - Model passports (now version 2) carry the build's blind test. Version 1 passports still verify. (341)
 
+### Fixed
+
+- Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
+- Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux. (347)
+- Playground names a trained model it cannot use and says why, instead of saying there are no trained models. (347)
+
 ### Added
 
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.
@@ -43,11 +49,13 @@ Numbers in parentheses are pull requests.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
 - Get started offers "Open labeling": label a sample campaign and export the result without setting up a model. (320)
+- Search the training, evaluation and alignment histories by anything a row shows: name, model, dataset or status. (351)
 
 - Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
 
 ### Fixed
 
+- Long jobs keep their worker: loading a large model no longer lets a job's lease run out halfway, and a worker that finished a single job cleanly stays available for the next one. (348)
 - Overnight builds hold up for a whole night:
   - A connected provider can be the teacher. Builds pick it first, but every call to it was refused. Apps and agents that chat with a provider without naming a device now reach it too.
   - Replies from hosted providers that add their own fields (refusals, reasoning, empty closing chunks) are read instead of rejected.
@@ -73,6 +81,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (339)
+- Offline mode now also stops the desktop app's update check, the training runtime download, renting computers and, for an offline project, its connected tool servers. (339)
 - Build plans say what will really happen. The plan names a teacher that runs outside this computer and says its provider may charge. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
 - Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks. (337)
 - The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
@@ -89,8 +99,17 @@ Numbers in parentheses are pull requests.
 - Run details: the run's properties (state, progress, worker, lease, evidence, run ID) now sit in a quiet side panel beside the report on wide screens, and in a compact two-column list on phones, instead of a card or a collapsed "Run operations" section.
 
 - Every experimental feature is in [one list](docs/engineering/experiments.md) with its purpose, who decides about it and by when. A setting for an experiment that isn't in the list does nothing. (338)
+- Design system: every corner radius, heading size and stacking level now comes from a named role, so pages share one scale and comfortable density scales corners too. Text below 12px is gone, and Fine-tune's model heading matches the other sections. (329)
+- One step indicator ("Step 2 of 5" over a bar) inside pages, one layout with a properties panel for runs and model or dataset versions, file paths shown as file names with copy, every command and pasteable value on one line with a copy button, and Overview's Active work and Latest results stacked full width. (329)
+- Phones: secondary sections and the properties panel fold to their heading, a form's main action stays at the bottom of the screen, and wide tables scroll sideways. (329)
+- Accent colour is kept for the main action and for what is selected; decorative icons and borders are neutral. Empty lists show a picture for what they hold, runs, jobs and audit lists use a compact table, and all motion uses named durations. (329)
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.
 - A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
+
+### Security
+
+- A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
+- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity, passports made before no longer show as issued by this installation, and a checkpoint reference from an earlier run on a rented GPU has to be made again. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 
 ## [0.2.1] - 2026-12-09
 

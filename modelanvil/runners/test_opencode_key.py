@@ -2,7 +2,6 @@
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
-import stat
 import tempfile
 import threading
 from unittest.mock import patch
@@ -10,7 +9,7 @@ from unittest.mock import patch
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.core.checks import INSECURE_DEFAULT_SECRET_KEY
+from modelanvil.core.installation_secrets import PUBLIC_DEFAULTS
 from modelanvil.core.models import AuditEvent, ProjectPrivacyPolicy
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
@@ -191,13 +190,10 @@ class OpenCodeKeyTests(TestCase):
             self.assertTrue(self.client.get('/api/v1/opencode-connection/').json()['needs_key_again'])
             self.assertEqual(self.targets(), [])
 
-    @override_settings(SECRET_KEY=INSECURE_DEFAULT_SECRET_KEY, MODELANVIL_SECRETS_KEY='')
-    def test_a_development_install_seals_with_a_secret_of_its_own(self):
-        opencode_key.save(self.tenant.pk, self.project.pk, KEY, covers_go=False, actor='')
-        path = self.home / 'storage' / 'opencode-sealing-key'
-        if path.stat().st_mode & 0o777 != 0o666:  # Windows keeps no such modes
-            self.assertEqual(stat.S_IMODE(path.stat().st_mode), 0o600)
-        row = OpenCodeCredential.all_objects.get()
-        self.assertEqual(opencode_key._unseal(row), KEY)
-        path.unlink()
-        self.assertIsNone(opencode_key._unseal(row))
+    def test_a_key_is_never_saved_under_an_example_secret(self):
+        for example in sorted(PUBLIC_DEFAULTS):
+            for changed in ({'SECRET_KEY': example, 'MODELANVIL_SECRETS_KEY': ''}, {'MODELANVIL_SECRETS_KEY': example}):
+                with self.subTest(changed=changed), override_settings(**changed):
+                    with self.assertRaisesMessage(ValueError, 'example secret'):
+                        opencode_key.save(self.tenant.pk, self.project.pk, KEY, covers_go=False, actor='')
+        self.assertFalse(OpenCodeCredential.all_objects.exists())

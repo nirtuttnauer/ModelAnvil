@@ -1,26 +1,67 @@
 # Private data policy
 
-23 October 2026 · TASK-48 · Local implementation
+First written 23 October 2026 (TASK-48) · Checked against the code 27 December 2026 (MA-18)
 
-The shipped training, evaluation and chat runtimes process content on the configured execution host. Optional external chat is disabled by default and requires both a scoped operator target/credential and explicit administrator approval in Privacy settings. Chat shows the selected destination before sending conversation content. External model judges, synthetic dataset generation, analytics and support uploads are unavailable. This policy controls the shipped acquisition transports; it is not an operating-system firewall or a sandbox for arbitrary trusted Python plugins. Remote databases, brokers, artifact stores and registered workers still require the operator's separate deployment and residency controls.
+Your examples, conversations and models stay on the computer that runs ModelAnvil, or on the servers its operator chose. Training, evaluation, retrieval and chat with a local model make no outside connection. Text leaves only when somebody turns one of the connections below on.
 
-## Destinations and permissions
+The most important one is a **connected model**: a model on another company's computers. An administrator has to tick it first under Settings > Privacy and data. A ticked model can then answer in chat, write training examples for a build, and review those examples. It receives the text of those requests over the internet. Nothing is ticked at the start.
 
-Overview → **Privacy and data** shows the current project policy, the complete installation-approved acquisition origins, what requests can disclose, and interaction-measurement retention. An authenticated project viewer can inspect the policy and download content-free diagnostics. An administrator can tighten the destination list, select offline operation and change retention. Project settings cannot override installation restrictions. Policy changes are audited with flags and counts, without credentials or URLs.
+This policy covers the connections ModelAnvil itself makes. It is not an operating-system firewall, and it does not limit Python plugins or custom code an operator installs.
 
-| Operation | Destination and scope |
-| --- | --- |
-| Model search, inspection and file acquisition | Exact HTTPS origins approved by the installation owner and permitted by the project. Requests can disclose a search, repository/source URL and intentionally configured source credentials. Only GET/HEAD without a body is allowed. |
-| Dataset bank, repository and web acquisition | The same origin and offline checks apply to shipped HTTP transports. A new source host requires installation approval before project approval. |
-| Bundled public-model provisioning | Requires explicit `MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1` by the installation owner; existing provisioned files remain usable without it. |
-| Training, evaluation and retrieval | Provisioned runtimes process content on their configured execution host. Missing models do not automatically enable external processing. |
-| Optional external chat | Only exact installed endpoint/model/credential targets explicitly approved by the project administrator and selected in Chat. Sends the system prompt and selected conversation history; provider retention and charges apply. Disabled by default and by installation/project offline mode. Credentials stay on the API host. |
-| Model judges, synthetic generation, external analytics, support upload | Unavailable; policy requests for these purposes fail. No content-collection switch is offered. |
-| Diagnostic export | Downloaded to the requesting viewer's browser. Contains build identity, effective policy and job counts by status. No prompt, response, sample, upload, credential, raw log, audit body or free-form job error is collected. |
+## Every outside connection
 
-The default installation acquisition list is `https://huggingface.co`, `https://cdn-lfs.huggingface.co`, `https://cdn-lfs-us-1.hf.co`, `https://cas-bridge.xethub.hf.co`, `https://cdn-lfs.hf.co`, `https://api.github.com`, `https://raw.githubusercontent.com`, `https://github.com` and `https://archive.ics.uci.edu`. Projects without a saved policy inherit this list. Initial public catalogue reads retain this compatibility policy; content processing is never implicitly enabled. Review and restrict it before private use.
+"Stop it" names the setting or the action. `MODELANVIL_OFFLINE=1` is the installation's offline mode. "Project offline" is **Run this project offline** under Settings > Privacy and data. A test (`modelanvil/core/test_offline.py`) fails when a module that can open a connection is missing from this table.
 
-Set `MODELANVIL_ACQUISITION_ORIGINS` to a comma-separated exact-origin subset or an explicitly reviewed replacement. An empty value permits no source hosts. `MODELANVIL_OFFLINE=1` prevents shipped acquisition and optional external chat for every project, including provisioning. Per-project offline mode prevents its acquisitions. Disabling acquisition does not remove already acquired files.
+### Text you wrote, examples and models
+
+| What leaves | When | Who receives it | Stop it | Code |
+| --- | --- | --- | --- | --- |
+| **Chat with a connected model:** the system prompt and the conversation | You choose a connected model in Chat and press Send, or an app or agent you gave access asks it a question | That model's provider | Untick the model, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/runners/external_inference.py`, `modelanvil/runners/opencode_key.py`, `modelanvil/runners/opencode.py` |
+| **Writing examples for a build:** the job description, its rules and labels, and requests for new examples | A build, or the example writer in Fine-tune, whose teacher is a connected model | That model's provider | Pick a local teacher, untick the model, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/builds/teacher.py`, `modelanvil/builds/pipeline.py` (`chat_with`) |
+| **Judging examples for a build:** each example that was written, with the job description. Some become the blind test | The same build. The teacher that writes also judges | That model's provider | The same | The same |
+| **Publishing a model:** the files, name and model card you choose to publish | You press Publish on a finished run, or an operator runs `publish_cpu_export` | Hugging Face | Do not publish, untick `https://huggingface.co`, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/runners/hub_publish.py`, `modelanvil/runners/training/hub_publish_worker.py`, `modelanvil/runners/training/hub_export_worker.py` |
+| **Connected tool servers:** the tool's name and the inputs the model fills in, which can contain words from the conversation | Chat or an agent uses a tool from a server an administrator connected | That server | Disconnect it, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/agent_access/remote.py`, `modelanvil/agent_access/safe_http.py` |
+| **Web search:** the search text only | Somebody searches in a research session, after the operator set `MODELANVIL_WEB_SEARCH` | The search provider the operator chose | Untick its address, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/rag/web_search.py` |
+
+### Downloads and sign-in, without your data
+
+| What leaves | When | Who receives it | Stop it | Code |
+| --- | --- | --- | --- | --- |
+| **Models and datasets:** the search text, the repository or address, and your Hugging Face or source token if you saved one | You search for, open or import a model, dataset, repository or web page | Only the allowed destinations of the project | Untick destinations, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/core/privacy.py`, `modelanvil/runners/model_catalog.py`, `modelanvil/runners/hub_accounts.py`, `modelanvil/data/bank/acquisition.py`, `modelanvil/data/connectors/crawler.py`, `modelanvil/data/connectors/repository.py` |
+| **Starter models:** only the file names | The operator sets `MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1` | Hugging Face | Leave it unset or `MODELANVIL_OFFLINE=1` | `modelanvil/runners/training/managed.py` |
+| **Retrieval models and benchmark data:** only the file names | An operator runs the download command | Hugging Face or the benchmark's host | Do not run it or `MODELANVIL_OFFLINE=1` | `modelanvil/rag/embedding_model.py`, `modelanvil/rag/embedding_adapter.py`, `modelanvil/rag/decoder.py`, `modelanvil/rag/benchmark_corpus.py`, `modelanvil/rag/benchmark_expanded.py` |
+| **Desktop training runtime:** only package names | The owner presses Install for the training runtime | The Python package index, and on Windows the PyTorch download site | Do not install it or `MODELANVIL_OFFLINE=1` | `modelanvil/desktop_runtime.py` |
+| **Update check:** nothing about you or your work. GitHub sees the network address, as any website does | Somebody opens the version panel or runs `check_updates`. The desktop app also checks every few hours and downloads the update | GitHub | `MODELANVIL_UPDATE_CHECK=0` for the server's check, the tray's automatic check for the desktop app, or `MODELANVIL_OFFLINE=1` for both | `modelanvil/version.py`, `desktop/src-tauri/src/updater.rs` |
+| **OpenCode key check and model list:** the API key | An administrator saves a key, and when the list of models is refreshed | OpenCode | Remove the key, project offline or `MODELANVIL_OFFLINE=1` | `modelanvil/runners/opencode_key.py` |
+| **Another app signing in:** only the address of the app's own public description | Somebody connects an app that identifies itself by a web address | The host of that address | `MODELANVIL_OFFLINE=1` | `modelanvil/agent_access/client_metadata.py` |
+
+### Services and computers you run or rent
+
+ModelAnvil uses these because its operator or owner set them up. Your data goes to them by design, so choose and secure them yourself. Offline mode does not cut an installation off from its own database, file store or mail server.
+
+| What leaves | When | Who receives it | Stop it | Code |
+| --- | --- | --- | --- | --- |
+| **Database, message broker and file store:** all stored work | Always, when the operator configured remote ones | The operator's servers | Use local ones (the desktop app does) | `modelanvil/settings.py`, `modelanvil/artifacts/storage.py` |
+| **Invitation and password emails:** the address, the workspace's name, the role and a one-time code | Only with `MODELANVIL_SEND_INVITE_EMAIL=1` or `MODELANVIL_SEND_RESET_EMAIL=1` | The operator's mail server, then the person's mailbox | Leave them unset. The code is then shown on screen instead | `modelanvil/api/views/accounts.py` |
+| **Rented and cluster computers:** what the job needs, such as the dataset and the model | Somebody starts a computer from a provider the operator installed | RunPod, or the operator's Kubernetes or Slurm cluster | Do not install a provider. `MODELANVIL_OFFLINE=1` refuses new computers, while checking and stopping one that is already running still works | `modelanvil/compute/service.py`, `modelanvil/compute/runpod.py`, `modelanvil/compute/cluster_http.py`, `modelanvil/compute/slurm.py` (over SSH), `modelanvil/compute/remote_gpu.py` |
+| **Workers:** the jobs they claim | A worker is registered with this server | The computer that runs the worker | Remove the worker | `modelanvil/worker_agent.py` |
+| **Home computers and phones** (experimental): the training or test job | Somebody paired one | That device, on the local network | Unpair it | `modelanvil/compute/home_client.py` |
+
+`modelanvil/cli/client.py` is the `anvil` command, which talks to your own ModelAnvil server. `modelanvil/runners/gguf_runtime.py` and `modelanvil/runners/vulkan_runtime.py` talk to a model server they start on the same computer. `modelanvil/head_to_head/tasks.py` and `modelanvil/head_to_head/contestants.py` are a research command that is off by default. It sends a public benchmark to the model named on its command line, and never your data.
+
+ModelAnvil has no analytics and no support upload. **Download safe diagnostics** saves a file in your browser with the build identity, the policy in force and job counts by status. It holds no prompt, answer, sample, upload, credential, raw log or free-form error (`modelanvil/api/views/privacy.py`).
+
+## Who can change it
+
+Settings > **Privacy and data** shows the policy in force. Anyone who can view the project can read it and download diagnostics. An administrator can tick connected models, shorten the list of destinations, turn on project offline and change retention. A project can never allow more than the installation does. Policy changes are audited with flags and counts, without credentials or addresses.
+
+`GET /api/v1/privacy/` reports the same (`project_policy()` in `modelanvil/core/privacy.py`). `external_generation` and `external_judges` are true only while at least one connected model is ticked and neither offline mode is on.
+
+## Model and dataset destinations
+
+The default installation acquisition list is `https://huggingface.co`, `https://us.aws.cdn.hf.co`, `https://us.gcp.cdn.hf.co`, `https://cdn-lfs.huggingface.co`, `https://cdn-lfs-us-1.hf.co`, `https://cas-bridge.xethub.hf.co`, `https://cdn-lfs.hf.co`, `https://api.github.com`, `https://raw.githubusercontent.com`, `https://github.com` and `https://archive.ics.uci.edu`. Projects without a saved policy inherit this list. Review and restrict it before private use. Only GET and HEAD requests without a body are allowed, so these destinations never receive your examples.
+
+Set `MODELANVIL_ACQUISITION_ORIGINS` to a comma-separated exact-origin subset or an explicitly reviewed replacement. An empty value permits no source hosts. `MODELANVIL_OFFLINE=1` refuses every connection in the first two tables for every project. Project offline refuses the ones that belong to that project. Neither removes files that were already downloaded.
 
 Every redirect is checked against the effective policy, and credentials are stripped on a change of origin. Ambient proxy/netrc credentials and SDK cookies are disabled. The pinned Hugging Face 1.x SDK uses a guarded HTTPX client with request and redirect checks; native Xet transfer and Hub telemetry are disabled. Shared SDK sessions recheck current scope and restrictions before each request and refuse lost scope. Already-started responses are not retroactively cancelled; updated restrictions apply to subsequent requests. HTTP is accepted only for loopback development with Django DEBUG enabled. Custom transports supplied by trusted code remain the operator's responsibility.
 
@@ -58,7 +99,7 @@ Example public target (substitute actual tenant/project UUIDs):
 
 The corresponding secret mapping has the same scope and `team-reference` key. Provision it through the deployment's secret environment mechanism. HTTPS is required, with no embedded credential, query or fragment; literal loopback HTTP is permitted only with DEBUG for local qualification. Browser/API callers cannot supply arbitrary endpoints or keys. Configure another target to select a different endpoint/model/credential combination.
 
-Overview → Privacy and data lists the public installed targets for this project. A project administrator explicitly enables target UUIDs; default approval is empty. Acquisition approval never enables external generation. Chat lists only enabled targets, shows endpoint/model/credential ID before Send, and uses the provider's native template. The operator and project restrictions are rechecked before connection and before each published event. Revoking the API key, role, project target, offline flag or credential/configuration stops subsequent publication and closes the upstream response; already sent content cannot be recalled from the provider.
+Settings > Privacy and data lists the public installed targets for this project. A project administrator explicitly enables target UUIDs; default approval is empty. Acquisition approval never enables external generation. Chat lists only enabled targets, shows endpoint/model/credential ID before Send, and uses the provider's native template. The operator and project restrictions are rechecked before connection and before each published event. Revoking the API key, role, project target, offline flag or credential/configuration stops subsequent publication and closes the upstream response; already sent content cannot be recalled from the provider.
 
 Only bounded text completion is supported: at most 256 output tokens requested, 32,000 input/output characters, one response, a 256 KiB upstream stream envelope, 64 KiB per buffered event, 10-second socket timeout and a 30-second read-loop deadline. Redirects are refused, including same-host redirects. Unsupported tools, changed reported model identity, malformed usage and incomplete streams fail closed; upstream error bodies are withheld. Cancellation closes the response. Missing token usage remains unavailable; provider-reported counts and model names are recorded as reported, without independent token/weight verification or invented billing amounts. An upstream read can remain blocked for its socket timeout after the read-loop deadline.
 
@@ -84,8 +125,8 @@ A project administrator can save an OpenCode API key under Settings > Privacy an
 
 A server with production settings refuses keys until its operator sets `MODELANVIL_OPENCODE_KEYS=1`, because a saved key lets a project send its prompts and examples to OpenCode. The desktop app and a development install allow them; `MODELANVIL_OPENCODE_KEYS=0` turns that off, and saved keys then stay unused.
 
-- The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from `MODELANVIL_SECRETS_KEY` (or `DJANGO_SECRET_KEY`) and the project, so it opens for no other project. A development install that still has the default secret makes a random one in `storage/opencode-sealing-key`, readable only by its owner. Someone who can read both the database and that secret can read the key.
-- No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. Changing the installation's secret means adding the key again.
+- The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from `MODELANVIL_SECRETS_KEY` (or `DJANGO_SECRET_KEY`) and the project, so it opens for no other project. Someone who can read both the database and that secret can read the key.
+- No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. Changing the installation's secret means adding the key again, except when `manage.py replace_example_secret` moves it off a published example secret.
 - It is sent only to `https://opencode.ai/inference`, and never follows a redirect. Refusals name the reason by HTTP status, without the provider's own words.
 - Offline mode stops both the models and the key check. Removing the key deletes it here; delete it in OpenCode to stop it working elsewhere.
 - OpenCode describes its Go plan as meant for coding agents, so use pay-as-you-go models for builds that write many examples. Thinking models get up to 4,096 more output tokens than `max_tokens`, because thinking counts towards the limit.

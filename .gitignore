@@ -34,6 +34,8 @@ output/
 !/web/.npmrc
 auth.json
 credentials*
+# A local installation's own secret, made on first start
+/secret-key
 
 # Local data, checkpoints, and model artifacts
 /data/

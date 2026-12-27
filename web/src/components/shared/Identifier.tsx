@@ -55,3 +55,27 @@ export function Identifier({ value, label = 'ID', display = 'icon' }: { value: s
     </div>, trigger.current?.closest('dialog[open]') || document.body)}
   </span>;
 }
+
+const PATH = /(?:[\w.~-]+\/){2,}[\w.-]+/g;
+
+/** The last part of a long path, such as `docs/engineering/verification/answers.json` → `answers.json`. */
+export function shortPath(path: string): string {
+  const parts = path.split('/').filter(Boolean);
+  return parts[parts.length - 1] || path;
+}
+
+/**
+ * Prose that may name files: each path shows as its file name, with the whole path one click away to copy,
+ * so a long path never wraps a card into a wall of slashes.
+ */
+export function PathText({ text }: { text: string }) {
+  const pieces: (string | { path: string })[] = [];
+  let last = 0;
+  for (const match of text.matchAll(PATH)) {
+    if (match.index! > last) pieces.push(text.slice(last, match.index));
+    pieces.push({ path: match[0] });
+    last = match.index! + match[0].length;
+  }
+  if (last < text.length) pieces.push(text.slice(last));
+  return <>{pieces.map((piece, index) => typeof piece === 'string' ? piece : <span key={index} className="path-text"><code title={piece.path}>{shortPath(piece.path)}</code><Identifier value={piece.path} label="Path" /></span>)}</>;
+}

@@ -321,6 +321,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-13 Run history at a glance
 **As a** model builder, **I want** a history of every run with its outcome **so that** I can find my best model quickly.
 - History shows what each run trained on, a verdict badge, time, and "Best on this data" for the lowest validation loss among finished runs on the same dataset revision.
+- I search the history by name, model, dataset, method or status; the evaluation and alignment histories have the same search.
 
 ### FT-14 Recover an interrupted run
 **As a** model builder, **I want** to resume from the last verified checkpoint **so that** an interruption doesn't waste finished work.
@@ -894,7 +895,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### ST-02 Privacy and offline mode
 **As a** workspace admin, **I want** to control what leaves the computer **so that** private data stays private.
 - Where: Settings > Workspace settings.
-- "Run this project offline" blocks remote targets; allowed destinations may read models and datasets but never receive examples.
+- A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
+- "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
 - I set interaction measurement retention; expired measurements can be purged.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.

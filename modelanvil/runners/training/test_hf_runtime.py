@@ -48,7 +48,7 @@ class GPUInputTests(TestCase):
         run=SimpleNamespace(recipe_type='continued_pretraining',run_id=uuid.uuid4(),hardware_config={'pins':pins})
         state={'pins':pins,'step':1,'run_id':str(run.run_id),'optimizer':{**gpu.OPTIMIZER,'updates':1},'metrics':{},'data_cursor':{**gpu.continued_cursor(1,pins),'next_sample_offset':2}}
         checkpoint=SimpleNamespace(is_valid=True,weights_manifest=state,state_digest=gpu.digest(state),step=1,metrics={})
-        with patch.object(gpu,'_check_corpus') as source_check,patch.object(gpu,'staged_files') as stage:
+        with patch.object(gpu,'_check_corpus') as source_check,patch.object(gpu,'check_files') as stage:
             with self.assertRaisesRegex(ValueError,'cursor'):gpu.checkpoint_bundle(run,checkpoint)
             source_check.assert_called_once_with(run);stage.assert_not_called()
 

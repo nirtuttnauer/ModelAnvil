@@ -1,5 +1,6 @@
 import { Button, Section, StatusBadge } from '../ui';
 import { EmptyState } from '../shared/Feedback';
+import { PathText } from '../shared/Identifier';
 import { ResourceState } from '../shared/ResourceState';
 import { runHash } from '../../api/runs';
 import type { OverviewEvaluation } from '../../api/improvement';
@@ -18,12 +19,12 @@ export function LatestResults({ evaluations, loading, error, onNavigate }: { eva
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
   return <Section title={t('overview.latestResults')} variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
     <ResourceState loading={loading} error={error} />
-    {!loading && !error && !completed.length && !running && <EmptyState layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
+    {!loading && !error && !completed.length && !running && <EmptyState kind="evaluations" layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
     {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">
       {completed.map(e => { const result = outcome(e); const metric = e.metrics[0]; return <li key={e.run_id}>
         <span><strong>{t('overview.candidate', { version: String(e.candidate_model_version) })}</strong><StatusBadge status={result.status} label={result.label} /></span>
         <a href={runHash('evaluation', e.run_id, '#overview')}>{t('overview.review')}</a>
-        {metric && <small>{metric.key} {metric.value.toLocaleString(undefined, { maximumFractionDigits: 3 })} · {t('overview.samples', { count: metric.sample_count })} · {metric.slice_name}</small>}{e.execution_evidence && <small>{evidenceTitle(e.execution_evidence.level)} · {e.execution_evidence.source}</small>}
+        {metric && <small>{metric.key} {metric.value.toLocaleString(undefined, { maximumFractionDigits: 3 })} · {t('overview.samples', { count: metric.sample_count })} · {metric.slice_name}</small>}{e.execution_evidence && <small>{evidenceTitle(e.execution_evidence.level)} · <PathText text={e.execution_evidence.source} /></small>}
       </li>; })}
       {running > 0 && <li><span><small>{tp('overview.running', running)}</small></span><a href="#evaluation">{t('overview.progress')}</a></li>}
     </ul>}

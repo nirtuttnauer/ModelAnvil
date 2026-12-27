@@ -361,6 +361,7 @@ export const en = {
   'chat.send': 'Send',
   'chat.sendMessage': 'Send message',
   'chat.loading': 'Loading models and saved conversations…',
+  'chat.unavailable': '{name} can’t be used right now. {reason}',
   'chat.replied.assistant': 'Assistant replied', 'chat.replied.base': 'Base model replied', 'chat.replied.trained': 'Trained model replied', 'chat.replied.anonymous': 'A response finished',
   // Playful empty-state titles, shown only while fun touches are on
   'fun.empty.activeWork': 'The anvil is quiet',

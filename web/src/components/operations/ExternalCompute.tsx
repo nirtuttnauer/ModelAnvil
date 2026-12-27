@@ -104,7 +104,7 @@ export function ExternalCompute({ token, refreshKey, onChange }: { token: string
   return <Section title={t('xc.title')} description={t('xc.desc')} actions={<Button type="button" disabled={busy || loading} onClick={() => setRetry(value => value + 1)}>{t('xc.refresh')}</Button>}>
     {loading && <Feedback state="loading" title={t('xc.loading')} />}
     {error && <Notice tone="error" role="alert">{error}</Notice>}{notice && <Notice tone="success" role="status">{notice}</Notice>}
-    {!loading && !plugins.length && !error && <EmptyState title={t('xc.emptyTitle')} description={t('xc.emptyDesc')} />}
+    {!loading && !plugins.length && !error && <EmptyState kind="workers" title={t('xc.emptyTitle')} description={t('xc.emptyDesc')} />}
     {!!plugins.length && <form data-ui="form" onSubmit={submit}>
       <div data-ui="field-grid">
         <Select label={t('xc.provider')} value={selected} required disabled={busy} onChange={e => { const next = plugins.find(row => row.id === e.target.value); setSelected(e.target.value); setConfiguration(next?.connector === 'kubernetes' || next?.connector === 'slurm' || next?.connector === 'local' ? '{"gpu_count": 1}' : '{}'); setError(''); }}><option value="">{t('xc.chooseProvider')}</option>{plugins.map(row => <option key={row.id} value={row.id}>{row.name} ({row.kind})</option>)}</Select>

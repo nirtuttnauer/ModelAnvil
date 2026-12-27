@@ -1,11 +1,43 @@
+# No secret is written in this file. The secrets service makes this installation's own on first start and keeps
+# them in the `secrets` volume; values set in .env are used instead. See "Compose reference" in README.md.
+x-secrets: &own-secrets
+  DJANGO_SECRET_KEY_FILE: /run/modelanvil/django_secret_key
+  DATABASE_PASSWORD_FILE: /run/modelanvil/postgres_password
+x-ready: &when-ready
+  secrets: {condition: service_completed_successfully}
+  database-password: {condition: service_completed_successfully}
+  db: {condition: service_healthy}
+
 services:
+  secrets:
+    image: pgvector/pgvector:pg16
+    entrypoint: ["sh", "/prepare-secrets.sh"]
+    environment:
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-}
+      S3_SECRET_KEY: ${S3_SECRET_KEY:-}
+    network_mode: none
+    volumes:
+      - ./deploy/compose/prepare-secrets.sh:/prepare-secrets.sh:ro
+      - secrets:/secrets
+  database-password:
+    image: pgvector/pgvector:pg16
+    entrypoint: ["sh", "/update-database-password.sh"]
+    volumes:
+      - ./deploy/compose/update-database-password.sh:/update-database-password.sh:ro
+      - secrets:/secrets:ro
+    depends_on:
+      secrets: {condition: service_completed_successfully}
+      db: {condition: service_healthy}
   db:
     image: pgvector/pgvector:pg16
     environment:
       POSTGRES_DB: modelanvil
       POSTGRES_USER: modelanvil
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
-    volumes: [postgres_data:/var/lib/postgresql/data]
+      POSTGRES_PASSWORD_FILE: /run/modelanvil/postgres_password
+    volumes: [postgres_data:/var/lib/postgresql/data, secrets:/run/modelanvil:ro]
+    depends_on:
+      secrets: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U modelanvil -d modelanvil"]
       interval: 5s
@@ -13,8 +45,15 @@ services:
       retries: 20
   rabbitmq:
     image: rabbitmq:3.13-management-alpine
+    # The image reads its password only from the environment, so it is taken from the file at start.
+    entrypoint: ["sh", "-c", "RABBITMQ_DEFAULT_PASS=$$(cat /run/modelanvil/rabbitmq_password) exec docker-entrypoint.sh rabbitmq-server"]
+    environment:
+      RABBITMQ_DEFAULT_USER: modelanvil
     volumes:
       - ./deploy/compose/rabbitmq.conf:/etc/rabbitmq/rabbitmq.conf:ro
+      - secrets:/run/modelanvil:ro
+    depends_on:
+      secrets: {condition: service_completed_successfully}
     healthcheck:
       test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
       interval: 10s
@@ -22,56 +61,56 @@ services:
       retries: 10
   object-store:
     image: chrislusf/seaweedfs:4.48
-    command: ["mini", "-dir=/data"]
+    entrypoint: ["sh", "-c", "AWS_SECRET_ACCESS_KEY=$$(cat /run/modelanvil/s3_secret_key) exec /entrypoint.sh mini -dir=/data"]
     environment:
       AWS_ACCESS_KEY_ID: ${S3_ACCESS_KEY:-modelanvil}
-      AWS_SECRET_ACCESS_KEY: ${S3_SECRET_KEY:-local-dev-only}
       S3_BUCKET: modelanvil
-    volumes: [object_data:/data]
+    volumes: [object_data:/data, secrets:/run/modelanvil:ro]
+    depends_on:
+      secrets: {condition: service_completed_successfully}
     ports: ["${MODELANVIL_BIND_ADDRESS:-127.0.0.1}:8333:8333"]
   api:
     build: .
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-only-change-before-deploy}
+      <<: *own-secrets
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
       DATABASE_ENGINE: postgresql
       DATABASE_NAME: modelanvil
       DATABASE_USER: modelanvil
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      RABBITMQ_URL_FILE: /run/modelanvil/rabbitmq_url
       MODELANVIL_ARTIFACT_BACKEND: s3
       MODELANVIL_S3_ENDPOINT: http://object-store:8333
       MODELANVIL_S3_BUCKET: modelanvil
       MODELANVIL_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-modelanvil}
-      MODELANVIL_S3_SECRET_KEY: ${S3_SECRET_KEY:-local-dev-only}
+      MODELANVIL_S3_SECRET_KEY_FILE: /run/modelanvil/s3_secret_key
       MODELANVIL_PLUGINS: ${MODELANVIL_PLUGINS:-}
       MODELANVIL_RUNPOD_API_KEY: ${MODELANVIL_RUNPOD_API_KEY:-}
     ports: ["${MODELANVIL_BIND_ADDRESS:-127.0.0.1}:8000:8000"]
     depends_on:
-      db: {condition: service_healthy}
+      <<: *when-ready
       rabbitmq: {condition: service_healthy}
       object-store: {condition: service_started}
-    volumes: [.:/app]
+    volumes: [.:/app, secrets:/run/modelanvil:ro]
   outbox-publisher:
     build: .
     command: ["python", "manage.py", "flush_outbox", "--loop"]
     restart: unless-stopped
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-only-change-before-deploy}
+      <<: *own-secrets
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
       DATABASE_ENGINE: postgresql
       DATABASE_NAME: modelanvil
       DATABASE_USER: modelanvil
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
-      RABBITMQ_URL: amqp://guest:guest@rabbitmq:5672/%2F
+      RABBITMQ_URL_FILE: /run/modelanvil/rabbitmq_url
+    volumes: [secrets:/run/modelanvil:ro]
     depends_on:
-      db: {condition: service_healthy}
+      <<: *when-ready
       rabbitmq: {condition: service_healthy}
       api: {condition: service_started}
   lease-reconciler:
@@ -79,17 +118,17 @@ services:
     command: ["python", "manage.py", "reconcile_leases", "--loop"]
     restart: unless-stopped
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-only-change-before-deploy}
+      <<: *own-secrets
       DJANGO_DEBUG: "1"
       DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
       DATABASE_ENGINE: postgresql
       DATABASE_NAME: modelanvil
       DATABASE_USER: modelanvil
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
+    volumes: [secrets:/run/modelanvil:ro]
     depends_on:
-      db: {condition: service_healthy}
+      <<: *when-ready
       api: {condition: service_started}
   web:
     build:
@@ -108,18 +147,19 @@ services:
     command: ["python", "manage.py", "reconcile_compute", "--loop"]
     restart: unless-stopped
     environment:
-      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:-local-only-change-before-deploy}
+      <<: *own-secrets
       DATABASE_ENGINE: postgresql
       DATABASE_NAME: modelanvil
       DATABASE_USER: modelanvil
-      DATABASE_PASSWORD: ${POSTGRES_PASSWORD:-local-dev-only}
       DATABASE_HOST: db
       DATABASE_PORT: "5432"
       MODELANVIL_PLUGINS: ${MODELANVIL_PLUGINS:-}
       MODELANVIL_RUNPOD_API_KEY: ${MODELANVIL_RUNPOD_API_KEY:-}
+    volumes: [secrets:/run/modelanvil:ro]
     depends_on:
-      db: {condition: service_healthy}
+      <<: *when-ready
       api: {condition: service_started}
 volumes:
   postgres_data:
   object_data:
+  secrets:

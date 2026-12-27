@@ -14,6 +14,8 @@ PINS=json.loads(Path(__file__).with_name('decoder-pins.json').read_text())
 
 def cache_decoder():
     from huggingface_hub import snapshot_download
+    from modelanvil.core.privacy import refuse_when_offline
+    refuse_when_offline('The retrieval answer model download')
     return snapshot_download(PINS['model'],revision=PINS['revision'],allow_patterns=list(PINS['files']),token=False,cache_dir=os.environ.get('MODELANVIL_RAG_DECODER_CACHE'))
 
 

@@ -1,10 +1,10 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   /* Consent page: reuses the welcome layout, adds the agent facts and permission list. */
-  .agent-consent-name { color: var(--primary); }
+  .agent-consent-name { color: var(--text-secondary); }
   .agent-consent-facts { list-style: none; padding: 0; margin: var(--space-24) 0 0; display: grid; gap: var(--space-12); max-width: 480px; }
   .agent-consent-facts li { display: flex; gap: var(--space-12); align-items: flex-start; color: var(--text-secondary); }
-  .agent-consent-facts li > svg { flex: 0 0 auto; margin-top: 3px; color: var(--primary); }
+  .agent-consent-facts li > svg { flex: 0 0 auto; margin-top: 3px; color: var(--text-secondary); }
   .agent-consent-facts code { overflow-wrap: anywhere; }
   .agent-consent-form { display: grid; gap: var(--space-20); }
   .agent-consent-scopes { border: 0; padding: 0; margin: 0; display: grid; gap: var(--space-4); }
@@ -25,7 +25,7 @@
   .agent-connections-heading h3 { margin: 0; font-size: var(--type-16); }
   .agent-connections-list { display: grid; gap: var(--space-12); }
   .agent-connections-list > ul { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
-  .agent-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary); border: 1px solid var(--primary-border); }
+  .agent-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
   .agent-connections-empty { display: flex; gap: var(--space-12); align-items: flex-start; padding: var(--space-16); border: 1px dashed var(--border); border-radius: var(--radius-panel); }
   .agent-connections-empty p { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
   .agent-grant { display: grid; grid-template-columns: auto 1fr auto; gap: var(--space-12); align-items: start; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-xs); }

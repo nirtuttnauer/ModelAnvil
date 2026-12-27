@@ -352,6 +352,7 @@ export const de: Messages = {
   'chat.send': 'Senden',
   'chat.sendMessage': 'Nachricht senden',
   'chat.loading': 'Modelle und gespeicherte Unterhaltungen werden geladen…',
+  'chat.unavailable': '{name} kann gerade nicht verwendet werden. {reason}',
   'chat.replied.assistant': 'Der Assistent hat geantwortet', 'chat.replied.base': 'Das Basismodell hat geantwortet', 'chat.replied.trained': 'Das trainierte Modell hat geantwortet', 'chat.replied.anonymous': 'Eine Antwort ist fertig',
   // Playful empty-state titles, shown only while fun touches are on
   'fun.empty.activeWork': 'Der Amboss ruht',
