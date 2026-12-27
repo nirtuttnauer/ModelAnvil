@@ -76,3 +76,15 @@ class OutsideConnectionTableTests(SimpleTestCase):
         self.assertEqual([name for name in found if name not in page], [],
                          'Add the module to the table of outside connections in docs/engineering/private-data-policy.md: '
                          'what it sends, when, who receives it and how to stop it.')
+
+    def test_every_row_and_section_names_code_that_exists(self):
+        page = POLICY.read_text()
+        rows = [[cell.strip() for cell in line.strip().strip('|').split('|')] for line in page.splitlines() if line.startswith('| **')]
+        self.assertGreater(len(rows), 15)
+        for row in rows:
+            self.assertEqual(len([cell for cell in row if cell]), 5, row[0])
+        code = re.compile(r'`((?:modelanvil|desktop|web|scripts)/[\w/.-]+)`')
+        self.assertEqual([path for path in sorted(set(code.findall(page))) if not (Path(settings.BASE_DIR) / path).exists()], [])
+        for section in re.split(r'^## ', page, flags=re.M)[1:]:
+            title = section.splitlines()[0]
+            self.assertTrue(code.search(section) or re.search(r'`MODELANVIL_\w+', section), f'"{title}" names no code or setting.')
