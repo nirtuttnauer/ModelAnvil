@@ -1,6 +1,6 @@
 # Head-to-head benchmark: small specialist vs large prompted model
 
-**Status: experimental, off by default** (`MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`). Nothing in the product UI claims a result from this benchmark.
+**Status: a developer tool.** It runs from the command line in a checkout and is not part of the app. Nothing in the product UI claims a result from this benchmark.
 
 **Round 1 result (2026-12-11): no claim yet.** The small side is measured: 91.8% accuracy on the sealed Banking77 test set (95% CI 90.8–92.8%). The large side has not been run, because the benchmark container had no API key. Until it runs on the same 3,080 messages, there is no comparison to report.
 
@@ -77,7 +77,6 @@ So the specialist sits above a 2023 frontier model's in-context score and below 
 
 ```bash
 pip install torch            # CPU wheel is enough
-export MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1
 python -m modelanvil.head_to_head train --out runs/specialist
 python -m modelanvil.head_to_head predict --contestant specialist --model-dir runs/specialist \
     --name "ModelAnvil specialist" --out runs/specialist.jsonl

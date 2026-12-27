@@ -30,9 +30,11 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
+
 logger = logging.getLogger(__name__)
 
-FLAG = 'MODELANVIL_EXPERIMENTAL_SELF_TRAINING'
+FLAG = experiments.variable('SELF_TRAINING')
 CADENCES = {'nightly': timedelta(days=1), 'weekly': timedelta(days=7)}
 ACTIVE = ('preparing', 'training', 'evaluating', 'canary')
 FINISHED = ('promoted', 'held', 'failed')
@@ -50,7 +52,7 @@ class NoGate(SelfImprovementError):
 
 
 def feature_enabled() -> bool:
-    return bool(getattr(settings, FLAG, False))
+    return experiments.enabled('SELF_TRAINING')
 
 
 def require_feature():
@@ -238,7 +240,7 @@ def advance(cycle, driver):
             try:
                 cycle.evaluation_run_id = driver.evaluate(cycle.training_run_id)
             except NoGate as exc:
-                return _finish(cycle, 'held', f'{exc} The new version is ready: try it in the Playground and deploy it if it is better.')
+                return _finish(cycle, 'held', f'{exc} The new version is ready: try it in the Playground and deploy it if you prefer its answers.')
             cycle.status = 'evaluating'
             cycle.save()
             return cycle

@@ -25,7 +25,10 @@ from typing import Any
 from django.conf import settings
 from django.utils import timezone
 
-SCHEMA = 'modelanvil.passport/v1'
+from modelanvil.core.decision_report import DECISIVE_CASES
+
+SCHEMA = 'modelanvil.passport/v2'  # v2 adds build_test, the blind test of the build that made the model
+SCHEMAS = ('modelanvil.passport/v1', SCHEMA)  # what verify() still accepts
 MAX_LINEAGE = 12
 MAX_EVALUATIONS = 10
 MAX_FAILURES = 5
@@ -102,8 +105,8 @@ def verify(passport: Any) -> dict[str, Any]:
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
     result = {'valid': False, 'digest_matches': False, 'signature_valid': False,
               'issued_here': False, 'key_id': None, 'reason': ''}
-    if not isinstance(passport, dict) or passport.get('schema') != SCHEMA:
-        result['reason'] = f'This is not a {SCHEMA} passport.'
+    if not isinstance(passport, dict) or passport.get('schema') not in SCHEMAS:
+        result['reason'] = 'This is not a ModelAnvil passport this version can read.'
         return result
     signature = passport.get('signature')
     if not isinstance(signature, dict) or signature.get('algorithm') != 'ed25519':
@@ -385,7 +388,47 @@ def _failures(output, include_examples: bool) -> list[dict[str, Any]]:
     return rows
 
 
-def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
+def build_test(run, include_examples: bool = False) -> dict[str, Any] | None:
+    """The blind test of the build that made this model. None means no build tested it, never that it did badly.
+
+    Case text stays out unless examples were asked for; ``cases_digest`` says which frozen cases were used.
+    """
+    from modelanvil.builds.pipeline import build_of, evaluation_of
+    made_by = build_of(run)
+    summary = evaluation_of(made_by) if made_by else None
+    if not summary:
+        return None
+    cases = (made_by.result or {}).get('cases') or []
+    frozen = [{'input': c.get('input'), 'expected': c.get('expected')} for c in cases]
+    row = {
+        'build_id': str(made_by.build_id),
+        'metric': (made_by.spec or {}).get('metric'),
+        'outcome': summary['outcome'],
+        'cases': summary['cases'],
+        'minimum_cases': DECISIVE_CASES,
+        'wins': summary['wins'],
+        'losses': summary['losses'],
+        'p_value': summary['p_value'],
+        'model': {'passed': summary['trained_passed'], 'score': summary['trained_score'], 'range': summary['trained_range'], 'instructions': None},
+        'base': {'passed': summary['base_passed'], 'score': summary['base_score'], 'range': summary['base_range'],
+                 'instructions': summary.get('base_instructions')},
+        'test_author': summary['test_author'],
+        'test_authors': summary['test_authors'],
+        'cases_digest': 'sha256:' + hashlib.sha256(canonical({'cases': _clean(frozen)})).hexdigest() if frozen else None,
+        'completed_at': _iso(made_by.finished_at),
+    }
+    if include_examples:
+        row['failures'] = [{'input': _clip(c.get('input')), 'expected': _clip(c.get('expected')), 'got': _clip(c.get('trained_answer'))}
+                           for c in cases if not c.get('trained_passed')][:MAX_FAILURES]
+    return row
+
+
+def without_instructions(tested):
+    """A build test for readers outside the project: the instructions describe the owner's job in their own words."""
+    return {**{k: v for k, v in tested.items() if k != 'failures'}, 'base': {**tested['base'], 'instructions': None}}
+
+
+def build(run, *, include_examples: bool = False, include_instructions: bool = True, now=None) -> dict[str, Any]:
     """The signed passport for one finished training run."""
     from modelanvil.runners.models import TrainingRun
     from modelanvil.runners.training.run_report import report as training_report
@@ -398,6 +441,9 @@ def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
     report = training_report(run, list(run.checkpoints.all()))
     training = _training(run, report)
     model = _version_ref(output)
+    tested = build_test(run, include_examples)
+    if tested and not include_instructions:
+        tested = without_instructions(tested)
     model |= {'description': output.model.description or None, 'intended_tasks': list(output.model.intended_tasks or []),
               'state': output.state}
     body = {
@@ -409,6 +455,7 @@ def build(run, *, include_examples: bool = False, now=None) -> dict[str, Any]:
         'lineage': lineage(run),
         'data': _data(run, report.get('recipe') or {}),
         'training': training,
+        'build_test': tested,
         'evaluations': _evaluations(output),
         'device_benchmarks': _device_benchmarks(run, output, report, training),
         'known_failures': _failures(output, include_examples),
@@ -426,6 +473,8 @@ def public_copy(card: dict[str, Any]) -> dict[str, Any]:
     failures = body.get('known_failures') or []
     training = dict(body.get('training') or {})
     training['cost'] = None
+    if tested := body.get('build_test'):
+        body['build_test'] = without_instructions(tested)
     body |= {'audience': 'public', 'known_failures': [], 'known_failure_count': len(failures),
              'includes_examples': False, 'training': training}
     return sign(_clean(body))
@@ -450,6 +499,42 @@ def _clean(value):
 
 def _md(text: Any) -> str:
     return str(text).replace('|', '\\|').replace('\n', ' ') if text is not None else '—'
+
+
+OUTCOME_TEXT = {
+    'better': 'Better than the base model',
+    'worse': 'Worse than the base model',
+    'no_clear_difference': 'No clear difference from the base model',
+    'too_few_cases': 'Too few cases to tell',
+}
+AUTHOR_TEXT = {
+    'teacher': 'A teacher model wrote the test, so the score measures agreement with that teacher.',
+    'person': 'A person wrote the test.',
+    'both': 'A teacher model and a person wrote the test.',
+    'unknown': 'Who wrote the test was not recorded.',
+}
+
+
+def _percent(value) -> str:
+    return '—' if value is None else f'{value * 100:.0f}%'
+
+
+def build_test_lines(tested) -> list[str]:
+    """The build's blind test as Markdown, shared by the model card and hub uploads. Empty when no build tested the model."""
+    if not tested:
+        return []
+    lines = ['', '## Blind test', '', f"**{OUTCOME_TEXT[tested['outcome']]}**, on {tested['cases']} cases the training never saw.", '',
+             '| | Right | Score | 95% range |', '|---|---|---|---|']
+    for name, side in (('This model', tested['model']), ('Base model', tested['base'])):
+        spread = side.get('range')
+        lines.append(f"| {name} | {side['passed']} of {tested['cases']} | {_percent(side['score'])} | "
+                     f"{_percent(spread['lower'])} to {_percent(spread['upper'])} |" if spread else f"| {name} | {side['passed']} | {_percent(side['score'])} | — |")
+    lines += ['', AUTHOR_TEXT.get(tested.get('test_author'), AUTHOR_TEXT['unknown']) + ' The base model was given written instructions; this model got the bare message.']
+    if tested['outcome'] == 'too_few_cases':
+        lines += ['', f"At least {tested['minimum_cases']} cases are needed to say which model is better."]
+    else:
+        lines += ['', f"Only this model was right on {tested['wins']} cases and only the base model on {tested['losses']} (exact paired test, p = {tested['p_value']:.2g})."]
+    return lines
 
 
 def markdown(passport: dict[str, Any]) -> str:
@@ -492,6 +577,7 @@ def markdown(passport: dict[str, Any]) -> str:
             lines += ['', '> Not every data source declares a license.']
     else:
         lines += ['No dataset revision was recorded for this run.']
+    lines += build_test_lines(passport.get('build_test'))
     lines += ['', '## Evaluation', '']
     if passport.get('evaluations'):
         lines += ['| Suite | Metric | Slice | Score | Baseline | Cases |', '|---|---|---|---|---|---|']

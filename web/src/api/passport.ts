@@ -1,6 +1,7 @@
+import type { BuildVerdict, ScoreRange, TestAuthor } from './model-builds.ts';
 import { ApiRequestError, apiPath, apiRequest, authHeaders, getActiveProjectId } from './client.ts';
 
-/** A signed model passport (schema modelanvil.passport/v1), as the API returns it. */
+/** A signed model passport (schema modelanvil.passport/v2; v1 had no build_test), as the API returns it. */
 export interface PassportModelRef {
   id: string; name: string; version: number; architecture: string | null; parameters: number | null;
   license: string | null; source_repo: string | null;
@@ -18,8 +19,15 @@ export interface PassportBenchmark {
 }
 export interface PassportLineageStep { model: string | null; model_id: string | null; trained_by_run: string | null; method: string; dataset: string | null; completed_at: string | null; source_repo?: string | null }
 export interface PassportFailure { case_id: string; slice: string; score: number | null; reason: string | null; input?: string; expected?: string; got?: string }
+/** The blind test of the build that made the model. Null means no build tested it, never that it did badly. */
+export interface PassportBuildTest {
+  build_id: string; metric: string | null; outcome: BuildVerdict; cases: number; minimum_cases: number; wins: number; losses: number; p_value: number;
+  model: PassportTestSide; base: PassportTestSide; test_author: TestAuthor; test_authors: { teacher: number; person: number } | null;
+  cases_digest: string | null; completed_at: string | null; failures?: { input: string; expected: string; got: string }[];
+}
+export interface PassportTestSide { passed: number; score: number | null; range: ScoreRange | null; instructions: string | null }
 export interface Passport {
-  schema: 'modelanvil.passport/v1';
+  schema: 'modelanvil.passport/v1' | 'modelanvil.passport/v2';
   issued_at: string;
   issuer: { product: string; version: string; algorithm: string; key_id: string; public_key: string };
   model: PassportModelRef & { description: string | null; intended_tasks: string[]; state: string };
@@ -27,6 +35,7 @@ export interface Passport {
   lineage: PassportLineageStep[];
   data: { dataset: string; revision: number; rows: number | null; manifest_digest: string | null; sources: PassportSource[]; licenses: string[]; licenses_declared: boolean } | null;
   training: { run_id: string; method: string; runtime: string | null; device: { backend: string | null; name: string | null } | null; steps: number; verdict: string | null; duration_seconds: number | null; cost: { amount: number; currency: string } | null; [key: string]: unknown };
+  build_test?: PassportBuildTest | null;
   evaluations: PassportEvaluation[];
   device_benchmarks: PassportBenchmark[];
   known_failures: PassportFailure[];

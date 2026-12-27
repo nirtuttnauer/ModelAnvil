@@ -27,14 +27,15 @@ import math
 import random
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import F
 from django.utils import timezone
 
+from modelanvil import experiments
+
 logger = logging.getLogger(__name__)
 
-FLAG = 'MODELANVIL_EXPERIMENTAL_CANARY'
+FLAG = experiments.variable('CANARY')
 STATUSES = ('running', 'promoted', 'rolled_back', 'stopped', 'cancelled')
 DEFAULTS = {'percent': 5, 'min_requests': 20, 'minutes': 30}
 LIMITS = {'percent': (1, 50), 'min_requests': (5, 10_000), 'minutes': (5, 1440)}
@@ -54,7 +55,7 @@ class CanaryError(ValueError):
 
 
 def feature_enabled() -> bool:
-    return bool(getattr(settings, FLAG, False))
+    return experiments.enabled('CANARY')
 
 
 def require_feature():

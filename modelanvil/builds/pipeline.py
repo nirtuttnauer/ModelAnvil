@@ -20,9 +20,11 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil.builds import teacher
+from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
 CLAIM = timedelta(minutes=10)
@@ -38,6 +40,15 @@ ON_CPU = ' The GPU could not run it, so it runs on the CPU, which is slower.'
 SEEDS_PER_EXAMPLE = 8  # more sampled calls than one example can make, so a resumed run never repeats a seed
 TITLES = {'write': 'Write examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
           'evaluate': 'Score against the base model', 'package': 'Package', 'deploy': 'Deploy'}
+
+OUTCOME_WORDS = {BETTER: 'Better than the base model', WORSE: 'Worse than the base model',
+                 NO_CLEAR_DIFFERENCE: 'No clear difference', TOO_FEW_CASES: 'Too few cases to tell'}
+
+HELD_BACK = {
+    WORSE: 'Not deployed: the trained model scored worse than the base model on the blind test.',
+    NO_CLEAR_DIFFERENCE: 'Not deployed: the blind test found no clear difference from the base model.',
+    TOO_FEW_CASES: f'Not deployed: the blind test had fewer than {DECISIVE_CASES} cases, too few to show whether training helped.',
+}
 
 
 class StepError(Exception):
@@ -61,8 +72,10 @@ def brief_for(spec):
     from modelanvil.runners.model_spec import teacher_brief
     base = teacher_brief(spec)
     label = spec['task'] in ('classification', 'guardrail')
+    # Builds started before the blind test was counted separately split their examples instead (teacher.hold_out).
+    test = spec.get('test_cases', 0)
     return {'mode': 'label' if label else 'assistant', 'task': spec['description'], 'rules': base['rules'],
-            'labels': list(spec['labels']) if label else [], 'language': spec['language'], 'count': spec['examples'],
+            'labels': list(spec['labels']) if label else [], 'language': spec['language'], 'count': spec['examples'] + test, 'test': test,
             'decline_share': 0.25 if spec['task'] == 'chat' else 0.0}
 
 
@@ -267,7 +280,7 @@ def step_write(build, ctx):
 
     def progress(done, examples, dimensions):
         verified = sum(e['status'] == 'verified' for e in examples)
-        planned = build.spec['examples']
+        planned = brief['count']
         extra = ' Writing more for the labels that are short.' if done > planned else ''
         _mark(build, 'write', 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}{ON_CPU if place.get("moved") else ""}')
         build.examples = examples
@@ -277,12 +290,13 @@ def step_write(build, ctx):
     def cancelled():
         return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
+    brief = brief_for(build.spec)
     place = {'device': gpu_for(ctx, model)}
     try:
         # Every finished example is saved, so a build that was paused or restarted carries on after the last one.
         chat = chat_with(ctx, model, seed=build_seed(build) + SEEDS_PER_EXAMPLE * len(build.examples),
                          place=place, beat=lambda: _renew(build))
-        written = teacher.write_examples(brief_for(build.spec), chat, progress=progress, cancelled=cancelled,
+        written = teacher.write_examples(brief, chat, progress=progress, cancelled=cancelled,
                                          dimensions=build.result.get('dimensions'), done=build.examples)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
@@ -290,24 +304,36 @@ def step_write(build, ctx):
     kept = [e for e in build.examples if e['status'] == 'verified']
     if len(kept) < 8:
         raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
-    short = teacher.short_labels(brief_for(build.spec), build.examples)
+    short = teacher.short_labels(brief, build.examples)
     if short:
         # Training on a lopsided set teaches one answer to everything, so stop before spending time on it.
         counts = ', '.join(f'{label}: {count}' for label, count in short.items())
-        least = teacher.least_per_label(brief_for(build.spec))
+        least = teacher.least_per_label(brief)
         raise StepError(f'Too few examples passed review for some labels ({counts}; at least {least} each are needed). A model trained on '
                         f'these would give the same answer to everything. Connect a stronger teacher model, or describe how the labels differ. {warning}'.strip())
     note = f'{len(kept)} of {len(build.examples)} examples passed both reviewers.'
     _next(build, 'write', note=f'{note} {warning}'.strip())
 
 
+def writing_pace(project_id):
+    """Seconds per example in this project's latest build that wrote its examples, or None. Waiting counts too, as it will next time."""
+    for build in ModelBuild.objects.filter(project_id=project_id).order_by('-created_at')[:10]:
+        step = next((s for s in build.steps if s['id'] == 'write' and s['state'] == 'done'), None)
+        started, finished = (parse_datetime(step[key] or '') for key in ('started_at', 'finished_at')) if step else (None, None)
+        if started and finished and build.examples:
+            return max(0.1, (finished - started).total_seconds() / len(build.examples))
+    return None
+
+
 def step_hold_out(build, ctx):
-    train, test = teacher.hold_out(build.examples)
+    brief = brief_for(build.spec)
+    train, test = teacher.split_planned(build.examples, brief) if brief['test'] else teacher.hold_out(build.examples)
     train = teacher.balanced(train) if build.spec['task'] in ('classification', 'guardrail') else train
     for example in build.examples:
         example['split'] = 'test' if any(example is t for t in test) else 'train' if any(example is t for t in train) else 'dropped'
-    build.test_cases = [{'input': e['input'], 'expected': e['answer'], 'target': e['target']} for e in test]
-    _next(build, 'hold_out', note=f'{len(test)} examples set aside for the blind test; {len(train)} for training.')
+    build.test_cases = [{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in test]
+    short = '' if len(test) >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
+    _next(build, 'hold_out', note=f'{len(test)} examples set aside for the blind test; {len(train)} for training.{short}')
 
 
 def step_approve(build, ctx):
@@ -364,15 +390,42 @@ def trained_models(build):
 
 
 def verdict(cases):
+    """The shared outcome (core/decision_report.py) for a build's scored blind test, with both models' scores."""
+    base, trained = [bool(c['base_passed']) for c in cases], [bool(c['trained_passed']) for c in cases]
     total = len(cases)
-    base = sum(c['base_passed'] for c in cases)
-    trained = sum(c['trained_passed'] for c in cases)
-    wins = sum(c['trained_passed'] and not c['base_passed'] for c in cases)
-    losses = sum(c['base_passed'] and not c['trained_passed'] for c in cases)
-    margin = max(2, math.ceil(total * 0.1))
-    outcome = 'better' if trained - base >= margin and wins > losses else 'worse' if base - trained >= margin and losses > wins else 'unclear'
-    return {'outcome': outcome, 'cases': total, 'base_passed': base, 'trained_passed': trained, 'wins': wins, 'losses': losses,
-            'base_score': round(base / total, 3) if total else None, 'trained_score': round(trained / total, 3) if total else None}
+    return {**judge(trained, base), 'base_passed': sum(base), 'trained_passed': sum(trained),
+            'base_score': round(sum(base) / total, 3) if total else None, 'trained_score': round(sum(trained) / total, 3) if total else None}
+
+
+def evaluation_of(build):
+    """The build's blind-test summary, or None: outcome, both scores with their ranges, and who wrote the test.
+
+    Worked out from the saved cases each time, so a build that finished under an older rule reads the same as a new one."""
+    result = build.result or {}
+    saved = result.get('evaluation')
+    if not saved:
+        return None
+    cases = result.get('cases') or []
+    if cases:
+        summary = {**saved, **verdict(cases)}
+    else:
+        summary = {**saved, **judge_counts(saved.get('wins', 0), saved.get('losses', 0), saved['cases'])}
+    total = summary['cases']
+    return {**summary, 'reason': explain(summary), 'base_range': wilson_interval(summary['base_passed'], total) if total else None,
+            'trained_range': wilson_interval(summary['trained_passed'], total) if total else None, **test_authors(cases)}
+
+
+def test_authors(cases):
+    """Who wrote the blind cases. Builds saved before this was recorded say unknown instead of guessing."""
+    counts = {author: sum(c.get('author') == author for c in cases) for author in ('teacher', 'person')}
+    if not cases or sum(counts.values()) != len(cases):
+        return {'test_author': 'unknown', 'test_authors': None}
+    return {'test_author': 'both' if all(counts.values()) else 'teacher' if counts['teacher'] else 'person', 'test_authors': counts}
+
+
+def evaluation_note(summary):
+    return (f'{OUTCOME_WORDS[summary["outcome"]]}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]} '
+            '(the base model was given the instructions; yours got the bare message).')
 
 
 def answer_tokens(cases):
@@ -436,9 +489,7 @@ def step_evaluate(build, ctx):
     build.result.pop('answers_on_cpu', None)
     summary = {**verdict(cases), 'base_instructions': instructions}
     build.result = {**build.result, 'evaluation': summary, 'cases': cases}
-    words = {'better': 'Training clearly helped', 'worse': 'Training made it worse', 'unclear': 'No clear difference'}[summary['outcome']]
-    _next(build, 'evaluate', note=f'{words}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]} '
-                                  '(the base model was given the instructions; yours got the bare message).')
+    _next(build, 'evaluate', note=evaluation_note(summary))
 
 
 def step_package(build, ctx):
@@ -451,12 +502,12 @@ def step_package(build, ctx):
 def step_deploy(build, ctx):
     from modelanvil.agent_access import tools
     from modelanvil.agent_access.tools import ToolError
-    outcome = (build.result.get('evaluation') or {}).get('outcome')
+    outcome = (evaluation_of(build) or {}).get('outcome')
     if build.deploy_policy == 'never':
         _next(build, 'deploy', 'skipped', 'Deploying was turned off for this build.')
         return
-    if outcome != 'better':
-        _next(build, 'deploy', 'skipped', 'Not deployed: the trained model did not clearly beat the base model on the blind test.')
+    if outcome != BETTER:
+        _next(build, 'deploy', 'skipped', HELD_BACK.get(outcome, HELD_BACK[NO_CLEAR_DIFFERENCE]))
         return
     try:
         tools.deploy_model(ctx, {'name': build.name, 'model_version': build.result['trained_model']})
@@ -464,6 +515,43 @@ def step_deploy(build, ctx):
         raise StepError(exc.message) from None
     build.result = {**build.result, 'deployment': build.name}
     _next(build, 'deploy', note=f'Serving as "{build.name}". The previous version stays one click away.')
+
+
+def build_of(run):
+    """The build that started this training run, looked up inside the run's own workspace, or None."""
+    return ModelBuild.all_objects.filter(tenant_id=run.tenant_id, training_run=str(run.run_id)).order_by('-created_at').first()
+
+
+def unproven_outcome(version):
+    """The blind-test outcome of the build that made this model when it was not shown to be better, or ''.
+
+    Deploying such a model is a person's choice, and the deployment history says so."""
+    from modelanvil.runners.models import TrainingRun
+    run = TrainingRun.all_objects.filter(tenant_id=version.tenant_id, output_model_version=version).order_by('-created_at').first()
+    build = build_of(run) if run else None
+    outcome = (evaluation_of(build) or {}).get('outcome') if build else None
+    return outcome if outcome and outcome != BETTER else ''
+
+
+def use_anyway(build, *, actor):
+    """Serve a finished build that was held back, because a person chose to. The outcome stays on record."""
+    from modelanvil.runners import deployments
+    from modelanvil.runners.capabilities import model_capabilities
+    from modelanvil.runners.models import ModelVersion
+    outcome = (evaluation_of(build) or {}).get('outcome')
+    version = ModelVersion.all_objects.select_related('model').filter(
+        tenant_id=build.tenant_id, model_version_id=build.result.get('trained_model')).first()
+    if version is None:
+        raise ValueError('The trained model is no longer in this project.')
+    chat = model_capabilities(version)['chat']
+    if not chat['eligible']:
+        raise ValueError(f'This model cannot answer chat requests yet: {chat["reason"]}')
+    item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=build.name, version=version, actor=actor,
+                                 unproven=outcome if outcome != BETTER else '')
+    build.result = {**build.result, 'deployment': build.name, 'used_anyway': outcome}
+    _mark(build, 'deploy', 'done', f'Serving as "{build.name}" because a person chose to. Blind test: {OUTCOME_WORDS[outcome].lower()}.')
+    build.save(update_fields=['result', 'steps', 'updated_at'])
+    return item
 
 
 RUN = {'write': step_write, 'hold_out': step_hold_out, 'approve': step_approve, 'train': step_train,

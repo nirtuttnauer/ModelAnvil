@@ -4,6 +4,7 @@ from __future__ import annotations
 from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 
+from modelanvil import experiments
 from modelanvil.compute import home_helper, home_protocol
 
 
@@ -17,7 +18,7 @@ class Command(BaseCommand):
         parser.add_argument("--no-discovery", action="store_true", help="Do not answer discovery broadcasts.")
 
     def handle(self, *args, **options):
-        if not getattr(settings, "MODELANVIL_EXPERIMENTAL_HOME_TRAINING", False):
+        if not experiments.enabled('HOME_TRAINING'):
             raise CommandError("Training on another computer is experimental. Set MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1 first.")
         try:
             home_helper.serve(settings.MODELANVIL_HOME, name=options["name"], port=options["port"], host=options["host"],

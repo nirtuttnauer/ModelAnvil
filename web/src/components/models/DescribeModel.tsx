@@ -5,7 +5,7 @@ import { BuildProgress } from './BuildProgress';
 import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
+  DESCRIPTION_EXAMPLES, SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
   type ModelSpec, type SpecDevice, type SpecDraft, type SpecField, type SpecPlan, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
@@ -170,6 +170,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               options={sizeChoices(spec.parameters).map(value => ({ value: String(value), label: t('describe.sizeOption', { size: formatSize(value) }) }))} />
             <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
               options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />
+            <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
+              options={SPEC_TEST_CASES.map(value => ({ value: String(value), label: String(value) }))} />
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
           </div>
@@ -187,6 +189,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
             {plan.suggested_model && <span className="muted">{t('describe.suggested', { model: plan.suggested_model.name })}</span>}
+            {plan.writing && <span>{(() => { const range = minutesRange(plan.writing.minutes);
+              return t(range.unit === 'hours' ? 'describe.writingHours' : 'describe.writingMinutes', { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
           <ol className="describe-steps">

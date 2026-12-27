@@ -63,7 +63,11 @@ export function demoHandlers(state: DemoState = 'populated') {
     }
     const decisionGate = path.match(/^\/api\/v1\/evaluation-runs\/([^/]+)\/decision-report\/$/);
     if (request.method === 'GET' && decisionGate) {
-      return respond({ eligible: false, decisive: false, recommended_outcome: 'undecided', sample_count: 0, candidate_accuracy: null, baseline_accuracy: null, minimum_decisive_cases: 20, production_qualified: false, slices: [], gate: { passed: false, reason: 'Synthetic demo: no decision gate was evaluated.' } });
+      const run = (responses['/api/v1/evaluation-runs/'] as { run_id: string; status: string; baseline_metrics?: unknown[]; case_coverage?: { completed: number } }[])?.find(item => item.run_id === decisionGate[1]);
+      // Every recorded comparison here is small, so the honest answer is the one the server gives: too few cases.
+      const compared = run?.status === 'completed' && !!run.baseline_metrics?.length, cases = compared ? run.case_coverage?.completed ?? 0 : 0;
+      return respond({ eligible: false, decisive: false, outcome: compared && cases < 30 ? 'too_few_cases' : null, recommended_outcome: 'undecided', sample_count: cases, candidate_accuracy: null, baseline_accuracy: null, minimum_decisive_cases: 30, production_qualified: false, slices: [],
+        gate: { passed: false, reason: compared ? `${cases} cases cannot be called a win or a loss; at least 30 are needed.` : 'Synthetic demo: no decision gate was evaluated.' } });
     }
     const retrievalEvidence = path.match(/^\/api\/v1\/index-versions\/[^/]+\/(judgment-pool|traces|comparisons|projection)\/$/);
     if (request.method === 'GET' && retrievalEvidence) {

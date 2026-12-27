@@ -338,20 +338,23 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#training?tab=configure`, "Describe the model you want" above the guided steps.
 - I type what it should do (or pick an example); it reads the job (sort, extract, check a policy, chat), labels or fields, language, size, device and a latency target.
 - Anything it had to guess is marked Guessed. I can edit every field, and the plan updates.
-- The plan names the base model, the training time on this computer and each step; only approving the test cases needs me.
+- The plan names the base model, how many examples the teacher writes for training and how many for the blind test, about how long writing and training take on this computer, and each step; only approving the test cases needs me.
 - "Use this plan" fills in the examples brief for the teacher on the Examples step. Nothing runs until I start it.
 
 ### FT-17 Build my model overnight
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
-- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test (20%, at least 4) is held out and never trained on.
+- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
 - If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
 - When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
-- It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name only when training clearly helped and I left "Deploy if it beats the base model" on.
-- The scorecard shows the verdict, both scores, where apps can call it, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
+- It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name by itself only when the result is "Better than the base model" and I left "Deploy if it beats the base model" on.
+- The result is one of four, by the same rule everywhere: better than the base model, worse than the base model, no clear difference, or too few cases to tell. Better or worse needs at least 30 cases and a difference too large to be chance.
+- The scorecard says which one, what it means and what to do next. It shows both scores with the range each is likely in, who wrote the test (the teacher, a person, both, or not recorded for older builds), and "How this was tested". A test only the teacher wrote says it measures agreement with the teacher.
+- When a sorting build was held back, "Use it anyway" says why, names the result before I confirm, and the deployment history shows that a person chose it.
+- It also shows where apps can call the model, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 - If this computer is busy with a chat or another training run, the build waits and carries on by itself. After a restart it keeps the examples and answers it already has.
 - Builds run in the desktop app and with `manage.py run_local`. If nothing is working on a build, it says so and how to start it.
 
@@ -359,7 +362,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
 - Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
-- A finished build says the verdict, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
 - "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
 
 ## 5. Run report
@@ -368,7 +371,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** each finished run to tell me how it went **so that** I don't have to read loss curves.
 - Where: `#runs` run detail, "How this run went".
 - Verdicts: learned and levelled off, still improving when it stopped, started memorising after step N, stopped early at its best point, barely learned, training became unstable, plus still training, not enough measurements and run failed.
-- Each verdict explains what happened and what to try.
+- Each verdict explains what happened and what to try. It is about the training, and the report says so: whether the model is better comes from a test.
 
 ### RR-02 See the key numbers
 **As a** model builder, **I want** the headline numbers of a run **so that** I can compare it with others.
@@ -395,7 +398,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### RR-06 Export a signed model passport
 **As a** model builder, **I want** one signed card that describes my finished model and its evidence **so that** someone else can trust and reuse it without asking me.
-- A finished run that produced a model shows a Model passport card: base model, data (rows, sources, licenses, a warning when a source declares none), headline score against the base model, measured speed, family tree back to the imported model, and how many known failure cases are listed.
+- A finished run that produced a model shows a Model passport card: base model, data (rows, sources, licenses, a warning when a source declares none), headline score against the base model, measured speed, family tree back to the imported model, and how many known failure cases are listed. A model made by a build also shows its build's blind test: the result, cases, both scores with ranges and who wrote the test.
 - "Download passport" saves the signed JSON; "Download model card" saves a Markdown card. Failed prompts and answers are left out unless "Include failed examples" is ticked.
 - "Check a passport someone sent you" says whether a .passport.json is genuine and unchanged, and whether this ModelAnvil signed it.
 - Hugging Face uploads include `modelanvil-passport.json`.
@@ -436,6 +439,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The report shows the scorer and case count, the main score for both models, and counts of better, worse and same cases.
 - Scorers: exact match, contains the answer, number within tolerance, classification labels, JSON fields, word overlap (F1) and pattern.
 - Classification adds per-label precision and recall and a confusion matrix.
+- The headline is the same four results a build gives, for the whole test and for each group of cases, decided by the server. A comparison without a base model says there is nothing to compare with.
 - Case results can be filtered to failures; metrics are shown by slice.
 
 ### EV-03 Record an accept or reject decision
@@ -476,9 +480,9 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Each vote moves an Elo rating; ties count half. The table shows rank, rating, win rate, record and votes, with provisional marks for few votes.
 - An upset callout appears when a fine-tuned small model beats a stock model.
 
-### EV-09 Blind head-to-head on a public task (experimental)
+### EV-09 Blind head-to-head on a public task (developer tool)
 **As a** model builder, **I want** a reproducible, blind benchmark of a small trained specialist against a large prompted model **so that** any claim that small beats big can be checked by anyone.
-- Where: command line only, `python -m modelanvil.head_to_head` (off by default; `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`). No UI claims.
+- Where: command line only, `python -m modelanvil.head_to_head` from a checkout. It is not part of the app and the UI makes no claims from it.
 - The test set is pinned by sha256 and sealed: contestants get texts only, and every prediction file is hashed before labels are read.
 - Prompts and epochs are chosen on a dev split of the training data; each round looks at test once.
 - The report gives accuracy with a 95% interval, macro F1, an exact paired test, latency, cost per 1,000 answers, offline and size. Protocol and rounds: `docs/engineering/head-to-head-benchmark.md`.
@@ -659,13 +663,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### LA-04 Align with preferences
 **As a** model builder, **I want** to train from preferred and rejected responses **so that** the model prefers the answers people like.
 - Where: `#alignment`.
-- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, or group-relative RL with checked answers.
+- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, PPO, or RL with a verifier rule.
 - History shows configuration, state and stop reasons.
 
-### LA-05 RL with checked answers (Experimental)
-**As a** model builder, **I want** reinforcement learning that rewards verifiably correct answers **so that** the model gets better at tasks with a right answer.
-- Flag: `MODELANVIL_EXPERIMENTAL_CHECKED_RL`.
-- Rewards come from comparing answers with reviewed correct answers.
+### LA-05 Open runs from the removed checked-answer method
+**As a** model builder, **I want** runs I made with learning from checked answers to stay readable **so that** removing the method in version 0.3 doesn't lose my history.
+- Where: `#alignment`.
+- An old run opens with its steps, rollouts and output model. It can't be started or resumed, and the method is no longer offered.
 
 ### LA-06 Invite teammates with a role
 **As a** workspace admin, **I want** to invite as many teammates as I need, each with a role, **so that** the whole team works in one workspace and only the right people can change things.
@@ -751,7 +755,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### AG-04 Let an agent build a model from a sentence
 **As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
 - Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
-- By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when training clearly helped needs the deploy permission on that connection.
+- By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when the result is "Better than the base model" needs the deploy permission on that connection.
 - The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 
 ### AG-03 Give chat models outside tools

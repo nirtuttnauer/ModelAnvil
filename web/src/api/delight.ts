@@ -15,7 +15,7 @@ type LossSummary = { baseline_loss: number | null; validation_loss: number | nul
 
 export type Reveal = { before: number; after: number; percent: number; improved: boolean; afterWidth: number };
 
-/** Before/after numbers for the "your model got smarter" reveal. Null when either loss is missing or not a positive number. */
+/** Before/after numbers for the "your model learned your examples" reveal. Null when either loss is missing or not a positive number. */
 export function smarterReveal(summary: LossSummary): Reveal | null {
   const before = summary?.baseline_loss; const after = summary?.validation_loss;
   if (typeof before !== 'number' || typeof after !== 'number' || !Number.isFinite(before) || !Number.isFinite(after) || before <= 0 || after < 0) return null;
@@ -24,9 +24,9 @@ export function smarterReveal(summary: LossSummary): Reveal | null {
   return { before, after, percent, improved: after < before, afterWidth: Math.max(2, Math.round((after / largest) * 100)) };
 }
 
-/** The headline for a finished run. Playful only when fun touches are on and the run really improved. */
+/** The headline for a finished run. Playful only when fun touches are on and the loss really fell. */
 export function finishHeadline(trained: boolean, reveal: Reveal | null, fun: boolean): string {
-  if (fun && trained && reveal?.improved) return 'Your model got smarter';
+  if (fun && trained && reveal?.improved) return 'Your model learned your examples';
   if (fun && trained) return 'Fresh from the forge: your model is ready';
   return trained ? 'Your trained model is ready.' : 'Training finished.';
 }
@@ -88,7 +88,7 @@ export function milestones(runs: MilestoneRun[], evaluations: MilestoneEvaluatio
   const list: Milestone[] = [
     { id: 'first-spark', title: 'First spark', description: 'Started a training run', earned: count > 0 },
     { id: 'forged', title: 'Forged', description: 'Trained your first model', earned: trained.length > 0 },
-    { id: 'smarter', title: 'Smarter', description: 'Beat the base model on validation', earned: improved > 0 },
+    { id: 'smarter', title: 'Smarter', description: 'Lowered the loss on validation examples', earned: improved > 0 },
     { id: 'tested', title: 'Put to the test', description: 'Finished a comparison', earned: compared > 0 },
     { id: 'accepted', title: 'A keeper', description: 'Accepted a candidate after comparing', earned: accepted },
     { id: 'giant-slayer', title: 'Giant slayer', description: smallWin ? `${smallWin.small} kept up with ${smallWin.big}` : 'A small model kept up with a big one', earned: !!smallWin },

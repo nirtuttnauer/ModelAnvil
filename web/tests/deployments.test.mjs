@@ -34,4 +34,6 @@ test('snippets call the deployment name, and the Playground keeps version entrie
   assert.deepEqual(versionModels(models).map(m => m.id), ['v1']);
   assert.deepEqual(chatModels(models).map(m => m.id), ['v1']);
   assert.equal(historyLabel({ action: 'rollback', model_name: 'Base', revision_no: 1 }), 'Rolled back to Base v1');
+  assert.equal(historyLabel({ action: 'deploy', model_name: 'Bot', revision_no: 2, chosen_by: 'person', unproven: 'too_few_cases' }),
+    'Deployed Bot v2, chosen by a person: the blind test had too few cases to tell');
 });

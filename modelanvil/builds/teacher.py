@@ -94,18 +94,30 @@ def parse_dimensions(text):
     return result[:6]
 
 
+def quotas(brief, count):
+    """How many of ``count`` examples each target gets."""
+    if brief['mode'] == 'label':
+        labels = brief['labels']
+        return {label: count // len(labels) + (i < count % len(labels)) for i, label in enumerate(labels)}
+    declines = round(count * brief.get('decline_share', 0))
+    return {target: n for target, n in (('decline', declines), ('help', count - declines)) if n}
+
+
+def _targets(brief, count):
+    if brief['mode'] == 'label':
+        return [brief['labels'][i % len(brief['labels'])] for i in range(count)]
+    declines = round(count * brief.get('decline_share', 0))
+    return ['decline' if i < declines else 'help' for i in range(count)]
+
+
 def plan_samples(dimensions, brief, seed=7):
     """Targets balanced exactly, then shuffled; each paired with a random dimension and value."""
     if not dimensions:
         return []
     rng = random.Random(seed)
-    count = brief['count']
-    if brief['mode'] == 'label':
-        labels = brief['labels']
-        targets = [labels[i % len(labels)] for i in range(count)]
-    else:
-        declines = round(count * brief.get('decline_share', 0))
-        targets = ['decline' if i < declines else 'help' for i in range(count)]
+    # The training examples and the blind test are each balanced on their own, so both keep their planned size and mix.
+    test = brief.get('test', 0)
+    targets = _targets(brief, brief['count'] - test) + _targets(brief, test)
     rng.shuffle(targets)
     plan = []
     for target in targets:
@@ -309,21 +321,58 @@ def extra_cell(dimensions, brief, examples, seed):
     """One more example to write once the plan is done, for the label that is shortest, or None when there is enough.
 
     Reviewers rarely reject every label equally, so a balanced plan can end lopsided. Each label is topped up to half
-    its planned share, with at most as many extra attempts as the plan had. A label that has never once passed in
+    its planned share, or to what fills its part of the blind test and still leaves half its training examples, with at
+    most as many extra attempts as the plan had. A label that has never once passed in
     twice its share is given up on: this teacher cannot write or recognise it.
     """
     if brief['mode'] != 'label' or len(examples) >= 2 * brief['count']:
         return None
     share = max(1, brief['count'] // len(brief['labels']))
     counts = kept_per_label(brief, examples)
-    label = min(brief['labels'], key=counts.get)
-    if counts[label] >= max(least_per_label(brief), share // 2):
+    wanted = dict.fromkeys(brief['labels'], max(least_per_label(brief), share // 2))
+    if brief.get('test'):
+        test, floor = quotas(brief, brief['test']), training_floor(brief)
+        wanted = {name: max(least, test[name] + floor[name]) for name, least in wanted.items()}
+    label = max(brief['labels'], key=lambda name: wanted[name] - counts[name])
+    if counts[label] >= wanted[label]:
         return None
     if not counts[label] and sum(e['target'] == label for e in examples) >= 2 * share:
         return None
     rng = random.Random(f'{seed}:{len(examples)}')
     dimension = rng.choice(dimensions)
     return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': label}
+
+
+def training_floor(brief):
+    """The fewest examples of each target that stay in training when too few were kept to fill the blind test as well."""
+    return {target: max(2, -(-n // 2)) for target, n in quotas(brief, brief['count'] - brief['test']).items()}
+
+
+def split_planned(examples, brief, seed=11):
+    """Split verified examples into (train, test) with the planned number of blind cases of each target.
+
+    When reviewers dropped too many, each target first keeps its ``training_floor`` and the test gets the rest; a target
+    with examples to spare fills in for one that is short. The same examples always give the same split.
+    """
+    verified = [e for e in examples if e['status'] == 'verified']
+    rng, floor = random.Random(seed), training_floor(brief)
+    planned, groups = quotas(brief, brief['test']), {}
+    for target in planned:
+        group = [e for e in verified if e['target'] == target]
+        # pop() takes from the end: messages that spell out their own label go first, so the test gets the others.
+        groups[target] = sorted(rng.sample(group, len(group)), key=lambda e: not names_label(e['input'], e['target']))
+    test = []
+    for limit in (planned, dict.fromkeys(planned, brief['test'])):
+        moved = True
+        while moved and len(test) < brief['test']:
+            moved = False
+            for target, group in groups.items():
+                taken = sum(e['target'] == target for e in test)
+                if len(test) < brief['test'] and taken < limit[target] and len(group) > floor.get(target, 0):
+                    test.append(group.pop())
+                    moved = True
+    chosen = {id(e) for e in test}
+    return [e for e in verified if id(e) not in chosen], test
 
 
 def balanced(examples, most=3):

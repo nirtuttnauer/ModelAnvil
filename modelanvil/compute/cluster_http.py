@@ -12,8 +12,8 @@ from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
 from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
 
-from django.conf import settings
 
+from modelanvil import experiments
 from modelanvil.compute.plugins import ProviderError
 
 MAX_BODY = 4 * 1024 * 1024
@@ -21,7 +21,7 @@ SECRET_PATTERN = re.compile(r"mkw_[A-Za-z0-9_-]{8,}|mkv_[A-Za-z0-9_-]{8,}")
 
 
 def require_enabled():
-    if not getattr(settings, "MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS", False):
+    if not experiments.enabled('CLUSTER_CONNECTORS'):
         raise ValueError("Kubernetes and Slurm connectors are experimental. Set MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS=1 to use them.")
 
 

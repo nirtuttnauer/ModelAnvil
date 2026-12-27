@@ -13,12 +13,13 @@ import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
 import { BarChart, ChartPanel, LineChart } from '../components/shared/Charts';
 import { numericEntries } from '../components/shared/chart-data';
-import { CheckedAnswers } from '../components/alignment/CheckedAnswers';
 import { t } from '../i18n';
 import './styles/ml-pages.css';
 
 // A function, so labels follow the active language.
-const algorithmLabels = (): [string, string][] => [['dpo', t('align.algo.dpo')], ['reward_model', t('align.algo.reward')], ['ppo_rlhf', t('align.algo.ppo')], ['verifier_rl', t('align.algo.verifier')], ['grpo', t('align.algo.grpo')]];
+const algorithmLabels = (): [string, string][] => [['dpo', t('align.algo.dpo')], ['reward_model', t('align.algo.reward')], ['ppo_rlhf', t('align.algo.ppo')], ['verifier_rl', t('align.algo.verifier')]];
+// Removed in 0.3: no longer offered, but runs made with it still open.
+const removedLabels = (): [string, string][] => [['grpo', t('align.algo.grpo')]];
 type ModelInput = RegisteredModel & { metadata?: { model_role?: string } };
 interface StepBudget { policy_id: string; name: string; unit: string; enabled: boolean }
 
@@ -149,7 +150,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
           <Button type="button" variant="quiet" disabled={busy || loading} onClick={() => setRetry(v => v + 1)}>{t('align.refresh')}</Button>
         </div>
         <KeyValueList columns={2} items={[
-          { label: t('align.algorithm'), value: algorithmLabels().find(([key]) => key === run.algorithm)?.[1] || run.algorithm },
+          { label: t('align.algorithm'), value: [...algorithmLabels(), ...removedLabels()].find(([key]) => key === run.algorithm)?.[1] || run.algorithm },
           { label: t('align.policyModel'), value: modelName(run.policy_model_version) },
           { label: t('align.referenceModel'), value: modelName(run.reference_model_version) },
           { label: t('align.rewardModel'), value: modelName(run.reward_model_version) },
@@ -158,7 +159,6 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
           { label: t('align.stopReason'), value: run.stop_reason || t('align.none') },
           { label: t('align.runId'), value: <Identifier value={run.run_id} label={t('align.runId')} display="code" /> },
         ]} />
-        <CheckedAnswers run={run} />
         <ChartPanel title={points.length ? t('align.history') : t('align.snapshot')} description={run ? `${runLabel(run.run_id)} · ${run.algorithm}` : t('align.metricsAfter')} action={recordedMetrics.length > 0 && <Select aria-label={t('align.metricSelect')} value={focusedMetric?.label || ''} onChange={e => setMetricKey(e.target.value)}>{recordedMetrics.map(m => <option key={m.label}>{m.label}</option>)}</Select>}>
           {points.length ? <LineChart series={[{ name: focusedMetric?.label || t('align.metric'), points }]} yLabel={focusedMetric?.label} /> : <BarChart data={focusedMetric ? [focusedMetric] : []} unit={focusedMetric?.label || t('align.recordedValue')} emptyMessage={t('align.noMetrics')} />}
         </ChartPanel>
@@ -197,7 +197,7 @@ export function AlignmentPage({ token, refreshKey }: { token: string; refreshKey
           </Select>
         </div>
         <ConfigFields title={t('align.optimizer')} fields={alignmentFields(algorithm)} value={hyperparameters} onChange={setHyperparameters} disabled={busy} />
-        {['verifier_rl', 'grpo'].includes(algorithm) && <VerifierFields value={verifier} onChange={setVerifier} disabled={busy} />}
+        {algorithm === 'verifier_rl' && <VerifierFields value={verifier} onChange={setVerifier} disabled={busy} />}
         <p className="muted">{t('align.limits')}</p>
       </form>
     </Dialog>

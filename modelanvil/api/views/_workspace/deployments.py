@@ -117,6 +117,7 @@ class DeploymentViewSet(TenantScopedViewSet):
         """Deploy in one step: create the name, or point an existing name at this version."""
         from modelanvil.runners import deployments
         from modelanvil.runners.capabilities import model_capabilities
+        from modelanvil.builds.pipeline import unproven_outcome
         self._require_engineer()
         data = request.data if isinstance(request.data, dict) else {}
         unknown = set(data) - {'name', 'model_version', 'system_prompt', 'temperature', 'max_tokens'}
@@ -130,12 +131,14 @@ class DeploymentViewSet(TenantScopedViewSet):
                 tenant=get_active_tenant(), project=selected_project(), name=data.get('name'),
                 version=version, actor=request.user.pk, system_prompt=data.get('system_prompt', ''),
                 temperature=data.get('temperature'), max_tokens=data.get('max_tokens'),
+                unproven=unproven_outcome(version),
             )
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         record_audit(
             'deployment.deploy', 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'model_version': str(version.model_version_id), 'created': created},
+            input_snapshot={'name': item.name, 'model_version': str(version.model_version_id), 'created': created,
+                            'unproven': item.history[-1].get('unproven')},
         )
         return Response(_deployment_json(item), status=201 if created else 200)
 

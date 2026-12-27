@@ -23,6 +23,7 @@ from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
 from modelanvil.compute import home_client, home_protocol
 from modelanvil.compute.models import HomeComputer
 from modelanvil.jobs.models import Worker, WorkerPool
@@ -34,7 +35,7 @@ EVENT_RETRY_SECONDS = 120
 
 
 def enabled():
-    return bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_HOME_TRAINING', False))
+    return experiments.enabled('HOME_TRAINING')
 
 
 def require_enabled():
@@ -218,6 +219,7 @@ class _Process:
 
 def _inputs(spec: dict, work: Path):
     """Relative names of every input file the spec reads, and the spec with relative paths."""
+    home_protocol.check_spec(spec)
     relative, names = dict(spec), []
     for field in home_protocol.PATH_FIELDS:
         value = spec.get(field)
@@ -426,7 +428,7 @@ def start_helper():
             return helper_state()
         log_path = Path(settings.MODELANVIL_HOME) / 'logs' / 'home-helper.log'
         log_path.parent.mkdir(parents=True, exist_ok=True)
-        env = {**os.environ, 'MODELANVIL_EXPERIMENTAL_HOME_TRAINING': '1'}
+        env = {**os.environ, experiments.variable('HOME_TRAINING'): '1'}
         with log_path.open('a', encoding='utf-8') as stream:
             _helper_process = subprocess.Popen(helper_command(), stdin=subprocess.PIPE, stdout=stream, stderr=subprocess.STDOUT, env=env,
                                                cwd=str(Path(__file__).resolve().parent.parent.parent),
