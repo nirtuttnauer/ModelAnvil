@@ -41,6 +41,18 @@ class HandOffTests(SimpleTestCase):
         self.write('state.json', {'state': 'rm -rf', 'updated_at': 100})
         self.assertEqual(desktop_updates.status(self.data, now=200)['state'], 'idle')
 
+    def test_the_update_key_is_shown_as_the_docs_show_it(self):
+        self.write('state.json', {'state': 'idle', 'updated_at': 100, 'public_key': (
+            'dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IDM2NDlCREJGMzVERjVGOUUKUldTZVg5ODF2NzFKTnFEUFR2VGg2Rno2'
+            'Q2hlREtCMTNhUHN6akJsOVhLNnpLS1lZaDBoMHJ4SjEK')})
+        key = desktop_updates.status(self.data, now=200)['key']
+        self.assertEqual(key['id'], '3649BDBF35DF5F9E')
+        docs = Path(__file__).resolve().parents[2].joinpath('desktop', 'README.md').read_text()
+        self.assertIn(key['id'], docs)
+        self.assertIn(key['fingerprint'], docs)
+        for broken in (None, 7, 'not a key', 'bm90IGEga2V5'):
+            self.assertIsNone(desktop_updates.update_key(broken))
+
     def test_a_download_the_shell_stopped_reporting_is_not_shown_forever(self):
         self.write('state.json', {'state': 'downloading', 'version': '0.3.0', 'updated_at': 100})
         self.assertEqual(desktop_updates.status(self.data, now=200)['state'], 'downloading')

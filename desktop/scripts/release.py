@@ -1,30 +1,30 @@
-"""Release plumbing for the desktop app: version, updater config, update manifest.
+"""Release plumbing for the desktop app: version, updater config, hashes, signatures, manifests.
 
     python desktop/scripts/release.py config --out desktop/build/release.conf.json
     python desktop/scripts/release.py collect --out desktop/dist
-    python desktop/scripts/release.py manifest --assets DIR --out latest.json
+    python desktop/scripts/release.py seal desktop/dist
+    python desktop/scripts/release.py check --digest SHA256 DIR
+    python desktop/scripts/release.py sign --tag v1.2.3 --previous DIR DIR
 
-`config` writes a Tauri config overlay for `tauri build --config`. A release
-tag, `vX.Y.Z` (or the older `desktop-vX.Y.Z`), sets the app version. When the repository has an update
-signing key (the TAURI_SIGNING_PRIVATE_KEY secret and the
-MODELANVIL_UPDATER_PUBKEY variable), the overlay also turns on signed update
-artifacts and gives the app the public key and the update endpoint. Without
-them the build is the same as before and the app's update menu opens the
-releases page.
+Building and signing are apart. The build jobs hold no secret: `config` writes
+the Tauri overlay (the version from the release tag, the public update key and
+the address of the update list), `collect` gathers the unsigned packages under
+versioned names, and `seal` writes SHA256SUMS and prints that file's own hash,
+which travels to the next job outside the files themselves.
 
-`collect` copies the installers, and any update archives and signatures, out
-of Tauri's bundle folders into one folder with versioned names, signing the
-installers that Tauri itself leaves unsigned for the updater (deb and rpm).
-
-`manifest` turns a folder of release assets into the latest.json that the app
-reads from the newest published release.
+The signing jobs start with `check`, which refuses a file that is missing,
+added or changed since the build. `sign` then signs the packages for the app's
+updater and writes its update lists, `latest.json` and `latest-<key>.json`.
+See "How a release is signed" in desktop/README.md.
 """
 
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
+import platform
 import re
 import shutil
 import subprocess
@@ -32,6 +32,10 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import quote
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+import update_signature  # noqa: E402 - this folder is only on the path when a script here runs
 
 DESKTOP = Path(__file__).resolve().parent.parent
 BUNDLE = DESKTOP / "src-tauri" / "target" / "release" / "bundle"
@@ -57,8 +61,18 @@ INSTALLER_GLOBS = (
 )
 
 
+SUMS = "SHA256SUMS"
+# The first update key. Apps up to 0.2.1 read latest.json and trust only this one.
+FIRST_KEY = "3649BDBF35DF5F9E"
+
+
 class ReleaseError(Exception):
     pass
+
+
+def manifest_name(key_id: str) -> str:
+    """The update list for apps that trust this key, so a new key never strands apps that still have the old one."""
+    return f"latest-{key_id}.json"
 
 
 def version_from_tag(tag: str | None) -> str | None:
@@ -66,30 +80,27 @@ def version_from_tag(tag: str | None) -> str | None:
     return match.group(1) if match else None
 
 
-def default_endpoint(repository: str | None) -> str | None:
+def default_endpoint(repository: str | None, key_id: str) -> str | None:
     if not repository:
         return None
-    return f"https://github.com/{repository}/releases/latest/download/latest.json"
+    return f"https://github.com/{repository}/releases/latest/download/{manifest_name(key_id)}"
 
 
 def updater_settings(env: dict[str, str]) -> dict | None:
-    """The updater block, or None when the repository has no signing key."""
+    """The updater block, or None when no public key is configured. The private key never comes near a build."""
     pubkey = env.get("MODELANVIL_UPDATER_PUBKEY", "").strip()
-    has_key = bool(env.get("TAURI_SIGNING_PRIVATE_KEY", "").strip())
-    if not pubkey and not has_key:
-        return None
     if not pubkey:
+        return None
+    if env.get("TAURI_SIGNING_PRIVATE_KEY", "").strip():
         raise ReleaseError(
-            "TAURI_SIGNING_PRIVATE_KEY is set but the MODELANVIL_UPDATER_PUBKEY variable is not. "
-            "Add the public key that goes with it as a repository variable."
+            "TAURI_SIGNING_PRIVATE_KEY is set in a build. Builds run downloaded code, so the key belongs only in the signing job."
         )
-    if not has_key:
-        raise ReleaseError(
-            "MODELANVIL_UPDATER_PUBKEY is set but the TAURI_SIGNING_PRIVATE_KEY secret is not available "
-            "to this build. Add it as a repository secret."
-        )
+    try:
+        key = update_signature.read_public(pubkey)
+    except update_signature.SignatureError as error:
+        raise ReleaseError(f"MODELANVIL_UPDATER_PUBKEY: {error}") from None
     endpoint = env.get("MODELANVIL_UPDATER_ENDPOINT", "").strip() or default_endpoint(
-        env.get("GITHUB_REPOSITORY")
+        env.get("GITHUB_REPOSITORY"), key.name
     )
     if not endpoint:
         raise ReleaseError(
@@ -100,9 +111,23 @@ def updater_settings(env: dict[str, str]) -> dict | None:
     return {
         "pubkey": pubkey,
         "endpoints": [endpoint],
+        # The version is part of what is signed, so an old release can't be offered as a new one.
+        "requireSignedVersion": True,
         # Show the installer's progress bar, but ask nothing.
         "windows": {"installMode": "passive"},
     }
+
+
+def previous_key(env: dict[str, str]) -> str | None:
+    """The key before this one, while people may still have to go back to a release signed with it."""
+    previous = env.get("MODELANVIL_UPDATER_PREVIOUS_PUBKEY", "").strip()
+    if not previous:
+        return None
+    try:
+        update_signature.read_public(previous)
+    except update_signature.SignatureError as error:
+        raise ReleaseError(f"MODELANVIL_UPDATER_PREVIOUS_PUBKEY: {error}") from None
+    return None if previous == env.get("MODELANVIL_UPDATER_PUBKEY", "").strip() else previous
 
 
 DEFAULT_TIMESTAMP_URL = "http://timestamp.digicert.com"
@@ -136,7 +161,7 @@ def windows_sign_command(env: dict[str, str]) -> str | None:
 
 
 def windows_signing(env: dict[str, str]) -> dict | None:
-    """bundle.windows settings for Authenticode signing, or None when unsigned.
+    """How to sign for Windows, or None when no certificate is configured.
 
     Azure Artifact Signing wins over a certificate file. A certificate file is
     imported by CI, which then sets WINDOWS_CERTIFICATE_THUMBPRINT.
@@ -156,13 +181,12 @@ def windows_signing(env: dict[str, str]) -> dict | None:
 
 
 def command_sign_windows(args: argparse.Namespace) -> int:
-    """Sign extra Windows executables (the bundled Python) like the app itself."""
+    """Sign the finished Windows installers. Runs in the signing job, on files the build made."""
     env = dict(os.environ)
     command = windows_sign_command(env)
     settings = windows_signing(env)
     if not settings:
-        print("Windows signing is not configured; leaving files unsigned.")
-        return 0
+        raise ReleaseError("Windows signing is turned on, but there is no certificate in this job.")
     for name in args.files:
         if command:
             parts = [part if part != "%1" else name for part in command.split()]
@@ -201,11 +225,10 @@ def build_config(env: dict[str, str]) -> dict:
         overlay["version"] = version
     updater = updater_settings(env)
     if updater:
-        overlay.setdefault("bundle", {})["createUpdaterArtifacts"] = True
         overlay["plugins"] = {"updater": updater}
-    windows = windows_signing(env)
-    if windows:
-        overlay.setdefault("bundle", {})["windows"] = windows
+        previous = previous_key(env)
+        if previous:
+            overlay["plugins"]["modelanvil"] = {"previousPubkeys": [previous]}
     return overlay
 
 
@@ -223,25 +246,10 @@ def command_config(args: argparse.Namespace) -> int:
     out = Path(args.out)
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(overlay, indent=2) + "\n", encoding="utf-8")
-    updates = "plugins" in overlay
-    windows = overlay.get("bundle", {}).get("windows", {})
-    windows_mode = (
-        "Azure Artifact Signing"
-        if "signCommand" in windows
-        else "certificate"
-        if windows
-        else "off"
-    )
+    updater = overlay.get("plugins", {}).get("updater")
     print(f"version: {overlay.get('version', 'from tauri.conf.json')}")
-    print(f"signed updates: {'on' if updates else 'off (no update signing key)'}")
-    print(f"Windows code signing: {windows_mode}")
-    write_github_output(
-        {
-            "config": str(out),
-            "updater": "true" if updates else "false",
-            "windows_signing": "true" if windows else "false",
-        }
-    )
+    print(f"updates: {'checked with key ' + update_signature.read_public(updater['pubkey']).name if updater else 'off (no public update key)'}")
+    write_github_output({"config": str(out), "updater": "true" if updater else "false"})
     return 0
 
 
@@ -253,74 +261,82 @@ def app_version() -> str:
 
 
 def mac_arch() -> str:
-    import platform
-
     return "aarch64" if platform.machine().lower() in ("arm64", "aarch64") else "x64"
 
 
-def sign(path: Path) -> None:
-    """Sign a file for the updater with the key in TAURI_SIGNING_PRIVATE_KEY."""
-    npx = shutil.which("npx") or "npx"
+def pack_app(app: Path, target: Path) -> None:
+    """The archive the updater unpacks on a Mac: the .app folder, gzipped, without Finder's extra files."""
     subprocess.run(
-        [npx, "tauri", "signer", "sign", str(path.resolve())], cwd=DESKTOP, check=True
+        ["tar", "-czf", str(target.resolve()), app.name],
+        cwd=app.parent, check=True, env={**os.environ, "COPYFILE_DISABLE": "1"},
     )
 
 
-def collect(
-    bundle: Path,
-    out: Path,
-    version: str,
-    sign_updates: bool,
-    signer=sign,
-    arch: str | None = None,
-) -> list[Path]:
-    arch = arch or mac_arch()
+def collect(bundle: Path, out: Path, version: str, arch: str | None = None) -> list[Path]:
+    """Copy the unsigned packages out of Tauri's folders into one folder."""
     out.mkdir(parents=True, exist_ok=True)
     collected: list[Path] = []
     for pattern in INSTALLER_GLOBS:
         for source in sorted(bundle.glob(pattern)):
-            target = out / source.name
-            shutil.copy2(source, target)
-            collected.append(target)
-            signature = source.with_name(source.name + ".sig")
-            if signature.exists():
-                shutil.copy2(signature, out / signature.name)
-                collected.append(out / signature.name)
-            elif sign_updates and any(
-                regex.search(source.name) for regex, _ in TARGETS
-            ):
-                signer(target)
-                collected.append(out / (target.name + ".sig"))
-    # The macOS update archive is named after the app only; give it the
-    # version and architecture so releases for each arch can sit side by side.
-    for archive in sorted(bundle.glob("macos/*.app.tar.gz")):
-        stem = archive.name[: -len(".app.tar.gz")]
-        target = out / f"{stem}_{version}_{arch}.app.tar.gz"
-        shutil.copy2(archive, target)
+            shutil.copy2(source, out / source.name)
+            collected.append(out / source.name)
+    # Give the Mac app archive the version and architecture so releases for each can sit side by side.
+    for app in sorted(bundle.glob("macos/*.app")):
+        target = out / f"{app.stem}_{version}_{arch or mac_arch()}.app.tar.gz"
+        pack_app(app, target)
         collected.append(target)
-        signature = archive.with_name(archive.name + ".sig")
-        if signature.exists():
-            shutil.copy2(signature, target.with_name(target.name + ".sig"))
-            collected.append(target.with_name(target.name + ".sig"))
-        elif sign_updates:
-            signer(target)
-            collected.append(target.with_name(target.name + ".sig"))
     return collected
 
 
 def command_collect(args: argparse.Namespace) -> int:
-    version = args.version or app_version()
-    files = collect(
-        Path(args.bundle),
-        Path(args.out),
-        version,
-        args.sign or bool(os.environ.get("TAURI_SIGNING_PRIVATE_KEY")),
-    )
+    files = collect(Path(args.bundle), Path(args.out), args.version or app_version())
     if not files:
         print(f"No installers found under {args.bundle}", file=sys.stderr)
         return 1
     for path in files:
         print(path)
+    return 0
+
+
+def file_hash(path: Path) -> str:
+    with path.open("rb") as handle:
+        return hashlib.file_digest(handle, "sha256").hexdigest()
+
+
+def seal(folder: Path) -> str:
+    """Write SHA256SUMS for every file and return the hash of that list."""
+    files = sorted(path for path in folder.iterdir() if path.name != SUMS)
+    if not files or any(not path.is_file() for path in files):
+        raise ReleaseError(f"{folder} must hold the packages and nothing else.")
+    (folder / SUMS).write_text("".join(f"{file_hash(path)}  {path.name}\n" for path in files), encoding="utf-8", newline="\n")
+    return file_hash(folder / SUMS)
+
+
+def check(folder: Path, digest: str) -> list[Path]:
+    """The packages of a sealed folder, or an error when anything changed since it was sealed."""
+    sums = folder / SUMS
+    if not re.fullmatch(r"[0-9a-f]{64}", digest) or not sums.is_file() or file_hash(sums) != digest:
+        raise ReleaseError(f"{folder}: the list of hashes is not the one the build made.")
+    expected = dict(reversed(line.split("  ", 1)) for line in sums.read_text(encoding="utf-8").splitlines())
+    found = {path.name for path in folder.iterdir()} - {SUMS}
+    if found != set(expected):
+        raise ReleaseError(f"{folder}: files were added or removed after the build: {', '.join(sorted(found ^ set(expected)))}.")
+    changed = [name for name in sorted(expected) if (folder / name).is_symlink() or file_hash(folder / name) != expected[name]]
+    if changed:
+        raise ReleaseError(f"{folder}: changed after the build: {', '.join(changed)}.")
+    return [folder / name for name in sorted(expected)]
+
+
+def command_seal(args: argparse.Namespace) -> int:
+    digest = seal(Path(args.folder))
+    print((Path(args.folder) / SUMS).read_text(encoding="utf-8") + f"list: {digest}")
+    write_github_output({"digest": digest})
+    return 0
+
+
+def command_check(args: argparse.Namespace) -> int:
+    for path in check(Path(args.folder), args.digest):
+        print(f"unchanged: {path.name}")
     return 0
 
 
@@ -358,23 +374,64 @@ def build_manifest(
     }
 
 
-def command_manifest(args: argparse.Namespace) -> int:
-    tag = args.tag or os.environ.get("GITHUB_REF_NAME", "")
-    version = args.version or version_from_tag(tag)
-    if not version:
-        raise ReleaseError(f"Can't tell the version from tag {tag!r}; pass --version.")
-    base_url = (
-        args.base_url
-        or f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{tag}"
+def signing_key(env: dict[str, str]) -> update_signature.PrivateKey:
+    """The private key, once it is known to be one that this release's apps or the installed ones trust."""
+    pubkey = env.get("MODELANVIL_UPDATER_PUBKEY", "").strip()
+    if not pubkey:
+        raise ReleaseError("The variable MODELANVIL_UPDATER_PUBKEY is not set, so nothing could check these signatures.")
+    current, key, previous = update_signature.read_public(pubkey), update_signature.private_from(env), previous_key(env)
+    if key.public == current:
+        return key
+    if previous and key.public == update_signature.read_public(previous):
+        print(f"Bridge release: signed with {key.public.name}, and the app inside trusts {current.name} from now on.")
+        return key
+    raise ReleaseError(
+        f"The private key is {key.public.name}, but MODELANVIL_UPDATER_PUBKEY is {current.name}. "
+        "To change keys, follow \"Changing the update key\" in desktop/README.md."
     )
-    manifest = build_manifest(Path(args.assets), version, base_url, args.notes)
-    missing = sorted(set(args.require) - set(manifest["platforms"]))
+
+
+def sign_release(folder: Path, previous: Path | None, version: str, base_url: str, key: update_signature.PrivateKey,
+                 notes: str = "", require: tuple[str, ...] = (), app_key: str = "") -> list[Path]:
+    """Sign every update file and write the update lists. Returns the files that were added."""
+    added = [
+        update_signature.sign_file(path, key, version)
+        for path in sorted(folder.iterdir())
+        if any(regex.search(path.name) for regex, _ in TARGETS)
+    ]
+    manifest = build_manifest(folder, version, base_url, notes)
+    missing = sorted(set(require) - set(manifest["platforms"]))
     if missing:
+        raise ReleaseError(f"No update file for {', '.join(missing)}.")
+    # In a bridge release the app inside already reads its new key's list, so that one exists from the start.
+    names = {manifest_name(key.public.name), manifest_name(app_key or key.public.name)}
+    if key.public.name == FIRST_KEY:
+        names.add("latest.json")
+    for name in sorted(names):
+        (folder / name).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+        added.append(folder / name)
+    # Apps that still trust an older key keep the list that leads them to the bridge release.
+    for source in sorted(previous.glob("latest*.json")) if previous else []:
+        if source.name not in names:
+            shutil.copyfile(source, folder / source.name)
+            added.append(folder / source.name)
+    if not (folder / "latest.json").exists():
         raise ReleaseError(
-            f"No signed update for {', '.join(missing)} in {args.assets}."
+            f"latest.json is missing. Apps that trust the first key {FIRST_KEY} need the copy from the last release."
         )
-    Path(args.out).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    print(", ".join(sorted(manifest["platforms"])))
+    return added
+
+
+def command_sign(args: argparse.Namespace) -> int:
+    version = version_from_tag(args.tag)
+    if not version:
+        raise ReleaseError(f"Can't tell the version from tag {args.tag!r}.")
+    base_url = f"https://github.com/{os.environ['GITHUB_REPOSITORY']}/releases/download/{args.tag}"
+    added = sign_release(Path(args.folder), Path(args.previous) if args.previous else None, version, base_url,
+                         signing_key(dict(os.environ)), args.notes, tuple(args.require),
+                         update_signature.read_public(os.environ["MODELANVIL_UPDATER_PUBKEY"]).name)
+    for path in added:
+        print(path.name)
     return 0
 
 
@@ -390,37 +447,30 @@ def main(argv: list[str] | None = None) -> int:
     gather.add_argument("--bundle", default=str(BUNDLE))
     gather.add_argument("--out", required=True)
     gather.add_argument("--version")
-    gather.add_argument(
-        "--sign",
-        action="store_true",
-        help="sign update files even without the env key check",
-    )
     gather.set_defaults(run=command_collect)
-    manifest = commands.add_parser(
-        "manifest", help="write latest.json from release assets"
-    )
-    manifest.add_argument("--assets", required=True)
-    manifest.add_argument("--out", required=True)
-    manifest.add_argument("--tag")
-    manifest.add_argument("--version")
-    manifest.add_argument("--base-url")
-    manifest.add_argument("--notes", default="")
-    manifest.add_argument(
-        "--require",
-        action="append",
-        default=[],
-        help="fail unless this updater target is present",
-    )
-    manifest.set_defaults(run=command_manifest)
+    sealing = commands.add_parser("seal", help="write the hashes of a folder of packages")
+    sealing.add_argument("folder")
+    sealing.set_defaults(run=command_seal)
+    checking = commands.add_parser("check", help="refuse packages that changed since they were sealed")
+    checking.add_argument("--digest", required=True)
+    checking.add_argument("folder")
+    checking.set_defaults(run=command_check)
+    signing = commands.add_parser("sign", help="sign packages for the updater and write its lists")
+    signing.add_argument("folder")
+    signing.add_argument("--tag", required=True)
+    signing.add_argument("--previous", help="folder with the last release's latest*.json")
+    signing.add_argument("--notes", default="")
+    signing.add_argument("--require", action="append", default=[], help="fail unless this updater target is present")
+    signing.set_defaults(run=command_sign)
     sign_windows = commands.add_parser(
-        "sign-windows", help="sign extra Windows executables (the bundled Python)"
+        "sign-windows", help="sign the Windows installers"
     )
     sign_windows.add_argument("files", nargs="+")
     sign_windows.set_defaults(run=command_sign_windows)
     args = parser.parse_args(argv)
     try:
         return args.run(args)
-    except ReleaseError as error:
+    except (ReleaseError, update_signature.SignatureError) as error:
         print(f"error: {error}", file=sys.stderr)
         return 1
 

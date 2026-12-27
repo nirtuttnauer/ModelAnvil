@@ -21,6 +21,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.
 - Bring your labels from Label Studio and Argilla: upload a Label Studio JSON export or an Argilla export (2.x records, flattened or Hub datasets, and 1.x Hub datasets) straight into Fine-tune. Only human labels are used, never predictions or suggestions; a ground-truth annotation or a strict majority decides when people disagree, and the preview says how many tasks were left out and why.
 - Over-the-air updates you can see: the desktop app shows the update downloading, then "ready to install" with Restart now, Later and the release notes, and how many jobs a restart would stop. If a new version fails to start, the app goes back to the previous one by itself, with the database as it was, and skips that version. Browser tabs left open across a server upgrade offer a reload, server installs show a dismissible "new release" note, and a self-host `upgrade` that fails rolls back its release and database automatically. (282)
@@ -53,10 +54,12 @@ Numbers in parentheses are pull requests.
 
 - Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
 - Saved conversations: search what was said in them, sort by title, mark favorites, and export one as Markdown. (352)
+- Rate chat replies: thumbs up or down is saved with the conversation, and thumbs down still offers to send the reply to the failure inbox. Another version of a reply gets its own rating. (355)
 
 ### Fixed
 
 - Long jobs keep their worker: loading a large model no longer lets a job's lease run out halfway, and a worker that finished a single job cleanly stays available for the next one. (348)
+- Screen readers: the training presets are a group of toggle buttons under a real heading, the action column of the jobs table has a name, the improvement report's wide table can be scrolled with the keyboard, and each training-advice reason is read with its value, and the "Save as example" button is read by its visible name. (356)
 - Overnight builds hold up for a whole night:
   - A connected provider can be the teacher. Builds pick it first, but every call to it was refused. Apps and agents that chat with a provider without naming a device now reach it too.
   - Replies from hosted providers that add their own fields (refusals, reasoning, empty closing chunks) are read instead of rejected.
@@ -109,6 +112,7 @@ Numbers in parentheses are pull requests.
 
 ### Security
 
+- Releases are only made from reviewed commits on `main`, packages are built without access to any signing key, and signing waits for a person's approval. An update also has to be signed for the exact version it says it is. The update key can now be changed through a normal update. (353)
 - A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
 - Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity, passports made before no longer show as issued by this installation, and a checkpoint reference from an earlier run on a rented GPU has to be made again. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 

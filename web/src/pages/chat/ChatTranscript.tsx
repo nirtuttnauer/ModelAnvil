@@ -6,23 +6,25 @@ import { t } from '../../i18n';
 import { TextContent } from '../../components/shared/DataInspector';
 import { ChatResponseContent } from '../../components/shared/MarkdownResponse';
 import { UserMessageContent } from '../../components/chat/ChatAttachments';
-import { ReportFailureButton } from '../../components/chat/ReportFailure';
+import { ReplyRatingButtons } from '../../components/chat/ReplyRating';
 import { SaveExampleButton } from '../../components/chat/SaveExample';
 import { SpeedStats } from '../../components/chat/SpeedStats';
 import { VersionSwitcher } from '../../components/chat/VersionSwitcher';
 import { Button, Disclosure, MultilineField } from '../../components/ui';
-import type { Answer } from './types';
+import type { Answer, Conversation, ReplyRating } from './types';
 
 /** The conversation transcript, including inline editing and version switching. */
-export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, singleAnswer,
-  onSwitchVersion, onSaveExample, onReport, onStartEdit, onChangeEdit, onCancelEdit, onSubmitEdit }: {
+export function ChatTranscript({ messages, answers, branches, branchSlot, editing, locked, busy, conversationReady, modelReady, loading, hasModels, selectedModelName, singleAnswer, ratings = [],
+  onSwitchVersion, onSaveExample, onRate, onReport, onStartEdit, onChangeEdit, onCancelEdit, onSubmitEdit }: {
   messages: ChatMessage[]; answers: Answer[]; branches: ChatMessage[][]; branchSlot: number;
   editing: { index: number; text: string } | null; locked: boolean; busy: boolean;
   conversationReady: boolean; modelReady: boolean; loading: boolean; hasModels: boolean; selectedModelName?: string;
-  singleAnswer: Answer | null;
-  onSwitchVersion(target: number): void; onSaveExample(index: number, reply: string): void; onReport(index: number, reply: string): void;
+  singleAnswer: Answer | null; ratings?: Conversation['reply_ratings'];
+  onSwitchVersion(target: number): void; onSaveExample(index: number, reply: string): void; onRate(index: number, rating: ReplyRating | null): void; onReport(index: number, reply: string): void;
   onStartEdit(index: number, text: string): void; onChangeEdit(index: number, text: string): void; onCancelEdit(): void; onSubmitEdit(event: FormEvent): void;
 }) {
+  const rate = (index: number, reply: string) => <ReplyRatingButtons rating={ratings.find(item => item.message_index === index)?.rating} saved={conversationReady} disabled={locked}
+    onRate={next => onRate(index, next)} onReport={() => onReport(index, reply)} />;
   return <div className="chat-transcript" role="log" aria-label={t('chat.conversation')} aria-live="off" aria-busy={busy}>
     {!messages.length && !answers.length && (loading || hasModels) && <div className="chat-empty"><span className="chat-empty-icon"><Bot size={28} aria-hidden="true" /></span><h2>{t('chat.emptyTitle')}</h2><p>{modelReady ? t('chat.emptyWithModel') : t('chat.emptyNoModel')}</p></div>}
     {messages.filter((m, i) => !(answers.length && i === messages.length - 1 && m.role === 'assistant')).map((message, index) => {
@@ -34,7 +36,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
           {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} label={message.role === 'user' ? 'message' : 'response'}
             onChange={position => void onSwitchVersion(variants.targets[position])} />}
           {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => onSaveExample(index, message.content)} />}
-          {message.role === 'assistant' && <ReportFailureButton disabled={locked} onClick={() => onReport(index, message.content)} />}
+          {message.role === 'assistant' && rate(index, message.content)}
           {message.role === 'user' && !isEditing && <Button type="button" variant="quiet" icon size="sm" className="chat-edit-button" aria-label={t('chat.edit')} title={t('chat.editTitle')} disabled={locked || !modelReady} onClick={() => onStartEdit(index, message.content)}><Pencil size={14} aria-hidden="true" /></Button>}
         </span></header>
       {isEditing ? <form className="chat-edit-form" onSubmit={onSubmitEdit}>
@@ -49,7 +51,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
       <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{selectedModelName || singleAnswer.model}</span>
         {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
           return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} label="response" onChange={position => void onSwitchVersion(variants.targets[position])} /></span> : null; })()}
-        {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => onSaveExample(messages.length - 1, singleAnswer.text)} /><ReportFailureButton disabled={locked} onClick={() => onReport(messages.length - 1, singleAnswer.text)} /></span>}</header>
+        {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => onSaveExample(messages.length - 1, singleAnswer.text)} />{rate(messages.length - 1, singleAnswer.text)}</span>}</header>
       <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
       <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
       <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />

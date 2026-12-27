@@ -1,4 +1,5 @@
 """Chat conversations, presets, and conversation test sets."""
+import hashlib
 import math
 
 from django.db import IntegrityError
@@ -11,7 +12,7 @@ from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.runners.inference import validate_messages
-from modelanvil.runners.models import ChatConversation, ChatPreset, ConversationTestSet, ModelVersion
+from modelanvil.runners.models import ChatConversation, ChatPreset, ChatReplyRating, ConversationTestSet, ModelVersion
 
 MAX_TEST_SETS = 50
 MAX_TEST_CASES = 50
@@ -25,11 +26,29 @@ def _clean_text(value, limit, label):
     return value.strip()
 
 
+def _reply_digest(message):
+    return hashlib.sha256(str(message.get('content', '')).encode()).hexdigest()
+
+
+class ReplyRatingInput(serializers.Serializer):
+    message_index = serializers.IntegerField(min_value=0)
+    rating = serializers.ChoiceField(choices=ChatReplyRating.Rating.choices, allow_null=True)
+
+
 class ConversationSerializer(serializers.ModelSerializer):
+    reply_ratings = serializers.SerializerMethodField()
+
     class Meta:
         model = ChatConversation
-        fields = ['conversation_id', 'title', 'messages', 'configuration', 'revision_no', 'created_at', 'updated_at']
+        fields = ['conversation_id', 'title', 'messages', 'reply_ratings', 'configuration', 'revision_no', 'created_at', 'updated_at']
         read_only_fields = ['conversation_id', 'created_at', 'updated_at']
+
+    def get_reply_ratings(self, conversation):
+        """Ratings of the replies as they read now; those of edited or replaced replies are left out."""
+        messages = conversation.messages
+        return [{'message_index': item.message_index, 'rating': item.rating}
+                for item in sorted(conversation.reply_ratings.all(), key=lambda item: item.message_index)
+                if item.message_index < len(messages) and _reply_digest(messages[item.message_index]) == item.reply_digest]
 
     def validate_messages(self, value):
         try:
@@ -86,7 +105,7 @@ class ConversationSerializer(serializers.ModelSerializer):
 
 
 class ConversationViewSet(TenantScopedViewSet):
-    queryset = ChatConversation.objects.all()
+    queryset = ChatConversation.objects.prefetch_related('reply_ratings')
     serializer_class = ConversationSerializer
     lookup_field = 'conversation_id'
     http_method_names = ['get', 'post', 'patch', 'delete', 'head', 'options']
@@ -112,6 +131,23 @@ class ConversationViewSet(TenantScopedViewSet):
                 raise WorkflowConflict('This conversation changed; refresh before saving.')
             serializer.instance = current
             serializer.save(revision_no=current.revision_no + 1)
+
+    @action(detail=True, methods=['post'], url_path='rate-reply')
+    def rate_reply(self, request, conversation_id=None):
+        """Rate one saved assistant reply up or down; a null rating takes it back."""
+        conversation = self.get_object()
+        form = ReplyRatingInput(data=request.data)
+        form.is_valid(raise_exception=True)
+        index, rating = form.validated_data['message_index'], form.validated_data['rating']
+        if index >= len(conversation.messages) or conversation.messages[index].get('role') != 'assistant':
+            raise serializers.ValidationError({'message_index': 'Choose a saved reply of the model.'})
+        turn = {'tenant_id': conversation.tenant_id, 'conversation': conversation, 'message_index': index,
+                'reply_digest': _reply_digest(conversation.messages[index])}
+        if rating is None:
+            ChatReplyRating.all_objects.filter(**turn).delete()
+        else:
+            ChatReplyRating.all_objects.update_or_create(**turn, defaults={'rating': rating, 'recorded_by': str(request.user.pk)})
+        return Response(self.get_serializer(self.get_object()).data)
 
 
 class PresetSerializer(serializers.ModelSerializer):

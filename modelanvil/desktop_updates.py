@@ -6,7 +6,8 @@ JSON files in ``<data folder>/updates/``, so the web app can show the update
 in the workspace and ask for a restart without any IPC bridge:
 
 ``state.json``     written by the shell: idle, checking, downloading, ready,
-                   installing or error, with the version, notes and progress.
+                   installing or error, with the version, notes and progress,
+                   and the public key this app checks updates with.
 ``request.json``   written here when the person presses "Restart now" or
                    "Check now"; the shell polls for it and removes it.
 ``pending.json``   written by the shell just before it installs an update.
@@ -21,6 +22,8 @@ show", never an error page.
 """
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import sqlite3
@@ -61,6 +64,18 @@ def _number(value) -> int | None:
     return int(value) if isinstance(value, (int, float)) and not isinstance(value, bool) and value >= 0 else None
 
 
+def update_key(encoded) -> dict | None:
+    """The ID and SHA-256 fingerprint of the app's update key, to compare with desktop/README.md."""
+    try:
+        raw = base64.b64decode(base64.b64decode(encoded).decode().splitlines()[1])
+    except (TypeError, ValueError, IndexError):
+        return None
+    if len(raw) != 42 or raw[:2] != b'Ed':
+        return None
+    digest = hashlib.sha256(raw[10:]).hexdigest().upper()
+    return {'id': raw[9:1:-1].hex().upper(), 'fingerprint': ' '.join(digest[i:i + 4] for i in range(0, 64, 4))}
+
+
 def status(data_dir: Path, *, now: float | None = None) -> dict:
     """What the desktop shell reports, cleaned up for the web app."""
     folder = updates_dir(data_dir)
@@ -81,6 +96,7 @@ def status(data_dir: Path, *, now: float | None = None) -> dict:
         'automatic': raw.get('automatic') is not False,
         'available': raw.get('configured') is not False and bool(raw),
         'requested': None,
+        'key': update_key(raw.get('public_key')),
     }
     pending = _read(folder / 'request.json') or {}
     # A request the shell never picked up (it quit, or is an older build) stops showing after a while.
