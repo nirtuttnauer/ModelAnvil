@@ -1,13 +1,18 @@
 """Controlled execution of one durable worker claim."""
 import importlib
 import importlib.util
+import time
 import uuid
 from io import StringIO
+from unittest.mock import Mock, patch
 
 from django.core.management import call_command
+from django.db import OperationalError
 from django.test import TestCase
 
+from modelanvil.core.tenancy import get_active_tenant, set_active_tenant
 from modelanvil.identity.models import Tenant
+from modelanvil.jobs.executor import ExecutionContext
 from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerPool, claim_job
 
 
@@ -27,6 +32,37 @@ def command_fixture_executor(descriptor, context):
 
 
 class ControlledExecutorTests(TestCase):
+    def test_keep_alive_renews_the_lease_while_the_executor_blocks(self):
+        context = ExecutionContext(Mock(), 'fencing-token')
+        with patch.object(context, 'heartbeat', return_value=True) as heartbeat:
+            with context.keep_alive(interval=0.01):
+                time.sleep(0.06)
+        self.assertGreaterEqual(heartbeat.call_count, 2)
+
+    def test_keep_alive_keeps_the_tenant_and_survives_a_busy_database(self):
+        context, seen = ExecutionContext(Mock(), 'fencing-token'), []
+
+        def heartbeat():
+            seen.append(get_active_tenant())
+            if len(seen) == 1:
+                raise OperationalError('database is locked')
+            return True
+
+        self.addCleanup(set_active_tenant, None)
+        set_active_tenant(self.tenant.tenant_id)
+        with patch.object(context, 'heartbeat', side_effect=heartbeat):
+            with context.keep_alive(interval=0.01):
+                time.sleep(0.2)
+        self.assertGreaterEqual(len(seen), 2)
+        self.assertEqual(set(seen), {self.tenant.tenant_id})
+
+    def test_keep_alive_stops_when_the_lease_is_lost(self):
+        context = ExecutionContext(Mock(), 'fencing-token')
+        with patch.object(context, 'heartbeat', return_value=False) as heartbeat:
+            with context.keep_alive(interval=0.01):
+                time.sleep(0.06)
+        self.assertEqual(heartbeat.call_count, 1)
+
     def setUp(self):
         self.tenant = Tenant.objects.create(slug="executor-test", name="Executor Test")
         self.pool = WorkerPool.objects.create(tenant_id=self.tenant.tenant_id, name="cpu")
@@ -100,7 +136,8 @@ class ControlledExecutorTests(TestCase):
         self.assertEqual(self.worker.slots, 1)
         self.assertIn("succeeded", output.getvalue())
         self.assertIsNotNone(self.worker.last_heartbeat_at)
-        self.assertEqual(self.worker.status, Worker.Status.OFFLINE)
+        # A clean one-shot run leaves the declared capacity in place for the next launch.
+        self.assertEqual(self.worker.status, Worker.Status.AVAILABLE)
 
     def test_operator_poll_reconnects_offline_workers_and_preserves_drain(self):
         from django.utils import timezone

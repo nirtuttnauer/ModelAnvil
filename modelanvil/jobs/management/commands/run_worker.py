@@ -50,6 +50,7 @@ class Command(BaseCommand):
         if not callable(executor):
             raise CommandError("Configured executor is not callable")
 
+        clean = False
         try:
             while True:
                 if profile:
@@ -70,8 +71,12 @@ class Command(BaseCommand):
                     time.sleep(options["interval"])
                     continue
                 if options["once"]:
+                    clean = True
                     return
         except KeyboardInterrupt:
             self.stdout.write("worker stopped")
         finally:
-            Worker.all_objects.filter(pk=worker.pk).update(status=Worker.Status.OFFLINE)
+            # A clean one-shot run leaves the declared capacity in place, so the next
+            # launch's preflight still sees the worker; an interrupted run goes offline.
+            Worker.all_objects.filter(pk=worker.pk).update(
+                status=Worker.Status.AVAILABLE if clean else Worker.Status.OFFLINE)

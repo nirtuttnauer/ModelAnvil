@@ -48,6 +48,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Long jobs keep their worker: loading a large model no longer lets a job's lease run out halfway, and a worker that finished a single job cleanly stays available for the next one. (348)
 - Overnight builds hold up for a whole night:
   - A connected provider can be the teacher. Builds pick it first, but every call to it was refused. Apps and agents that chat with a provider without naming a device now reach it too.
   - Replies from hosted providers that add their own fields (refusals, reasoning, empty closing chunks) are read instead of rejected.
