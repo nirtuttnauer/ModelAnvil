@@ -11,6 +11,7 @@ export default defineConfig({
     name: 'storybook',
     maxWorkers: 1,
     testTimeout: 30_000,
+    setupFiles: ['./vitest.setup.ts'],
     browser: {
       enabled: true,
       headless: true,
