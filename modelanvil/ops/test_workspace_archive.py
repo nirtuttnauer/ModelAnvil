@@ -9,6 +9,7 @@ import os
 import tarfile
 import tempfile
 import uuid
+from datetime import datetime, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -464,6 +465,22 @@ class ManifestAndVerificationTests(TestCase):
         truncated.write_bytes(valid.read_bytes()[: max(1, valid.stat().st_size // 2)])
         with self.assertRaises(WorkspaceArchiveError):
             validate_workspace_archive(truncated)
+
+    def test_a_time_in_the_first_millisecond_of_a_second_restores(self):
+        # Archives keep milliseconds: this is written as 10:00:05.000Z and read back as 10:00:05Z.
+        moment = datetime(2026, 12, 27, 10, 0, 5, 123, tzinfo=timezone.utc)
+        LabelingCampaign.all_objects.update(created_at=moment)
+        archive = self.root / "workspace.tar.gz"
+        export_workspace_archive(archive)
+        self.assertIn("10:00:05.000Z", _read_member(archive, "records.json").decode("utf-8"))
+        _wipe_workspace()
+        import_workspace_archive(archive)
+        self.assertTrue(verify_workspace_restore(archive)["ok"])
+        self.assertEqual(LabelingCampaign.all_objects.get().created_at, moment.replace(microsecond=0))
+        # A time that really changed is still refused.
+        LabelingCampaign.all_objects.update(created_at=moment.replace(second=6))
+        with self.assertRaisesRegex(WorkspaceArchiveError, "content digest mismatch"):
+            verify_workspace_restore(archive)
 
     def test_restore_verification_rejects_extra_primary_keys(self):
         archive = self.root / "workspace.tar.gz"
