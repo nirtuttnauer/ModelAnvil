@@ -26,9 +26,9 @@ test('the bundled campaign exports all reviewed examples from a fresh workspace'
   await page.getByRole('button', { name: 'Close batch & freeze snapshot' }).click();
   const exportButton = page.getByRole('button', { name: 'Export labels JSON' });
   const [download] = await Promise.all([page.waitForEvent('download'), exportButton.click()]);
-  const path = await download.path();
-  expect(path).not.toBeNull();
-  const result = JSON.parse(await readFile(path!, 'utf8'));
+  const path = info.outputPath('labels.json');
+  await download.saveAs(path);
+  const result = JSON.parse(await readFile(path, 'utf8'));
   expect(result.item_count).toBe(12);
   expect(new Set(result.items.map((item: { sample_ref: string }) => item.sample_ref)).size).toBe(12);
   expect(result.items.map((item: { human_label: { label: string } }) => item.human_label.label).sort()).toEqual(labels.flatMap(label => Array(4).fill(label)).sort());
