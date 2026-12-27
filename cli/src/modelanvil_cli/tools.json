@@ -500,7 +500,7 @@
     "readOnlyHint": true,
     "title": "Describe the model you want"
    },
-   "description": "Turn one sentence (what the model should do, labels or fields, language, size, device) into an editable model spec and a build plan. Changes nothing. Fields it had to guess are listed in assumptions; edit the spec before start_model_build.",
+   "description": "Turn one sentence (what the model should do, its labels, the language) into an editable model spec and a build plan. Changes nothing. Fields it had to guess are listed in assumptions. comparison says which requests (size, device, speed) the build will not meet or can only measure; check those with the person before start_model_build. Sorting and yes/no checks are supported; extraction and chat are previews without a verdict.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -1613,6 +1613,15 @@
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
+     "accept_differences": {
+      "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, as describe_model's next line gives them.",
+      "items": {
+       "maxLength": 128,
+       "type": "string"
+      },
+      "maxItems": 10,
+      "type": "array"
+     },
      "deploy": {
       "default": "never",
       "enum": [

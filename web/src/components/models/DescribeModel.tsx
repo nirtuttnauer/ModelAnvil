@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
-import { Badge, Button, Card, Checkbox, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from '../ui';
+import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Select, StatusBadge, TextControl } from '../ui';
 import { BuildProgress } from './BuildProgress';
 import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
-  type ModelSpec, type SpecDevice, type SpecDraft, type SpecField, type SpecPlan, type SpecTask,
+  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  minutesRange, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
 
 const OPEN_BUILD = 'modelanvil_open_build';
+
+/** "You asked for a phone" beside "Runs on this computer". */
+function requestWords(item: SpecRequest, model: string): { asked: string; real: string } {
+  if (item.code === 'model_size') return { asked: t('describe.sizeOption', { size: formatSize(item.requested) }), real: t('describe.realSize', { model, size: formatSize(item.actual) }) };
+  if (item.code === 'device') return { asked: t('describe.askedDevice', { device: t(`describe.device.${item.requested}` as MessageKey) }), real: t('describe.realDevice') };
+  return { asked: t('describe.askedSpeed', { ms: item.requested }), real: t('describe.realSpeed') };
+}
 
 /** Describe it, get a model: a paragraph becomes an editable spec and the plan that builds it. Changes nothing until applied. */
 export function DescribeModel({ token, disabled, onApply, openRequest, initialText }: {
@@ -32,6 +39,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const edited = useRef(false);
   const [review, setReview] = useState(true);
   const [deploy, setDeploy] = useState(true);
+  const [accepted, setAccepted] = useState('');
   const [teachers, setTeachers] = useState<TeacherChoice[]>([]);
   const [teacher, setTeacher] = useState('');
   const [openBuild, setOpenBuild] = useState<{ id: string; initial: BuildDetail | null } | null>(() => {
@@ -68,7 +76,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy ? 'if_better' : 'never', ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -83,11 +91,14 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     void read(description);
   }, [initialText]);
 
+  // The plan names the teacher and says whether the build deploys, so it follows both choices.
+  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}) };
+
   async function read(description: string) {
     const id = ++generation.current;
     setBusy('drafting'); setError(''); setApplied(false);
     try {
-      const result = await draftSpec(token, { description });
+      const result = await draftSpec(token, { description, ...choices });
       if (id !== generation.current) return;
       edited.current = false;
       setDraft(result); setSpec(result.spec); setLabels(result.spec.labels.join(', '));
@@ -102,13 +113,13 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     const timer = setTimeout(async () => {
       setBusy('replanning'); setError('');
       try {
-        const result = await draftSpec(token, { spec });
+        const result = await draftSpec(token, { spec, ...choices });
         if (id === generation.current) setDraft(current => current ? { ...result, assumptions: current.assumptions } : result);
       } catch (e) { if (id === generation.current) setError(errorMessage(e)); }
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token]);
+  }, [spec, token, teacher, deploy]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);
@@ -118,6 +129,12 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
 
   const guessed = guessedFields(draft?.assumptions || []);
   const plan = draft?.plan;
+  const preview = plan?.support.level === 'preview';
+  const unmet = differences(plan);
+  const asked = (plan?.comparison || []).filter(item => item.status !== 'met');
+  const confirmed = !unmet.length || accepted === differencesKey(plan);
+  const pickTask = (task: SpecTask) => change({ task, metric: TASK_METRIC[task] });
+  const taskLabel = (task: SpecTask) => PREVIEW_TASKS.includes(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
   const mark = (field: SpecField) => guessed.has(field) ? <Badge tone="caution" className="describe-guessed">{t('describe.guessed')}</Badge> : null;
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
   const listField = spec?.task === 'extraction' ? 'describe.fields' : 'describe.labels';
@@ -153,6 +170,15 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       <blockquote className="describe-quote" dir="auto">{spec.description}
         <Button type="button" size="sm" variant="quiet" onClick={() => { setText(spec.description); setSpec(null); setDraft(null); setApplied(false); }} disabled={disabled}><PenLine size={14} aria-hidden="true" />{t('describe.edit')}</Button>
       </blockquote>
+      {!spec.task ? <section className="describe-ask" aria-labelledby="describe-ask-title">
+        <h3 id="describe-ask-title">{t('describe.askTask')}</h3>
+        <p className="muted">{t('describe.askTaskHint')}</p>
+        <div className="describe-ask-choices">
+          {SPEC_TASKS.map(task => <button key={task} type="button" className="describe-ask-choice" disabled={disabled} onClick={() => pickTask(task)}>
+            <span className="describe-step-title">{t(`describe.task.${task}` as MessageKey)}</span>{PREVIEW_TASKS.includes(task) && <Badge tone="caution">{t('describe.preview')}</Badge>}
+            <span className="muted">{t(`describe.askTask.${task}` as MessageKey)}</span></button>)}
+        </div>
+      </section> : <>
       <div className="describe-columns">
         <section className="describe-spec" aria-labelledby="describe-spec-title">
           <h3 id="describe-spec-title">{t('describe.spec')}</h3>
@@ -161,13 +187,11 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <TextControl label={t('describe.name')} value={spec.name} maxLength={48} className="mono"
               onChange={event => change({ name: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} disabled={disabled} />
             <Select label={label('describe.task', 'task')} value={spec.task} disabled={disabled}
-              onChange={event => change({ task: event.target.value as SpecTask, metric: ({ classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' } as const)[event.target.value as SpecTask] })}
-              options={SPEC_TASKS.map(value => ({ value, label: t(`describe.task.${value}` as MessageKey) }))} />
+              onChange={event => pickTask(event.target.value as SpecTask)}
+              options={SPEC_TASKS.map(value => ({ value, label: taskLabel(value) }))} />
             {spec.task !== 'chat' && <TextControl label={label(listField, 'labels')} hint={t('describe.labelsHint')} value={labels} dir="auto" disabled={disabled}
               onChange={event => { setLabels(event.target.value); change({ labels: parseLabels(event.target.value) }); }} />}
             <TextControl label={label('describe.language', 'language')} value={spec.language} maxLength={40} disabled={disabled} onChange={event => change({ language: event.target.value })} />
-            <Select label={label('describe.size', 'parameters')} value={String(spec.parameters)} disabled={disabled} onChange={event => change({ parameters: Number(event.target.value) })}
-              options={sizeChoices(spec.parameters).map(value => ({ value: String(value), label: t('describe.sizeOption', { size: formatSize(value) }) }))} />
             <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
               options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />
             <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
@@ -175,12 +199,15 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
           </div>
-          <div className="describe-device">
-            <span className="describe-label">{t('describe.device')}{mark('device')}</span>
-            <SegmentedControl<SpecDevice> label={t('describe.device')} value={spec.device} onChange={device => change({ device })}
-              options={SPEC_DEVICES.map(value => ({ value, label: t(`describe.device.${value}` as MessageKey), disabled }))} />
-          </div>
-          <p className="describe-metric"><span className="muted">{t('describe.metric')}</span> {t(`describe.metric.${spec.metric}` as MessageKey)}</p>
+          {plan && <dl className="describe-facts">
+            <div><dt>{t('describe.factModel')}</dt><dd>{t('describe.realSize', { model: plan.base_model.name, size: formatSize(plan.base_model.parameters) })}</dd></div>
+            <div><dt>{t('describe.factPlace')}</dt><dd>{t('describe.factPlaceValue')}</dd></div>
+            <div><dt>{t('describe.metric')}</dt><dd>{preview ? t('describe.metric.none') : t(`describe.metric.${spec.metric}` as MessageKey)}</dd></div>
+          </dl>}
+          {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
+            <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
+            {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}
+            {plan.language.message_characters ? ` ${t('describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
         {plan && <section className="describe-plan" aria-labelledby="describe-plan-title" aria-live="polite">
           <header>
@@ -188,10 +215,11 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {busy === 'replanning' && <span className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.replanning')}</span>}
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
-            {plan.suggested_model && <span className="muted">{t('describe.suggested', { model: plan.suggested_model.name })}</span>}
             {plan.writing && <span>{(() => { const range = minutesRange(plan.writing.minutes);
               return t(range.unit === 'hours' ? 'describe.writingHours' : 'describe.writingMinutes', { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
+          {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
+          {plan.teacher?.outside && <Notice tone="caution" as="p"><strong>{t('describe.outsideTitle', { model: plan.teacher.name })}</strong>{' '}{t('describe.outsideNote')}{teachers.length > 1 ? ` ${t('describe.outsideChoice')}` : ''}</Notice>}
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
           <ol className="describe-steps">
             {plan.steps.map((step, index) => <li key={step.id} data-human={!step.automatic || undefined}>
@@ -204,18 +232,26 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       </div>
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
         : !openBuild && <div className="describe-launch">
-          <p className="muted">{t('build.startHint')}</p>
-          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => setTeacher(event.target.value)}
+          <p className="muted">{t(preview ? 'build.startHintPreview' : 'build.startHint')}</p>
+          {plan && asked.length > 0 && <section className="describe-differences" aria-labelledby="describe-differences-title">
+            <h3 id="describe-differences-title">{t(unmet.length ? 'describe.differencesTitle' : 'describe.notPromisedTitle')}</h3>
+            <ul>{asked.map(item => { const words = requestWords(item, plan.base_model.name); return <li key={item.code} data-status={item.status}>
+              <span className="muted">{t('describe.youAsked', { asked: words.asked })}</span><strong>{words.real}</strong></li>; })}</ul>
+            {unmet.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
+              onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
+          </section>}
+          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
             options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
-            <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => setDeploy(event.target.checked)} disabled={disabled || !!busy} />
+            {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
           <div data-ui="actions">
-            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
+            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
             <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>
           </div>
         </div>}
+      </>}
     </>}
   </Card>;
 }

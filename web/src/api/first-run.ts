@@ -1,4 +1,5 @@
 import type { LocalModel } from './inference.ts';
+import type { DesktopRuntime } from './guided-training.ts';
 import { t } from '../i18n/index.ts';
 
 /** First-run milestones, kept on this device only. Times are epoch milliseconds. */
@@ -73,6 +74,11 @@ export function formatClock(milliseconds: number): string {
   const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60;
   const pad = (n: number) => String(n).padStart(2, '0');
   return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
+}
+
+/** Whether the desktop app may offer its training install here: only where a complete build is recorded, or a tester turned it on. */
+export function offersTraining(runtime: DesktopRuntime | undefined): runtime is DesktopRuntime {
+  return runtime?.support === 'ready' && runtime.state !== 'installed';
 }
 
 export function deviceLabel(device: string | null | undefined): string {
