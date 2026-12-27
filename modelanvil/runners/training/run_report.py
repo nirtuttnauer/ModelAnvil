@@ -217,6 +217,7 @@ def latest_evaluation(output) -> dict[str, Any] | None:
     """The newest comparison of the trained model, so the report can say whether training helped, not only how loss moved."""
     if output is None:
         return None
+    from modelanvil.core.decision_report import result_of
     from modelanvil.runners.eval_executor import case_coverage, frozen_comparison
     from modelanvil.runners.models import EvaluationRun
     evaluation = (EvaluationRun.objects.filter(candidate_model_version=output)
@@ -236,4 +237,6 @@ def latest_evaluation(output) -> dict[str, Any] | None:
         'baseline_metrics': protocol.get('baseline_metrics') or [],
         'comparison': frozen_comparison(evaluation),
         'case_coverage': case_coverage(evaluation),
+        # The shared outcome, so the page shows the same words as the evaluation itself and works out none of its own.
+        'result': result_of(evaluation),
     }

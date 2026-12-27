@@ -3,6 +3,8 @@ from rest_framework import permissions, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modelanvil.builds import pipeline
+from modelanvil.core.tenancy import get_active_project
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role
 from modelanvil.runners import model_spec
@@ -28,5 +30,5 @@ class ModelSpecDraft(APIView):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         compute = host_status()
-        return Response({**drafted, 'plan': model_spec.plan(drafted['spec'], compute, model_spec.guided_base()),
+        return Response({**drafted, 'plan': model_spec.plan(drafted['spec'], compute, model_spec.guided_base(), pipeline.writing_pace(get_active_project())),
                          'compute': {'available': compute['available'], 'device': compute['device']}})

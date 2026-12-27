@@ -7,6 +7,7 @@ export type SpecMetric = 'label' | 'json_match' | 'token_f1';
 export type ModelSpec = {
   name: string; description: string; task: SpecTask; labels: string[]; language: string; parameters: number;
   device: SpecDevice; latency_ms: number | null; metric: SpecMetric; examples: 12 | 24 | 48;
+  /** Blind cases, written on top of the training examples. */ test_cases: 30 | 60 | 100;
 };
 export type SpecField = keyof ModelSpec;
 export type SpecAssumption = { field: SpecField; reason: string };
@@ -17,6 +18,8 @@ export type SpecPlan = {
   suggested_model: { name: string; parameters: number } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
+  /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
+  writing?: { examples: number; training: number; test: number; minutes: [number, number]; measured: boolean };
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
@@ -26,6 +29,7 @@ export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrai
 export const SPEC_DEVICES: SpecDevice[] = ['phone', 'browser', 'laptop', 'server'];
 export const SPEC_SIZES = [135e6, 360e6, 500e6, 1.5e9, 3e9, 7e9];
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
+export const SPEC_TEST_CASES = [30, 60, 100] as const;
 /** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
 export const DESCRIPTION_EXAMPLES = ['triage', 'extract', 'guard'] as const;
 

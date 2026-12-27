@@ -15,7 +15,10 @@ import re
 TASKS = ('classification', 'extraction', 'guardrail', 'chat')
 DEVICES = ('phone', 'browser', 'laptop', 'server')
 METRIC_FOR_TASK = {'classification': 'label', 'guardrail': 'label', 'extraction': 'json_match', 'chat': 'token_f1'}
-EXAMPLE_COUNTS = (12, 24, 48)
+EXAMPLE_COUNTS = (12, 24, 48)  # examples to train on
+TEST_COUNTS = (30, 60, 100)  # blind test cases, written on top of the training examples; under 30 no verdict is possible
+# Seconds a teacher takes to write and review one example, [fast, slow], until this installation has a build to learn from.
+WRITING_PACE = (10.0, 20.0)
 MIN_PARAMETERS, MAX_PARAMETERS = 30_000_000, 8_000_000_000
 # Largest model that stays comfortable on each device after 4-bit quantization.
 DEVICE_LIMIT = {'phone': 1_700_000_000, 'browser': 500_000_000, 'laptop': 8_000_000_000, 'server': 8_000_000_000}
@@ -204,7 +207,7 @@ def draft(description):
         assumptions.append({'field': 'parameters', 'reason': f'No size was named, so a size that suits a {device} was picked.'})
     spec = {'name': _slug(text, task), 'description': text, 'task': task, 'labels': labels, 'language': language,
             'parameters': parameters, 'device': device, 'latency_ms': _latency(text),
-            'metric': METRIC_FOR_TASK[task], 'examples': EXAMPLE_COUNTS[-1]}
+            'metric': METRIC_FOR_TASK[task], 'examples': EXAMPLE_COUNTS[-1], 'test_cases': TEST_COUNTS[0]}
     return {'spec': validate(spec), 'assumptions': assumptions}
 
 
@@ -212,7 +215,7 @@ def validate(spec):
     """Check an edited spec and return a clean copy. Raises ValueError with a message people can act on."""
     if not isinstance(spec, dict):
         raise ValueError('Send the spec as an object.')
-    allowed = {'name', 'description', 'task', 'labels', 'language', 'parameters', 'device', 'latency_ms', 'metric', 'examples'}
+    allowed = {'name', 'description', 'task', 'labels', 'language', 'parameters', 'device', 'latency_ms', 'metric', 'examples', 'test_cases'}
     if set(spec) - allowed:
         raise ValueError(f'Unknown spec fields: {", ".join(sorted(set(spec) - allowed))}.')
     description = spec.get('description')
@@ -246,11 +249,15 @@ def validate(spec):
     examples = spec.get('examples', EXAMPLE_COUNTS[-1])
     if examples not in EXAMPLE_COUNTS:
         raise ValueError(f'Examples must be one of: {", ".join(map(str, EXAMPLE_COUNTS))}.')
+    test_cases = spec.get('test_cases', TEST_COUNTS[0])
+    if test_cases not in TEST_COUNTS:
+        raise ValueError(f'Blind test cases must be one of: {", ".join(map(str, TEST_COUNTS))}.')
     name = spec.get('name') or _slug(description, task)
     if not isinstance(name, str) or not re.fullmatch(r'[a-z0-9][a-z0-9-]{0,47}', name):
         raise ValueError('Name the model with up to 48 lowercase letters, digits and dashes.')
     return {'name': name, 'description': description.strip(), 'task': task, 'labels': labels, 'language': language.strip(),
-            'parameters': parameters, 'device': device, 'latency_ms': latency, 'metric': metric, 'examples': examples}
+            'parameters': parameters, 'device': device, 'latency_ms': latency, 'metric': metric, 'examples': examples,
+            'test_cases': test_cases}
 
 
 def _backend(device):
@@ -268,7 +275,17 @@ def guided_base():
     return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000}
 
 
-def plan(spec, compute=None, trains=None):
+def writing(spec, pace=None):
+    """How many examples the teacher writes and about how long that takes, as ``minutes: [low, high]``.
+
+    ``pace`` is the seconds per example measured on this installation's earlier builds, or None for a first guess."""
+    total = spec['examples'] + spec['test_cases']
+    low, high = (pace * 0.8, pace * 1.25) if pace else WRITING_PACE
+    return {'examples': total, 'training': spec['examples'], 'test': spec['test_cases'], 'measured': bool(pace),
+            'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)]}
+
+
+def plan(spec, compute=None, trains=None, pace=None):
     """The build plan for a validated spec on a computer described by ``host_status()``.
 
     ``trains`` is the model this computer will actually fine-tune (``guided_base()``). The size table's pick for the
@@ -284,7 +301,10 @@ def plan(spec, compute=None, trains=None):
     suggested = _base(spec['parameters'], spec['language'])
     base = trains or suggested
     backend = _backend(compute.get('device'))
-    training_examples = round(spec['examples'] * 0.8)
+    # Specs saved before the test was counted separately get the default test size.
+    spec = {'test_cases': TEST_COUNTS[0], **spec}
+    training_examples = spec['examples']
+    write = writing(spec, pace)
     advice = None
     try:
         result = advisor.recommend(parameters=base['parameters'], backend=backend, memory_bytes=compute.get('memory_bytes') or None,
@@ -294,27 +314,27 @@ def plan(spec, compute=None, trains=None):
                   'fits': result['memory']['fit'], 'backend': backend, 'warnings': result['warnings']}
     except (ValueError, KeyError, TypeError) as exc:
         warnings.append(f'Training settings could not be planned yet: {exc}')
-    held_out = spec['examples'] - training_examples
     steps = [
         {'id': 'write', 'title': 'Write examples', 'automatic': True,
-         'detail': f'A larger teacher model writes {spec["examples"]} varied {spec["language"]} examples. Two reviewers check each one and drop any they disagree on.'},
+         'detail': f'A larger teacher model writes {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
+                   f'Two reviewers check each one and drop any they disagree on. This takes about {max(1, round(write["minutes"][0]))} to {max(1, round(write["minutes"][1]))} minutes.'},
         {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
-         'detail': f'{held_out} examples are set aside. Training never sees them, so the score is honest.'},
+         'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them. Fewer than {TEST_COUNTS[0]} cannot show which model is better.'},
         {'id': 'approve', 'title': 'You approve 10 test cases', 'automatic': False,
          'detail': 'The one step that needs you: check that the test cases ask for the right thing.'},
         {'id': 'train', 'title': 'Train', 'automatic': True,
          'detail': (f'{base["name"]} with {METHOD_LABEL.get(advice["method"], advice["method"])}, '
                     f'{advice["epochs"]} epochs on {training_examples} examples.') if advice else f'{base["name"]} on {training_examples} examples.'},
         {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
-         'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'},
+         'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, and called better only when the difference is too large to be chance.'},
         {'id': 'package', 'title': f'Package for a {spec["device"]}', 'automatic': True,
          'detail': ('Served from this computer for now; browser builds are not available yet.' if spec['device'] == 'browser'
                     else 'Served from this computer. Export a 4-bit GGUF file from Models when you need one'
                     + (f' for a {spec["device"]}' if spec['device'] in ('phone', 'laptop') else '') + '.')},
         {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
-         'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'},
+         'detail': 'Served behind an OpenAI-compatible endpoint only if it scored better than the base model. The previous version stays one click away.'},
     ]
-    return {'base_model': base, 'suggested_model': suggested if suggested['name'] != base['name'] else None, 'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
+    return {'base_model': base, 'suggested_model': suggested if suggested['name'] != base['name'] else None, 'advice': advice, 'writing': write, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 
 METHOD_LABEL = {'full': 'a full fine-tune', 'lora': 'a LoRA adapter', 'qlora': 'a QLoRA adapter'}

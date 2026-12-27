@@ -1,15 +1,15 @@
 import type { ReactNode } from 'react';
-import { AlertTriangle, CheckCircle2, CircleDashed, Equal, Hourglass, Shuffle, TrendingDown, TrendingUp, XCircle, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, CheckCircle2, CircleDashed, CircleHelp, Equal, Hourglass, TrendingDown, TrendingUp, XCircle, type LucideIcon } from 'lucide-react';
 import { Card, Stat, StatRow } from '../ui';
 import { t, tp, type MessageKey } from '../../i18n';
 import { isShare, type EvaluationSummary, type EvaluationVerdict as Verdict } from './evaluation-summary';
 import './evaluation-verdict.css';
 
 const ICON: Record<Verdict, LucideIcon> = {
-  better: TrendingUp, slightly_better: TrendingUp, same: Equal, slightly_worse: TrendingDown, worse: TrendingDown, mixed: Shuffle,
+  better: TrendingUp, worse: TrendingDown, no_clear_difference: Equal, too_few_cases: CircleHelp, checking: Hourglass, undecided: CircleHelp,
   incomplete: AlertTriangle, no_baseline: CircleDashed, running: Hourglass, not_started: CircleDashed, failed: XCircle,
 };
-const STAT_TONE = { success: 'success', caution: 'caution', error: 'error' } as const;
+const JUDGED: Verdict[] = ['better', 'worse', 'no_clear_difference', 'too_few_cases'];
 
 /** Formats scores of one comparison the same way: shares as whole percentages, other scores to three places. */
 export function scoreFormat(summary: Pick<EvaluationSummary, 'candidate' | 'baseline' | 'slices'>) {
@@ -39,7 +39,7 @@ export function EvaluationVerdict({ summary, candidateName, baselineName, compac
   const values = {
     candidate: candidateName, baseline: baselineName, metric: metricName(summary.metric),
     score: score(summary.candidate), base: score(summary.baseline), change: change(summary.delta),
-    recorded: String(summary.recorded ?? 0), total: String(summary.total ?? '?'),
+    recorded: String(summary.recorded ?? 0), total: String(summary.total ?? '?'), reason: summary.reason,
   };
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const compared = summary.slices.filter(s => s.delta !== null).length;
@@ -54,17 +54,17 @@ export function EvaluationVerdict({ summary, candidateName, baselineName, compac
       <div className="eval-verdict-body">
         <Heading>{t(`evs.verdict.${summary.verdict}` as MessageKey, values)}</Heading>
         <p>{t(`evs.verdict.${summary.verdict}.body` as MessageKey, values)}
-          {compared > 1 && summary.verdict !== 'incomplete' && <> {t(summary.worse ? 'evs.groupsLine' : 'evs.groupsLineNone', { better: String(summary.better), worse: String(summary.worse), count: String(compared) })}</>}</p>
+          {compared > 1 && JUDGED.includes(summary.verdict) && <> {t('evs.groupsLine', { better: String(summary.better), worse: String(summary.worse), count: String(compared) })}</>}</p>
         {actions && <div className="eval-verdict-actions">{actions}</div>}
       </div>
     </Card>
     {showStats && <StatRow className="eval-verdict-stats">
       <Stat label={candidateName} value={score(summary.candidate)} hint={metricName(summary.metric)} />
       <Stat label={baselineName} value={score(summary.baseline)} hint={summary.baseline === null ? t('evs.noStartingScore') : metricName(summary.metric)} />
-      <Stat label={t('evs.change')} value={change(summary.delta)} tone={summary.delta === null || summary.withinNoise || summary.verdict === 'incomplete' ? undefined : STAT_TONE[summary.delta > 0 ? 'success' : 'error']}
-        hint={summary.delta === null ? undefined : summary.withinNoise ? t('evs.withinMargin') : t('evs.clearChange')} />
+      <Stat label={t('evs.change')} value={change(summary.delta)} tone={summary.verdict === 'better' ? 'success' : summary.verdict === 'worse' ? 'error' : undefined}
+        hint={JUDGED.includes(summary.verdict) ? t(`evs.change.${summary.verdict}` as MessageKey) : undefined} />
       <Stat label={t('evs.cases')} value={summary.total ? t('evs.casesOf', values) : String(summary.recorded ?? t('common.notReported'))}
-        tone={summary.verdict === 'incomplete' ? 'caution' : undefined} hint={summary.verdict === 'incomplete' ? t('evs.casesShort') : undefined} />
+        tone={['incomplete', 'too_few_cases'].includes(summary.verdict) ? 'caution' : undefined} hint={['incomplete', 'too_few_cases'].includes(summary.verdict) ? t('evs.casesShort') : undefined} />
     </StatRow>}
     {showSlices && <Card as="div" padded className="eval-slices">
       <div className="eval-slices-head">
@@ -72,7 +72,7 @@ export function EvaluationVerdict({ summary, candidateName, baselineName, compac
         <span className="eval-slices-legend" aria-hidden="true"><span data-dot="baseline" />{baselineName}<span data-dot="candidate" />{candidateName}</span>
       </div>
       <ul className="eval-slices-list">{summary.slices.slice(0, compact ? 4 : 12).map(row => {
-        const direction = row.delta === null ? 'none' : row.withinNoise ? 'flat' : row.delta > 0 ? 'up' : 'down';
+        const direction = row.delta === null ? 'none' : row.outcome === 'better' ? 'up' : row.outcome === 'worse' ? 'down' : 'flat';
         const low = Math.min(row.candidate, row.baseline ?? row.candidate), high = Math.max(row.candidate, row.baseline ?? row.candidate);
         return <li key={row.slice} data-direction={direction}>
           <span className="eval-slice-name"><strong>{row.slice}</strong><small>{tp('evs.caseCount', row.samples)}</small></span>
@@ -82,7 +82,7 @@ export function EvaluationVerdict({ summary, candidateName, baselineName, compac
             <span className="eval-slice-dot" data-dot="candidate" style={{ insetInlineStart: at(row.candidate) }} />
           </span>
           <span className="eval-slice-score">{score(row.candidate)}</span>
-          <span className="eval-slice-change">{row.delta === null ? t('evs.noStartingScoreShort') : change(row.delta)}</span>
+          <span className="eval-slice-change">{row.delta === null ? t('evs.noStartingScoreShort') : change(row.delta)}{row.outcome && <small>{t(`evs.outcome.${row.outcome}` as MessageKey)}</small>}</span>
         </li>;
       })}</ul>
     </Card>}

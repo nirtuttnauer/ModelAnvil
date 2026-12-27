@@ -61,7 +61,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
   const [selectedId, setSelectedId] = useState(() => route.evaluationRun); const [cases, setCases] = useState<Case[]>([]); const [casesLoading, setCasesLoading] = useState(false); const [next, setNext] = useState<string | null>(null); const [failuresOnly, setFailuresOnly] = useState(false);
   const selected = runs.find(r => r.run_id === selectedId);
   const [generatedMax, setGeneratedMax] = useState(32);
-  const [gateReport, setGateReport] = useState<DecisionReportData | null>(null);
+  const [gateReport, setGateReport] = useState<DecisionReportData | null | undefined>(undefined);
   const [plugins, setPlugins] = useState<Contributions | null>(null);
   useEffect(() => { let live = true; pluginContributions(token).then(value => { if (live) setPlugins(value); }).catch(() => { if (live) setPlugins(null); }); return () => { live = false; }; }, [token, refreshKey]);
   const [testSetsKey, setTestSetsKey] = useState(0);
@@ -69,7 +69,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     apiRequest<{ generated_tokens?: number }>('/api/v1/capability-ledger/', token, { signal: c.signal }).then(result => { if (!c.signal.aborted && Number.isInteger(result.generated_tokens) && (result.generated_tokens || 0) >= 1) setGeneratedMax(result.generated_tokens as number); }).catch(() => {});
     return () => c.abort();
   }, [token]);
-  useEffect(() => { const c = new AbortController(); setGateReport(null); if (!selectedId) return () => c.abort();
+  useEffect(() => { const c = new AbortController(); setGateReport(undefined); if (!selectedId) return () => c.abort();
     apiRequest<DecisionReportData>(`/api/v1/evaluation-runs/${selectedId}/decision-report/`, token, { signal: c.signal }).then(result => { if (!c.signal.aborted) setGateReport(result); }).catch(() => { if (!c.signal.aborted) setGateReport(null); });
     return () => c.abort();
   }, [selectedId, token, refreshKey, retry, selectedPoll]);
@@ -182,6 +182,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
         <div className="ml-run-head"><h3>{runLabel(selected.run_id)}</h3><StatusBadge status={selected.status} /><LinkButton size="sm" href={runHash('evaluation', selected.run_id)}>{t('eval.openRun')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={busy} onClick={() => selectRun('')}>{t('eval.closeDetails')}</Button></div>
         <EvaluationVerdict candidateName={selected.candidate_name || modelName(selected.candidate_model_version)} baselineName={selected.baseline_name || modelName(selected.baseline_model_version)}
           summary={summarizeEvaluation({ status: selected.status, metrics: selected.metrics, baseline: selected.baseline_metrics, compatible: selected.comparison?.compatible ?? true,
+            result: gateReport && { outcome: gateReport.outcome, reason: gateReport.gate.reason, cases: gateReport.sample_count, slices: gateReport.slices },
             coverage: typeof recordedCases === 'number' ? { completed: recordedCases, total: typeof totalCases === 'number' ? totalCases : null } : null })} />
         <KeyValueList columns={2} items={[
           { label: t('eval.candidate'), value: modelName(selected.candidate_model_version) },
