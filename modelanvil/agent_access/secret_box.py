@@ -14,7 +14,8 @@ from functools import lru_cache
 from cryptography.fernet import Fernet, InvalidToken
 from cryptography.hazmat.primitives import hashes
 from cryptography.hazmat.primitives.kdf.hkdf import HKDF
-from django.conf import settings
+
+from modelanvil.core.installation_secrets import sealing_material
 
 
 class SecretUnavailable(ValueError):
@@ -28,9 +29,8 @@ def _fernet(material: str) -> Fernet:
     return Fernet(base64.urlsafe_b64encode(key))
 
 
-def _box() -> Fernet:
-    material = getattr(settings, "MODELANVIL_SECRETS_KEY", "") or settings.SECRET_KEY
-    return _fernet(material)
+def _box(material: str = "") -> Fernet:
+    return _fernet(material or sealing_material())
 
 
 def seal(values: dict) -> str:
@@ -41,10 +41,11 @@ def seal(values: dict) -> str:
     return _box().encrypt(json.dumps(values, separators=(",", ":")).encode()).decode()
 
 
-def unseal(token: str) -> dict:
+def unseal(token: str, *, material: str = "") -> dict:
+    """The sealed object. ``material`` opens values sealed with an earlier secret."""
     if not token:
         return {}
     try:
-        return json.loads(_box().decrypt(token.encode()))
+        return json.loads(_box(material).decrypt(token.encode()))
     except (InvalidToken, ValueError) as exc:
         raise SecretUnavailable("Stored credentials can't be read with this installation's key. Sign in again.") from exc

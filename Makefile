@@ -76,6 +76,7 @@ test-broker-integration:
 
 migrate:
 	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py migrate
+	DJANGO_SETTINGS_MODULE=modelanvil.settings PYTHONPATH=. $(PYTHON) manage.py replace_example_secret
 
 test-accounting-integration:
 	@set -eu; \

@@ -80,6 +80,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (339)
+- Offline mode now also stops the desktop app's update check, the training runtime download, renting computers and, for an offline project, its connected tool servers. (339)
 - Build plans say what will really happen. The plan names a teacher that runs outside this computer and says its provider may charge. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
 - Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks. (337)
 - The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
@@ -102,6 +104,11 @@ Numbers in parentheses are pull requests.
 - Accent colour is kept for the main action and for what is selected; decorative icons and borders are neutral. Empty lists show a picture for what they hold, runs, jobs and audit lists use a compact table, and all motion uses named durations. (329)
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.
 - A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
+
+### Security
+
+- A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
+- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity, passports made before no longer show as issued by this installation, and a checkpoint reference from an earlier run on a rented GPU has to be made again. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 
 ## [0.2.1] - 2026-12-09
 

@@ -187,7 +187,7 @@ import shutil
 import socket
 import subprocess
 import sys
-from modelanvil.core.checks import INSECURE_DEFAULT_SECRET_KEY
+from modelanvil.core.installation_secrets import PUBLIC_DEFAULTS
 from scripts import build_selfhost_release as builder
 from scripts import install_selfhost
 
@@ -199,7 +199,7 @@ def repository_default_values():
     """Every default or example value in the repository's Compose files, .env examples and CI service definitions."""
     sources=[*REPOSITORY.glob('compose*.y*ml'),*REPOSITORY.glob('deploy/*/compose*.y*ml'),*REPOSITORY.glob('deploy/*/docker-compose*.y*ml'),
         *REPOSITORY.glob('deploy/*/.env.example'),*REPOSITORY.glob('.github/workflows/*.y*ml')]
-    values={INSECURE_DEFAULT_SECRET_KEY}
+    values=set(PUBLIC_DEFAULTS)
     for path in sources:
         text=path.read_text()
         values.update(re.findall(r'\$\{[A-Za-z0-9_]+:-([^}]*)\}',text))

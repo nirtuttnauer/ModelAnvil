@@ -217,6 +217,8 @@ def cache_beir_qrels():
         if sha256(target.read_bytes()) != pin['sha256']:
             raise ValueError('Cached BEIR qrels differ from the pin; preserve them and use a fresh cache directory.')
         return target
+    from modelanvil.core.privacy import refuse_when_offline
+    refuse_when_offline('The benchmark label download')
     with build_opener(NoRedirect()).open(Request(pin['url'], headers={'User-Agent': 'ModelAnvil-public-qualification/1'}), timeout=30) as response:
         data = response.read(pin['byte_size'] + 1)
     if len(data) != pin['byte_size'] or sha256(data) != pin['sha256']:

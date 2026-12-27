@@ -77,6 +77,8 @@ The installers are not signed by Apple or Microsoft yet, so your computer asks y
 
 [Tell us what broke, what confused you, or how your build went](https://github.com/nirtuttnauer/ModelAnvil/issues/new/choose). To change the code, start with [CONTRIBUTING.md](CONTRIBUTING.md) and the [developer guide](docs/engineering/developer-guide.md).
 
+Found a security problem? [Report it privately](SECURITY.md).
+
 ModelAnvil is free and open source under the Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE). Models, datasets and third-party packages keep their own licenses.
 
 <a id="who-it-is-for-and-how-to-try-it"></a><a id="local-development"></a><a id="bounded-cpu-smollm2-checkout"></a><a id="architecture"></a><a id="checks"></a><a id="production-deployment"></a><a id="current-capabilities"></a><a id="measured-rag-reference"></a><a id="limits-and-work-in-progress"></a><a id="planning-documents"></a><a id="use-it-from-claude-or-a-terminal"></a><a id="desktop-app"></a><a id="guided-fine-tuning"></a><a id="troubleshooting"></a><a id="faster-local-gguf-inference"></a><a id="gguf-chat-on-the-gpu"></a><a id="development-only-container"></a><a id="explore-the-ui-with-fixtures"></a><a id="compose-reference"></a><a id="worker-and-transfer-reference"></a><a id="external-compute-and-custom-plugins"></a><a id="license-and-contributions"></a>

@@ -31,6 +31,7 @@ from django.utils import timezone
 from modelanvil.agent_access import safe_http, secret_box
 from modelanvil.agent_access.models import RemoteMcpServer, digest
 from modelanvil.agent_access.safe_http import RemoteError
+from modelanvil.core.privacy import PrivacyRefused, refuse_when_offline
 
 CALLBACK_PATH = "/oauth/mcp-callback"
 CLIENT_DOCUMENT_PATH = "/oauth/mcp-client.json"
@@ -263,6 +264,7 @@ def create(*, tenant, project, user, name: str, endpoint: str, auth: str = "auto
            header_value: str = "", client_id: str = "", client_secret: str = "", base: str) -> tuple[RemoteMcpServer, str]:
     """Add a server. Returns the row and, for OAuth, the URL to send the browser to."""
     endpoint = canonical_endpoint(endpoint)
+    _refuse_offline(tenant, project)
     safe_http.check(endpoint)
     name = (name or "").strip() or urlsplit(endpoint).hostname
     if len(name) > 80:
@@ -334,6 +336,7 @@ def begin_sign_in(row: RemoteMcpServer) -> str:
 
 
 def _token_request(row: RemoteMcpServer, form: dict, stored: dict) -> dict:
+    _refuse_offline(row.tenant_id, row.project_id)
     oauth = row.oauth
     headers = {}
     form = {**form, "resource": oauth["resource"]}
@@ -410,7 +413,15 @@ def _fail(row: RemoteMcpServer, message: str, status: str | None = None) -> None
     row.save(update_fields=["last_error", "status", "updated_at"])
 
 
+def _refuse_offline(tenant, project) -> None:
+    try:
+        refuse_when_offline("A connected tool server", tenant, project)
+    except PrivacyRefused as exc:
+        raise ConnectError(str(exc)) from None
+
+
 def _transport_for(row: RemoteMcpServer) -> dict:
+    _refuse_offline(row.tenant_id, row.project_id)
     target = safe_http.check(row.endpoint)
     return {"credential": credential(row), "resolve_to": target.address}
 
@@ -418,6 +429,7 @@ def _transport_for(row: RemoteMcpServer) -> dict:
 def _finish_connect(row: RemoteMcpServer) -> None:
     """Read the tool list and mark the server connected; keep earlier tool choices that still exist."""
     from modelanvil.runners import mcp_connections
+    _refuse_offline(row.tenant_id, row.project_id)  # before the try: being offline is not a fault of the server
     try:
         value = {"id": str(row.id), "name": row.name, "kind": "http", "endpoint": row.endpoint, "available": True,
                  "read_only": True, "source": "connected", "allowed_tools": [],
@@ -559,8 +571,9 @@ def disconnect(row: RemoteMcpServer) -> None:
                     form = {"token": stored[kind], "token_type_hint": kind, "client_id": row.oauth["client_id"]}
                     if stored.get("client_secret"):
                         form["client_secret"] = stored["client_secret"]
+                    _refuse_offline(row.tenant_id, row.project_id)
                     safe_http.request("POST", row.oauth["revocation_endpoint"], form=form, max_bytes=16 * 1024)
-                except RemoteError:
+                except (RemoteError, ConnectError):
                     pass
     _disable_in_project(row)
     row.delete()

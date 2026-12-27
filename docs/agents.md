@@ -78,7 +78,8 @@ workspace admin adds a server's Streamable HTTP address:
 - **No sign-in**, for servers that answer without a credential.
 
 Tokens, header values and PKCE verifiers are sealed with Fernet, keyed from `MODELANVIL_SECRETS_KEY` (falls back to
-`SECRET_KEY`; set it so rotating the Django secret doesn't sign everyone out). Access tokens are refreshed shortly before
+`SECRET_KEY`; set it so rotating the Django secret doesn't sign everyone out). Example secrets published in this
+repository are refused; `manage.py replace_example_secret` moves connections that an older setup saved under one. Access tokens are refreshed shortly before
 they expire; a failed refresh marks the server **Needs sign-in**. Disconnecting revokes tokens at the sign-in server
 (RFC 7009, best effort) and deletes the stored credentials.
 

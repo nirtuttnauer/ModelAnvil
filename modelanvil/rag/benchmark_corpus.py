@@ -27,6 +27,8 @@ def cache_corpus():
             if target.stat().st_size!=size or hashlib.sha256(target.read_bytes()).hexdigest()!=expected:
                 raise ValueError('Cached public corpus/license differs from the fixed pin; preserve it and use a fresh cache directory.')
             continue
+        from modelanvil.core.privacy import refuse_when_offline
+        refuse_when_offline('The benchmark corpus download')
         import tempfile
         staged=None
         try:
