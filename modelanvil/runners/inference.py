@@ -23,7 +23,8 @@ _allocation = threading.Lock()
 # The one model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
 _parked = None
 # Set by keep_loaded(): Safetensors models may be parked too, for a run of calls made in this context.
-_keep_loaded = ContextVar('modelanvil_keep_loaded', default=False)
+# Holds the file sets already checked byte for byte in this context, or None outside keep_loaded().
+_keep_loaded = ContextVar('modelanvil_keep_loaded', default=None)
 DEFAULT_KEEP_ALIVE_SECONDS = 300
 MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
@@ -431,7 +432,7 @@ def keep_loaded():
     Access is still verified on every call and the device is free between calls. Leaving the block unloads the
     model at once: training starts next, in another process, and needs the memory.
     """
-    token = _keep_loaded.set(True)
+    token = _keep_loaded.set(set())
     try:
         yield
     finally:
@@ -439,6 +440,24 @@ def keep_loaded():
         with _allocation:
             if _parked is not None and _parked['format'] == 'safetensors':
                 _evict()
+
+
+def verified_once(files, tenant, project, stage):
+    """Check a checkpoint's bytes by staging a copy; inside keep_loaded(), only the first time.
+
+    Later calls still check access, commit state and recorded digests. The weights that answer were loaded
+    from bytes verified at load, so copying gigabytes again for each question would prove nothing more.
+    """
+    checked = _keep_loaded.get()
+    key = json.dumps([str(tenant), str(project), files], sort_keys=True, default=str)
+    if checked is not None and key in checked:
+        for ref in files.values():
+            verified_artifact(ref, tenant, project)
+        return
+    with stage(files, tenant, project):
+        pass
+    if checked is not None:
+        checked.add(key)
 
 
 atexit.register(lambda: _parked is not None and unload_idle_models())
@@ -650,7 +669,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         warm = (
             keep_warm
             and (plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
-                 or plan['format'] == 'safetensors' and _keep_loaded.get())
+                 or plan['format'] == 'safetensors' and _keep_loaded.get() is not None)
             and keep_alive_seconds() > 0
         )
         key = _warm_key(plan, tenant, project, device) if warm else None

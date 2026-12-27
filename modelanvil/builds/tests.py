@@ -189,14 +189,27 @@ class BuildFlowTests(TestCase):
             build.refresh_from_db()
             saved = [e['input'] for e in build.examples]
             self.assertEqual(len(saved), 10)  # 1 call to plan, then 3 for each example
-            self.assertIsNone(pipeline.advance(build.pk))  # still claimed, in case the first runner is alive
-            ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=timezone.now() - timedelta(seconds=1))
+            self.assertIsNone(build.claimed_until)  # let go on the way out, so the next runner starts at once
             with patch.object(pipeline, 'chat_with', return_value=chat) as chat_with:
                 build = pipeline.advance(build.pk)
         self.assertEqual((build.step, len(build.examples)), ('hold_out', 24), build.error)
         self.assertEqual([e['input'] for e in build.examples[:10]], saved)
         self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + 10 * pipeline.SEEDS_PER_EXAMPLE)
         self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 8))
+
+    def test_lopsided_examples_stop_the_build_before_training(self):
+        """A weak teacher called almost everything one label; the trained model then gave that answer to everything."""
+        def one_track(messages, max_tokens, temperature):
+            if 'careful reviewer' in messages[0]['content']:
+                return 'LABEL: bugs\nREASON: it sounds technical'
+            return fake_chat()(messages, max_tokens, temperature)
+        data = self.start(review='skip')
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=one_track):
+            build = self.run_until(data['build_id'], status='failed')
+        self.assertEqual(build.step, 'write')
+        self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
+        self.assertIn('stronger teacher', build.error)
+        self.assertLessEqual(len(build.examples), 48)
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools
@@ -336,6 +349,41 @@ class RealRunFindingsTests(SimpleTestCase):
         examples = teacher.write_examples(self.brief, chat)['examples']
         self.assertTrue(all(e['status'] == 'verified' and e['rewritten'] for e in examples))
         self.assertFalse(any('customer' in e['input'] for e in examples))
+
+    def test_assistant_refusals_and_outlines_are_not_messages(self):
+        for text in ("Sorry, I can't assist with that.", "I'm sorry, but I cannot help with this request.", 'As an AI language model, I have no bill.',
+                     'I. This is a billing concern because I need to pay. II.'):
+            with self.subTest(text=text):
+                self.assertTrue(teacher.not_a_message(text))
+        for text in ("Sorry, I can't log in to my account.", 'Sorry to bother you, can you help with my bill?', "Your team couldn't help me last week."):
+            with self.subTest(text=text):
+                self.assertEqual(teacher.not_a_message(text), '')
+
+    def test_a_label_the_reviewers_rarely_accept_gets_more_attempts(self):
+        brief, rejected = {**self.brief, 'count': 24}, []
+
+        def picky(messages, max_tokens, temperature):
+            answer = fake_chat()(messages, max_tokens, temperature)
+            if 'careful reviewer' in messages[0]['content'] and 'LABEL: access' in answer and len(rejected) < 24:
+                rejected.append(1)
+                return 'LABEL: technical\nREASON: unsure'
+            return answer
+        saved = []
+        examples = teacher.write_examples(brief, picky, progress=lambda done, items, dims: saved.append((list(items), dims)))['examples']
+        self.assertEqual(teacher.short_labels(brief, examples), {})
+        self.assertGreater(len(examples), 24)
+        self.assertTrue(all(e['target'] == 'access' for e in examples[24:]))
+        items, dims = saved[-2]  # interrupted during the extra attempts: the last one is planned the same way again
+        resumed = teacher.write_examples(brief, picky, dimensions=dims, done=items)['examples']
+        self.assertEqual((len(resumed), resumed[-1]['value']), (len(examples), examples[-1]['value']))
+
+    def test_the_blind_test_never_takes_a_label_out_of_training(self):
+        kept = [{'input': f'{label} {i}', 'target': label, 'status': 'verified'} for label, n in (('technical', 16), ('billing', 4), ('access', 4)) for i in range(n)]
+        train, test = teacher.hold_out(kept)
+        self.assertEqual({e['target'] for e in train}, {e['target'] for e in test})
+        counts = [sum(e['target'] == label for e in teacher.balanced(train)) for label in ('technical', 'billing', 'access')]
+        self.assertLessEqual(max(counts), 3 * min(counts))
+        self.assertGreaterEqual(min(counts), 2)
 
     def test_blind_test_prefers_messages_that_do_not_spell_out_their_label(self):
         examples = [{'input': f'{"billing problem" if i % 2 else "I was charged"} {i}', 'target': 'billing', 'status': 'verified'} for i in range(10)]

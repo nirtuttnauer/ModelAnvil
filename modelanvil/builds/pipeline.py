@@ -255,7 +255,9 @@ def step_write(build, ctx):
 
     def progress(done, examples, dimensions):
         verified = sum(e['status'] == 'verified' for e in examples)
-        _mark(build, 'write', 'running', f'{done} of {build.spec["examples"]} written, {verified} kept.')
+        planned = build.spec['examples']
+        extra = ' Writing more for the labels that are short.' if done > planned else ''
+        _mark(build, 'write', 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}')
         build.examples = examples
         build.result = {**build.result, 'dimensions': dimensions}
         build.save(update_fields=['examples', 'result', 'steps', 'updated_at'])
@@ -275,12 +277,20 @@ def step_write(build, ctx):
     kept = [e for e in build.examples if e['status'] == 'verified']
     if len(kept) < 8:
         raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
+    short = teacher.short_labels(brief_for(build.spec), build.examples)
+    if short:
+        # Training on a lopsided set teaches one answer to everything, so stop before spending time on it.
+        counts = ', '.join(f'{label}: {count}' for label, count in short.items())
+        least = teacher.least_per_label(brief_for(build.spec))
+        raise StepError(f'Too few examples passed review for some labels ({counts}; at least {least} each are needed). A model trained on '
+                        f'these would give the same answer to everything. Connect a stronger teacher model, or describe how the labels differ. {warning}'.strip())
     note = f'{len(kept)} of {len(build.examples)} examples passed both reviewers.'
     _next(build, 'write', note=f'{note} {warning}'.strip())
 
 
 def step_hold_out(build, ctx):
     train, test = teacher.hold_out(build.examples)
+    train = teacher.balanced(train) if build.spec['task'] in ('classification', 'guardrail') else train
     for example in build.examples:
         example['split'] = 'test' if any(example is t for t in test) else 'train' if any(example is t for t in train) else 'dropped'
     build.test_cases = [{'input': e['input'], 'expected': e['answer'], 'target': e['target']} for e in test]
@@ -485,6 +495,10 @@ def advance(build_pk, *, heavy=True):
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
         with keep_loaded() if build.step in HEAVY else nullcontext():
             RUN[build.step](build, context_for(build))
+    except (KeyboardInterrupt, SystemExit):
+        # The runner is being stopped. Let go of the build so the next runner need not wait out the claim.
+        ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
+        raise
     except Paused:
         _mark(build, build.step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
     except (StepError, ToolError) as exc:

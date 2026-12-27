@@ -124,6 +124,21 @@ class LocalModelTests(BuildFixture):
         self.assertEqual(len(self.loads), 3)
         self.assertFalse(inference.warm_status()['loaded'])
 
+    def test_checkpoint_bytes_are_checked_once_while_a_model_is_kept(self):
+        from modelanvil.artifacts.models import Artifact
+        from modelanvil.runners.models import ModelVersion
+        version = ModelVersion.all_objects.get(model_version_id=self.models[0])
+        files = inference.snapshot(version, self.tenant.pk, self.project.pk)['files']
+        check = lambda: inference.verified_once(files, self.tenant.pk, self.project.pk, inference.staged_snapshot)  # noqa: E731
+        check(); check()
+        self.assertEqual(len(self.loads), 2)
+        with inference.keep_loaded():
+            check(); check(); check()
+            self.assertEqual(len(self.loads), 3)
+            Artifact.all_objects.filter(artifact_id=files['model.safetensors']['artifact_id']).update(state='staging')
+            with self.assertRaises(ValueError):  # access and state are still checked every time
+                check()
+
     def test_a_busy_computer_pauses_a_build_and_it_carries_on_where_it_was(self):
         build = self.ready_to_score()
         original, calls = inference.generate, []

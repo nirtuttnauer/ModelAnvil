@@ -261,7 +261,19 @@ class ManagedHostTests(TestCase):
                 self.assertEqual(BudgetPolicy.all_objects.count(), 0)
                 legacy_pool = WorkerPool.all_objects.create(tenant_id=tenant.pk, name='Legacy managed pool')
                 Worker.all_objects.create(tenant_id=tenant.pk, name='Managed local fine-tuning', pool=legacy_pool)
-                first = prepare_resources(tenant.pk, project.pk)
+                from django.db import connection
+                from modelanvil.runners.training import managed
+                depth, copies = len(connection.savepoint_ids), []
+                store = managed._store
+
+                def recorded(*args, path=None, **kwargs):
+                    if path is not None:
+                        copies.append(len(connection.savepoint_ids))
+                    return store(*args, path=path, **kwargs)
+                with patch.object(managed, '_store', side_effect=recorded):
+                    first = prepare_resources(tenant.pk, project.pk)
+                # Gigabytes copied inside the transaction lock SQLite and stop the training service.
+                self.assertEqual(copies, [depth] * len(hf_runtime.GUIDED_FILE_HASHES))
                 second = prepare_resources(tenant.pk, project.pk)
                 self.assertEqual(first, second)
                 self.assertEqual(ModelVersion.all_objects.filter(tenant_id=tenant.pk, project=project).count(), 1)

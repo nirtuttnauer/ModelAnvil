@@ -107,7 +107,7 @@ else:
             "NAME": MODELANVIL_HOME / os.environ.get("DATABASE_NAME", "modelanvil.db"),
             # Acquire the writer lock before reads so worker heartbeats cannot
             # invalidate a later lock upgrade in a local API write transaction.
-            "OPTIONS": {"transaction_mode": "IMMEDIATE"},
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 30},
             # HTTP tests need separate connections instead of shared in-memory SQLite.
             "TEST": {"NAME": os.environ.get("DATABASE_TEST_NAME")},
         }
