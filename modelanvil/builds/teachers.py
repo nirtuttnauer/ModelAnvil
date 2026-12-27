@@ -18,6 +18,7 @@ NOT_RECORDED = 'not_recorded'
 RECEIVES = ('description', 'rules', 'labels', 'examples')
 RECEIVES_WORDS = {'description': 'the description', 'rules': 'its rules', 'labels': 'its labels', 'examples': 'every example it writes'}
 MOST_NAMED = 8
+MOST_LOCAL = 200
 
 
 def provider_of(target):
@@ -30,11 +31,11 @@ def provider_of(target):
 
 
 def _option(target):
+    from modelanvil.runners import model_terms
     provider, host = provider_of(target)
     return {'id': target['id'], 'where': OUTSIDE, 'name': target['name'], 'provider': provider, 'host': host,
             'endpoint': target['endpoint'], 'upstream_model': target['model'], 'receives': list(RECEIVES),
-            # Free models answer in exchange for what they are sent. For the others nothing has been checked.
-            'prompt_use': 'may_learn' if target.get('free') else 'unknown'}
+            'terms': model_terms.connected(target)}
 
 
 def outside(tenant, project):
@@ -45,7 +46,24 @@ def outside(tenant, project):
 
 def options(tenant, project):
     """Every answer to "who writes the examples?": this computer first, then each allowed connected model."""
-    return [{'id': THIS_COMPUTER, 'where': THIS_COMPUTER, 'name': '', 'receives': []}, *outside(tenant, project)]
+    return [{'id': THIS_COMPUTER, 'where': THIS_COMPUTER, 'name': '', 'receives': [], 'model_terms': local_terms()}, *outside(tenant, project)]
+
+
+def local_terms():
+    """``{model id: terms}`` of the models on this computer that were not trained here."""
+    from modelanvil.identity.models import get_accessible_queryset
+    from modelanvil.runners import model_terms
+    from modelanvil.runners.models import ModelVersion
+    versions = get_accessible_queryset(ModelVersion).filter(source_training_run__isnull=True).order_by('-created_at')[:MOST_LOCAL]
+    return {str(version.model_version_id): model_terms.local(version) for version in versions}
+
+
+def terms_words(terms):
+    """What is known about a connected model's terms, in one sentence for a caller that did not choose."""
+    learns = {'yes': 'it may keep that and learn from it', 'no': 'it says it does not train on that', 'unknown': 'whether it keeps or learns from it is not known'}
+    limits = {'yes': 'its terms limit training other models on its answers', 'no': 'no limit on training with its answers was found',
+              'unknown': 'whether its terms limit training other models on its answers is not known'}
+    return f'{learns[terms["learns_from_prompts"]]}, and {limits[terms["limits_training"]]}' + (f' ({terms["link"]})' if terms['link'] else '')
 
 
 def explain(found):
@@ -53,8 +71,7 @@ def explain(found):
     lines = [f'"{THIS_COMPUTER}" uses the largest chat model on this computer and sends nothing outside']
     far = [item for item in found if item['where'] == OUTSIDE]
     received = ', '.join(RECEIVES_WORDS[kind] for kind in RECEIVES)
-    learns = {'may_learn': ' and may keep it and learn from it', 'unknown': '; whether it keeps or learns from it is not known'}
-    lines += [f'"{item["id"]}" is {item["name"]}, outside this computer: {item["provider"]} receives {received}{learns[item["prompt_use"]]}'
+    lines += [f'"{item["id"]}" is {item["name"]}, outside this computer: {item["provider"]} receives {received}; {terms_words(item["terms"])}'
               for item in far[:MOST_NAMED]]
     more = f' {len(far) - MOST_NAMED} more connected models are listed under teachers by /api/v1/model-specs/draft/.' if len(far) > MOST_NAMED else ''
     return ('Choose who writes the examples and send it as teacher_model. ' + '. '.join(lines) + '.' + more
@@ -87,6 +104,26 @@ def choose(tenant, project, wanted):
 def recorded(build):
     """The choice as shown to people. Builds started before it was saved say so instead of guessing."""
     return build.teacher_choice or {'where': NOT_RECORDED}
+
+
+def writer(build):
+    """The teacher that wrote a build's examples, as its dataset and the model's passport name it (data/row_sources.py)."""
+    from modelanvil.runners import model_terms
+    from modelanvil.runners.models import ModelVersion
+    choice = recorded(build)
+    if choice['where'] == OUTSIDE:
+        return {'id': f'{choice["host"]}/{choice["upstream_model"]}', 'where': OUTSIDE, 'name': choice['name'], 'provider': choice['provider'],
+                'model': choice['upstream_model'], 'terms': choice.get('terms') or model_terms.unknown()}
+    try:
+        version = ModelVersion.all_objects.select_related('model').filter(tenant_id=build.tenant_id, model_version_id=uuid.UUID(build.teacher_model)).first()
+    except ValueError:
+        version = None
+    if version is None:
+        return {'id': 'not_recorded', 'where': NOT_RECORDED, 'name': '', 'provider': '', 'model': '', 'terms': model_terms.unknown()}
+    source = (version.metadata or {}).get('source') or {}
+    return {'id': str(version.model_version_id), 'where': THIS_COMPUTER, 'name': version.model.name, 'provider': '',
+            'model': '@'.join(str(part) for part in (source.get('repo_id'), source.get('revision')) if part) or f'{version.model.name} r{version.revision_no}',
+            'terms': model_terms.local(version)}
 
 
 def in_plan(choice):

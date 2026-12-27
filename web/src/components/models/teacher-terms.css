@@ -1,0 +1,9 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .teacher-terms, .written-by { display: grid; gap: var(--space-8); min-width: 0; font-size: var(--type-13); overflow-wrap: anywhere; }
+  .teacher-terms p, .written-by p { margin: 0; }
+  .teacher-terms ul, .written-by ul { display: grid; gap: var(--space-4); margin: 0; padding-inline-start: var(--space-16); }
+  .teacher-terms-links { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-12); }
+  .teacher-terms-links a { display: inline-flex; align-items: center; gap: var(--space-4); }
+  .written-by h4 { margin: 0; font-size: var(--type-14); }
+}

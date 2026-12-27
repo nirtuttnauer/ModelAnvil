@@ -39,7 +39,11 @@ export type SpecPlan = {
 /** One answer to "who writes the examples?" (modelanvil/builds/teachers.py). */
 export type TeacherOption = { id: string; where: 'this_computer' | 'outside'; name: string; provider?: string; host?: string;
   /** What leaves this computer. */ receives: TeacherReceives[];
-  prompt_use?: 'may_learn' | 'unknown' };
+  terms?: ModelTerms; /** On the answer "this computer": the terms of each model here, by its id. */ model_terms?: Record<string, ModelTerms> };
+/** What is known about a model's terms (modelanvil/runners/model_terms.py). Unknown never means "no limits". */
+export type ModelTerms = { reviewed: boolean; changed?: boolean; license: string; license_link: string; link: string; checked_on: string | null;
+  open: TermsAnswer; learns_from_prompts: TermsAnswer; limits_training: TermsAnswer };
+export type TermsAnswer = 'yes' | 'no' | 'unknown';
 export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';
 export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
 

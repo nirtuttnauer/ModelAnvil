@@ -243,7 +243,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {unmet.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
-          <TeacherChoice value={writer} local={local} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />
+          <TeacherChoice value={writer} local={local} localTerms={draft?.teachers?.find(item => item.where === 'this_computer')?.model_terms} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}

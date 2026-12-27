@@ -62,7 +62,7 @@ def configured(tenant, project):
         for model, api_key in offered.values():
             identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:opencode:{model["id"]}'))
             result[identifier] = {'name': model['name'], 'endpoint': opencode.ENDPOINT, 'model': model['id'],
-                                  'credential_id': 'opencode', 'free': model['free'], 'api_key': api_key}
+                                  'credential_id': 'opencode', 'free': model['free'], 'says_open': model.get('says_open'), 'api_key': api_key}
     return result
 
 
@@ -99,7 +99,7 @@ def accessible_request(record, tenant, project):
     try:
         value = resolve(record.provider_snapshot['id'], tenant, project)
         # OpenCode's program and its model list name the same model differently.
-        ignored = {'reported_model', *(('name', 'free') if value['endpoint'] == opencode.ENDPOINT else ())}
+        ignored = {'reported_model', *(('name', 'free', 'says_open') if value['endpoint'] == opencode.ENDPOINT else ())}
         now = public_target(record.provider_snapshot['id'], value)
         return all(now.get(k) == record.provider_snapshot.get(k) for k in (set(now) | set(record.provider_snapshot)) - ignored)
     except (ValueError, KeyError):
