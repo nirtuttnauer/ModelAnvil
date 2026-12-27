@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Clone a pinned SHA, run the documented README install, and train SmolLM2-135M on CPU.
+"""Clone a pinned SHA, run the documented install, and train SmolLM2-135M on CPU.
 
-The install commands are the fenced block marked in README.md. No Hub token is
+The install commands are the fenced block marked in docs/engineering/developer-guide.md. No Hub token is
 read or sent. A failed download, or a file that does not match the pinned
 checksum, exits non-zero before any training step. After those steps, the
 native export is loaded in separate processes by scripts/verify_cpu_export.py
@@ -27,6 +27,7 @@ INSTALL_START = "<!-- golden-path-install:start -->"
 INSTALL_END = "<!-- golden-path-install:end -->"
 TRAIN_START = "<!-- golden-path-train:start -->"
 TRAIN_END = "<!-- golden-path-train:end -->"
+GUIDE = "docs/engineering/developer-guide.md"
 _SHA = re.compile(r"[0-9a-f]{40}")
 _FENCE = re.compile(r"```sh\n(.*?)```", re.DOTALL)
 
@@ -35,13 +36,13 @@ def fenced_commands(text: str, start: str, end: str) -> list[str]:
     begin = text.find(start)
     stop = text.find(end, begin + len(start) if begin >= 0 else 0)
     if begin < 0 or stop < 0:
-        raise ValueError("README is missing the documented golden-path commands.")
+        raise ValueError("The developer guide is missing the documented golden-path commands.")
     match = _FENCE.search(text[begin + len(start) : stop])
     if match is None:
-        raise ValueError("README golden-path block has no shell fence.")
+        raise ValueError("The golden-path block has no shell fence.")
     commands = [line.strip() for line in match.group(1).splitlines() if line.strip() and not line.strip().startswith("#")]
     if not commands:
-        raise ValueError("README golden-path block is empty.")
+        raise ValueError("The golden-path block is empty.")
     return commands
 
 
@@ -54,7 +55,7 @@ def train_command(text: str, steps: int) -> str:
         raise ValueError(f"Golden path trains 1–{MAX_STEPS} CPU steps.")
     commands = fenced_commands(text, TRAIN_START, TRAIN_END)
     if len(commands) != 1 or "--steps" not in commands[0]:
-        raise ValueError("README training block must be one command with --steps.")
+        raise ValueError("The training block must be one command with --steps.")
     updated, count = re.subn(r"--steps\s+\d+", f"--steps {steps}", commands[0], count=1)
     if count != 1 or f"--steps {steps}" not in updated:
         raise ValueError("Could not set the documented training step count.")
@@ -361,10 +362,13 @@ def orchestrate(sha: str, steps: int) -> int:
     print(f"cloning {sha} into {destination}", flush=True)
     try:
         clone_sha(sha, destination)
-        readme = (destination / "README.md").read_text(encoding="utf-8")
-        for command in install_commands(readme):
+        guide = destination / GUIDE
+        if not guide.exists():  # commits before the guide kept these blocks in the README
+            guide = destination / "README.md"
+        documented = guide.read_text(encoding="utf-8")
+        for command in install_commands(documented):
             run_shell(command, destination)
-        run_shell(train_command(readme, steps), destination)
+        run_shell(train_command(documented, steps), destination)
     except SystemExit as exc:
         print(exc, file=sys.stderr)
         print(f"golden path left the checkout at {destination}", file=sys.stderr)

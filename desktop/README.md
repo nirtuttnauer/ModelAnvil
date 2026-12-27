@@ -1,12 +1,42 @@
 # ModelAnvil desktop app
 
 A native app for macOS, Windows and Linux. Install it and open it: no Python,
-Node, Docker or terminal needed. It runs the same Django API and React web app
+Node, Docker or terminal needed. To train, it downloads a training runtime. It runs the same Django API and React web app
 as a server install, on your own computer, signed in to a private workspace.
 
 | Starting | Signed in on first launch | If the backend can't start |
 | --- | --- | --- |
 | ![Splash window](docs/splash.png) | ![Workspace window](docs/workspace.png) | ![Startup error](docs/startup-error.png) |
+
+## Opening it the first time
+
+The installers are not signed by Apple or Microsoft yet, so your computer
+asks you to confirm the first time. Download them only from the
+[releases page](https://github.com/nirtuttnauer/ModelAnvil/releases).
+
+**Mac**
+
+1. Open the `.dmg` file and drag ModelAnvil to Applications.
+2. Open ModelAnvil. The Mac says it can't check the app. Close that message.
+3. Open System Settings, choose Privacy & Security, and scroll down to
+   Security.
+4. Next to the message about ModelAnvil, click **Open Anyway**. The button
+   stays there for about an hour after step 2.
+5. Confirm, and enter your password if asked. From now on it opens normally.
+
+These are [Apple's own steps](https://support.apple.com/en-us/102445).
+Control-click no longer skips them on macOS Sequoia (15) and later.
+
+**Windows**
+
+1. Open the `x64-setup.exe` file.
+2. If a blue "Windows protected your PC" window appears, click **More info**,
+   then **Run anyway**.
+
+**Linux**
+
+Install the file with your package manager: `sudo apt install ./ModelAnvil_*_amd64.deb`
+or `sudo dnf install ./ModelAnvil-*.x86_64.rpm`.
 
 ## How it works
 
@@ -226,8 +256,8 @@ Either way CI signs the app, both installers and the bundled `python.exe`.
 ## Not done yet
 
 - Installers are signed only once the secrets above are added. Until then
-  macOS asks you to confirm the first open (Control-click > Open), and
-  Windows SmartScreen shows a warning.
+  macOS and Windows ask people to confirm the first start; see
+  [Opening it the first time](#opening-it-the-first-time).
 - Updates need the signing key above before the first release that should
   offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
   they ask for an administrator password.

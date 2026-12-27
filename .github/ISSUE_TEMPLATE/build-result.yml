@@ -1,0 +1,56 @@
+name: My build result
+description: You trained a model. Tell us how it did, good or bad
+title: "Build result: "
+labels: ["build result"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. Results that went badly help the most. **This page is public:** describe your examples, but do not paste private ones, API keys or passwords.
+        When to expect an answer: [What happens to your report](https://github.com/nirtuttnauer/ModelAnvil/blob/main/CONTRIBUTING.md#what-happens-to-your-report).
+  - type: input
+    id: job
+    attributes:
+      label: What is the model's job?
+      placeholder: Sort customer messages into billing, bugs and other
+    validations:
+      required: true
+  - type: dropdown
+    id: examples
+    attributes:
+      label: Where did the examples come from?
+      options:
+        - My own
+        - A teacher model wrote them
+        - Both
+        - The sample dataset
+    validations:
+      required: true
+  - type: input
+    id: score
+    attributes:
+      label: The score, with the number of test cases
+      placeholder: "My model 24 of 30, base model 17 of 30"
+    validations:
+      required: true
+  - type: dropdown
+    id: use
+    attributes:
+      label: Would you use this model?
+      options:
+        - "Yes"
+        - Not yet
+        - "No"
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why, or why not?
+  - type: input
+    id: version
+    attributes:
+      label: ModelAnvil version and computer
+      placeholder: "0.2.1, Mac Studio M2, 64 GB"
+    validations:
+      required: true

@@ -206,8 +206,8 @@ export const es: Messages = {
   'shortcuts.nextSample': 'Muestra siguiente',
   'shortcuts.moveSamples': 'Cambiar de muestra',
 
-  'welcome.headline': 'Ajusta un LLM con tus propios datos.',
-  'welcome.lede': 'Elige un modelo preentrenado, sube tus ejemplos y entrena en este equipo. ModelAnvil se encarga de la configuración.',
+  'welcome.headline': 'Tus ejemplos, tu prueba, tu modelo.',
+  'welcome.lede': 'ModelAnvil entrena un modelo de lenguaje pequeño para una sola tarea en tu propio equipo y luego comprueba con una prueba honesta si ha mejorado.',
   'welcome.step1': 'Elige tu modelo', 'welcome.step2': 'Añade tu conjunto de datos', 'welcome.step3': 'Revisa y entrena',
   'welcome.createTitle': 'Crea tu espacio de trabajo',
   'welcome.signInTitle': 'Hola de nuevo',
