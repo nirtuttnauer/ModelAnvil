@@ -50,8 +50,11 @@ Always give the number of cases, and say "early run" for anything under 30 blind
 | --- | --- | --- |
 | Guided training, October 2026 | "In an early run, 60 examples trained in about three minutes on one Mac. The model then answered six reworded questions as expected. Six questions are too few to prove much." | [Report](../engineering/verification/defaults-fresh-account-2026-10-15/report.md) |
 | First two full builds, December 2026 | "In the first early run the trained model lost, 1 of 4 blind cases against 2 of 4 for its base model. In the second it got 9 of 9 against 4 of 9." Say both, and say that the teacher wrote the test. | [Pull request 331](https://github.com/nirtuttnauer/ModelAnvil/pull/331) |
+| Third full build, December 2026 | "In an early run, the trained model got 8 of 9 blind cases right and its base model 5 of 9. Nine cases are too few to tell." Say that a teacher model wrote the test. | [Every case](../images/scorecard.json), [scorecard](../images/scorecard-light.png) |
 
-Why 9 of 9 is not proof: only five cases differ between the two models, and an exact paired test gives p = 0.0625. "Better" needs at least 30 blind cases and p below 0.05.
+Why 9 of 9 is not proof: only five cases differ between the two models, and an exact paired test gives p = 0.0625. "Better" needs at least 30 blind cases and p below 0.05. The app follows the same rule, and says one of four things: "Better than the base model", "Worse than the base model", "No clear difference" or "Too few cases to tell". Use those words for a result.
+
+The third build is still marked as in use on its scorecard, because it was made before that rule. A build made now with nine cases is not put to work by itself.
 
 ## Sentences we do not use
 

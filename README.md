@@ -24,7 +24,12 @@ No examples yet? Describe the job in a sentence, and a teacher model writes the 
 
 ### A real result
 
-In an early run, 60 examples trained in about three minutes on one Mac. The model then answered six reworded questions as expected. Six questions are too few to prove much. [Read the full report](docs/engineering/verification/defaults-fresh-account-2026-10-15/report.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/scorecard-top-dark.png">
+  <img src="docs/images/scorecard-top-light.png" alt="Scorecard: too few cases to tell. Trained model 8 of 9 right, base model 5 of 9." width="912">
+</picture>
+
+An early run, as the app shows it. The trained model got 8 of 9 blind cases right and its base model 5 of 9. Nine cases are too few to tell, and the app says so. A teacher model wrote this test. See the [whole scorecard](docs/images/scorecard-light.png) and [every case](docs/images/scorecard.json).
 
 ## Will it work on my computer?
 
