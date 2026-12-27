@@ -139,6 +139,21 @@ class LocalModelTests(BuildFixture):
             with self.assertRaises(ValueError):  # access and state are still checked every time
                 check()
 
+    def test_both_models_start_over_on_the_cpu_when_the_gpu_refuses_the_second(self):
+        from modelanvil.agent_access import tools
+        build, asked, real = self.ready_to_score(cases=3), [], tools._chat
+
+        def chat(ctx, model, *args, seed=None, device=None):
+            asked.append((self.models.index(model), device))
+            if device and model == self.models[1]:
+                raise tools.ToolError('MPS process memory headroom is insufficient for this snapshot.')
+            return real(ctx, model, *args, seed=seed)
+        with patch.object(pipeline, 'gpu_for', return_value='mps:0'), patch.object(tools, '_chat', side_effect=chat):
+            done = pipeline.advance(build.pk)
+        self.assertEqual((done.step, len(done.result['cases'])), ('package', 3), done.error)
+        self.assertEqual(asked, [(0, 'mps:0')] * 3 + [(1, 'mps:0'), (1, None)] + [(0, None)] * 3 + [(1, None)] * 3)
+        self.assertNotIn('answers_on_cpu', done.result)
+
     def test_a_busy_computer_pauses_a_build_and_it_carries_on_where_it_was(self):
         build = self.ready_to_score()
         original, calls = inference.generate, []
@@ -150,7 +165,8 @@ class LocalModelTests(BuildFixture):
                     self.fail('the second lease must be refused')
             return original(*args, **kwargs)
         with patch('modelanvil.api.views.model_workspace.generate', side_effect=two_then_busy):
-            paused = pipeline.advance(build.pk)
+            self.assertIsNone(pipeline.advance(build.pk))  # no work done, so the runner waits its usual interval
+        paused = ModelBuild.all_objects.get(pk=build.pk)
         self.assertEqual((paused.status, paused.step, paused.error), ('running', 'evaluate', ''))
         self.assertIn('busy', pipeline._step(paused, 'evaluate')['note'])
         self.assertIsNone(paused.claimed_until)

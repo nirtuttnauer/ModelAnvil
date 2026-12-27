@@ -32,6 +32,9 @@ HEAVY = ('write', 'evaluate')
 RETRY_SECONDS = (2, 15, 60)
 # An unclaimed build that a runner has not touched for this long has no runner.
 STALLED_AFTER = timedelta(seconds=60)
+# Refusals that say the GPU can't hold or run the model, so the CPU is worth trying. Anything else would fail there too.
+GPU_REFUSED = re.compile(r'could not load or generate|memory|non-finite|\bGPU\b|\bMPS\b|\bCUDA\b|\bdevice\b', re.I)
+ON_CPU = ' The GPU could not run it, so it runs on the CPU, which is slower.'
 SEEDS_PER_EXAMPLE = 8  # more sampled calls than one example can make, so a resumed run never repeats a seed
 TITLES = {'write': 'Write examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
           'evaluate': 'Score against the base model', 'package': 'Package', 'deploy': 'Deploy'}
@@ -134,7 +137,7 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
     next seed (still reproducible for a build); greedy calls (temperature 0) need none.
 
     ``place`` is ``{'device': ...}``. When the GPU refuses the model (usually memory) the call moves to the CPU, and
-    so does every later call sharing that ``place``, so two compared models always run on the same device.
+    so does every later call sharing that ``place``; ``place['moved']`` then says so. Other failures are tried once more.
     ``beat`` is called before each question to renew the build's claim.
     """
     from modelanvil.agent_access.tools import ToolError, _chat
@@ -142,7 +145,7 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
     place = {'device': None} if place is None else place
 
     def ask(messages, max_tokens, temperature, sample_seed):
-        waits = iter(RETRY_SECONDS)
+        waits, again = iter(RETRY_SECONDS), True
         while True:
             beat()
             try:
@@ -151,8 +154,13 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
                 if is_busy(exc):
                     raise Paused from None
                 if place['device']:
-                    place['device'] = None
-                    continue
+                    if GPU_REFUSED.search(f'{exc.message} {exc.details or ""}'):
+                        place.update(device=None, moved=True)
+                        continue
+                    if again:
+                        again = False
+                        time.sleep(RETRY_SECONDS[0])
+                        continue
                 wait = next(waits, None) if 'External ' in exc.message else None
                 if wait is None:
                     raise
@@ -261,7 +269,7 @@ def step_write(build, ctx):
         verified = sum(e['status'] == 'verified' for e in examples)
         planned = build.spec['examples']
         extra = ' Writing more for the labels that are short.' if done > planned else ''
-        _mark(build, 'write', 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}')
+        _mark(build, 'write', 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}{ON_CPU if place.get("moved") else ""}')
         build.examples = examples
         build.result = {**build.result, 'dimensions': dimensions}
         build.save(update_fields=['examples', 'result', 'steps', 'updated_at'])
@@ -269,10 +277,11 @@ def step_write(build, ctx):
     def cancelled():
         return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
+    place = {'device': gpu_for(ctx, model)}
     try:
         # Every finished example is saved, so a build that was paused or restarted carries on after the last one.
         chat = chat_with(ctx, model, seed=build_seed(build) + SEEDS_PER_EXAMPLE * len(build.examples),
-                         place={'device': gpu_for(ctx, model)}, beat=lambda: _renew(build))
+                         place=place, beat=lambda: _renew(build))
         written = teacher.write_examples(brief_for(build.spec), chat, progress=progress, cancelled=cancelled,
                                          dimensions=build.result.get('dimensions'), done=build.examples)
     except teacher.TeacherError as exc:
@@ -397,25 +406,34 @@ def step_evaluate(build, ctx):
     config, cases = scorer_config(build.spec), []
     limit = answer_tokens(build.test_cases)
     instructions = base_instructions(build.spec)
-    place = {'device': gpu_for(ctx, base, trained)}
+    answers = {'base': [], 'trained': [], **(build.result.get('answers') or {})}
+    # Both models answer on the same device, also when a restart comes between their answers.
+    moved = bool(build.result.get('answers_on_cpu'))
+    place = {'device': None if moved else gpu_for(ctx, base, trained), 'moved': moved}
     prompts = [[{'role': 'user', 'content': case['input']}] for case in build.test_cases]
     system = {'role': 'system', 'content': instructions}
     # One model at a time, all its answers in a row: each model is loaded once instead of once per question.
-    answers = {'base': [], 'trained': [], **(build.result.get('answers') or {})}
-    for side, model, title, messages in (('base', base, 'Base model', [[system, *prompt] for prompt in prompts]),
-                                         ('trained', trained, 'Your model', prompts)):
-        ask = chat_with(ctx, model, place=place, beat=lambda: _renew(build))
-        for prompt in messages[len(answers[side]):]:
-            answers[side].append(ask(prompt, limit, 0.0))
-            _mark(build, 'evaluate', 'running', f'{title}: {len(answers[side])} of {len(prompts)} test cases answered.')
-            build.result = {**build.result, 'answers': answers}
-            build.save(update_fields=['result', 'steps', 'updated_at'])
+    sides = [(side, title, messages, chat_with(ctx, model, place=place, beat=lambda: _renew(build)))
+             for side, model, title, messages in (('base', base, 'Base model', [[system, *prompt] for prompt in prompts]),
+                                                  ('trained', trained, 'Your model', prompts))]
+    while unfinished := next((side for side in sides if len(answers[side[0]]) < len(prompts)), None):
+        side, title, messages, ask = unfinished
+        reply = ask(messages[len(answers[side])], limit, 0.0)
+        if place['moved'] and not moved:
+            # Answers from the GPU can't be compared with answers from the CPU, so both models start over there.
+            moved, answers = True, {'base': [], 'trained': []}
+        else:
+            answers[side].append(reply)
+        _mark(build, 'evaluate', 'running', f'{title}: {len(answers[side])} of {len(prompts)} test cases answered.{ON_CPU if moved else ""}')
+        build.result = {**build.result, 'answers': answers, 'answers_on_cpu': moved}
+        build.save(update_fields=['result', 'steps', 'updated_at'])
     for case, base_answer, trained_answer in zip(build.test_cases, answers['base'], answers['trained'], strict=True):
         base_score, base_passed = score(base_answer, case['expected'], build.spec['metric'], config)
         trained_score, trained_passed = score(trained_answer, case['expected'], build.spec['metric'], config)
         cases.append({**case, 'base_answer': base_answer, 'trained_answer': trained_answer, 'base_passed': bool(base_passed),
                       'trained_passed': bool(trained_passed), 'base_score': base_score, 'trained_score': trained_score})
     build.result.pop('answers', None)
+    build.result.pop('answers_on_cpu', None)
     summary = {**verdict(cases), 'base_instructions': instructions}
     build.result = {**build.result, 'evaluation': summary, 'cases': cases}
     words = {'better': 'Training clearly helped', 'worse': 'Training made it worse', 'unclear': 'No clear difference'}[summary['outcome']]
@@ -492,6 +510,7 @@ def advance(build_pk, *, heavy=True):
     def cancelled():
         return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
+    paused = False
     try:
         build.started_at = build.started_at or timezone.now()
         build.status = 'running'
@@ -504,6 +523,7 @@ def advance(build_pk, *, heavy=True):
         ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
         raise
     except Paused:
+        paused = True
         _mark(build, build.step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
     except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
@@ -523,7 +543,8 @@ def advance(build_pk, *, heavy=True):
         _finish(build, 'cancelled')
     build.claimed_until = None
     build.save()
-    return build
+    # A paused build did nothing, so the runner waits its usual interval instead of coming straight back.
+    return None if paused else build
 
 
 def run_due(*, limit=20, heavy=True):

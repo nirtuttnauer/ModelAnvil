@@ -6,7 +6,9 @@ Available where ``MODELANVIL_OPENCODE`` allows it (the desktop app by default, b
 would otherwise spend its owner's account), and only for models the project ticks in its privacy settings.
 """
 from contextlib import contextmanager
+from functools import lru_cache
 import json
+import logging
 import os
 import re
 import shutil
@@ -18,12 +20,15 @@ import time
 
 from django.conf import settings
 
+log = logging.getLogger(__name__)
 #: An app started from the desktop has none of the places OpenCode installs to on its PATH.
 _PLACES = ('~/.opencode/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin')
 #: Openly released families. The closed ones OpenCode also sells don't allow training another model on their answers.
 _OPEN = re.compile(r'^(deepseek|qwen|kimi|glm|minimax|mimo|hy\d|nemotron|mistral|ministral|devstral|longcat|step|gpt-oss|gemma|llama)')
 #: Stands where a hosted provider has its address.
 ENDPOINT = 'opencode'
+#: Models that think at length unless told otherwise. OpenCode 2 lists no details, so the ones checked by hand stand here.
+_LESS_THINKING = {'deepseek-v4.1-flash': 'low', 'deepseek-v4.1-flash-free': 'low'}
 LIST_SECONDS = 600
 RETRY_LIST_SECONDS = 60
 ANSWER_SECONDS = 180
@@ -40,16 +45,62 @@ def _path():
     return os.pathsep.join([os.environ.get('PATH', ''), *(os.path.expanduser(place) for place in _PLACES)])
 
 
-def _environment(config=None):
+def _environment(version, config=None):
     # The program gets this computer's ordinary environment, without the server's own settings and secrets.
     kept = {k: v for k, v in os.environ.items() if not k.startswith(('MODELANVIL_', 'DJANGO_', 'DATABASE_', 'OPENCODE_CONFIG'))}
-    # Questions stay out of the person's OpenCode history, and no project's own configuration is picked up.
-    return {**kept, 'PATH': _path(), 'OPENCODE_DB': ':memory:', 'OPENCODE_DISABLE_PROJECT_CONFIG': '1', 'OPENCODE_DISABLE_AUTOUPDATE': '1',
-            **({'OPENCODE_CONFIG_CONTENT': config} if config else {})}
+    # OpenCode 1 keeps no history this way. OpenCode 2 would lose the sign-in too, so there each session is deleted afterwards.
+    history = {'OPENCODE_DB': ':memory:'} if version == 1 else {}
+    return {**kept, 'PATH': _path(), 'OPENCODE_DISABLE_PROJECT_CONFIG': '1', 'OPENCODE_DISABLE_AUTOUPDATE': '1',
+            **history, **({'OPENCODE_CONFIG_CONTENT': config} if config else {})}
+
+
+def _run(executable, version, *arguments):
+    """What a short command printed, or None when it failed."""
+    try:
+        done = subprocess.run([executable, *arguments], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30,
+                              stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), env=_environment(version))
+    except (OSError, subprocess.SubprocessError):
+        return None
+    return done.stdout if done.returncode == 0 else None
+
+
+@lru_cache(maxsize=4)
+def _version_of(executable, changed):
+    said = re.search(r'(\d+)\.\d+\.\d+', _run(executable, 1, '--version') or '')
+    return int(said[1]) if said else 2
+
+
+def _program():
+    """The installed program and its major version: 1 and 2 take different options. ``(None, 0)`` when there is none."""
+    executable = shutil.which('opencode', path=_path())
+    return (executable, _version_of(executable, os.stat(executable).st_mtime_ns)) if executable else (None, 0)
+
+
+def _offered(model, name, *, free, variant):
+    plan = ' Go' if model.startswith('opencode-go/') else ''
+    return {'id': model, 'name': f'{name} (OpenCode{plan})', 'free': free, 'variant': variant}
+
+
+def _ordered(found):
+    # The person's paid models first, then the free ones; by name within each.
+    return sorted(found, key=lambda m: (m['free'], m['name'].lower()))[:MOST_MODELS]
+
+
+def _is_free(name):
+    return name.endswith('-free') or name == 'big-pickle'
+
+
+def parse_ids(text):
+    """OpenCode 2's ``opencode models`` prints only ids, one a line."""
+    found = []
+    for provider, name in re.findall(r'^\s*(opencode[\w.-]*)/([\w.:-]+)\s*$', text, re.M):
+        if _is_free(name) or _OPEN.match(name):
+            found.append(_offered(f'{provider}/{name}', name, free=_is_free(name), variant=_LESS_THINKING.get(name, '')))
+    return _ordered(found)
 
 
 def parse_models(text):
-    """``opencode models --verbose`` prints each model's id on a line, then its details as JSON."""
+    """OpenCode 1's ``opencode models --verbose`` prints each model's id on a line, then its details as JSON."""
     decoder, found = json.JSONDecoder(), []
     for match in re.finditer(r'^([\w.-]+/\S+)\n(?=\{)', text, re.M):
         try:
@@ -58,29 +109,25 @@ def parse_models(text):
             continue
         provider, name = match[1].split('/', 1)
         cost = details.get('cost') or {}
-        free = cost.get('input') == 0 and cost.get('output') == 0 and (name.endswith('-free') or name == 'big-pickle')
+        free = cost.get('input') == 0 and cost.get('output') == 0 and _is_free(name)
         output = (details.get('capabilities') or {}).get('output') or {}
         if not provider.startswith('opencode') or not (free or _OPEN.match(name)) or output.get('text') is False or details.get('status') == 'deprecated':
             continue
         # Thinking costs time and money that short answers don't need.
         variant = next((v for v in ('none', 'minimal', 'low') if v in (details.get('variants') or {})), '')
-        shown = str(details.get('name') or name)[:120]
-        plan = ' Go' if provider == 'opencode-go' else ''
-        found.append({'id': match[1], 'name': f'{shown} (OpenCode{plan})', 'free': free, 'variant': variant})
-    # The person's paid models first, then the free ones; by name within each.
-    return sorted(found, key=lambda m: (m['free'], m['name'].lower()))[:MOST_MODELS]
+        found.append(_offered(match[1], str(details.get('name') or name)[:120], free=free, variant=variant))
+    return _ordered(found)
 
 
 def _read_list():
-    executable = shutil.which('opencode', path=_path())
+    executable, version = _program()
     if not executable:
         return []
-    try:
-        done = subprocess.run([executable, 'models', '--verbose'], capture_output=True, text=True, encoding='utf-8', errors='replace',
-                              timeout=30, stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), env=_environment())
-    except (OSError, subprocess.SubprocessError):
+    said = _run(executable, version, 'models', '--verbose') if version == 1 else _run(executable, version, 'models')
+    if said is None:
+        log.warning('OpenCode %s is installed but did not list its models', version)
         return None
-    return parse_models(done.stdout) if done.returncode == 0 else None
+    return parse_models(said) if version == 1 else parse_ids(said)
 
 
 def _refresh():
@@ -149,37 +196,46 @@ def _stop(process):
 
 def _reason(row):
     error = row.get('error') or {}
-    said = str((error.get('data') or {}).get('message') or error.get('name') or 'no reason given') if isinstance(error, dict) else str(error)
+    said = str((error.get('data') or {}).get('message') or error.get('message') or error.get('name') or 'no reason given') if isinstance(error, dict) else str(error)
     return re.sub(r'\b[\w-]*(?:sk|key|token)[-_][\w-]{8,}', '[hidden]', said, flags=re.I)[:300]
 
 
 @contextmanager
 def session(value, messages, *, temperature):
     """The same parts as a connected provider's stream; the answer arrives whole."""
-    executable = shutil.which('opencode', path=_path()) if enabled() else None
+    executable, version = _program() if enabled() else (None, 0)
     if not executable:
         raise ValueError('External generation failed: OpenCode is not installed on this computer.')
     system, text = _question(messages)
     model = value['model']
-    known = next((m for m in models() if m['id'] == model), {})
+    variant = next((m['variant'] for m in models() if m['id'] == model), '')
+    seen = {}
     with tempfile.TemporaryDirectory(prefix='modelanvil-chat-', ignore_cleanup_errors=True) as folder:
-        command = [executable, 'run', '--format', 'json', '--pure', '--agent', 'modelanvil', '--title', 'ModelAnvil', '--dir', folder,
-                   '--model', model, *(['--variant', known['variant']] if known.get('variant') else [])]
+        command = [executable, 'run', '--format', 'json', '--agent', 'modelanvil', '--title', 'ModelAnvil']
+        if version == 1:
+            command += ['--pure', '--dir', folder, '--model', model, *(['--variant', variant] if variant else [])]
+        else:
+            # On its own rather than through the person's background service, which would not get this configuration.
+            command += ['--standalone', '--archived', '--model', f'{model}#{variant}' if variant else model]
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                   encoding='utf-8', errors='replace', cwd=folder, env={**_environment(_config(system, temperature)), 'PWD': folder},
+                                   encoding='utf-8', errors='replace', cwd=folder, env={**_environment(version, _config(system, temperature)), 'PWD': folder},
                                    start_new_session=os.name == 'posix')
         timer = threading.Timer(ANSWER_SECONDS, _stop, [process])
         timer.start()
         try:
-            yield _parts(process, text, model)
+            yield _parts(process, text, model, seen)
         finally:
             timer.cancel()
             _stop(process)
             process.wait()
             process.stdout.close()
+            if version != 1 and re.fullmatch(r'ses_\w+', seen.get('session') or ''):
+                # Only the session this question made. Not waited for: it takes a second or two.
+                threading.Thread(target=_run, args=(executable, version, '--standalone', 'session', 'delete', seen['session']),
+                                 name='opencode-forget').start()
 
 
-def _parts(process, text, model):
+def _parts(process, text, model, seen):
     started = time.monotonic()
     try:
         process.stdin.write(text)
@@ -194,6 +250,7 @@ def _parts(process, text, model):
             continue
         if not isinstance(row, dict):
             continue
+        seen['session'] = row.get('sessionID') or seen.get('session')
         part = row.get('part') or {}
         if row.get('type') == 'text' and part.get('text'):
             said += len(part['text'])
@@ -209,6 +266,8 @@ def _parts(process, text, model):
             usage['total_tokens'] = usage['prompt_tokens'] + usage['completion_tokens']
         elif row.get('type') == 'error':
             failure = _reason(row)
+    if finish is None and said and process.wait() == 0:
+        finish = 'stop'
     if failure or finish is None:
         if not failure and time.monotonic() - started >= ANSWER_SECONDS:
             failure = 'the model took too long to answer'

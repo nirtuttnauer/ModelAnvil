@@ -222,7 +222,8 @@ class BuildFlowTests(TestCase):
              patch.object(tools, 'start_fine_tune', side_effect=[busy, {'run': {'run_id': 'r1'}, 'steps': 30}]):
             build = self.run_until(data['build_id'], step='train')
             for _ in range(2):
-                build = pipeline.advance(build.pk)
+                pipeline.advance(build.pk)
+            build.refresh_from_db()
             self.assertEqual((build.status, build.training_run), ('running', ''))
             self.assertIn('carries on by itself', pipeline._step(build, 'train')['note'])
             build = pipeline.advance(build.pk)
@@ -419,6 +420,18 @@ class RealRunFindingsTests(SimpleTestCase):
             pipeline.chat_with(ctx, 'base', place=place)([], 10, 0.0)
             pipeline.chat_with(ctx, 'trained', place=place)([], 10, 0.0)
         self.assertEqual(seen, [('base', 'mps:0'), ('base', None), ('trained', None)])
+        self.assertTrue(place['moved'])
+
+    def test_a_failure_that_is_not_about_the_gpu_does_not_move_the_night_to_the_cpu(self):
+        from modelanvil.agent_access import tools
+        place, seen = {'device': 'mps:0'}, []
+
+        def too_long(ctx, model, *args, seed=None, device=None):
+            seen.append(device)
+            raise tools.ToolError('Chat failed (HTTP 400): Validation failed.', {'error': {'details': 'Prompt and output must fit within 2048 tokens'}})
+        with patch.object(tools, '_chat', side_effect=too_long), patch.object(pipeline.time, 'sleep'), self.assertRaises(tools.ToolError):
+            pipeline.chat_with(object(), 'base', place=place)([], 10, 0.0)
+        self.assertEqual((seen, place), (['mps:0', 'mps:0'], {'device': 'mps:0'}))
 
     def test_teacher_is_the_strongest_model_and_warns_when_it_is_the_trained_one(self):
         build = ModelBuild(plan={'base_model': {'name': 'SmolLM2-1.7B-Instruct'}}, teacher_model='')

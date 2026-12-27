@@ -1,9 +1,10 @@
-"""The OpenCode program as a source of open models: a stand-in program that prints what the real one (1.19.6) prints."""
+"""The OpenCode program as a source of open models: a stand-in program that prints what the real ones (1.19.6 and 2.6.6) print."""
 import json
 import os
 from pathlib import Path
 import sys
 import tempfile
+import threading
 from unittest import skipIf
 from unittest.mock import patch
 import uuid
@@ -19,8 +20,17 @@ from modelanvil.runners import external_inference, opencode
 PROGRAM = '''#!%s
 import json, os, sys, time
 seen = os.environ['FAKE_OPENCODE_SEEN']
+here = os.path.dirname(seen)
+two = os.path.exists(os.path.join(here, 'two'))
+if sys.argv[1] == '--version':
+    print('2.6.6' if two else '1.19.6'); sys.exit()
+if two and set(sys.argv) & {'--verbose', '--pure', '--dir', '--variant'}:
+    sys.exit('Unrecognized flag')
+if sys.argv[1:4] == ['--standalone', 'session', 'delete']:
+    open(os.path.join(here, 'deleted'), 'a').write(sys.argv[4]); sys.exit()
 if sys.argv[1] == 'models':
-    print(open(os.path.join(os.path.dirname(seen), 'models.txt')).read())
+    listed = open(os.path.join(here, 'models.txt')).read()
+    print('\\n'.join(l for l in listed.splitlines() if '/' in l) if two else listed)
     sys.exit()
 text = sys.stdin.read()
 json.dump({'argv': sys.argv[1:], 'text': text, 'env': dict(os.environ), 'cwd': os.getcwd()}, open(seen, 'w'))
@@ -28,6 +38,8 @@ def say(kind, **rest):
     print(json.dumps({'type': kind, 'sessionID': 'ses_1', **rest}), flush=True)
 if 'fail' in text:
     say('error', error={'name': 'APIError', 'data': {'message': 'No region allowed for oc_sk_1a2b3c4d5e6f'}}); sys.exit(1)
+if 'limit' in text:
+    say('error', error={'type': 'provider.free-limit', 'message': 'Free usage limit reached', 'status': 429}); sys.exit(1)
 if 'hang' in text:
     time.sleep(30)
 if 'silent' in text:
@@ -112,6 +124,29 @@ class OpenCodeProgramTests(Installed, SimpleTestCase):
             self.ask('silent')
         with patch.object(opencode, 'ANSWER_SECONDS', 1), self.assertRaisesMessage(ValueError, 'took too long'):
             self.ask('hang')
+
+
+class OpenCodeTwoTests(Installed, SimpleTestCase):
+    def setUp(self):
+        super().setUp()
+        (self.root / 'two').touch()
+
+    def test_the_second_version_gets_its_own_options_and_its_session_is_deleted(self):
+        listed = {m['id']: m for m in opencode.models()}
+        self.assertEqual(set(listed), {'opencode/deepseek-v4.1-flash', 'opencode/kimi-k3', 'opencode-go/qwen3.8-flash', 'opencode/big-pickle',
+                                       'opencode/deepseek-v4.1-flash-free', 'opencode/glm-4'})
+        self.assertTrue(listed['opencode/big-pickle']['free'])
+        self.assertEqual(self.ask()[0], {'text': 'billing'})
+        for thread in threading.enumerate():
+            if thread.name == 'opencode-forget':
+                thread.join()
+        seen = json.loads(self.seen.read_text())
+        self.assertIn('--standalone', seen['argv'])
+        self.assertEqual(seen['argv'][-1], 'opencode/deepseek-v4.1-flash#low')
+        self.assertNotIn('OPENCODE_DB', seen['env'])
+        self.assertEqual((self.root / 'deleted').read_text(), 'ses_1')
+        with self.assertRaisesMessage(ValueError, 'Free usage limit reached'):
+            self.ask('limit')
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
