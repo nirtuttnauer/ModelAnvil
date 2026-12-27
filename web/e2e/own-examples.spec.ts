@@ -23,9 +23,12 @@ function tickets(): string {
 }
 
 test('a build from my own file: labels, checks, fixes, split and scorecard', async ({ page }) => {
+  // The build saves after every answer, and all tests share one SQLite file, so it slows down beside tests that write a lot.
+  test.setTimeout(180_000);
   await signUp(page, { name: 'Data Owner', email: uniqueEmail(), password: 'my-own-rows-123' });
   await openPage(page, 'training', 'Fine-tune');
   const card = page.locator('.describe-model');
+  await expect(card.getByLabel('What should your model do?'), 'the page opens at the description').toBeInViewport({ ratio: 1 });
   await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
 
   const choose = card.getByRole('region', { name: 'Use my examples' });
@@ -64,7 +67,7 @@ test('a build from my own file: labels, checks, fixes, split and scorecard', asy
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out2');
   await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
   const score = card.getByRole('region', { name: 'Scorecard' });
-  await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 40_000 });
+  await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 100_000 });
   await expect(score.getByText('The score measures agreement with your own answers.', { exact: false })).toBeVisible();
 });
 

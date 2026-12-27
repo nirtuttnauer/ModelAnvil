@@ -55,7 +55,9 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     catch (e) { setError(errorMessage(e)); }
   }
   useEffect(() => { onBusyChange(busy || source.checking); }, [busy, source.checking, onBusyChange]);
-  useEffect(() => { heading.current?.focus(); }, [stage]);
+  // Moving to another step puts the reader at its heading. Opening the page does not: that would scroll past the description above.
+  const shownStage = useRef(stage);
+  useEffect(() => { if (shownStage.current !== stage) { shownStage.current = stage; heading.current?.focus(); } }, [stage]);
   useEffect(() => { setPreview(null); setResumeJson(''); }, [mappingJson]);
   useEffect(() => {
     const controller = new AbortController();
