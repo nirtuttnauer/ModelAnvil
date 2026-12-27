@@ -6,6 +6,7 @@ from django.core.cache import cache
 from modelanvil.agent_access import tools as tool_module
 from modelanvil.agent_access.test_agent_access import AgentAccessTestCase
 from modelanvil.builds.models import ModelBuild
+from modelanvil.runners.training.managed import training_allowance
 
 TRAIN = ("modelanvil:read", "training:write")
 DESCRIPTION = "Sort support tickets into billing, access and technical, in English."
@@ -16,6 +17,7 @@ class BuildToolTests(AgentAccessTestCase):
         super().setUp()
         cache.clear()  # registration is rate limited per address, and every test here connects
         self._grants = {}
+        training_allowance(self.tenant.pk, allow_new=True)
 
     def call(self, name, arguments, scopes=TRAIN):
         if scopes not in self._grants:

@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { Button, Notice, TextControl } from '../ui';
 
-interface Connection { saved: boolean; needs_key_again: boolean; key_hint: string | null; covers_go: boolean }
+interface Connection { allowed: boolean; saved: boolean; needs_key_again: boolean; key_hint: string | null; covers_go: boolean }
 const PATH = '/api/v1/opencode-connection/';
 
 /** Add or remove the project's OpenCode API key. The key goes to the server once and never comes back. */
@@ -46,6 +46,7 @@ export function OpenCodeKey({ token, offline, onChange }: { token: string; offli
         {connection.covers_go && <p className="muted">OpenCode means its Go plan for coding agents, so choose pay-as-you-go models for long builds.</p>}
         <div data-ui="actions"><Button type="button" size="sm" disabled={busy} onClick={() => void send({ method: 'DELETE' }, 'Key removed from ModelAnvil. To stop it working anywhere, delete it in OpenCode too.')}>Remove key</Button></div>
       </>
+      : connection && !connection.allowed ? <p>The operator of this server does not allow OpenCode keys.</p>
       : connection && <form onSubmit={save}>
         {connection.needs_key_again && <Notice as="p" tone="error">The saved key can no longer be read. Add it again.</Notice>}
         <TextControl label="API key" type="password" name="opencode-api-key" autoComplete="off" spellCheck={false} maxLength={500} value={key} disabled={busy || offline} onChange={e => setKey(e.target.value)} />

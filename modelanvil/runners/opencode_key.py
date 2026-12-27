@@ -10,6 +10,7 @@ import json
 import logging
 import os
 import secrets
+import time
 import urllib.error
 import urllib.request
 
@@ -29,6 +30,8 @@ MOST_MODELS = 64
 MOST_BYTES = 8 * 1024 * 1024
 #: Thinking counts towards a model's output limit, so short answers need this much more room.
 THINKING_TOKENS = 4096
+#: Each thought token arrives as its own event of a few hundred bytes.
+MOST_STREAMED = 8 * 1024 * 1024
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -57,10 +60,13 @@ def _material():
             file.write(secrets.token_urlsafe(50))
     except FileExistsError:
         pass
-    value = path.read_text().strip()
-    if not value:
-        raise ValueError(f'The file that protects saved keys is empty: {path}. Delete it and add the key again.')
-    return value
+    for _ in range(40):  # another process may be writing it at this moment
+        value = path.read_text().strip()
+        if value:
+            return value
+        time.sleep(0.05)
+    log.error('The file that protects saved OpenCode keys is empty: %s', path)
+    raise ValueError('ModelAnvil could not read the file that protects saved keys. The server log says where it is.')
 
 
 def _box(tenant, project):
@@ -83,14 +89,24 @@ def _credential(tenant, project):
     return OpenCodeCredential.all_objects.filter(tenant_id=tenant, project_id=project).first() if tenant and project else None
 
 
+def _error(refusal):
+    """Whether a refusal is OpenCode's own, not one from something in between such as a firewall."""
+    with refusal:
+        try:
+            said = json.loads(refusal.read(65536))
+        except (OSError, ValueError):
+            return False
+    return isinstance(said, dict) and bool(said.get('error'))
+
+
 def check(key):
     """Ask OpenCode about a key. Returns whether its Go plan covers it; raises ValueError when it is not a working key."""
     try:
         with _open('/go/v1/usage', key, timeout=15):
             return True
     except urllib.error.HTTPError as exc:
-        exc.close()
-        if exc.code == 403:  # a working key without the Go plan
+        said = _error(exc)
+        if exc.code == 403 and said:  # OpenCode's own refusal: a working key without the Go plan
             return False
         if exc.code == 401:
             raise ValueError('OpenCode did not accept this key. Check it is copied in full and has not been removed.') from None
@@ -115,8 +131,8 @@ def status(tenant, project):
     """What the page may show: that a key is saved and its last four characters, never the key."""
     credential = _credential(tenant, project)
     if credential is None:
-        return {'saved': False, 'needs_key_again': False, 'key_hint': None, 'covers_go': False, 'verified_at': None}
-    return {'saved': True, 'needs_key_again': _unseal(credential) is None, 'key_hint': credential.key_hint, 'covers_go': credential.covers_go,
+        return {'allowed': settings.MODELANVIL_OPENCODE_KEYS, 'saved': False, 'needs_key_again': False, 'key_hint': None, 'covers_go': False, 'verified_at': None}
+    return {'allowed': settings.MODELANVIL_OPENCODE_KEYS, 'saved': True, 'needs_key_again': _unseal(credential) is None, 'key_hint': credential.key_hint, 'covers_go': credential.covers_go,
             'verified_at': credential.verified_at.isoformat() if credential.verified_at else None}
 
 
@@ -158,7 +174,7 @@ _listed = {provider: opencode.Listing(lambda provider=provider: _read(provider),
 def models(tenant, project):
     """``(key, models)`` for a project with a saved key, else ``(None, [])``. An offline project asks nothing."""
     from modelanvil.core.models import ProjectPrivacyPolicy
-    if settings.MODELANVIL_OFFLINE:
+    if settings.MODELANVIL_OFFLINE or not settings.MODELANVIL_OPENCODE_KEYS:
         return None, []
     credential = _credential(tenant, project)
     key = _unseal(credential) if credential else None

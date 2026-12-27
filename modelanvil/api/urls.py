@@ -175,6 +175,7 @@ urlpatterns = [
     path("model-builds/", model_builds.ModelBuilds.as_view()),
     path("model-builds/<uuid:build_id>/", model_builds.ModelBuildDetail.as_view()),
     path("model-builds/<uuid:build_id>/approve/", model_builds.ModelBuildApprove.as_view()),
+    path("model-builds/<uuid:build_id>/resume/", model_builds.ModelBuildResume.as_view()),
     path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
     path('updates/', api_health.updates, name='api-updates'),

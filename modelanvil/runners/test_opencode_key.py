@@ -33,7 +33,7 @@ LIST = {'data': [model('deepseek-v4.1-flash'), model('kimi-k3', capabilities={})
 @override_settings(ALLOWED_HOSTS=['testserver'], MODELANVIL_OPENCODE=False, MODELANVIL_OFFLINE=False)
 class OpenCodeKeyTests(TestCase):
     def setUp(self):
-        self.seen, self.usage, self.chat = [], 200, 200
+        self.seen, self.usage, self.chat, self.said = [], 200, 200, None
         owner = self
 
         class Handler(BaseHTTPRequestHandler):
@@ -49,14 +49,14 @@ class OpenCodeKeyTests(TestCase):
             def do_GET(self):
                 owner.seen.append((self.path, dict(self.headers), None))
                 if self.path.endswith('/usage'):
-                    return self.answer(owner.usage, json.dumps({'error': {'message': f'no {KEY}'}}).encode(), **({'Location': '/stolen'} if owner.usage == 302 else {}))
+                    return self.answer(owner.usage, owner.said or json.dumps({'error': {'message': f'no {KEY}'}}).encode(), **({'Location': '/stolen'} if owner.usage == 302 else {}))
                 self.answer(200, json.dumps(LIST).encode())
 
             def do_POST(self):
                 owner.seen.append((self.path, dict(self.headers), json.loads(self.rfile.read(int(self.headers['Content-Length'])))))
                 if owner.chat != 200:
                     return self.answer(owner.chat, KEY.encode())
-                rows = [{'choices': [{'delta': {'reasoning_content': 'hm'}}]}, {'choices': [{'delta': {'content': 'billing'}}]},
+                rows = [*[{'choices': [{'delta': {'reasoning_content': 'hm' * 100}}]}] * 4000, {'choices': [{'delta': {'content': 'billing'}}]},
                         {'choices': [{'delta': {}, 'finish_reason': 'stop'}], 'usage': {'prompt_tokens': 3, 'completion_tokens': 2, 'total_tokens': 9, 'cost': 0.1}}]
                 self.answer(200, b''.join(b'data: ' + json.dumps(row).encode() + b'\n\n' for row in rows) + b'data: [DONE]\n\n', 'text/event-stream')
 
@@ -150,7 +150,9 @@ class OpenCodeKeyTests(TestCase):
         self.assertNotIn('tools', body)
 
     def test_a_key_without_go_brings_pay_as_you_go_models_only(self):
-        self.usage = 403
+        self.usage, self.said = 403, b'<html>Blocked</html>'
+        self.assertIn('HTTP 403', self.save().content.decode())  # a firewall on the way says nothing about the key
+        self.said = None
         self.assertFalse(self.save().json()['covers_go'])
         self.assertEqual({t['model'].split('/')[0] for t in self.targets()}, {'opencode'})
 
@@ -173,6 +175,14 @@ class OpenCodeKeyTests(TestCase):
         self.assertEqual(self.client.delete('/api/v1/opencode-connection/').json()['saved'], False)
         self.assertFalse(OpenCodeCredential.all_objects.exists())
         self.assertEqual(self.ask(target).status_code, 404)
+
+    def test_the_operator_can_refuse_keys(self):
+        self.save()
+        with override_settings(MODELANVIL_OPENCODE_KEYS=False):
+            self.assertEqual(self.save().status_code, 400)
+            self.assertFalse(self.client.get('/api/v1/opencode-connection/').json()['allowed'])
+            self.assertEqual(self.targets(), [])
+            self.assertEqual(self.client.delete('/api/v1/opencode-connection/').status_code, 200)
 
     def test_a_changed_installation_secret_asks_for_the_key_again(self):
         with override_settings(MODELANVIL_SECRETS_KEY='first'):

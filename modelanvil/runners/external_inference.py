@@ -102,7 +102,7 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
             try:
                 if response.headers.get_content_type() != 'text/event-stream':
                     raise ValueError
-                yield parts(response, seconds=opencode.ANSWER_SECONDS, exact_usage=False)
+                yield parts(response, seconds=opencode.ANSWER_SECONDS, most=opencode_key.MOST_STREAMED, exact_usage=False)
             except Exception:
                 raise ValueError('External generation failed: OpenCode stopped before the answer was complete.') from None
         return
@@ -128,7 +128,7 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
         raise ValueError('External generation failed; check the selected endpoint, credential and provider limits.') from None
 
 
-def parts(response, seconds=60, exact_usage=True):
+def parts(response, seconds=60, most=256 * 1024, exact_usage=True):
     started = time.monotonic()
     pending, total, output_size = b'', 0, 0
     usage, finish, reported_model = None, None, None
@@ -140,7 +140,7 @@ def parts(response, seconds=60, exact_usage=True):
             raise ValueError('External stream ended without completion.')
         total += len(raw); pending += raw
         pending = pending.replace(b'\r\n', b'\n')
-        if total > 256 * 1024 or len(pending) > 65536:
+        if total > most or len(pending) > 65536:
             raise ValueError('External stream exceeded its size limit.')
         while b'\n\n' in pending:
             event, pending = pending.split(b'\n\n', 1)

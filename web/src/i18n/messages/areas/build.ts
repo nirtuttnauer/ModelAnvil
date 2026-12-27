@@ -28,6 +28,8 @@ export const build = {
   'build.state.done': ['done', 'הושלם', 'hecho', 'erledigt'],
   'build.state.skipped': ['skipped', 'דולג', 'omitido', 'übersprungen'],
   'build.state.failed': ['failed', 'נכשל', 'falló', 'fehlgeschlagen'],
+  'build.resume': ['Carry on from here', 'המשך מכאן', 'Continuar desde aquí', 'Von hier fortfahren'],
+  'build.resumeHint': ['Everything made so far is kept.', 'כל מה שנוצר עד עכשיו נשמר.', 'Se conserva todo lo hecho hasta ahora.', 'Alles bisher Erstellte bleibt erhalten.'],
   'build.cancel': ['Cancel build', 'ביטול הבנייה', 'Cancelar', 'Build abbrechen'],
   'build.stalled': ['Nothing is working on this build. Keep the ModelAnvil desktop app open, or run "python manage.py run_model_builds" where ModelAnvil is installed. It carries on from here.', 'שום דבר לא עובד על הבנייה הזו. השאירו את אפליקציית ModelAnvil פתוחה, או הריצו "python manage.py run_model_builds" במקום שבו ModelAnvil מותקן. היא תמשיך מכאן.', 'Nada está trabajando en esta construcción. Mantén abierta la app de escritorio de ModelAnvil o ejecuta "python manage.py run_model_builds" donde está instalado ModelAnvil. Continuará desde aquí.', 'Niemand arbeitet an diesem Build. Lassen Sie die ModelAnvil-Desktop-App geöffnet oder führen Sie dort, wo ModelAnvil installiert ist, "python manage.py run_model_builds" aus. Er macht hier weiter.'],
   'build.approveTitle': ['Check the blind test', 'בדקו את המבחן העיוור', 'Revisa la prueba ciega', 'Blindtest prüfen'],

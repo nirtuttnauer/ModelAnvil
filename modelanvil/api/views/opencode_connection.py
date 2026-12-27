@@ -41,6 +41,8 @@ class OpenCodeConnection(APIView):
         project = selected_project()
         form = KeyInput(data=request.data)
         form.is_valid(raise_exception=True)
+        if not settings.MODELANVIL_OPENCODE_KEYS:
+            raise serializers.ValidationError({'api_key': 'The operator of this server does not allow OpenCode keys (MODELANVIL_OPENCODE_KEYS).'})
         if settings.MODELANVIL_OFFLINE or ProjectPrivacyPolicy.all_objects.filter(tenant_id=project.tenant_id, project_id=project.pk, offline=True).exists():
             raise serializers.ValidationError({'api_key': 'This project is offline, so the key cannot be checked. Turn offline mode off first.'})
         key = form.validated_data['api_key']

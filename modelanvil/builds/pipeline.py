@@ -474,6 +474,16 @@ RUN = {'write': step_write, 'hold_out': step_hold_out, 'approve': step_approve, 
 # Driving builds
 # ---------------------------------------------------------------------------
 
+def resume(build, *, user=None, role=None):
+    """Carry a failed build on from the step that failed, with everything the earlier steps made."""
+    build.agent_key = issue_key(build, user=user, role=role)
+    if build.step == 'train':
+        build.training_run = ''  # the failed run stays on Fine-tune; the dataset is used again
+    build.status, build.error, build.finished_at, build.claimed_until = 'running', '', None, None
+    _step(build, build.step).update(state='pending', note='', started_at=None, finished_at=None)
+    build.save()
+
+
 def claim(build_pk, *, heavy=True):
     """Take a build for one unit of work, or None when it is finished, busy elsewhere, or (heavy=False) on a slow step."""
     now = timezone.now()

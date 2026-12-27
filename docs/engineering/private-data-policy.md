@@ -82,6 +82,8 @@ With `MODELANVIL_OPENCODE=1` (the desktop app's default; a server stays off, bec
 
 A project administrator can save an OpenCode API key under Settings > Privacy and data (`/api/v1/opencode-connection/`). Then ModelAnvil asks OpenCode's hosted models directly, without the program, also on a server where `MODELANVIL_OPENCODE` is off. Only paid models with open weights are listed; the free ones refuse every client but OpenCode itself. A model that both ways offer keeps one id, and the key is used for it. Each model must still be ticked before anything is sent.
 
+A server with production settings refuses keys until its operator sets `MODELANVIL_OPENCODE_KEYS=1`, because a saved key lets a project send its prompts and examples to OpenCode. The desktop app and a development install allow them; `MODELANVIL_OPENCODE_KEYS=0` turns that off, and saved keys then stay unused.
+
 - The key is checked once with OpenCode's usage address before it is saved. It is encrypted with a key derived from `MODELANVIL_SECRETS_KEY` (or `DJANGO_SECRET_KEY`) and the project, so it opens for no other project. A development install that still has the default secret makes a random one in `storage/opencode-sealing-key`, readable only by its owner. Someone who can read both the database and that secret can read the key.
 - No API response, audit entry, log line or workspace archive holds the key; the page shows its last four characters. Changing the installation's secret means adding the key again.
 - It is sent only to `https://opencode.ai/inference`, and never follows a redirect. Refusals name the reason by HTTP status, without the provider's own words.
