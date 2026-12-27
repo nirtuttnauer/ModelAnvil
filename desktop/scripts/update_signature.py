@@ -8,8 +8,8 @@
 The desktop app's updater accepts minisign signatures. The job that holds the
 real update key signs with this file instead of the Tauri command, so that no
 downloaded package ever runs where the key can be read. It needs only Python's
-standard library and the `openssl` command, version 3, which does the Ed25519
-arithmetic. The files are the same as those of `tauri signer`, which makes the
+standard library and the `openssl` command, version 3 or later, which does the
+Ed25519 arithmetic. The files are the same as those of `tauri signer`, which makes the
 real key pair.
 """
 
@@ -32,8 +32,10 @@ from pathlib import Path
 # DER around a raw Ed25519 private seed (RFC 8410) and a raw public key.
 PRIVATE_DER = bytes.fromhex("302e020100300506032b657004220420")
 PUBLIC_DER = bytes.fromhex("302a300506032b6570032100")
-# GitHub's macOS runners keep OpenSSL 3 here; /usr/bin/openssl is LibreSSL without Ed25519.
-OPENSSL = ("openssl", "/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl")
+# The first openssl on a runner can be too old, or LibreSSL without Ed25519 (macOS), so these are tried too.
+OPENSSL = ("openssl", "/opt/homebrew/opt/openssl@3/bin/openssl", "/usr/local/opt/openssl@3/bin/openssl",
+           "C:/Program Files/Git/mingw64/bin/openssl.exe", "C:/Program Files/Git/usr/bin/openssl.exe",
+           "C:/Program Files/OpenSSL/bin/openssl.exe")
 
 
 class SignatureError(Exception):
@@ -122,11 +124,18 @@ def read_private(text: str, password: str = "") -> PrivateKey:
 
 
 def _openssl(*arguments: str) -> subprocess.CompletedProcess:
+    seen = []
     for name in OPENSSL:
         program = shutil.which(name)
-        if program and "OpenSSL 3" in subprocess.run([program, "version"], capture_output=True, text=True).stdout:
+        if not program:
+            continue
+        version = subprocess.run([program, "version"], capture_output=True, text=True).stdout.strip()
+        found = re.match(r"OpenSSL (\d+)\.", version)
+        if found and int(found[1]) >= 3:
             return subprocess.run([program, *arguments], capture_output=True)
-    raise SignatureError("Signing and checking updates needs the openssl command, version 3.")
+        seen.append(f"{program} is {version or 'not usable'}")
+    raise SignatureError("Signing and checking updates needs the openssl command, version 3 or later. "
+                         + ("Found: " + "; ".join(seen) if seen else "None was found."))
 
 
 def _in_files(run, *contents: bytes):

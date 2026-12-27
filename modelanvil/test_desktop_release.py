@@ -283,6 +283,33 @@ AZURE = {
 }
 
 
+class OpensslTests(SimpleTestCase):
+    def choose(self, versions):
+        ran = []
+
+        def run(command, **options):
+            if command[1:] == ['version']:
+                return subprocess.CompletedProcess(command, 0, versions[command[0]], '')
+            ran.append(command[0])
+            return subprocess.CompletedProcess(command, 0, b'', b'')
+
+        with (mock.patch.object(signature.shutil, 'which', side_effect=lambda name: name if name in versions else None),
+              mock.patch.object(signature.subprocess, 'run', side_effect=run)):
+            signature._openssl('pkey')
+        return ran
+
+    def test_takes_the_first_openssl_that_knows_ed25519(self):
+        first, second = signature.OPENSSL[:2]
+        for version in ('OpenSSL 3.5.4 30 Sep 2025', 'OpenSSL 4.0.0 14 Apr 2026'):
+            self.assertEqual(self.choose({first: version}), [first])
+        for version in ('LibreSSL 3.3.6', 'OpenSSL 1.1.1w  11 Sep 2023', ''):
+            self.assertEqual(self.choose({first: version, second: 'OpenSSL 3.5.4 30 Sep 2025'}), [second])
+
+    def test_says_what_it_found_when_none_will_do(self):
+        with self.assertRaisesMessage(signature.SignatureError, 'LibreSSL 3.3.6'):
+            self.choose({signature.OPENSSL[0]: 'LibreSSL 3.3.6'})
+
+
 class WindowsSigningTests(SimpleTestCase):
     def test_unsigned_without_settings(self):
         self.assertIsNone(release.windows_signing({}))
