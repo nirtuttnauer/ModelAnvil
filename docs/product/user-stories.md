@@ -132,6 +132,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** reviewer, **I want** a workspace that shows only what my role allows **so that** I can review without seeing setup and training controls.
 - Reviewers see a "Review workspace" notice; setup and training actions are hidden.
 - The reviewer navigation shows Overview, Annotation, Evaluate and Release gate.
+- Blind tests that wait for approval are on the reviewer's Overview (see WS-11).
 
 ### WS-07 Celebrate milestones quietly
 **As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
@@ -147,7 +148,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-09 Roles are enforced everywhere
 **As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
-- Viewers are refused on every API write. Reviewers can only add labels and accept or reject decisions. A test walks every API route to keep this true.
+- Viewers are refused on every API write. Reviewers can only add labels, accept or reject decisions, and check and approve a blind test. A test walks every API route to keep this true.
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
@@ -160,6 +161,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Off in the single-user desktop app. Self-hosted installs run it as the `live` service.
 
 ---
+
+### WS-11 Let a teammate check the blind test
+**As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
+- Where: Overview, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
+- Viewers see the same test without anything to change.
+- The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
 
 ## 3. Data Lab
 
@@ -372,7 +380,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
-- "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+- "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on the Overview instead (see WS-11).
 
 ## 5. Run report
 

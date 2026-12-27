@@ -4,6 +4,7 @@ from django.test import TestCase, override_settings
 from modelanvil.builds import tests as flow
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
+from modelanvil.identity.models import ApiKey, Membership, Role, User, generate_api_key
 
 
 def example(message, target='billing', split='train'):
@@ -126,3 +127,43 @@ class ChangeCasesTests(BlindTestCase):
         self.waiting(cases=1)
         self.client.delete(f'{self.url}test-cases/c1/')
         self.assertIn('empty', self.client.post(f'{self.url}approve/').content.decode())
+
+
+class ReviewerTests(BlindTestCase):
+    """A reviewer owns the test with the team, but not the build around it."""
+
+    def sign_in(self, role, name):
+        user = User.objects.create(email=f'{role}@example.invalid', name=name)
+        Membership.objects.create(tenant=self.tenant, user=user, role=role)
+        secret, hashed = generate_api_key()
+        ApiKey.objects.create(tenant=self.tenant, name=role, role=role, created_by=user, secret_hash=hashed)
+        self.client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}', HTTP_X_PROJECT_ID=str(self.project.pk))
+
+    def test_a_reviewer_corrects_and_approves_and_is_named(self):
+        build = self.waiting()
+        self.sign_in(Role.REVIEWER, 'Rina Levi')
+        self.patch_case('c1', {'expected': 'billing'})
+        self.add_case('My card expired, how do I pay now?')
+        self.assertEqual(self.client.delete(f'{self.url}test-cases/c2/').status_code, 200)
+        for path in ('cancel', 'resume', 'deploy'):
+            self.assertEqual(self.client.post(f'{self.url}{path}/', {}, format='json').status_code, 403, path)
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json').status_code, 403)
+        approved = self.client.post(f'{self.url}approve/')
+        self.assertEqual(approved.status_code, 200, approved.content)
+        self.assertEqual(approved.json()['approved_by'], {'name': 'Rina Levi', 'agent': ''})
+        listed = self.client.get('/api/v1/model-builds/').json()['results'][0]
+        self.assertEqual((listed['approved_by']['name'], bool(listed['approved_at'])), ('Rina Levi', True))
+        build.refresh_from_db()
+        self.assertEqual((build.status, build.test_cases[0]['changed']['by']), ('running', 'Rina Levi'))
+
+    def test_a_viewer_reads_the_test_and_changes_nothing(self):
+        build = self.waiting()
+        self.sign_in(Role.VIEWER, 'Vera')
+        self.assertEqual(len(self.cases()), 3)
+        self.patch_case('c1', {'expected': 'billing'}, code=403)
+        self.add_case('My card expired, how do I pay now?', code=403)
+        self.assertEqual(self.client.delete(f'{self.url}test-cases/c1/').status_code, 403)
+        self.assertEqual(self.client.post(f'{self.url}approve/').status_code, 403)
+        before = build.test_cases
+        build.refresh_from_db()
+        self.assertEqual((build.status, build.test_cases, build.approved_by), ('waiting', before, {}))

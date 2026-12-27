@@ -18,7 +18,7 @@ from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import host_status, training_allowance
 
 SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_policy', 'error', 'created_at', 'started_at',
-           'finished_at', 'approved_at', 'training_run', 'dataset_revision')
+           'finished_at', 'approved_at', 'approved_by', 'training_run', 'dataset_revision')
 
 
 def summary(build):
@@ -140,29 +140,38 @@ def find_waiting(build_id):
     return build
 
 
-def actor_name(request):
+def actor(request):
+    """Who is asking: ``name`` is the person (or the key's name), ``agent`` the connected agent acting for them, if any."""
     from modelanvil.live.identity import display_name
-    return display_name(request.auth) if request.auth is not None else 'API key'
+    grant = getattr(request.auth, 'agent_grant', None)
+    return {'name': display_name(request.auth) if request.auth is not None else 'API key', 'agent': grant.client.name if grant else ''}
+
+
+def actor_name(request):
+    who = actor(request)
+    return f'{who["name"]} ({who["agent"]})' if who['agent'] else who['name']
 
 
 class ModelBuildApprove(APIView):
+    """POST approves the blind test as it stands, so the build trains. Checking a test is a review, so reviewers may do it."""
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
-    required_role = Role.ENGINEER
+    required_role = Role.REVIEWER
 
     @transaction.atomic
     def post(self, request, build_id):
         build = find_waiting(build_id)
         if not build.test_cases:
             raise serializers.ValidationError('The blind test is empty. Add cases or put removed ones back first.')
-        build.approved_at, build.status = timezone.now(), 'running'
-        build.save(update_fields=['approved_at', 'status', 'updated_at'])
+        build.approved_at, build.approved_by, build.status = timezone.now(), actor(request), 'running'
+        build.save(update_fields=['approved_at', 'approved_by', 'status', 'updated_at'])
+        record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases), 'agent': build.approved_by['agent']})
         return Response(detail(build))
 
 
 class ModelBuildTestCases(APIView):
     """POST adds a person's own case to a blind test that is waiting for approval."""
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
-    required_role = Role.ENGINEER
+    required_role = Role.REVIEWER
 
     @transaction.atomic
     def post(self, request, build_id):
@@ -175,7 +184,7 @@ class ModelBuildTestCases(APIView):
 class ModelBuildTestCase(APIView):
     """PATCH corrects a case, marks it as checked or puts a removed one back; DELETE removes it. Only before approval."""
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
-    required_role = Role.ENGINEER
+    required_role = Role.REVIEWER
 
     @transaction.atomic
     def patch(self, request, build_id, case_id):

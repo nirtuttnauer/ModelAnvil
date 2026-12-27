@@ -34,6 +34,7 @@ class ModelBuild(TenantContextModel):
     agent_key = models.ForeignKey('identity.ApiKey', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     created_by = models.CharField(max_length=128, blank=True)
     approved_at = models.DateTimeField(null=True, blank=True)
+    approved_by = models.JSONField(default=dict, blank=True)  # {'name', 'agent'}: the person, and the agent they approved through
     claimed_until = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)

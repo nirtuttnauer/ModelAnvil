@@ -17,6 +17,7 @@ export type BuildCase = { id: string; input: string; expected: string; target: s
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
+  /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
@@ -107,8 +108,10 @@ export function elapsedMinutes(start: string | null, end: string | null, now = D
   return Number.isFinite(from) && Number.isFinite(to) ? Math.max(1, Math.round((to - from) / 60000)) : null;
 }
 
-/** Link that opens a build on Fine-tune > Configure. */
-export const buildHash = (id: string) => `#training?tab=configure&build=${encodeURIComponent(id)}`;
+/** Link that opens a build on Fine-tune > Configure, or for reviewers and viewers, who do not have that page, on Overview. */
+export const buildHash = (id: string, reviewOnly = false) => `${reviewOnly ? '#overview?' : '#training?tab=configure&'}build=${encodeURIComponent(id)}`;
+/** The build an Overview link names, or an empty string. */
+export const overviewBuild = (hash: string) => /^#overview\?/.test(hash) ? new URLSearchParams(hash.split('?')[1]).get('build') ?? '' : '';
 
 const DAY = 24 * 60 * 60 * 1000;
 const NEEDS_YOU: BuildStatus[] = ['waiting', 'failed'];

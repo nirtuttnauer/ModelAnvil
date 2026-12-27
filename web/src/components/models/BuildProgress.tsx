@@ -6,7 +6,8 @@ import {
   approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
-import { t, type MessageKey } from '../../i18n';
+import { getLocale, t, type MessageKey } from '../../i18n';
+import { useCanReview, useReviewOnly } from '../access/Access';
 import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
 import './build-progress.css';
@@ -23,6 +24,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [unsaved, setUnsaved] = useState(false);
+  /** Reviewers check and approve the test; starting, stopping and serving a build needs the engineer role. */
+  const reviewOnly = useReviewOnly(), canReview = useCanReview();
   /** When the build was last changed from here. A poll that started earlier would show the older test. */
   const changedAt = useRef(0);
   const active = !build || isActive(build.status);
@@ -64,8 +67,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
           build.written ? t('build.kept', { kept: build.kept, written: build.written }) : ''].filter(Boolean).join(' · ')}</p>
       </div>
       <div className="build-head-actions">
-        <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${build.status}` as MessageKey)} />
-        {active && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void act(cancelBuild)}>{t('build.cancel')}</Button>}
+        <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
+        {active && !reviewOnly && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void act(cancelBuild)}>{t('build.cancel')}</Button>}
         {!active && onClose && <Button type="button" size="sm" variant="quiet" onClick={onClose} aria-label={t('common.close')}><X size={16} aria-hidden="true" /></Button>}
       </div>
     </header>
@@ -73,7 +76,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
-    {build.status === 'failed' && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
+    {build.status === 'failed' && !reviewOnly && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
       <span className="muted">{t('build.resumeHint')}</span></div>}
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>
@@ -82,7 +85,13 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
           {step.note && <p>{step.note}</p>}</div>
       </li>)}
     </ol>
-    {waiting && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
+    {waiting && !canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
+      <h4 id={`approve-${build.build_id}`}>{t('build.casesTitle')}</h4>
+      <p className="muted">{t('build.testWaits')}</p>
+      <CaseTable cases={build.test_cases} />
+    </section>}
+    {!evaluation && build.approved_at && <Approval build={build} />}
+    {waiting && canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
       <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
       <p className="muted">{t('build.approveIntro')}</p>
       <BlindTestReview token={token} build={build} onChange={changed} onUnsaved={setUnsaved} />
@@ -95,6 +104,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <BlindTestScores cases={evaluation.cases} model={{ passed: evaluation.trained_passed, score: evaluation.trained_score, range: evaluation.trained_range ?? null }}
         base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
       <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
+      <Approval build={build} />
       <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
         <li>{t('build.how.blind', { cases: evaluation.cases })}</li>
         <li>{t('build.how.instructions')}</li>
@@ -104,7 +114,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       </ul></Disclosure>
       {build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
         {build.result.used_anyway && build.result.used_anyway !== 'better' && <> {t('build.usedAnyway', { outcome: t(`build.verdict.${build.result.used_anyway}` as MessageKey) })}</>}</span></Notice>
-        : build.status === 'completed' && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
+        : build.status === 'completed' && !reviewOnly && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
       {!!build.result.cases?.length && <CaseTable cases={build.result.cases} answers />}
     </section>}
     {preview && <section className="build-scorecard" aria-labelledby={`preview-${build.build_id}`}>
@@ -115,6 +125,14 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
   </section>;
+}
+
+/** Who approved the blind test, and when. A build started with "skip" says that nobody did. */
+function Approval({ build }: { build: BuildDetail }) {
+  const { name, agent } = build.approved_by ?? {};
+  if (!build.approved_at) return build.review === 'skip' ? <p className="build-approval">{t('build.notApproved')}</p> : null;
+  const when = new Date(build.approved_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
+  return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}</p>;
 }
 
 /** A build that did not go live by itself: why, and a way to use it that names the outcome before anything happens. */

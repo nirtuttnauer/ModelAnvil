@@ -101,6 +101,9 @@ class BuildToolTests(AgentAccessTestCase):
                         change(action="add", input="only a message"), change(action="remove", case_id="../approve")):
             self.assertTrue(refused["isError"])
         self.assertEqual(self.data(self.call("approve_model_build", {"build_id": started["build_id"]}))["status"], "running")
+        build = ModelBuild.all_objects.get(build_id=started["build_id"])
+        self.assertEqual(build.approved_by, {"name": "dana", "agent": "Desk Agent"})  # the person's approval, made through the agent
+        self.assertEqual(build.test_cases[1]["changed"]["by"], "dana (Desk Agent)")
         self.assertTrue(change(action="correct", case_id="c2", expected="billing")["isError"])
 
     def finished(self, cases, deployment=""):
