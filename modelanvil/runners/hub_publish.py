@@ -63,6 +63,7 @@ def model_card(run, bundle, repo_id, files):
     source = bundle.get('source') or {}
     base = source.get('repo_id')
     dataset = getattr(run.dataset_revision, 'dataset', None)
+    from modelanvil.runners.passport import build_test, build_test_lines
     front = ['---', 'library_name: transformers', f'license: {str(source.get("license") or "other").lower()}',
              'tags:', '- modelanvil', '- fine-tuned', f'- {run.recipe_type.replace("_", "-")}']
     if base:
@@ -75,7 +76,7 @@ def model_card(run, bundle, repo_id, files):
              f'- Recipe: {run.recipe_type.replace("_", " ")}',
              f'- Steps: {run.total_steps}',
              f'- Dataset: {getattr(dataset, "name", "private dataset")} (version {getattr(run.dataset_revision, "revision_no", "?")}, manifest `{(run.dataset_manifest_digest or "")[:16]}`)',
-             f'- ModelAnvil run: `{run.run_id}`', '',
+             f'- ModelAnvil run: `{run.run_id}`', *build_test_lines(build_test(run)), '',
              '## Files', '', *[f'- `{name}`' for name in sorted(files)], '',
              'Provenance, including every file\'s SHA-256, is in `modelanvil-provenance.json`. '
              'The signed model passport (data sources, evaluation results, measured speed, lineage) is in `modelanvil-passport.json`. '

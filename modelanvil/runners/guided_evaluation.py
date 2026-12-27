@@ -7,6 +7,7 @@ from contextlib import contextmanager
 
 from django.db import transaction
 
+from modelanvil.core.decision_report import judge
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.models import EvaluationRun, EvaluationSuite, EvaluationSuiteVersion, TrainingRun
 from modelanvil.runners.training import hf_runtime
@@ -223,6 +224,7 @@ def decision_report(run):
             interval = [samples[49], samples[1949]]
     return {'available': complete, 'reason': '' if complete else 'Complete all candidate and baseline cases before deciding.',
         'candidate': classification_metrics(rows, labels), 'baseline': classification_metrics(base_rows, labels),
+        'result': judge([row['passed'] for row in rows], [baseline[row['case_id']]['passed'] for row in rows]) if complete else None,
         'case_changes': {'improved': sum(c['change'] == 'improved' for c in changes),
             'regressed': sum(c['change'] == 'regressed' for c in changes),
             'unchanged': len(base_rows) - sum(c['change'] != 'unchanged' for c in changes), 'changed_cases': changes},

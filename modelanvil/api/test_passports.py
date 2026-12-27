@@ -8,6 +8,8 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.artifacts.models import Dataset, DatasetRevision
+from modelanvil.builds import pipeline
+from modelanvil.builds.models import ModelBuild
 from modelanvil.data.models import DataSource, SourceSnapshot
 from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
 from modelanvil.runners import passport
@@ -200,3 +202,77 @@ class PassportTests(PassportFixture):
             card = passport.build(TrainingRun.objects.get(pk=self.child.pk))
             self.assertTrue(passport.verify(card)['issued_here'])
         self.assertNotEqual(card['signature']['key_id'], passport.issuer_key()['key_id'])
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class BuildTestSectionTests(PassportFixture):
+    """The blind test of the build that made the model, carried in the model's passport."""
+
+    def build(self, wins=10, both=20, tenant=None, **changes):
+        cases = [{'input': f'SECRET message {i}', 'expected': 'billing', 'target': 'billing', 'author': 'teacher', 'base_answer': 'SECRET base',
+                  'trained_answer': 'SECRET trained', 'base_passed': i < both, 'trained_passed': True} for i in range(both + wins)]
+        return ModelBuild.all_objects.create(**{
+            'tenant_id': (tenant or self.one).tenant_id, 'project': self.project, 'name': 'tickets', 'status': 'completed', 'step': 'deploy',
+            'spec': {'metric': 'label', 'task': 'classification'}, 'training_run': str(self.child.run_id), 'finished_at': timezone.now(),
+            'result': {'evaluation': {**pipeline.verdict(cases), 'base_instructions': 'Sort into billing or bugs.'}, 'cases': cases}, **changes})
+
+    def test_a_finished_build_puts_its_score_in_both_cards(self):
+        build = self.build()
+        card = self.get(self.child).json()
+        tested, score = card['build_test'], pipeline.evaluation_of(build)
+        self.assertEqual((tested['outcome'], tested['cases'], tested['wins'], tested['losses'], tested['p_value']),
+                         ('better', 30, 10, 0, score['p_value']))
+        self.assertEqual(tested['model'], {'passed': 30, 'score': 1.0, 'range': score['trained_range'], 'instructions': None})
+        self.assertEqual(tested['base'], {'passed': 20, 'score': 0.667, 'range': score['base_range'], 'instructions': 'Sort into billing or bugs.'})
+        self.assertEqual((tested['metric'], tested['test_author'], tested['build_id']), ('label', 'teacher', str(build.build_id)))
+        self.assertRegex(tested['cases_digest'], r'^sha256:[0-9a-f]{64}$')
+        self.assertTrue(passport.verify(card)['valid'])
+        body = self.get(self.child, '?as=markdown').content.decode()
+        self.assertIn('**Better than the base model**, on 30 cases', body)
+        self.assertIn('| This model | 30 of 30 | 100% | 89% to 100% |', body)
+        self.assertIn('| Base model | 20 of 30 | 67% |', body)
+        self.assertIn('measures agreement with that teacher', body)
+
+    def test_case_text_needs_asking_and_never_goes_public(self):
+        build = self.build()
+        cases = build.result['cases']
+        cases[0]['trained_passed'] = False
+        ModelBuild.all_objects.filter(pk=build.pk).update(result={**build.result, 'cases': cases})
+        self.assertNotIn('SECRET', self.get(self.child).content.decode())
+        asked = self.get(self.child, '?examples=1').json()
+        self.assertEqual(asked['build_test']['failures'], [{'input': 'SECRET message 0', 'expected': 'billing', 'got': 'SECRET trained'}])
+        public = passport.public_copy(asked)
+        self.assertNotIn('SECRET', json.dumps(public))
+        self.assertNotIn('Sort into billing', json.dumps(public))
+        self.assertEqual((public['build_test']['outcome'], public['build_test']['cases']), ('better', 30))
+        self.assertTrue(passport.verify(public)['valid'])
+
+    def test_too_few_cases_is_shown_not_left_out(self):
+        self.build(wins=5, both=4)
+        self.assertEqual(self.get(self.child).json()['build_test']['outcome'], 'too_few_cases')
+        body = self.get(self.child, '?as=markdown').content.decode()
+        self.assertIn('**Too few cases to tell**, on 9 cases', body)
+        self.assertIn('At least 30 cases are needed', body)
+
+    def test_a_plain_run_and_another_workspace_have_no_build_test(self):
+        self.assertIsNone(self.get(self.child).json()['build_test'])
+        team = Team.objects.create(tenant_id=self.two.tenant_id, name='Other', slug='other')
+        other = Project.objects.create(tenant_id=self.two.tenant_id, team=team, name='Other', slug='other')
+        self.build(tenant=self.two, project=other)
+        self.assertIsNone(self.get(self.child).json()['build_test'])
+        self.assertNotIn('Blind test', self.get(self.child, '?as=markdown').content.decode())
+
+    def test_a_passport_from_before_the_section_still_verifies(self):
+        card = self.get(self.child).json()
+        old = {key: value for key, value in card.items() if key not in ('build_test', 'digest', 'signature')}
+        old = passport.sign({**old, 'schema': 'modelanvil.passport/v1'})
+        self.assertTrue(passport.verify(old)['valid'])
+        self.assertIn('# triage', passport.markdown(old))
+        self.assertFalse(passport.verify(passport.sign({**old, 'schema': 'modelanvil.passport/v9'}))['valid'])
+
+    def test_the_hub_card_shows_the_outcome_and_case_count(self):
+        from modelanvil.runners.hub_publish import model_card
+        self.build()
+        card = model_card(self.child, {}, 'nir/tickets', ['model.safetensors'])
+        self.assertIn('**Better than the base model**, on 30 cases', card)
+        self.assertNotIn('SECRET', card)

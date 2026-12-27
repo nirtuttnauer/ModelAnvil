@@ -238,7 +238,7 @@ def advance(cycle, driver):
             try:
                 cycle.evaluation_run_id = driver.evaluate(cycle.training_run_id)
             except NoGate as exc:
-                return _finish(cycle, 'held', f'{exc} The new version is ready: try it in the Playground and deploy it if it is better.')
+                return _finish(cycle, 'held', f'{exc} The new version is ready: try it in the Playground and deploy it if you prefer its answers.')
             cycle.status = 'evaluating'
             cycle.save()
             return cycle

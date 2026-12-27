@@ -60,8 +60,8 @@ def record_decision(run, project, outcome, actor_id):
             raise ValueError('This comparison already has an immutable decision. Run a new comparison to record another.')
         return current, False
     # Higher accuracy on a handful of cases is not an improvement: only a decisive
-    # decision-report win (enough cases, uncertainty intervals apart, no regressed
-    # slice) counts. The reviewer can still record accept; it just isn't counted.
+    # decision-report win (enough cases, a difference too large to be chance, no
+    # regressed slice) counts. The reviewer can still record accept; it just isn't counted.
     from modelanvil.core.decision_report import report_for_run
     gate_passed = report_for_run(run).get('gate', {}).get('passed') is True
     decision = ImprovementDecision.all_objects.create(tenant_id=project.tenant_id, project=project,

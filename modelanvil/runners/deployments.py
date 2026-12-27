@@ -46,13 +46,15 @@ def validate_settings(*, system_prompt='', temperature=None, max_tokens=None):
     return {'system_prompt': system_prompt.strip(), 'temperature': None if temperature is None else float(temperature), 'max_tokens': max_tokens}
 
 
-def _entry(version, actor, action):
-    return {'model_version_id': str(version.model_version_id), 'model_name': version.model.name,
+def _entry(version, actor, action, unproven=''):
+    """``unproven`` is the blind-test outcome of a model a person deployed although it was not shown to be better."""
+    return {**({'chosen_by': 'person', 'unproven': unproven} if unproven else {}),
+            'model_version_id': str(version.model_version_id), 'model_name': version.model.name,
             'revision_no': version.revision_no, 'action': action, 'actor': str(actor or ''), 'at': timezone.now().isoformat()}
 
 
 def deploy(*, tenant, project, name, version, actor, system_prompt='', temperature=None, max_tokens=None, action='deploy',
-           from_canary=False):
+           from_canary=False, unproven=''):
     """Create the deployment or point it at ``version``. Returns (deployment, created).
 
     Pointing it at another version by hand ends a running canary (its counts no longer compare what is live).
@@ -66,7 +68,7 @@ def deploy(*, tenant, project, name, version, actor, system_prompt='', temperatu
             if ModelDeployment.all_objects.filter(tenant_id=tenant, project=project).count() >= PROJECT_LIMIT:
                 raise ValueError(f'A project can keep at most {PROJECT_LIMIT} deployments.')
             created = ModelDeployment.all_objects.create(tenant_id=tenant, project=project, name=name, model_version=version,
-                created_by=str(actor or ''), history=[_entry(version, actor, 'deploy')], **settings)
+                created_by=str(actor or ''), history=[_entry(version, actor, 'deploy', unproven)], **settings)
             model_memory.remember(created, version=version, previous_uuid=None, how=action, actor=actor)
             return created, True
         changed = current.model_version_id != version.pk
@@ -78,7 +80,7 @@ def deploy(*, tenant, project, name, version, actor, system_prompt='', temperatu
         current.model_version = version
         for key, value in settings.items():
             setattr(current, key, value)
-        current.history = [*current.history, _entry(version, actor, action)][-HISTORY_LIMIT:]
+        current.history = [*current.history, _entry(version, actor, action, unproven)][-HISTORY_LIMIT:]
         current.save()
         if changed:
             model_memory.remember(current, version=version, previous_uuid=previous, how=action, actor=actor)
