@@ -3,6 +3,7 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 from functools import lru_cache
 from urllib.parse import urlsplit
+import os
 import urllib.request
 
 from django.conf import settings
@@ -63,7 +64,9 @@ def project_policy(tenant, project):
 
 def refuse_when_offline(what, tenant=None, project=None):
     """Stop an outside call that has no destination of its own to check. ``what`` starts the sentence the person reads."""
-    if settings.MODELANVIL_OFFLINE:
+    # The bootstrap downloads also run as plain functions, without a Django settings module.
+    ready = settings.configured or 'DJANGO_SETTINGS_MODULE' in os.environ
+    if settings.MODELANVIL_OFFLINE if ready else os.environ.get('MODELANVIL_OFFLINE') == '1':
         raise PrivacyRefused(f'{what} needs the internet, and this installation is offline (MODELANVIL_OFFLINE=1).')
     if tenant and project:
         from modelanvil.core.models import ProjectPrivacyPolicy

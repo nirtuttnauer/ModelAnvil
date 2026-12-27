@@ -1,6 +1,9 @@
 """Offline mode opens no connection, and every module that can reach the internet is in the published table."""
+import os
 from pathlib import Path
 import re
+import subprocess
+import sys
 import uuid
 from unittest.mock import patch
 from urllib.request import Request
@@ -53,6 +56,15 @@ class OfflineTests(TestCase):
         with override_settings(MODELANVIL_OFFLINE=True), self.assertRaisesMessage(PrivacyRefused, 'MODELANVIL_OFFLINE=1'):
             refuse_when_offline('The download')
         refuse_when_offline('The download')
+
+    def test_downloads_run_as_plain_functions_still_honour_it(self):
+        code = 'from modelanvil.core.privacy import refuse_when_offline; refuse_when_offline("The download")'
+        env = {key: value for key, value in os.environ.items() if key not in ('DJANGO_SETTINGS_MODULE', 'MODELANVIL_OFFLINE')}
+        for value, code_expected in (('0', 0), ('1', 1)):
+            done = subprocess.run([sys.executable, '-c', code], env={**env, 'MODELANVIL_OFFLINE': value},
+                                  cwd=settings.BASE_DIR, capture_output=True, text=True)
+            self.assertEqual(done.returncode, code_expected, done.stderr)
+        self.assertIn('MODELANVIL_OFFLINE=1', done.stderr)
 
 
 class OutsideConnectionTableTests(SimpleTestCase):
