@@ -1,0 +1,4 @@
+contact_links:
+  - name: Ask a question
+    url: https://github.com/nirtuttnauer/ModelAnvil/discussions
+    about: "How do I...? Ask here, or show a model you built. This page is public, so leave out private data and keys."
