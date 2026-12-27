@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Check, Copy, Cpu, Flame, LoaderCircle, MessageSquare, Package, Sparkles, Timer, X } from 'lucide-react';
-import { Badge, Button, MultilineField, Notice, Select } from '../components/ui';
+import { Badge, Button, LinkButton, MultilineField, Notice, Select } from '../components/ui';
 import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
 import { streamCompletion, type LocalModel, type TokenUsage } from '../api/inference';
 import type { GuidedOptions } from '../api/guided-training';
@@ -146,6 +146,11 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
       </div>
     </header>
 
+    <Notice tone="info">
+      <p>{t('ann.sampleFirstRun')}</p>
+      <Button type="button" variant="secondary" onClick={() => onNavigate('Annotation')}>{t('ann.openLabeling')}</Button>
+    </Notice>
+
     {loading && <p className="first-run-loading"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> {t('start.checking')}</p>}
 
     <ol className="first-run-steps" aria-label={t('start.steps')}>
@@ -160,6 +165,8 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
           {/* The desktop app runs the service itself; it may only need the training runtime. */}
           <p>{options.compute.message}</p>
           <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} />
+          {options.compute.desktop_runtime.support !== 'ready' && options.compute.desktop_runtime.state !== 'installed'
+            && <div data-ui="actions"><LinkButton href="#models?tab=discover">{t('start.browseChatModels')}</LinkButton></div>}
           {options.compute.desktop_runtime.state === 'installed' && <p className="first-run-waiting" role="status"><LoaderCircle size={14} className="feedback-spinner" aria-hidden="true" /> {t('start.waitingDesktop')}</p>}
         </> : <>
           <p>{t('start.runService')}</p>

@@ -26,7 +26,7 @@ def _desktop_offline_message(host):
     """The desktop app runs the training service itself; say what it is waiting for instead."""
     from modelanvil import desktop_runtime
     runtime = desktop_runtime.status()
-    if not runtime['supported']:
+    if not runtime['supported'] and runtime['state'] != 'installed':
         return runtime['detail'], runtime
     if runtime['state'] == 'installing':
         return 'Installing the training runtime. Training on this computer starts when it finishes.', runtime
