@@ -1,4 +1,4 @@
-"""Command line for the head-to-head benchmark. Each stage writes files so every number can be rechecked.
+"""Command line for the head-to-head benchmark, a developer tool that is not part of the app. Each stage writes files so every number can be rechecked.
 
   train    Train the small specialist on the task's training file.
   predict  Answer the sealed test items with one contestant; writes predictions and their sha256.
@@ -15,7 +15,6 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from pathlib import Path
 
-from . import require_enabled
 from .contestants import (AnthropicContestant, ChatCompletionsContestant, ClaudeCliContestant, Prediction,
                           SpecialistContestant, build_prompt)
 from .scoring import commit, mcnemar, score
@@ -160,7 +159,6 @@ def render_markdown(report):
 
 
 def main(argv=None):
-    require_enabled()
     parser = argparse.ArgumentParser(prog='python -m modelanvil.head_to_head', description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument('--task', default='banking77')

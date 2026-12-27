@@ -634,6 +634,7 @@ class AlignmentRun(TenantContextModel):
         PPO_RLHF = "ppo_rlhf", "Learned-Reward PPO RLHF"
         RLOO = "rloo", "Learned-Reward RLOO RLHF"
         VERIFIER_RL = "verifier_rl", "Verifier Rule-Guided RL"
+        # Removed in 0.3 (alignment/removed.py); the value stays so that old runs open.
         GRPO = "grpo", "Group Relative Policy Optimization"
 
     class Status(models.TextChoices):

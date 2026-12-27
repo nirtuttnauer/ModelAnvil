@@ -32,16 +32,14 @@ Numbers in parentheses are pull requests.
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` with the exchange on): publish a shared model for anyone who can reach your ModelAnvil. The public passport leaves out failure cases, examples and cost, and every score it claims is re-run by ModelAnvil on the same frozen suite before it counts as checked. Checks last 30 days; `manage.py recheck_public_scores` re-runs stale ones.
 - Failure inbox for deployed models: apps report bad answers (checked against what was served), Chat gets a thumbs-down, and a deployment can catch empty, cut-off and looping replies by itself. One click turns each failure into a training example or a regression test, never both, so tests stay fair.
 - Self-improving deployments (experimental, off unless `MODELANVIL_EXPERIMENTAL_SELF_TRAINING=1`): on a nightly or weekly schedule a deployment retrains on its failure-inbox fixes, runs the regression gate, and goes live only on a clear win. Otherwise it keeps the current model and says why.
-- Experimental head-to-head benchmark (`python -m modelanvil.head_to_head`, off unless `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`): a sealed, hash-committed test set, a small specialist trained on the task's training data, large models through the Messages API or any chat-completions endpoint, and a report with confidence intervals, a paired test, latency and cost. Round 1 on banking intent routing is in `docs/engineering/head-to-head-benchmark.md`.
+- Head-to-head benchmark for developers (`python -m modelanvil.head_to_head`, a command-line tool outside the app): a sealed, hash-committed test set, a small specialist trained on the task's training data, large models through the Messages API or any chat-completions endpoint, and a report with confidence intervals, a paired test, latency and cost. Round 1 on banking intent routing is in `docs/engineering/head-to-head-benchmark.md`.
 - Live teamwork: teammates in a project see each other on screen as they work. Avatars show who is here and on which page; on a shared page you see each person's cursor, clicks and the field they are editing; a teammate's change refreshes your open page with a note saying who changed what. Viewers can watch and be seen but stay read-only. Self-hosted installs run the new `live` service. (270)
 - `anvil gate` and the `check_regression_gate` tool: gate a model in CI. A decisive win passes (exit 0), a regression on the whole suite or any slice fails (exit 5), and anything unfinished or too small to call is incomplete (exit 6), never a pass.
 
 - Train on another computer at home (experimental, `MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1` together with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1`). Turn on helper mode on one computer, find it from another under Infrastructure > Home computers and type the pairing code it shows; LoRA and full fine-tuning runs placed on its pool then train there over an encrypted, certificate-pinned connection on the home network, while datasets, checkpoints and the finished model stay on the computer that launched the run. A run trained this way gives the same weights as the same run trained locally.
 
-- Federated adapters groundwork (experimental, `MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1`): merge LoRA adapters trained on separate computers on their own share of the data (`fedavg`, `exact` or rank-keeping `svd`), let a training run start from an existing adapter, and a fixed benchmark (`scripts/federated_lora_check.py`) that scores merged adapters against central training, optionally with paired helpers as the other computers.
-
 - Phones as evaluation helpers (experimental, `MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1`): open the page the computer serves on a phone on the home Wi-Fi, type the code from Infrastructure > Phones, and leave it charging. Evaluations queued on the phone's pool are answered in its browser and scored on the computer, with the same answers as a run on the computer. The phone works only while charging, rests when it slows from heat or its charger can't keep up, and hands a case back when unplugged.
-- `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, identical weights, and optionally split-and-merge training against one computer.
+- `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, and whether the weights are identical.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
 
@@ -65,6 +63,11 @@ Numbers in parentheses are pull requests.
 - The replay regression gate fails when any slice regressed.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.
 
+### Removed
+
+- Learning from checked answers (GRPO), on the CPU and on worker computers. Runs made with it still open with their history and trained models. If you use a CPU alignment worker, run `manage.py setup_cpu_rlhf_worker` again after the update. (338)
+- Merging adapters trained on separate computers is no longer part of the app; the code moved to `experiments/federated-adapters`. (338)
+
 ### Changed
 
 - The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (339)
@@ -79,6 +82,7 @@ Numbers in parentheses are pull requests.
 - Calmer surfaces: icon-only row actions stay neutral until hovered, model hub staff picks use neutral borders with a secondary Download (the hub's Search stays the one primary action), and helper strips and forms (recipe plugins, context tips, pairing and server forms, recovery review) drop accent borders and tints.
 - Run details: the run's properties (state, progress, worker, lease, evidence, run ID) now sit in a quiet side panel beside the report on wide screens, and in a compact two-column list on phones, instead of a card or a collapsed "Run operations" section.
 
+- Every experimental feature is in [one list](docs/engineering/experiments.md) with its purpose, who decides about it and by when. A setting for an experiment that isn't in the list does nothing. (338)
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.
 - A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
 

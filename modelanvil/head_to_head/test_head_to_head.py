@@ -1,4 +1,6 @@
+import contextlib
 import csv
+import io
 import json
 import os
 import tempfile
@@ -6,7 +8,6 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from modelanvil.head_to_head import FLAG, enabled, require_enabled
 from modelanvil.head_to_head.__main__ import _read_predictions, _write_predictions, main, render_markdown
 from modelanvil.head_to_head.contestants import (AnthropicContestant, ClaudeCliContestant, Prediction, build_prompt,
                                                  few_shot_examples, parse_label)
@@ -35,18 +36,13 @@ def make_task(directory):
     return Task(spec, Path(directory), pins={})
 
 
-class FlagTests(unittest.TestCase):
-    def test_off_by_default(self):
-        with mock.patch.dict(os.environ, {}, clear=True):
-            self.assertFalse(enabled())
-            with self.assertRaises(SystemExit):
-                require_enabled()
-            with self.assertRaises(SystemExit):
-                main(['score', 'x.jsonl', '--out', 'r.json'])
-
-    def test_on_with_flag(self):
-        with mock.patch.dict(os.environ, {FLAG: '1'}):
-            self.assertTrue(enabled())
+class CommandLineTests(unittest.TestCase):
+    def test_the_help_says_it_is_not_part_of_the_app(self):
+        output = io.StringIO()
+        with contextlib.redirect_stdout(output), self.assertRaises(SystemExit) as stopped:
+            main(['--help'])
+        self.assertEqual(stopped.exception.code, 0)
+        self.assertIn('developer tool that is not part of the app', ' '.join(output.getvalue().split()))
 
 
 class TaskTests(unittest.TestCase):

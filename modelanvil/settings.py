@@ -14,6 +14,7 @@ import json
 import sys
 from pathlib import Path
 
+from modelanvil import experiments
 from modelanvil.core.installation_secrets import django_secret, load_secret_files, refuse_public_default
 
 # Containers get these as files (NAME_FILE=/path) so that no secret sits in a Compose file.
@@ -40,9 +41,8 @@ MODELANVIL_KNOWLEDGE_FOLDER_ROOTS = json.loads(os.environ.get('MODELANVIL_KNOWLE
 # TASK-41 inference-only llama.cpp Vulkan server (MoltenVK on the qualified Apple GPU) and the
 # operator's explicit CPU fallback opt-in; never supplied over HTTP.
 MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFERENCE") or "{}")
-# Experimental: fine-tuned (Safetensors) chat models stay loaded between replies too. An idle model keeps its memory
-# until the keep-alive below runs out, another model is used, or the process stops.
-MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED = os.environ.get('MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED') == '1'
+# Experiments, all off by default. Their purpose, owner and end date are in modelanvil/experiments.py.
+globals().update(experiments.from_environment())
 # How long an idle chat model stays loaded (seconds); 0 unloads after every request.
 MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS = int(os.environ.get('MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS') or 300)
 # Separate from acquisition tokens: exact tenant/project/repository publication grants.
@@ -286,44 +286,13 @@ MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 MODELANVIL_UPDATE_CHECK = os.environ.get('MODELANVIL_UPDATE_CHECK', '1') != '0'
 MODELANVIL_UPDATE_FEED = os.environ.get('MODELANVIL_UPDATE_FEED', '')
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
-# Experimental: fine-tuning a small model with a bigger teacher (docs/engineering/distillation.md). Off by default.
-MODELANVIL_EXPERIMENTAL_DISTILLATION = os.environ.get('MODELANVIL_EXPERIMENTAL_DISTILLATION', '0') == '1'
-# Experimental: group-relative RL with checked answers on the real pinned SmolLM2 (CPU worker). Off by default.
-MODELANVIL_EXPERIMENTAL_CHECKED_RL = os.environ.get('MODELANVIL_EXPERIMENTAL_CHECKED_RL', '0') == '1'
-# Experimental: train any imported Hugging Face causal LM (0.5B-8B+) with mixed precision, LoRA/QLoRA, packing,
-# gradient checkpointing and multi-GPU (docs/engineering/scale-training.md). Off by default.
-MODELANVIL_EXPERIMENTAL_SCALE_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', '0') == '1'
-# Experimental: deployments that retrain themselves on failure-inbox fixes and promote only on a passed gate
-# (docs/engineering/deployments.md, manage.py improve_deployments). Off by default.
-MODELANVIL_EXPERIMENTAL_SELF_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_SELF_TRAINING', '0') == '1'
-# Experimental: canary rollouts that send a share of a deployment's traffic to a new version and promote or roll back
-# on what it served (docs/engineering/deployments.md, manage.py watch_canaries). Off by default.
-MODELANVIL_EXPERIMENTAL_CANARY = os.environ.get('MODELANVIL_EXPERIMENTAL_CANARY', '0') == '1'
-# Experimental: model memory, a per-deployment record of what each live version learned and why it went live
-# (docs/engineering/deployments.md). Off by default.
-MODELANVIL_EXPERIMENTAL_MODEL_MEMORY = os.environ.get('MODELANVIL_EXPERIMENTAL_MODEL_MEMORY', '0') == '1'
-# Experimental: head-to-head benchmark of a small trained specialist against a large prompted model
-# (python -m modelanvil.head_to_head, docs/engineering/head-to-head-benchmark.md). Off by default; the CLI reads the env var.
-MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD = os.environ.get('MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD', '0') == '1'
-# Kubernetes and Slurm compute connectors (experimental, off by default).
-MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS = os.environ.get('MODELANVIL_EXPERIMENTAL_CLUSTER_CONNECTORS', '0') == '1'
 # Model passports are signed with Ed25519. Base64 of a 32-byte seed; when unset the key is derived from SECRET_KEY.
 MODELANVIL_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_PASSPORT_SIGNING_KEY', '')
 # Remote checkpoint pointers use a separate signing domain. Base64 of a 32-byte seed;
 # when unset the key is domain-separated from SECRET_KEY so passport keys are not reused.
 MODELANVIL_CHECKPOINT_SIGNING_KEY = os.environ.get('MODELANVIL_CHECKPOINT_SIGNING_KEY', '')
-# Experimental: projects in one organization share trained models with each other (docs/engineering/model-passport.md). Off by default.
-MODELANVIL_EXPERIMENTAL_EXCHANGE = os.environ.get('MODELANVIL_EXPERIMENTAL_EXCHANGE', '0') == '1'
-# Experimental, needs the exchange too: publish a shared model's passport to anyone who can reach this server,
-# with its scores re-run by ModelAnvil before they count as checked. Off by default.
-MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS = os.environ.get('MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS', '0') == '1'
-# Train on another computer at home: helper mode and paired computers on the local network
-# (docs/engineering/home-training.md). Experimental, off by default.
-MODELANVIL_EXPERIMENTAL_HOME_TRAINING = os.environ.get('MODELANVIL_EXPERIMENTAL_HOME_TRAINING', '0') == '1'
-# A phone on the home network runs evaluation cases in its browser while it charges.
-MODELANVIL_EXPERIMENTAL_PHONE_HELPER = os.environ.get('MODELANVIL_EXPERIMENTAL_PHONE_HELPER', '0') == '1'
 # Largest model snapshot this install imports and stages. Bigger models (8B in bf16 is ~16 GB) need a higher limit.
-MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if MODELANVIL_EXPERIMENTAL_SCALE_TRAINING else '8'))
+MODELANVIL_MODEL_MAX_GIB = int(os.environ.get('MODELANVIL_MODEL_MAX_GIB', '40' if experiments.enabled('SCALE_TRAINING', os.environ) else '8'))
 MODELANVIL_ACQUISITION_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_ACQUISITION_ORIGINS',
     'https://huggingface.co,https://us.aws.cdn.hf.co,https://us.gcp.cdn.hf.co,https://cdn-lfs.huggingface.co,https://cdn-lfs-us-1.hf.co,https://cas-bridge.xethub.hf.co,https://cdn-lfs.hf.co,https://api.github.com,https://raw.githubusercontent.com,https://github.com,https://archive.ics.uci.edu').split(',') if v.strip()]
 # Optional research web search, off by default. JSON such as {"provider": "searxng", "endpoint": "https://search.example"}

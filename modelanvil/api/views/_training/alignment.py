@@ -77,7 +77,7 @@ class AlignmentRunSerializer(serializers.ModelSerializer):
         if obj.execution_pins:
             if obj.job_id:
                 description = (
-                    'Bounded pretrained CPU reward/RLOO/checked-answer RL stages with separate resource budgets and independent qualification gates.'
+                    'Bounded pretrained CPU reward/RLOO stages with separate resource budgets and independent qualification gates.'
                     if obj.algorithm in ('reward_model', 'rloo', 'grpo')
                     else 'Bounded Apple GPU DPO on pinned preference bytes and model weights; independent qualification gates apply.'
                 )
@@ -99,10 +99,11 @@ class AlignmentRunSerializer(serializers.ModelSerializer):
         ):
             raise serializers.ValidationError('Started alignment plans are immutable; create a new run.')
         algo = attrs.get("algorithm", getattr(self.instance, "algorithm", None))
-        if algo == 'grpo':
-            unknown = set(self.initial_data) - set(self.fields)
-            if unknown:
-                raise serializers.ValidationError({'grpo_options': 'Unsupported GRPO options: ' + ', '.join(sorted(unknown))})
+        from modelanvil.runners.alignment.removed import refuse_removed
+        try:
+            refuse_removed(algo)
+        except ValueError as exc:
+            raise serializers.ValidationError({'algorithm': str(exc)}) from exc
         total_steps = attrs.get("total_steps", getattr(self.instance, "total_steps", 100))
         if total_steps <= 0:
             raise serializers.ValidationError({"total_steps": "Total steps must be greater than 0."})
