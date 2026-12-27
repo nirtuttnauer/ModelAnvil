@@ -14,7 +14,8 @@ from modelanvil.artifacts.storage import LocalArtifactStorage, artifact_storage_
 from modelanvil.device_admission import device_available
 from modelanvil.identity.models import check_resource_access
 from modelanvil.jobs.models import Worker
-from modelanvil.runners.inference import copy_verified, verified_artifact, runtime_input_identity
+from modelanvil.runners import disk_space
+from modelanvil.runners.inference import copy_verified, verified_artifact, verified_once, runtime_input_identity
 from modelanvil.runners.training import hf_runtime as hf, cpu_hf_runtime as cpu
 from modelanvil.runners.training.runtime import digest, read_artifact
 from . import vlm_math as math, vlm_data
@@ -106,18 +107,32 @@ def capable_worker(worker, profile=None):
         and worker.slots in (0, 1) and worker.status in ('available', 'busy', 'draining'))
 
 
-@contextmanager
-def staged_files(files, tenant, project):
+def _allowed_files(files, tenant, project):
     allowed = set(FILE_HASHES) | {'adapter_model.safetensors', 'adapter_config.json', 'optimizer.safetensors'}
     if not isinstance(files, dict) or not files or set(files) - allowed:
         raise ValueError('Vision snapshot contains unsupported filenames.')
-    with tempfile.TemporaryDirectory(prefix='modelanvil-vlm-') as temp:
-        directory = Path(temp)
-        for name, ref in files.items():
-            artifact = verified_artifact(ref, tenant, project)
-            maximum = LIMITS['weight_bytes'] if name == 'model.safetensors' else LIMITS['aux_bytes']
-            if artifact.byte_size > maximum: raise ValueError('Vision snapshot file exceeds its declared size bound.')
-            with (directory / name).open('wb') as output: copy_verified(ref, tenant, project, output)
+    total = 0
+    for name, ref in files.items():
+        artifact = verified_artifact(ref, tenant, project)
+        maximum = LIMITS['weight_bytes'] if name == 'model.safetensors' else LIMITS['aux_bytes']
+        if artifact.byte_size > maximum: raise ValueError('Vision snapshot file exceeds its declared size bound.')
+        total += artifact.byte_size
+    return total
+
+
+def check_files(files, tenant, project):
+    """Check the same things as staged_files() without writing a copy."""
+    _allowed_files(files, tenant, project)
+    for ref in files.values(): copy_verified(ref, tenant, project)
+
+
+@contextmanager
+def staged_files(files, tenant, project):
+    total = _allowed_files(files, tenant, project)
+    with disk_space.model_folder('vlm') as directory:
+        with disk_space.copying(total, directory):
+            for name, ref in files.items():
+                with (directory / name).open('wb') as output: copy_verified(ref, tenant, project, output)
         yield directory
 
 
@@ -196,7 +211,7 @@ def checkpoint_bundle(run, checkpoint):
             or state.get('metrics') != checkpoint.metrics
             or set(state.get('files', {})) != set(FILE_HASHES) | {'adapter_model.safetensors', 'adapter_config.json'}):
         raise ValueError('Vision checkpoint inputs, cursor or model/processor files changed.')
-    with staged_files({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id): pass
+    verified_once({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id, check_files)
     return {'config.json': state['pins']['config'], 'files': state['files'], 'source': SOURCE,
         'weights_manifest.json': {'weights_sha256': state['files']['adapter_model.safetensors']['sha256'],
             'base_weights_sha256': state['files']['model.safetensors']['sha256']},

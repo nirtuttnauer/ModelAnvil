@@ -13,7 +13,6 @@ import math
 import os
 import random
 from pathlib import Path
-import tempfile
 import time
 import uuid
 
@@ -214,40 +213,55 @@ def _artifact(ref, tenant, project, *, weight=False):
     return artifact
 
 
-@contextlib.contextmanager
-def staged_files(files, tenant, project):
-    """Only verified bytes enter a library loader; filenames are server allowlisted."""
+def _model_artifacts(files, tenant, project):
     allowed = set(FILE_HASHES) | {'optimizer.safetensors', 'adapter_model.safetensors', 'adapters.safetensors', 'adapter_config.json'}
     if not isinstance(files, dict) or not files or set(files) - allowed:
         raise ValueError('Model file manifest contains missing or unsupported filenames.')
     backend = artifact_storage_backend()
     if not hasattr(backend, 'root'):
         raise ValueError('GPU runtime requires shared local filesystem storage.')
-    artifacts = {name: _artifact(ref, tenant, project, weight=name.endswith('.safetensors')) for name, ref in files.items()}
-    with tempfile.TemporaryDirectory(prefix='modelanvil-model-') as temp:
-        directory = Path(temp)
+    return backend, {name: _artifact(ref, tenant, project, weight=name.endswith('.safetensors')) for name, ref in files.items()}
+
+
+def _read_verified(backend, artifact, tenant, write=lambda block: None):
+    sha, size = hashlib.sha256(), 0
+    with backend.open(tenant, artifact.object_key) as source:
+        while block := source.read(1024 * 1024):
+            size += len(block)
+            if size > artifact.byte_size:
+                raise ValueError('Model artifact exceeds its committed size.')
+            sha.update(block)
+            write(block)
+    if size != artifact.byte_size or sha.hexdigest() != artifact.sha256:
+        raise ValueError('Model artifact checksum or size changed; allocation refused.')
+
+
+def check_files(files, tenant, project):
+    """Check the same things as staged_files() without writing a copy: a model can be gigabytes."""
+    backend, artifacts = _model_artifacts(files, tenant, project)
+    try:
+        for artifact in artifacts.values():
+            _read_verified(backend, artifact, tenant)
+    except OSError:
+        raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
+
+
+@contextlib.contextmanager
+def staged_files(files, tenant, project):
+    """Only verified bytes enter a library loader; filenames are server allowlisted."""
+    backend, artifacts = _model_artifacts(files, tenant, project)
+    with disk_space.model_folder('model') as directory:
         # The files are copied before loading, so a nearly full disk fails here; say so instead of blaming the artifact.
         needed = sum(artifact.byte_size for artifact in artifacts.values())
-        disk_space.require(needed, temp)
-        for name, artifact in artifacts.items():
-            sha, size = hashlib.sha256(), 0
-            try:
-                source_file = backend.open(tenant, artifact.object_key)
-            except OSError:
-                raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
-            try:
-                with source_file as source, (directory / name).open('wb') as target:
-                    while block := source.read(1024 * 1024):
-                        size += len(block)
-                        if size > artifact.byte_size:
-                            raise ValueError('Model artifact exceeds its committed size.')
-                        sha.update(block); target.write(block)
-            except OSError as exc:
-                if disk_space.is_full(exc):
-                    raise ValueError(disk_space.message(needed, temp)) from None
-                raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
-            if size != artifact.byte_size or sha.hexdigest() != artifact.sha256:
-                raise ValueError('Model artifact checksum or size changed; allocation refused.')
+        try:
+            with disk_space.copying(needed, directory):
+                for name, artifact in artifacts.items():
+                    with (directory / name).open('wb') as target:
+                        _read_verified(backend, artifact, tenant, target.write)
+        except OSError as exc:
+            if disk_space.is_full(exc):
+                raise ValueError(disk_space.message(needed, directory)) from None
+            raise ValueError('Model artifact bytes are unavailable; restore the committed local file.') from None
         yield directory
 
 
@@ -549,7 +563,7 @@ def checkpoint_bundle(run, checkpoint):
               'provenance.json': {'tenant_id': str(run.tenant_id), 'project_id': str(run.project_id) if run.project_id else None,
                                   'run_id': str(run.run_id), 'pins': state['pins'], 'step': checkpoint.step}}
     from modelanvil.runners.inference import verified_once
-    verified_once({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id, staged_files)
+    verified_once({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id, check_files)
     return bundle
 
 

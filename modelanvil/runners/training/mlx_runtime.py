@@ -25,7 +25,7 @@ CONTRACT = {'runtime': RUNTIME_ID, 'source': SOURCE, 'file_hashes': FILE_HASHES,
     'limits': LIMITS, 'placement': 'one_trusted_local_metal_worker', 'device_admission': 'attempt_db_and_posix_user_host_v2',
     'optimization_profile': optimization.CONTRACT}
 CONTRACT_DIGEST = digest(CONTRACT)
-file_ref, staged_files, _tokenizer = hf.file_ref, hf.staged_files, hf._tokenizer
+file_ref, staged_files, check_files, _tokenizer = hf.file_ref, hf.staged_files, hf.check_files, hf._tokenizer
 is_worker_run = hf.is_worker_run
 
 
@@ -130,8 +130,8 @@ def checkpoint_bundle(run, checkpoint):
         or state.get('step') != checkpoint.step or state.get('run_id') != str(run.run_id)
         or state.get('optimizer') != {**pins.get('optimizer', OPTIMIZER), 'updates': checkpoint.step} or state.get('metrics') != checkpoint.metrics):
         raise ValueError('MLX checkpoint checksum, cursor or pinned optimizer changed.')
-    with staged_files({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id):
-        pass
+    from modelanvil.runners.inference import verified_once
+    verified_once({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id, check_files)
     return {'config.json': state['pins']['config'], 'files': state['files'], 'source': SOURCE,
         'weights_manifest.json': {'weights_sha256': state['files']['adapters.safetensors']['sha256'],
             'base_weights_sha256': state['files']['model.safetensors']['sha256']},

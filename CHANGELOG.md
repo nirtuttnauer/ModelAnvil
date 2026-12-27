@@ -13,6 +13,12 @@ Numbers in parentheses are pull requests.
 - The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)
 - Model passports (now version 2) carry the build's blind test. Version 1 passports still verify. (341)
 
+### Fixed
+
+- Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes.
+- Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux.
+- Playground names a trained model it cannot use and says why, instead of saying there are no trained models.
+
 ### Added
 
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.

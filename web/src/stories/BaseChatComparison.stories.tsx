@@ -31,7 +31,7 @@ const meta = {
     run.output_model_version_uuid = trainedId;
     context.msw.use(
       http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: mlResponses['/api/v1/dataset-revisions/'], next: null })),
-      http.get('/api/v1/inference/models/', async () => { if (state === 'loading') await delay(800); return HttpResponse.json({ data: state === 'missing' ? models.slice(1) : models }); }),
+      http.get('/api/v1/inference/models/', async () => { if (state === 'loading') await delay(800); return HttpResponse.json(state === 'unavailable' ? { data: models.slice(0, 1), unavailable: [{ id: trainedId, name: 'Trained model · Demo', reason: 'Model artifact bytes are unavailable; restore the committed local file.' }] } : { data: state === 'missing' ? models.slice(1) : models }); }),
       http.get('/api/v1/model-versions/:id/', ({ params }) => HttpResponse.json({ id: params.id === trainedId ? 2 : 1, model_version_id: params.id, chat_template: 'synthetic' })),
       http.get('/api/v1/chat-conversations/', () => HttpResponse.json({ results: conversations, next: null })),
       http.get('/api/v1/chat-comparisons/', ({ request }) => HttpResponse.json({ results: new URL(request.url).searchParams.get('view') === 'base-trained' ? pairs : pairs.map(pair => ({ ...pair, sides: pair.sides.map(side => ({ label: side.label, text: side.text })) })), next: null })),
@@ -241,3 +241,12 @@ export const CompactOptions: Story = { parameters: { compareState: 'compact' }, 
   await expect(canvas.getByRole('combobox', { name: /Saved prompt comparison/ })).toBeVisible();
   canvasElement.dataset.demoVerified = 'passed';
 } };
+export const TrainedModelUnavailable: Story = {
+  parameters: { compareState: 'unavailable' },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByText(/^Trained model.* can’t be used right now\. Model artifact bytes are unavailable/)).toBeVisible());
+    await userEvent.click(canvas.getByRole('button', { name: /^Base vs trained$/ }));
+    await expect(canvas.queryByText(/No completed trained models/)).toBeNull();
+  },
+};

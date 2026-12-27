@@ -49,11 +49,13 @@ def model_capabilities(version):
             result['chat']['load_tested_devices'] = probed_devices(version, 'cpu-reference', ['cpu'], tenant, project)
             result['memory_requirements']['training'] = training_memory_requirements(version.architecture_ref)
         except (ValueError, TypeError, KeyError):
-            result['train']['reason'] = 'Model weights or tokenizer are missing, corrupt or incompatible.'
+            for operation in ('train', 'evaluate', 'chat'):
+                result[operation]['reason'] = 'Model weights or tokenizer are missing, corrupt or incompatible.'
         return result
     try:
-        from modelanvil.runners.inference import copy_verified, snapshot, verified_artifact, safetensors_limits
-        plan = snapshot(version, tenant, project)
+        from modelanvil.runners.inference import copy_verified, listing_models, snapshot, verified_artifact, safetensors_limits
+        with listing_models():
+            plan = snapshot(version, tenant, project)
         weight_bytes = sum(verified_artifact(ref, tenant, project).byte_size
                            for name, ref in plan['files'].items() if name.endswith(('.safetensors', '.gguf')))
         result['memory_requirements'] = {'weights_bytes': weight_bytes,

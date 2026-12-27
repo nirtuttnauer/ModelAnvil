@@ -250,6 +250,11 @@ class InferenceViewSet(TenantScopedViewSet):
             }
             for v, capability in eligible if capability['eligible']
         ]
+        # A trained model that fails its check is named with the reason; leaving it out would read as "you have none".
+        aligned_ids = set(aligned.values_list('output_model_version_id', flat=True))
+        unavailable = [{'id': str(v.model_version_id), 'name': v.model.name, 'reason': capability['reason']}
+                       for v, capability in eligible
+                       if not capability['eligible'] and (v.pk in lineage or v.pk in aligned_ids) and v.state not in ('archived', 'rejected')]
         # Deployment names come first: apps should call the stable name, not a version ID.
         by_id = {entry['id']: entry for entry in entries}
         named = [
@@ -267,7 +272,8 @@ class InferenceViewSet(TenantScopedViewSet):
             )
             if str(item.model_version.model_version_id) in by_id
         ]
-        return Response({'object': 'list', 'data': named + entries + _external_inference().catalog(get_active_tenant(), get_active_project())})
+        return Response({'object': 'list', 'data': named + entries + _external_inference().catalog(get_active_tenant(), get_active_project()),
+                         'unavailable': unavailable})
 
     @action(detail=False, methods=['post'], url_path='chat/completions')
     def completions(self, request):
