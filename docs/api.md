@@ -4,7 +4,7 @@ The browser app and every external client use the same REST API under `/api/v1/`
 
 ## Try it locally
 
-After the [local setup](../README.md#local-development), `bootstrap_dev` prints a development API key. With the API running on port 8000:
+After the [local setup](engineering/developer-guide.md#local-development), `bootstrap_dev` prints a development API key. With the API running on port 8000:
 
 ```sh
 export MODELANVIL_KEY=mkv_dev_master_key_for_local_testing_12345

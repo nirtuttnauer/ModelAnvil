@@ -3,7 +3,9 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import tempfile
 from pathlib import Path
+from unittest import mock
 
 from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -55,6 +57,26 @@ class VersionFileTests(SimpleTestCase):
                       '[1.0.1]: https://github.com/nirtuttnauer/ModelAnvil/compare/v1.0.0...v1.0.1\n', out)
         with self.assertRaises(script.VersionError):
             script.release_changelog(out, '1.0.1', '1.0.2', '2026-02-03')  # nothing unreleased
+
+    def test_release_notes_put_the_written_summary_above_the_changelog(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(script, 'SUMMARIES', Path(folder)):
+            current = script.read_version()
+            Path(folder, f'{current}.md').write_text('Who should update.\n')
+            notes = script.release_notes(current)
+            self.assertTrue(notes.startswith('Who should update.\n\n## Every change\n\n'))
+            self.assertTrue(notes.endswith(script.changelog_notes(current)))
+
+    def test_a_release_without_a_summary_fails_with_a_clear_message(self):
+        with tempfile.TemporaryDirectory() as folder, mock.patch.object(script, 'SUMMARIES', Path(folder)):
+            for text in (None, '  \n'):
+                if text is not None:
+                    Path(folder, '9.9.9.md').write_text(text)
+                with self.assertRaisesRegex(script.VersionError, r'Version 9\.9\.9 has no release summary\. Write docs/releases/9\.9\.9\.md'):
+                    script.release_summary('9.9.9')
+            with mock.patch('sys.stderr', io.StringIO()) as err:  # bump stops before it writes anything
+                self.assertEqual(script.main(['bump', '9.9.9']), 1)
+            self.assertIn('docs/releases/9.9.9.md', err.getvalue())
+            self.assertEqual(script.mismatches(script.read_version()), [])
 
     def test_tags(self):
         self.assertEqual(script.TAG.match('v1.2.3').group(1), '1.2.3')

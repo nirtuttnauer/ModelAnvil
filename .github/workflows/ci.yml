@@ -14,6 +14,25 @@ concurrency:
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
+  # Picks the slow builds a pull request needs; main always builds everything.
+  changes:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      desktop: ${{ steps.plan.outputs.desktop }}
+      images: ${{ steps.plan.outputs.images }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: plan
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -o pipefail
+          if [ -n "$BASE" ]; then args=(--base "$BASE"); else args=(--all); fi
+          python3 scripts/ci_changes.py "${args[@]}" | tee -a "$GITHUB_OUTPUT"
   lint:
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -234,6 +253,8 @@ jobs:
           make check
           MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1 OMP_NUM_THREADS=1 TOKENIZERS_PARALLELISM=false .venv/bin/python scripts/golden_path.py --train --steps 3
   desktop-macos:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: macos-latest
     timeout-minutes: 45
     steps:
@@ -245,6 +266,8 @@ jobs:
           token: ${{ github.token }}
           updater_targets: darwin-aarch64-app
   desktop-windows:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -258,6 +281,8 @@ jobs:
           token: ${{ github.token }}
           updater_targets: windows-x86_64-nsis windows-x86_64-msi
   desktop-linux:
+    needs: changes
+    if: needs.changes.outputs.desktop == 'true'
     runs-on: ubuntu-22.04
     timeout-minutes: 45
     steps:
@@ -282,8 +307,11 @@ jobs:
       - name: Validate shell, rendered Helm chart, Compose profiles and standalone installer
         run: python scripts/validate_runner_deployments.py
 
+  # Waits for the server, web and deployment checks, not for the desktop builds:
+  # the images share nothing with the installers.
   docker:
-    needs: [lint, backend, production, frontend, pgvector, golden-path, desktop-macos, desktop-windows, desktop-linux, deploy-validation]
+    needs: [changes, lint, backend, production, frontend, pgvector, golden-path, deploy-validation]
+    if: needs.changes.outputs.images != '[]'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     permissions:
@@ -292,19 +320,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:
-          - name: api
-            file: deploy/production/Dockerfile
-            target: api
-          - name: web
-            file: deploy/production/Dockerfile
-            target: web
-          - name: runner
-            file: deploy/runner/Dockerfile
-            target: runner
-          - name: runner-gpu
-            file: deploy/runner/Dockerfile
-            target: runner-gpu
+        include: ${{ fromJSON(needs.changes.outputs.images) }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: docker/setup-buildx-action@18ce135bb5112fa8ce4ed6c17ab05699d7f3a5e0 # v3.11.0

@@ -1,0 +1,30 @@
+name: Something was confusing
+description: You got stuck, or the words did not make sense
+title: "Confusing: "
+labels: ["confusing"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. If it confused you, it will confuse others. **This page is public:** please leave out private data, API keys and passwords.
+        When to expect an answer: [What happens to your report](https://github.com/nirtuttnauer/ModelAnvil/blob/main/CONTRIBUTING.md#what-happens-to-your-report).
+  - type: textarea
+    id: trying
+    attributes:
+      label: What were you trying to do?
+    validations:
+      required: true
+  - type: textarea
+    id: confused
+    attributes:
+      label: What confused you, and on which screen or page?
+      description: A picture helps. Check that it shows nothing private.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ModelAnvil version and computer
+      placeholder: "0.2.1, MacBook Air M2"
+    validations:
+      required: true

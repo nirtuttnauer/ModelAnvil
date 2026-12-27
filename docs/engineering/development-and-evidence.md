@@ -1,6 +1,6 @@
 # Developer and execution reference
 
-The [project README](../../README.md) has the quickstart and capability overview. This guide keeps the detailed runtime scope, UI verification procedures and integration-test coverage available alongside the [worker and artifact contracts](worker-operations.md).
+The [developer guide](developer-guide.md) has the local setup, and the [capability table](capability-table.md) has the overview. This guide keeps the detailed runtime scope, UI verification procedures and integration-test coverage available alongside the [worker and artifact contracts](worker-operations.md).
 
 ## Control plane and runtime scope
 

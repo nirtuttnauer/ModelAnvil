@@ -206,8 +206,8 @@ export const de: Messages = {
   'shortcuts.nextSample': 'Nächste Probe',
   'shortcuts.moveSamples': 'Zwischen Proben wechseln',
 
-  'welcome.headline': 'Stimme ein LLM mit deinen eigenen Daten ab.',
-  'welcome.lede': 'Wähle ein vortrainiertes Modell, lade deine Beispiele hoch und trainiere auf diesem Computer. ModelAnvil übernimmt die Einrichtung.',
+  'welcome.headline': 'Deine Beispiele, dein Test, dein Modell.',
+  'welcome.lede': 'ModelAnvil trainiert ein kleines Sprachmodell für eine Aufgabe auf deinem eigenen Computer und prüft danach ehrlich, ob es besser geworden ist.',
   'welcome.step1': 'Modell wählen', 'welcome.step2': 'Datensatz hinzufügen', 'welcome.step3': 'Prüfen und trainieren',
   'welcome.createTitle': 'Erstelle deinen Workspace',
   'welcome.signInTitle': 'Willkommen zurück',

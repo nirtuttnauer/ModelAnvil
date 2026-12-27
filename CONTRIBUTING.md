@@ -1,10 +1,22 @@
 # Contributing to ModelAnvil
 
-Bug reports and pull requests are welcome. For a bug report, include reproduction steps, expected behavior, and your Python/Node versions. Remove credentials, private datasets, and identifying logs before sharing them.
+Reports and pull requests are welcome. [Pick a form](https://github.com/nirtuttnauer/ModelAnvil/issues/new/choose): something broke, something was confusing, or how your build went. Remove credentials, private data and identifying logs before you share them. Everyone here follows the [code of conduct](CODE_OF_CONDUCT.md).
+
+## What happens to your report
+
+One person looks after ModelAnvil. You get a first answer within seven days.
+
+Once a week, in about 30 minutes, the maintainer:
+
+1. Reads every new issue and gives it one label: `bug` (something broke), `confusing` (it works, but people get stuck), `build result` (how a trained model did), `question`, or `enhancement` (an idea).
+2. Answers each one, oldest first, and says the next step: a fix, a question back, a place on the list, or a kind no.
+3. Closes what is done, and moves anything that stops people from finishing a build to the top.
+
+Afterwards every open issue has a label and a next step.
 
 ## Development setup
 
-Follow the [local setup](README.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:
+Follow the [local setup](docs/engineering/developer-guide.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:
 
 ```sh
 .venv/bin/pip install -r requirements.dev.txt
@@ -24,15 +36,38 @@ npm run build-storybook
 
 `make premerge` runs the backend suite, the web tests and builds, and the PostgreSQL-tagged tests on the CI Docker images in one command. It needs Docker.
 
-If you add or change an API route, run `.venv/bin/python scripts/api_routes.py` to refresh the route index in [docs/api.md](docs/api.md), and describe the route in the OpenAPI document. If you change the capability table in the README, run `python scripts/capability_labels.py --check-readme`.
+If you add or change an API route, run `.venv/bin/python scripts/api_routes.py` to refresh the route index in [docs/api.md](docs/api.md), and describe the route in the OpenAPI document. If you change the [capability table](docs/engineering/capability-table.md), run `python scripts/capability_labels.py --check-readme`.
 
 ## Pull requests
 
-`main` is protected: every change lands through a pull request with one approving review and green required checks (lint, backend, frontend, production, pgvector and golden-path). Merges use merge commits.
+`main` is protected: every change lands through a pull request with one approving review and green required checks. Merges use merge commits.
+
+These checks block a merge. The list matches the `protect-main` ruleset in the repository settings; change both together.
+
+| Required check | What it protects |
+| --- | --- |
+| `lint` | Code that would break at runtime, such as undefined names |
+| `backend` | The server tests, migrations, a fresh local setup and the `anvil` CLI |
+| `frontend` | The web tests, the web build and Storybook |
+| `production` | The production images start and answer over HTTPS |
+| `pgvector` | The tests that need PostgreSQL and RabbitMQ, and the retrieval report |
+| `golden-path` | Installing, training a small model and loading the result |
+
+These run too, but do not block a merge by themselves. Look at a red one before you merge.
+
+- `browser` (the E2E workflow) runs the browser journeys and compares screenshots.
+- `deploy-validation` checks the Helm chart, the Compose profiles and the installer.
+- `desktop-macos`, `desktop-windows` and `desktop-linux` build the installers. On a pull request they run only when desktop, packaging or dependency files change; on `main` they always run, and the release workflow builds them again.
+- `docker` builds the server images. A pull request builds only the images its files end up in; `main` builds and publishes all four. It does not wait for the desktop builds.
+
+[`scripts/ci_changes.py`](scripts/ci_changes.py) holds the list of files that trigger the slow builds.
+
+Sometimes GitHub has no free machine and cancels a job before its first step. The Retry machine shortages workflow runs such a job again, twice at most, and puts a **Build machines** status on the commit. It never re-runs a failed test. If the status says there was still no machine, no check found a problem with your change.
 
 - Keep changes focused. Use a title that says what changes for the person using ModelAnvil, such as "Stop fine-tuning early when validation stops improving".
 - Add a line to the `## [Unreleased]` section of [CHANGELOG.md](CHANGELOG.md) for anything a user, operator or API client would notice, under Added, Changed, Deprecated, Removed, Fixed or Security, with the pull request number. Internal refactors, tests and CI changes don't need one.
 - UI changes: include before and after screenshots, light and dark, desktop and phone where the layout changes. If the change moves a visual baseline, refresh it as described in [docs/engineering/e2e-tests.md](docs/engineering/e2e-tests.md).
+- Public wording (the README, release notes, the GitHub page and text in the app) must match the [claims page](docs/product/claims.md). Change the sentence there first, with its proof.
 - Experimental features stay off by default behind a flag until they are measured.
 
 Add a regression test for substantive behavior changes and update API contracts when request or response fields change. Use Storybook's synthetic fixtures for UI examples.
@@ -54,10 +89,11 @@ ModelAnvil uses [Semantic Versioning](https://semver.org/). One number covers th
 To cut a release:
 
 1. Make sure `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) describes everything since the last release.
-2. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
-3. Open a pull request with that change and merge it.
+2. Write `docs/releases/<version>.md`, the summary people see above the changelog on the release page: which file to download, how to open it the first time, what they can do now, and known limits. Use only sentences the [claims page](docs/product/claims.md) allows. A release without this file stops with an error.
+3. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
+4. Open a pull request with that change and merge it.
 
-Everything after the merge happens in GitHub Actions (the Desktop workflow), with nothing to run by hand. It tags the merge commit `vX.Y.Z`, checks the changelog section, opens a draft release with those notes, builds and signs the installers for each platform, attaches them and the `latest.json` update manifest, and then publishes the release. If a build fails, the release stays a draft; fix the cause and run the Desktop workflow by hand on `main` to finish it. Pushing a `vX.Y.Z` tag yourself also starts a release.
+Everything after the merge happens in GitHub Actions (the Desktop workflow), with nothing to run by hand. It tags the merge commit `vX.Y.Z`, checks the changelog section, opens a draft release with the summary and those notes, builds and signs the installers for each platform, attaches them and the `latest.json` update manifest, and then publishes the release. If a build fails, the release stays a draft; fix the cause and run the Desktop workflow by hand on `main` to finish it. Pushing a `vX.Y.Z` tag yourself also starts a release.
 
 Once the release is published:
 
