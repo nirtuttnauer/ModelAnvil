@@ -21,7 +21,7 @@ from django.apps import apps
 from django.core import serializers
 from django.core.exceptions import ValidationError
 from django.core.serializers.json import Serializer as DjangoJSONSerializer
-from django.db import IntegrityError, transaction
+from django.db import IntegrityError, models, transaction
 
 from modelanvil.ops.backup import _SECRET_FIELD_NAMES
 
@@ -921,13 +921,29 @@ def _restore_records(records_bytes: bytes) -> None:
         type(obj).all_objects.filter(pk=obj.pk).update(**{field.attname: value})
 
 
+def _comparable(record: dict[str, Any]) -> dict[str, Any]:
+    """The record with one spelling for each time.
+
+    Archives keep milliseconds, so a time in the first millisecond of a second is
+    written as ``10:00:05.000Z``. The database gives the same time back as
+    ``10:00:05Z``. Both mean the same, and only the spelling is evened out here:
+    the fingerprints in the archive stay as they were written.
+    """
+    fields = dict(record["fields"])
+    for field in apps.get_model(record["model"])._meta.concrete_fields:
+        value = fields.get(field.name)
+        if isinstance(field, models.DateTimeField) and isinstance(value, str):
+            fields[field.name] = value.replace(".000Z", "Z")
+    return {**record, "fields": fields}
+
+
 def _database_mismatches(records: list[dict[str, Any]]) -> list[str]:
-    expected = _entity_fingerprints(records)
+    expected = _entity_fingerprints([_comparable(record) for record in records])
     mismatches: list[str] = []
     for label, entries in sorted(expected.items()):
         model = apps.get_model(label)
         actual = {
-            str(obj.pk): _record_digest(_serialize_record(obj))
+            str(obj.pk): _record_digest(_comparable(_serialize_record(obj)))
             for obj in _all_objects(model).iterator()
         }
         expected_pks = {entry["pk"] for entry in entries}
