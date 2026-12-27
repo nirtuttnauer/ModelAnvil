@@ -24,6 +24,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- A build checks the computer before it starts and when it is carried on: too little free disk or a teacher that does not answer is refused at once with the reason and the fix, and tight disk space or low memory is a warning. If the disk fills up later, the build waits before training or the blind test and carries on when there is room. (PRNUM)
 - The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (PRNUM)
 - The computer stays awake while a build is working, on macOS, Windows and Linux with systemd, and may sleep again as soon as the build ends or waits for you. The screen may turn off. The build says whether the computer is kept awake and what closing a laptop's lid does. (362)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)

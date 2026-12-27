@@ -838,6 +838,8 @@ def _build_view(data: dict) -> dict:
         view["preview"] = result["preview"]
         view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer")}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
+    if result.get("start_warnings") and data.get("status") in ("queued", "running", "waiting"):
+        view["warnings"] = result["start_warnings"]
     if result.get("speed"):
         view["speed"] = result["speed"]
     if data.get("status") == "waiting" and data.get("step") == "approve":

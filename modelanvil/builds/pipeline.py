@@ -25,7 +25,7 @@ from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
-from modelanvil.builds import notices, teacher
+from modelanvil.builds import needs, notices, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -63,7 +63,7 @@ class StepError(Exception):
 
 
 class Paused(Exception):
-    """The computer is busy with someone else's chat or training. The build waits and carries on by itself."""
+    """The computer is busy with someone else's chat or training, or its disk is full. The build waits and carries on by itself."""
 
 
 def is_busy(exc):
@@ -259,7 +259,7 @@ def _mark(build, step_id, state, note=None):
     now = timezone.now().isoformat()
     since, tries = parse_datetime(item.pop('paused_at', None) or ''), item.pop('busy_tries', 0)
     if since:
-        log.info('model build %s waited %d s for a busy computer (%d tries)', build.build_id, (timezone.now() - since).total_seconds(), tries)
+        log.info('model build %s waited %d s for a busy computer or a full disk (%d tries)', build.build_id, (timezone.now() - since).total_seconds(), tries)
     if state in ('running', 'waiting') and not item['started_at']:
         item['started_at'] = now
     if state in ('done', 'skipped', 'failed'):
@@ -346,6 +346,80 @@ def pick_teacher(ctx, build):
         note = (f'The only teacher available is {choice.get("name")}, the same model being trained, so examples and reviews '
                 'may be weaker. Connect a larger chat model for better results.')
     return str(choice['id']), note
+
+
+def check_start(build):
+    """Refuse (``StepError``) a build that cannot finish on this computer, before it works for hours. Returns what to warn about.
+
+    A carried-on build is checked for the steps it still has to do."""
+    from modelanvil.agent_access.tools import ToolError, rows
+    writing = build.step == 'write'
+    size, name = 0, ''
+    if writing:
+        ctx = context_for(build)
+        try:
+            chosen, _ = pick_teacher(ctx, build)
+            found = next((m for m in rows(ctx.ok('GET', '/inference/models/', 'Listing chat models')) if str(m.get('id')) == chosen), None)
+        except ToolError as exc:
+            raise StepError(exc.message) from None
+        if found is None:
+            raise StepError('The chosen teacher model is not available in this project. Choose another one, or connect it again.')
+        name = str(found.get('name') or chosen)
+        if found.get('owned_by') == 'external-provider':
+            check_teacher_answers(ctx, chosen, name)
+        else:
+            try:
+                size = needs.teacher_files(chosen, build.tenant_id, build.project_id)
+            except ValueError as exc:
+                raise StepError(f'The teacher model {name} cannot be used: {exc} Choose another one, or download it again in Models.') from None
+    if build.step in ('package', 'deploy'):
+        return []  # the model is made and tested; what is left is bookkeeping
+    level, needed, free = needs.shortage(need_from(build, build.step if build.step in ('write', 'evaluate') else 'train', size))
+    if level == 'short':
+        raise StepError(f'This build {needs.disk_message(needed, free)}. {needs.FREE_UP} Then try again.')
+    warnings = []
+    if level == 'tight':
+        warnings.append(f'Disk space is tight: this build {needs.disk_message(needed, free)}. If it runs out, the build waits until there is room.')
+    if size and (low := needs.low_memory(size)):
+        warnings.append(f'Memory is low for the teacher {name}: it needs about {needs.size(low[0])} and {needs.size(low[1])} is free, so writing may be '
+                        'very slow. Close other programs, or choose a smaller or connected teacher.')
+    return warnings
+
+
+def check_teacher_answers(ctx, model, name):
+    """Ask a connected teacher for one short answer: a wrong key or an unplugged provider shows now, not when writing starts."""
+    from modelanvil.agent_access.tools import ToolError, _chat
+    for wait in (RETRY_SECONDS[0], None):
+        try:
+            _chat(ctx, model, [{'role': 'user', 'content': 'Reply with the word ready.'}], 16, 0.0)
+            return
+        except ToolError as exc:
+            if is_busy(exc):
+                return  # it is answering someone else, so it works
+            if wait is None:
+                raise StepError(f'The teacher model {name} did not answer a test message, so this build would stop when it starts writing. '
+                                f'Check its connection, or choose another teacher. It said: {said(exc)}') from None
+            time.sleep(wait)
+
+
+def said(exc):
+    """The server's own sentence from a refused call, without the codes around it."""
+    error = exc.details.get('error') if isinstance(exc.details, dict) else None
+    details = error.get('details') if isinstance(error, dict) else None
+    sentences = [str(item['message']) for item in details if isinstance(item, dict) and item.get('message')] if isinstance(details, list) else []
+    return ' '.join(sentences) or exc.message
+
+
+def need_from(build, step, teacher_bytes=0):
+    base, copied = needs.base_model(build.tenant_id, build.project_id)
+    return needs.estimate(base, teacher_bytes, copied=copied, step=step)
+
+
+def wait_for_disk(build, step):
+    """Pause before a step that would fill the disk. The next pass looks again, so freeing space is all it takes."""
+    level, needed, free = needs.shortage(need_from(build, step))
+    if level == 'short':
+        raise Paused(f'Waiting for disk space: this step {needs.disk_message(needed, free)}. {needs.FREE_UP} The build then carries on by itself.')
 
 
 def step_write(build, ctx):
@@ -444,6 +518,7 @@ def step_train(build, ctx):
             _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.')
             return
         if not build.training_run:
+            wait_for_disk(build, 'train')
             started = tools.start_fine_tune(ctx, {'dataset_revision': build.dataset_revision})
             build.training_run = str(started['run']['run_id'])
             _mark(build, 'train', 'running', f'Training queued: {started["steps"]} steps.')
@@ -576,6 +651,8 @@ def step_evaluate(build, ctx):
     trained, base = build.result.get('trained_model'), build.result.get('base_model')
     if not trained or not base:
         raise StepError('The trained or base model is missing, so the blind test cannot run.')
+    if not build.result.get('answers'):
+        wait_for_disk(build, 'evaluate')
     config, cases = scorer_config(build.spec), []
     limit = answer_tokens(build.test_cases)
     instructions = base_instructions(build.spec)
@@ -691,9 +768,9 @@ RUN = {'write': step_write, 'hold_out': step_hold_out, 'approve': step_approve, 
 # Driving builds
 # ---------------------------------------------------------------------------
 
-def resume(build, *, user=None, role=None):
-    """Carry a failed build on from the step that failed, with everything the earlier steps made."""
-    build.agent_key = issue_key(build, user=user, role=role)
+def resume(build, *, key):
+    """Carry a failed build on from the step that failed, with everything the earlier steps made. ``key`` is its new key."""
+    build.agent_key = key
     if build.step == 'train':
         build.training_run = ''  # the failed run stays on Fine-tune; the dataset is used again
     build.status, build.error, build.finished_at, build.claimed_until = 'running', '', None, None
@@ -795,9 +872,9 @@ def advance(build_pk, *, heavy=True):
         # The runner is being stopped. Let go of the build so the next runner need not wait out the claim.
         ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
         raise
-    except Paused:
+    except Paused as pause:
         paused = True
-        _pause(build, 'This computer is busy with another model. The build carries on by itself when it is free.')
+        _pause(build, str(pause) or 'This computer is busy with another model. The build carries on by itself when it is free.')
     except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
         # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.

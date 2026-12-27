@@ -13,7 +13,7 @@ from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Project, Role, role_at_least
+from modelanvil.identity.models import ApiKey, Project, Role, role_at_least
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import host_status, training_allowance
 
@@ -58,6 +58,20 @@ def check_can_train(request, project):
         training_allowance(project.tenant_id, allow_new=role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN))
     except ValueError as exc:
         raise serializers.ValidationError(str(exc)) from None
+
+
+def check_start(request, build):
+    """Check what the build needs from this computer, with the key it will work with. Returns the warnings.
+
+    Nothing is saved yet and no row is locked: asking a connected teacher can take seconds."""
+    build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+    try:
+        return pipeline.check_start(build)
+    except BaseException as exc:
+        pipeline.revoke_key(build)
+        if isinstance(exc, pipeline.StepError):
+            raise serializers.ValidationError(str(exc)) from None
+        raise
 
 
 def find(build_id):
@@ -109,12 +123,13 @@ class ModelBuilds(APIView):
             raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in model_spec.differences(plan))
                                                + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
-        build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
-                                          plan=plan, work={'seconds': {}}, steps=pipeline.initial_steps(spec['task']), review=review,
-                                          deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
-                                          created_by=str(getattr(request.user, 'pk', '') or ''))
-        build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
-        build.save(update_fields=['agent_key'])
+        build = ModelBuild(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
+                           plan=plan, work={'seconds': {}}, steps=pipeline.initial_steps(spec['task']), review=review,
+                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
+                           created_by=str(getattr(request.user, 'pk', '') or ''))
+        if warnings := check_start(request, build):
+            build.result = {'start_warnings': warnings}
+        build.save()
         return Response(detail(build), status=201)
 
 
@@ -170,15 +185,28 @@ class ModelBuildResume(APIView):
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
     required_role = Role.ENGINEER
 
-    @transaction.atomic
     def post(self, request, build_id):
         build = find(build_id)
-        build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks start it once
+        project = project_or_400()
+        self.require_stopped(build)
+        check_can_train(request, project)
+        warnings = check_start(request, build)
+        key = build.agent_key
+        try:
+            with transaction.atomic():
+                build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks start it once
+                self.require_stopped(build)
+                build.result = {**(build.result or {}), 'start_warnings': warnings}
+                pipeline.resume(build, key=key)
+        except serializers.ValidationError:
+            ApiKey.objects.filter(pk=key.pk).update(is_active=False)
+            raise
+        return Response(detail(build))
+
+    @staticmethod
+    def require_stopped(build):
         if build.status != 'failed':
             raise serializers.ValidationError('Only a build that stopped on a problem can carry on.')
-        check_can_train(request, project_or_400())
-        pipeline.resume(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
-        return Response(detail(build))
 
 
 class ModelBuildDeploy(APIView):

@@ -85,6 +85,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
+    {active && build.result?.start_warnings?.map(warning => <Notice key={warning} tone="caution">{warning}</Notice>)}
     {active && !build.stalled && build.awake && <p className="build-awake muted" data-awake={build.awake}>{t(`build.awake.${build.awake}` as MessageKey)}</p>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>

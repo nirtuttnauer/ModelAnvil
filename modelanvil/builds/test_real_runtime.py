@@ -16,7 +16,7 @@ from django.conf import settings
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import needs, pipeline
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
 from modelanvil.device_admission import device_available, device_lease
@@ -35,6 +35,8 @@ class BuildFixture(TransactionTestCase):
         override = override_settings(ALLOWED_HOSTS=['testserver'], DEBUG=True,
                                      MODELANVIL={**settings.MODELANVIL, 'artifact_backend': 'filesystem', 'artifact_root': storage.name})
         override.enable(); self.addCleanup(override.disable)
+        # These models are tiny; the room a real build needs is not what a test computer must have.
+        room = patch.object(needs, '_free', side_effect=lambda path: (1, 100 * needs.GB)); room.start(); self.addCleanup(room.stop)
         self.tenant = Tenant.objects.create(slug='real-builds', name='Real builds')
         set_active_tenant(self.tenant.pk)
         team = Team.objects.create(tenant_id=self.tenant.pk, name='team', slug='team')
@@ -237,15 +239,28 @@ class ConnectedTeacherTests(BuildFixture):
         self.assertEqual(self.client.post('/api/v1/inference/chat/completions', {**body, 'device': 'cpu'}, format='json').status_code, 400)
 
     def test_a_provider_hiccup_does_not_end_the_night(self):
+        started = self.start()
         self.failures = 2
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
-            build = pipeline.advance(self.start().pk)
+            build = pipeline.advance(started.pk)
         self.assertEqual((build.step, build.error), ('hold_out', ''))
 
     def test_a_provider_that_stays_down_fails_with_its_reason(self):
-        self.failures = 1000
+        started = self.start()
+        self.failures, self.received = 1000, []
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
-            build = pipeline.advance(self.start().pk)
+            build = pipeline.advance(started.pk)
         self.assertEqual(build.status, 'failed')
         self.assertIn('External generation failed', build.error)
         self.assertEqual(len(self.received), 4)
+
+    def test_a_provider_that_is_down_is_refused_before_the_build_starts(self):
+        self.failures = 1000
+        spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 24}
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            response = self.client.post('/api/v1/model-builds/', {'spec': spec}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertRegex(response.json()['error']['details'][0]['message'],
+                         r'^The teacher model Connected teacher did not answer a test message.* It said: External generation failed; check the selected [^\[{]*$')
+        self.assertEqual(len(self.received), 2)
+        self.assertFalse(ModelBuild.all_objects.exists())

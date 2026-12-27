@@ -26,6 +26,8 @@ export type BuildDetail = BuildSummary & {
   /** Whether the computer that builds is kept awake (see pipeline.awake_state). Null when nobody knows. */
   awake?: 'on' | 'unsupported' | 'released' | null;
   result: { evaluation?: BuildEvaluation;
+    /** What was tight on the computer when the build started or was carried on. */
+    start_warnings?: string[];
     /** Replies and extraction: both models' answers for a person to compare, without a verdict. */
     preview?: { cases: number; reason: string };
     /** How long the trained model's answers took, when the description asked for a speed. */

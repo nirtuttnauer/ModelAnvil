@@ -151,6 +151,11 @@ class BuildFlowTests(TestCase):
         self.spec = model_spec.draft('Sort support tickets into billing, bugs and other')['spec']
         self.spec['examples'] = 24
         training_allowance(self.tenant.pk, allow_new=True)
+        # What a build needs from the computer has its own tests (test_needs.py).
+        for name, value in (('check_start', []), ('wait_for_disk', None)):
+            patcher = patch.object(pipeline, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_a_fresh_workspace_is_settled_before_the_teacher_starts(self):
         BudgetPolicy.all_objects.all().delete()
@@ -654,7 +659,7 @@ class BuildFlowTests(TestCase):
         with patch.dict(pipeline.RUN, {'write': lambda b, ctx: pipeline._next(b, 'write')}), self.assertLogs('modelanvil', 'INFO') as logs:
             pipeline.advance(build.pk)
         self.assertEqual([r.levelname for r in logs.records], ['INFO'])  # one line for the whole wait
-        self.assertRegex(logs.output[0], r'waited 59\d s for a busy computer \(100 tries\)')
+        self.assertRegex(logs.output[0], r'waited 59\d s for a busy computer or a full disk \(100 tries\)')
         ModelBuild.all_objects.filter(pk=build.pk).update(step='approve')
         pipeline.advance(build.pk)
         wait(3600)

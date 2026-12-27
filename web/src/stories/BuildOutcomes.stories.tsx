@@ -99,6 +99,19 @@ const going = (awake: BuildDetail['awake'], extra: Partial<BuildDetail> = {}): B
 const showsAwake = (current: BuildDetail, text: RegExp): Story => ({ args: { initial: current },
   beforeEach({ msw }) { msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(current))); },
   play: async ({ canvas }) => { await expect(canvas.getByText(text)).toBeVisible(); } });
+/** Started with little room: the figures and the way out stay visible while the build is active. */
+export const TightComputer: Story = { args: { initial: null }, beforeEach({ msw }) {
+  const tight: BuildDetail = { ...build('better'), status: 'running', step: 'write', finished_at: null, verdict: null, evaluation: null, deployment: null, awake: 'on',
+    steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'write' ? 'running' : 'pending', note: id === 'write' ? '12 of 78 written, 11 kept.' : '', started_at: null, finished_at: null })),
+    result: { start_warnings: ['Disk space is tight: this build needs about 10.1 GB of free disk space and 11.0 GB is free. If it runs out, the build waits until there is room.',
+      'Memory is low for the teacher SmolLM2-1.7B-Instruct: it needs about 7.8 GB and 4.0 GB is free, so writing may be very slow. Close other programs, or choose a smaller or connected teacher.'] } };
+  msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(tight)));
+}, async play({ canvasElement }) {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText(/Disk space is tight/)).toBeVisible();
+  await expect(canvas.getByText(/smaller or connected teacher/)).toBeVisible();
+} };
+
 export const KeptAwake = showsAwake(going('on'), /is kept awake while the build works.*Closing the lid still puts a laptop to sleep/);
 /** Working and waiting time are said apart: an hour of sleep is not an hour of work. */
 export const WorkAndWaiting = showsAwake(going('on'), /7\smin of work · 1\sh 5\smin waiting/);

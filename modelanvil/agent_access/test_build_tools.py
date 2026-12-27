@@ -20,6 +20,10 @@ class BuildToolTests(AgentAccessTestCase):
         cache.clear()  # registration is rate limited per address, and every test here connects
         self._grants = {}
         training_allowance(self.tenant.pk, allow_new=True)
+        # What a build needs from the computer has its own tests (builds/test_needs.py).
+        ready = mock.patch("modelanvil.builds.pipeline.check_start", return_value=[])
+        ready.start()
+        self.addCleanup(ready.stop)
 
     def call(self, name, arguments, scopes=TRAIN):
         if scopes not in self._grants:
