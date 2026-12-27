@@ -4,6 +4,7 @@ import io
 import json
 import re
 import shutil
+import subprocess
 import tarfile
 import tempfile
 from contextlib import redirect_stderr, redirect_stdout
@@ -434,3 +435,21 @@ class MacSigningTests(SimpleTestCase):
         self.assertIn("--entitlements", interpreter)
         self.assertNotIn("--entitlements", library)
         self.assertTrue(sign_macos.ENTITLEMENTS.exists())
+
+    def test_only_a_busy_disk_image_is_tried_again(self):
+        busy = subprocess.CompletedProcess([], 1, '', 'hdiutil: create failed - Resource busy')
+        broken = subprocess.CompletedProcess([], 1, '', 'hdiutil: create failed - No space left on device')
+        done = subprocess.CompletedProcess([], 0, '', '')
+        image = Path('ModelAnvil.dmg')
+        for results, runs, fails in (([busy, done], 2, False), ([broken], 1, True), ([busy] * 3, 3, True)):
+            with (
+                self.subTest(runs=runs, fails=fails),
+                mock.patch.object(sign_macos.subprocess, 'run', side_effect=results) as run,
+                mock.patch.object(sign_macos.time, 'sleep'),
+            ):
+                if fails:
+                    with self.assertRaises(sign_macos.release.ReleaseError):
+                        sign_macos.write_disk_image('ModelAnvil', Path('stage'), image)
+                else:
+                    sign_macos.write_disk_image('ModelAnvil', Path('stage'), image)
+                self.assertEqual(run.call_count, runs)

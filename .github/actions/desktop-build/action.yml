@@ -118,7 +118,17 @@ runs:
         NO_STRIP: 'true'
       run: |
         npm ci
-        npx tauri build --verbose --bundles ${{ inputs.bundles }} --config build/release.conf.json
+        build() {
+          npx tauri build --verbose --bundles ${{ inputs.bundles }} --config build/release.conf.json 2>&1 | tee "$RUNNER_TEMP/tauri-build.log"
+        }
+        # GitHub's Macs sometimes hold a new disk image open for a moment, and
+        # hdiutil then gives up. Only that failure is worth a second try.
+        build || {
+          grep -q 'hdiutil: .*Resource busy' "$RUNNER_TEMP/tauri-build.log" || exit 1
+          echo "::warning::The disk image was busy, so the installers are built once more."
+          sleep 15
+          build
+        }
     - name: Recompress the disk image
       # Tauri writes a zlib (UDZO) image; LZMA (ULMO) is smaller and opens on
       # macOS 10.15 and later, below the app's minimum of macOS 11.

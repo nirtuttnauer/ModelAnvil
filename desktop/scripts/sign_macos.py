@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
@@ -120,6 +121,18 @@ def notarize(path: Path, credentials: list[str]) -> None:
     run("xcrun", "notarytool", "submit", str(path), "--wait", *credentials)
 
 
+def write_disk_image(name: str, folder: Path, image: Path, tries: int = 3) -> None:
+    """hdiutil sometimes finds its own new image busy on GitHub's Macs, so that failure is tried again."""
+    command = ["hdiutil", "create", "-volname", name, "-srcfolder", str(folder), "-format", "ULMO", "-ov", str(image)]
+    for left in reversed(range(tries)):
+        done = subprocess.run(command, capture_output=True, text=True)
+        if done.returncode == 0:
+            return
+        if "Resource busy" not in done.stderr or not left:
+            raise release.ReleaseError(f"hdiutil could not write {image.name}: {done.stderr.strip()}")
+        time.sleep(15)
+
+
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--identity", required=True)
@@ -145,7 +158,7 @@ def main(argv: list[str] | None = None) -> int:
             release.pack_app(app, archives[0])
             (stage / "Applications").symlink_to("/Applications")
             # ULMO is LZMA: smaller, and opens on macOS 10.15 and later.
-            run("hdiutil", "create", "-volname", app.stem, "-srcfolder", str(stage), "-format", "ULMO", "-ov", str(images[0]))
+            write_disk_image(app.stem, stage, images[0])
             run("codesign", "--force", "--timestamp", "--sign", args.identity, str(images[0]))
             notarize(images[0], credentials)
             run("xcrun", "stapler", "staple", str(images[0]))
