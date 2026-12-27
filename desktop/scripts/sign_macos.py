@@ -109,7 +109,7 @@ def sign_code(app: Path, identity: str, jobs: int) -> None:
         return subprocess.run(codesign_command(path, identity), capture_output=True, text=True)
 
     with ThreadPoolExecutor(max_workers=jobs) as pool:
-        for path, result in zip(files, pool.map(sign, files)):
+        for path, result in zip(files, pool.map(sign, files), strict=True):
             if result.returncode:
                 raise release.ReleaseError(f"codesign refused {path.relative_to(app)}: {result.stderr.strip()}")
     print(f"Signed {len(files)} files inside {app.name}")
