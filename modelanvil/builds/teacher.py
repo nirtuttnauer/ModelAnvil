@@ -197,6 +197,7 @@ DESCRIBES = re.compile(
     re.IGNORECASE)
 
 
+# Every teacher can fall back to refusing in English, so this runs in all languages; refusals in other languages are not caught.
 REFUSAL = re.compile(
     r"^(?:i(?:'|’)?m )?(?:sorry|i apologi[sz]e)\b.{0,20}\b(?:can(?:'|’)?t|cannot|unable to|not able to) "
     r"(?:assist|help|fulfill?|comply|provide|create|write)\b|\bas an ai\b", re.IGNORECASE)
@@ -212,8 +213,9 @@ def not_a_message(message):
 
 def gives_away(message, brief, target):
     """Why a sorting job's message is not a real user message, or '' when it is fine. Chat jobs are not checked:
-    their users can legitimately talk about customers or categories."""
-    if brief['mode'] != 'label':
+    their users can legitimately talk about customers or categories. The word lists are English, so jobs in another
+    language are not checked here and rely on the two reviewers (model_spec.language_evidence says so in the plan)."""
+    if brief['mode'] != 'label' or brief.get('language', 'English').strip().lower() != 'english':
         return ''
     if DESCRIBES.search(message or ''):
         return 'It describes the message or names how it is sorted instead of being what a user would write.'

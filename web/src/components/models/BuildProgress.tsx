@@ -44,6 +44,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
   const progress = buildProgress(build.steps);
   const minutes = elapsedMinutes(build.started_at || build.created_at, build.finished_at);
   const evaluation = build.result?.evaluation;
+  const preview = build.result?.preview, speed = build.result?.speed;
   const waiting = build.status === 'waiting' && build.step === 'approve';
 
   return <section className="build-progress" aria-labelledby={`build-${build.build_id}`} aria-busy={active}>
@@ -94,17 +95,26 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
         : <p className="muted">{build.steps.find(step => step.id === 'deploy')?.note}</p>}
       {!!build.result.cases?.length && <CaseTable cases={build.result.cases} answers />}
     </section>}
+    {preview && <section className="build-scorecard" aria-labelledby={`preview-${build.build_id}`}>
+      <h4 id={`preview-${build.build_id}`}>{t('build.previewTitle')}</h4>
+      <Notice tone="info" as="p">{t(`build.previewReason.${build.spec.task}` as MessageKey)}</Notice>
+      <CaseTable cases={build.result.cases || []} answers unscored />
+    </section>}
+    {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
+      <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
   </section>;
 }
 
-function CaseTable({ cases, answers }: { cases: BuildCase[]; answers?: boolean }) {
+/** ``unscored`` shows the answers without Pass or Miss, for jobs a score would mislead on. */
+function CaseTable({ cases, answers, unscored }: { cases: BuildCase[]; answers?: boolean; unscored?: boolean }) {
   return <div className="build-cases" role="region" aria-label={t('build.casesTitle')} tabIndex={0}>
     <table>
       <thead><tr><th scope="col">{t('build.input')}</th><th scope="col">{t('build.expected')}</th>
         {answers && <><th scope="col">{t('build.base')}</th><th scope="col">{t('build.trained')}</th></>}</tr></thead>
       <tbody>{cases.map((item, index) => <tr key={index}>
         <td dir="auto">{item.input}</td><td dir="auto" className="mono">{item.expected}</td>
-        {answers && <><td dir="auto"><Answer text={item.base_answer} passed={item.base_passed} /></td><td dir="auto"><Answer text={item.trained_answer} passed={item.trained_passed} /></td></>}
+        {answers && <><td dir="auto">{unscored ? item.base_answer : <Answer text={item.base_answer} passed={item.base_passed} />}</td>
+          <td dir="auto">{unscored ? item.trained_answer : <Answer text={item.trained_answer} passed={item.trained_passed} />}</td></>}
       </tr>)}</tbody>
     </table>
   </div>;

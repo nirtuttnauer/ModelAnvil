@@ -43,6 +43,33 @@ class BuildToolTests(AgentAccessTestCase):
         listed = self.data(self.call("list_model_builds", {}))["builds"]
         self.assertEqual([item["build_id"] for item in listed], [started["build_id"]])
 
+    def test_an_agent_is_told_the_differences_and_must_confirm_them(self):
+        described = self.data(self.call("describe_model", {"description": "A 300M model that sorts tickets into billing and bugs, on a phone, in under 100 ms"}))
+        rows = {row["code"]: row["status"] for row in described["plan"]["comparison"]}
+        self.assertEqual(rows, {"model_size": "different", "device": "different", "response_time": "not_measured"})
+        self.assertIn("Tell the person each difference", described["next"])
+        self.assertIn("300M", described["next"])
+        refused = self.call("start_model_build", {"spec": described["spec"]})
+        self.assertTrue(refused["isError"])
+        self.assertFalse(ModelBuild.all_objects.exists())
+        self.data(self.call("start_model_build", {"spec": described["spec"], "accept_differences": True}))
+
+    def test_an_unclear_job_is_a_question_for_the_person(self):
+        described = self.data(self.call("describe_model", {"description": "Help me with customers"}))
+        self.assertIsNone(described["plan"])
+        self.assertIn("Ask the person", described["next"])
+
+    def test_a_finished_preview_returns_answers_without_marks(self):
+        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        case = {"input": "Where is my order?", "expected": "It is on its way.", "target": "help", "base_answer": "Hi", "trained_answer": "On its way"}
+        ModelBuild.all_objects.filter(build_id=started["build_id"]).update(
+            status="completed", step="deploy", result={"preview": {"cases": 1, "reason": "x"}, "cases": [case],
+                                                       "speed": {"requested_ms": 100, "median_ms": 250, "answers": 1, "computer": "Test", "device": "cpu"}})
+        done = self.data(self.call("get_model_build", {"build_id": started["build_id"]}))
+        self.assertEqual(done["cases"], [{key: case[key] for key in ("input", "expected", "base_answer", "trained_answer")}])
+        self.assertNotIn("evaluation", done)
+        self.assertEqual(done["speed"]["median_ms"], 250)
+
     def test_waiting_build_shows_its_blind_test_and_can_be_approved(self):
         started = self.data(self.call("start_model_build", {"spec": self.spec()}))
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(

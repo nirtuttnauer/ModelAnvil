@@ -17,13 +17,18 @@ export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
-  result: { evaluation?: BuildEvaluation; cases?: BuildCase[]; deployment?: string; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
+  result: { evaluation?: BuildEvaluation;
+    /** Replies and extraction: both models' answers for a person to compare, without a verdict. */
+    preview?: { cases: number; reason: string };
+    /** How long the trained model's answers took, when the description asked for a speed. */
+    speed?: { requested_ms: number; median_ms: number; answers: number; computer: string; device: string };
+    cases?: BuildCase[]; deployment?: string; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
 };
 
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: boolean }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
 }
 export type TeacherChoice = { id: string; name: string; owned_by?: string };

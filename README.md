@@ -27,7 +27,7 @@ ModelAnvil is built for a small team that wants to fine-tune and evaluate a smal
 - evaluate a candidate against its base model and record an accept or reject decision (integrated execution);
 - export the trained weights and load them in a separate process (integrated execution).
 
-NVIDIA CUDA, AMD ROCm and Intel XPU training profiles are configuration only: the code paths exist, but no training run on those devices is recorded. The level in each [Current capabilities](#current-capabilities) row links its evidence. The retrieval numbers below are small correctness checks shown next to a random-vector baseline, not a benchmark.
+Training is recorded on Apple silicon Macs. NVIDIA training is being tested and is not ready yet: the code paths exist, but no training run is recorded, so the desktop app does not offer it. AMD ROCm and Intel XPU training profiles are configuration only, and the app does not offer those GPUs for training. The level in each [Current capabilities](#current-capabilities) row links its evidence. The retrieval numbers below are small correctness checks shown next to a random-vector baseline, not a benchmark.
 
 To try it, follow [Bounded CPU SmolLM2 checkout](#bounded-cpu-smollm2-checkout). `scripts/golden_path.sh <sha>` clones a pinned commit, runs only the README install commands, trains 3 CPU steps and loads the export in two separate processes. It needs Python 3.12, about 2 GB of free memory and a network connection for the pinned model download. If you run it, please tell us how it went with the [golden path feedback form](https://github.com/nirtuttnauer/ModelAnvil/issues/new?template=golden-path-feedback.md).
 

@@ -45,16 +45,19 @@ as a server install, on your own computer, signed in to a private workspace.
   Recipes and Specialists screens show worker state, failures and log paths. All
   workers are child processes of the backend and exit when the app quits.
 - **Training on your GPU**: the installer leaves out PyTorch, which is large
-  and platform specific. Get started and Fine-tune offer **Install training
-  runtime**, which installs `requirements.gpu.txt` into
-  `runtime/` in the data folder with the bundled pip (about 300 MB on an Apple
-  silicon Mac, about 3 GB on Linux or Windows with an NVIDIA GPU; on Windows,
-  PyTorch comes from PyTorch's CUDA 12.6 index, which
-  `MODELANVIL_DESKTOP_TORCH_INDEX` overrides). The backend keeps the
+  and platform specific. On a Mac with Apple silicon, Get started and Fine-tune
+  offer **Install training runtime**, which installs `requirements.gpu.txt` into
+  `runtime/` in the data folder with the bundled pip (about 300 MB).
+  NVIDIA training is being tested and is not ready yet, so the app says so and
+  shows no install button; AMD and Intel GPUs are not offered for training.
+  Testers can set `MODELANVIL_DESKTOP_TRAINING_DEVICE=cuda:0` to get the install
+  anyway, labelled untested (about 3 GB; on Windows, PyTorch comes from PyTorch's CUDA 12.6 index, which
+  `MODELANVIL_DESKTOP_TORCH_INDEX` overrides).
+  The backend keeps the
   managed training service running beside the API (`run_managed_training`,
-  on `mps:0` or `cuda:0`), restarts it if it stops, and starts it as soon as the
-  install finishes. Set `MODELANVIL_DESKTOP_TRAINING_DEVICE` to another device
-  or to `off` to override. Its log is `logs/training-service.log` in the data
+  on `mps:0`, or the device a tester chose), restarts it if it stops, and starts it as soon as the
+  install finishes. Set `MODELANVIL_DESKTOP_TRAINING_DEVICE` to `off` to turn
+  training off. Its log is `logs/training-service.log` in the data
   folder.
 
 | Before: a terminal command | Get started | Fine-tune |

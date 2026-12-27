@@ -17,6 +17,7 @@ import time
 import zlib
 from contextlib import nullcontext
 from datetime import timedelta
+from statistics import median
 
 from django.db import transaction
 from django.utils import timezone
@@ -53,8 +54,10 @@ def is_busy(exc):
     return 'is busy' in f'{exc.message} {exc.details or ""}'
 
 
-def initial_steps():
-    return [{'id': step, 'title': TITLES[step], 'state': 'pending', 'note': '', 'started_at': None, 'finished_at': None} for step in STEPS]
+def initial_steps(task):
+    from modelanvil.runners.model_spec import is_preview
+    titles = {**TITLES, 'evaluate': 'Answer the blind test side by side'} if is_preview(task) else TITLES
+    return [{'id': step, 'title': titles[step], 'state': 'pending', 'note': '', 'started_at': None, 'finished_at': None} for step in STEPS]
 
 
 def brief_for(spec):
@@ -129,7 +132,7 @@ def gpu_for(ctx, *models):
     return next((d for d in shared if all(d in devices.get(m, []) for m in models)), None)
 
 
-def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
+def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None):
     """A ``chat(messages, max_tokens, temperature)`` for the teacher and the blind test.
 
     Local models sample with a fixed seed unless told otherwise, so the same prompt at temperature 0.7 returns the
@@ -138,7 +141,8 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
 
     ``place`` is ``{'device': ...}``. When the GPU refuses the model (usually memory) the call moves to the CPU, and
     so does every later call sharing that ``place``; ``place['moved']`` then says so. Other failures are tried once more.
-    ``beat`` is called before each question to renew the build's claim.
+    ``beat`` is called before each question to renew the build's claim. ``timings`` collects the seconds each answer took,
+    without waits or failed tries.
     """
     from modelanvil.agent_access.tools import ToolError, _chat
     calls = itertools.count()
@@ -148,8 +152,12 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None):
         waits, again = iter(RETRY_SECONDS), True
         while True:
             beat()
+            started = time.monotonic()
             try:
-                return _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed, device=place['device'])
+                answer = _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed, device=place['device'])
+                if timings is not None:
+                    timings.append(time.monotonic() - started)
+                return answer
             except ToolError as exc:
                 if is_busy(exc):
                     raise Paused from None
@@ -398,7 +406,24 @@ def base_instructions(spec):
     return '\n\n'.join(parts)
 
 
+def measured_speed(build, timings, device):
+    """How long the trained model took on the blind test, beside the speed that was asked for."""
+    from modelanvil.runners.training.hardware import cpu_brand
+    return {'requested_ms': build.spec['latency_ms'], 'median_ms': max(1, round(median(timings) * 1000)), 'answers': len(timings),
+            'computer': cpu_brand() or 'this computer', 'device': device or 'cpu'}
+
+
+def finish_preview(build, answers):
+    """Replies and extraction: keep both answers for a person to compare. No score, verdict or percentage is stored."""
+    from modelanvil.runners.model_spec import PREVIEW_REASON
+    cases = [{**case, 'base_answer': base, 'trained_answer': trained}
+             for case, base, trained in zip(build.test_cases, answers['base'], answers['trained'], strict=True)]
+    build.result = {**build.result, 'cases': cases, 'preview': {'cases': len(cases), 'reason': PREVIEW_REASON[build.spec['task']]}}
+    _next(build, 'evaluate', note=f'Both models answered {len(cases)} test cases. Compare the answers; a preview gets no score.')
+
+
 def step_evaluate(build, ctx):
+    from modelanvil.runners.model_spec import is_preview
     from modelanvil.runners.task_metrics import score
     trained, base = build.result.get('trained_model'), build.result.get('base_model')
     if not trained or not base:
@@ -410,10 +435,12 @@ def step_evaluate(build, ctx):
     # Both models answer on the same device, also when a restart comes between their answers.
     moved = bool(build.result.get('answers_on_cpu'))
     place = {'device': None if moved else gpu_for(ctx, base, trained), 'moved': moved}
+    timings = list(build.result.get('answer_seconds') or [])
     prompts = [[{'role': 'user', 'content': case['input']}] for case in build.test_cases]
     system = {'role': 'system', 'content': instructions}
     # One model at a time, all its answers in a row: each model is loaded once instead of once per question.
-    sides = [(side, title, messages, chat_with(ctx, model, place=place, beat=lambda: _renew(build)))
+    sides = [(side, title, messages, chat_with(ctx, model, place=place, beat=lambda: _renew(build),
+                                                 timings=timings if side == 'trained' else None))
              for side, model, title, messages in (('base', base, 'Base model', [[system, *prompt] for prompt in prompts]),
                                                   ('trained', trained, 'Your model', prompts))]
     while unfinished := next((side for side in sides if len(answers[side[0]]) < len(prompts)), None):
@@ -422,18 +449,24 @@ def step_evaluate(build, ctx):
         if place['moved'] and not moved:
             # Answers from the GPU can't be compared with answers from the CPU, so both models start over there.
             moved, answers = True, {'base': [], 'trained': []}
+            timings.clear()
         else:
             answers[side].append(reply)
         _mark(build, 'evaluate', 'running', f'{title}: {len(answers[side])} of {len(prompts)} test cases answered.{ON_CPU if moved else ""}')
-        build.result = {**build.result, 'answers': answers, 'answers_on_cpu': moved}
+        build.result = {**build.result, 'answers': answers, 'answers_on_cpu': moved, 'answer_seconds': timings}
         build.save(update_fields=['result', 'steps', 'updated_at'])
+    for key in ('answers', 'answers_on_cpu', 'answer_seconds'):
+        build.result.pop(key, None)
+    if build.spec.get('latency_ms') and timings:
+        build.result = {**build.result, 'speed': measured_speed(build, timings, place['device'])}
+    if is_preview(build.spec['task']):
+        finish_preview(build, answers)
+        return
     for case, base_answer, trained_answer in zip(build.test_cases, answers['base'], answers['trained'], strict=True):
         base_score, base_passed = score(base_answer, case['expected'], build.spec['metric'], config)
         trained_score, trained_passed = score(trained_answer, case['expected'], build.spec['metric'], config)
         cases.append({**case, 'base_answer': base_answer, 'trained_answer': trained_answer, 'base_passed': bool(base_passed),
                       'trained_passed': bool(trained_passed), 'base_score': base_score, 'trained_score': trained_score})
-    build.result.pop('answers', None)
-    build.result.pop('answers_on_cpu', None)
     summary = {**verdict(cases), 'base_instructions': instructions}
     build.result = {**build.result, 'evaluation': summary, 'cases': cases}
     words = {'better': 'Training clearly helped', 'worse': 'Training made it worse', 'unclear': 'No clear difference'}[summary['outcome']]
@@ -442,15 +475,16 @@ def step_evaluate(build, ctx):
 
 
 def step_package(build, ctx):
-    device = build.spec['device']
-    note = ('Browser builds are not available yet; the model is served from this computer instead.' if device == 'browser'
-            else 'Served as trained. Export a 4-bit file from Models when you need one for a device.')
-    _next(build, 'package', 'skipped', note)
+    _next(build, 'package', 'skipped', 'Served from this computer as trained. Export a 4-bit file from Models when you need one for another device.')
 
 
 def step_deploy(build, ctx):
     from modelanvil.agent_access import tools
     from modelanvil.agent_access.tools import ToolError
+    from modelanvil.runners.model_spec import is_preview
+    if is_preview(build.spec['task']):
+        _next(build, 'deploy', 'skipped', 'Not deployed: this job is a preview, so the build never deploys it. Compare the answers, then deploy it from Models if you like them.')
+        return
     outcome = (build.result.get('evaluation') or {}).get('outcome')
     if build.deploy_policy == 'never':
         _next(build, 'deploy', 'skipped', 'Deploying was turned off for this build.')

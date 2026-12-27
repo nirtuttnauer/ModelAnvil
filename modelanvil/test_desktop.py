@@ -108,7 +108,7 @@ class TrainingRuntimeTests(TestCase):
             self.assertEqual(self.clients[Role.OWNER].post('/api/v1/desktop/training-runtime/', {}, format='json').status_code, 404)
 
     def test_viewers_see_the_status_but_only_owners_install(self):
-        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(True, 'About 300 MB.')), \
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=('ready', 'About 300 MB.')), \
                 mock.patch('modelanvil.desktop_runtime.threading.Thread') as thread:
             status = self.clients[Role.VIEWER].get('/api/v1/desktop/training-runtime/')
             self.assertEqual(status.status_code, 200)
@@ -122,7 +122,7 @@ class TrainingRuntimeTests(TestCase):
         desktop_runtime._lock.release()
 
     def test_unsupported_computers_get_a_reason_not_an_install(self):
-        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(False, 'Needs Apple silicon.')):
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=('not_supported', 'Needs Apple silicon.')):
             response = self.clients[Role.OWNER].post('/api/v1/desktop/training-runtime/', {}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertIn('Needs Apple silicon.', response.content.decode())
@@ -142,7 +142,7 @@ class TrainingRuntimeTests(TestCase):
 
     def test_the_compute_message_points_at_the_install_not_a_terminal(self):
         from modelanvil.runners.training.managed import host_status
-        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=(True, 'About 300 MB.')):
+        with self.desktop(), mock.patch('modelanvil.desktop_runtime.platform_support', return_value=('ready', 'About 300 MB.')):
             status = host_status()
         self.assertFalse(status['available'])
         self.assertNotIn('run_local', status['message'])
@@ -266,13 +266,66 @@ class WindowsTrainingTests(TestCase):
                 mock.patch('modelanvil.desktop_runtime.platform.machine', return_value='AMD64'), \
                 mock.patch('modelanvil.desktop_runtime.shutil.which', return_value='C:\\Windows\\System32\\nvidia-smi.exe'):
             self.assertEqual(desktop_runtime.training_device(), 'cuda:0')
-            self.assertTrue(desktop_runtime.platform_support()[0])
+            self.assertEqual(desktop_runtime.platform_support()[0], 'being_tested')
         with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), \
                 mock.patch('modelanvil.desktop_runtime.sys.platform', 'win32'), \
                 mock.patch('modelanvil.desktop_runtime.shutil.which', return_value=None):
-            supported, reason = desktop_runtime.platform_support()
-        self.assertFalse(supported)
-        self.assertIn('NVIDIA', reason)
+            support, reason = desktop_runtime.platform_support()
+        self.assertEqual(support, 'not_supported')
+        self.assertIn('chat with small models', reason)
+
+    def support_on(self, system, machine, tools=(), override=''):
+        from modelanvil import desktop_runtime
+        with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': override}), \
+                mock.patch('modelanvil.desktop_runtime.sys.platform', system), \
+                mock.patch('modelanvil.desktop_runtime.platform.machine', return_value=machine), \
+                mock.patch('modelanvil.desktop_runtime.shutil.which', side_effect=lambda name: f'/usr/bin/{name}' if name in tools else None):
+            return (*desktop_runtime.platform_support(), desktop_runtime.untested())
+
+    def test_only_computers_with_a_recorded_build_are_offered_training(self):
+        cases = (
+            ('Mac with Apple silicon', ('darwin', 'arm64'), 'ready'),
+            ('Intel Mac', ('darwin', 'x86_64'), 'not_supported'),
+            ('NVIDIA on Linux', ('linux', 'x86_64', ('nvidia-smi',)), 'being_tested'),
+            ('NVIDIA on Windows', ('win32', 'AMD64', ('nvidia-smi',)), 'being_tested'),
+            ('AMD on Linux', ('linux', 'x86_64', ('rocm-smi',)), 'not_supported'),
+            ('Intel on Linux', ('linux', 'x86_64', ('xpu-smi',)), 'not_supported'),
+            ('AMD on Windows', ('win32', 'AMD64', ('rocm-smi',)), 'not_supported'),
+            ('no GPU', ('linux', 'x86_64'), 'not_supported'),
+        )
+        for name, computer, expected in cases:
+            with self.subTest(name):
+                support, detail, untested = self.support_on(*computer)
+                self.assertEqual((support, untested), (expected, False))
+                if expected == 'ready':
+                    continue
+                self.assertIn('You can still chat', detail)
+                self.assertNotIn('download', detail)
+                self.assertEqual('being tested and is not ready yet' in detail, expected == 'being_tested')
+
+    def test_a_tester_can_turn_training_on_and_it_is_labelled_untested(self):
+        for device in ('cuda:0', 'cuda:1'):
+            with self.subTest(device):
+                support, detail, untested = self.support_on('linux', 'x86_64', ('nvidia-smi',), override=device)
+                self.assertEqual((support, untested), ('ready', True))
+                self.assertTrue(detail.startswith('Untested'))
+        self.assertEqual(self.support_on('darwin', 'arm64', override='mps:0')[::2], ('ready', False))
+        self.assertEqual(self.support_on('darwin', 'arm64', override='off')[0], 'not_supported')
+
+    def test_the_override_starts_the_install_and_nvidia_without_it_does_not(self):
+        from modelanvil import desktop_runtime
+        with mock.patch('modelanvil.desktop_runtime.sys.platform', 'linux'), \
+                mock.patch('modelanvil.desktop_runtime.platform.machine', return_value='x86_64'), \
+                mock.patch('modelanvil.desktop_runtime.shutil.which', return_value='/usr/bin/nvidia-smi'), \
+                mock.patch('modelanvil.desktop_runtime._write_state'), mock.patch('modelanvil.desktop_runtime.status', return_value={}), \
+                mock.patch('modelanvil.desktop_runtime.threading.Thread') as thread:
+            with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': ''}), self.assertRaisesMessage(ValueError, 'being tested'):
+                desktop_runtime.start_install()
+            thread.assert_not_called()
+            with mock.patch.dict(os.environ, {'MODELANVIL_DESKTOP_TRAINING_DEVICE': 'cuda:0'}):
+                desktop_runtime.start_install()
+            thread.return_value.start.assert_called_once()
+        desktop_runtime._lock.release()
 
     def test_the_windows_install_adds_the_pytorch_cuda_index(self):
         from modelanvil import desktop_runtime

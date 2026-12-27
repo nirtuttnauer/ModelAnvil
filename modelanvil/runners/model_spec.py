@@ -1,8 +1,9 @@
 """Turn a paragraph that describes a model into an editable model spec and a build plan.
 
-"A 300M model that triages my support tickets into billing, bugs and other, in Hebrew, on a phone"
-becomes a spec (task, labels, language, size, target device, success metric, suggested base model)
-plus the steps that build it, with a training plan from the advisor for the computer it will run on.
+"Sort support tickets into billing, bugs and other, in Hebrew" becomes a spec (task, labels, language,
+success metric) plus the steps that build it, with a training plan from the advisor for the computer it will run on.
+A build trains the one model picked for this computer and serves it from here, so a size, device or speed the
+description asks for is compared with what will really happen (``comparison``) instead of being offered as a setting.
 
 Parsing is deterministic: plain rules over the words, no model and no network. Anything the rules
 had to guess is listed in ``assumptions`` so the person can correct it before anything runs.
@@ -11,17 +12,33 @@ The spec changes nothing by itself.
 from __future__ import annotations
 
 import re
+import unicodedata
 
 TASKS = ('classification', 'extraction', 'guardrail', 'chat')
 DEVICES = ('phone', 'browser', 'laptop', 'server')
 METRIC_FOR_TASK = {'classification': 'label', 'guardrail': 'label', 'extraction': 'json_match', 'chat': 'token_f1'}
 EXAMPLE_COUNTS = (12, 24, 48)
-MIN_PARAMETERS, MAX_PARAMETERS = 30_000_000, 8_000_000_000
-# Largest model that stays comfortable on each device after 4-bit quantization.
-DEVICE_LIMIT = {'phone': 1_700_000_000, 'browser': 500_000_000, 'laptop': 8_000_000_000, 'server': 8_000_000_000}
-DEFAULT_SIZE = {'phone': 360_000_000, 'browser': 135_000_000, 'laptop': 360_000_000, 'server': 1_700_000_000}
+# Jobs whose result can be scored fairly: the answer is one of a few labels. The others are previews: the build shows
+# both models' answers side by side, gives no verdict and never deploys by itself. Extraction moves to supported by
+# adding it here, once it passes its gate on real documents.
+SUPPORTED_JOBS = ('classification', 'guardrail')
+PREVIEW_REASON = {
+    'chat': 'Good replies can use different words, so a score would mislead. You compare the answers yourself.',
+    'extraction': 'Pulling out fields has not been proven on real documents yet. You compare the answers yourself.',
+}
+# Largest size a description can sensibly name. It is a request to compare with, not a setting.
+MAX_PARAMETERS = 10_000_000_000_000
+# A size counts as met when the trained model is within this share of it ("1.7B" for 1.71B).
+SIZE_TOLERANCE = 0.1
 MAX_DESCRIPTION = 2000
 MAX_LABELS = 12
+
+# What is recorded about building in each language. 'tested' needs at least 30 checked cases measured against English;
+# 'weak' means there is some evidence but not enough, or poor results; any language not listed is 'not_tested'.
+LANGUAGE_EVIDENCE = {
+    'English': ('weak', 'Two recorded builds in English did better than their base model, on 9 test cases each. '
+                        'That is too few to call it tested.'),
+}
 
 LANGUAGES = {
     'english': 'English', 'hebrew': 'Hebrew', 'arabic': 'Arabic', 'spanish': 'Spanish', 'german': 'German',
@@ -33,36 +50,34 @@ LANGUAGES = {
 SCRIPTS = (('֐', '׿', 'Hebrew'), ('؀', 'ۿ', 'Arabic'), ('Ѐ', 'ӿ', 'Russian'),
            ('぀', 'ヿ', 'Japanese'), ('가', '힯', 'Korean'), ('一', '鿿', 'Chinese'))
 
-# (largest size, English-first base, multilingual base). Suggestions only: any model can be chosen later.
-BASES = (
-    (200_000_000, ('SmolLM2-135M-Instruct', 135_000_000), ('Qwen2.5-0.5B-Instruct', 494_000_000)),
-    (700_000_000, ('SmolLM2-360M-Instruct', 362_000_000), ('Qwen2.5-0.5B-Instruct', 494_000_000)),
-    (1_200_000_000, ('Qwen2.5-0.5B-Instruct', 494_000_000), ('Qwen2.5-1.5B-Instruct', 1_540_000_000)),
-    (2_500_000_000, ('SmolLM2-1.7B-Instruct', 1_710_000_000), ('Qwen2.5-1.5B-Instruct', 1_540_000_000)),
-    (5_000_000_000, ('Qwen2.5-3B-Instruct', 3_090_000_000), ('Qwen2.5-3B-Instruct', 3_090_000_000)),
-    (MAX_PARAMETERS, ('Qwen2.5-7B-Instruct', 7_620_000_000), ('Qwen2.5-7B-Instruct', 7_620_000_000)),
-)
-
 WORDS = {
     'guardrail': ('guardrail', 'moderate', 'moderation', 'flag ', 'flags ', 'block ', 'blocks ', 'unsafe',
                   'toxic', 'jailbreak', 'prompt injection', 'violat', 'לחסום', 'חוסם', 'לסמן', 'מסמן', 'marcar', 'markier'),
     'extraction': ('extract', 'pull out', 'pulls out', 'parse', 'parses', 'fields', 'json', 'structured',
                    'fill in', 'fills in', 'לחלץ', 'מחלץ', 'extraer', 'extrahier'),
     'classification': ('classif', 'triage', 'categor', 'route', 'routes', 'routing', 'label', 'tag ', 'tags ', 'sort ',
-                       'sorts ', 'detect', 'sentiment', 'intent', 'spam', 'priorit', 'decide whether', 'yes or no',
-                       'ממיין', 'למיין', 'מסווג', 'לסווג', 'clasific', 'sortiert', 'klassifiz'),
+                       'sorts ', 'detect', 'sentiment', 'intent', 'spam', 'priorit', 'decide whether', 'yes or no', 'sí o no', 'ja oder nein', 'כן או לא',
+                       'ממיין', 'למיין', 'מסווג', 'לסווג', 'clasific', 'sortier', 'klassifiz'),
+    'chat': ('answer', 'reply', 'replies', 'respond', 'chatbot', 'assistant', 'explain', 'summar', 'translat', 'rewrite',
+             'write ', 'writes ', 'draft', 'לענות', 'עונה', 'לכתוב', 'לסכם', 'לתרגם', 'responde', 'contesta', 'resum', 'traduc',
+             'antworte', 'beantworte', 'zusammenfass', 'übersetz'),
 }
+# Where the description wants the model to run. Only places count ("on a phone"), not topics ("sort phone and cloud bills").
+PLACE = r'\b(?:on|in|inside|for|to|onto)\s+(?:(?:a|an|the|my|our|your|their|any|every)\s+)?(?:\w+\s+)?'
 DEVICE_WORDS = (
-    ('phone', ('phone', 'mobile', 'iphone', 'android', 'on-device', 'on device', 'pocket', 'teléfono', 'móvil', 'handy', 'טלפון')),
-    ('browser', ('browser', 'web page', 'webpage', 'in-browser', 'wasm', 'webgpu', 'navegador', 'דפדפן')),
-    ('server', ('server', 'cloud', 'api', 'backend', 'endpoint', 'kubernetes', 'gpu cluster')),
-    ('laptop', ('laptop', 'macbook', 'mac ', 'desktop', 'offline', 'my computer', 'locally', 'raspberry')),
+    ('phone', re.compile(PLACE + r'(?:phones?|mobiles?|iphones?|android)\b|\bon[- ]device\b|\ben (?:un|el|mi) (?:teléfono|móvil)\b|'
+                                 r'\bauf (?:dem|einem|meinem) (?:handy|smartphone)\b|(?:על|ב)[־ ]?ה?טלפון', re.IGNORECASE)),
+    ('browser', re.compile(PLACE + r'(?:browsers?|web ?pages?)\b|\b(?:in-browser|wasm|webgpu)\b|\ben (?:un|el|mi) navegador\b|'
+                                   r'\b(?:im|in einem) browser\b|בדפדפן', re.IGNORECASE)),
+    ('server', re.compile(PLACE + r'(?:servers?|cloud|kubernetes)\b|\ben (?:un|el|la|mi) (?:servidor|nube)\b|'
+                                  r'\bauf (?:dem|einem|meinem) server\b|\bin der cloud\b|(?:על|ב)[־ ]?ה?(?:שרת|ענן)', re.IGNORECASE)),
+    ('laptop', re.compile(PLACE + r'(?:laptops?|macbooks?|mac|desktop|computer)\b|\b(?:offline|locally)\b', re.IGNORECASE)),
 )
 LIST_INTRO = re.compile(
     r'(?:\binto\b|\bas\b(?! (?:a|an|the|well|fast|quickly|possible)\b)|\bbetween\b|\blabels?\s*:|\bcategories\s*:|'
     r'\bclasses\s*:|\bfields?\s*:|(?<=\w):|\bextract(?:s|ing)?(?: the)?|\bpull(?:s|ing)? out(?: the)?|\bpull(?:s|ing)?(?: the)?(?=\s[^.;!?\n]*\bout of\b))\s+(.+?)(?:[.;!?\n]|$)',
     re.IGNORECASE)
-SIZE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)\s?(m|b|million|billion)\b(?:\s*param\w*)?', re.IGNORECASE)
+SIZE = re.compile(r'(?<![\w.])(\d+(?:\.\d+)?)(?:\s?(m|b)\b|\s?(million|billion)[\s-]+(?:param|weight))', re.IGNORECASE)
 LATENCY = re.compile(r'\b(?:under|below|within|less than|in)\s+(\d+(?:\.\d+)?)\s*(ms|milliseconds?|s|secs?|seconds?)\b',
                      re.IGNORECASE)
 STOP = re.compile(r'\b(?:in|on|for|from|with|that|which|using|running|and runs?|runs?|under|so|to run)\b.*$', re.IGNORECASE)
@@ -73,10 +88,8 @@ def _has(text, words):
 
 
 def _task(lower):
-    for task in ('guardrail', 'extraction', 'classification'):
-        if _has(lower, WORDS[task]):
-            return task, False
-    return 'chat', True
+    """The job the words describe, or None when they don't say, so the person is asked instead of getting a guess."""
+    return next((task for task in ('guardrail', 'extraction', 'classification', 'chat') if _has(lower, WORDS[task])), None)
 
 
 def _language(text, lower):
@@ -89,20 +102,19 @@ def _language(text, lower):
     return 'English', True
 
 
-def _device(lower):
-    padded = f' {lower} '
-    for device, words in DEVICE_WORDS:
-        if _has(padded, words):
-            return device, False
-    return 'laptop', True
+def _device(text):
+    """Where the description asks for the model to run, or None when it doesn't say."""
+    return next((device for device, words in DEVICE_WORDS if words.search(text)), None)
 
 
 def _size(text):
+    """The model size the description asks for, or None."""
     match = SIZE.search(text)
     if not match:
         return None
-    value = float(match.group(1)) * (1e9 if match.group(2).lower() in ('b', 'billion') else 1e6)
-    return int(value)
+    unit = (match.group(2) or match.group(3)).lower()
+    value = int(float(match.group(1)) * (1e9 if unit in ('b', 'billion') else 1e6))
+    return value if 1 <= value <= MAX_PARAMETERS else None
 
 
 def _latency(text):
@@ -121,7 +133,7 @@ def _items(phrase, *, pulled=False):
     if pulled:
         phrase = OUT_OF.sub('', phrase)
     phrase = STOP.sub('', phrase).strip(' :,')
-    parts = re.split(r'\s*,\s*|\s+(?:and|or|vs\.?|versus)\s+|\s*/\s*', phrase)
+    parts = re.split(r'\s*,\s*|\s+(?:and|or|vs\.?|versus|y|o|und|oder|או)\s+|\s*/\s*', phrase)
     items = []
     for part in parts:
         part = re.sub(r'^(?:and|or|the|a|an)\s+', '', part.strip(' "\'()'), flags=re.IGNORECASE).strip()
@@ -138,21 +150,13 @@ def _labels(text):
     return []
 
 
-def _base(parameters, language):
-    for limit, english, multilingual in BASES:
-        if parameters <= limit:
-            name, size = english if language == 'English' else multilingual
-            return {'name': name, 'parameters': size}
-    name, size = BASES[-1][1]
-    return {'name': name, 'parameters': size}
-
-
 def _slug(text, task):
+    text = ''.join(ch for ch in unicodedata.normalize('NFKD', text) if not unicodedata.combining(ch))
     words = [w for w in re.findall(r'[a-z0-9]+', text.lower()) if w not in {
         'a', 'an', 'the', 'my', 'our', 'that', 'which', 'model', 'small', 'tiny', 'i', 'want', 'need', 'and', 'or', 'in',
         'on', 'to', 'for', 'of', 'it', 'runs', 'run', 'with', 'into', 'as', 'm', 'b'} and not w.isdigit() and not re.fullmatch(r'\d+[mb]', w)]
-    name = '-'.join(words[:4]) or task
-    return name[:48].strip('-') or task
+    name = '-'.join(words[:4]) or task or 'model'
+    return name[:48].strip('-') or task or 'model'
 
 
 def teacher_brief(spec):
@@ -182,15 +186,12 @@ def draft(description):
         raise ValueError(f'Keep the description under {MAX_DESCRIPTION:,} characters.')
     lower = text.lower()
     assumptions = []
-    task, guessed = _task(lower)
-    if guessed:
-        assumptions.append({'field': 'task', 'reason': 'No sorting, extracting or checking words were found, so this is planned as a chat assistant.'})
+    task = _task(lower)
+    if task is None:
+        assumptions.append({'field': 'task', 'reason': 'The description does not say which job this is. Choose one.'})
     language, guessed = _language(text, lower)
     if guessed:
         assumptions.append({'field': 'language', 'reason': 'No language was named, so examples will be written in English.'})
-    device, guessed = _device(lower)
-    if guessed:
-        assumptions.append({'field': 'device', 'reason': 'No device was named, so it is planned to run on a laptop.'})
     labels = _labels(text)
     if task == 'guardrail' and not labels:
         labels = ['allowed', 'violation']
@@ -198,18 +199,18 @@ def draft(description):
         assumptions.append({'field': 'labels', 'reason': 'No list of labels was found. Add the labels the model should choose from.'})
     if task == 'extraction' and not labels:
         assumptions.append({'field': 'labels', 'reason': 'No list of fields was found. Add the fields the model should pull out.'})
-    parameters = _size(text)
-    if parameters is None:
-        parameters = DEFAULT_SIZE[device]
-        assumptions.append({'field': 'parameters', 'reason': f'No size was named, so a size that suits a {device} was picked.'})
     spec = {'name': _slug(text, task), 'description': text, 'task': task, 'labels': labels, 'language': language,
-            'parameters': parameters, 'device': device, 'latency_ms': _latency(text),
-            'metric': METRIC_FOR_TASK[task], 'examples': EXAMPLE_COUNTS[-1]}
+            'parameters': _size(text), 'device': _device(text), 'latency_ms': _latency(text),
+            'metric': METRIC_FOR_TASK.get(task), 'examples': EXAMPLE_COUNTS[-1]}
     return {'spec': validate(spec), 'assumptions': assumptions}
 
 
 def validate(spec):
-    """Check an edited spec and return a clean copy. Raises ValueError with a message people can act on."""
+    """Check an edited spec and return a clean copy. Raises ValueError with a message people can act on.
+
+    ``task`` may be None while the person has not chosen the job yet. ``parameters``, ``device`` and ``latency_ms`` are
+    what was asked for, or None; they never change which model is trained or where it runs.
+    """
     if not isinstance(spec, dict):
         raise ValueError('Send the spec as an object.')
     allowed = {'name', 'description', 'task', 'labels', 'language', 'parameters', 'device', 'latency_ms', 'metric', 'examples'}
@@ -219,7 +220,7 @@ def validate(spec):
     if not isinstance(description, str) or not 12 <= len(description.strip()) <= MAX_DESCRIPTION:
         raise ValueError(f'The description needs 12 to {MAX_DESCRIPTION:,} characters.')
     task = spec.get('task')
-    if task not in TASKS:
+    if task is not None and task not in TASKS:
         raise ValueError(f'Task must be one of: {", ".join(TASKS)}.')
     labels = spec.get('labels') or []
     if not isinstance(labels, list) or len(labels) > MAX_LABELS or any(not isinstance(x, str) or not 0 < len(x.strip()) <= 40 for x in labels):
@@ -231,17 +232,17 @@ def validate(spec):
     if not isinstance(language, str) or not 0 < len(language.strip()) <= 40:
         raise ValueError('Name the language the model works in.')
     parameters = spec.get('parameters')
-    if type(parameters) is not int or not MIN_PARAMETERS <= parameters <= MAX_PARAMETERS:
-        raise ValueError('Model size must be between 30 million and 8 billion parameters.')
+    if parameters is not None and (type(parameters) is not int or not 1 <= parameters <= MAX_PARAMETERS):
+        raise ValueError('The requested size must be a whole number of parameters, or left out.')
     device = spec.get('device')
-    if device not in DEVICES:
+    if device is not None and device not in DEVICES:
         raise ValueError(f'Device must be one of: {", ".join(DEVICES)}.')
     latency = spec.get('latency_ms')
     if latency is not None and (type(latency) is not int or not 1 <= latency <= 600_000):
         raise ValueError('Latency must be a whole number of milliseconds, up to 10 minutes.')
-    metric = spec.get('metric') or METRIC_FOR_TASK[task]
+    metric = spec.get('metric') or METRIC_FOR_TASK.get(task)
     # 'regex' needs a pattern, which a spec has no field for, so builds score with the other three.
-    if metric not in ('label', 'json_match', 'token_f1'):
+    if metric not in ('label', 'json_match', 'token_f1') and not (task is None and metric is None):
         raise ValueError('Metric must be label, json_match or token_f1.')
     examples = spec.get('examples', EXAMPLE_COUNTS[-1])
     if examples not in EXAMPLE_COUNTS:
@@ -268,21 +269,66 @@ def guided_base():
     return {'name': source['repo_id'].split('/')[-1], 'parameters': 1_710_000_000 if large else 135_000_000}
 
 
-def plan(spec, compute=None, trains=None):
-    """The build plan for a validated spec on a computer described by ``host_status()``.
+def is_preview(task):
+    """Whether a job is only a preview: answers side by side, no verdict, never deployed by the build."""
+    return task not in SUPPORTED_JOBS
 
-    ``trains`` is the model this computer will actually fine-tune (``guided_base()``). The size table's pick for the
-    spec is reported as ``suggested_model`` when it differs, so the plan never claims a base it will not use.
+
+def language_evidence(language):
+    """What is known about building in this language: ``{'language', 'level', 'note'}``."""
+    name = next((known for known in LANGUAGE_EVIDENCE if known.lower() == language.strip().lower()), None)
+    if name:
+        level, note = LANGUAGE_EVIDENCE[name]
+        return {'language': name, 'level': level, 'note': note}
+    return {'language': language.strip(), 'level': 'not_tested',
+            'note': f'No build in {language.strip()} has been recorded, so nobody knows how well it works. The checks that catch '
+                    'messages which describe themselves or give their label away read English only; here the two reviewers are the only check.'}
+
+
+def _size_text(parameters):
+    return f'{parameters / 1e9:.3g}B' if parameters >= 1e9 else f'{parameters / 1e6:.3g}M'
+
+
+def compare(spec, base):
+    """Each thing the description asked for beside what the build will do, as rows with a stable ``code``.
+
+    ``status`` is 'met', 'different' or 'not_measured'. Things nobody asked for have no row.
+    """
+    rows = []
+    if spec['parameters'] is not None:
+        met = abs(spec['parameters'] - base['parameters']) <= SIZE_TOLERANCE * base['parameters']
+        rows.append({'code': 'model_size', 'status': 'met' if met else 'different', 'requested': spec['parameters'], 'actual': base['parameters'],
+                     'text': f'You asked for {_size_text(spec["parameters"])} parameters. This computer trains {base["name"]}, '
+                             f'which has {_size_text(base["parameters"])}.'})
+    if spec['device'] is not None:
+        from django.conf import settings
+        met = spec['device'] == 'laptop' or (spec['device'] == 'server' and not settings.MODELANVIL_DESKTOP)
+        rows.append({'code': 'device', 'status': 'met' if met else 'different', 'requested': spec['device'], 'actual': 'this_computer',
+                     'text': f'You asked for a model that runs on a {spec["device"]}. It will run on this computer, where ModelAnvil runs.'})
+    if spec['latency_ms'] is not None:
+        rows.append({'code': 'response_time', 'status': 'not_measured', 'requested': spec['latency_ms'], 'actual': None,
+                     'text': f'You asked for answers within {spec["latency_ms"]:,} ms. The build cannot promise that. It times your model '
+                             'on the blind test, on this computer, and shows the result.'})
+    return rows
+
+
+def differences(plan):
+    """The requests a plan will not meet. A build starts only once the person has accepted them."""
+    return [row for row in plan.get('comparison') or [] if row['status'] == 'different']
+
+
+def plan(spec, compute=None, trains=None):
+    """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
+
+    ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
     """
     from modelanvil.runners.training import advisor
+    if spec['task'] is None:
+        return None
     compute = compute or {}
     warnings = []
-    limit = DEVICE_LIMIT[spec['device']]
-    if spec['parameters'] > limit:
-        warnings.append(f'{spec["parameters"] / 1e9:.1f}B parameters is large for a {spec["device"]}. '
-                        f'Models up to {limit / 1e9:.1f}B run comfortably there after 4-bit quantization.')
-    suggested = _base(spec['parameters'], spec['language'])
-    base = trains or suggested
+    base = trains or guided_base()
+    preview = is_preview(spec['task'])
     backend = _backend(compute.get('device'))
     training_examples = round(spec['examples'] * 0.8)
     advice = None
@@ -305,16 +351,20 @@ def plan(spec, compute=None, trains=None):
         {'id': 'train', 'title': 'Train', 'automatic': True,
          'detail': (f'{base["name"]} with {METHOD_LABEL.get(advice["method"], advice["method"])}, '
                     f'{advice["epochs"]} epochs on {training_examples} examples.') if advice else f'{base["name"]} on {training_examples} examples.'},
-        {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
-         'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'},
-        {'id': 'package', 'title': f'Package for a {spec["device"]}', 'automatic': True,
-         'detail': ('Served from this computer for now; browser builds are not available yet.' if spec['device'] == 'browser'
-                    else 'Served from this computer. Export a 4-bit GGUF file from Models when you need one'
-                    + (f' for a {spec["device"]}' if spec['device'] in ('phone', 'laptop') else '') + '.')},
-        {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
-         'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'},
+        ({'id': 'evaluate', 'title': 'Answer the blind test side by side', 'automatic': True,
+          'detail': 'Both models answer the blind test. You read the answers next to each other; there is no score or verdict.'} if preview else
+         {'id': 'evaluate', 'title': 'Score it against the base model', 'automatic': True,
+          'detail': f'Both answer the blind test. Scored by {METRIC_LABEL[spec["metric"]]}, with a clear verdict on whether training helped.'}),
+        {'id': 'package', 'title': 'Make it ready to use', 'automatic': True,
+         'detail': 'Served from this computer. Export a 4-bit GGUF file from Models when you need one for another device.'},
+        ({'id': 'deploy', 'title': 'Deploying is up to you', 'automatic': False,
+          'detail': 'A preview is never deployed by the build. If you like its answers, deploy it from Models.'} if preview else
+         {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
+          'detail': 'Serve it behind an OpenAI-compatible endpoint. The previous version stays one click away.'}),
     ]
-    return {'base_model': base, 'suggested_model': suggested if suggested['name'] != base['name'] else None, 'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
+    return {'base_model': base, 'support': {'level': 'preview' if preview else 'supported', 'reason': PREVIEW_REASON.get(spec['task'], '') if preview else ''},
+            'comparison': compare(spec, base), 'language': language_evidence(spec['language']),
+            'advice': advice, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 
 METHOD_LABEL = {'full': 'a full fine-tune', 'lora': 'a LoRA adapter', 'qlora': 'a QLoRA adapter'}

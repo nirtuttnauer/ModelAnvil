@@ -5,29 +5,40 @@ export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
 export type SpecMetric = 'label' | 'json_match' | 'token_f1';
 export type ModelSpec = {
-  name: string; description: string; task: SpecTask; labels: string[]; language: string; parameters: number;
-  device: SpecDevice; latency_ms: number | null; metric: SpecMetric; examples: 12 | 24 | 48;
+  name: string; description: string;
+  /** null until the person says which job it is. */
+  task: SpecTask | null; labels: string[]; language: string;
+  /** What the description asked for, or null. They never change which model is trained or where it runs. */
+  parameters: number | null; device: SpecDevice | null; latency_ms: number | null;
+  metric: SpecMetric | null; examples: 12 | 24 | 48;
 };
 export type SpecField = keyof ModelSpec;
 export type SpecAssumption = { field: SpecField; reason: string };
 export type SpecStep = { id: 'write' | 'hold_out' | 'approve' | 'train' | 'evaluate' | 'package' | 'deploy'; title: string; detail: string; automatic: boolean };
+/** One thing the description asked for, beside what the build will do. */
+export type SpecRequest =
+  | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
+  | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
+  | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
+export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
-  /** The size table's pick for this spec, when it differs from the model this computer trains. */
-  suggested_model: { name: string; parameters: number } | null;
+  /** Previews show answers side by side: no verdict, and the build never deploys them. */
+  support: { level: 'supported' | 'preview'; reason: string };
+  comparison: SpecRequest[]; language: LanguageEvidence;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
-export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan; compute: { available: boolean; device: string | null } };
+export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
 
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
-export const SPEC_DEVICES: SpecDevice[] = ['phone', 'browser', 'laptop', 'server'];
-export const SPEC_SIZES = [135e6, 360e6, 500e6, 1.5e9, 3e9, 7e9];
+export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
+export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
 /** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
-export const DESCRIPTION_EXAMPLES = ['triage', 'extract', 'guard'] as const;
+export const DESCRIPTION_EXAMPLES = ['tickets', 'reviews', 'refund'] as const;
 
 /** Where a description written elsewhere is drafted: the Describe card on Training reads it from the address, drafts it once and drops it. */
 export function describeHash(description: string): string {
@@ -44,9 +55,14 @@ export function formatSize(parameters: number): string {
   return `${Math.round(parameters / 1e6)}M`;
 }
 
-/** Size choices always include the spec's own size, sorted. */
-export function sizeChoices(current: number): number[] {
-  return [...new Set([...SPEC_SIZES, current])].sort((a, b) => a - b);
+/** Requests the build will not meet. It starts only once the person has accepted them. */
+export function differences(plan: SpecPlan | null | undefined): SpecRequest[] {
+  return (plan?.comparison || []).filter(item => item.status === 'different');
+}
+
+/** Identifies a set of differences, so accepting one set never accepts a later, different one. */
+export function differencesKey(plan: SpecPlan | null | undefined): string {
+  return differences(plan).map(item => `${item.code}:${item.requested}:${item.actual}`).join('|');
 }
 
 /** "billing, bugs ,, other" -> ["billing", "bugs", "other"]; duplicates dropped, order kept. */

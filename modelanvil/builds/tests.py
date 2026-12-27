@@ -186,6 +186,74 @@ class BuildFlowTests(TestCase):
         self.assertEqual([s['state'] for s in build.steps], ['done', 'done', 'done', 'done', 'done', 'skipped', 'done'])
         self.assertFalse(ApiKey.objects.get(pk=build.agent_key_id).is_active)
 
+    def finish_with(self, chats, description, **extra):
+        """Run a build of this description to the end; returns it and the deploy mock."""
+        from modelanvil.agent_access import tools
+        self.spec = {**model_spec.draft(description)['spec'], 'examples': 24}
+        data = self.start(review='skip', **extra)
+
+        def chat_with(ctx, model, timings=None, **options):
+            def chat(*args):
+                if timings is not None:
+                    timings.append(0.25)
+                return chats[model](*args)
+            return chat
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', side_effect=chat_with), \
+             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
+             patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
+             patch.object(tools, 'get_training_run', return_value={'status': 'completed', 'total_steps': 30}), \
+             patch.object(tools, 'deploy_model', return_value={}) as deploy:
+            return self.run_until(data['build_id'], status='completed'), deploy
+
+    def test_previews_show_answers_side_by_side_and_never_deploy(self):
+        """Even when the trained model repeats the expected answer word for word and deploying was asked for."""
+        chats = {'teacher': fake_chat(), 'trained': lambda *args: 'Sure, here is how.', 'base': lambda *args: 'no idea'}
+        for description in ('Answer customer questions about our return policy', 'Extract the order number and the date from emails as JSON'):
+            with self.subTest(description=description):
+                build, deploy = self.finish_with(chats, description, deploy='if_better')
+                deploy.assert_not_called()
+                self.assertEqual(build.deploy_policy, 'if_better')
+                self.assertNotIn('evaluation', build.result)
+                self.assertEqual(build.result['preview']['cases'], len(build.test_cases))
+                for case in build.result['cases']:
+                    self.assertEqual((case['trained_answer'], case['base_answer']), ('Sure, here is how.', 'no idea'))
+                    self.assertFalse({'base_passed', 'trained_passed', 'base_score', 'trained_score'} & set(case))
+                self.assertEqual(pipeline._step(build, 'deploy')['state'], 'skipped')
+                self.assertIn('preview', pipeline._step(build, 'deploy')['note'])
+                self.assertNotRegex(' '.join(step['note'] for step in build.steps[4:]), r'%|passed|better|worse')
+                detail = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data
+                self.assertEqual((detail['verdict'], detail['evaluation'], detail['deployment']), (None, None, None))
+
+    def test_a_requested_speed_is_timed_and_never_fails_the_model(self):
+        chats = {'teacher': fake_chat(), 'trained': fake_chat(), 'base': fake_chat(trained=False)}
+        build, _ = self.finish_with(chats, 'Sort support tickets into billing, bugs and other in under 100 ms')
+        speed = build.result['speed']
+        self.assertEqual((speed['requested_ms'], speed['median_ms'], speed['answers']), (100, 250, len(build.test_cases)))
+        self.assertTrue(speed['computer'])
+        self.assertEqual(build.result['evaluation']['trained_passed'], len(build.test_cases))
+        self.assertNotIn('answer_seconds', build.result)
+        build, _ = self.finish_with(chats, 'Sort support tickets into billing, bugs and other')
+        self.assertNotIn('speed', build.result)
+
+    def test_differences_need_one_confirmation(self):
+        self.spec = {**model_spec.draft('A 300M model that sorts tickets into billing, bugs and other on a phone')['spec'], 'examples': 24}
+        refused = self.client.post('/api/v1/model-builds/', {'spec': self.spec}, format='json')
+        self.assertEqual(refused.status_code, 400)
+        self.assertIn('300M', refused.content.decode())
+        self.assertIn('run on this computer', refused.content.decode())
+        self.assertFalse(ModelBuild.all_objects.exists())
+        self.assertEqual(self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'accept_differences': 'yes'}, format='json').status_code, 400)
+        started = self.start(accept_differences=True)
+        self.assertEqual([row['code'] for row in started['plan']['comparison']], ['model_size', 'device'])
+
+    def test_a_build_needs_a_chosen_job(self):
+        spec = model_spec.draft('Help me with customers')['spec']
+        response = self.client.post('/api/v1/model-builds/', {'spec': spec}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertIn('Choose the job first', response.content.decode())
+
     def test_no_deploy_without_a_clear_win(self):
         from modelanvil.agent_access import tools
         data = self.start(review='skip')
@@ -379,6 +447,17 @@ class RealRunFindingsTests(SimpleTestCase):
             with self.subTest(message=message):
                 self.assertEqual(teacher.gives_away(message, self.brief, 'access'), '')
         self.assertEqual(teacher.gives_away('Selected label: x', {**self.brief, 'mode': 'assistant'}, 'help'), '')
+
+    def test_english_word_checks_only_judge_english_jobs(self):
+        hebrew = {**self.brief, 'labels': ['חיוב', 'גישה', 'תקלה'], 'language': 'Hebrew'}
+        spanish = {**self.brief, 'labels': ['facturación', 'acceso', 'team'], 'language': 'Spanish'}
+        for brief, message, target in ((hebrew, 'חויבתי פעמיים החודש, מה קורה עם החשבון שלי?', 'חיוב'), (hebrew, 'האפליקציה Category Manager לא נפתחת', 'תקלה'),
+                                       (spanish, 'Me cobraron dos veces este mes.', 'facturación'), (spanish, 'No puedo entrar en Microsoft Team, team queue', 'team')):
+            with self.subTest(message=message):
+                self.assertEqual(teacher.gives_away(message, brief, target), '')
+                self.assertEqual(teacher.not_a_message(message), '')
+        self.assertTrue(teacher.gives_away('Selected label: access', self.brief, 'access'))
+        self.assertTrue(teacher.not_a_message("Sorry, I can't assist with that."), 'a teacher can refuse in English in any job')
 
     def test_a_describing_message_is_rewritten_and_never_kept(self):
         def chat(messages, max_tokens, temperature):
