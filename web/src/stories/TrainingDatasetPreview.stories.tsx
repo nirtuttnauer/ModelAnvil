@@ -59,7 +59,7 @@ async function upload(canvasElement: HTMLElement, messages = false) {
   const canvas = within(canvasElement);
   const file = new File([messages ? JSON.stringify([{ dialogue: [{ role: 'user', content: 'Reset?' }, { role: 'assistant', content: 'Open settings.' }] }]) : fileText], messages ? 'messages.json' : 'support.csv', { type: messages ? 'application/json' : 'text/csv' });
   await userEvent.upload(await canvas.findByLabelText('Training file', { exact: true }), file);
-  await expect(canvas.findByRole('region', { name: 'Dataset source preview' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Dataset source preview' })).toBeVisible());
   return canvas;
 }
 async function mapPair(canvasElement: HTMLElement) {
@@ -72,7 +72,7 @@ async function mapPair(canvasElement: HTMLElement) {
 }
 async function preview(canvasElement: HTMLElement) {
   const canvas = within(canvasElement); await waitFor(() => expect(canvas.getByRole('button', { name: 'Preview dataset' })).toBeEnabled()); await userEvent.click(canvas.getByRole('button', { name: 'Preview dataset' }));
-  await expect(canvas.findByRole('region', { name: 'Prepared sample rows' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Prepared sample rows' })).toBeVisible());
   await expect(canvas.getByRole('button', { name: 'Use this dataset' })).toBeVisible();
 }
 export const CustomColumns: Story = { play: async ({ canvasElement }) => { const canvas = await mapPair(canvasElement); await expect(canvas.getByLabelText('Dataset name')).toHaveValue('support'); await preview(canvasElement); expect(mappings[0]).toMatchObject(mapping); verified(canvasElement); } };
@@ -114,17 +114,17 @@ export const MappingChangeRequiresPreview: Story = { play: async ({ canvasElemen
 } };
 export const PublishReviewedMapping: Story = { play: async ({ canvasElement }) => {
   const canvas = await mapPair(canvasElement); await preview(canvasElement); await userEvent.click(canvas.getByRole('button', { name: 'Use this dataset' }));
-  await expect(canvas.findByRole('heading', { name: 'Model and dataset selected' })).resolves.toBeVisible(); expect(prepared).toMatchObject({ source_format: 'training', source_mapping: mapping }); verified(canvasElement);
+  await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Model and dataset selected' })).toBeVisible()); expect(prepared).toMatchObject({ source_format: 'training', source_mapping: mapping }); verified(canvasElement);
 } };
 export const ExistingPublishedRevision: Story = { play: async ({ canvasElement }) => {
   const canvas = within(canvasElement); await userEvent.click(await canvas.findByRole('button', { name: 'Advanced settings' }));
   const revisions = canvas.getByLabelText('Dataset version', { exact: true }); await waitFor(() => expect(within(revisions).getAllByRole('option').length).toBeGreaterThan(1));
-  await userEvent.selectOptions(revisions, '1'); await expect(canvas.findByRole('region', { name: 'Selected dataset preview' })).resolves.toBeVisible(); await expect(canvas.findByRole('region', { name: 'Prepared sample rows' })).resolves.toBeVisible(); verified(canvasElement);
+  await userEvent.selectOptions(revisions, '1'); await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Selected dataset preview' })).toBeVisible()); await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Prepared sample rows' })).toBeVisible()); verified(canvasElement);
 } };
 export const InspectionRetry: Story = { parameters: { datasetState: 'retry' }, play: async ({ canvasElement }) => {
   const canvas = within(canvasElement); await userEvent.upload(await canvas.findByLabelText('Training file', { exact: true }), new File([fileText], 'support.csv', { type: 'text/csv' }));
-  await expect(canvas.findByRole('alert')).resolves.toBeVisible(); await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
-  await expect(canvas.findByRole('region', { name: 'Dataset source preview' })).resolves.toBeVisible(); expect(inspected).toBe(2); verified(canvasElement);
+  await waitFor(async () => expect(await canvas.findByRole('alert')).toBeVisible()); await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
+  await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Dataset source preview' })).toBeVisible()); expect(inspected).toBe(2); verified(canvasElement);
 } };
 export const Dark: Story = { ...CustomColumns, parameters: { demoTheme: 'dark' } };
 export const Preview: Story = CustomColumns;
