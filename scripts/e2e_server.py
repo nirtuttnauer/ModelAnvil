@@ -170,13 +170,10 @@ def main():
     # Model builds run for real except for the models and the trainer.
     builds = subprocess.Popen([sys.executable, str(ROOT / 'scripts' / 'e2e_builds.py')], cwd=ROOT, env=env)
 
-    # Carries model builds up to training, which needs a GPU.
-    runner = subprocess.Popen([sys.executable, MANAGE, 'run_model_builds', '--interval', '1'], cwd=ROOT, env=env)
 
     def stop(signum, frame):
         builds.terminate()
         live.terminate()
-        runner.terminate()
         server.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
@@ -185,7 +182,6 @@ def main():
     finally:
         builds.terminate()
         live.terminate()
-        runner.terminate()
         provider.shutdown()
         if not options.state_dir:
             shutil.rmtree(state, ignore_errors=True)

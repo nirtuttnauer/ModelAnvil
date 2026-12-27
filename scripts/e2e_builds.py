@@ -22,7 +22,7 @@ def main():
     from modelanvil.artifacts.models import DatasetRevision
     from modelanvil.builds import own_data, pipeline, teacher
 
-    trained_on = {}
+    trained_on, ask_teacher = {}, pipeline.chat_with
 
     def train(ctx, args):
         revision = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
@@ -33,6 +33,9 @@ def main():
         return {'run': {'run_id': run}, 'steps': 30}
 
     def chat_with(ctx, model, **options):
+        if model != 'base' and model not in trained_on:
+            return ask_teacher(ctx, model, **options)  # the provider scripts/e2e_server.py stands in for
+
         def chat(messages, *args):
             if model not in trained_on:
                 return 'I am not sure.'

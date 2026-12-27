@@ -68,7 +68,7 @@ test('a build from my own file: labels, checks, fixes, split and scorecard', asy
   await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
   const score = card.getByRole('region', { name: 'Scorecard' });
   await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 100_000 });
-  await expect(score.getByText('The score measures agreement with your own answers.', { exact: false })).toBeVisible();
+  await expect(score.getByText('The score measures agreement with their answers.', { exact: false })).toBeVisible();
 });
 
 test('the start waits for the labels to be settled, and removing the examples goes back to a described build', async ({ page }) => {
