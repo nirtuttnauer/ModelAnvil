@@ -38,10 +38,10 @@ import threading
 import time
 import uuid
 
-from django.conf import settings as django_settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.identity.models import check_resource_access
@@ -76,7 +76,7 @@ HEARTBEAT_SECONDS = 10
 
 
 def enabled():
-    return bool(getattr(django_settings, 'MODELANVIL_EXPERIMENTAL_SCALE_TRAINING', False))
+    return experiments.enabled('SCALE_TRAINING')
 
 
 def require_enabled():

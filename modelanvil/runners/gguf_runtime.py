@@ -9,6 +9,8 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
+from modelanvil import experiments
+
 MAX_WEIGHT_BYTES = 1024**3
 # Engine knobs the inference benchmark (scripts/inference_bench) may vary. Defaults are the shipped settings.
 # 'auto' threads let llama.cpp use every physical (performance) core: about 3x the decode speed of one thread
@@ -129,7 +131,7 @@ def read_metadata(path):
 
 # ggml backend device types (ggml_backend_dev_type) that are GPUs.
 _GPU_TYPES = {1, 2}
-EXPERIMENTAL_GPU_FLAG = 'MODELANVIL_EXPERIMENTAL_GGUF_GPU'
+EXPERIMENTAL_GPU_FLAG = experiments.variable('GGUF_GPU')
 
 
 def gpu_backends(device_info=None, environ=None):
@@ -140,14 +142,13 @@ def gpu_backends(device_info=None, environ=None):
     XLLAMACPP_BUILD_CUDA=1) stay behind MODELANVIL_EXPERIMENTAL_GGUF_GPU=1 until benchmarked on real hardware.
     Vulkan keeps its own pinned, qualified server (vulkan_runtime), so the engine's Vulkan devices are skipped.
     """
-    environ = os.environ if environ is None else environ
     if device_info is None:
         try:
             import xllamacpp
             device_info = xllamacpp.get_device_info()
         except (ImportError, AttributeError, RuntimeError):
             return {}
-    experimental = environ.get(EXPERIMENTAL_GPU_FLAG) == '1'
+    experimental = experiments.enabled('GGUF_GPU', os.environ if environ is None else environ)
     found = {}
     for device in device_info or []:
         name = str(device.get('name', ''))

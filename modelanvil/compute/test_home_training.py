@@ -259,6 +259,8 @@ class HelperServiceTests(SimpleTestCase):
             client.start({'mode': 'train', 'train_path': 'train.jsonl'}, {'train.jsonl': 'f' * 64})
         with self.assertRaises(home_client.HelperError):
             client.start({'mode': 'train', 'train_path': '../../etc/passwd'}, {})
+        with self.assertRaisesRegex(Exception, 'another adapter is not supported'):
+            client.start({'mode': 'train', 'init_adapter_dir': 'adapter'}, {})
         work = self.root / 'w'
         work.mkdir()
         (work / 'train.jsonl').write_text('x\n')

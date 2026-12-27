@@ -476,9 +476,9 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Each vote moves an Elo rating; ties count half. The table shows rank, rating, win rate, record and votes, with provisional marks for few votes.
 - An upset callout appears when a fine-tuned small model beats a stock model.
 
-### EV-09 Blind head-to-head on a public task (experimental)
+### EV-09 Blind head-to-head on a public task (developer tool)
 **As a** model builder, **I want** a reproducible, blind benchmark of a small trained specialist against a large prompted model **so that** any claim that small beats big can be checked by anyone.
-- Where: command line only, `python -m modelanvil.head_to_head` (off by default; `MODELANVIL_EXPERIMENTAL_HEAD_TO_HEAD=1`). No UI claims.
+- Where: command line only, `python -m modelanvil.head_to_head` from a checkout. It is not part of the app and the UI makes no claims from it.
 - The test set is pinned by sha256 and sealed: contestants get texts only, and every prediction file is hashed before labels are read.
 - Prompts and epochs are chosen on a dev split of the training data; each round looks at test once.
 - The report gives accuracy with a 95% interval, macro F1, an exact paired test, latency, cost per 1,000 answers, offline and size. Protocol and rounds: `docs/engineering/head-to-head-benchmark.md`.
@@ -659,13 +659,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### LA-04 Align with preferences
 **As a** model builder, **I want** to train from preferred and rejected responses **so that** the model prefers the answers people like.
 - Where: `#alignment`.
-- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, or group-relative RL with checked answers.
+- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, PPO, or RL with a verifier rule.
 - History shows configuration, state and stop reasons.
 
-### LA-05 RL with checked answers (Experimental)
-**As a** model builder, **I want** reinforcement learning that rewards verifiably correct answers **so that** the model gets better at tasks with a right answer.
-- Flag: `MODELANVIL_EXPERIMENTAL_CHECKED_RL`.
-- Rewards come from comparing answers with reviewed correct answers.
+### LA-05 Open runs from the removed checked-answer method
+**As a** model builder, **I want** runs I made with learning from checked answers to stay readable **so that** removing the method in version 0.3 doesn't lose my history.
+- Where: `#alignment`.
+- An old run opens with its steps, rollouts and output model. It can't be started or resumed, and the method is no longer offered.
 
 ### LA-06 Invite teammates with a role
 **As a** workspace admin, **I want** to invite as many teammates as I need, each with a role, **so that** the whole team works in one workspace and only the right people can change things.

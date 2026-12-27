@@ -1,6 +1,6 @@
 """Fixed benchmark: LoRA adapters trained on separate computers and merged, against central training.
 
-Experimental (MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1). Each "computer" gets its own share
+An experiment outside the app. Each "computer" gets its own share
 of the training data and never sees the others' rows. Every round, all computers start from the
 same adapter, train on their share in parallel, and the adapters are merged (weighted by share
 size) into the next round's starting adapter. The merged model is scored on a held-out set that
@@ -13,26 +13,25 @@ Two budgets are compared with the central run's S optimizer steps:
 Two data splits: iid (rows dealt at random) and skewed (each computer only has one slice of the task).
 
 Usage (needs torch, transformers, peft, safetensors, tokenizers):
-    MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1 python scripts/federated_lora_check.py tiny <new work dir>
-    ... python scripts/federated_lora_check.py <hugging face model dir> <new work dir> --steps 60 --devices 2
-    ... --helper <address>:<port>:<pairing code>   (repeat; each helper is one computer, the rest run here)
+    python experiments/federated-adapters/check.py tiny <new work dir>
+    python experiments/federated-adapters/check.py <hugging face model dir> <new work dir> --steps 60 --devices 2
+Every "computer" is a trainer process on this machine.
 Writes <work dir>/results.json and prints a table. Scores: answer-token accuracy (%) and loss.
 """
 import argparse
 import json
 import os
 import random
-import socket
 import subprocess
 import sys
 import threading
 import time
 from pathlib import Path
 
-REPO = Path(__file__).resolve().parent.parent
-SCALE = REPO / 'modelanvil' / 'runners' / 'training' / 'scale'
+HERE = Path(__file__).resolve().parent
+REPO = HERE.parent.parent
 sys.path.insert(0, str(REPO))
-sys.path.insert(0, str(SCALE))
+sys.path.insert(0, str(HERE))
 import federated  # noqa: E402
 
 parser = argparse.ArgumentParser()
@@ -45,10 +44,7 @@ parser.add_argument('--methods', default='fedavg,svd,exact', help='exact: rank-k
 parser.add_argument('--splits', default='iid,skewed')
 parser.add_argument('--budgets', default='same-work,same-time')
 parser.add_argument('--seed', type=int, default=7)
-parser.add_argument('--helper', action='append', default=[], help='address:port:code of helper mode on another computer')
 args = parser.parse_args()
-if os.environ.get('MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS') != '1':
-    raise SystemExit('Federated adapters are experimental. Set MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS=1 to run this check.')
 WORK = Path(args.work).resolve()
 if WORK.exists() and any(WORK.iterdir()):
     raise SystemExit('Use a new, empty work directory.')
@@ -159,48 +155,10 @@ class Here:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(json.dumps(spec))
         env = {**os.environ, 'HF_HUB_OFFLINE': '1', 'OMP_NUM_THREADS': str(self.threads), 'MKL_NUM_THREADS': str(self.threads)}
-        result = subprocess.run([sys.executable, str(SCALE / 'trainer.py'), str(path)], capture_output=True, text=True, env=env)
+        result = subprocess.run([sys.executable, str(HERE / 'trainer_from_adapter.py'), str(path)], capture_output=True, text=True, env=env)
         if result.returncode:
             raise RuntimeError(result.stderr[-2000:])
-        return Path(spec['output_dir']) / f'step-{spec["total_steps"]:07d}', 0
-
-
-class Helper:
-    """Helper mode on another computer, reached over the home network."""
-
-    def __init__(self, value):
-        from modelanvil.compute import home_client, home_protocol
-        address, port, code = value.rsplit(':', 2)
-        paired = home_client.pair(address, int(port), code, f'Federated check on {socket.gethostname()}')
-        self.client = home_client.HelperClient(paired['address'], paired['port'], paired['fingerprint'], paired['token'], timeout=120)
-        self.name, self.protocol = paired['name'], home_protocol
-        if self.client.hello().get('trainer_digest') != home_protocol.trainer_digest(SCALE):
-            raise SystemExit(f'{self.name} runs a different trainer version. Update both computers to the same ModelAnvil version.')
-
-    def run(self, spec):
-        from modelanvil.compute.home_service import _inputs
-        relative, names = _inputs(spec, WORK)
-        files, sent = self.client.upload_tree(WORK, names)
-        job = self.client.start(relative, files)
-        cursor, final = 0, None
-        try:
-            while True:
-                batch = self.client.events(job, cursor, wait=10)
-                for event in batch['events']:
-                    if event.get('event') == 'checkpoint':
-                        final = event['path']
-                    if event.get('event') == 'failed':
-                        raise RuntimeError(f'{self.name}: {event.get("message")}')
-                cursor = batch['next']
-                if batch['done']:
-                    break
-            if batch.get('returncode') or final is None:
-                raise RuntimeError(f'{self.name} failed: {batch.get("tail", "")[-1500:]}')
-            target = WORK / self.protocol.relative_path(final)
-            self.client.download_dir(job, self.protocol.relative_path(final), target)
-            return target, sent
-        finally:
-            self.client.remove(job)
+        return Path(spec['output_dir']) / f'step-{spec["total_steps"]:07d}'
 
 
 # ----------------------------------------------------------------------------- scoring
@@ -237,7 +195,7 @@ def per_round_steps(budget):
 
 def federated_run(split, budget, method, computers, share_paths):
     steps = per_round_steps(budget)
-    adapter, wall, sent, history = None, 0.0, 0, []
+    adapter, wall, history = None, 0.0, []
     for round_ in range(1, args.rounds + 1):
         name = f'{split}-{budget}-{method}-r{round_}'
         results, errors = [None] * len(computers), []
@@ -260,29 +218,24 @@ def federated_run(split, budget, method, computers, share_paths):
         # 'exact' grows the rank N-fold, and training from a stacked adapter is unstable, so
         # earlier rounds use the rank-keeping merge and only the final merge is exact.
         how = 'svd' if method == 'exact' and round_ < args.rounds else method
-        federated.merge([r[0] for r in results], [len(s) for s in SHARES[split]], merged, method=how)
+        federated.merge(results, [len(s) for s in SHARES[split]], merged, method=how)
         wall += time.time() - started
-        sent += sum(r[1] for r in results)
         adapter = merged
         history.append(score(merged))
     return {'split': split, 'budget': budget, 'method': method, 'steps_per_round_per_computer': steps,
-            'wall_seconds': round(wall, 1), 'bytes_sent_to_helpers': sent, 'rounds': history, **history[-1]}
+            'wall_seconds': round(wall, 1), 'rounds': history, **history[-1]}
 
 
 if __name__ == '__main__':
     MODEL, TRAIN, VALIDATION, PAD = build_data()
-    helpers = [Helper(value) for value in args.helper]
-    if len(helpers) > args.devices:
-        raise SystemExit('More helpers than --devices.')
-    local = args.devices - len(helpers)
-    computers = helpers + [Here(max(1, CPUS // max(1, local))) for _ in range(local)]
-    log(f'{args.devices} computers ({len(helpers)} helpers), {args.rounds} rounds, central run {args.steps} steps')
+    computers = [Here(max(1, CPUS // args.devices)) for _ in range(args.devices)]
+    log(f'{args.devices} computers, {args.rounds} rounds, central run {args.steps} steps')
     results = {'model': args.model, 'settings': SETTINGS, 'devices': args.devices, 'rounds': args.rounds, 'central_steps': args.steps,
                'computers': [c.name for c in computers], 'train_rows': len(TRAIN), 'validation_rows': len(VALIDATION), 'runs': []}
     results['base'] = score(None)
     log(f'base model: {results["base"]}')
     started = time.time()
-    adapter, _ = Here(CPUS).run(spec_for('central', write(WORK / 'data' / 'train.jsonl', TRAIN), args.steps))
+    adapter = Here(CPUS).run(spec_for('central', write(WORK / 'data' / 'train.jsonl', TRAIN), args.steps))
     results['central'] = {**score(adapter), 'wall_seconds': round(time.time() - started, 1)}
     log(f'central: {results["central"]}')
     SHARES = {split: shares(TRAIN, split) for split in args.splits.split(',')}

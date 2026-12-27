@@ -1,13 +1,14 @@
-"""Merging LoRA adapters trained on different computers (experimental federated adapters)."""
+"""Merging LoRA adapters trained on different computers.
+
+Run from this folder with torch and safetensors installed: python -m unittest test_federated
+"""
 import json
 import tempfile
 import unittest
 from importlib.util import find_spec
 from pathlib import Path
 
-from django.test import SimpleTestCase
-
-from modelanvil.runners.training.scale import federated
+import federated
 
 TORCH = all(find_spec(name) for name in ('torch', 'safetensors'))
 MODULES = ('base_model.model.layers.0.q_proj', 'base_model.model.layers.1.v_proj')
@@ -31,7 +32,7 @@ def write_adapter(directory, seed, *, rank=4, alpha=8, rslora=False, modules=MOD
 
 
 @unittest.skipUnless(TORCH, 'Needs torch and safetensors (requirements.gpu.txt).')
-class MergeTests(SimpleTestCase):
+class MergeTests(unittest.TestCase):
     def setUp(self):
         temp = tempfile.TemporaryDirectory()
         self.addCleanup(temp.cleanup)
@@ -91,13 +92,13 @@ class MergeTests(SimpleTestCase):
 
     def test_refuses_adapters_that_do_not_fit_together(self):
         base = write_adapter(self.root / 'base', seed=0)
-        with self.assertRaisesMessage(ValueError, 'differ in r'):
+        with self.assertRaisesRegex(ValueError, 'differ in r'):
             federated.merge([base, write_adapter(self.root / 'r8', seed=1, rank=8)], [1, 1], self.root / 'x')
-        with self.assertRaisesMessage(ValueError, 'different modules'):
+        with self.assertRaisesRegex(ValueError, 'different modules'):
             federated.merge([base, write_adapter(self.root / 'few', seed=1, modules=MODULES[:1])], [1, 1], self.root / 'x')
         reordered = write_adapter(self.root / 'reordered', seed=1, targets=('v_proj', 'q_proj'))
         federated.merge([base, reordered], [1, 1], self.root / 'ok')  # target order does not matter
-        with self.assertRaisesMessage(ValueError, 'Unknown merge method'):
+        with self.assertRaisesRegex(ValueError, 'Unknown merge method'):
             federated.merge([base], [1], self.root / 'x', method='median')
-        with self.assertRaisesMessage(ValueError, 'positive'):
+        with self.assertRaisesRegex(ValueError, 'positive'):
             federated.merge([base, reordered], [0, 0], self.root / 'x')

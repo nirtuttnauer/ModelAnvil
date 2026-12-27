@@ -37,7 +37,9 @@ MAX_PAIR_ATTEMPTS = 5
 MAX_FAILED_CODES = 3
 TRAINER_FILES = ('trainer.py', 'planner.py')
 # Spec fields that hold paths. The main computer sends them relative to the job folder.
-PATH_FIELDS = ('model_dir', 'train_path', 'validation_path', 'output_dir', 'resume_dir', 'checkpoint_dir', 'init_adapter_dir')
+PATH_FIELDS = ('model_dir', 'train_path', 'validation_path', 'output_dir', 'resume_dir', 'checkpoint_dir')
+# Fields no job may carry. Starting from another adapter was an experiment and is not part of home training.
+REFUSED_FIELDS = ('init_adapter_dir',)
 
 
 def encode(raw: bytes, chars: int) -> str:
@@ -104,6 +106,13 @@ def local_address(host: str) -> bool:
     if isinstance(address, ipaddress.IPv6Address) and address.ipv4_mapped:
         address = address.ipv4_mapped
     return address.is_loopback or address.is_private or address.is_link_local
+
+
+def check_spec(spec: dict) -> None:
+    """Refuse options that home training does not offer, on the computer that sends and the one that runs."""
+    for field in REFUSED_FIELDS:
+        if spec.get(field) is not None:
+            raise ValueError('Starting a run from another adapter is not supported.')
 
 
 def relative_path(value: str) -> str:

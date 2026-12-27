@@ -424,6 +424,7 @@ class Helper:
         spec, files = body.get('spec'), body.get('files')
         if not isinstance(spec, dict) or spec.get('mode') not in ('train', 'export') or not isinstance(files, dict) or len(files) > 10_000:
             raise ValueError('Send a trainer spec and its files.')
+        protocol.check_spec(spec)
         devices = body.get('devices', 1)
         if type(devices) is not int or not 1 <= devices <= 64:
             raise ValueError('devices must be 1 to 64.')

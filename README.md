@@ -58,7 +58,7 @@ The installers are not signed by Apple or Microsoft yet, so your computer asks y
 - The guided path takes up to 1,000 examples of up to 128 tokens each, about 90 English words.
 - A teacher model writes both the training and the test examples of a described build, so its test says less about real messages than your own examples do.
 - Training, testing and local chat run on your computer. Downloading a model or choosing a connected teacher uses the network. The [private data policy](docs/engineering/private-data-policy.md) says what goes where.
-- Some features are [experiments, off by default](docs/product/user-stories.md): the user stories mark each one.
+- Some features are [experiments, off by default](docs/engineering/experiments.md).
 
 ## More
 

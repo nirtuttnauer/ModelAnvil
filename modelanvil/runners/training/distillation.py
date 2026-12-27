@@ -14,6 +14,8 @@ from __future__ import annotations
 
 import math
 
+from modelanvil import experiments
+
 METHOD = 'forward_kl_soft_targets_v1'
 DEFAULTS = {'temperature': 2.0, 'alpha': 0.5}
 TEMPERATURE_RANGE = (1.0, 8.0)
@@ -23,8 +25,7 @@ TEACHER_MIN_MEMORY_BYTES = 16 * 1024**3
 
 
 def enabled():
-    from django.conf import settings
-    return bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_DISTILLATION', False))
+    return experiments.enabled('DISTILLATION')
 
 
 def validate_spec(spec):

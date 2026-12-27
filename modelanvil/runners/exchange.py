@@ -11,10 +11,10 @@ from __future__ import annotations
 
 from typing import Any
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
 from modelanvil.runners import passport as passports
 
 
@@ -24,7 +24,7 @@ class ExchangeRefused(Exception):
 
 
 def enabled() -> bool:
-    return bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_EXCHANGE', False))
+    return experiments.enabled('EXCHANGE')
 
 
 def require_enabled() -> None:

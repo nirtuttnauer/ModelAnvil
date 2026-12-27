@@ -19,20 +19,21 @@ import logging
 from collections import Counter
 from datetime import timedelta
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
+
 logger = logging.getLogger(__name__)
 
-FLAG = 'MODELANVIL_EXPERIMENTAL_MODEL_MEMORY'
+FLAG = experiments.variable('MODEL_MEMORY')
 MAX_ENTRIES = 100
 MAX_FIXES = 12
 SNIPPET = 200
 
 
 def feature_enabled() -> bool:
-    return bool(getattr(settings, FLAG, False))
+    return experiments.enabled('MODEL_MEMORY')
 
 
 def _cut(text) -> str:
