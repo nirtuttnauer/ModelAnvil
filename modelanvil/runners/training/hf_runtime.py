@@ -548,8 +548,8 @@ def checkpoint_bundle(run, checkpoint):
               'tokenizer_config.json': state['tokenizer'],
               'provenance.json': {'tenant_id': str(run.tenant_id), 'project_id': str(run.project_id) if run.project_id else None,
                                   'run_id': str(run.run_id), 'pins': state['pins'], 'step': checkpoint.step}}
-    with staged_files({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id):
-        pass
+    from modelanvil.runners.inference import verified_once
+    verified_once({**state['files'], 'optimizer.safetensors': state['adam']}, run.tenant_id, run.project_id, staged_files)
     return bundle
 
 

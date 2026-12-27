@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import atexit
 from contextlib import contextmanager, ExitStack
+from contextvars import ContextVar
 import gc
 import hashlib
 import json
@@ -19,8 +20,11 @@ from modelanvil.identity.models import check_resource_access
 from modelanvil.device_admission import device_lease
 
 _allocation = threading.Lock()
-# The one GGUF model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
+# The one model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
 _parked = None
+# Set by keep_loaded(): Safetensors models may be parked too, for a run of calls made in this context.
+# Holds the file sets already checked byte for byte in this context, or None outside keep_loaded().
+_keep_loaded = ContextVar('modelanvil_keep_loaded', default=None)
 DEFAULT_KEEP_ALIVE_SECONDS = 300
 MAX_BYTES = getattr(settings, 'MODELANVIL_MODEL_MAX_GIB', 8) * 1024**3
 _RUNTIME_CODE = {name: hashlib.sha256((Path(__file__).parent / name).read_bytes()).hexdigest()
@@ -362,10 +366,27 @@ def _close_entry(entry):
     if entry['timer'] is not None:
         entry['timer'].cancel()
     try:
-        entry['model'].close()
+        if hasattr(entry['model'], 'close'):
+            entry['model'].close()
     finally:
         entry['files'].close()
-        gc.collect()
+        _release_torch(entry)
+
+
+def _release_torch(entry):
+    """Drop the weights, and hand cached GPU memory back so a training process can have it."""
+    entry['model'] = None
+    entry['session'].clear()
+    gc.collect()
+    if entry['format'] == 'safetensors' and entry['device'] != 'cpu':
+        _empty_gpu_cache(entry['device'])
+
+
+def _empty_gpu_cache(device):
+    import torch
+    api = getattr(torch, 'cuda' if device.startswith('rocm:') else device.split(':')[0], None)
+    if api is not None and hasattr(api, 'empty_cache'):
+        api.empty_cache()
 
 
 def _evict(keep=None):
@@ -400,6 +421,43 @@ def unload_idle_models():
     """Unload a parked model now (shutdown, tests, or before a memory-hungry job in this process)."""
     with _allocation:
         _evict()
+
+
+@contextmanager
+def keep_loaded():
+    """Keep a Safetensors model loaded between the calls made inside this block, then unload it.
+
+    Interactive chat reloads Safetensors models for every reply. A model build asks the same model hundreds of
+    questions in a row, and each reload copies and hashes the whole file again (3.4 GB for a 1.7B teacher).
+    Access is still verified on every call and the device is free between calls. Leaving the block unloads the
+    model at once: training starts next, in another process, and needs the memory.
+    """
+    token = _keep_loaded.set(set())
+    try:
+        yield
+    finally:
+        _keep_loaded.reset(token)
+        with _allocation:
+            if _parked is not None and _parked['format'] == 'safetensors':
+                _evict()
+
+
+def verified_once(files, tenant, project, stage):
+    """Check a checkpoint's bytes by staging a copy; inside keep_loaded(), only the first time.
+
+    Later calls still check access, commit state and recorded digests. The weights that answer were loaded
+    from bytes verified at load, so copying gigabytes again for each question would prove nothing more.
+    """
+    checked = _keep_loaded.get()
+    key = json.dumps([str(tenant), str(project), files], sort_keys=True, default=str)
+    if checked is not None and key in checked:
+        for ref in files.values():
+            verified_artifact(ref, tenant, project)
+        return
+    with stage(files, tenant, project):
+        pass
+    if checked is not None:
+        checked.add(key)
 
 
 atexit.register(lambda: _parked is not None and unload_idle_models())
@@ -558,7 +616,8 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     like Ollama's keep-alive, so the next turn skips copying, hashing and loading the weights and reuses the
     llama.cpp prompt cache. Access and artifact state are still verified on every request. The device lease
     is released between requests, so training is never blocked by an idle model. Vulkan stays per-request:
-    its server process holds the Apple GPU lease for as long as it runs.
+    its server process holds the Apple GPU lease for as long as it runs. Safetensors models are kept only
+    inside keep_loaded().
 
     ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
     example parallel slots for batch evaluation; other formats ignore it.
@@ -609,8 +668,8 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         # In-process sessions (CPU, Apple GPU) can stay loaded; the Vulkan server process holds its lease while it runs.
         warm = (
             keep_warm
-            and plan['format'] == 'gguf'
-            and (device == 'cpu' or device in engine_gpus)
+            and (plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
+                 or plan['format'] == 'safetensors' and _keep_loaded.get() is not None)
             and keep_alive_seconds() > 0
         )
         key = _warm_key(plan, tenant, project, device) if warm else None
@@ -618,7 +677,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         lease = admission.enter_context(ExitStack())
         descriptor = lease.enter_context(device_lease(device, pass_descriptor=True))
         if warm:
-            yield from _warm_gguf(plan, key, session, tenant, project, device)
+            yield from _warm_session(plan, key, session, tenant, project, device)
             return
         with staged_snapshot(plan['files'], tenant, project) as directory:
             if plan['format'] == 'gguf':
@@ -647,9 +706,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
             if plan['format'] == 'mlx' and mx_mod is not None:
                 mx_mod.clear_cache()
             elif plan['format'] == 'safetensors' and torch_mod is not None and device != 'cpu':
-                api = getattr(torch_mod, 'cuda' if device.startswith('rocm:') else device.split(':')[0], None)
-                if api is not None and hasattr(api, 'empty_cache'):
-                    api.empty_cache()
+                _empty_gpu_cache(device)
         finally:
             try:
                 admission.close()
@@ -657,10 +714,9 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
                 _allocation.release()
 
 
-def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
-    """Serve from the parked GGUF model (CPU or Apple GPU), loading it first if needed; park it again on success."""
+def _warm_session(plan, key, session, tenant, project, device='cpu'):
+    """Serve from the parked model, loading it first if needed; park it again on success."""
     global _parked
-    from modelanvil.runners.gguf_runtime import GGUFSession
     for ref in plan['files'].values():
         verified_artifact(ref, tenant, project)  # Current access, commit state and tombstones, every request.
     entry, started = _parked, time.monotonic()
@@ -669,23 +725,29 @@ def _warm_gguf(plan, key, session, tenant, project, device='cpu'):
         entry['timer'].cancel()
         entry['timer'] = None
     else:
-        weights = [n for n in plan['files'] if n.endswith('.gguf')]
-        if len(weights) != 1:
-            raise ValueError('Import exactly one GGUF file.')
-        files = ExitStack()
+        files, loaded = ExitStack(), {}
         try:
-            directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
-            model = GGUFSession(directory / weights[0], tuning=warm_chat_tuning(), device=device)
+            if plan['format'] == 'gguf':
+                from modelanvil.runners.gguf_runtime import GGUFSession
+                weights = [n for n in plan['files'] if n.endswith('.gguf')]
+                if len(weights) != 1:
+                    raise ValueError('Import exactly one GGUF file.')
+                directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
+                loaded.update(format='gguf', device=device,
+                              model=GGUFSession(directory / weights[0], tuning=warm_chat_tuning(), device=device))
+            else:
+                directory = files.enter_context(staged_snapshot(plan['files'], tenant, project))
+                _load_safetensors_session(plan, directory, device=device, tenant=tenant, project=project, session=loaded)
         except BaseException:
             files.close()
             raise
-        entry = {'key': key, 'model': model, 'files': files, 'timer': None, 'uses': 0,
-                 'loaded_at': time.time(), 'last_used_at': None}
+        entry = {'key': key, 'model': loaded['model'], 'session': loaded, 'format': plan['format'], 'device': device,
+                 'files': files, 'timer': None, 'uses': 0, 'loaded_at': time.time(), 'last_used_at': None}
     reused = entry['uses'] > 0
     entry['uses'] += 1
     completed = False
     try:
-        session.update(format='gguf', model=entry['model'], device=device,
+        session.update(entry['session'],
                        warm={'reused': reused, 'requests_served': entry['uses'],
                              'load_seconds': 0.0 if reused else round(time.monotonic() - started, 3)})
         yield session
@@ -835,6 +897,7 @@ def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, pro
     if not ids or len(ids) + max_tokens > context_limit:
         raise ValueError(f'Prompt and output must fit within {context_limit} tokens; shorten the conversation.')
     observe(len(ids), 0)
+    session['failed'] = True  # Until the reply is finished: a model that failed midway is unloaded, not kept.
     current = torch.tensor([ids], dtype=torch.long, device=session['device'])
     # Sampling on CPU keeps the seeded generator independent of global RNG/device support.
     rng = torch.Generator(device='cpu').manual_seed(seed)
@@ -862,5 +925,6 @@ def generate(session, messages, *, max_tokens=128, temperature=0.0, seed=42, pro
                 decoded = text
             past = result.past_key_values
             current = torch.tensor([[next_id]], dtype=torch.long, device=session['device'])
+    session.pop('failed', None)
     yield {'finish_reason': finish, 'elapsed_seconds': time.monotonic() - started,
            'usage': {'prompt_tokens': len(ids), 'completion_tokens': count, 'total_tokens': len(ids) + count}}

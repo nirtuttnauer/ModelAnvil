@@ -478,6 +478,9 @@ class InferenceViewSet(TenantScopedViewSet):
 
         tenant = get_active_tenant()
         version, provider, guard, image_id = self._resolve_target_and_guard(options, tenant, project)
+        if provider is not None and 'device' not in body:
+            # A provider runs elsewhere, so apps and agents that send no device mean the only one it has.
+            options['device'] = 'external'
         stack = ExitStack()
         replay, replayed = inference_replay.reserve(request, options, guard.identity)
         tenant = get_active_tenant()

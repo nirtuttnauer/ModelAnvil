@@ -3,13 +3,14 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import threading
 import uuid
 
 from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
-from modelanvil.artifacts.models import Artifact
+from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.budgets.models import BudgetPolicy
 from modelanvil.identity.models import Project
@@ -119,6 +120,26 @@ def _store(tenant, project, name, payload=None, path=None):
     return artifact
 
 
+_copying = threading.Lock()
+
+
+def _stored_model_files(tenant, project, directory, hashes):
+    """Copy the base model's files (3.4 GB for the 1.7B one) into the artifact store, reusing earlier copies.
+
+    This runs before the registration transaction. SQLite has one writer, so copying inside it kept the
+    training service's heartbeat out until that gave up with "database is locked" and stopped.
+    """
+    files = {}
+    deleted = DeletionTombstone.all_objects.filter(tenant_id=tenant, resource_type='artifact').values_list('resource_id', flat=True)
+    with _copying:  # a second tab waits here, then finds the files already stored
+        for name, sha in hashes.items():
+            stored = Artifact.all_objects.filter(tenant_id=tenant, project_id=project, sha256=sha, state=Artifact.State.COMMITTED,
+                object_key__startswith='managed-models/', object_key__endswith=f'/{name}').order_by('pk')
+            stored = next((a for a in stored if str(a.artifact_id) not in set(deleted)), None)
+            files[name] = hf_runtime.file_ref(stored or _store(tenant, project, name, path=directory / name))
+    return files
+
+
 def prepare_resources(tenant, project, *, allow_new_allowance=True):
     if not host_status()['available']:
         raise ValueError(host_status()['message'])
@@ -134,16 +155,22 @@ def prepare_resources(tenant, project, *, allow_new_allowance=True):
     observed = hf_runtime.observed_device(host.device)
     if not hasattr(artifact_storage_backend(), 'root'):
         raise ValueError('Managed local training requires local artifact storage.')
+    name = f'Managed {source["repo_id"].split("/")[-1]} · {project}'
+    files = None
+    if not Project.all_objects.filter(pk=project, tenant_id=tenant).exists():
+        raise Project.DoesNotExist('Project not found.')
+    if not ModelVersion.all_objects.filter(tenant_id=tenant, project_id=project, model__name=name, revision_no=1).exists():
+        files = _stored_model_files(tenant, project, directory,
+                                    hf_runtime.LARGE_GUIDED_FILE_HASHES if large else hf_runtime.GUIDED_FILE_HASHES)
     # Project locking prevents duplicate model registration on retry or a second tab.
     with transaction.atomic():
-        scope = Project.all_objects.select_for_update().get(pk=project, tenant_id=tenant)
-        name = f'Managed {source["repo_id"].split("/")[-1]} · {scope.pk}'
+        Project.all_objects.select_for_update().get(pk=project, tenant_id=tenant)
         model, _ = Model.all_objects.get_or_create(tenant_id=tenant, project_id=project, name=name,
             defaults={'description': 'Instruction-tuned SmolLM2 for guided local fine-tuning.', 'intended_tasks': ['text_generation']})
         base = ModelVersion.all_objects.filter(tenant_id=tenant, project_id=project, model=model, revision_no=1).first()
         if base is None:
-            files = {filename: hf_runtime.file_ref(_store(tenant, project, filename, path=directory / filename))
-                     for filename in hf_runtime.FILE_HASHES}
+            if files is None:
+                raise ValueError('The managed base model was removed while it was being prepared. Try again.')
             manifest = _store(tenant, project, 'snapshot.json', payload=json.dumps({'source': source, 'files': files}, sort_keys=True).encode())
             spec = hf_runtime._tokenizer(directory)
             tokenizer = TokenizerVersion.all_objects.create(tenant_id=tenant, project_id=project,

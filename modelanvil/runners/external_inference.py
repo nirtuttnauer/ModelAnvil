@@ -10,6 +10,8 @@ import uuid
 
 from django.conf import settings
 
+from modelanvil.runners import opencode
+
 NAMESPACE = uuid.UUID('264db0a6-845e-43b5-b71a-42f7c7618e05')
 
 
@@ -35,6 +37,11 @@ def configured(tenant, project):
             raise ValueError('Provider endpoints require HTTPS, no embedded secrets and the exact chat/completions path.')
         identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:{key}'))
         result[identifier] = {**deepcopy(value), 'api_key': secret}
+    if tenant and project:
+        for model in opencode.models():
+            identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:opencode:{model["id"]}'))
+            result[identifier] = {'name': model['name'], 'endpoint': opencode.ENDPOINT, 'model': model['id'],
+                                  'credential_id': 'opencode', 'free': model['free'], 'api_key': ''}
     return result
 
 
@@ -84,14 +91,20 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def session(value, messages, *, max_tokens, temperature, seed, prompt_format, device):
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
         raise ValueError('External providers require their native chat formatting and external device.')
+    if value['endpoint'] == opencode.ENDPOINT:
+        with opencode.session(value, messages, temperature=temperature) as stream:
+            yield stream
+        return
     body = json.dumps({'model': value['model'], 'messages': messages, 'max_tokens': max_tokens,
         'temperature': temperature, 'seed': seed, 'stream': True, 'stream_options': {'include_usage': True}}, allow_nan=False).encode()
     request = urllib.request.Request(value['endpoint'], data=body,
-        headers={'Authorization': 'Bearer ' + value['api_key'], 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json'}, method='POST')
+        headers={'Authorization': 'Bearer ' + value['api_key'], 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json',
+                 # Hosted gateways commonly refuse urllib's default agent.
+                 'User-Agent': 'ModelAnvil'}, method='POST')
     # No environment proxy, netrc, cookies, redirects or browser credential transport.
     opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        with opener.open(request, timeout=10) as response:
+        with opener.open(request, timeout=30) as response:
             if response.headers.get_content_type() != 'text/event-stream':
                 raise ValueError('Expected a compatible event stream.')
             yield parts(response)
@@ -105,7 +118,7 @@ def parts(response):
     pending, total, output_size = b'', 0, 0
     usage, finish, reported_model = None, None, None
     while True:
-        if time.monotonic() - started > 30:
+        if time.monotonic() - started > 60:
             raise ValueError('External generation exceeded its time limit.')
         raw = response.read1(4096)
         if not raw:
@@ -139,17 +152,18 @@ def parts(response):
                         or supplied['prompt_tokens'] + supplied['completion_tokens'] != supplied['total_tokens']):
                     raise ValueError('Invalid provider token usage.')
                 usage = {k: supplied[k] for k in keys}
-            choices = item.get('choices')
+            choices = item.get('choices') or []  # usage and keep-alive events may leave it out
             if not isinstance(choices, list) or len(choices) > 1:
                 raise ValueError('Expected one external completion.')
             if choices:
                 choice = choices[0]
-                delta = choice.get('delta', {})
-                if not isinstance(delta, dict) or set(delta) - {'role', 'content'}:
+                delta = choice.get('delta') or {}
+                # Providers add their own fields (refusal, reasoning, annotations): only the answer's text is used.
+                if not isinstance(delta, dict) or delta.get('tool_calls') or delta.get('function_call'):
                     raise ValueError('Only text completions are supported.')
                 text = delta.get('content')
                 if text is not None:
-                    if not isinstance(text, str) or finish is not None:
+                    if not isinstance(text, str) or text and finish is not None:
                         raise ValueError('Invalid external text output.')
                     output_size += len(text)
                     if output_size > 32000:

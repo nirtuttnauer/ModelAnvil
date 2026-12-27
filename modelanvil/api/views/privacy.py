@@ -20,7 +20,7 @@ class PolicyInput(serializers.Serializer):
     offline = serializers.BooleanField()
     acquisition_origins = serializers.ListField(child=serializers.CharField(max_length=255), max_length=30)
     measurement_retention_days = serializers.IntegerField(min_value=1, max_value=365)
-    external_generation_targets = serializers.ListField(child=serializers.UUIDField(), max_length=16, required=False)
+    external_generation_targets = serializers.ListField(child=serializers.UUIDField(), max_length=80, required=False)
     mcp_targets = serializers.ListField(child=serializers.UUIDField(), max_length=25, required=False)
     code_execution = serializers.BooleanField(required=False)
 

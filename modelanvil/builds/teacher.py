@@ -197,6 +197,19 @@ DESCRIBES = re.compile(
     re.IGNORECASE)
 
 
+REFUSAL = re.compile(
+    r"^(?:i(?:'|’)?m )?(?:sorry|i apologi[sz]e)\b.{0,20}\b(?:can(?:'|’)?t|cannot|unable to|not able to) "
+    r"(?:assist|help|fulfill?|comply|provide|create|write)\b|\bas an ai\b", re.IGNORECASE)
+OUTLINE = re.compile(r'^\s*I\.\s.*\bII\.', re.DOTALL)
+
+
+def not_a_message(message):
+    """Why the teacher's text is not something a user would send in any job, or ''."""
+    if REFUSAL.search(message or ''):
+        return 'It is an assistant refusing, not a user writing.'
+    return 'It is a numbered outline, not a message.' if OUTLINE.search(message or '') else ''
+
+
 def gives_away(message, brief, target):
     """Why a sorting job's message is not a real user message, or '' when it is fine. Chat jobs are not checked:
     their users can legitimately talk about customers or categories."""
@@ -223,15 +236,23 @@ def similarity(a, b):
     return shared / (len(first) + len(second) - shared)
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False):
-    """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten."""
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=()):
+    """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
+
+    ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
+    starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
+    """
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
-    dimensions = parse_dimensions(chat(dimension_messages(brief), 256, 0.7))
+    if not dimensions:
+        dimensions, done = parse_dimensions(chat(dimension_messages(brief), 256, 0.7)), ()
     if not dimensions:
         raise TeacherError('The teacher model could not describe how requests vary. Try a stronger teacher model.')
-    examples = []
-    for index, cell in enumerate(plan_samples(dimensions, brief, seed)):
+    examples = list(done)
+    if progress and not examples:
+        progress(0, examples, dimensions)
+    planned = plan_samples(dimensions, brief, seed)
+    while cell := planned[len(examples)] if len(examples) < len(planned) else extra_cell(dimensions, brief, examples, seed):
         if cancelled():
             break
         example = {**cell, 'input': '', 'answer': '', 'status': 'rejected', 'verdicts': [], 'rewritten': False}
@@ -245,7 +266,7 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             if not message or copy:
                 example.update(input=message, status='repeat' if copy else 'failed')
                 break
-            problem = gives_away(message, brief, cell['target'])
+            problem = not_a_message(message) or gives_away(message, brief, cell['target'])
             if problem:
                 example.update(input=message, verdicts=[{'stance': 'check', 'label': 'leak', 'reason': problem}], rewritten=attempt > 0)
                 previous, objections = message, [problem]
@@ -264,12 +285,61 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             objections = [v['reason'] for v in verdicts if v['label'] != expected(brief, cell['target'])] or ['Too long for a small model.']
         examples.append(example)
         if progress:
-            progress(index + 1, examples)
+            progress(len(examples), examples, dimensions)
     return {'dimensions': dimensions, 'examples': examples}
 
 
+def least_per_label(brief):
+    """Fewest kept examples a label needs: enough to be trained on and tested."""
+    return max(2, min(4, brief['count'] // max(1, len(brief['labels']))))
+
+
+def kept_per_label(brief, examples):
+    return {label: sum(e['status'] == 'verified' and e['target'] == label for e in examples) for label in brief['labels']}
+
+
+def short_labels(brief, examples):
+    """Labels with too few kept examples to train and test on, with their counts. Always empty for assistant jobs."""
+    if brief['mode'] != 'label':
+        return {}
+    return {label: count for label, count in kept_per_label(brief, examples).items() if count < least_per_label(brief)}
+
+
+def extra_cell(dimensions, brief, examples, seed):
+    """One more example to write once the plan is done, for the label that is shortest, or None when there is enough.
+
+    Reviewers rarely reject every label equally, so a balanced plan can end lopsided. Each label is topped up to half
+    its planned share, with at most as many extra attempts as the plan had. A label that has never once passed in
+    twice its share is given up on: this teacher cannot write or recognise it.
+    """
+    if brief['mode'] != 'label' or len(examples) >= 2 * brief['count']:
+        return None
+    share = max(1, brief['count'] // len(brief['labels']))
+    counts = kept_per_label(brief, examples)
+    label = min(brief['labels'], key=counts.get)
+    if counts[label] >= max(least_per_label(brief), share // 2):
+        return None
+    if not counts[label] and sum(e['target'] == label for e in examples) >= 2 * share:
+        return None
+    rng = random.Random(f'{seed}:{len(examples)}')
+    dimension = rng.choice(dimensions)
+    return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': label}
+
+
+def balanced(examples, most=3):
+    """Drop surplus training examples so no label has more than ``most`` times the rarest one's."""
+    by_target = {}
+    for example in examples:
+        by_target.setdefault(example['target'], []).append(example)
+    limit = most * min(map(len, by_target.values()), default=0)
+    keep = {id(e) for group in by_target.values() for e in group[:limit]}
+    return [e for e in examples if id(e) in keep]
+
+
 def hold_out(examples, share=0.2, minimum=4, seed=11):
-    """Split verified examples into (train, test), keeping each target's share in both."""
+    """Split verified examples into (train, test), keeping each target's share in both.
+
+    A target never gives up more than half its examples, so everything tested was also trained on."""
     verified = [e for e in examples if e['status'] == 'verified']
     rng = random.Random(seed)
     by_target = {}
@@ -280,9 +350,11 @@ def hold_out(examples, share=0.2, minimum=4, seed=11):
     # pop() takes from the end: put messages that spell out their own label first, so the blind test gets the others.
     groups = [sorted(rng.sample(group, len(group)), key=lambda e: not names_label(e['input'], e['target']))
               for _, group in sorted(by_target.items())]
-    while len(test) < wanted and any(groups):
-        for group in groups:
-            if group and len(test) < wanted:
+    spare = [len(group) // 2 for group in groups]
+    while len(test) < wanted and any(spare):
+        for index, group in enumerate(groups):
+            if spare[index] and len(test) < wanted:
+                spare[index] -= 1
                 test.append(group.pop())
     chosen = {id(e) for e in test}
     return [e for e in verified if id(e) not in chosen], test

@@ -62,6 +62,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </header>
     <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />
     {error && <Notice tone="error" role="alert">{error}</Notice>}
+    {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>

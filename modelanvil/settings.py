@@ -55,6 +55,9 @@ MODELANVIL_EXTERNAL_PROVIDERS = json.loads(os.environ.get('MODELANVIL_EXTERNAL_P
 MODELANVIL_EXTERNAL_PROVIDER_KEYS = json.loads(os.environ.get('MODELANVIL_EXTERNAL_PROVIDER_KEYS', '{}'))
 if not isinstance(MODELANVIL_EXTERNAL_PROVIDERS, dict) or not isinstance(MODELANVIL_EXTERNAL_PROVIDER_KEYS, dict):
     raise ValueError('MODELANVIL_EXTERNAL_PROVIDERS must map tenant:project identifiers to installed targets.')
+# Offer the open models of the OpenCode program installed here (1 or 0). Everyone who can use this server would use its
+# owner's OpenCode account, so only the desktop app does it without being asked.
+MODELANVIL_OPENCODE = os.environ.get('MODELANVIL_OPENCODE', '1' if MODELANVIL_DESKTOP else '0') == '1'
 if not isinstance(MODELANVIL_HUB_TOKENS, dict) or any(not isinstance(v, str) or not v for v in MODELANVIL_HUB_TOKENS.values()):
     raise ValueError('MODELANVIL_HUB_TOKENS must map tenant:project identifiers to nonempty tokens.')
 
@@ -107,7 +110,7 @@ else:
             "NAME": MODELANVIL_HOME / os.environ.get("DATABASE_NAME", "modelanvil.db"),
             # Acquire the writer lock before reads so worker heartbeats cannot
             # invalidate a later lock upgrade in a local API write transaction.
-            "OPTIONS": {"transaction_mode": "IMMEDIATE"},
+            "OPTIONS": {"transaction_mode": "IMMEDIATE", "timeout": 30},
             # HTTP tests need separate connections instead of shared in-memory SQLite.
             "TEST": {"NAME": os.environ.get("DATABASE_TEST_NAME")},
         }

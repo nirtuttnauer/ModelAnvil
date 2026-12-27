@@ -101,7 +101,7 @@ New users can create an account and use **Fine-tune → Model → Data Lab → R
 
 The guided classification path adds **Evaluate against base** after training. It prepares the supported SmolLM2-1.7B Apple adapter, and provides a protected comparison, an explicit decision and a reviewed export. Its classification starter explains source groups and separate train/validation/test splits. The bounded 135M and CPU profiles remain available through their supported paths.
 
-For the installation owner, start the API and managed training service together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
+For the installation owner, start the API, managed training service and overnight build runner together with `.venv-gpu/bin/python manage.py run_local` in the installed GPU environment, then start the existing web development server. Users need only the browser. See the [guided local fine-tuning guide](docs/engineering/guided-fine-tuning.md) for setup, account behavior, supported input limits and verification.
 
 ## Local development
 

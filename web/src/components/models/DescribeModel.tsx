@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from '../ui';
 import { BuildProgress } from './BuildProgress';
-import { listBuilds, startBuild, type BuildDetail, type BuildSummary } from '../../api/model-builds';
+import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
   DESCRIPTION_EXAMPLES, SPEC_DEVICES, SPEC_EXAMPLES, SPEC_TASKS, draftSpec, formatSize, guessedFields, minutesRange, parseLabels, sizeChoices,
@@ -32,6 +32,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const edited = useRef(false);
   const [review, setReview] = useState(true);
   const [deploy, setDeploy] = useState(true);
+  const [teachers, setTeachers] = useState<TeacherChoice[]>([]);
+  const [teacher, setTeacher] = useState('');
   const [openBuild, setOpenBuild] = useState<{ id: string; initial: BuildDetail | null } | null>(() => {
     const id = localStorage.getItem(OPEN_BUILD); return id ? { id, initial: null } : null;
   });
@@ -42,6 +44,14 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     listBuilds(token, controller.signal).then(rows => { if (!controller.signal.aborted) setRecent(rows.slice(0, 3)); }).catch(() => undefined);
     return () => controller.abort();
   }, [token, openBuild?.id]);
+
+  const hasSpec = !!spec;
+  useEffect(() => {
+    if (!hasSpec) return;
+    const controller = new AbortController();
+    listTeachers(token, controller.signal).then(rows => { if (!controller.signal.aborted) setTeachers(rows); }).catch(() => undefined);
+    return () => controller.abort();
+  }, [token, hasSpec]);
 
   function show(id: string | null, initial: BuildDetail | null = null) {
     if (id) localStorage.setItem(OPEN_BUILD, id); else localStorage.removeItem(OPEN_BUILD);
@@ -58,7 +68,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy ? 'if_better' : 'never' }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy ? 'if_better' : 'never', ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -191,6 +201,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
         : !openBuild && <div className="describe-launch">
           <p className="muted">{t('build.startHint')}</p>
+          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => setTeacher(event.target.value)}
+            options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => setDeploy(event.target.checked)} disabled={disabled || !!busy} />

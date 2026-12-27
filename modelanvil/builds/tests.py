@@ -118,7 +118,7 @@ class BuildFlowTests(TestCase):
         runs = iter([{'status': 'running', 'current_step': 3, 'total_steps': 30}, {'status': 'completed', 'total_steps': 30, 'latest_loss': 0.4}])
         chats = {'teacher': fake_chat(), 'trained': fake_chat(), 'base': fake_chat(trained=False)}
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, **options: chats[model]), \
              patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}) as upload, \
              patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}) as start, \
@@ -149,7 +149,7 @@ class BuildFlowTests(TestCase):
         data = self.start(review='skip')
         chats = {'teacher': fake_chat(), 'trained': fake_chat(trained=False), 'base': fake_chat(trained=False)}
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, **options: chats[model]), \
              patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
              patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
@@ -172,6 +172,74 @@ class BuildFlowTests(TestCase):
         self.assertEqual(build.step, 'train')
         self.assertIn('Compute is not available', build.error)
         self.assertFalse(ApiKey.objects.get(pk=build.agent_key_id).is_active)
+
+    def test_a_restarted_build_keeps_the_examples_already_written(self):
+        data = self.start(review='skip')
+        chat, calls = fake_chat(), []
+
+        def stops_midway(messages, max_tokens, temperature):
+            calls.append(1)
+            if len(calls) == 32:
+                raise KeyboardInterrupt  # the app was closed: nothing gets to tidy up
+            return chat(messages, max_tokens, temperature)
+        build = ModelBuild.all_objects.get(build_id=data['build_id'])
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')):
+            with patch.object(pipeline, 'chat_with', return_value=stops_midway), self.assertRaises(KeyboardInterrupt):
+                pipeline.advance(build.pk)
+            build.refresh_from_db()
+            saved = [e['input'] for e in build.examples]
+            self.assertEqual(len(saved), 10)  # 1 call to plan, then 3 for each example
+            self.assertIsNone(build.claimed_until)  # let go on the way out, so the next runner starts at once
+            with patch.object(pipeline, 'chat_with', return_value=chat) as chat_with:
+                build = pipeline.advance(build.pk)
+        self.assertEqual((build.step, len(build.examples)), ('hold_out', 24), build.error)
+        self.assertEqual([e['input'] for e in build.examples[:10]], saved)
+        self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + 10 * pipeline.SEEDS_PER_EXAMPLE)
+        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 8))
+
+    def test_lopsided_examples_stop_the_build_before_training(self):
+        """A weak teacher called almost everything one label; the trained model then gave that answer to everything."""
+        def one_track(messages, max_tokens, temperature):
+            if 'careful reviewer' in messages[0]['content']:
+                return 'LABEL: bugs\nREASON: it sounds technical'
+            return fake_chat()(messages, max_tokens, temperature)
+        data = self.start(review='skip')
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=one_track):
+            build = self.run_until(data['build_id'], status='failed')
+        self.assertEqual(build.step, 'write')
+        self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
+        self.assertIn('stronger teacher', build.error)
+        self.assertLessEqual(len(build.examples), 48)
+
+    def test_training_waits_for_a_busy_computer(self):
+        from modelanvil.agent_access import tools
+        data = self.start(review='skip')
+        busy = tools.ToolError('Running the preflight check failed (HTTP 400): Validation failed.',
+                               {'error': {'details': [{'message': 'The selected local device is busy; retry preflight when it finishes.'}]}})
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}) as upload, \
+             patch.object(tools, 'start_fine_tune', side_effect=[busy, {'run': {'run_id': 'r1'}, 'steps': 30}]):
+            build = self.run_until(data['build_id'], step='train')
+            for _ in range(2):
+                pipeline.advance(build.pk)
+            build.refresh_from_db()
+            self.assertEqual((build.status, build.training_run), ('running', ''))
+            self.assertIn('carries on by itself', pipeline._step(build, 'train')['note'])
+            build = pipeline.advance(build.pk)
+        self.assertEqual(build.training_run, 'r1')
+        upload.assert_called_once()
+
+    def test_a_build_nobody_is_running_says_so(self):
+        data = self.start()
+        url = f'/api/v1/model-builds/{data["build_id"]}/'
+        self.assertFalse(self.client.get(url).data['stalled'])
+        rows = ModelBuild.all_objects.filter(build_id=data['build_id'])
+        rows.update(updated_at=timezone.now() - timedelta(minutes=5))
+        self.assertTrue(self.client.get(url).data['stalled'])
+        other = self.start()
+        ModelBuild.all_objects.filter(build_id=other['build_id']).update(claimed_until=timezone.now() + timedelta(minutes=5))
+        self.assertFalse(self.client.get(url).data['stalled'], 'its turn comes after the build being worked on')
 
     def test_cancel_and_limits(self):
         data = self.start()
@@ -210,7 +278,7 @@ class BuildFlowTests(TestCase):
     def test_answers_get_room_for_the_longest_expected_reply(self):
         self.assertEqual(pipeline.answer_tokens([{'expected': 'billing'}]), 64)
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 300}]), 200)
-        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 512)
+        self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 256)
 
     def test_rejects_bad_requests_and_viewers(self):
         for body in ({'spec': {**self.spec, 'task': 'x'}}, {'spec': self.spec, 'review': 'later'}, {'spec': self.spec, 'extra': 1}):
@@ -236,7 +304,7 @@ class BuildFlowTests(TestCase):
             raise tools.ToolError('Chatting with the model failed (HTTP 400): Not enough free disk space to load the model.')
         chats = {'teacher': fake_chat(), 'trained': broken, 'base': base}
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
-             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, seed=None: chats[model]), \
+             patch.object(pipeline, 'chat_with', side_effect=lambda ctx, model, **options: chats[model]), \
              patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
              patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
@@ -283,6 +351,41 @@ class RealRunFindingsTests(SimpleTestCase):
         self.assertTrue(all(e['status'] == 'verified' and e['rewritten'] for e in examples))
         self.assertFalse(any('customer' in e['input'] for e in examples))
 
+    def test_assistant_refusals_and_outlines_are_not_messages(self):
+        for text in ("Sorry, I can't assist with that.", "I'm sorry, but I cannot help with this request.", 'As an AI language model, I have no bill.',
+                     'I. This is a billing concern because I need to pay. II.'):
+            with self.subTest(text=text):
+                self.assertTrue(teacher.not_a_message(text))
+        for text in ("Sorry, I can't log in to my account.", 'Sorry to bother you, can you help with my bill?', "Your team couldn't help me last week."):
+            with self.subTest(text=text):
+                self.assertEqual(teacher.not_a_message(text), '')
+
+    def test_a_label_the_reviewers_rarely_accept_gets_more_attempts(self):
+        brief, rejected = {**self.brief, 'count': 24}, []
+
+        def picky(messages, max_tokens, temperature):
+            answer = fake_chat()(messages, max_tokens, temperature)
+            if 'careful reviewer' in messages[0]['content'] and 'LABEL: access' in answer and len(rejected) < 24:
+                rejected.append(1)
+                return 'LABEL: technical\nREASON: unsure'
+            return answer
+        saved = []
+        examples = teacher.write_examples(brief, picky, progress=lambda done, items, dims: saved.append((list(items), dims)))['examples']
+        self.assertEqual(teacher.short_labels(brief, examples), {})
+        self.assertGreater(len(examples), 24)
+        self.assertTrue(all(e['target'] == 'access' for e in examples[24:]))
+        items, dims = saved[-2]  # interrupted during the extra attempts: the last one is planned the same way again
+        resumed = teacher.write_examples(brief, picky, dimensions=dims, done=items)['examples']
+        self.assertEqual((len(resumed), resumed[-1]['value']), (len(examples), examples[-1]['value']))
+
+    def test_the_blind_test_never_takes_a_label_out_of_training(self):
+        kept = [{'input': f'{label} {i}', 'target': label, 'status': 'verified'} for label, n in (('technical', 16), ('billing', 4), ('access', 4)) for i in range(n)]
+        train, test = teacher.hold_out(kept)
+        self.assertEqual({e['target'] for e in train}, {e['target'] for e in test})
+        counts = [sum(e['target'] == label for e in teacher.balanced(train)) for label in ('technical', 'billing', 'access')]
+        self.assertLessEqual(max(counts), 3 * min(counts))
+        self.assertGreaterEqual(min(counts), 2)
+
     def test_blind_test_prefers_messages_that_do_not_spell_out_their_label(self):
         examples = [{'input': f'{"billing problem" if i % 2 else "I was charged"} {i}', 'target': 'billing', 'status': 'verified'} for i in range(10)]
         examples += [{'input': f'cannot sign in {i}', 'target': 'access', 'status': 'verified'} for i in range(10)]
@@ -292,11 +395,43 @@ class RealRunFindingsTests(SimpleTestCase):
     def test_sampled_teacher_calls_get_new_seeds_and_greedy_calls_none(self):
         from modelanvil.agent_access import tools
         seen = []
-        with patch.object(tools, '_chat', side_effect=lambda *a, seed=None: seen.append(seed) or {'reply': 'x'}):
+        with patch.object(tools, '_chat', side_effect=lambda *a, seed=None, device=None: seen.append(seed) or {'reply': 'x'}):
             chat = pipeline.chat_with(object(), 'teacher', seed=100)
             chat([], 10, 0.9); chat([], 10, 0.9); chat([], 10, 0.0)
             pipeline.chat_with(object(), 'model')([], 10, 0.9)
         self.assertEqual(seen, [100, 101, None, None])
+
+    def test_models_run_on_the_gpu_they_share_and_move_to_the_cpu_together(self):
+        from modelanvil.agent_access import tools
+        rows = [{'id': 'base', 'devices': ['cpu', 'mps:0']}, {'id': 'trained', 'devices': ['cpu', 'mps:0']}, {'id': 'gguf', 'devices': ['cpu']},
+                {'id': 'provider', 'devices': ['external']}]
+        ctx = type('Ctx', (), {'ok': lambda self, *a, **k: {'data': rows}})()
+        self.assertEqual(pipeline.gpu_for(ctx, 'base', 'trained'), 'mps:0')
+        for models in (('base', 'gguf'), ('provider',), ('unknown',)):
+            self.assertIsNone(pipeline.gpu_for(ctx, *models))
+        seen, place = [], {'device': 'mps:0'}
+
+        def refuses_gpu(ctx, model, *args, seed=None, device=None):
+            seen.append((model, device))
+            if device:
+                raise tools.ToolError('MPS process memory headroom is insufficient for this snapshot.')
+            return {'reply': 'x'}
+        with patch.object(tools, '_chat', side_effect=refuses_gpu):
+            pipeline.chat_with(ctx, 'base', place=place)([], 10, 0.0)
+            pipeline.chat_with(ctx, 'trained', place=place)([], 10, 0.0)
+        self.assertEqual(seen, [('base', 'mps:0'), ('base', None), ('trained', None)])
+        self.assertTrue(place['moved'])
+
+    def test_a_failure_that_is_not_about_the_gpu_does_not_move_the_night_to_the_cpu(self):
+        from modelanvil.agent_access import tools
+        place, seen = {'device': 'mps:0'}, []
+
+        def too_long(ctx, model, *args, seed=None, device=None):
+            seen.append(device)
+            raise tools.ToolError('Chat failed (HTTP 400): Validation failed.', {'error': {'details': 'Prompt and output must fit within 2048 tokens'}})
+        with patch.object(tools, '_chat', side_effect=too_long), patch.object(pipeline.time, 'sleep'), self.assertRaises(tools.ToolError):
+            pipeline.chat_with(object(), 'base', place=place)([], 10, 0.0)
+        self.assertEqual((seen, place), (['mps:0', 'mps:0'], {'device': 'mps:0'}))
 
     def test_teacher_is_the_strongest_model_and_warns_when_it_is_the_trained_one(self):
         build = ModelBuild(plan={'base_model': {'name': 'SmolLM2-1.7B-Instruct'}}, teacher_model='')
