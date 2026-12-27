@@ -114,7 +114,7 @@ def read_private(text: str, password: str = "") -> PrivateKey:
     protection, salt, body = raw[2:4], raw[6:38], raw[54:158]
     if protection == b"Sc":
         stream = _scrypt(password, salt, int.from_bytes(raw[38:46], "little"), int.from_bytes(raw[46:54], "little"))
-        body = bytes(a ^ b for a, b in zip(body, stream))
+        body = bytes(a ^ b for a, b in zip(body, stream, strict=True))
     elif protection != b"\0\0":
         raise SignatureError("This private key uses a protection this script does not know.")
     key_id, seed, public, checksum = body[:8], body[8:40], body[40:72], body[72:]

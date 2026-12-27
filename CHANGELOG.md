@@ -17,6 +17,7 @@ Numbers in parentheses are pull requests.
 
 - Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (366)
 - A training file with blank answers can be used after one click that removes those rows, and a file with a message column beside a label column is mapped by itself. (366)
+- Restoring a workspace archive no longer refuses a good archive because a stored time fell in the first thousandth of a second. The larger the workspace, the more likely this was. Archives you already have restore too. (360)
 - Cancelling a build now also stops its training. Before, the training job kept running, and carried on after a restart, for a model nobody would use. (358)
 - Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
 - Copies that are needed to load a model are written one at a time, only when they fit and leave up to 2 GB free, and copies left behind by a stopped process are removed on macOS and Linux. (347)
@@ -84,7 +85,7 @@ Numbers in parentheses are pull requests.
 
 ### Removed
 
-- Learning from checked answers (GRPO), on the CPU and on worker computers. Runs made with it still open with their history and trained models. If you use a CPU alignment worker, run `manage.py setup_cpu_rlhf_worker` again after the update. (338)
+- Learning from checked answers (GRPO), on the CPU and on worker computers. Runs made with it still open with their history and trained models. If you use a CPU alignment worker, finish or cancel its waiting runs before the update, and run `manage.py setup_cpu_rlhf_worker` again after it. (338)
 - Merging adapters trained on separate computers is no longer part of the app; the code moved to `experiments/federated-adapters`. (338)
 
 ### Changed
