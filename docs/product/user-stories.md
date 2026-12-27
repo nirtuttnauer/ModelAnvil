@@ -881,6 +881,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - "Run this project offline" blocks remote targets; allowed destinations may read models and datasets but never receive examples.
 - I set interaction measurement retention; expired measurements can be purged.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
+- I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 
 ### ST-03 Local measurements
 **As a** workspace admin, **I want** local workflow measurements **so that** I can see time to first decision without sending telemetry anywhere.

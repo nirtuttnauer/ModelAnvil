@@ -10,7 +10,7 @@ import uuid
 
 from django.conf import settings
 
-from modelanvil.runners import opencode
+from modelanvil.runners import opencode, opencode_key
 
 NAMESPACE = uuid.UUID('264db0a6-845e-43b5-b71a-42f7c7618e05')
 
@@ -38,10 +38,13 @@ def configured(tenant, project):
         identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:{key}'))
         result[identifier] = {**deepcopy(value), 'api_key': secret}
     if tenant and project:
-        for model in opencode.models():
+        key, keyed = opencode_key.models(tenant, project)
+        # A model both ways offer stays one model with one id, so ticking it survives adding or removing the key.
+        offered = {**{m['id']: (m, '') for m in opencode.models()}, **{m['id']: (m, key) for m in keyed}}
+        for model, api_key in offered.values():
             identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:opencode:{model["id"]}'))
             result[identifier] = {'name': model['name'], 'endpoint': opencode.ENDPOINT, 'model': model['id'],
-                                  'credential_id': 'opencode', 'free': model['free'], 'api_key': ''}
+                                  'credential_id': 'opencode', 'free': model['free'], 'api_key': api_key}
     return result
 
 
@@ -77,7 +80,10 @@ def accessible_request(record, tenant, project):
         return check_resource_access(record.model_version, project, tenant)
     try:
         value = resolve(record.provider_snapshot['id'], tenant, project)
-        return public_target(record.provider_snapshot['id'], value) == {k: v for k, v in record.provider_snapshot.items() if k != 'reported_model'}
+        # OpenCode's program and its model list name the same model differently.
+        ignored = {'reported_model', *(('name', 'free') if value['endpoint'] == opencode.ENDPOINT else ())}
+        now = public_target(record.provider_snapshot['id'], value)
+        return all(now.get(k) == record.provider_snapshot.get(k) for k in (set(now) | set(record.provider_snapshot)) - ignored)
     except (ValueError, KeyError):
         return False
 
@@ -91,6 +97,15 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def session(value, messages, *, max_tokens, temperature, seed, prompt_format, device):
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
         raise ValueError('External providers require their native chat formatting and external device.')
+    if value['endpoint'] == opencode.ENDPOINT and value.get('api_key'):
+        with opencode_key.ask(value, messages, max_tokens=max_tokens, temperature=temperature, seed=seed) as response:
+            try:
+                if response.headers.get_content_type() != 'text/event-stream':
+                    raise ValueError
+                yield parts(response, seconds=opencode.ANSWER_SECONDS, exact_usage=False)
+            except Exception:
+                raise ValueError('External generation failed: OpenCode stopped before the answer was complete.') from None
+        return
     if value['endpoint'] == opencode.ENDPOINT:
         with opencode.session(value, messages, temperature=temperature) as stream:
             yield stream
@@ -113,12 +128,12 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
         raise ValueError('External generation failed; check the selected endpoint, credential and provider limits.') from None
 
 
-def parts(response):
+def parts(response, seconds=60, exact_usage=True):
     started = time.monotonic()
     pending, total, output_size = b'', 0, 0
     usage, finish, reported_model = None, None, None
     while True:
-        if time.monotonic() - started > 60:
+        if time.monotonic() - started > seconds:
             raise ValueError('External generation exceeded its time limit.')
         raw = response.read1(4096)
         if not raw:
@@ -149,9 +164,9 @@ def parts(response):
                 supplied = item['usage']
                 keys = ('prompt_tokens', 'completion_tokens', 'total_tokens')
                 if (not isinstance(supplied, dict) or any(type(supplied.get(k)) is not int or not 0 <= supplied[k] <= 10000000 for k in keys)
-                        or supplied['prompt_tokens'] + supplied['completion_tokens'] != supplied['total_tokens']):
+                        or exact_usage and supplied['prompt_tokens'] + supplied['completion_tokens'] != supplied['total_tokens']):
                     raise ValueError('Invalid provider token usage.')
-                usage = {k: supplied[k] for k in keys}
+                usage = {**{k: supplied[k] for k in keys}, 'total_tokens': supplied['prompt_tokens'] + supplied['completion_tokens']}
             choices = item.get('choices') or []  # usage and keep-alive events may leave it out
             if not isinstance(choices, list) or len(choices) > 1:
                 raise ValueError('Expected one external completion.')

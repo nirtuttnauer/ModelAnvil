@@ -37,6 +37,7 @@ EXCLUDED_MODEL_NAMES = frozenset({
     "hubcredential",
     "oauthaccesstoken",
     "oauthclient",
+    "opencodecredential",
     "providercredential",
     "remotemcpserver",
     "selfimprovementpolicy",

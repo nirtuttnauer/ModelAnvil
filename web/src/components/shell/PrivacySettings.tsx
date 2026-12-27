@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { Button, Checkbox, Disclosure, Field, Notice } from '../ui';
+import { OpenCodeKey } from './OpenCodeKey';
 
 interface Target { id: string; name: string; model: string; free?: boolean }
 interface Policy { external_generation_targets?: string[]; installed_generation_targets?: Target[]; offline: boolean; acquisition_origins: string[]; installation_origins: string[]; measurement_retention_days: number }
@@ -45,6 +46,7 @@ export function PrivacySettings({ token }: { token: string }) {
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
     {notice && <Notice as="p" role="status">{notice}</Notice>}
     {busy && !policy && <p role="status">Loading project privacy settings…</p>}
+    {policy && <OpenCodeKey token={token} offline={policy.offline} onChange={() => void load()} />}
     {policy && <form onSubmit={save}>
       <fieldset disabled={busy}><legend>Acquisition policy</legend>
         <Checkbox label="Run this project offline" checked={offline} onChange={e => setOffline(e.target.checked)} />

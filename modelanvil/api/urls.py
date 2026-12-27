@@ -26,7 +26,7 @@ from modelanvil.api.views import health as api_health
 from modelanvil.api.views import identity as identity_views
 from modelanvil.api.views import jobs_artifacts as resource_views
 from modelanvil.api.views import models_evals
-from modelanvil.api.views import model_workspace, hub_connection
+from modelanvil.api.views import model_workspace, hub_connection, opencode_connection
 from modelanvil.api.views import observability
 from modelanvil.api.views import specialists, audio, tools, research
 from modelanvil.api.views import plugins as plugin_views
@@ -142,6 +142,7 @@ urlpatterns = [
     path("home-computers/phones/<uuid:phone_id>/", phone_views.PhoneDetail.as_view(), name="phone-detail"),
     path('deployment-capabilities/', DeploymentCapabilities.as_view()),
     path('privacy/', privacy.ProjectPrivacy.as_view()),
+    path('opencode-connection/', opencode_connection.OpenCodeConnection.as_view(), name='opencode-connection'),
     path('hub-connection/', hub_connection.HubConnection.as_view(), name='hub-connection'),
     path('hub-connection/models/', hub_connection.HubAccountModels.as_view(), name='hub-connection-models'),
     path('hub-datasets/inspect/', hub_connection.HubDatasetInspect.as_view(), name='hub-dataset-inspect'),
