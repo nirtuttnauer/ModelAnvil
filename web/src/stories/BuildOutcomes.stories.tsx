@@ -26,8 +26,8 @@ function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher')
       parameters: 135e6, device: 'laptop', latency_ms: null, metric: 'label', examples: 48, test_cases: 30 },
     test_cases: [], verdict: outcome, evaluation, deployment: deployed ? 'support-tickets' : null,
     result: { evaluation, deployment: deployed ? 'support-tickets' : undefined, cases: [
-      { input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
-      { input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
+      { id: 'c1', input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
+      { id: 'c2', input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
     ] },
   };
 }

@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import blind_test, pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -38,8 +38,10 @@ def detail(build):
     result = {**(build.result or {})}
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
+    if result.get('cases'):
+        result['cases'] = blind_test.numbered(result['cases'])
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
-            'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build)}
+            'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build)}
 
 
 def project_or_400():
@@ -130,17 +132,79 @@ class ModelBuildDetail(APIView):
         return Response(detail(build))
 
 
+def find_waiting(build_id):
+    """The build, locked, while its blind test is open for changes and approval."""
+    build = ModelBuild.objects.select_for_update().get(pk=find(build_id).pk)
+    if build.status != 'waiting' or build.step != 'approve' or build.approved_at:
+        raise serializers.ValidationError('This build is not waiting for approval, so its blind test cannot change.')
+    return build
+
+
+def actor_name(request):
+    from modelanvil.live.identity import display_name
+    return display_name(request.auth) if request.auth is not None else 'API key'
+
+
 class ModelBuildApprove(APIView):
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
     required_role = Role.ENGINEER
 
+    @transaction.atomic
     def post(self, request, build_id):
-        build = find(build_id)
-        if build.status != 'waiting' or build.step != 'approve':
-            raise serializers.ValidationError('This build is not waiting for approval.')
+        build = find_waiting(build_id)
+        if not build.test_cases:
+            raise serializers.ValidationError('The blind test is empty. Add cases or put removed ones back first.')
         build.approved_at, build.status = timezone.now(), 'running'
         build.save(update_fields=['approved_at', 'status', 'updated_at'])
         return Response(detail(build))
+
+
+class ModelBuildTestCases(APIView):
+    """POST adds a person's own case to a blind test that is waiting for approval."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    @transaction.atomic
+    def post(self, request, build_id):
+        build, data = find_waiting(build_id), request.data
+        if not isinstance(data, dict) or set(data) != {'input', 'expected'}:
+            raise serializers.ValidationError('Send input and expected.')
+        return changed(build, 'add', lambda: blind_test.add(build, data['input'], data['expected'], actor_name(request)), status=201)
+
+
+class ModelBuildTestCase(APIView):
+    """PATCH corrects a case, marks it as checked or puts a removed one back; DELETE removes it. Only before approval."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    @transaction.atomic
+    def patch(self, request, build_id, case_id):
+        build, data = find_waiting(build_id), request.data
+        if data == {'removed': False}:
+            return changed(build, 'put_back', lambda: blind_test.put_back(build, case_id))
+        if not isinstance(data, dict) or not data or set(data) - {'input', 'expected', 'checked'} or None in data.values() \
+                or not isinstance(data.get('checked', True), bool):
+            raise serializers.ValidationError('Send input, expected or checked, or {"removed": false} to put a case back.')
+        return changed(build, 'edit' if {'input', 'expected'} & set(data) else 'check',
+                       lambda: blind_test.edit(build, case_id, actor_name(request), message=data.get('input'), expected=data.get('expected'),
+                                               checked=data.get('checked')))
+
+    @transaction.atomic
+    def delete(self, request, build_id, case_id):
+        build = find_waiting(build_id)
+        return changed(build, 'remove', lambda: blind_test.remove(build, case_id, actor_name(request)))
+
+
+def changed(build, action, change, status=200):
+    """Save one change to the blind test. The audit entry names the case, not its text."""
+    try:
+        case = change()
+    except blind_test.CaseError as exc:
+        raise serializers.ValidationError(str(exc)) from None
+    build.save(update_fields=['test_cases', 'removed_cases', 'updated_at'])
+    if action != 'check':
+        record_audit(f'model_build.test_case.{action}', 'model_build', build.build_id, input_snapshot={'case': case['id']})
+    return Response(detail(build), status=status)
 
 
 class ModelBuildResume(APIView):

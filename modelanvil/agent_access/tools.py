@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -841,9 +842,9 @@ def _build_view(data: dict) -> dict:
     if result.get("speed"):
         view["speed"] = result["speed"]
     if data.get("status") == "waiting" and data.get("step") == "approve":
-        view["test_cases"] = [{"input": case.get("input"), "expected": case.get("expected")} for case in data.get("test_cases") or []]
-        view["next"] = ("Show the person these blind test cases. When they agree, call approve_model_build; "
-                        "to change them, cancel_model_build and start again.")
+        view["test_cases"] = [{key: case.get(key) for key in ("id", "input", "expected")} for case in data.get("test_cases") or []]
+        view["next"] = ("Show the person all of these blind test cases. Pass on each correction they give with change_build_test_case. "
+                        "When they agree, call approve_model_build.")
     elif data.get("status") == "completed":
         view["next"] = (f"Deployed as \"{data['deployment']}\": apps call POST /api/v1/inference/chat/completions with "
                         f"\"model\": \"{data['deployment']}\"." if data.get("deployment") else
@@ -935,6 +936,33 @@ def get_model_build(ctx, args):
       {"build_id": UUID}, required=("build_id",))
 def approve_model_build(ctx, args):
     return _build_view(ctx.ok("POST", f"/model-builds/{uid(args['build_id'], 'build_id')}/approve/", "Approving"))
+
+
+@tool("change_build_test_case", "Correct a build's blind test", TRAINING,
+      "Pass on a person's correction to the blind test of a build that is waiting for review: change a case's message or expected "
+      "answer, remove a case, put a removed one back, or add one the person gave you. Only make changes the person asked for; the test "
+      "is theirs. A message that copies a training example is refused. Afterwards call approve_model_build once the person agrees.",
+      {"build_id": UUID,
+       "action": {"type": "string", "enum": ["correct", "remove", "put_back", "add"]},
+       "case_id": {"type": "string", "maxLength": 12, "description": "The case's id from get_model_build, such as c4. Not used by add."},
+       "input": {"type": "string", "maxLength": 2000, "description": "The message. Needed to add; optional when correcting."},
+       "expected": {"type": "string", "maxLength": 2000, "description": "The right answer; for a sorting job, one of its labels. Needed to add."}},
+      required=("build_id", "action"))
+def change_build_test_case(ctx, args):
+    path = f"/model-builds/{uid(args['build_id'], 'build_id')}/test-cases/"
+    action, fields = args["action"], {key: args[key] for key in ("input", "expected") if key in args}
+    if action == "add":
+        if len(fields) != 2:
+            raise ToolError("Send input and expected for the new case.")
+        return _build_view(ctx.ok("POST", path, "Adding the case", body=fields))
+    if not re.fullmatch(r"c\d+", args.get("case_id") or ""):
+        raise ToolError("Send the case_id shown by get_model_build, such as c4.")
+    path += f"{args['case_id']}/"
+    if action == "remove":
+        return _build_view(ctx.ok("DELETE", path, "Removing the case"))
+    if action == "correct" and not fields:
+        raise ToolError("Send the corrected input, expected or both.")
+    return _build_view(ctx.ok("PATCH", path, "Correcting the case", body=fields if action == "correct" else {"removed": False}))
 
 
 @tool("cancel_model_build", "Cancel a model build", TRAINING,

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, UserRound, X } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
@@ -7,6 +7,7 @@ import {
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
 import { t, type MessageKey } from '../../i18n';
+import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
 import './build-progress.css';
 
@@ -21,6 +22,9 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
   const [build, setBuild] = useState<BuildDetail | null>(initial ?? null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [unsaved, setUnsaved] = useState(false);
+  /** When the build was last changed from here. A poll that started earlier would show the older test. */
+  const changedAt = useRef(0);
   const active = !build || isActive(build.status);
 
   useEffect(() => {
@@ -28,7 +32,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     const controller = new AbortController();
     let timer = 0;
     const load = async () => {
-      try { const next = await readBuild(token, buildId, controller.signal); setBuild(next); setError(''); if (!isActive(next.status)) return; }
+      const asked = performance.now();
+      try { const next = await readBuild(token, buildId, controller.signal); if (asked >= changedAt.current) setBuild(next); setError(''); if (!isActive(next.status)) return; }
       catch (e) { if (!controller.signal.aborted) setError(errorMessage(e)); }
       if (!controller.signal.aborted) timer = window.setTimeout(load, POLL_MS);
     };
@@ -38,8 +43,10 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
 
   async function act(action: (token: string, id: string) => Promise<BuildDetail>) {
     setBusy(true); setError('');
-    try { setBuild(await action(token, buildId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
+    try { changed(await action(token, buildId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
+
+  const changed = useCallback((next: BuildDetail) => { changedAt.current = performance.now(); setBuild(next); }, []);
 
   if (!build) return <section className="build-progress" aria-busy="true"><p role="status" className="muted">{error || t('build.loading')}</p></section>;
   const progress = buildProgress(build.steps);
@@ -78,8 +85,9 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {waiting && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
       <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
       <p className="muted">{t('build.approveIntro')}</p>
-      <CaseTable cases={build.test_cases.slice(0, 10)} />
-      <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(approveBuild)}><Check size={16} aria-hidden="true" />{t('build.approve')}</Button></div>
+      <BlindTestReview token={token} build={build} onChange={changed} onUnsaved={setUnsaved} />
+      <div data-ui="actions"><Button type="button" variant="primary" disabled={busy || unsaved || !build.test_cases.length} onClick={() => void act(approveBuild)}><Check size={16} aria-hidden="true" />{t('build.approve')}</Button>
+        {unsaved && <span role="status">{t('blind.finishFirst')}</span>}</div>
     </section>}
     {evaluation && <section className="build-scorecard" aria-labelledby={`score-${build.build_id}`} data-verdict={evaluation.outcome}>
       <h4 id={`score-${build.build_id}`}>{t('build.scorecard')}</h4>

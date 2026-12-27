@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
-from modelanvil.builds import teacher
+from modelanvil.builds import blind_test, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -354,7 +354,7 @@ def step_hold_out(build, ctx):
     train = teacher.balanced(train) if build.spec['task'] in ('classification', 'guardrail') else train
     for example in build.examples:
         example['split'] = 'test' if any(example is t for t in test) else 'train' if any(example is t for t in train) else 'dropped'
-    build.test_cases = [{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in test]
+    build.test_cases = blind_test.numbered([{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in test])
     short = '' if len(test) >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
     _next(build, 'hold_out', note=f'{len(test)} examples set aside for the blind test; {len(train)} for training.{short}')
 
@@ -365,7 +365,7 @@ def step_approve(build, ctx):
     elif build.approved_at:
         _next(build, 'approve', note='Approved.')
     else:
-        _mark(build, 'approve', 'waiting', f'Check the {min(10, len(build.test_cases))} test cases, then approve.')
+        _mark(build, 'approve', 'waiting', 'Check the blind test cases, then approve.')
         build.status = 'waiting'
 
 

@@ -130,6 +130,62 @@
     "idempotentHint": false,
     "openWorldHint": false,
     "readOnlyHint": false,
+    "title": "Correct a build's blind test"
+   },
+   "description": "Pass on a person's correction to the blind test of a build that is waiting for review: change a case's message or expected answer, remove a case, put a removed one back, or add one the person gave you. Only make changes the person asked for; the test is theirs. A message that copies a training example is refused. Afterwards call approve_model_build once the person agrees.",
+   "inputSchema": {
+    "additionalProperties": false,
+    "properties": {
+     "action": {
+      "enum": [
+       "correct",
+       "remove",
+       "put_back",
+       "add"
+      ],
+      "type": "string"
+     },
+     "build_id": {
+      "format": "uuid",
+      "type": "string"
+     },
+     "case_id": {
+      "description": "The case's id from get_model_build, such as c4. Not used by add.",
+      "maxLength": 12,
+      "type": "string"
+     },
+     "expected": {
+      "description": "The right answer; for a sorting job, one of its labels. Needed to add.",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "input": {
+      "description": "The message. Needed to add; optional when correcting.",
+      "maxLength": 2000,
+      "type": "string"
+     },
+     "project_id": {
+      "description": "Project to work in. Optional when the connection is limited to one project. See list_projects.",
+      "format": "uuid",
+      "type": "string"
+     }
+    },
+    "required": [
+     "build_id",
+     "action"
+    ],
+    "type": "object"
+   },
+   "name": "change_build_test_case",
+   "scope": "training:write",
+   "title": "Correct a build's blind test"
+  },
+  {
+   "annotations": {
+    "destructiveHint": false,
+    "idempotentHint": false,
+    "openWorldHint": false,
+    "readOnlyHint": false,
     "title": "Chat with a model"
    },
    "description": "Send chat messages to a model in the project and get its reply. Use list_chat_models for ids.",

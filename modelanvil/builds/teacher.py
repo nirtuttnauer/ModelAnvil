@@ -250,6 +250,17 @@ def similarity(a, b):
     return shared / (len(first) + len(second) - shared)
 
 
+def same_words(a, b):
+    """The same message once case, spacing and punctuation are ignored."""
+    first, second = re.findall(r'\w+', a.casefold()), re.findall(r'\w+', b.casefold())
+    return first == second if first or second else a.strip() == b.strip()
+
+
+def is_copy(a, b):
+    """Whether one message repeats the other, exactly or nearly."""
+    return same_words(a, b) or similarity(a, b) >= NEAR_COPY
+
+
 def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=()):
     """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
 

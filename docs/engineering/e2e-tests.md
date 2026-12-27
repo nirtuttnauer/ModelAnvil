@@ -6,7 +6,7 @@ The Playwright suite in `web/e2e/` drives the built web app against a real API. 
 
 `web/playwright.config.ts` starts two servers:
 
-- `scripts/e2e_server.py` creates a fresh state directory with its own SQLite database and artifact root, runs `migrate` and `bootstrap_dev`, and starts `runserver` on port 8765. It also starts a fake OpenAI-compatible provider on port 8766 and installs it for the bootstrap project as two external models ("E2E echo provider" and "E2E second provider"). Replies are deterministic (`Echo: <prompt>` and `Second: <prompt>`), so no model weights or network are needed.
+- `scripts/e2e_server.py` creates a fresh state directory with its own SQLite database and artifact root, runs `migrate` and `bootstrap_dev`, and starts `runserver` on port 8765. It also starts a fake OpenAI-compatible provider on port 8766 and installs it for the bootstrap project as two external models ("E2E echo provider" and "E2E second provider"). Replies are deterministic (`Echo: <prompt>` and `Second: <prompt>`), so no model weights or network are needed. A second workspace, opened with `BUILDS_KEY`, uses the same provider as the teacher of model builds: it writes made-up support tickets, and a build runner carries builds up to training.
 - `vite build` then `vite preview` on port 4173, proxying `/api` to the API.
 
 GPU training needs torch and an accelerator, which CI does not have. `stubManagedTraining()` in `e2e/fixtures.ts` intercepts the guided fine-tune's compute check and model setup in the browser. File inspection, column mapping and validation still go through the real API. The token-limit preview needs the pinned SmolLM2 tokenizer, so the fine-tune spec stubs that response too.

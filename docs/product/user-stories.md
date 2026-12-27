@@ -351,7 +351,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
 - The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
-- If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
+- If I tick "Let me approve the test cases first", the build waits for me and shows every case with "Approve and train". Otherwise it keeps going.
+- While it waits, the test is mine: I keep, correct or remove each case and add my own. Every change is saved as I make it, keeps the first text and who changed it, and a removed case can be put back. A case that copies a training example is refused with that reason, and the screen warns when fewer than 30 cases are left. The whole list works with the keyboard.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
 - When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
@@ -765,7 +766,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### AG-04 Let an agent build a model from a sentence
 **As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
-- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `change_build_test_case` (passes on my corrections to the blind test), `approve_model_build`, `cancel_model_build`.
 - By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when the result is "Better than the base model" needs the deploy permission on that connection.
 - The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 

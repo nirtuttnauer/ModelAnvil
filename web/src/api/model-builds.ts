@@ -9,7 +9,11 @@ export type BuildStep = { id: string; title: string; state: BuildStepState; note
 export type BuildVerdict = 'better' | 'worse' | 'no_clear_difference' | 'too_few_cases';
 export type ScoreRange = { lower: number; upper: number };
 export type TestAuthor = 'teacher' | 'person' | 'both' | 'unknown';
-export type BuildCase = { input: string; expected: string; target: string; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
+/** Who did something to a case, and when. */
+export type CaseStamp = { by: string; at: string };
+export type BuildCase = { id: string; input: string; expected: string; target: string; author?: 'teacher' | 'person';
+  /** The first text and answer of a case a person changed. */ original?: { input: string; expected: string; author?: 'teacher' | 'person' };
+  checked?: CaseStamp; changed?: CaseStamp; added?: CaseStamp; removed?: CaseStamp; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
@@ -19,6 +23,8 @@ export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passe
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
+  /** Taken out of the test by a person; each can be put back until the test is approved. */
+  removed_cases?: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
   result: { evaluation?: BuildEvaluation;
@@ -53,6 +59,27 @@ export function approveBuild(token: string, id: string) {
 export function cancelBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/cancel/`, token, { method: 'POST', body: '{}' });
 }
+/** Fewest cases that can show which model is better (modelanvil/core/decision_report.py). */
+export const DECISIVE_CASES = 30;
+const casePath = (id: string, caseId = '') => `/api/v1/model-builds/${encodeURIComponent(id)}/test-cases/${caseId && `${encodeURIComponent(caseId)}/`}`;
+/** Correct a case of a waiting blind test, or mark it as checked. Every call saves one change. */
+export function changeTestCase(token: string, id: string, caseId: string, change: { input?: string; expected?: string; checked?: boolean }) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'PATCH', body: JSON.stringify(change) });
+}
+export function addTestCase(token: string, id: string, input: string, expected: string) {
+  return apiRequest<BuildDetail>(casePath(id), token, { method: 'POST', body: JSON.stringify({ input, expected }) });
+}
+export function removeTestCase(token: string, id: string, caseId: string) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'DELETE' });
+}
+export function putBackTestCase(token: string, id: string, caseId: string) {
+  return apiRequest<BuildDetail>(casePath(id, caseId), token, { method: 'PATCH', body: JSON.stringify({ removed: false }) });
+}
+export const caseNumber = (item: { id: string }) => item.id.replace(/^c/, '');
+export const checkedCases = (cases: BuildCase[]) => cases.filter(item => item.checked).length;
+/** The id of the case ``step`` rows away, or undefined past either end. */
+export const neighbour = (cases: { id: string }[], id: string, step: 1 | -1) => cases[cases.findIndex(item => item.id === id) + step]?.id;
+
 /** Carry a failed build on from the step that failed. */
 export function resumeBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/resume/`, token, { method: 'POST', body: '{}' });

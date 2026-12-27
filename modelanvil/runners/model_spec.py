@@ -393,8 +393,8 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
         {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
          'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
                    + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},
-        {'id': 'approve', 'title': 'You approve 10 test cases', 'automatic': False,
-         'detail': 'The one step that needs you: check that the test cases ask for the right thing.'},
+        {'id': 'approve', 'title': 'You check the blind test', 'automatic': False,
+         'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it.'},
         {'id': 'train', 'title': 'Train', 'automatic': True,
          'detail': f'{base["name"]} learns from the examples that pass review, up to {training_examples}. A tenth of them only check its progress.'},
         ({'id': 'evaluate', 'title': 'Answer the blind test side by side', 'automatic': True,

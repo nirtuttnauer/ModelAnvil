@@ -25,6 +25,7 @@ class ModelBuild(TenantContextModel):
     teacher_model = models.CharField(max_length=128, blank=True)
     examples = models.JSONField(default=list, blank=True)
     test_cases = models.JSONField(default=list, blank=True)
+    removed_cases = models.JSONField(default=list, blank=True)  # taken out of the blind test by a person; can be put back
     dataset_revision = models.PositiveIntegerField(null=True, blank=True)
     training_run = models.CharField(max_length=64, blank=True)
     result = models.JSONField(default=dict, blank=True)
