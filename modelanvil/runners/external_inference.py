@@ -10,6 +10,8 @@ import uuid
 
 from django.conf import settings
 
+from modelanvil.runners import opencode
+
 NAMESPACE = uuid.UUID('264db0a6-845e-43b5-b71a-42f7c7618e05')
 
 
@@ -35,6 +37,11 @@ def configured(tenant, project):
             raise ValueError('Provider endpoints require HTTPS, no embedded secrets and the exact chat/completions path.')
         identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:{key}'))
         result[identifier] = {**deepcopy(value), 'api_key': secret}
+    if tenant and project:
+        for model in opencode.models():
+            identifier = str(uuid.uuid5(NAMESPACE, f'{tenant}:{project}:opencode:{model["id"]}'))
+            result[identifier] = {'name': model['name'], 'endpoint': opencode.ENDPOINT, 'model': model['id'],
+                                  'credential_id': 'opencode', 'free': model['free'], 'api_key': ''}
     return result
 
 
@@ -84,6 +91,10 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
 def session(value, messages, *, max_tokens, temperature, seed, prompt_format, device):
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
         raise ValueError('External providers require their native chat formatting and external device.')
+    if value['endpoint'] == opencode.ENDPOINT:
+        with opencode.session(value, messages, temperature=temperature) as stream:
+            yield stream
+        return
     body = json.dumps({'model': value['model'], 'messages': messages, 'max_tokens': max_tokens,
         'temperature': temperature, 'seed': seed, 'stream': True, 'stream_options': {'include_usage': True}}, allow_nan=False).encode()
     request = urllib.request.Request(value['endpoint'], data=body,

@@ -23,8 +23,14 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never' }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
+}
+export type TeacherChoice = { id: string; name: string; owned_by?: string };
+/** Chat models that can write a build's examples: not a trained model or a deployment. */
+export function listTeachers(token: string, signal?: AbortSignal) {
+  return apiRequest<{ data: (TeacherChoice & { training_run_id?: string | null; deployment?: unknown })[] }>('/api/v1/inference/models/', token, { signal })
+    .then(result => result.data.filter(model => !model.training_run_id && !model.deployment));
 }
 export function listBuilds(token: string, signal?: AbortSignal) {
   return apiRequest<{ results: BuildSummary[] }>('/api/v1/model-builds/', token, { signal }).then(data => data.results);

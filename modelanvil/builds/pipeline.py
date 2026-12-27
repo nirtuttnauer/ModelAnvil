@@ -220,8 +220,12 @@ def size_in_name(name):
 
 
 def rank_teacher(model):
-    """Connected providers first (usually far larger than anything local), then the largest local model."""
-    return (model.get('owned_by') == 'external-provider', size_in_name(model.get('name') or str(model.get('id'))))
+    """Connected providers first (usually far larger than anything local), then the largest local model.
+
+    Among providers the first listed wins: their names rarely say a size, and a small one that does isn't better for it.
+    """
+    external = model.get('owned_by') == 'external-provider'
+    return (external, 0 if external else size_in_name(model.get('name') or str(model.get('id'))))
 
 
 def pick_teacher(ctx, build):

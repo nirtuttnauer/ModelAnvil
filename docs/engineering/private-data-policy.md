@@ -67,3 +67,12 @@ External arena comparisons persist the exact public target snapshot, requested/r
 ## Optional inference replay cache
 
 `Idempotency-Key` opts a completion into a scoped durable replay cache containing its generated response, original request ID and measured usage. It stores no raw input prompt. Normal inference records continue to retain input/output digests and usage rather than text. Completed retries for seven days return the original output and usage after current access checks, without another generation or ledger charge. Incomplete/failed requests never become successful cached output. The replay window does not promise automatic physical deletion: expired completed bodies are removed on key reuse or by `purge_expired_inference_replays --apply` (preview without the flag). Pending interrupted-key metadata and ordinary product/measurement history have their existing retention. Requests without a key do not opt into output caching.
+
+## Open models through OpenCode
+
+With `MODELANVIL_OPENCODE=1` (the desktop app's default; a server stays off, because everyone on it would use its owner's account) ModelAnvil lists the open models of the OpenCode program installed on the same computer: DeepSeek, Qwen, Kimi, GLM, MiniMax and other openly released families, plus the free ones. Closed models are left out because their terms don't allow training another model on their answers. `MODELANVIL_OPENCODE=0` turns it off, and so does offline mode.
+
+- ModelAnvil starts the unmodified `opencode run` once per question and never reads its sign-in or keys. The free models only answer OpenCode itself, which is why it goes through the program.
+- Every tool is denied, the working folder is an empty temporary one, project configuration is ignored, and `{file:...}` or `{env:...}` in a prompt is sent as plain text. Questions stay out of the person's OpenCode history.
+- Nothing is sent until a project administrator ticks a model under Settings > Privacy and data. Some free models keep prompts and learn from them, so don't use those with private data.
+- The program has no seed or answer-length setting, so `seed` and `max_tokens` are not applied. Each answer takes about two seconds longer than a direct call.

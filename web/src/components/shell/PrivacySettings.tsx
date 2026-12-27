@@ -2,28 +2,32 @@ import { useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { Button, Checkbox, Disclosure, Field, Notice } from '../ui';
 
-interface Policy { offline: boolean; acquisition_origins: string[]; installation_origins: string[]; measurement_retention_days: number }
+interface Target { id: string; name: string; model: string; free?: boolean }
+interface Policy { external_generation_targets?: string[]; installed_generation_targets?: Target[]; offline: boolean; acquisition_origins: string[]; installation_origins: string[]; measurement_retention_days: number }
 
 export function PrivacySettings({ token }: { token: string }) {
   const [policy, setPolicy] = useState<Policy | null>(null);
   const [offline, setOffline] = useState(false);
   const [origins, setOrigins] = useState<string[]>([]);
   const [days, setDays] = useState('30');
+  const [targets, setTargets] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const installed = policy?.installed_generation_targets ?? [];
   async function load() {
     setBusy(true); setError('');
     try {
       const value = await apiRequest<Policy>('/api/v1/privacy/', token);
-      setPolicy(value); setOffline(value.offline); setOrigins(value.acquisition_origins); setDays(String(value.measurement_retention_days));
+      setPolicy(value); setOffline(value.offline); setTargets(value.external_generation_targets ?? []); setOrigins(value.acquisition_origins); setDays(String(value.measurement_retention_days));
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function save(e: React.FormEvent) {
     e.preventDefault(); setBusy(true); setError(''); setNotice('');
     try {
       const value = await apiRequest<Policy>('/api/v1/privacy/', token, {method:'PUT', body:JSON.stringify({
-        offline, acquisition_origins:origins, measurement_retention_days:Number(days)})});
+        offline, acquisition_origins:origins, measurement_retention_days:Number(days),
+        ...(installed.length ? {external_generation_targets:targets} : {})})});
       setPolicy(value); setOffline(value.offline); setNotice('Project privacy settings saved. Installation restrictions still apply.');
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -37,7 +41,7 @@ export function PrivacySettings({ token }: { token: string }) {
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   return <Disclosure summary="Privacy and data" onToggle={e => { if (e.currentTarget.open && !policy && !busy) void load(); }}>
-    <p className="muted">Examples and responses stay on this computer. Diagnostics contain build identity, policy and job counts only.</p>
+    <p className="muted">Examples and responses stay on this computer unless you allow a connected model below. Diagnostics contain build identity, policy and job counts only.</p>
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
     {notice && <Notice as="p" role="status">{notice}</Notice>}
     {busy && !policy && <p role="status">Loading project privacy settings…</p>}
@@ -46,6 +50,11 @@ export function PrivacySettings({ token }: { token: string }) {
         <Checkbox label="Run this project offline" checked={offline} onChange={e => setOffline(e.target.checked)} />
         <p className="muted">Allowed destinations may read models and datasets. They never receive your examples.</p>
         {policy.installation_origins.map(value => <Checkbox key={value} label={value} checked={origins.includes(value)} onChange={e => setOrigins(current => e.target.checked ? [...current,value] : current.filter(v => v !== value))} />)}
+        {installed.length > 0 && <fieldset><legend>Connected models</legend>
+          <p className="muted">A model you tick can be used in chat and to write training examples. It receives those prompts over the internet. Some free models keep what they receive and learn from it.</p>
+          <div data-ui="actions"><Button type="button" size="sm" onClick={() => setTargets(installed.map(target => target.id))}>Allow all</Button><Button type="button" size="sm" onClick={() => setTargets([])}>Allow none</Button></div>
+          {installed.map(target => <Checkbox key={target.id} label={target.name} checked={targets.includes(target.id)} disabled={offline} onChange={e => setTargets(current => e.target.checked ? [...current,target.id] : current.filter(id => id !== target.id))} />)}
+        </fieldset>}
         <label>Interaction measurement retention (days)<Field type="number" required min="1" max="365" value={days} onChange={e => setDays(e.target.value)} /></label>
         <p className="muted">Expired measurements can be purged by an administrator.</p>
         <Button disabled={busy || !Number.isInteger(Number(days)) || Number(days)<1 || Number(days)>365}>Save privacy settings</Button>
