@@ -238,6 +238,24 @@ class ChatConversation(TenantContextModel):
     revision_no = models.PositiveIntegerField(default=1)
 
 
+class ChatReplyRating(TenantContextModel):
+    """A thumbs up or down on one assistant reply. The digest ties it to the text that was rated,
+    so an edited turn or another version of the reply starts without a rating."""
+
+    class Rating(models.TextChoices):
+        UP = 'up', 'Good answer'
+        DOWN = 'down', 'Bad answer'
+
+    conversation = models.ForeignKey(ChatConversation, on_delete=models.CASCADE, related_name='reply_ratings')
+    message_index = models.PositiveIntegerField()
+    reply_digest = models.CharField(max_length=64)
+    rating = models.CharField(max_length=8, choices=Rating.choices)
+    recorded_by = models.CharField(max_length=128, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('conversation', 'message_index', 'reply_digest'), name='chat_reply_rating_unique')]
+
+
 class ChatPreset(TenantContextModel):
     """A named system prompt and generation settings that anyone in the project can reuse in chat."""
     preset_id = models.UUIDField(default=uuid7, unique=True, editable=False)

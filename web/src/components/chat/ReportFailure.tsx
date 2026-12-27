@@ -34,7 +34,3 @@ export function ReportFailureDialog({ token, draft, onClose, onSent }: { token: 
     </form>
   </Dialog>;
 }
-
-export function ReportFailureButton({ disabled, onClick }: { disabled?: boolean; onClick(): void }) {
-  return <Button type="button" variant="quiet" size="sm" icon className="chat-report-failure" aria-label={t('chat.badAnswer')} title={t('chat.badAnswerTitle')} disabled={disabled} onClick={onClick}><ThumbsDown size={15} aria-hidden="true" /></Button>;
-}

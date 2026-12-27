@@ -4450,6 +4450,73 @@
         }
       }
     },
+    "/chat-conversations/{conversation_id}/rate-reply/": {
+      "post": {
+        "summary": "Rate a saved reply up or down, or take the rating back",
+        "tags": [
+          "Models"
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "message_index",
+                  "rating"
+                ],
+                "properties": {
+                  "message_index": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "rating": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "up",
+                      "down",
+                      null
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The conversation with its current reply ratings"
+          },
+          "400": {
+            "description": "Not a saved reply of the model, or an unknown rating"
+          },
+          "401": {
+            "description": "Authentication required"
+          },
+          "403": {
+            "description": "Insufficient role"
+          },
+          "404": {
+            "description": "Resource unavailable in this project"
+          }
+        },
+        "parameters": [
+          {
+            "name": "conversation_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
     "/chat-conversations/{conversation_id}/": {
       "get": {
         "summary": "Read a project conversation",

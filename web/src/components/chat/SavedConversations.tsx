@@ -6,13 +6,15 @@ import { filterConversations, orderConversations, readFavorites, toggleFavorite,
 
 /** Search, order and pick a saved conversation; "New conversation" clears the selection. */
 export function SavedConversations({ conversations, selectedId, locked, open, onToggle, onSelect }: {
-  conversations: Array<{ conversation_id: string; title: string; messages?: { content: string }[] }>; selectedId: string; locked: boolean; open: boolean;
+  conversations: Array<{ conversation_id: string; title: string; messages?: { content: string }[]; reply_ratings?: { rating: string }[] }>; selectedId: string; locked: boolean; open: boolean;
   onToggle(open: boolean): void; onSelect(conversationId: string): void;
 }) {
   const [query, setQuery] = useState('');
   const [sort, setSort] = useState<ConversationSort>('recent');
   const [favorites, setFavorites] = useState<string[]>(() => [...readFavorites(localStorage)]);
   const shown = orderConversations(filterConversations(conversations, query, sort), new Set(favorites));
+  const ratings = conversations.find(c => c.conversation_id === selectedId)?.reply_ratings || [];
+  const count = (rating: string) => String(ratings.filter(item => item.rating === rating).length);
   const favorited = favorites.includes(selectedId);
   return <Disclosure summary={t('chat.saved')} variant="quiet" open={open} onToggle={event => onToggle(event.currentTarget.open)}>
     <div data-ui="field-grid" className="chat-settings-grid">
@@ -33,5 +35,6 @@ export function SavedConversations({ conversations, selectedId, locked, open, on
     <p className="muted" role="status">{query.trim() || sort === 'title'
       ? t('chat.savedShowing', { shown: String(shown.length), total: String(conversations.length) })
       : t('chat.savedCount', { total: String(conversations.length) })}</p>
+    {ratings.length > 0 && <p className="muted">{t('chat.ratingCount', { up: count('up'), down: count('down') })}</p>}
   </Disclosure>;
 }
