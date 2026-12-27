@@ -206,8 +206,8 @@ export const he: Messages = {
   'shortcuts.nextSample': 'הדגימה הבאה',
   'shortcuts.moveSamples': 'מעבר בין דגימות',
 
-  'welcome.headline': 'כווננו מודל שפה עם הנתונים שלכם.',
-  'welcome.lede': 'בחרו מודל מאומן מראש, העלו את הדוגמאות שלכם ואמנו על המחשב הזה. ModelAnvil דואג להגדרות.',
+  'welcome.headline': 'הדוגמאות שלכם, המבחן שלכם, המודל שלכם.',
+  'welcome.lede': 'ModelAnvil מאמן מודל שפה קטן למשימה אחת על המחשב שלכם, ואז בודק ביושר אם הוא באמת השתפר.',
   'welcome.step1': 'בחירת מודל', 'welcome.step2': 'הוספת מערך נתונים', 'welcome.step3': 'סקירה ואימון',
   'welcome.createTitle': 'יצירת סביבת העבודה שלכם',
   'welcome.signInTitle': 'ברוכים השבים',

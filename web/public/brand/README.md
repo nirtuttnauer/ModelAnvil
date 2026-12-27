@@ -11,6 +11,7 @@ images, external resources, or font dependencies.
 | `modelanvil-icon.svg` | Standalone orange symbol on a transparent background. |
 | `modelanvil-logo-dark.svg` | Lighter orange symbol and warm-white wordmark on a solid charcoal background. |
 | `modelanvil-logo-reversed.svg` | The dark-surface logo with a transparent background. |
+| `modelanvil-share.png` | 1200 x 630 picture shown when someone shares a link to the app. |
 
 Light symbol: `#D65A31`. Dark-surface symbol: `#ED8057`.
 Charcoal: `#24272B`. Dark canvas: `#181B1F`. Warm white: `#FAF9F6`.

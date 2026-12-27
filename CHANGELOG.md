@@ -60,8 +60,11 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (#339)
-- Offline mode now also stops the desktop app's update check, the training runtime download, renting computers and, for an offline project, its connected tool servers. (#339)
+- The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (339)
+- Offline mode now also stops the desktop app's update check, the training runtime download, renting computers and, for an offline project, its connected tool servers. (339)
+- The README, the sign-in screen, Get started and shared links now tell the same short story: what ModelAnvil does, what it runs on, how to start and its limits. "Nothing leaves this machine" is gone, because a connected teacher or a model download uses the network. Developer setup, the capability table and retrieval results moved to their own pages, and every public sentence has its proof on the claims page. (336)
+- Release pages open with a written summary: which file to download, how to open it the first time, what is new and what the limits are. The Mac steps are correct for macOS Sequoia and later. (336)
+- Three short forms for telling us that something broke, that something was confusing, or how a build went, with a code of conduct and a stated reply time. (336)
 - The built-in CPU transformer trains and answers hundreds of times faster: the 4-step reference run that `setup_general_training_reference` installs went from 74 seconds to 0.2 seconds on a 4-CPU server, with the same trained weights. (333)
 - Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
 - Data Lab: each dataset version opens with a quiet panel icon at the end of its row, the same as Workflows and run history, instead of an "Inspect" button.
@@ -74,8 +77,8 @@ Numbers in parentheses are pull requests.
 
 ### Security
 
-- A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (#339)
-- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity. If you start from source without `make`, run `python manage.py replace_example_secret` once. (#339)
+- A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
+- Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 
 ## [0.2.1] - 2026-12-09
 

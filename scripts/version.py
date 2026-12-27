@@ -3,13 +3,17 @@
     python scripts/version.py show
     python scripts/version.py check            # every package carries VERSION
     python scripts/version.py bump minor       # or major, patch, or 1.4.0
-    python scripts/version.py notes 0.2.0      # that version's CHANGELOG section
+    python scripts/version.py notes 0.3.0      # its release page: the written summary, then the CHANGELOG section
     python scripts/version.py tag-check v0.2.0 # a release tag matches VERSION
 
 The repository's one-line VERSION file is the single source. `bump` writes
 the new version into VERSION and every package manifest (web, desktop app,
 Rust crate, anvil CLI), and turns CHANGELOG.md's "Unreleased" section into the
 new version's section with today's date.
+
+Every release needs a written summary, docs/releases/<version>.md, for people who
+download the app: which file to take, how to open it, what is new, known limits.
+`bump`, `notes` and `tag-check` stop when it is missing.
 """
 from __future__ import annotations
 
@@ -23,6 +27,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / 'VERSION'
 CHANGELOG = ROOT / 'CHANGELOG.md'
+SUMMARIES = ROOT / 'docs' / 'releases'
 SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$')
 TAG = re.compile(r'^(?:desktop-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$')
 REPO_URL = 'https://github.com/nirtuttnauer/ModelAnvil'
@@ -128,6 +133,21 @@ def changelog_notes(version: str, text: str | None = None) -> str:
     return match.group(1).strip()
 
 
+def release_summary(version: str, folder: Path | None = None) -> str:
+    """The summary written for people who download this version."""
+    file = (folder or SUMMARIES) / f'{version}.md'
+    text = file.read_text(encoding='utf-8').strip() if file.is_file() else ''
+    if not text:
+        raise VersionError(f'Version {version} has no release summary. Write docs/releases/{version}.md: which file to '
+                           'download, how to open it the first time, what people can do now, and known limits.')
+    return text
+
+
+def release_notes(version: str) -> str:
+    """The release page: the written summary, then every change from the changelog."""
+    return f'{release_summary(version)}\n\n## Every change\n\n{changelog_notes(version)}'
+
+
 def release_changelog(text: str, previous: str, version: str, today: str) -> str:
     """Turn the Unreleased section into the new version's, and fix the compare links."""
     heading = re.search(r'^## \[Unreleased\][^\n]*\n', text, re.M)
@@ -164,6 +184,8 @@ def command_bump(args) -> int:
     version = next_version(current, args.part)
     if version == current and not mismatches(version):
         raise VersionError(f'Already at {version}.')
+    if version != current:
+        release_summary(version)
     today = args.date or datetime.date.today().isoformat()
     if not args.no_changelog and version != current:
         CHANGELOG.write_text(release_changelog(CHANGELOG.read_text(encoding='utf-8'), current, version, today), encoding='utf-8')
@@ -175,7 +197,7 @@ def command_bump(args) -> int:
 
 
 def command_notes(args) -> int:
-    print(changelog_notes(args.version or read_version()))
+    print(release_notes(args.version or read_version()))
     return 0
 
 
@@ -189,7 +211,7 @@ def command_tag_check(args) -> int:
     problems = mismatches(version)
     if problems:
         raise VersionError('; '.join(problems))
-    changelog_notes(version)
+    release_notes(version)
     print(version)
     return 0
 

@@ -10,7 +10,7 @@ from pathlib import Path
 
 ROOT=Path(__file__).resolve().parents[1]
 # The reproduction reference is the rag-answer-format-v1 measurement (ANVIL-019). The 04916ee report stays the
-# README baseline, shown beside it; compare() and the v1 tolerances are unchanged.
+# Published baseline, shown beside it; compare() and the v1 tolerances are unchanged.
 REFERENCE=ROOT/'docs/engineering/verification/anvil-019-2026-11-12/actual-report.json'
 BASELINE=ROOT/'docs/engineering/verification/task73-end-to-end-2026-10-23/actual-report.json'
 POLICY=json.loads((ROOT/'scripts/rag-reproduction-policy.json').read_text())
@@ -124,15 +124,18 @@ def results(report):
     return rows
 
 
+PAGE=ROOT/'docs/engineering/retrieval-results.md'
+
+
 def link(path):
-    return path.relative_to(ROOT).with_name('report.md').as_posix()
+    return path.relative_to(PAGE.parent).with_name('report.md').as_posix()
 
 
 def table(report,baseline=None):
     if baseline is None:
         lines=[START,'| Measured CPU reference | Result | Scope |','| --- | --- | --- |']
         lines.extend(f'| {label} | {result} | {scope} |' for label,result,scope in results(report))
-        lines.extend(['',f"Source measurement: `{report['provenance']['commit']}`. [Complete report and reproduction limits](docs/engineering/verification/task73-end-to-end-2026-10-23/report.md). This table is generated only from its saved JSON.",END])
+        lines.extend(['',f"Source measurement: `{report['provenance']['commit']}`. [Complete report and reproduction limits](verification/task73-end-to-end-2026-10-23/report.md). This table is generated only from its saved JSON.",END])
         return '\n'.join(lines)
     old,new=baseline['provenance']['commit'],report['provenance']['commit']
     lines=[START,'Every number in this table is a **small correctness check** on a closed or authored CPU fixture, shown next to its baseline. '
@@ -148,20 +151,20 @@ def table(report,baseline=None):
             counts=[b['generation']['abstention']['delivered_false_answers'] for b in (baseline,report)]
             lines.append(f'| Known-unanswerable delivered false answers | {counts[0]} | {counts[1]} | Same 2 authored cases; an accepted citation on an unanswerable question |')
     lines.extend(['',f"Baseline measurement: `{old}` ([report]({link(BASELINE)})). "
-        f"Answer-format measurement: `{new}` under [rag-answer-format-v1](scripts/rag-answer-format-policy.json) ([report]({link(REFERENCE)})). "
+        f"Answer-format measurement: `{new}` under [rag-answer-format-v1](../../scripts/rag-answer-format-policy.json) ([report]({link(REFERENCE)})). "
         'Scoring, the v1 reproduction policy and every test are unchanged. This table is generated only from the two saved JSON reports.',END])
     return '\n'.join(lines)
 
 
 def readme(report,write=False,baseline=None):
-    path=ROOT/'README.md';text=path.read_text();rendered=table(report,baseline)
+    path=PAGE;text=path.read_text();rendered=table(report,baseline)
     if START in text:
         updated=text[:text.index(START)]+rendered+text[text.index(END)+len(END):]
     else:
-        require(write,'Generated results table missing from README.')
-        updated=text.replace('## Current capabilities','## Measured RAG reference\n\n'+rendered+'\n\n## Current capabilities',1)
+        require(write,'Generated results table missing from '+path.name+'.')
+        updated=text.rstrip()+'\n\n'+rendered+'\n'
     if write:path.write_text(updated)
-    else:require(text==updated,'README results differ from the saved report; regenerate them.')
+    else:require(text==updated,'Published results differ from the saved report; regenerate them.')
 
 
 def main():
