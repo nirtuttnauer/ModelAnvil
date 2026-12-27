@@ -749,6 +749,38 @@ class BuildFlowTests(TestCase):
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 300}]), 200)
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 256)
 
+    def test_the_same_model_can_be_built_twice(self):
+        """The dataset's name was taken by the first build, so the second one stopped at training, hours in."""
+        from modelanvil.agent_access import tools
+        from modelanvil.artifacts.models import Dataset, DatasetRevision
+
+        def upload(ctx, args):
+            dataset = Dataset.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name=args['name'])
+            revision = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=dataset, revision_no=1,
+                                                          manifest_digest='x', state='published', row_count=2)
+            return {'revision': {'id': revision.pk, 'row_count': 2}}
+        examples = [{'input': f'case {n}', 'answer': 'bugs', 'target': 'bugs', 'split': 'train', 'status': 'verified'} for n in range(2)]
+        builds = [ModelBuild.all_objects.get(build_id=self.start()['build_id']) for _ in range(2)]
+        with patch.object(tools, 'upload_dataset', side_effect=upload) as uploads:
+            for build in builds:
+                build.examples = examples
+            first, second = (pipeline.training_data(build, None) for build in builds)
+            self.assertNotEqual(first, second)
+            # Stopped after the upload and before saving: the same dataset is found again.
+            self.assertEqual(pipeline.training_data(builds[0], None), first)
+            self.assertEqual(uploads.call_count, 2)
+            # Stopped before the data was prepared: the empty dataset is left alone.
+            DatasetRevision.all_objects.filter(pk=first[0]).delete()
+            self.assertNotEqual(pipeline.training_data(builds[0], None), first)
+            self.assertTrue(uploads.call_args.args[1]['name'].endswith(' 2'))
+
+    def test_a_claim_from_before_the_clock_was_set_back_does_not_lock_a_build(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        now = timezone.now()
+        for claimed_until, taken in ((now + pipeline.CLAIM / 2, False), (now + timedelta(hours=5), True), (now - timedelta(seconds=1), True)):
+            ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=claimed_until)
+            self.assertEqual(pipeline.claim(build.pk) is not None, taken, claimed_until - now)
+
     def test_rejects_bad_requests_and_viewers(self):
         for body in ({'spec': {**self.spec, 'task': 'x'}}, {'spec': self.spec, 'review': 'later'}, {'spec': self.spec, 'extra': 1}):
             self.assertEqual(self.client.post('/api/v1/model-builds/', body, format='json').status_code, 400)

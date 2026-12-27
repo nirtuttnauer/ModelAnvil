@@ -17,6 +17,7 @@ import shutil
 import sys
 import tempfile
 
+from modelanvil.runners import disk_space
 from modelanvil.runners.disk_space import KEEP_FREE
 
 GB = 10**9
@@ -25,6 +26,8 @@ CHECKPOINTS = 3  # a guided training run saves three (training/hf_runtime.py: ch
 FACTORS = {'loaded': 2.0, 'overhead': 1 * GB}
 # Less room than this on top of the need is worth a warning: other programs use the disk too.
 TIGHT = 1.25
+# With less than this free, writes are failing or about to.
+NO_ROOM = 100 * 10**6
 # Where the disk is short, a build says how to go on. Nothing is lost while it waits.
 FREE_UP = 'Free up space, for example by deleting models you no longer use in Models.'
 # Trained values of the 1.7B model's adapter: 24 layers, rank 16, seven projections (training/hf_runtime.py).
@@ -116,6 +119,17 @@ def shortage(need):
         if ('enough', 'tight', 'short').index(level) >= ('enough', 'tight', 'short').index(worst[0]):
             worst = (level, needed, free)
     return worst
+
+
+def is_full(exc):
+    """Whether a step failed because nothing more can be written: the error says so, or there is no room left at all."""
+    while exc is not None:
+        if (isinstance(exc, OSError) and disk_space.is_full(exc)) or 'disk is full' in str(exc):
+            return True
+        exc = exc.__cause__ or exc.__context__
+    from modelanvil.artifacts.storage import artifact_storage_backend
+    folders = (getattr(artifact_storage_backend(), 'root', None), tempfile.gettempdir())
+    return any(_free(folder)[1] < NO_ROOM for folder in folders if folder)
 
 
 def low_memory(teacher_bytes):

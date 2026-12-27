@@ -15,8 +15,11 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- A build's time counts only work. Sleep, waiting for you, waiting for a busy computer and time when ModelAnvil was closed are shown apart as waiting time. (PRNUM)
-- A build says it is running as soon as it is picked up, not after the teacher model's first answer, and a build that waits for a busy computer writes one line to the log when the wait is over instead of an error for every try. (PRNUM)
+- Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
+- A build that was stopped at a bad moment always carries on: after its process was killed between uploading its examples and saving that, after days of sleep in the middle of a question, after the clock was set back, and after the disk was full. It used to fail with an unrelated or internal error, or could never be carried on. (362)
+- `manage.py run_local` starts a service again when it stops, after a growing delay, instead of stopping everything. (362)
+- A build's time counts only work. Sleep, waiting for you, waiting for a busy computer and time when ModelAnvil was closed are shown apart as waiting time. (362)
+- A build says it is running as soon as it is picked up, not after the teacher model's first answer, and a build that waits for a busy computer writes one line to the log when the wait is over instead of an error for every try. (362)
 - Restoring a workspace archive no longer refuses a good archive because a stored time fell in the first thousandth of a second. The larger the workspace, the more likely this was. Archives you already have restore too. (360)
 - Cancelling a build now also stops its training. Before, the training job kept running, and carried on after a restart, for a model nobody would use. (358)
 - Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
@@ -25,8 +28,8 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
-- A build checks the computer before it starts and when it is carried on: too little free disk or a teacher that does not answer is refused at once with the reason and the fix, and tight disk space or low memory is a warning. If the disk fills up later, the build waits before training or the blind test and carries on when there is room. (PRNUM)
-- The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (PRNUM)
+- A build checks the computer before it starts and when it is carried on: too little free disk or a teacher that does not answer is refused at once with the reason and the fix, and tight disk space or low memory is a warning. If the disk fills up later, the build waits before training or the blind test and carries on when there is room. (362)
+- The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (362)
 - The computer stays awake while a build is working, on macOS, Windows and Linux with systemd, and may sleep again as soon as the build ends or waits for you. The screen may turn off. The build says whether the computer is kept awake and what closing a laptop's lid does. (362)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.

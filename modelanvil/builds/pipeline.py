@@ -9,6 +9,7 @@ reading a build also advances the cheap polling steps, so a build moves while so
 """
 from __future__ import annotations
 
+import hashlib
 import itertools
 import logging
 import math
@@ -39,6 +40,8 @@ LONG_PAUSE = timedelta(minutes=30)
 TRAINING_GAP = timedelta(seconds=60)
 # A connected provider that times out or rate-limits is asked again after these waits before the build gives up.
 RETRY_SECONDS = (2, 15, 60)
+# The wall clock running this much ahead of the time a question took means the computer slept while it was asked.
+SLEPT = timedelta(seconds=60)
 # An unclaimed build that a runner has not touched for this long has no runner.
 STALLED_AFTER = timedelta(seconds=60)
 # Refusals that say the GPU can't hold or run the model, so the CPU is worth trying. Anything else would fail there too.
@@ -110,10 +113,11 @@ def issue_key(build, *, user=None, role=None):
 
 
 def extend_key(build):
-    """Keep the key alive while the build is still moving, e.g. after days waiting for test-case approval."""
+    """Keep the key alive while the build is still moving, e.g. after days waiting for test-case approval or asleep."""
     from modelanvil.identity.models import ApiKey
+    now = timezone.now()
     if build.agent_key_id:
-        ApiKey.objects.filter(pk=build.agent_key_id, is_active=True).update(expires_at=timezone.now() + KEY_LIFETIME)
+        ApiKey.objects.filter(pk=build.agent_key_id, is_active=True, expires_at__lt=now + KEY_LIFETIME / 2).update(expires_at=now + KEY_LIFETIME)
 
 
 def revoke_key(build):
@@ -171,7 +175,7 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None
         waits, again = iter(RETRY_SECONDS), True
         while True:
             beat()
-            started = time.monotonic()
+            started, asked_at = time.monotonic(), timezone.now()
             try:
                 answer = _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed, device=place['device'])
                 if timings is not None:
@@ -180,6 +184,8 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None
             except ToolError as exc:
                 if is_busy(exc):
                     raise Paused from None
+                if timezone.now() - asked_at > timedelta(seconds=time.monotonic() - started) + SLEPT:
+                    continue  # the computer slept in the middle of this question, which cuts connections and runs out every time limit
                 if place['device']:
                     if GPU_REFUSED.search(f'{exc.message} {exc.details or ""}'):
                         place.update(device=None, moved=True)
@@ -242,6 +248,7 @@ def _renew(build):
     """Hold the claim while a long step makes progress, so another runner never starts the same step twice."""
     now = timezone.now()
     _count(build, build.step)
+    extend_key(build)  # a step can last through days of sleep
     build.claimed_until = now + CLAIM
     if stay_awake.builds.state == stay_awake.ON:
         stay_awake.builds.hold()  # asks again if the system's own tool was stopped during a step that lasts hours
@@ -506,16 +513,35 @@ def step_approve(build, ctx):
         build.status = 'waiting'
 
 
+def training_data(build, ctx):
+    """``(revision id, rows)`` of the dataset this build trains on, uploaded once.
+
+    Dataset names are unique in a workspace. The name carries the build's id, so building the same thing twice works, and
+    a build that was stopped between the upload and saving its result finds its dataset instead of tripping over the name."""
+    from modelanvil.agent_access import tools
+    from modelanvil.artifacts.models import Dataset, DatasetRevision
+    content = teacher.training_jsonl([e for e in build.examples if e.get('split') == 'train'])
+    digest = hashlib.sha256(content.encode()).hexdigest()[:8]
+    ending = f' (teacher examples, build {build.build_id.hex[-8:]}-{digest})'
+    names = (f'{build.name}{ending}' + (f' {number}' if number > 1 else '') for number in itertools.count(1))
+    for name in names:
+        dataset = Dataset.all_objects.filter(tenant_id=build.tenant_id, name=name).first()
+        if dataset is None:
+            uploaded = tools.upload_dataset(ctx, {'name': name, 'content': content, 'validation_percent': 10, 'test_percent': 0})
+            return uploaded['revision']['id'], uploaded['revision'].get('row_count')
+        ready = dataset.revisions.filter(state=DatasetRevision.State.PUBLISHED, project_id=build.project_id).first()
+        if ready:
+            return ready.pk, ready.row_count
+        # Stopped before the data was prepared: leave that empty dataset and use the next name.
+
+
 def step_train(build, ctx):
     from modelanvil.agent_access import tools
     from modelanvil.agent_access.tools import ToolError
     try:
         if not build.dataset_revision:
-            train = [e for e in build.examples if e.get('split') == 'train']
-            uploaded = tools.upload_dataset(ctx, {'name': f'{build.name} (teacher examples)'[:200], 'content': teacher.training_jsonl(train),
-                                                  'validation_percent': 10, 'test_percent': 0})
-            build.dataset_revision = uploaded['revision']['id']
-            _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.')
+            build.dataset_revision, count = training_data(build, ctx)
+            _mark(build, 'train', 'running', f'Dataset ready with {count} examples.')
             return
         if not build.training_run:
             wait_for_disk(build, 'train')
@@ -778,12 +804,17 @@ def resume(build, *, key):
     build.save()
 
 
+def claimed(build, now):
+    """Whether someone is working on a build. A claim further ahead than any can be was made before the clock was set back."""
+    return bool(build.claimed_until and now < build.claimed_until <= now + CLAIM)
+
+
 def claim(build_pk, *, heavy=True):
     """Take a build for one unit of work, or None when it is finished, busy elsewhere, or (heavy=False) on a slow step."""
     now = timezone.now()
     with transaction.atomic():
         build = ModelBuild.all_objects.select_for_update().filter(pk=build_pk).first()
-        if build is None or build.status not in ACTIVE or (build.claimed_until and build.claimed_until > now):
+        if build is None or build.status not in ACTIVE or claimed(build, now):
             return None
         if not heavy and build.step in HEAVY:
             return None
@@ -804,7 +835,7 @@ def stalled(build):
     if build.status not in ('queued', 'running') or build.step not in HEAVY or build.updated_at > now - STALLED_AFTER:
         return False
     # One runner takes builds in turn, so a build can wait hours behind another one that is moving.
-    return not ModelBuild.all_objects.filter(status__in=ACTIVE, claimed_until__gt=now).exists()
+    return not ModelBuild.all_objects.filter(status__in=ACTIVE, claimed_until__gt=now, claimed_until__lte=now + CLAIM).exists()
 
 
 def paused_since(build):
@@ -817,7 +848,7 @@ def needs_awake(build, now):
 
     A build can wait for a person while a runner still works on it: it holds a claim then."""
     since = paused_since(build)
-    working = build.status in ('queued', 'running') or (build.status == 'waiting' and build.claimed_until and build.claimed_until > now)
+    working = build.status in ('queued', 'running') or (build.status == 'waiting' and claimed(build, now))
     return bool(working) and not (since and now - since > LONG_PAUSE)
 
 
@@ -875,17 +906,21 @@ def advance(build_pk, *, heavy=True):
     except Paused as pause:
         paused = True
         _pause(build, str(pause) or 'This computer is busy with another model. The build carries on by itself when it is free.')
-    except (StepError, ToolError) as exc:
+    except Exception as exc:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
+        if needs.is_full(exc):
+            # Whatever the failure says, there was no room for it. Trying again when there is loses nothing.
+            # Back to what was last saved: the step may have marked itself done before the write that failed.
+            paused = True
+            build.refresh_from_db()
+            _pause(build, f'Waiting for disk space: the disk is full. {needs.FREE_UP} The build then carries on by itself.')
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
-        # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
-        message = str(exc) if isinstance(exc, StepError) else f'{TITLES[build.step]} failed: {exc.message}'
-        if not cancelled():
-            _mark(build, build.step, 'failed', message)
-            _finish(build, 'failed', message)
-    except Exception:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
-        if not cancelled():
-            log.exception('model build %s failed on %s', build.build_id, build.step)
-            message = f'ModelAnvil hit an internal error on the "{TITLES[build.step]}" step.'
+        elif not cancelled():
+            # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
+            if isinstance(exc, (StepError, ToolError)):
+                message = str(exc) if isinstance(exc, StepError) else f'{TITLES[build.step]} failed: {said(exc)}'
+            else:
+                log.exception('model build %s failed on %s', build.build_id, build.step)
+                message = f'ModelAnvil hit an internal error on the "{TITLES[build.step]}" step.'
             _mark(build, build.step, 'failed', message)
             _finish(build, 'failed', message)
     if build.status != 'cancelled' and cancelled():
