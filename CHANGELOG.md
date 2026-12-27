@@ -36,7 +36,7 @@ Numbers in parentheses are pull requests.
 - Phones as evaluation helpers (experimental, `MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1`): open the page the computer serves on a phone on the home Wi-Fi, type the code from Infrastructure > Phones, and leave it charging. Evaluations queued on the phone's pool are answered in its browser and scored on the computer, with the same answers as a run on the computer. The phone works only while charging, rests when it slows from heat or its charger can't keep up, and hands a case back when unplugged.
 - `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, identical weights, and optionally split-and-merge training against one computer.
 
-- Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300).
+- Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
 
 ### Fixed
 
