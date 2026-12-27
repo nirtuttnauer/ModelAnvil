@@ -649,6 +649,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#annotation`.
 - I create a schema and guidelines, import samples (JSON or JSONL up to 1 MB and 500 samples) and open cycles of batches.
 - Protected source groups and already reviewed samples are excluded.
+- New here, I open a sample campaign from Get started ("Open labeling"), label its 12 requests and export the result without a model or a GPU.
 
 ### LA-02 Review and adjudicate
 **As a** reviewer, **I want** to accept, correct, reject or escalate each item **so that** only approved labels reach training.
