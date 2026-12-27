@@ -45,20 +45,24 @@ def _path():
     return os.pathsep.join([os.environ.get('PATH', ''), *(os.path.expanduser(place) for place in _PLACES)])
 
 
-def _environment(version, config=None):
+def _environment(version, folder, config=None):
     # The program gets this computer's ordinary environment, without the server's own settings and secrets.
     kept = {k: v for k, v in os.environ.items() if not k.startswith(('MODELANVIL_', 'DJANGO_', 'DATABASE_', 'OPENCODE_CONFIG'))}
     # OpenCode 1 keeps no history this way. OpenCode 2 would lose the sign-in too, so there each session is deleted afterwards.
     history = {'OPENCODE_DB': ':memory:'} if version == 1 else {}
+    # The person's own instructions (~/.claude/CLAUDE.md, OpenCode's AGENTS.md), plugins and connected servers stay out of
+    # every question: the model would be sent them, and they would colour its answers. The sign-in is kept elsewhere.
     return {**kept, 'PATH': _path(), 'OPENCODE_DISABLE_PROJECT_CONFIG': '1', 'OPENCODE_DISABLE_AUTOUPDATE': '1',
+            'OPENCODE_DISABLE_CLAUDE_CODE': '1', 'XDG_CONFIG_HOME': os.path.join(folder, 'config'), 'OPENCODE_TEST_HOME': folder,
             **history, **({'OPENCODE_CONFIG_CONTENT': config} if config else {})}
 
 
 def _run(executable, version, *arguments):
     """What a short command printed, or None when it failed."""
     try:
-        done = subprocess.run([executable, *arguments], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30,
-                              stdin=subprocess.DEVNULL, cwd=tempfile.gettempdir(), env=_environment(version))
+        with tempfile.TemporaryDirectory(prefix='modelanvil-opencode-', ignore_cleanup_errors=True) as folder:
+            done = subprocess.run([executable, *arguments], capture_output=True, text=True, encoding='utf-8', errors='replace', timeout=30,
+                                  stdin=subprocess.DEVNULL, cwd=folder, env=_environment(version, folder))
     except (OSError, subprocess.SubprocessError):
         return None
     return done.stdout if done.returncode == 0 else None
@@ -218,7 +222,7 @@ def session(value, messages, *, temperature):
             # On its own rather than through the person's background service, which would not get this configuration.
             command += ['--standalone', '--archived', '--model', f'{model}#{variant}' if variant else model]
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
-                                   encoding='utf-8', errors='replace', cwd=folder, env={**_environment(version, _config(system, temperature)), 'PWD': folder},
+                                   encoding='utf-8', errors='replace', cwd=folder, env={**_environment(version, folder, _config(system, temperature)), 'PWD': folder},
                                    start_new_session=os.name == 'posix')
         timer = threading.Timer(ANSWER_SECONDS, _stop, [process])
         timer.start()

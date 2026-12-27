@@ -115,6 +115,11 @@ class OpenCodeProgramTests(Installed, SimpleTestCase):
         self.assertEqual((config['permission'], config['agent']['modelanvil']['permission']), ({'*': 'deny'}, {'*': 'deny'}))
         self.assertEqual(seen['env']['OPENCODE_DB'], ':memory:')
         self.assertEqual(seen['argv'][seen['argv'].index('--variant') + 1], 'low')
+        # The person's own instructions, plugins and connected servers stay out: OpenCode looks for them in these places.
+        self.assertEqual(seen['env']['OPENCODE_DISABLE_CLAUDE_CODE'], '1')
+        self.assertEqual(seen['env']['OPENCODE_TEST_HOME'], seen['env']['PWD'])
+        self.assertEqual(Path(seen['env']['XDG_CONFIG_HOME']).parent, Path(seen['env']['PWD']))
+        self.assertEqual(seen['env'].get('HOME'), os.environ.get('HOME'))  # the sign-in is still found
         self.assertFalse(Path(seen['cwd']).exists())
 
     def test_failures_say_why_without_keys_and_a_hung_program_is_stopped(self):
