@@ -34,7 +34,10 @@ MODELANVIL_KNOWLEDGE_FOLDER_ROOTS = json.loads(os.environ.get('MODELANVIL_KNOWLE
 # TASK-41 inference-only llama.cpp Vulkan server (MoltenVK on the qualified Apple GPU) and the
 # operator's explicit CPU fallback opt-in; never supplied over HTTP.
 MODELANVIL_VULKAN_INFERENCE = json.loads(os.environ.get("MODELANVIL_VULKAN_INFERENCE") or "{}")
-# How long an idle CPU GGUF chat model stays loaded (seconds); 0 unloads after every request.
+# Experimental: fine-tuned (Safetensors) chat models stay loaded between replies too. An idle model keeps its memory
+# until the keep-alive below runs out, another model is used, or the process stops.
+MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED = os.environ.get('MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED') == '1'
+# How long an idle chat model stays loaded (seconds); 0 unloads after every request.
 MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS = int(os.environ.get('MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS') or 300)
 # Separate from acquisition tokens: exact tenant/project/repository publication grants.
 MODELANVIL_HUB_EXPORT_TARGETS = json.loads(os.environ.get("MODELANVIL_HUB_EXPORT_TARGETS") or "{}")

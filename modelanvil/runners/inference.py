@@ -103,6 +103,8 @@ def runtime_observation(session):
                          current_allocated_bytes=torch.mps.current_allocated_memory(),
                          memory_scope='Observed PyTorch process allocations/headroom; no true peak/reserved counters.')
         else: value['backend'] = 'torch-cpu' if session['device'] == 'cpu' else 'torch-device'
+        if session.get('warm'):
+            value['warm_start'] = dict(session['warm'])
     elif session['format'] == 'gguf':
         evidence = getattr(session['model'], 'evidence', None)
         if evidence:
@@ -355,6 +357,12 @@ def keep_alive_seconds():
     return value if type(value) is int and 0 <= value <= 86400 else DEFAULT_KEEP_ALIVE_SECONDS
 
 
+def keep_chat_loaded():
+    """Experimental, off by default: Safetensors chat models stay loaded between replies, as GGUF models do."""
+    from django.conf import settings
+    return getattr(settings, 'MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED', False) is True
+
+
 def _warm_key(plan, tenant, project, device):
     """Same verified weights, same project, same device. The prompt (KV) cache never crosses projects,
     so one project's cached prefixes cannot speed up, and so reveal themselves to, another."""
@@ -427,7 +435,7 @@ def unload_idle_models():
 def keep_loaded():
     """Keep a Safetensors model loaded between the calls made inside this block, then unload it.
 
-    Interactive chat reloads Safetensors models for every reply. A model build asks the same model hundreds of
+    By default, interactive chat reloads Safetensors models for every reply. A model build asks the same model hundreds of
     questions in a row, and each reload copies and hashes the whole file again (3.4 GB for a 1.7B teacher).
     Access is still verified on every call and the device is free between calls. Leaving the block unloads the
     model at once: training starts next, in another process, and needs the memory.
@@ -617,7 +625,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     llama.cpp prompt cache. Access and artifact state are still verified on every request. The device lease
     is released between requests, so training is never blocked by an idle model. Vulkan stays per-request:
     its server process holds the Apple GPU lease for as long as it runs. Safetensors models are kept only
-    inside keep_loaded().
+    inside keep_loaded(), or with MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1.
 
     ``gguf_tuning`` passes validated engine options (gguf_runtime.resolve_tuning) to a CPU GGUF session, for
     example parallel slots for batch evaluation; other formats ignore it.
@@ -669,7 +677,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         warm = (
             keep_warm
             and (plan['format'] == 'gguf' and (device == 'cpu' or device in engine_gpus)
-                 or plan['format'] == 'safetensors' and _keep_loaded.get() is not None)
+                 or plan['format'] == 'safetensors' and (_keep_loaded.get() is not None or keep_chat_loaded()))
             and keep_alive_seconds() > 0
         )
         key = _warm_key(plan, tenant, project, device) if warm else None

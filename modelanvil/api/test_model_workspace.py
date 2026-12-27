@@ -286,6 +286,67 @@ class ModelWorkspaceTests(TransactionTestCase):
         with self.assertRaises(ValidationError):
             version.save()
 
+    def chat_reply(self, model, **options):
+        response = self.client.post('/api/v1/inference/chat/completions', {'model': model,
+            'messages': [{'role': 'user', 'content': 'hello world'}], 'max_tokens': 4, **options}, format='json')
+        self.assertEqual(response.status_code, 200, getattr(response, 'data', None))
+        return response
+
+    def test_chat_reloads_safetensors_models_unless_the_experiment_is_on(self):
+        from modelanvil.runners import inference
+        self.addCleanup(inference.unload_idle_models)
+        model = self.import_model().data['candidate_id']
+        with patch.object(inference, '_load_safetensors_session', wraps=inference._load_safetensors_session) as load:
+            expected = self.chat_reply(model).data
+            self.chat_reply(model)
+            self.assertEqual(load.call_count, 2)
+            self.assertFalse(inference.warm_status()['loaded'])
+            with override_settings(MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=True, MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS=0):
+                self.chat_reply(model)
+                self.assertFalse(inference.warm_status()['loaded'])
+        self.assertNotIn('warm_start', expected['modelanvil']['runtime']['observation'])
+
+    @override_settings(MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=True)
+    def test_kept_safetensors_model_answers_the_same_and_still_checks_access(self):
+        from modelanvil.artifacts.models import DeletionTombstone
+        from modelanvil.device_admission import device_available
+        from modelanvil.runners import inference
+        self.addCleanup(inference.unload_idle_models)
+        model = self.import_model().data['candidate_id']
+        with override_settings(MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=False):
+            expected = [self.chat_reply(model, temperature=t).data['choices'] for t in (0, 1.0)]
+        with patch.object(inference, '_load_safetensors_session', wraps=inference._load_safetensors_session) as load:
+            replies = [self.chat_reply(model, temperature=t).data for t in (0, 1.0)]
+            self.assertEqual([reply['choices'] for reply in replies], expected)
+            warm = [reply['modelanvil']['runtime']['observation']['warm_start'] for reply in replies]
+            self.assertEqual([entry['reused'] for entry in warm], [False, True])
+            self.assertTrue(device_available('cpu'))  # An idle model never blocks training on the device.
+            b''.join(self.chat_reply(model, stream=True).streaming_content)
+            self.assertEqual(load.call_count, 1)
+            self.assertTrue(inference.warm_status()['loaded'])
+            DeletionTombstone.all_objects.create(tenant_id=self.tenant.pk, resource_type='artifact',
+                resource_id=str(self.files['model.safetensors']['artifact_id']))
+            refused = self.client.post('/api/v1/inference/chat/completions', {'model': model,
+                'messages': [{'role': 'user', 'content': 'hello world'}], 'max_tokens': 4}, format='json')
+            self.assertEqual(refused.status_code, 400)
+            self.assertEqual(load.call_count, 1)
+
+    @override_settings(MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=True)
+    def test_another_model_or_an_abandoned_reply_unloads_the_kept_one(self):
+        from modelanvil.runners import inference
+        self.addCleanup(inference.unload_idle_models)
+        model = self.import_model().data['candidate_id']
+        self.chat_reply(model)
+        weights = inference._parked
+        self.assertIsNotNone(weights['model'])
+        with inference._allocation:
+            inference._evict('another-key')
+        self.assertIsNone(weights['model'])
+        response = self.chat_reply(model, stream=True)
+        next(iter(response.streaming_content))
+        response.close()
+        self.assertFalse(inference.warm_status()['loaded'])
+
     def test_import_rejects_paths_scope_corruption_and_conflicting_repeat(self):
         self.assertEqual(self.import_model(files={'../model.safetensors': self.files['model.safetensors']}).status_code, 400)
         bad = _store(io.BytesIO(b'bad'), tenant=self.tenant.pk, project=self.other.pk, name='model.safetensors')
