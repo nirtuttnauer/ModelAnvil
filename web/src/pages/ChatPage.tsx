@@ -31,7 +31,7 @@ import { ChatComposer } from './chat/ChatComposer';
 import { ChatOptionsPanel } from './chat/ChatOptionsPanel';
 import { ChatTranscript } from './chat/ChatTranscript';
 import { UNSAVED, replyLabel } from './chat/format';
-import type { Answer, Comparison, Conversation } from './chat/types';
+import type { Answer, Comparison, Conversation, ReplyRating } from './chat/types';
 
 export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refreshKey?: number }) {
   const funTitle = useFunTitle();
@@ -278,6 +278,15 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     const prior = messages.slice(0, index).filter(m => m.role !== 'system');
     setExampleDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, conversationId: conversation?.conversation_id, modelName: selectedModel?.name });
   }
+  async function rateReply(index: number, rating: ReplyRating | null) {
+    if (!conversation) return;
+    try {
+      const saved = await apiRequest<Conversation>(`/api/v1/chat-conversations/${conversation.conversation_id}/rate-reply/`, token,
+        { method: 'POST', body: JSON.stringify({ message_index: index, rating }) });
+      setConversations(prior => prior.map(c => c.conversation_id === saved.conversation_id ? { ...c, reply_ratings: saved.reply_ratings } : c));
+      setNotice(t(rating ? 'chat.ratingSaved' : 'chat.ratingRemoved'));
+    } catch (e) { setError(errorMessage(e)); }
+  }
   function reportBad(index: number, reply: string) {
     const prior = messages.slice(0, index).filter(m => m.role !== 'system');
     setFailureDraft({ history: system.trim() ? [{ role: 'system', content: system }, ...prior] : prior, reply, modelId: selectedModel?.id });
@@ -421,7 +430,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     <div className="chat-stream" ref={stream} onScroll={event => { const area = event.currentTarget; followOutput.current = area.scrollHeight - area.scrollTop - area.clientHeight < 80; }}>
       {!baseComparison && <ChatTranscript messages={messages} answers={answers} branches={branches} branchSlot={branchSlot} editing={editing} locked={locked} busy={busy}
         conversationReady={!!conversation} modelReady={!!model} loading={loading} hasModels={models.length > 0} selectedModelName={selectedModel?.name} singleAnswer={singleAnswer}
-        onSwitchVersion={switchVersion} onSaveExample={saveExample} onReport={reportBad}
+        onSwitchVersion={switchVersion} onSaveExample={saveExample} onRate={rateReply} onReport={reportBad} ratings={conversation?.reply_ratings}
         onStartEdit={(index, text) => setEditing({ index, text })} onChangeEdit={(index, text) => setEditing({ index, text })}
         onCancelEdit={() => setEditing(null)} onSubmitEdit={submitEdit} />}
       {baseComparison && <BaseTrainedComparison comparisonInputMessages={comparisonInputMessages} savedNamed={savedNamed} namedComparisons={namedComparisons}
