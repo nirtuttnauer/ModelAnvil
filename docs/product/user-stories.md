@@ -602,7 +602,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### PG-06 Save a reply as a training example
 **As a** model builder, **I want** to fix a reply and save it **so that** the next fine-tune learns the answer I want.
-- "Save as training example" lets me edit the ideal reply first.
+- "Save as example" lets me edit the ideal reply first.
 - Fine-tune offers every saved example as a ready-made file.
 
 ### PG-07 Chat with tools
