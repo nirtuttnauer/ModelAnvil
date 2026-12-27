@@ -16,7 +16,7 @@ ROOT = Path(__file__).resolve().parents[3]
 
 class GoldenPathCommandTests(SimpleTestCase):
     def test_readme_install_block_is_the_only_install(self):
-        text = (ROOT / "README.md").read_text(encoding="utf-8")
+        text = (ROOT / golden_path.GUIDE).read_text(encoding="utf-8")
         self.assertEqual(golden_path.install_commands(text), [
             "python3.12 -m venv .venv",
             ".venv/bin/python -m pip install torch==2.13.0 --index-url https://download.pytorch.org/whl/cpu",

@@ -211,8 +211,8 @@ export const en = {
   'shortcuts.moveSamples': 'Move between samples',
 
   // Sign-in
-  'welcome.headline': 'Fine-tune an LLM with your own data.',
-  'welcome.lede': 'Choose a pretrained model, upload your examples, and train on this computer. ModelAnvil handles the setup.',
+  'welcome.headline': 'Your examples, your test, your model.',
+  'welcome.lede': 'ModelAnvil trains a small language model for one job on your own computer, then gives it an honest test of whether it got better.',
   'welcome.step1': 'Choose your model', 'welcome.step2': 'Add your dataset', 'welcome.step3': 'Review and train',
   'welcome.createTitle': 'Create your workspace',
   'welcome.signInTitle': 'Welcome back',

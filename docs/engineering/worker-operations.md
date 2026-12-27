@@ -1,6 +1,6 @@
 # Worker and artifact operations
 
-These are the current executor, credential and transfer contracts. For local setup and project scope, start with the [project README](../../README.md). Run worker code only in an environment you control.
+These are the current executor, credential and transfer contracts. For local setup and project scope, start with the [developer guide](developer-guide.md). Run worker code only in an environment you control.
 
 ## Controlled local executor
 

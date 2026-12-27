@@ -1,0 +1,49 @@
+name: Something broke
+description: An error, a crash, or a step that stopped
+title: "Broken: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you. This takes about two minutes. **This page is public:** please leave out private data, API keys and passwords.
+        When to expect an answer: [What happens to your report](https://github.com/nirtuttnauer/ModelAnvil/blob/main/CONTRIBUTING.md#what-happens-to-your-report).
+  - type: textarea
+    id: happened
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what you saw. Copy the error message if there was one.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: ModelAnvil version
+      description: In the app, open the settings menu, then About.
+      placeholder: "0.2.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: computer
+    attributes:
+      label: Your computer
+      options:
+        - Mac with Apple silicon
+        - Windows with an NVIDIA card
+        - Windows without an NVIDIA card
+        - Linux with an NVIDIA card
+        - Linux without an NVIDIA card
+        - Something else
+    validations:
+      required: true
+  - type: input
+    id: details
+    attributes:
+      label: Model and memory, if you know them
+      placeholder: "MacBook Pro M3, 16 GB, macOS 15"
+  - type: textarea
+    id: log
+    attributes:
+      label: Log, if you have one
+      description: In the desktop app's tray menu, choose Show logs. Read it before you paste it, and take out anything private.
+      render: text
