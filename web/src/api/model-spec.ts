@@ -82,6 +82,8 @@ export function guessedFields(assumptions: SpecAssumption[]): Set<SpecField> {
 
 /** "2 to 8 minutes" style range from the advisor's [optimistic, conservative] minutes. */
 export function minutesRange([low, high]: [number, number]): { low: number; high: number; unit: 'minutes' | 'hours' } {
-  if (high >= 120) return { low: Math.max(1, Math.round(low / 60)), high: Math.max(1, Math.round(high / 60)), unit: 'hours' };
-  return { low: Math.max(1, Math.round(low)), high: Math.max(1, Math.round(high)), unit: 'minutes' };
+  const unit = high >= 120 ? 'hours' : 'minutes', size = unit === 'hours' ? 60 : 1;
+  // Two ends that round to the same number would read "1 to 1", so the upper end is always at least one more.
+  const from = Math.max(1, Math.round(low / size));
+  return { low: from, high: Math.max(from + 1, Math.round(high / size)), unit };
 }

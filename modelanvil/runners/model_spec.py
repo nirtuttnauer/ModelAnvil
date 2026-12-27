@@ -364,6 +364,8 @@ def plan(spec, compute=None, trains=None, pace=None):
     spec = {'test_cases': TEST_COUNTS[0], **spec}
     training_examples = spec['examples']
     write = writing(spec, pace)
+    write_low = max(1, round(write['minutes'][0]))
+    write_high = max(write_low + 1, round(write['minutes'][1]))
     advice = None
     try:
         result = advisor.recommend(parameters=base['parameters'], backend=backend, memory_bytes=compute.get('memory_bytes') or None,
@@ -376,7 +378,7 @@ def plan(spec, compute=None, trains=None, pace=None):
     steps = [
         {'id': 'write', 'title': 'Write examples', 'automatic': True,
          'detail': f'A larger teacher model writes {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
-                   f'Two reviewers check each one and drop any they disagree on. This takes about {max(1, round(write["minutes"][0]))} to {max(1, round(write["minutes"][1]))} minutes.'},
+                   f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'},
         {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
          'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
                    + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},

@@ -51,3 +51,8 @@ test('only unmet requests need a confirmation, and accepting them does not accep
 test('replies and extraction are the only previews', () => {
   assert.deepEqual(SPEC_TASKS.filter(task => PREVIEW_TASKS.includes(task)), ['extraction', 'chat']);
 });
+
+test('a short time never reads as the same number twice', () => {
+  assert.deepEqual(minutesRange([0.1, 0.4]), { low: 1, high: 2, unit: 'minutes' });
+  assert.deepEqual(minutesRange([110, 121]), { low: 2, high: 3, unit: 'hours' });
+});

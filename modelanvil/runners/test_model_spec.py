@@ -207,6 +207,11 @@ class PlanTests(SimpleTestCase):
         with self.assertRaises(ValueError):
             model_spec.validate({**spec, 'test_cases': 10})
 
+    def test_a_short_writing_time_is_still_a_range(self):
+        spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
+        write = next(step for step in model_spec.plan(spec, {}, SMALL, pace=0.1)['steps'] if step['id'] == 'write')['detail']
+        self.assertIn('about 1 to 2 minutes', write)
+
     def test_a_spec_saved_without_a_test_count_still_loads(self):
         spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
         old = {k: v for k, v in spec.items() if k != 'test_cases'}
