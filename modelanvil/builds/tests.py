@@ -3,12 +3,13 @@ import itertools
 import json
 import re
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from modelanvil import stay_awake
 from modelanvil.builds import pipeline, teacher
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
@@ -497,6 +498,75 @@ class BuildFlowTests(TestCase):
         other = self.start()
         ModelBuild.all_objects.filter(build_id=other['build_id']).update(claimed_until=timezone.now() + timedelta(minutes=5))
         self.assertFalse(self.client.get(url).data['stalled'], 'its turn comes after the build being worked on')
+
+    def awake_after(self, build_id, step):
+        """One runner pass where the current step does ``step``: (state while it ran, state after the pass, what the person is told)."""
+        seen = []
+        row = ModelBuild.all_objects.get(build_id=build_id)
+
+        def run(build, ctx):
+            seen.append(stay_awake.builds.state)
+            return step(build)
+        with patch.dict(pipeline.RUN, {row.step: run}):
+            pipeline.run_due()
+        row.refresh_from_db()
+        return seen, stay_awake.builds.state, pipeline.awake_state(row)
+
+    def test_the_computer_is_kept_awake_only_while_a_build_works(self):
+        holder = stay_awake.StayAwake('test')
+        holder._start = Mock(side_effect=lambda: setattr(holder, '_process', Mock(poll=lambda: None)) or True)
+
+        def refuse(build):
+            raise pipeline.StepError('Not enough examples.')
+
+        def busy(build):
+            raise pipeline.Paused
+
+        def cancel(build):
+            ModelBuild.all_objects.filter(pk=build.pk).update(status='cancelled')
+        with patch.object(stay_awake, 'builds', holder):
+            pipeline.run_due()
+            self.assertEqual(holder.state, '', 'nothing to build, nothing asked')
+            first = self.start()['build_id']
+            self.assertEqual(self.awake_after(first, lambda b: None), (['on'], 'on', 'on'))
+            detail = self.client.get(f'/api/v1/model-builds/{first}/').data
+            self.assertEqual(detail['awake'], 'on')
+            # Waiting for the test cases to be approved: let go in the same pass, and stay off in the next one.
+            rows = ModelBuild.all_objects.filter(build_id=first)
+            rows.update(step='approve')
+            self.assertEqual(self.awake_after(first, lambda b: pipeline.step_approve(b, None)), (['on'], 'released', 'released'))
+            self.assertEqual(self.awake_after(first, lambda b: None), ([], 'released', 'released'))
+            # A second build that works holds it again, whatever the first is waiting for.
+            second = self.start()['build_id']
+            self.assertEqual(self.awake_after(second, lambda b: None), (['on'], 'on', 'on'))
+            # A busy computer is a short wait at first; after half an hour it may sleep.
+            self.assertEqual(self.awake_after(second, busy)[1:], ('on', 'on'))
+            with patch.object(pipeline.timezone, 'now', return_value=timezone.now() + timedelta(minutes=29)):
+                self.assertEqual(self.awake_after(second, busy)[1:], ('on', 'on'))
+            with patch.object(pipeline.timezone, 'now', return_value=timezone.now() + timedelta(minutes=31)):
+                self.assertEqual(self.awake_after(second, busy)[1:], ('released', 'released'))
+            self.assertEqual(self.awake_after(second, lambda b: pipeline._mark(b, 'write', 'running', 'Back to work.'))[1:], ('on', 'on'))
+            self.assertEqual(self.awake_after(second, refuse), (['on'], 'released', None))  # failed
+            third = self.start()['build_id']
+            self.assertEqual(self.awake_after(third, cancel), (['on'], 'released', None))
+
+    def test_a_pass_that_breaks_lets_the_computer_sleep(self):
+        self.start()
+        holder = stay_awake.StayAwake('test')
+        holder._start = Mock(return_value=True)
+        with patch.object(stay_awake, 'builds', holder), patch.object(pipeline, 'advance', side_effect=RuntimeError('database is locked')):
+            with self.assertRaises(RuntimeError):
+                pipeline.run_due()
+        self.assertEqual(holder.state, 'released')
+
+    def test_an_old_answer_about_sleep_is_not_repeated(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        self.assertIsNone(pipeline.awake_state(build))  # no runner has said anything yet
+        for state in ('on', 'unsupported'):
+            build.awake = {'state': state, 'at': timezone.now().isoformat()}
+            self.assertEqual(pipeline.awake_state(build), state)
+        build.awake['at'] = (timezone.now() - pipeline.CLAIM).isoformat()
+        self.assertIsNone(pipeline.awake_state(build))
 
     def test_cancel_and_limits(self):
         data = self.start()

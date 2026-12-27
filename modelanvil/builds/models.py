@@ -36,6 +36,8 @@ class ModelBuild(TenantContextModel):
     claimed_until = models.DateTimeField(null=True, blank=True)
     started_at = models.DateTimeField(null=True, blank=True)
     finished_at = models.DateTimeField(null=True, blank=True)
+    # Whether the runner's computer is kept awake: {'state': stay_awake.ON or UNSUPPORTED, 'at': when it last said so}.
+    awake = models.JSONField(default=dict, blank=True)
 
     class Meta:
         ordering = ('-created_at',)

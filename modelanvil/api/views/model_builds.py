@@ -39,7 +39,7 @@ def detail(build):
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
-            'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build)}
+            'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build), 'awake': pipeline.awake_state(build)}
 
 
 def project_or_400():

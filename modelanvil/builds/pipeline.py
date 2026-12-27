@@ -24,6 +24,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
+from modelanvil import stay_awake
 from modelanvil.builds import teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
@@ -31,6 +32,8 @@ log = logging.getLogger(__name__)
 CLAIM = timedelta(minutes=10)
 KEY_LIFETIME = timedelta(days=3)
 HEAVY = ('write', 'evaluate')
+# A build that has been waiting for a busy computer this long no longer keeps it awake.
+LONG_PAUSE = timedelta(minutes=30)
 # A connected provider that times out or rate-limits is asked again after these waits before the build gives up.
 RETRY_SECONDS = (2, 15, 60)
 # An unclaimed build that a runner has not touched for this long has no runner.
@@ -199,8 +202,13 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None
 
 def _renew(build):
     """Hold the claim while a long step makes progress, so another runner never starts the same step twice."""
-    build.claimed_until = timezone.now() + CLAIM
-    ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=build.claimed_until)
+    now = timezone.now()
+    build.claimed_until = now + CLAIM
+    if stay_awake.builds.state == stay_awake.ON:
+        stay_awake.builds.hold()  # asks again if the system's own tool was stopped during a step that lasts hours
+    if stay_awake.builds.state:  # '' when another process carries the builds, such as a web request that only polls
+        build.awake = {'state': stay_awake.builds.state, 'at': now.isoformat()}
+    ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=build.claimed_until, awake=build.awake)
 
 
 def _step(build, step_id):
@@ -210,6 +218,7 @@ def _step(build, step_id):
 def _mark(build, step_id, state, note=None):
     item = _step(build, step_id)
     now = timezone.now().isoformat()
+    item.pop('paused_at', None)
     if state in ('running', 'waiting') and not item['started_at']:
         item['started_at'] = now
     if state in ('done', 'skipped', 'failed'):
@@ -660,6 +669,40 @@ def stalled(build):
     return not ModelBuild.all_objects.filter(status__in=ACTIVE, claimed_until__gt=now).exists()
 
 
+def paused_since(build):
+    """When a build started waiting for a busy computer, or None while it is not waiting for one."""
+    return parse_datetime(_step(build, build.step).get('paused_at') or '')
+
+
+def needs_awake(build, now):
+    """Whether a build is working. One that waits for a person, or for a computer that stays busy, lets it sleep."""
+    since = paused_since(build)
+    return build.status in ('queued', 'running') and not (since and now - since > LONG_PAUSE)
+
+
+def keep_awake():
+    """Hold the computer awake while any build is working and let go when none is. Called around every pass."""
+    now = timezone.now()
+    working = [b.pk for b in ModelBuild.all_objects.filter(status__in=('queued', 'running')).only('pk', 'status', 'step', 'steps') if needs_awake(b, now)]
+    if working:
+        state = stay_awake.builds.hold()
+        ModelBuild.all_objects.filter(pk__in=working).update(awake={'state': state, 'at': now.isoformat()})
+    else:
+        stay_awake.builds.release()
+
+
+def awake_state(build):
+    """What to tell the person about sleep: on, unsupported, released (the build is waiting), or None when nobody knows."""
+    now = timezone.now()
+    if build.status not in ACTIVE:
+        return None
+    if not needs_awake(build, now):
+        return stay_awake.RELEASED
+    said_at = parse_datetime((build.awake or {}).get('at') or '')
+    # The runner says so again before every question it asks, so an old answer is from a runner that is gone.
+    return build.awake.get('state') if said_at and now - said_at < CLAIM else None
+
+
 def advance(build_pk, *, heavy=True):
     """Run one unit of work on a build. Returns the build after it, or None when nothing was done."""
     from modelanvil.agent_access.tools import ToolError
@@ -687,7 +730,9 @@ def advance(build_pk, *, heavy=True):
         raise
     except Paused:
         paused = True
+        since = _step(build, build.step).get('paused_at') or timezone.now().isoformat()
         _mark(build, build.step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
+        _step(build, build.step)['paused_at'] = since
     except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
         # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
@@ -714,7 +759,13 @@ def advance(build_pk, *, heavy=True):
 def run_due(*, limit=20, heavy=True):
     """Advance every active build once. Returns how many did work."""
     done = 0
-    for pk in ModelBuild.all_objects.filter(status__in=ACTIVE).order_by('created_at').values_list('pk', flat=True)[:limit]:
-        if advance(pk, heavy=heavy) is not None:
-            done += 1
+    try:
+        keep_awake()
+        for pk in ModelBuild.all_objects.filter(status__in=ACTIVE).order_by('created_at').values_list('pk', flat=True)[:limit]:
+            if advance(pk, heavy=heavy) is not None:
+                done += 1
+        keep_awake()  # the last working build may just have ended or started waiting for a person
+    except BaseException:
+        stay_awake.builds.release()  # a pass that keeps failing must not keep the computer up; the next good one asks again
+        raise
     return done

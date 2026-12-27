@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BuildProgress } from '../components/models/BuildProgress';
 import type { BuildDetail, BuildVerdict, ScoreRange } from '../api/model-builds';
+import '../design-system/index.css';
 
 /** Synthetic blind tests, one for each outcome of the shared rule. The counts, ranges and p-values are what the server returns for them. */
 const TESTS: Record<BuildVerdict, { trained: number; base: number; cases: number; wins: number; losses: number; p: number; ranges: [ScoreRange, ScoreRange] }> = {
@@ -87,3 +88,16 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
   await waitFor(() => expect(sent).toEqual([{ outcome: 'too_few_cases' }]));
   await expect(canvas.findByText(/A person chose to use it/)).resolves.toBeVisible();
 } };
+
+/** A build in progress says whether the computer is kept awake, in the words that match what the server reported. */
+const going = (awake: BuildDetail['awake'], extra: Partial<BuildDetail> = {}): BuildDetail => {
+  const done = build('better');
+  return { ...done, status: 'running', step: 'write', finished_at: null, approved_at: null, training_run: '', dataset_revision: null, written: 12, kept: 11, verdict: null, evaluation: null, deployment: null, result: {}, awake,
+    steps: done.steps.map(step => step.id === 'write' ? { ...step, state: 'running', note: '12 of 78 written, 11 kept.', finished_at: null } : { ...step, state: 'pending', started_at: null, finished_at: null }), ...extra };
+};
+const showsAwake = (current: BuildDetail, text: RegExp): Story => ({ args: { initial: current },
+  beforeEach({ msw }) { msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(current))); },
+  play: async ({ canvas }) => { await expect(canvas.getByText(text)).toBeVisible(); } });
+export const KeptAwake = showsAwake(going('on'), /is kept awake while the build works.*Closing the lid still puts a laptop to sleep/);
+export const CannotKeepAwake = showsAwake(going('unsupported'), /cannot keep this computer awake/);
+export const WaitingLetsItSleep = showsAwake(going('released', { status: 'waiting', step: 'approve' }), /does not keep the computer awake/);

@@ -21,6 +21,8 @@ export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
+  /** Whether the computer that builds is kept awake (see pipeline.awake_state). Null when nobody knows. */
+  awake?: 'on' | 'unsupported' | 'released' | null;
   result: { evaluation?: BuildEvaluation;
     /** Replies and extraction: both models' answers for a person to compare, without a verdict. */
     preview?: { cases: number; reason: string };

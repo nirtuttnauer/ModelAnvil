@@ -64,6 +64,12 @@ or `sudo dnf install ./ModelAnvil-*.x86_64.rpm`.
 - **Lifetime**: closing the window keeps ModelAnvil in the tray so training
   keeps going. Quit from the tray. The backend exits when the shell does, even
   if the shell is killed, because it watches its stdin pipe.
+- **Sleep**: while a model build works, the backend asks the system not to
+  fall asleep (`modelanvil/stay_awake.py`: `caffeinate` on macOS,
+  `SetThreadExecutionState` on Windows, `systemd-inhibit` on Linux). The screen
+  may turn off and no power setting changes. The request ends within seconds of
+  the last working build, and with the process if the app is killed. Closing a
+  laptop's lid still puts it to sleep; the build carries on when it wakes.
 - **Start at login**: tray menu > Start at login. It starts straight to the
   tray.
 - **Links** to other sites open in your default browser. The workspace window
