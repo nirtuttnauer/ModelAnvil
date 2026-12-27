@@ -1,13 +1,13 @@
-"""Durable general transformer SFT runtime (pure-Python CPU reference).
+"""Durable general transformer SFT runtime (NumPy CPU reference).
 
 This is the second registered training runtime contract. It executes the real
-decoder-only transformer in :mod:`modelanvil.runners.training.general_transformer`
+decoder-only transformer in :mod:`modelanvil.runners.training.array_transformer`
 through the same fenced worker path as the character runtime:
 
 - published dataset rows are byte-encoded with the pinned byte tokenizer,
 - the base bundle supplies the transformer configuration and initial tensors,
-- gradients are analytic (:mod:`modelanvil.runners.training.autograd`) and applied
-  with AdamW, with the optimizer moments persisted in every checkpoint so recovery
+- gradients are analytic, checked in tests against the scalar reference
+  (:mod:`modelanvil.runners.training.general_transformer`), and applied with AdamW, with the optimizer moments persisted in every checkpoint so recovery
   from a committed checkpoint is exact,
 - every checkpoint reuses the repository's Safetensors codec.
 
@@ -22,13 +22,14 @@ import json
 import math
 import time
 
+import numpy as np
+
 from modelanvil.artifacts.models import Artifact
+from modelanvil.runners.training.array_transformer import ArrayAdamW, ArrayTransformer
 from modelanvil.runners.training.engine import pack_safetensors, unpack_safetensors
 from modelanvil.runners.training.general_transformer import (
     GENERAL_RUNTIME_ID,
-    AdamW,
     ByteTokenizer,
-    GeneralTransformer,
 )
 from modelanvil.runners.training.runtime import _locked_live_run, read_artifact
 from modelanvil.runners.training.runtime import digest as _digest
@@ -73,7 +74,7 @@ def runner_manifest():
 def build_digest():
     from pathlib import Path
     root = Path(__file__).parent
-    names = ['engine.py', 'runtime.py', 'general_runtime.py', 'options.py', 'general_transformer.py', 'autograd.py', 'executor.py']
+    names = ['engine.py', 'runtime.py', 'general_runtime.py', 'options.py', 'general_transformer.py', 'array_transformer.py', 'autograd.py', 'executor.py']
     return hashlib.sha256(b''.join((root / name).read_bytes() for name in names)).hexdigest()
 
 
@@ -125,15 +126,15 @@ def _load_general_export_model(bundle):
     if bundle.get('weights_manifest.json', {}).get('weights_sha256') != computed:
         raise ValueError('Safetensors SHA-256 verification failed or missing manifest digest.')
     cfg = _config_from_bundle(bundle)
-    model = GeneralTransformer(
+    model = ArrayTransformer(
         vocab_size=cfg['vocab_size'], n_layer=cfg['n_layer'], n_head=cfg['n_head'],
-        n_embd=cfg['n_embd'], context_window=cfg['context_window'], seed=1,
+        n_embd=cfg['n_embd'], context_window=cfg['context_window'],
     )
     tensors = unpack_safetensors(raw)
     if set(tensors) != set(model.tensors):
         raise ValueError('Export is missing required transformer tensors or has unsupported tensors.')
     for name, (shape, values) in tensors.items():
-        rows, cols = len(model.tensors[name]), len(model.tensors[name][0])
+        rows, cols = model.tensors[name].shape
         if list(shape) != [rows, cols] or len(values) != rows * cols:
             raise ValueError(f'Invalid tensor shape or byte count: {name}.')
         if not all(math.isfinite(v) for v in values):
@@ -145,13 +146,13 @@ def _load_general_export_model(bundle):
 def verify_external_loadable(bundle):
     """Instantiate the exported transformer and run one bounded inference (local smoke check)."""
     model, computed = _load_general_export_model(bundle)
-    logits = model.forward_logits([1, 2])
-    if len(logits[-1]) != model.vocab_size or not all(math.isfinite(v.data) for v in logits[-1]):
+    logits = model.logits([1, 2])[-1]
+    if len(logits) != model.vocab_size or not np.isfinite(logits).all():
         raise ValueError('Exported model inference produced invalid logits.')
     return {
         'is_loadable': True, 'format': 'safetensors', 'num_tensors': len(model.tensors),
         'weights_sha256': computed, 'vocab_size': model.vocab_size, 'model_instantiated': True,
-        'inference_steps': 1, 'predicted_token_id': max(range(model.vocab_size), key=lambda i: logits[-1][i].data),
+        'inference_steps': 1, 'predicted_token_id': max(range(model.vocab_size), key=lambda i: logits[i]),
         'verification_scope': 'local_modelanvil_general_transformer_runtime',
         'independent_runtime_verified': False, 'production_qualified': False,
     }
@@ -171,10 +172,10 @@ def generate_candidate_completion(bundle, prompt, max_new_tokens=8, heartbeat=No
     for _ in range(max_new_tokens):
         if heartbeat is not None and not heartbeat():
             raise ValueError('CPU transformer inference lost its lease or was cancelled.')
-        logits = model.forward_logits(context)[-1]
-        if not all(math.isfinite(v.data) for v in logits):
+        logits = model.logits(context)[-1]
+        if not np.isfinite(logits).all():
             raise ValueError('Non-finite inference logits.')
-        next_id = max([2, *range(4, model.vocab_size)], key=lambda i: logits[i].data)
+        next_id = max([2, *range(4, model.vocab_size)], key=lambda i: logits[i])
         generated.append(next_id)
         context = [*context, next_id][-model.context_window:]
         if next_id == 2:
@@ -338,14 +339,12 @@ def execute_training(run, context):
     bundle = checkpoint_bundle(run, latest) if latest else inputs['bundle']
     model, _ = _load_general_export_model(bundle)
     opt = pins['optimizer']
-    optimizer = AdamW(model.parameters(), learning_rate=opt['learning_rate'], beta1=opt['beta1'],
-                      beta2=opt['beta2'], weight_decay=opt['weight_decay'])
+    optimizer = ArrayAdamW(model, learning_rate=opt['learning_rate'], beta1=opt['beta1'],
+                           beta2=opt['beta2'], weight_decay=opt['weight_decay'])
     if latest:
         moments = latest.weights_manifest.get('adam')
         if moments:
-            optimizer._m = list(moments['m'])
-            optimizer._v = list(moments['v'])
-            optimizer._t = moments['t']
+            optimizer.load_state(moments)
     start = latest.step if latest else 0
     for step in range(start + 1, run.total_steps + 1):
         if not context.heartbeat(progress=(step - 1) / run.total_steps):
@@ -353,27 +352,24 @@ def execute_training(run, context):
         sequence = inputs['sequences'][(step - 1) % len(inputs['sequences'])]
         started = time.process_time()
         wall_started = time.perf_counter()
-        optimizer.zero_grad()
-        loss_value = model.loss(sequence)
-        loss = loss_value.data
-        loss_value.backward()
-        optimizer.step()
+        loss, gradients = model.loss_and_gradients(sequence)
+        optimizer.step(gradients)
         raw, weights = pack_safetensors(model.export_tensors())
         # Canonical float32 state at every boundary gives exact recovery parity.
         model.import_tensors(unpack_safetensors(raw))
-        post_loss = model.loss(sequence).data
+        post_loss = model.loss(sequence)
         metrics = {'step': step, 'loss': loss, 'post_update_loss': post_loss,
                    'training_pairs': len(sequence) - 1, 'cpu_seconds': time.process_time() - started,
                    'engine_wall_seconds': time.perf_counter() - wall_started,
                    'sample_id': inputs['samples'][(step - 1) % len(inputs['samples'])]['sample_id']}
         from modelanvil.runners.training.options import validation_metrics
-        metrics.update(validation_metrics(inputs['validation_sequences'], pins['validation']['interval'], step, run.total_steps, lambda sequence: model.loss(sequence).data))
+        metrics.update(validation_metrics(inputs['validation_sequences'], pins['validation']['interval'], step, run.total_steps, model.loss))
         metrics['cpu_seconds'] = time.process_time() - started
         metrics['engine_wall_seconds'] = time.perf_counter() - wall_started
         state = {'run_id': str(run.run_id), 'step': step, 'pins': pins,
                  'optimizer': {**pins['optimizer'], 'updates': step}, 'tokenizer': inputs['tokenizer'],
                  'weights': weights, 'data_b64': base64.b64encode(raw).decode(), 'metrics': metrics,
-                 'adam': {'m': optimizer._m, 'v': optimizer._v, 't': optimizer._t},
+                 'adam': optimizer.state(),
                  'attempt_id': str(context.attempt.attempt_id), 'fencing_token': context.fencing_token}
         with transaction.atomic():
             locked = _locked_live_run(context, run.run_id)

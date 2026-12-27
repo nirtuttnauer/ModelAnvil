@@ -34,13 +34,14 @@ from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
 from modelanvil.jobs.executor import execute_claim
 from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerPool, claim_job, reconcile_expired_leases
 from modelanvil.runners.models import Model, ModelVersion, RunnerManifest, TokenizerVersion, TrainingRun
+from modelanvil.runners.training.array_transformer import ArrayAdamW
 from modelanvil.runners.training.engine import pack_safetensors
 from modelanvil.runners.training.executor import training_worker_executor
 from modelanvil.runners.training.general_runtime import (
     CONTRACT_DIGEST, LIMITS, RUNTIME_ID, checkpoint_bundle, digest, generate_candidate_completion,
     runner_manifest, tokenizer_spec,
 )
-from modelanvil.runners.training.general_transformer import AdamW, GeneralTransformer
+from modelanvil.runners.training.general_transformer import GeneralTransformer
 
 INDEPENDENT_INFER = Path(__file__).resolve().parent / 'independent_infer.py'
 
@@ -194,19 +195,19 @@ class TransformerRuntimeEvidenceTests(TestCase):
     def test_expired_worker_cannot_publish_and_recovery_matches_uninterrupted_weights(self):
         run = self.launch()
         descriptor = claim_job(self.worker)
-        original = AdamW.step
+        original = ArrayAdamW.step
         calls = 0
 
-        def expire(optimizer):
+        def expire(optimizer, gradients):
             nonlocal calls
             calls += 1
-            result = original(optimizer)
+            result = original(optimizer, gradients)
             if calls == 2:
                 JobAttempt.all_objects.filter(attempt_id=descriptor['attempt_id']).update(
                     lease_expires_at=timezone.now() - timedelta(seconds=1))
             return result
 
-        with patch.object(AdamW, 'step', expire):
+        with patch.object(ArrayAdamW, 'step', expire):
             outcome = execute_claim(self.worker, descriptor, training_worker_executor)
         self.assertFalse(outcome['committed'])
         run.refresh_from_db()
@@ -232,20 +233,20 @@ class TransformerRuntimeEvidenceTests(TestCase):
     def test_cancellation_refuses_publication_and_settles_only_committed_steps(self):
         run = self.launch()
         descriptor = claim_job(self.worker)
-        original = AdamW.step
+        original = ArrayAdamW.step
         calls = 0
 
-        def cancel(optimizer):
+        def cancel(optimizer, gradients):
             nonlocal calls
             calls += 1
-            result = original(optimizer)
+            result = original(optimizer, gradients)
             if calls == 2:
                 response = self.client.post(f'/api/v1/training-runs/{run.run_id}/cancel/')
                 self.assertEqual(response.status_code, 200)
                 self.assertEqual(BudgetReservation.all_objects.get().state, 'reserved')
             return result
 
-        with patch.object(AdamW, 'step', cancel):
+        with patch.object(ArrayAdamW, 'step', cancel):
             outcome = execute_claim(self.worker, descriptor, training_worker_executor)
         self.assertTrue(outcome['committed'])
         run.refresh_from_db()

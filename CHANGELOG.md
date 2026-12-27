@@ -55,7 +55,8 @@ Numbers in parentheses are pull requests.
 - The CPU sequence-envelope probe really saves and reloads the updated weights; re-measured, the CPU profile now admits 512 tokens per example (was 256). A missing envelope report is logged and shown in the capability ledger.
 
 ### Changed
-- Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
+-- The built-in CPU transformer trains and answers hundreds of times faster: the 4-step reference run that `setup_general_training_reference` installs went from 74 seconds to 0.2 seconds on a 4-CPU server, with the same trained weights. (PRNUM)
+ Workflows: filter jobs by state with pills that show a count for each state, instead of a dropdown.
 - Data Lab: each dataset version opens with a quiet panel icon at the end of its row, the same as Workflows and run history, instead of an "Inspect" button.
 - Evaluate: the verdict card is a neutral card again; the verdict colour lives only in its icon tile, so a good result no longer floods the page with green.
 - Calmer surfaces: icon-only row actions stay neutral until hovered, model hub staff picks use neutral borders with a secondary Download (the hub's Search stays the one primary action), and helper strips and forms (recipe plugins, context tips, pairing and server forms, recovery review) drop accent borders and tints.
