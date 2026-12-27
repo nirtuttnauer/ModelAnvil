@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { GraduationCap, Radio } from 'lucide-react';
-import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, Section, Stat, StatRow } from '../ui';
-import { CopyResponseButton } from '../shared/MarkdownResponse';
+import { Badge, Button, CommandLine, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, Section, Stat, StatRow } from '../ui';
 import { errorMessage } from '../../api/client';
 import { inferenceBaseUrl, loadConnectModels, type ConnectModel } from '../../api/connect-apps';
 import { captureSnippet, clearExchanges, dismissExchange, earlierTurns, hasSystemPrompt, keepExchange, lastQuestion, loadExchanges, loadSettings, saveSettings, toggle, type CaptureSettings, type CapturedExchange } from '../../api/traffic-capture';
@@ -64,7 +63,7 @@ export function TrafficCapture({ token }: { token: string }) {
       <div data-ui="actions"><Button type="button" variant="primary" onClick={() => void save()} disabled={!!busy || !changed || (draft.enabled && !draft.model_ids.length)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button></div>
       {recordedModel && <div className="capture-connect">
         <p>Point your app at this base URL, with a project API key from Connect apps in the settings menu:</p>
-        <p><code>{baseUrl}</code> <CopyResponseButton text={baseUrl} label="Copy base URL" /></p>
+        <CommandLine command={baseUrl} label="Base URL" />
         <pre><code>{captureSnippet(baseUrl, recordedModel.id)}</code></pre>
       </div>}
       <p className="muted">The text of recorded requests and replies is stored in this project. Up to {settings?.limit.toLocaleString('en-US') ?? '2,000'} unreviewed replies are kept, oldest removed first.</p>

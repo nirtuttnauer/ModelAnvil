@@ -10,7 +10,7 @@ function loss(value: number | null) { return value === null ? t('train.sweeps.no
 /** Every sweep with its trials side by side, the best finished trial marked, and the loss curves overlaid. */
 export function SweepResults({ runs, runHref, onStart }: { runs: TrainingRun[]; runHref(run: TrainingRun): string; onStart(): void }) {
   const sweeps = groupSweeps(runs);
-  if (!sweeps.length) return <EmptyState layout="centered" title={t('train.sweeps.empty')}
+  if (!sweeps.length) return <EmptyState kind="runs" layout="centered" title={t('train.sweeps.empty')}
     description={t('train.sweeps.emptyHint')}
     action={<Button type="button" onClick={onStart}>{t('train.sweeps.plan')}</Button>} />;
   return <div className="training-sweeps">

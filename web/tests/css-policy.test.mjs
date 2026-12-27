@@ -65,3 +65,62 @@ test('every stylesheet uses logical properties, so Hebrew and other right-to-lef
       .filter(line => physical.test(line)).map(line => `${name}: ${line.trim().slice(0, 100)}`));
   assert.deepEqual(offenders, []);
 });
+
+test('sizes come from the design scales: no raw font sizes, radii or stacking numbers outside the design system', () => {
+  const root = new URL('../src/', import.meta.url);
+  const definitions = new Set(['design-system/tokens.css', 'design-system/semantic.css']);
+  const offenders = [];
+  for (const name of readdirSync(root, { recursive: true })) {
+    const path = name.replaceAll('\\', '/');
+    if (!path.endsWith('.css') || definitions.has(path) || path.startsWith('stories/')) continue;
+    for (const rule of stripComments(readFileSync(new URL(name, root), 'utf8')).matchAll(/([^{}]*)\{([^{}]*)\}/g)) {
+      const [selector, body] = [rule[1].trim(), rule[2]];
+      // SVG text is sized in the chart's own user units, so it keeps a number.
+      const svgText = /(^|[\s>,])text$/.test(selector.split(',').at(-1).trim());
+      for (const [, value] of body.matchAll(/font-size:\s*([^;]+)/g)) if (/\d+px/.test(value) && !/max\(|clamp\(/.test(value) && !svgText) offenders.push(`${path}: font-size ${value.trim()} (use --type-*)`);
+      for (const [, value] of body.matchAll(/border-(?:[a-z-]+-)?radius:\s*([^;]+)/g)) if (/\b[1-9]\d*px/.test(value)) offenders.push(`${path}: radius ${value.trim()} (use --radius-xs|sm|control|panel|lg|overlay|pill)`);
+      for (const [, value] of body.matchAll(/z-index:\s*([^;]+)/g)) if (/^\d+$/.test(value.trim()) && Number(value) > 2) offenders.push(`${path}: z-index ${value.trim()} (use --z-*)`);
+    }
+  }
+  assert.deepEqual(offenders, []);
+});
+
+// Accent colour means "the main action" or "what is selected, current or in progress" (plus chart series and
+// the opt-in fun layer). A decorative icon tile, heading glyph or callout border stays neutral, so the one
+// accent on a screen is always the thing to press or the thing you picked.
+const ACCENT = /var\(--(?:primary|primary-surface|primary-border|primary-gradient|primary-shadow|primary-pressed|primary-text|on-primary)\)/;
+const ACCENT_STATES = [
+  /:hover|:focus|:active|:checked|\[open\]|::selection|^\d+%|^from$|^to$/, // interaction states and keyframes
+  /aria-(?:selected|current|pressed|checked|expanded)|data-(?:selected|active|current|state|next|phase)|selected|active|current|next|check/i, // selection and the current step
+  /primary|\ba\b|\ba:|link/i, // the main action and links
+  /progress|running|live|spinner|drag|drop|caret|range|slider|thumb/i, // work in progress and direct manipulation
+  /chart|bar\b|bar[ >\][]|meter|graph|dot|regions|activity|rank|leader|trained|learned|candidate|data-human|data-write|chat-user|data-role="user"|data-connected/i, // data series: your model, your message, the leader
+  /celebrat|fun|milestone|finish|embers/i, // the opt-in fun layer
+];
+test('accent colour is kept for the main action and for selection, never decoration', () => {
+  const offenders = [];
+  for (const [name, css] of [...pages, ...components]) {
+    for (const [, selector, body] of stripComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+      const sel = selector.trim();
+      if (ACCENT_STATES.some(pattern => pattern.test(sel))) continue;
+      for (const declaration of body.split(';')) {
+        if (ACCENT.test(declaration) && !/^\s*accent-color\s*:/.test(declaration)) offenders.push(`${name}: ${sel} { ${declaration.trim()} }`);
+      }
+    }
+  }
+  assert.deepEqual(offenders, [], 'use a neutral token (--surface-subtle, --border, --text-secondary) for decoration');
+});
+
+// Motion has named roles in semantic.css (--duration-fast/-/slow/reveal/spin/pulse/celebrate, --ease-out/in-out/linear).
+// A raw time or easing in a transition or animation would drift from them; 1ms is kept for reduced-motion resets.
+test('motion uses the named duration and easing roles', () => {
+  const sheets = [...pages, ...components, ['../src/app.css', read('../src/app.css')], ['../src/design-system/base.css', read('../src/design-system/base.css')], ['../src/design-system/primitives.css', read('../src/design-system/primitives.css')]];
+  const offenders = [];
+  for (const [name, css] of sheets) {
+    for (const [, declaration] of stripComments(css).matchAll(/((?:transition|animation)(?:-[a-z-]+)?\s*:[^;}]+)/g)) {
+      const raw = declaration.replace(/var\([^)]*\)/g, '');
+      if (/(?<![\w.-])(?!1ms\b)\d*\.?\d+m?s\b|(?<![\w-])(?:ease|ease-in|ease-out|ease-in-out|linear)(?![\w-])|cubic-bezier|steps\(/.test(raw)) offenders.push(`${name}: ${declaration.trim()}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'use --duration-* and --ease-* from semantic.css');
+});

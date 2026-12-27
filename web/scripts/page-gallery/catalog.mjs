@@ -14,6 +14,7 @@ export const areas = [
     { key: 'training', name: 'Fine-tune', story: 'modelanvil-screens--training', route: '#training' },
     { key: 'run-detail', name: 'Training run', story: 'modelanvil-screens--run-detail', route: '#runs' },
     { key: 'evaluation', name: 'Evaluate', story: 'modelanvil-screens--evaluation', route: '#evaluation' },
+    { key: 'inbox', name: 'Failure inbox', hash: '#inbox', route: '#inbox' },
     { key: 'releases', name: 'Release gate', story: 'modelanvil-screens--releases', route: '#releases' },
   ] },
   { area: 'Playground', pages: [

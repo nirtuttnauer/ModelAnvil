@@ -418,7 +418,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
           <option value="">{t('train.selectRun')}</option>{historicalRuns.map(run => <option key={run.run_id} value={run.run_id}>{runLabel(run.run_id)} · {trainingMethodLabel(run.recipe_type)} · {run.status}</option>)}
         </Select>
       </div></div>
-      {!loading && !focusRun && <EmptyState layout="centered" title={currentRunId ? t('train.unavailable') : funTitle(t('train.empty.title'), 'fun.empty.trainingRun')} description={currentRunId ? t('train.unavailableHint') : t('train.empty.description')} action={<Button type="button" onClick={() => navigateTab('configure')}>{t('train.newRun')}</Button>} />}
+      {!loading && !focusRun && <EmptyState kind="runs" layout="centered" title={currentRunId ? t('train.unavailable') : funTitle(t('train.empty.title'), 'fun.empty.trainingRun')} description={currentRunId ? t('train.unavailableHint') : t('train.empty.description')} action={<Button type="button" onClick={() => navigateTab('configure')}>{t('train.newRun')}</Button>} />}
       {focusRun && tab === 'current-run' && <CurrentRun run={focusRun} label={runLabel(focusRun.run_id)} refreshedAt={runsRefreshedAt} progressError={progressError} onRefresh={() => void refreshProgress()} onCancel={cancelRun} busy={busy} token={token} tokenizers={tokenizers} models={models} />}
     </div>
 

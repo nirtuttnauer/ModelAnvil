@@ -24,11 +24,11 @@ export function RunHistory({ runs, models = [], datasets = [], selectedId, compa
     const revision = datasets.find(item => item.id === id);
     return revision ? t('report.revisionShort', { name: revision.dataset_name || t('train.form.datasetVersion'), revision: revision.revision_no }) : undefined;
   };
-  if (!runs.length) return <EmptyState title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
+  if (!runs.length) return <EmptyState kind="runs" title={funTitle(t('train.history.empty'), 'fun.empty.runs')} description={t('train.history.emptyHint')} layout="centered" />;
   return <>
     {/* One scannable line per run, like an issue list: compare tick, name over what it trained, then status, verdict, time and steps. Row actions are icon buttons. */}
     <div className="table-scroll run-history" tabIndex={0}>
-      <RecordTable>
+      <RecordTable density="compact">
         <thead><tr><th><span className="sr-only">{t('train.col.compare')}</span></th><th>{t('train.col.run')}</th><th>{t('train.col.status')}</th><th>{t('report.col.result')}</th><th>{t('report.col.time')}</th><th>{t('train.col.progress')}</th><th><span className="sr-only">{t('train.col.actions')}</span></th></tr></thead>
         <tbody>{runs.map(r => {
           const name = runLabel(r.run_id);

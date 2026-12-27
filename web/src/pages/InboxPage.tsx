@@ -107,7 +107,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
     </div>
 
     {rows === null ? <p className="muted" role="status">{t('inbox.loading')}</p>
-      : shown.length === 0 ? <EmptyState title={view === 'new' ? t('inbox.empty.title') : t('inbox.emptyResolved.title')}
+      : shown.length === 0 ? <EmptyState kind="failures" title={view === 'new' ? t('inbox.empty.title') : t('inbox.emptyResolved.title')}
           description={view === 'new' ? (counts.trained + counts.tested + counts.dismissed ? t('inbox.empty.allDone') : t('inbox.empty.body')) : t('inbox.emptyResolved.body')} />
       : <ol className="inbox-list">{shown.map(row => {
         const draft = drafts[row.failure_id];

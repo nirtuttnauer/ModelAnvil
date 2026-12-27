@@ -34,7 +34,8 @@ const elements = (nodes: ReactNode) => Children.toArray(nodes).filter(isValidEle
 const labelText = (nodes: ReactNode): string => Children.toArray(nodes).map(node => isValidElement<NativeProps>(node) ? labelText(node.props.children) : typeof node === 'string' || typeof node === 'number' ? String(node) : '').join('');
 
 /** Retain one semantic table and the same interactive controls at every width. */
-export function RecordTable({ children, className, ...props }: ComponentPropsWithRef<'table'>) {
+/** `density="compact"` is for long operational lists (runs, jobs, audit events): tighter rows, one line per cell. */
+export function RecordTable({ children, className, density, ...props }: ComponentPropsWithRef<'table'> & { density?: 'compact' }) {
   const sections = elements(children);
   const head = sections.find(section => section.type === 'thead');
   const headers = elements(elements(head?.props.children)[0]?.props.children);
@@ -44,7 +45,7 @@ export function RecordTable({ children, className, ...props }: ComponentPropsWit
   const responsive = headers.length > 0 && elements(head?.props.children).length === 1 && rows.every(row => row.type === 'tr') &&
     [...headers, ...rows.flatMap(row => elements(row.props.children))].every(cell => !cell.props.colSpan && !cell.props.rowSpan && !cell.props['data-label']) &&
     rows.every(row => elements(row.props.children).every(cell => cell.type === 'td'));
-  return <table {...props} data-ui="table" role="table" className={join(responsive ? 'record-table' : undefined, className)}>
+  return <table {...props} data-ui="table" data-density={density} role="table" className={join(responsive ? 'record-table' : undefined, className)}>
     {sections.map(section => {
       if (!responsive || section.type !== 'tbody') return section;
       return cloneElement(section, { role: 'rowgroup' }, elements(section.props.children).map(row => cloneElement(row, { role: 'row' },
