@@ -26,4 +26,3 @@
   .ml-card p { margin: 0; color: var(--text-secondary); font-size: var(--type-13); }
   @media (max-width: 760px) { .ml-charts { grid-template-columns: minmax(0, 1fr); } }
 }
-

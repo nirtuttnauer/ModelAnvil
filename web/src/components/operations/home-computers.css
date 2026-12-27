@@ -7,7 +7,7 @@
   .home-panel { display: grid; gap: var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
   .home-panel h3 { margin: 0; font-size: var(--type-16); }
   .home-small { margin: 0; font-size: var(--type-13); }
-  .home-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--primary-surface); color: var(--primary); border: 1px solid var(--primary-border); }
+  .home-glyph { flex: 0 0 auto; display: grid; place-items: center; width: 40px; height: 40px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border); }
   .home-empty { display: flex; gap: var(--space-12); align-items: flex-start; padding: var(--space-16); border: 1px dashed var(--border); border-radius: var(--radius-panel); }
   .home-empty p { margin: var(--space-4) 0 0; color: var(--text-secondary); font-size: var(--type-13); }
   .home-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-8); }
@@ -29,7 +29,7 @@
   .home-pair-form { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); box-shadow: var(--shadow-md); }
   .home-pair-address { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 1fr); gap: var(--space-12); }
   .home-code-input input { font-family: var(--font-mono); letter-spacing: 0.12em; text-transform: uppercase; }
-  .home-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); background: var(--primary-surface); border: 1px solid var(--primary-border); }
+  .home-code { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); padding: var(--space-12) var(--space-16); border-radius: var(--radius-control); background: var(--surface-subtle); border: 1px solid var(--border); }
   .home-code output { font-family: var(--font-mono); font-size: var(--type-24); font-weight: var(--weight-strong); letter-spacing: 0.14em; color: var(--text); direction: ltr; }
   .home-identity { font-family: var(--font-mono); font-size: var(--type-12); }
   .phone-steps { display: grid; gap: var(--space-12); }

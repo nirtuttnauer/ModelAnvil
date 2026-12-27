@@ -67,7 +67,7 @@ export function ContextLabPage({ token = '', refreshKey = 0 }: { token?: string;
       {selected && <Button type="button" disabled={busy} onClick={() => setRevising(true)}>{t('ctx.revise')}</Button>}
     </>}>
       <ResourceState loading={loading} error={error} onRetry={() => setRetry(v => v + 1)} />
-      {!loading && !error && !versions.length && <EmptyState title={t('ctx.emptyTitle')} description={t('ctx.emptyDesc')} />}
+      {!loading && !error && !versions.length && <EmptyState kind="sources" title={t('ctx.emptyTitle')} description={t('ctx.emptyDesc')} />}
       <form data-ui="form" onSubmit={compile}>
         <DraftIndicator draft={compilationDraft} disabled={busy} />
         {selected && <Disclosure summary={t('ctx.override')} variant="quiet">

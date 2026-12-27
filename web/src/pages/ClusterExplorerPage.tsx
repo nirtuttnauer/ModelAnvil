@@ -125,7 +125,7 @@ export function ClusterExplorerPage({ token = '', refreshKey = 0 }: { token?: st
         <div className="ml-list">
           {queried && <p className="muted">{t('clu.returned', { count: String(results.length), top: topK })}</p>}
           {results.map((chunk, rank) => <RetrievalEvidenceCard key={chunk.chunk_id} chunk={chunk} rank={rank + 1} query={query} selected={selected?.chunk_id === chunk.chunk_id} onSelect={() => setSelectedId(chunk.chunk_id)} />)}
-          {!results.length && <EmptyState title={busy ? t('clu.retrieving') : queried ? t('clu.noMatches') : t('clu.explore')} description={queried ? t('clu.tryMore') : t('clu.runLexical')} />}
+          {!results.length && <EmptyState kind="search" title={busy ? t('clu.retrieving') : queried ? t('clu.noMatches') : t('clu.explore')} description={queried ? t('clu.tryMore') : t('clu.runLexical')} />}
           <ChartPanel title={t('clu.ranking')} description={t('clu.rankingDesc')}>
             <BarChart data={results.map((chunk, rank) => ({ label: t('clu.chunkN', { n: String(rank + 1) }), value: chunk.score, color: selected?.chunk_id === chunk.chunk_id ? 0 : 4 }))} unit={t('clu.lexicalScore')} emptyMessage={queried ? t('clu.noChunks') : t('clu.selectAndRun')} />
           </ChartPanel>

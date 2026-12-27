@@ -149,7 +149,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
       <ResourceState loading={loading && !releaseVersions.length} error={error} onRetry={() => void fetchEndpoints()} />
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && !releaseVersions.length && <EmptyState title={t('rel.empty')} description={ready ? t('rel.emptyHint') : t('rel.connect')} />}
+          {!loading && !error && !releaseVersions.length && <EmptyState kind="releases" title={t('rel.empty')} description={ready ? t('rel.emptyHint') : t('rel.connect')} />}
           {!!releaseVersions.length && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>{t('rel.col.version')}</th><th>{t('eval.col.candidate')}</th><th>{t('eval.col.state')}</th><th>{t('eval.createdAt')}</th></tr></thead>
             <tbody>{releaseVersions.map(v => <tr key={v.release_version_id} aria-selected={selected === v || undefined}>
@@ -209,7 +209,7 @@ export function ReleasesPage({ token, refreshKey = 0 }: ReleasesPageProps) {
         </div>
         {ep.deployments && <Disclosure summary={t('rel.history')} variant="quiet"><DataInspector value={ep.deployments} /></Disclosure>}
         {ep.active_deployment && <Disclosure summary={t('rel.linked')} variant="quiet"><DataInspector value={ep.active_deployment} /></Disclosure>}
-      </article>)}</div> : !loading && !error && <EmptyState title={t('rel.noEndpoints')} description={t('rel.noEndpointsHint')} />}
+      </article>)}</div> : !loading && !error && <EmptyState kind="endpoints" title={t('rel.noEndpoints')} description={t('rel.noEndpointsHint')} />}
     </Section>
     <Disclosure summary={t('eval.insights')} variant="card"><div className="ops-charts">
       <ChartPanel title={t('rel.states')} description={tp('rel.statesHint', releaseVersions.length)}>{releaseVersions.length ? <SegmentBar data={states} unit={t('rel.versionsUnit')} /> : <ChartEmpty message={t('rel.statesEmpty')} />}</ChartPanel>

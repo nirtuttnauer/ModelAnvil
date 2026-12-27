@@ -76,7 +76,7 @@ export function BudgetsPage({ token, refreshKey = 0 }: BudgetsPageProps) {
       {summary && <p className="ops-count">{tp('budget.activeReservations', summary.active_reservations_count)} · {t('budget.reservedSummary', { amount: reserved })} · {tp('budget.policyCount', summary.total_policies)}</p>}
       <div data-ui="split" data-open={selected ? '' : undefined}>
         <div className="ops-main">
-          {!loading && !error && !rows.length && <EmptyState title={t('budget.emptyUsage')} description={t('budget.emptyUsageHint')} />}
+          {!loading && !error && !rows.length && <EmptyState kind="budgets" title={t('budget.emptyUsage')} description={t('budget.emptyUsageHint')} />}
           {rows.length > 0 && <div className="table-scroll" tabIndex={0}><RecordTable>
             <thead><tr><th>{t('budget.unit')}</th><th>{t('budget.totalQuantity')}</th><th>{t('budget.recordedCost')}</th><th>{t('budget.events')}</th></tr></thead>
             <tbody>{rows.map(u => <tr key={`${u.unit}-${u.currency}`} aria-selected={selected === u || undefined}>
