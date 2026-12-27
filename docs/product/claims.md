@@ -30,7 +30,7 @@ The sentence that follows it:
 | Describe the job in a sentence, and a teacher model writes the examples, some of which become a blind test. | README | [Build steps](../../modelanvil/builds/pipeline.py), [build tests](../../modelanvil/builds/tests.py) | 2026-12-27 |
 | A build puts a model to work only when it clearly beats its base model on that test. | README | `step_deploy` in the [build steps](../../modelanvil/builds/pipeline.py), `test_no_deploy_without_a_clear_win` in the [build tests](../../modelanvil/builds/tests.py) | 2026-12-27 |
 | Training works on Macs with Apple silicon. | README | [Recorded run on one Mac](../engineering/verification/defaults-fresh-account-2026-10-15/report.md), [capability table](../engineering/capability-table.md) | 2026-12-27 |
-| Training on NVIDIA cards is not proven yet: the code is there, but no run is recorded. | README | "Post-training on CUDA" in the [capability table](../engineering/capability-table.md) | 2026-12-27 |
+| NVIDIA training is being tested and is not ready yet. | README | "Post-training on CUDA" in the [capability table](../engineering/capability-table.md) | 2026-12-27 |
 | The installers are not signed by Apple or Microsoft yet, so your computer asks you to confirm the first time. | README | [Code signing](../../desktop/README.md#code-signing) | 2026-12-27 |
 | ModelAnvil is free and open source under the Apache License 2.0. | README | [LICENSE](../../LICENSE) | 2026-12-27 |
 | Claude and other AI agents can run the same steps through the MCP server or the `anvil` command. | README | [Agent tools](../../modelanvil/agent_access/tools.py), [end-to-end tests](../../modelanvil/agent_access/test_cli_end_to_end.py) | 2026-12-27 |

@@ -31,11 +31,11 @@ In an early run, 60 examples trained in about three minutes on one Mac. The mode
 | Computer | What works today |
 | --- | --- |
 | Mac with Apple silicon | Chat and training. With 32 GB of memory or more it trains a 1.7B model, with less a 135M model |
-| Windows or Linux with an NVIDIA card | The app installs. Training is there to try, but not proven |
+| Windows or Linux with an NVIDIA card | The app installs. Training is being tested and is not ready yet |
 | Windows or Linux without one | The app installs, but it cannot train there |
 | Mac with an Intel processor | No installer |
 
-Training works on Macs with Apple silicon. Training on NVIDIA cards is not proven yet: the code is there, but no run is recorded. The [capability table](docs/engineering/capability-table.md) has the evidence for every area.
+Training works on Macs with Apple silicon. NVIDIA training is being tested and is not ready yet. The [capability table](docs/engineering/capability-table.md) has the evidence for every area.
 
 ### Which file do I need?
 
@@ -53,6 +53,7 @@ The installers are not signed by Apple or Microsoft yet, so your computer asks y
 ## Known limits
 
 - This is early software. Expect rough edges, and keep a copy of your data.
+- A described build can sort messages into labels, or check them against a rule. Other jobs, such as free-text replies or pulling out fields, have no reliable test yet.
 - Only runs with English examples are recorded so far.
 - The guided path takes up to 1,000 examples of up to 128 tokens each, about 90 English words.
 - A teacher model writes both the training and the test examples of a described build, so its test says less about real messages than your own examples do.
