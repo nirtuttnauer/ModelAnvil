@@ -74,6 +74,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </header>
     <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
+    {active && build.test_ready_at && build.review === 'me' && !build.stalled && <Notice tone="info" as="p">{t('build.testReadyAt', { time: new Date(build.test_ready_at).toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' }) })}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && !reviewOnly && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
@@ -132,7 +133,7 @@ function Approval({ build }: { build: BuildDetail }) {
   const { name, agent } = build.approved_by ?? {};
   if (!build.approved_at) return build.review === 'skip' ? <p className="build-approval">{t('build.notApproved')}</p> : null;
   const when = new Date(build.approved_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' });
-  return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}</p>;
+  return <p className="build-approval">{name ? t(agent ? 'build.approvedThrough' : 'build.approvedBy', { name, agent: agent ?? '', when }) : t('build.approvedAt', { when })}{isActive(build.status) && <> {t('build.nothingElse')}</>}</p>;
 }
 
 /** A build that did not go live by itself: why, and a way to use it that names the outcome before anything happens. */

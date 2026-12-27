@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- A described build writes its blind test first, so you can approve it minutes after the start and leave. The start says how long to stay, the build says when the test should be ready, and training examples are written while it waits for you. It never trains before you approve, and leaves out training examples that repeat a corrected case. Builds that already started keep their order. (PRNUM33)
 - One rule decides whether a model is better, in builds, evaluation reports, the CI gate, agent tools and passports: at least 30 cases answered by both models and an exact paired test below 0.05. The result is better, worse, no clear difference or too few cases. Before, a build could say "Training clearly helped" on a 2-case lead. Results of older builds are worked out again from their saved cases. (341)
 - Described builds write a blind test of at least 30 cases on top of the training examples, and the plan shows both counts and the extra time. A build deploys by itself only when its result is better; a sorting build that was held back can be used anyway after a notice that names the result, and the history shows a person chose it. (341)
 - The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)

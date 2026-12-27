@@ -1,7 +1,13 @@
-import { api, read, waitingBuild } from './builds';
+import { api, read, waitingBuild, type Build } from './builds';
 import { BUILDS_KEY, expect, test, type Page } from './fixtures';
 
 /** Model builds up to the approval of their blind test, written by the e2e server's stand-in teacher. Training needs a GPU. */
+
+/** The build once its training examples are written, which happens while the test still waits for a person. */
+async function written(page: Page, id: string): Promise<Build> {
+  await expect.poll(async () => (await read(page, id)).steps.find(step => step.id === 'write')?.state, { timeout: 60_000 }).toBe('done');
+  return read(page, id);
+}
 
 async function openBuild(page: Page, id: string) {
   await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
@@ -28,7 +34,7 @@ test('a person repairs the blind test and the changes survive a reload', async (
   await expect(page.getByText('Changed by Builds owner')).toBeVisible();
 
   // A copy of a training example is refused, and the edit stays open with the reason.
-  const trained = build.examples.find(example => example.split === 'train')!;
+  const trained = (await written(page, build.build_id)).examples.find(example => example.split === 'train')!;
   await page.getByRole('button', { name: 'Correct case 2', exact: true }).click();
   await page.getByLabel('Message').fill(trained.input);
   await page.getByRole('button', { name: 'Save', exact: true }).click();
@@ -99,4 +105,27 @@ test('a change that cannot be saved stays on the screen', async ({ page }) => {
   await expect(page.getByText('My own words for this case')).toBeVisible();
   await expect(page.getByLabel('Message')).toHaveCount(0);
   await api(page, 'POST', `/api/v1/model-builds/${build.build_id}/cancel/`, {});
+});
+
+test('the test comes first, and the start says how long to stay', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  await page.goto('/#training?tab=configure&describe=Sort%20support%20tickets%20into%20billing%2C%20access%20and%20technical');
+  const stay = page.getByText(/^Stay for about \d+ (minutes|hours), then you can leave\.$/);
+  await expect(stay).toBeVisible({ timeout: 30_000 });
+  await page.getByLabel('Let me approve the test cases first').uncheck();
+  await expect(stay).toHaveCount(0);
+  await page.getByLabel('Let me approve the test cases first').check();
+  await expect(stay).toBeVisible();
+
+  const build = await waitingBuild(page);
+  expect(build.steps.map(step => step.id).slice(0, 4)).toEqual(['test', 'approve', 'write', 'train']);
+  const ready = await written(page, build.build_id);
+  expect(ready.status).toBe('waiting'); // training examples are done, and it still has not trained
+  expect(ready.steps.find(step => step.id === 'train')?.state).toBe('pending');
+  await openBuild(page, build.build_id);
+  await page.getByRole('button', { name: 'Approve and train' }).click();
+  await expect(page.getByText(/^Test approved by Builds owner, /)).toBeVisible();
+  const after = await read(page, build.build_id);
+  expect(after.examples.length).toBe(ready.examples.length);
+  if (['queued', 'running'].includes(after.status)) await api(page, 'POST', `/api/v1/model-builds/${build.build_id}/cancel/`, {});
 });

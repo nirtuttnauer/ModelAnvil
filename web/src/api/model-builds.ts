@@ -28,6 +28,8 @@ export type BuildDetail = BuildSummary & {
   removed_cases?: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
+  /** When the blind test is expected to be ready for a person; null once it is, or in builds that write it later. */
+  test_ready_at?: string | null;
   result: { evaluation?: BuildEvaluation;
     /** Replies and extraction: both models' answers for a person to compare, without a verdict. */
     preview?: { cases: number; reason: string };

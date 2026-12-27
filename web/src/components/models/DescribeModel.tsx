@@ -6,7 +6,7 @@ import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSumma
 import { errorMessage } from '../../api/client';
 import {
   DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
-  minutesRange, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
+  minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
@@ -246,6 +246,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
+          {review && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
           <div data-ui="actions">
             <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
             <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>

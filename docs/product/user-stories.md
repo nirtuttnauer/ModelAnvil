@@ -358,8 +358,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-17 Build my model overnight
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
-- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
-- If I tick "Let me approve the test cases first", the build waits for me and shows every case with "Approve and train". Otherwise it keeps going.
+- The teacher model writes the blind test first (30 cases unless I choose 60 or 100), spread over the labels, and then the training examples. Two reviewers check each one and near-copies are dropped, also copies of a test case. A dropped test case is replaced.
+- If I tick "Let me approve the test cases first", the start says "Stay for about N minutes, then you can leave", and the build shows when the test should be ready. Then it waits for me and shows every case with "Approve and train". Otherwise it keeps going.
+- While the test waits, the build already writes its training examples, but it never trains before I approve. After I approve, nothing else needs me. A training example that repeats a test case I changed or added is left out, with a count.
+- When I start a second build, its test goes before the first one's training examples. A build started on an older version carries on in its old order.
 - While it waits, the test is mine: I keep, correct or remove each case and add my own. Every change is saved as I make it, keeps the first text and who changed it, and a removed case can be put back. A case that copies a training example is refused with that reason, and the screen warns when fewer than 30 cases are left. The whole list works with the keyboard.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.

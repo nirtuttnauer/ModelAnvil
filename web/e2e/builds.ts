@@ -3,7 +3,7 @@ import { BUILDS_KEY, expect, type Page } from './fixtures';
 /** Real model builds in the e2e server's "Builds workspace", as its owner. */
 
 export type Case = { id: string; input: string; expected: string; original?: { expected: string }; checked?: unknown };
-export type Build = { build_id: string; status: string; step: string; error: string; test_cases: Case[]; removed_cases: Case[]; examples: { input: string; split?: string }[] };
+export type Build = { build_id: string; status: string; step: string; error: string; test_cases: Case[]; removed_cases: Case[]; examples: { input: string; split?: string }[]; steps: { id: string; state: string }[] };
 
 export async function api<T>(page: Page, method: string, path: string, body?: unknown): Promise<T> {
   const headers = { Authorization: `Bearer ${BUILDS_KEY}`, 'X-Project-ID': await projectId(page), 'Content-Type': 'application/json' };

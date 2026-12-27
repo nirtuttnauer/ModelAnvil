@@ -346,12 +346,14 @@ def difference_keys(plan):
 
 def writing(spec, pace=None):
     """How many examples the teacher writes and about how long that takes, as ``minutes: [low, high]``.
+    ``test_minutes`` is the part before a person can check the blind test, which is written first.
 
     ``pace`` is the seconds per example measured on this installation's earlier builds, or None for a first guess."""
     total = spec['examples'] + spec['test_cases']
     low, high = (pace * 0.8, pace * 1.25) if pace else WRITING_PACE
     return {'examples': total, 'training': spec['examples'], 'test': spec['test_cases'], 'measured': bool(pace),
-            'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)]}
+            'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)],
+            'test_minutes': [round(spec['test_cases'] * low / 60, 1), round(spec['test_cases'] * high / 60, 1)]}
 
 
 def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_better'):
@@ -376,6 +378,8 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     write = writing(spec, pace)
     write_low = max(1, round(write['minutes'][0]))
     write_high = max(write_low + 1, round(write['minutes'][1]))
+    test_low = max(1, round(write['test_minutes'][0]))
+    test_high = max(test_low + 1, round(write['test_minutes'][1]))
     advice = None
     try:
         result = advisor.recommend(parameters=base['parameters'], backend=backend, memory_bytes=compute.get('memory_bytes') or None,
@@ -386,15 +390,17 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     except (ValueError, KeyError, TypeError) as exc:
         warnings.append(f'Training settings could not be planned yet: {exc}')
     steps = [
-        {'id': 'write', 'title': 'Write examples', 'automatic': True,
-         'detail': f'{writer} {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
-                   f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'
+        {'id': 'test', 'title': 'Write the blind test', 'automatic': True,
+         'detail': f'{writer} {write["test"]} {spec["language"]} test cases first, spread over the labels. Two reviewers check each one and drop any they disagree on. '
+                   f'This takes about {test_low} to {test_high} minutes. Training never sees them.'
+                   + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')
                    + (f' Your description and every example are sent to its provider, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.' if outside else '')},
-        {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
-         'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
-                   + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},
         {'id': 'approve', 'title': 'You check the blind test', 'automatic': False,
-         'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it.'},
+         'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it. '
+                   'The build writes its training examples meanwhile, and trains once you approve.'},
+        {'id': 'write', 'title': 'Write training examples', 'automatic': True,
+         'detail': f'The same teacher writes {write["training"]} varied examples to train on, checked the same way. '
+                   f'With the blind test, writing takes about {write_low} to {write_high} minutes.'},
         {'id': 'train', 'title': 'Train', 'automatic': True,
          'detail': f'{base["name"]} learns from the examples that pass review, up to {training_examples}. A tenth of them only check its progress.'},
         ({'id': 'evaluate', 'title': 'Answer the blind test side by side', 'automatic': True,

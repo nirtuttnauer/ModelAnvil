@@ -23,7 +23,7 @@ SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_poli
 
 def summary(build):
     data = {key: getattr(build, key) for key in SUMMARY}
-    examples = build.examples or []
+    examples = [*(build.examples or []), *(build.test_examples or [])]
     evaluation = pipeline.evaluation_of(build)
     if evaluation:
         data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
@@ -41,7 +41,8 @@ def detail(build):
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
-            'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build)}
+            'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
+            'test_ready_at': pipeline.test_ready_at(build)}
 
 
 def project_or_400():
@@ -162,8 +163,9 @@ class ModelBuildApprove(APIView):
         build = find_waiting(build_id)
         if not build.test_cases:
             raise serializers.ValidationError('The blind test is empty. Add cases or put removed ones back first.')
-        build.approved_at, build.approved_by, build.status = timezone.now(), actor(request), 'running'
-        build.save(update_fields=['approved_at', 'approved_by', 'status', 'updated_at'])
+        build.approved_at, build.approved_by = timezone.now(), actor(request)
+        pipeline.approve(build)
+        build.save(update_fields=['approved_at', 'approved_by', 'status', 'step', 'steps', 'updated_at'])
         record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases), 'agent': build.approved_by['agent']})
         return Response(detail(build))
 
