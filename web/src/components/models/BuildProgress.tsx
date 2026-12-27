@@ -1,12 +1,13 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, UserRound, X } from 'lucide-react';
-import { Badge, Button, Notice, StatusBadge } from '../ui';
+import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, percent, readBuild, resumeBuild,
-  type BuildCase, type BuildDetail, type BuildStepState,
+  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
+  type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
 import { t, type MessageKey } from '../../i18n';
+import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
 import './build-progress.css';
 
 const POLL_MS = 4000;
@@ -35,7 +36,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [token, buildId, active]);
 
-  async function act(action: typeof approveBuild) {
+  async function act(action: (token: string, id: string) => Promise<BuildDetail>) {
     setBusy(true); setError('');
     try { setBuild(await action(token, buildId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -81,20 +82,38 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </section>}
     {evaluation && <section className="build-scorecard" aria-labelledby={`score-${build.build_id}`} data-verdict={evaluation.outcome}>
       <h4 id={`score-${build.build_id}`}>{t('build.scorecard')}</h4>
-      <div className="build-verdict">
-        <strong>{t(`build.verdict.${evaluation.outcome}` as MessageKey)}</strong>
-        <p>{t('build.verdictBody', { trained: evaluation.trained_passed, base: evaluation.base_passed, cases: evaluation.cases })}</p>
-      </div>
-      <dl className="build-scores">
-        <div><dt>{t('build.trained')}</dt><dd>{percent(evaluation.trained_score)}</dd></div>
-        <div><dt>{t('build.base')}</dt><dd>{percent(evaluation.base_score)}</dd></div>
-        <div><dt>{t('build.casesHeld')}</dt><dd>{evaluation.cases}</dd></div>
-      </dl>
-      {build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}</span></Notice>
-        : <p className="muted">{build.steps.find(step => step.id === 'deploy')?.note}</p>}
+      <BlindTestOutcome outcome={evaluation.outcome} next />
+      <BlindTestScores cases={evaluation.cases} model={{ passed: evaluation.trained_passed, score: evaluation.trained_score, range: evaluation.trained_range ?? null }}
+        base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
+      <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
+      <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
+        <li>{t('build.how.blind', { cases: evaluation.cases })}</li>
+        <li>{t('build.how.instructions')}</li>
+        <li>{t('build.how.pairs', { wins: evaluation.wins, losses: evaluation.losses })}</li>
+        <li>{t('build.how.range')}</li>
+        <li>{t('build.how.limits')}</li>
+      </ul></Disclosure>
+      {build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
+        {build.result.used_anyway && build.result.used_anyway !== 'better' && <> {t('build.usedAnyway', { outcome: t(`build.verdict.${build.result.used_anyway}` as MessageKey) })}</>}</span></Notice>
+        : build.status === 'completed' && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
       {!!build.result.cases?.length && <CaseTable cases={build.result.cases} answers />}
     </section>}
   </section>;
+}
+
+/** A build that did not go live by itself: why, and a way to use it that names the outcome before anything happens. */
+function UseAnyway({ name, outcome, busy, onUse }: { name: string; outcome: BuildVerdict; busy: boolean; onUse(): void }) {
+  const [asking, setAsking] = useState(false);
+  const proven = outcome === 'better';
+  return <div className="build-anyway">
+    <p>{t(`build.held.${outcome}` as MessageKey)}</p>
+    {!asking ? <Button type="button" disabled={busy} onClick={() => setAsking(true)}>{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
+      : <div className="build-anyway-ask" role="group" aria-label={t(proven ? 'build.use' : 'build.useAnyway')}>
+        <p role="status"><strong>{t('build.useOutcome', { outcome: t(`build.verdict.${outcome}` as MessageKey) })}</strong> {t('build.useConfirm', { name })}</p>
+        <div data-ui="actions"><Button type="button" variant="primary" autoFocus disabled={busy} onClick={onUse}><Rocket size={16} aria-hidden="true" />{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
+          <Button type="button" variant="quiet" disabled={busy} onClick={() => setAsking(false)}>{t('common.cancel')}</Button></div>
+      </div>}
+  </div>;
 }
 
 function CaseTable({ cases, answers }: { cases: BuildCase[]; answers?: boolean }) {

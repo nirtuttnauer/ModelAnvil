@@ -1,0 +1,25 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .blind-outcome { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .blind-outcome > svg { margin-block-start: 2px; color: var(--text-secondary); }
+  .blind-outcome strong { font-size: var(--type-17); }
+  .blind-outcome p { margin: var(--space-4) 0 0; color: var(--text-secondary); }
+  .blind-outcome .blind-next { color: var(--text-primary); }
+  .blind-outcome[data-outcome="better"] { border-color: var(--success-border); background: var(--success-surface); }
+  .blind-outcome[data-outcome="better"] > svg { color: var(--success); }
+  .blind-outcome[data-outcome="worse"] { border-color: var(--error-border); background: var(--error-surface); }
+  .blind-outcome[data-outcome="worse"] > svg { color: var(--error); }
+  .blind-outcome[data-outcome="too_few_cases"] { border-color: var(--caution-border); background: var(--caution-surface); }
+  .blind-scores { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: var(--space-16); margin: 0; }
+  .blind-scores > div { display: grid; gap: var(--space-4); align-content: start; min-inline-size: 0; }
+  .blind-scores dt { font-size: var(--type-13); color: var(--text-secondary); }
+  .blind-scores dd { margin: 0; font-variant-numeric: tabular-nums; }
+  .blind-scores dd > strong { font-size: var(--type-24); }
+  .blind-scores dd > span:not(.blind-track) { font-size: var(--type-13); color: var(--text-secondary); }
+  .blind-range { display: grid; gap: var(--space-4); }
+  .blind-track { position: relative; block-size: 6px; border-radius: 999px; background: var(--surface-subtle); box-shadow: inset 0 0 0 1px var(--border); }
+  .blind-track > span { position: absolute; inset-block: 0; border-radius: 999px; background: var(--text-muted); opacity: .55; }
+  .blind-track > i { position: absolute; inset-block: -3px; inline-size: 3px; border-radius: 2px; background: var(--text-primary); }
+  .blind-scores [data-side="model"] .blind-track > span { background: var(--primary); }
+  .blind-author { margin: 0; }
+}

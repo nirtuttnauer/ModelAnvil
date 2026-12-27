@@ -1,0 +1,80 @@
+import type { Meta, StoryObj } from '@storybook/react-vite';
+import { http, HttpResponse } from 'msw';
+import { expect, userEvent, waitFor, within } from 'storybook/test';
+import { BuildProgress } from '../components/models/BuildProgress';
+import type { BuildDetail, BuildVerdict, ScoreRange } from '../api/model-builds';
+
+/** Synthetic blind tests, one for each outcome of the shared rule. The counts, ranges and p-values are what the server returns for them. */
+const TESTS: Record<BuildVerdict, { trained: number; base: number; cases: number; wins: number; losses: number; p: number; ranges: [ScoreRange, ScoreRange] }> = {
+  better: { trained: 28, base: 19, cases: 30, wins: 10, losses: 1, p: 0.0117, ranges: [{ lower: 0.787, upper: 0.982 }, { lower: 0.455, upper: 0.781 }] },
+  worse: { trained: 12, base: 22, cases: 30, wins: 1, losses: 11, p: 0.0063, ranges: [{ lower: 0.246, upper: 0.577 }, { lower: 0.556, upper: 0.858 }] },
+  no_clear_difference: { trained: 23, base: 20, cases: 30, wins: 5, losses: 2, p: 0.4531, ranges: [{ lower: 0.591, upper: 0.882 }, { lower: 0.488, upper: 0.808 }] },
+  too_few_cases: { trained: 9, base: 4, cases: 9, wins: 5, losses: 0, p: 0.0625, ranges: [{ lower: 0.701, upper: 1 }, { lower: 0.189, upper: 0.733 }] },
+};
+const STEPS = [['write', 'Write examples'], ['hold_out', 'Hold out a blind test'], ['approve', 'Approve test cases'], ['train', 'Train'], ['evaluate', 'Score against the base model'], ['package', 'Package'], ['deploy', 'Deploy']];
+
+function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher'): BuildDetail {
+  const { trained, base, cases, wins, losses, p, ranges } = TESTS[outcome], deployed = outcome === 'better';
+  const at = '2026-12-27T08:00:00Z';
+  const evaluation = { outcome, cases, trained_passed: trained, base_passed: base, wins, losses, p_value: p, trained_score: trained / cases, base_score: base / cases,
+    trained_range: ranges[0], base_range: ranges[1], test_author: author, test_authors: author === 'teacher' ? { teacher: cases, person: 0 } : null };
+  return {
+    build_id: 'b0000000-0000-4000-8000-000000000001', name: 'support-tickets', status: 'completed', step: 'deploy', review: 'me', deploy_policy: 'if_better', error: '',
+    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, teacher_model: 'demo-teacher',
+    steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'package' || (id === 'deploy' && !deployed) ? 'skipped' : 'done', note: '', started_at: at, finished_at: at })),
+    spec: { name: 'support-tickets', description: 'Sort support tickets into billing, access and technical.', task: 'classification', labels: ['billing', 'access', 'technical'], language: 'English',
+      parameters: 135e6, device: 'laptop', latency_ms: null, metric: 'label', examples: 48, test_cases: 30 },
+    test_cases: [], verdict: outcome, evaluation, deployment: deployed ? 'support-tickets' : null,
+    result: { evaluation, deployment: deployed ? 'support-tickets' : undefined, cases: [
+      { input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
+      { input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
+    ] },
+  };
+}
+
+const meta = {
+  title: 'ModelAnvil/Actions/Build outcomes', component: BuildProgress, args: { token: 'demo', buildId: 'b0000000-0000-4000-8000-000000000001' },
+  decorators: [Story => <main style={{ maxWidth: 860, padding: 16 }}><h1 className="visually-hidden">Build</h1><h2 className="visually-hidden">Outcome</h2><Story /></main>],
+} satisfies Meta<typeof BuildProgress>;
+export default meta;
+type Story = StoryObj<typeof meta>;
+
+/** Nothing but the case table may scroll sideways, at any width. */
+async function fits(root: HTMLElement) {
+  for (const box of root.querySelectorAll<HTMLElement>('.build-scorecard, .blind-outcome, .blind-scores, .build-anyway')) await expect(box.scrollWidth).toBeLessThanOrEqual(box.clientWidth + 1);
+}
+
+export const Better: Story = { args: { initial: build('better') }, play: async ({ canvas, canvasElement }) => {
+  await expect(canvas.getByText('Better than the base model')).toBeVisible();
+  await expect(canvas.getByText('28 of 30 right')).toBeVisible();
+  await expect(canvas.getByText('Likely between 79% and 98%')).toBeVisible();
+  await expect(canvas.getByText(/measures agreement with the teacher/)).toBeVisible();
+  await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
+  await fits(canvasElement);
+} };
+export const Worse: Story = { args: { initial: build('worse') }, play: async ({ canvas }) => {
+  await expect(canvas.getByText('Worse than the base model')).toBeVisible();
+  await userEvent.click(canvas.getByText('How this was tested'));
+  await expect(canvas.getByText(/The base model was given written instructions/)).toBeVisible();
+} };
+export const NoClearDifference: Story = { args: { initial: build('no_clear_difference') }, play: async ({ canvas }) => { await expect(canvas.getByText('No clear difference')).toBeVisible(); } };
+const sent: unknown[] = [];
+/** A small test is never called a win, and using the model anyway names that result first. */
+export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unknown') }, parameters: { viewport: { defaultViewport: 'mobile1' } }, beforeEach({ msw }) {
+  sent.length = 0;
+  msw.use(http.post('/api/v1/model-builds/:id/deploy/', async ({ request }) => {
+    sent.push(await request.json());
+    const used = build('too_few_cases', 'unknown');
+    return HttpResponse.json({ ...used, deployment: used.name, result: { ...used.result, deployment: used.name, used_anyway: 'too_few_cases' } });
+  }));
+}, play: async ({ canvas, canvasElement }) => {
+  await expect(canvas.getByText(/not recorded/)).toBeVisible();
+  await fits(canvasElement);
+  await userEvent.click(canvas.getByRole('button', { name: 'Use it anyway' }));
+  const ask = within(canvas.getByRole('group', { name: 'Use it anyway' }));
+  await expect(ask.getByText('Blind test result: Too few cases to tell.')).toBeVisible();
+  await expect(sent).toEqual([]);
+  await userEvent.click(ask.getByRole('button', { name: 'Use it anyway' }));
+  await waitFor(() => expect(sent).toEqual([{ outcome: 'too_few_cases' }]));
+  await expect(canvas.findByText(/A person chose to use it/)).resolves.toBeVisible();
+} };

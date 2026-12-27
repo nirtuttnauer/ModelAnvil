@@ -5,19 +5,23 @@ import type { ModelSpec } from './model-spec.ts';
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type BuildStepState = 'pending' | 'running' | 'waiting' | 'done' | 'skipped' | 'failed';
 export type BuildStep = { id: string; title: string; state: BuildStepState; note: string; started_at: string | null; finished_at: string | null };
-export type BuildVerdict = 'better' | 'worse' | 'unclear';
+/** The four outcomes of the shared rule (modelanvil/core/decision_report.py). The server decides; the app only shows it. */
+export type BuildVerdict = 'better' | 'worse' | 'no_clear_difference' | 'too_few_cases';
+export type ScoreRange = { lower: number; upper: number };
+export type TestAuthor = 'teacher' | 'person' | 'both' | 'unknown';
 export type BuildCase = { input: string; expected: string; target: string; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
-export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; base_score: number | null; trained_score: number | null };
+export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
+  base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
   teacher_model: string; test_cases: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
-  result: { evaluation?: BuildEvaluation; cases?: BuildCase[]; deployment?: string; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
+  result: { evaluation?: BuildEvaluation; cases?: BuildCase[]; deployment?: string; used_anyway?: BuildVerdict; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
 };
 
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
@@ -47,6 +51,11 @@ export function cancelBuild(token: string, id: string) {
 /** Carry a failed build on from the step that failed. */
 export function resumeBuild(token: string, id: string) {
   return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/resume/`, token, { method: 'POST', body: '{}' });
+}
+
+/** Serve a finished build that was held back. Naming the outcome confirms the person saw it. */
+export function deployBuildAnyway(token: string, id: string, outcome: BuildVerdict) {
+  return apiRequest<BuildDetail>(`/api/v1/model-builds/${encodeURIComponent(id)}/deploy/`, token, { method: 'POST', body: JSON.stringify({ outcome }) });
 }
 
 /** Finished steps out of all steps, counting skipped ones, for the progress bar. */

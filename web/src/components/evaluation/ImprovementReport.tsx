@@ -4,6 +4,8 @@ import type { ModelExportOption } from '../../api/model-export';
 import { Button, Notice, RecordTable } from '../ui';
 import { ModelExport } from '../models/ModelExport';
 import type { Decision } from './ImprovementDecision';
+import type { Outcome } from './evaluation-summary';
+import { t, type MessageKey } from '../../i18n';
 
 interface ClassificationScore { accuracy: number | null; macro_f1: number | null; confusion_matrix?: number[][] }
 interface ChangedCase { case_id: string; expected_output: string; candidate_output: string; baseline_output: string; change: string }
@@ -11,6 +13,8 @@ interface MeasuredResources { queue_seconds: number | null; execution_seconds: n
 export interface DecisionReport {
   available: boolean; reason?: string; candidate?: ClassificationScore; baseline?: ClassificationScore;
   case_changes?: { improved: number; regressed: number; unchanged: number; changed_cases?: ChangedCase[] };
+  /** The shared outcome for these paired answers, decided by the server. */
+  result?: { outcome: Outcome; cases: number; wins: number; losses: number; p_value: number } | null;
   complete_cases: number; total_cases: number; accuracy_delta: number | null; accuracy_delta_interval: [number, number] | null;
   labels: string[]; training_run_id?: string | null; export_available?: boolean;
   uncertainty_method?: string; resource_evidence?: { device?: string; prompt_format?: string; runtime?: string; decoding?: string; training?: MeasuredResources; evaluation?: MeasuredResources; peak_memory_bytes?: number | null; basis?: string };
@@ -28,9 +32,10 @@ export function ImprovementReport({ report, runId, candidateName, baselineName }
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
   }
   return <section className="improvement-report" aria-labelledby="improvement-report-title">
-    <header data-ui="section-header"><div><h3 id="improvement-report-title">Did the candidate improve?</h3><p>{report.complete_cases} of {report.total_cases} paired cases complete.</p></div>
+    <header data-ui="section-header"><div><h3 id="improvement-report-title">Candidate and baseline on the same cases</h3><p>{report.complete_cases} of {report.total_cases} paired cases complete.</p></div>
       <div data-ui="actions"><Button type="button" disabled={!report.available} onClick={download}>Download decision report</Button></div></header>
     {!report.available ? <Notice as="p">{report.reason || 'Complete the verified candidate and baseline comparison to review this report.'}</Notice> : <>
+      {report.result && <p><strong>{t(`evs.outcome.${report.result.outcome}` as MessageKey)}.</strong> {t(`evs.short.${report.result.outcome}` as MessageKey, { wins: report.result.wins, losses: report.result.losses, cases: report.result.cases })}</p>}
       <div className="table-scroll"><RecordTable><caption>Classification on the same held-out cases</caption><thead><tr><th scope="col">Measure</th><th scope="col">{candidateName}</th><th scope="col">{baselineName}</th></tr></thead><tbody>
         <tr><th scope="row">Accuracy</th><td>{percentage(report.candidate?.accuracy)}</td><td>{percentage(report.baseline?.accuracy)}</td></tr>
         <tr><th scope="row">Macro-F1</th><td>{score(report.candidate?.macro_f1)}</td><td>{score(report.baseline?.macro_f1)}</td></tr>
@@ -38,7 +43,7 @@ export function ImprovementReport({ report, runId, candidateName, baselineName }
       <p>Accuracy change: <strong>{typeof report.accuracy_delta === 'number' ? `${report.accuracy_delta > 0 ? '+' : ''}${(report.accuracy_delta * 100).toFixed(1)} percentage points` : 'Not reported'}</strong>.
         {report.accuracy_delta_interval && <> Recorded interval: {(report.accuracy_delta_interval[0] * 100).toFixed(1)} to {(report.accuracy_delta_interval[1] * 100).toFixed(1)} points.</>}</p>
       {report.case_changes && <p>{report.case_changes.improved} improved · {report.case_changes.regressed} regressed · {report.case_changes.unchanged} unchanged cases.</p>}
-      <p className="muted">Review changed cases and the sample count before deciding. A small evaluation can expose failures without establishing a broad quality claim.</p>
+      <p className="muted">Review the changed cases before deciding. The change in points alone does not show which model is better.</p>
       <dl className="comparison-resources" aria-label="Measured evaluation resources">
         <div><dt>Evaluation elapsed time</dt><dd>{elapsed(report.resource_evidence?.evaluation?.execution_seconds)}</dd></div>
         <div><dt>Committed evaluation usage</dt><dd>{report.resource_evidence?.evaluation?.usage_available && report.resource_evidence.evaluation.usage.length

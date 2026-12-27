@@ -220,7 +220,7 @@ class ConnectedTeacherTests(BuildFixture):
         build = pipeline.advance(self.start().pk)
         self.assertEqual((build.status, build.step, build.error), ('running', 'hold_out', ''))
         self.assertEqual(build.teacher_model, self.target)
-        self.assertEqual(sum(e['status'] == 'verified' for e in build.examples), 12)
+        self.assertEqual(sum(e['status'] == 'verified' for e in build.examples), 42)
 
     def test_chat_without_a_device_reaches_the_provider(self):
         body = {'model': self.target, 'messages': [{'role': 'user', 'content': 'hello'}]}

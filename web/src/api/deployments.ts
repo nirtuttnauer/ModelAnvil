@@ -2,7 +2,8 @@ import { apiRequest } from './client.ts';
 import { connectionSnippet, type ConnectApp } from './connect-apps.ts';
 
 /** A stable model name apps call on the chat API; redeploying points it at a newer version. */
-export interface DeploymentHistory { model_version_id: string; model_name: string; revision_no: number; action: 'deploy' | 'settings' | 'rollback' | 'canary'; actor: string; at: string }
+export interface DeploymentHistory { model_version_id: string; model_name: string; revision_no: number; action: 'deploy' | 'settings' | 'rollback' | 'canary'; actor: string; at: string;
+  /** Set when a person deployed a model whose blind test had not shown it to be better: that outcome. */ chosen_by?: 'person'; unproven?: 'worse' | 'no_clear_difference' | 'too_few_cases' }
 export interface Deployment {
   deployment_id: string; name: string; model: string; model_version_id: string; model_version: number; model_name: string; revision_no: number;
   system_prompt: string; temperature: number | null; max_tokens: number | null; history: DeploymentHistory[]; can_roll_back: boolean;
@@ -56,8 +57,10 @@ export function deploymentSnippet(app: Extract<ConnectApp, 'curl' | 'python'>, b
   return connectionSnippet(app, { baseUrl, model: { id: deployment.name, name: deployment.model_name }, key });
 }
 
+const UNPROVEN = { worse: 'the blind test found it worse than the base model', no_clear_difference: 'the blind test found no clear difference', too_few_cases: 'the blind test had too few cases to tell' };
+
 export function historyLabel(entry: DeploymentHistory): string {
   const verb = entry.action === 'rollback' ? 'Rolled back to' : entry.action === 'settings' ? 'Updated settings for'
     : entry.action === 'canary' ? 'Promoted after a canary:' : 'Deployed';
-  return `${verb} ${entry.model_name} v${entry.revision_no}`;
+  return `${verb} ${entry.model_name} v${entry.revision_no}${entry.unproven ? `, chosen by a person: ${UNPROVEN[entry.unproven]}` : ''}`;
 }

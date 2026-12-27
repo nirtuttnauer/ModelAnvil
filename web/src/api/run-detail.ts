@@ -132,6 +132,9 @@ export interface TrainingReport {
     baseline_metrics: { key: string; slice_name: string; value: number | null; sample_count: number; uncertainty_interval?: unknown }[];
     comparison: { compatible: boolean; reason: string };
     case_coverage: { completed: number; missing: number | null; failed: number; total: number | null };
+    /** The shared outcome, decided by the server. */
+    result?: { outcome: 'better' | 'worse' | 'no_clear_difference' | 'too_few_cases' | null; cases: number; wins: number | null; losses: number | null; p_value: number | null; reason: string;
+      slices: { slice: string; outcome: 'better' | 'worse' | 'no_clear_difference' | 'too_few_cases' }[] };
   } | null;
   recipe: {
     method: string;

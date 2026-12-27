@@ -21,7 +21,9 @@
 .passport-stamp-value { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
 .passport-stamp-detail { font-size: var(--type-13); color: var(--text-secondary); overflow-wrap: anywhere; }
 .passport-stamp-warn { display: inline-flex; align-items: center; gap: var(--space-4); font-size: var(--type-13); color: var(--caution); }
-.passport-lineage h4 { display: flex; align-items: center; gap: var(--space-6); margin: 0; font-size: var(--type-14); }
+.passport-test { display: grid; gap: var(--space-12); }
+.passport-test > p { margin: 0; }
+.passport-test h4, .passport-lineage h4 { display: flex; align-items: center; gap: var(--space-6); margin: 0; font-size: var(--type-14); }
 .passport-lineage > p { margin: 2px 0 var(--space-10); font-size: var(--type-13); }
 .passport-lineage ol { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: var(--space-8); align-items: stretch; }
 .passport-lineage li { display: grid; gap: 2px; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-10);

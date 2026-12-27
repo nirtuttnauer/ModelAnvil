@@ -221,4 +221,5 @@ def result_of(run):
     """The shared outcome of one evaluation in short: what pages and agents show. ``outcome`` is None when nothing can be compared."""
     report = report_for_run(run)
     return {'outcome': report['outcome'], 'cases': report['sample_count'], 'wins': report['wins'], 'losses': report['losses'],
-            'p_value': report['p_value'], 'reason': report['gate']['reason'], 'regressed_slices': report['regressed_slices']}
+            'p_value': report['p_value'], 'reason': report['gate']['reason'],
+            'slices': [{'slice': row['slice'], 'outcome': row['outcome']} for row in report['slices']]}

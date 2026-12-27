@@ -166,9 +166,9 @@ export function ModelShowdown({ token }: { token: string }) {
         <Stat label={t('showdown.tps')} value={formatRate(smallSummary.tokensPerSecond)} hint={`${formatRatio(ratio(smallSummary.tokensPerSecond, bigSummary.tokensPerSecond, false))} · ${t('showdown.bigValue', { value: formatRate(bigSummary.tokensPerSecond) })}`}
           tone={(ratio(smallSummary.tokensPerSecond, bigSummary.tokensPerSecond, false) ?? 0) >= 1.05 ? 'success' : 'neutral'} />
         <Stat label={t('showdown.full')} value={formatSeconds(smallSummary.totalSeconds)} hint={t('showdown.median', { value: formatSeconds(bigSummary.totalSeconds) })} />
-        {quality.graded > 0 && <Stat label={t('showdown.quality')} value={`${Math.round(quality.kept / quality.graded * 100)}%`} hint={t('showdown.judgedGood', { kept: String(quality.kept), graded: String(quality.graded) })}
-          tone={quality.kept / quality.graded >= 0.85 ? 'success' : quality.kept / quality.graded >= 0.6 ? 'caution' : 'error'} />}
+        {quality.graded > 0 && <Stat label={t('showdown.quality')} value={`${Math.round(quality.kept / quality.graded * 100)}%`} hint={t('showdown.judgedGood', { kept: String(quality.kept), graded: String(quality.graded) })} />}
       </StatRow>
+      {quality.graded > 0 && <p className="muted">{t('showdown.notAVerdict')}</p>}
       <div className="table-scroll" tabIndex={0}><RecordTable className="showdown-cost">
         <caption>{t('showdown.monthly')}</caption>
         <thead><tr><th>{t('showdown.requests')}</th><th>{t('showdown.bigHosted')}</th><th>{t('showdown.smallLocal')}</th><th>{t('showdown.saved')}</th></tr></thead>
