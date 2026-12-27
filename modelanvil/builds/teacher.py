@@ -272,7 +272,8 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
 
     ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
     starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
-    ``taken()`` returns messages kept elsewhere, such as the blind test's: a near-copy of one is dropped like any other.
+    ``taken()`` returns messages kept elsewhere, such as the blind test's: a near-copy of one is dropped like any other,
+    and the teacher never sees them, because a person may have written them.
     """
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
@@ -293,7 +294,9 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
             message = clean_message(chat(generator_messages(brief, cell, objections, previous), 96, 0.9))
             copy = _copied(message, examples, others)
             if copy and attempt == 0:
-                message = clean_message(chat(generator_messages(brief, cell, avoid=copy), 96, 0.9))
+                # The teacher is only shown its own message. One kept elsewhere may be a person's words, and the teacher may be an outside service.
+                own = copy if any(e['input'] == copy for e in examples) else ''
+                message = clean_message(chat(generator_messages(brief, cell, avoid=own), 96, 0.9))
                 copy = _copied(message, examples, others)
             if not message or copy:
                 example.update(input=message, status='repeat' if copy else 'failed')

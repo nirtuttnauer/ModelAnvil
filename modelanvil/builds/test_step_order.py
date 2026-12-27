@@ -97,6 +97,24 @@ class StepOrderTests(BlindTestCase):
         self.assertEqual(build.examples[0]['status'], 'repeat')
         self.assertNotIn(copied[0], [e['input'] for e in build.examples if e.get('split') == 'train'])
 
+    def test_the_teacher_is_never_shown_a_test_case(self):
+        chat, prompts, private = fake_chat(), [], 'Our client Dana Example owes invoice 5521 since March'
+
+        def writes_the_same_thing(messages, max_tokens, temperature):
+            build = ModelBuild.all_objects.get()
+            if build.status == 'waiting':
+                prompts.append(str(messages))
+                if 'write the one message they send' in messages[0]['content'] and len(prompts) < 3:
+                    return private
+            return chat(messages, max_tokens, temperature)
+        self.teacher(writes_the_same_thing)
+        build = self.open_test()
+        self.patch_case('c1', {'input': private})
+        build = pipeline.advance(build.pk)
+        self.assertIn('repeat', [e['status'] for e in build.examples])
+        self.assertTrue(prompts)
+        self.assertFalse([p for p in prompts if 'Dana' in p])
+
     def test_a_test_that_is_due_goes_before_a_long_writing_step(self):
         chat, started = fake_chat(), []
 
