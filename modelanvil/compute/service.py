@@ -14,6 +14,7 @@ from modelanvil.compute.models import ComputeAllocation as Allocation
 from modelanvil.compute.plugins import PluginError, ProviderError, compute_provider, definition, validate_configuration
 from modelanvil.compute.remote_gpu import RemoteGPUConfig, RemoteGPUError, validate_cold_pull_estimate
 from modelanvil.core.models import record_audit
+from modelanvil.core.privacy import PrivacyRefused, refuse_when_offline
 from modelanvil.core.ids import uuid7
 from modelanvil.identity.models import Tenant
 from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerCredential, generate_worker_credential
@@ -55,6 +56,11 @@ def _validate_bootstrap(entry):
 
 def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, policy_id, actor_id=None, actor_kind="system"):
     entry, digest = definition(plugin_id, tenant_id, "compute")
+    try:
+        # Checking on and stopping a machine that is already rented still works offline, so it cannot run up a bill.
+        refuse_when_offline("Renting a computer")
+    except PrivacyRefused as exc:
+        raise PluginError(str(exc)) from None
     validate_configuration(entry["configuration_schema"], spec)
     remote_gpu = _validate_bootstrap(entry)
     task_entry, task_digest = None, None

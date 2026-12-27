@@ -7,9 +7,9 @@ services:
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-modelanvil}
       POSTGRES_USER: ${POSTGRES_USER:-modelanvil}
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-modelanvil_secret}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Copy .env.example to .env and set it}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - postgres_data:/var/lib/postgresql/data
     healthcheck:
@@ -23,10 +23,10 @@ services:
     container_name: modelanvil-rabbitmq
     environment:
       RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER:-modelanvil}
-      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-modelanvil_secret}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:?Copy .env.example to .env and set it}
     ports:
-      - "5672:5672"
-      - "15672:15672"
+      - "127.0.0.1:5672:5672"
+      - "127.0.0.1:15672:15672"
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
     healthcheck:
@@ -39,8 +39,8 @@ services:
     image: chrislusf/seaweedfs:latest
     container_name: modelanvil-storage
     ports:
-      - "8333:8333"
-      - "9333:9333"
+      - "127.0.0.1:8333:8333"
+      - "127.0.0.1:9333:9333"
     command: "server -s3 -dir=/data"
     volumes:
       - seaweedfs_data:/data
@@ -59,12 +59,13 @@ services:
         condition: service_started
     environment:
       DJANGO_SETTINGS_MODULE: modelanvil.settings
-      DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:-modelanvil_secret}@postgres:5432/${POSTGRES_DB:-modelanvil}
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:-modelanvil_secret}@rabbitmq:5672//
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Copy .env.example to .env and set it}
+      DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:?Copy .env.example to .env and set it}@postgres:5432/${POSTGRES_DB:-modelanvil}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:?Copy .env.example to .env and set it}@rabbitmq:5672//
       S3_ENDPOINT_URL: http://seaweedfs:8333
       S3_BUCKET_NAME: modelanvil-artifacts
     ports:
-      - "8000:8000"
+      - "127.0.0.1:8000:8000"
     command: ["sh", "-c", "python manage.py migrate && python manage.py runserver 0.0.0.0:8000"]
 
   worker:
@@ -79,8 +80,9 @@ services:
         condition: service_healthy
     environment:
       DJANGO_SETTINGS_MODULE: modelanvil.settings
-      DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:-modelanvil_secret}@postgres:5432/${POSTGRES_DB:-modelanvil}
-      RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:-modelanvil_secret}@rabbitmq:5672//
+      DJANGO_SECRET_KEY: ${DJANGO_SECRET_KEY:?Copy .env.example to .env and set it}
+      DATABASE_URL: postgres://${POSTGRES_USER:-modelanvil}:${POSTGRES_PASSWORD:?Copy .env.example to .env and set it}@postgres:5432/${POSTGRES_DB:-modelanvil}
+      RABBITMQ_URL: amqp://${RABBITMQ_USER:-modelanvil}:${RABBITMQ_PASSWORD:?Copy .env.example to .env and set it}@rabbitmq:5672//
     command: ["python", "manage.py", "run_executor"]
 
 volumes:

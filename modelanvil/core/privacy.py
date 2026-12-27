@@ -46,15 +46,29 @@ def project_policy(tenant, project):
     mcp = installed_mcp(tenant, project)
     allowed_mcp = [v for v in (policy.mcp_targets if policy else []) if v in {m['id'] for m in mcp if m['available']}]
     allowed = [value for value in (policy.external_generation_targets if policy else []) if value in {p['id'] for p in providers}]
-    return {'offline': settings.MODELANVIL_OFFLINE or bool(policy and policy.offline),
+    offline = settings.MODELANVIL_OFFLINE or bool(policy and policy.offline)
+    # A connected model an administrator ticked may write training examples and judge them (modelanvil/builds/pipeline.py),
+    # so both answers follow from the same two settings.
+    outside_models = bool(allowed) and not offline
+    return {'offline': offline,
         'acquisition_origins': [v for v in (policy.acquisition_origins if policy else installed) if v in installed],
         'installation_origins': installed,
         'measurement_retention_days': policy.measurement_retention_days if policy else 30,
-        'external_judges': False, 'external_generation': bool(allowed) and not (settings.MODELANVIL_OFFLINE or bool(policy and policy.offline)),
+        'external_judges': outside_models, 'external_generation': outside_models,
         'external_generation_targets': allowed, 'installed_generation_targets': providers, 'external_analytics': False,
         'mcp_targets': allowed_mcp, 'installed_mcp_targets': mcp, 'code_execution': bool(policy and policy.code_execution),
         'support_upload': False, 'diagnostic_content_collection': False,
         'product_history_retention': 'Retained until explicitly deleted through the authorized product APIs.'}
+
+
+def refuse_when_offline(what, tenant=None, project=None):
+    """Stop an outside call that has no destination of its own to check. ``what`` starts the sentence the person reads."""
+    if settings.MODELANVIL_OFFLINE:
+        raise PrivacyRefused(f'{what} needs the internet, and this installation is offline (MODELANVIL_OFFLINE=1).')
+    if tenant and project:
+        from modelanvil.core.models import ProjectPrivacyPolicy
+        if ProjectPrivacyPolicy.all_objects.filter(tenant_id=tenant, project_id=project, offline=True).exists():
+            raise PrivacyRefused(f'{what} needs the internet, and this project is offline. An administrator can change that in Privacy settings.')
 
 
 @contextmanager
@@ -68,7 +82,8 @@ def acquisition_scope(tenant, project, *, public_provisioning=False):
 
 def require_destination(url, *, purpose='acquisition'):
     if purpose != 'acquisition':
-        raise PrivacyRefused('External judges, generation, analytics and support uploads are not supported. Use local processing.')
+        raise PrivacyRefused('This connection may only read approved sources. Text for a connected model goes through the models an '
+                             'administrator allowed in Privacy settings; ModelAnvil sends no analytics or support uploads.')
     scope = _scope.get()
     tenant, project, public = scope if scope is not None else (get_active_tenant(), get_active_project(), False)
     policy = project_policy(tenant, project)

@@ -250,7 +250,7 @@ docker compose -f compose.yaml up --build
 
 This starts the development browser at `http://localhost:5173`, the API at `http://localhost:8000` and the SeaweedFS S3 endpoint at `http://localhost:8333`, alongside PostgreSQL, RabbitMQ, the outbox publisher and the lease reconciler. The database and object store use named volumes. `docker compose -f compose.yaml down` stops the stack; adding `-v` deletes its persisted volumes.
 
-The Compose reference uses development credentials and Django's development server. Keep it local. Its ports listen on `127.0.0.1` only. Setting `MODELANVIL_BIND_ADDRESS=0.0.0.0` exposes the stack to your network, together with its development credentials and debug mode. With no email delivery configured, password reset never returns the code in the response. To get the code back in a local debug run, set `MODELANVIL_SHOW_RESET_CODE=1`. TLS, production secrets, backups and availability need an operator's deployment design. Managed S3 behavior and broader operational readiness remain unqualified.
+The first start makes private secrets for the database, the message broker, the file store and saved connections, and keeps them in a volume. An older stack gets them on its next start: saved connections are re-encrypted and nothing has to be entered again. The stack still uses a development sign-in and Django's development server. Keep it local. Its ports listen on `127.0.0.1` only. Setting `MODELANVIL_BIND_ADDRESS=0.0.0.0` exposes the stack to your network, together with its development sign-in and debug mode. With no email delivery configured, password reset never returns the code in the response. To get the code back in a local debug run, set `MODELANVIL_SHOW_RESET_CODE=1`. TLS, production secrets, backups and availability need an operator's deployment design. Managed S3 behavior and broader operational readiness remain unqualified.
 
 ### Worker and transfer reference
 
@@ -313,3 +313,5 @@ The [engineering planning pack](docs/engineering/README.md) and [implementation 
 ## License and contributions
 
 ModelAnvil is released under the [Apache License 2.0](LICENSE); see [NOTICE](NOTICE). Model weights, datasets and third-party packages retain their own licenses. See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, checks, pull request guidance and how releases are cut, and [CHANGELOG.md](CHANGELOG.md) for what changed in each version.
+
+Found a security problem? [Report it privately](SECURITY.md).

@@ -11,7 +11,13 @@ from __future__ import annotations
 
 import os
 import json
+import sys
 from pathlib import Path
+
+from modelanvil.core.installation_secrets import django_secret, load_secret_files, refuse_public_default
+
+# Containers get these as files (NAME_FILE=/path) so that no secret sits in a Compose file.
+load_secret_files(os.environ, ('DJANGO_SECRET_KEY', 'MODELANVIL_SECRETS_KEY', 'DATABASE_PASSWORD', 'MODELANVIL_S3_SECRET_KEY', 'RABBITMQ_URL'))
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 # Writable state (SQLite database, media, artifacts, downloaded models). It defaults to the
@@ -69,12 +75,10 @@ if not isinstance(MODELANVIL_HUB_TOKENS, dict) or any(not isinstance(v, str) or 
 # ---------------------------------------------------------------------------
 # Secrets & environment
 # ---------------------------------------------------------------------------
-# Development default only. The deploy system check rejects this value when DEBUG is off.
-SECRET_KEY = os.environ.get(
-    "DJANGO_SECRET_KEY",
-    "insecure-development-key-change-me-in-production",
-)
 DEBUG = os.environ.get("DJANGO_DEBUG", "1") == "1"
+# A local installation without DJANGO_SECRET_KEY makes its own in <MODELANVIL_HOME>/secret-key on first start.
+# Values published in this repository are refused in every mode.
+SECRET_KEY = django_secret(os.environ, home=MODELANVIL_HOME, debug=DEBUG, command=sys.argv[1] if len(sys.argv) > 1 else "")
 MODELANVIL_SELF_SERVICE_ACCOUNTS = os.environ.get("MODELANVIL_SELF_SERVICE_ACCOUNTS", "1" if DEBUG else "0") == "1"
 MODELANVIL_SEND_RESET_EMAIL = os.environ.get("MODELANVIL_SEND_RESET_EMAIL", "").lower() in {"1", "true", "yes"}
 MODELANVIL_SEND_INVITE_EMAIL = os.environ.get("MODELANVIL_SEND_INVITE_EMAIL", "").lower() in {"1", "true", "yes"}
@@ -331,7 +335,7 @@ MODELANVIL_MCP_ALLOWED_ORIGINS = [v.strip() for v in os.environ.get('MODELANVIL_
 # Remote MCP servers people connect from Settings. Credentials are sealed with a key derived from
 # MODELANVIL_SECRETS_KEY (falls back to SECRET_KEY). MODELANVIL_MCP_CONNECT_ORIGINS, when set, is the only
 # list of origins that may be connected; private addresses need MODELANVIL_MCP_ALLOW_PRIVATE.
-MODELANVIL_SECRETS_KEY = os.environ.get('MODELANVIL_SECRETS_KEY', '')
+MODELANVIL_SECRETS_KEY = refuse_public_default('MODELANVIL_SECRETS_KEY', os.environ.get('MODELANVIL_SECRETS_KEY', ''))
 MODELANVIL_MCP_CONNECT_ORIGINS = [v.strip().rstrip('/') for v in os.environ.get('MODELANVIL_MCP_CONNECT_ORIGINS', '').split(',') if v.strip()]
 MODELANVIL_MCP_ALLOW_PRIVATE = os.environ.get('MODELANVIL_MCP_ALLOW_PRIVATE', '').lower() in ('1', 'true', 'yes')
 MODELANVIL_WEB_SEARCH = json.loads(os.environ.get('MODELANVIL_WEB_SEARCH') or '{}')

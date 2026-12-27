@@ -2,23 +2,20 @@
 
 from django.core.checks import Error, Tags, register
 
-# Kept in sync with the development default in modelanvil.settings.
-INSECURE_DEFAULT_SECRET_KEY = "insecure-development-key-change-me-in-production"
+from modelanvil.core.installation_secrets import NEW_SECRET, is_public_default
 
 
-@register(Tags.security, deploy=True)
-def check_debug_off_rejects_default_secret_key(app_configs, **kwargs):
-    """Fail deploy checks when DEBUG is off and the development key is still set."""
+@register(Tags.security)
+def check_secrets_are_private(app_configs, **kwargs):
+    """Refuse secrets that anyone can read in this repository, whatever settings module is used."""
     from django.conf import settings
 
-    if settings.DEBUG:
-        return []
-    if settings.SECRET_KEY == INSECURE_DEFAULT_SECRET_KEY:
-        return [
-            Error(
-                "Refusing the insecure development SECRET_KEY while DJANGO_DEBUG is off.",
-                hint="Set DJANGO_SECRET_KEY to a unique secret before running with DJANGO_DEBUG=0.",
-                id="modelanvil.E001",
-            )
-        ]
-    return []
+    return [
+        Error(
+            f"{name} is an example value from the ModelAnvil source code, so it protects nothing.",
+            hint=f"Set {variable} to a value of your own, for example from: {NEW_SECRET}",
+            id="modelanvil.E001",
+        )
+        for name, variable in (("SECRET_KEY", "DJANGO_SECRET_KEY"), ("MODELANVIL_SECRETS_KEY", "MODELANVIL_SECRETS_KEY"))
+        if is_public_default(getattr(settings, name, "") or "")
+    ]

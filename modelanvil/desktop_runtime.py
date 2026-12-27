@@ -136,6 +136,8 @@ def start_install() -> dict:
     supported, detail = platform_support()
     if not supported:
         raise ValueError(detail)
+    from modelanvil.core.privacy import refuse_when_offline
+    refuse_when_offline('The training runtime download')
     if not _lock.acquire(blocking=False):
         return status()
     target = runtime_dir()

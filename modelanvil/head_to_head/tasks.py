@@ -9,6 +9,7 @@ import csv
 import hashlib
 import io
 import json
+import os
 import random
 import re
 import urllib.request
@@ -77,6 +78,8 @@ class Task:
         url = self.spec.files[role]
         path = self.cache / self.spec.name / f'{role}.csv'
         if not path.exists():
+            if os.environ.get('MODELANVIL_OFFLINE') == '1':
+                raise SystemExit('This installation is offline (MODELANVIL_OFFLINE=1), so the test data cannot be downloaded.')
             path.parent.mkdir(parents=True, exist_ok=True)
             with urllib.request.urlopen(url, timeout=60) as response:  # noqa: S310 - pinned https URL
                 path.write_bytes(response.read())

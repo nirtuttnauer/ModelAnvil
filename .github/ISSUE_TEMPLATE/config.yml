@@ -1,0 +1,9 @@
+# The page people see at "New issue". Security reports go to the private form, never to a public issue.
+blank_issues_enabled: true
+contact_links:
+  - name: Security problem (private)
+    url: https://github.com/nirtuttnauer/ModelAnvil/security/advisories/new
+    about: Only the maintainer can read it. Everything else on this page is public, so never paste passwords, API keys or private data there.
+  - name: What to expect after a security report
+    url: https://github.com/nirtuttnauer/ModelAnvil/blob/main/SECURITY.md
+    about: Which versions get fixes, how soon you get an answer, and how to test safely.

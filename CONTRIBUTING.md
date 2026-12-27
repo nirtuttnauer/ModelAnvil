@@ -2,6 +2,8 @@
 
 Bug reports and pull requests are welcome. For a bug report, include reproduction steps, expected behavior, and your Python/Node versions. Remove credentials, private datasets, and identifying logs before sharing them.
 
+Found a security problem? Do not open a public issue. [Report it privately](SECURITY.md); that page also says when you get an answer.
+
 ## Development setup
 
 Follow the [local setup](README.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:
