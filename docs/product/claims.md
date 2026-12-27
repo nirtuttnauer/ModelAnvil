@@ -1,5 +1,5 @@
 ---
-wording_status: proposed
+wording_status: approved
 ---
 # What we say about ModelAnvil
 
@@ -11,11 +11,13 @@ Last checked: 27 December 2026.
 
 > **Your examples, your test, your model.**
 
-Status: proposed, waiting for the owner's approval. When it is approved, write the date here and set `wording_status` above to `approved`.
+Status: approved by the owner on 27 December 2026, with the sentence below, the list on this page and the GitHub description.
 
 The sentence that follows it:
 
 > ModelAnvil trains a small language model for one job on your own computer, then gives it an honest test of whether it got better.
+
+On GitHub, the description is "Train a small language model for one job on your own computer, then test honestly whether it got better." The topics are small-language-models, fine-tuning, llm, local-llm, lora, llm-evaluation, apple-silicon, self-hosted, mcp and desktop-app.
 
 ## Sentences we use
 
