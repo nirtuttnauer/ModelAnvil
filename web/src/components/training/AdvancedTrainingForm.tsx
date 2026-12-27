@@ -13,6 +13,9 @@ import { ContinuedCorpusBuilder } from '../datasets/ContinuedCorpusBuilder';
 import { useState } from 'react';
 import { TrainingPresetPicker } from './TrainingPresetPicker';
 import { DistillationPanel } from './DistillationPanel';
+import { ArchitectureBuilder } from './ArchitectureBuilder';
+import { BLOCK_PRESETS, architectureFields, type BlockSpec } from '../../api/architecture-blocks';
+import { isScaleModel } from '../../api/scale-training';
 import { t } from '../../i18n';
 
 /** Every input of a run, editing the same draft as the wizard. */
@@ -32,6 +35,15 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
   const capability = selectedModel?.capabilities?.train;
   const registeredRevision = datasetRevisions.find(revision => String(revision.id) === selectedDataset);
   const worker = mode === 'worker';
+  // Building a model from zero runs on the any-model runtime, which is experimental: when it is off, no model is
+  // trainable by it, so the worker option and the builder stay hidden.
+  const scratchOnWorker = models.some(isScaleModel);
+  const [, setArchLayers] = draft.field('archLayers'), [, setArchHeads] = draft.field('archHeads'), [, setArchEmbd] = draft.field('archEmbd');
+  const [archSpec, setArchSpec] = draft.field('archSpec');
+  const blockSpec: BlockSpec = (() => {
+    if (archSpec) { try { return JSON.parse(archSpec) as BlockSpec; } catch { /* fall back to the preset */ } }
+    return BLOCK_PRESETS['hammerhead-nano'] as BlockSpec;
+  })();
   return <div className="training-advanced">
     <TrainingPresetPicker token={token} draft={draft} refreshKey={refreshKey} />
     <h2 className="training-full">{t('train.form.heading')}</h2>
@@ -42,8 +54,18 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       {worker && <option value="lora_adapter">{t('train.method.loraGpu')}</option>}
       {worker && <option value="qlora_adapter">{t('train.method.qloraApple')}</option>}
       {worker && <option value="continued_pretraining">{t('train.method.continuedGpu')}</option>}
+      {worker && scratchOnWorker && <option value="scratch_pretraining">{t('train.method.scratch')}</option>}
       {!worker && <><option value="lora_adapter">{t('train.method.lora')}</option><option value="continued_pretraining">{t('train.method.continued')}</option><option value="scratch_pretraining">{t('train.method.scratch')}</option></>}
     </Select>
+    {worker && scratchOnWorker && recipe === 'scratch_pretraining' && <div className="training-full">
+      <ArchitectureBuilder value={blockSpec} onChange={next => {
+        setArchSpec(JSON.stringify(next));
+        const fields = architectureFields(next);
+        setArchLayers(String(fields.n_layer));
+        setArchHeads(String(fields.n_head));
+        setArchEmbd(String(fields.n_embd));
+      }} />
+    </div>}
     <Select label={t('train.form.tokenizer')} required value={tokenizer} onChange={e => setTokenizer(e.target.value)} hint={<a href="#models">{t('train.form.tokenizerHint')}</a>}>
       <option value="">{t('train.form.selectTokenizer')}</option>
       {tokenizers.map(tok => <option key={tok.tokenizer_id} value={tok.id}>{tok.name} · r{tok.revision_no}{tok.vocabulary_size ? ` (${t('train.form.vocab', { size: tok.vocabulary_size })})` : ''}</option>)}

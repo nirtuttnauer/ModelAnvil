@@ -45,6 +45,7 @@ Numbers in parentheses are pull requests.
 - Get started offers "Open labeling": label a sample campaign and export the result without setting up a model. (320)
 
 - Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
+- Experimental, off by default (`MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1`): build a small model from zero. Fine-tune > Advanced settings has an architecture builder: start from a preset, stack attention and feed-forward blocks, set the width, repeats and context, and see the layer count before you start. The run makes a random-start model from that stack and trains it on a local worker. How it works: [architecture blocks](docs/architecture-blocks.md). (NNN)
 
 ### Fixed
 

@@ -56,7 +56,7 @@ QUANTIZATION_PACKAGE = 'bitsandbytes'
 TRAINER = Path(__file__).with_name('scale') / 'trainer.py'
 LIMITS = {'rows': 200_000, 'steps': 200_000, 'sequence_tokens': planner.MAX_SEQUENCE, 'memory_bytes': 8 * 1024**3,
           'gpu_memory_bytes': 0, 'devices': 64, 'checkpoints': 50}
-RECIPES = {'full_sft': 'full', 'lora_adapter': 'lora', 'qlora_adapter': 'qlora'}
+RECIPES = {'full_sft': 'full', 'lora_adapter': 'lora', 'qlora_adapter': 'qlora', 'scratch_pretraining': 'full'}
 OPTIMIZER = {'algorithm': 'adamw', 'beta1': 0.9, 'beta2': 0.999, 'epsilon': 1e-8}
 DEFAULTS = {'learning_rate': None, 'weight_decay': None, 'warmup_steps': None, 'scheduler': 'cosine', 'precision': None,
             'micro_batch_size': 1, 'gradient_accumulation_steps': 8, 'sequence_length': 2048, 'packing': False,
@@ -236,7 +236,14 @@ def validate_settings(raw, *, recipe_type='lora_adapter', steps=None, config=Non
     if value['precision'] is None:
         value['precision'] = 'fp32' if backend == 'cpu' else 'bf16'
     if value['learning_rate'] is None:
-        value['learning_rate'] = 2e-5 if method == 'full' else 2e-4
+        if recipe_type == 'scratch_pretraining':
+            # Fine-tuning rates barely move a randomly initialized model. A scratch
+            # run starts from noise, so default from the model's size instead.
+            parameters = (planner.parameter_counts(planner.shape_from_config(config))['total']
+                          if config is not None else 0)
+            value['learning_rate'] = 3e-3 if 0 < parameters <= 50_000_000 else 3e-4 if parameters <= 1_500_000_000 else 1e-4
+        else:
+            value['learning_rate'] = 2e-5 if method == 'full' else 2e-4
     if value['weight_decay'] is None:
         value['weight_decay'] = 0.01 if method == 'full' else 0.0
     if value['warmup_steps'] is None:
@@ -590,12 +597,13 @@ def _write_rows(path, rows):
 
 def execute_training(run, context):
     from modelanvil.runners.models import RunnerManifest
+    from modelanvil.runners.training.registry import resolve_inputs as registry_resolve_inputs
     from modelanvil.device_admission import device_lease
     pins = run.hardware_config['pins']
     if not context.heartbeat(progress=run.current_step / run.total_steps):
         return
     runner = RunnerManifest.all_objects.get(manifest_id=pins['runner_id'], tenant_id=run.tenant_id)
-    inputs = resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
+    inputs = registry_resolve_inputs(dataset=run.dataset_revision, base=run.base_model_version, tokenizer=run.tokenizer_version,
         runner=runner, pool=run.pool, tenant=run.tenant_id, project=run.project_id, steps=run.total_steps, require_capacity=False,
         recipe_type=run.recipe_type, initialization_seed=run.initialization_seed, hyperparameters=run.hyperparameters)
     if inputs['pins'] != pins or context.attempt.worker_id != pins['worker_id']:
@@ -795,13 +803,24 @@ def finalize_job(job, status):
             raise ValueError('Exported checkpoint lineage changed.')
         base = run.base_model_version
         pins = run.hardware_config['pins']
-        source = {**(pins.get('source') or {}), 'fine_tuned_by_run': str(run.run_id)}
+        if base is None:
+            # Scratch runs carry no base on the record; the resolver materialized and pinned one.
+            base = ModelVersion.all_objects.filter(model_version_id=pins.get('base_id')).first()
+        if base is None:
+            raise ValueError('The run has no base model to export from.')
+        raw_source = pins.get('source')
+        source = {**(raw_source if isinstance(raw_source, dict) else {'kind': raw_source} if raw_source else {}),
+                  'fine_tuned_by_run': str(run.run_id)}
         manifest = {'source': source, 'files': export['files'], 'format': 'safetensors'}
         payload = json.dumps(manifest, sort_keys=True).encode()
-        artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id, storage_location_id='local',
-            object_key=f'scale-training/{run.run_id}/snapshot.json', sha256=hashlib.sha256(payload).hexdigest(),
-            byte_size=len(payload), media_type='application/json')
-        upload_staged_artifact(artifact, io.BytesIO(payload), backend=artifact_storage_backend())
+        snapshot_sha, object_key = hashlib.sha256(payload).hexdigest(), f'scale-training/{run.run_id}/snapshot.json'
+        artifact = Artifact.all_objects.filter(tenant_id=run.tenant_id, object_key=object_key,
+                                               sha256=snapshot_sha).first()
+        if artifact is None:
+            artifact = Artifact.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,
+                storage_location_id='local', object_key=object_key, sha256=snapshot_sha,
+                byte_size=len(payload), media_type='application/json')
+            upload_staged_artifact(artifact, io.BytesIO(payload), backend=artifact_storage_backend())
         ref = {'artifact_id': str(artifact.artifact_id), 'sha256': artifact.sha256, 'byte_size': artifact.byte_size}
         name = (base.model.name if base.model_id else 'model')[:60]
         model = Model.all_objects.create(tenant_id=run.tenant_id, project_id=run.project_id,
@@ -833,7 +852,8 @@ def finalize_job(job, status):
 
 
 def generate_candidate_completion(bundle, prompt, max_new_tokens=8):
-    raise ValueError('Chat with the finished model from the Playground; checkpoints of this runtime are not loaded one by one.')
+    raise ValueError('Chat with the finished model in the Playground (or POST /api/v1/inference/chat/completions '
+                     'with its model version); checkpoints of this runtime are not loaded one by one.')
 
 
 def verify_external_loadable(bundle):
