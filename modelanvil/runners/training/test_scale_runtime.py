@@ -34,6 +34,24 @@ GEMMA2_2B = dict(model_type='gemma2', num_hidden_layers=26, hidden_size=2304, in
                  num_key_value_heads=4, head_dim=256, vocab_size=256000, max_position_embeddings=8192)
 PHI3_MINI = dict(model_type='phi3', num_hidden_layers=32, hidden_size=3072, intermediate_size=8192, num_attention_heads=32,
                  num_key_value_heads=32, vocab_size=32064, tie_word_embeddings=False, max_position_embeddings=4096)
+# A hybrid reference config: 40 layers, 30 linear-attention + 10 sparse-attention,
+# 256 experts (8 routed + 1 shared), four gated residual lanes, a 20.48B n-gram table and an MTP head.
+HYBRID_MOE_35B = dict(model_type='hybrid_moe', num_hidden_layers=40, hidden_size=2048, num_attention_heads=16,
+                     num_key_value_heads=2, head_dim=256, vocab_size=248320, tie_word_embeddings=False,
+                     max_position_embeddings=1_048_576, num_experts=256, num_experts_per_tok=8,
+                     moe_intermediate_size=512, shared_expert_intermediate_size=512, full_attention_interval=4,
+                     linear_num_value_heads=32, linear_num_key_heads=16, linear_value_head_dim=128,
+                     linear_key_head_dim=128, attn_output_gate=True, index_n_heads=4, index_head_dim=128,
+                     indexer_block_size=4, hc_count=4, hc_rank=256, ngram_embedding_rows=160_003_584,
+                     ngram_embedding_dim=128, ngram_heads=16, mtp_parameters=860_000_000)
+# An MLA + Engram reference config: 20-layer causal encoder + 20-layer decoder sharing its global KV,
+# MLA latents in a low-precision cache, sliding windows, mixture-of-experts and conditional memory.
+MLA_ENGRAM_REF = dict(model_type='mla_engram', num_hidden_layers=40, hidden_size=7168, num_attention_heads=128,
+                    num_key_value_heads=128, head_dim=192, vocab_size=129280, tie_word_embeddings=False,
+                    max_position_embeddings=1_048_576, n_routed_experts=384, num_experts_per_tok=6,
+                    n_shared_experts=1, moe_intermediate_size=2048, kv_lora_rank=512, qk_rope_head_dim=64,
+                    sliding_window=4096, encoder_layers=20, kv_shared_layers=20, kv_cache_dtype='fp4',
+                    engram_parameters=196_000_000_000)
 
 
 class PlannerTests(SimpleTestCase):
@@ -84,6 +102,48 @@ class PlannerTests(SimpleTestCase):
         shape = planner.shape_from_config({'model_type': 'gemma3', 'text_config': {**GEMMA2_2B, 'model_type': 'gemma3_text'}})
         self.assertEqual(shape.layers, 26)
 
+    def test_hybrid_moe_counts_match_the_reference_shape(self):
+        shape = planner.shape_from_config(HYBRID_MOE_35B)
+        self.assertEqual((shape.linear_layers, shape.sparse_layers), (30, 10))  # full_attention_interval 4
+        counts = planner.parameter_counts(shape)
+        self.assertAlmostEqual(counts['total'] / 56.82e9, 1, delta=0.01)  # stored: n-gram table and MTP included
+        self.assertAlmostEqual(counts['ngram'] / 20.48e9, 1, delta=0.01)
+        # Per token, counting the embedding table the way the Hub does (~3.8B); the paper's 3.3B excludes it.
+        self.assertAlmostEqual(counts['active'] / 3.8e9, 1, delta=0.03)
+
+    def test_hybrid_moe_cache_is_sparse_attention_plus_recurrent_state(self):
+        shape = planner.shape_from_config(HYBRID_MOE_35B)
+        cache = planner.kv_cache(shape, 1_048_576)
+        self.assertTrue(20 < cache['total'] / GIB < 21.5, cache)  # ~20 GiB QSA KV + 640 MiB indexer + 60 MiB state
+        self.assertLess(cache['linear_state'], 100 * 1024 * 1024)  # fixed GDN state, whatever the context
+        self.assertGreater(cache['indexer'], 500 * 1024 * 1024)
+        with self.assertRaises(ValueError):
+            planner.kv_cache(shape, 2_000_000)  # beyond the model's context
+
+    def test_shared_decoder_kv_and_low_precision_cache_shrink_it(self):
+        shape = planner.shape_from_config(MLA_ENGRAM_REF)
+        self.assertEqual((shape.encoder_layers, shape.kv_shared_layers, shape.kv_element_bytes), (20, 20, 0.5))
+        self.assertEqual(shape.cache_width, 512 + 64)  # MLA latent plus the RoPE part
+        fp4 = planner.kv_cache(shape, 1_048_576)
+        fp16 = planner.kv_cache(shape, 1_048_576, element_bytes=2.0)
+        self.assertAlmostEqual(fp4['full_attention'] / fp16['full_attention'], 0.25, delta=1e-9)
+        unshared = planner.Shape(**{**shape.__dict__, 'kv_shared_layers': 0})
+        self.assertAlmostEqual(planner.kv_cache(unshared, 1_048_576)['full_attention'],
+                               fp4['full_attention'] * 2, delta=1)  # 40 stores instead of 20
+        self.assertGreater(fp4['sliding_window'], 0)  # the decoder keeps its local window
+
+    def test_sparse_memory_counts_in_storage_not_per_token(self):
+        shape = planner.shape_from_config(MLA_ENGRAM_REF)
+        without = planner.Shape(**{**shape.__dict__, 'engram_parameters': 0})
+        self.assertEqual(planner.parameter_counts(shape)['total'] - planner.parameter_counts(without)['total'], 196_000_000_000)
+        self.assertEqual(planner.parameter_counts(shape)['active'], planner.parameter_counts(without)['active'])
+
+    def test_hybrid_config_keys_are_parsed(self):
+        shape = planner.shape_from_config({'model_type': 'qwen', 'num_hidden_layers': 8, 'hidden_size': 256, 'num_attention_heads': 8,
+                                           'vocab_size': 1024, 'layer_types': ['linear_attention'] * 6 + ['sparse_attention'] * 2,
+                                           'window_size': [2048, 0]})
+        self.assertEqual((shape.linear_layers, shape.sparse_layers, shape.sliding_window), (6, 2, 2048))
+
 
 @override_settings(MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=True)
 class SettingsTests(SimpleTestCase):
@@ -92,6 +152,19 @@ class SettingsTests(SimpleTestCase):
         self.assertEqual((lora['learning_rate'], lora['precision'], lora['lora']['target_modules']), (2e-4, 'bf16', 'all-linear'))
         full = scale_runtime.validate_settings({}, recipe_type='full_sft', steps=100, backend='cuda')
         self.assertEqual((full['learning_rate'], full['lora'], full['checkpoint_every']), (2e-5, None, 20))
+
+    def test_scratch_defaults_use_a_pretraining_rate_scaled_to_model_size(self):
+        small = {'model_type': 'llama', 'num_hidden_layers': 6, 'hidden_size': 256, 'intermediate_size': 1024,
+                 'num_attention_heads': 8, 'num_key_value_heads': 2, 'vocab_size': 260, 'tie_word_embeddings': True,
+                 'max_position_embeddings': 256}
+        self.assertEqual(scale_runtime.validate_settings({'sequence_length': 128}, recipe_type='scratch_pretraining',
+            steps=100, backend='mps', config=small)['learning_rate'], 3e-3)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda', config=SMOL_135M)['learning_rate'], 3e-4)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda', config=LLAMA_8B)['learning_rate'], 1e-4)
+        self.assertEqual(scale_runtime.validate_settings({}, recipe_type='scratch_pretraining', steps=100,
+            backend='cuda')['learning_rate'], 3e-4)
 
     def test_refuses_settings_the_device_cannot_run(self):
         cases = [({}, 'qlora_adapter', 'mps', 'QLoRA needs'), ({'precision': 'fp16'}, 'lora_adapter', 'mps', 'bf16'),

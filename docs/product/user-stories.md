@@ -374,6 +374,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ## 5. Run report
 
+### FT-19 Build a model from zero (experimental)
+**As a** model builder, **I want** to design a small decoder myself and train it from a random start **so that** I can try shapes no downloaded model has.
+- Off unless `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1` is set and a local worker is registered for it.
+- Where: `#training?tab=configure`, Advanced settings, method "Pretrain from scratch".
+- I start from a preset, then add, move, change or remove blocks; width, repeats and context are numbers I type.
+- Problems the server would refuse show before I launch, and the layer count updates as I edit.
+- Only plain (dense) stacks train today; others can be planned but are refused with a reason.
+
 ### RR-01 Get a plain-language verdict
 **As a** model builder, **I want** each finished run to tell me how it went **so that** I don't have to read loss curves.
 - Where: `#runs` run detail, "How this run went".
