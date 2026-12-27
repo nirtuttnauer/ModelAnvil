@@ -14,6 +14,7 @@
   .chat-options { display: flex; flex-wrap: wrap; align-items: flex-start; gap: var(--space-4) var(--space-24); }
   .chat-options > details[open] { flex-basis: 100%; padding-bottom: var(--space-8); border-bottom: 1px solid var(--border); }
   .chat-settings-grid { max-width: 760px; }
+  .chat-settings-grid > button { align-self: end; justify-self: start; margin-block-end: var(--space-4); }
   .chat-options p { margin: 0; font-size: var(--type-13); }
   .chat-page > [role="status"], .chat-page > [role="alert"], .chat-notice { margin: 0; font-size: var(--type-13); }
 
