@@ -6,8 +6,6 @@ Run this on the computer you work on, with helper mode running on the other one.
   2. Train on the helper (phase A): the same LoRA run on this computer and on the helper, through the
      app's own API (scripts/home_training_check.py). Reports wall-clock time for each, bytes sent, and
      whether the weights are identical.
-  3. Optional, with --federated: split the data between the two computers and merge their adapters
-     (phase C, scripts/federated_lora_check.py), against one computer training on all of it.
 
 It writes <work dir>/report.md and results.json, ready to copy into docs/engineering/verification/.
 
@@ -15,7 +13,7 @@ On the helper computer (same ModelAnvil commit):
     MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1 MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1 python manage.py run_home_helper
 On this computer:
     python scripts/two_computer_check.py --helper 192.168.1.20:47870 --model <model dir | hf:HuggingFaceTB/SmolLM2-135M-Instruct> \\
-        --work /tmp/two-computers [--steps 200] [--federated]
+        --work /tmp/two-computers [--steps 200]
 The pairing code shown by the helper is asked for when needed (each code works once).
 """
 import argparse
@@ -34,7 +32,6 @@ parser.add_argument('--helper', required=True, help='address:port of helper mode
 parser.add_argument('--model', required=True, help='a Hugging Face model directory, or hf:<repo id> to download one')
 parser.add_argument('--work', required=True, help='a new, empty folder for this test')
 parser.add_argument('--steps', type=int, default=200)
-parser.add_argument('--federated', action='store_true', help='also run the split-and-merge comparison')
 parser.add_argument('--code', help='pairing code for step 2 (asked for if missing)')
 args = parser.parse_args()
 WORK = Path(args.work).resolve()
@@ -42,8 +39,7 @@ if WORK.exists() and any(WORK.iterdir()):
     raise SystemExit('Use a new, empty work folder.')
 WORK.mkdir(parents=True, exist_ok=True)
 ADDRESS, PORT = args.helper.rsplit(':', 1)
-FLAGS = {'MODELANVIL_EXPERIMENTAL_HOME_TRAINING': '1', 'MODELANVIL_EXPERIMENTAL_SCALE_TRAINING': '1',
-         'MODELANVIL_EXPERIMENTAL_FEDERATED_ADAPTERS': '1'}
+FLAGS = {'MODELANVIL_EXPERIMENTAL_HOME_TRAINING': '1', 'MODELANVIL_EXPERIMENTAL_SCALE_TRAINING': '1'}
 
 
 def log(message):
@@ -131,15 +127,6 @@ if __name__ == '__main__':
     phase_a = json.loads((WORK / 'phase-a' / 'results.json').read_text()) if (WORK / 'phase-a' / 'results.json').exists() else {}
     report['phase_a'] = {'exit': status, **phase_a}
 
-    if args.federated:
-        log('Step 3: split the data between both computers and merge')
-        code = ask_code('federated comparison')
-        steps = max(20, args.steps - args.steps % 4)
-        status = run([sys.executable, 'scripts/federated_lora_check.py', str(MODEL), str(WORK / 'phase-c'), '--steps', str(steps),
-                      '--devices', '2', '--rounds', '4', '--methods', 'svd', '--helper', f'{args.helper}:{code}'], 'phase-c.log')
-        phase_c = json.loads((WORK / 'phase-c' / 'results.json').read_text()) if (WORK / 'phase-c' / 'results.json').exists() else {}
-        report['phase_c'] = {'exit': status, **phase_c}
-
     (WORK / 'results.json').write_text(json.dumps(report, indent=2, default=str))
     here, there = report['phase_a'].get('this_computer') or {}, report['phase_a'].get('helper_run') or {}
     helper = report['phase_a'].get('helper') or {}
@@ -154,12 +141,6 @@ if __name__ == '__main__':
              f"Identical losses: {report['phase_a'].get('identical_losses')}."]
     if here.get('wall_seconds') and there.get('wall_seconds'):
         lines.append(f"Speed-up from training on the helper: {here['wall_seconds'] / there['wall_seconds']:.2f}x.")
-    if 'phase_c' in report and report['phase_c'].get('central'):
-        c = report['phase_c']
-        lines += ['', '## Split between both computers', '', f"Central (one computer, all data): {c['central']['accuracy']}% in {c['central']['wall_seconds']} s.", '']
-        for row in c.get('runs', []):
-            lines.append(f"- {row['split']}, {row['budget']}: {row['accuracy']}% ({-row['gap_points']:+.2f} points against one computer), "
-                         f"{row['wall_seconds']} s")
     (WORK / 'report.md').write_text('\n'.join(lines) + '\n')
     print('\n'.join(lines))
     log(f'Wrote {WORK / "report.md"}')

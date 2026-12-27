@@ -14,10 +14,10 @@ import math
 from datetime import timedelta
 from typing import Any
 
-from django.conf import settings
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil import experiments
 from modelanvil.runners import exchange
 from modelanvil.runners import passport as passports
 
@@ -29,7 +29,7 @@ RELATIVE_TOLERANCE = 0.01
 
 
 def enabled() -> bool:
-    return exchange.enabled() and bool(getattr(settings, 'MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS', False))
+    return exchange.enabled() and experiments.enabled('PUBLIC_MODELS')
 
 
 def require_enabled() -> None:

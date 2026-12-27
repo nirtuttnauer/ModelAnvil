@@ -401,9 +401,9 @@ class HomeTrainingSupervisor(TrainingSupervisor):
 
 def start_home_training(data_dir: Path) -> None:
     """With MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1: run paired computers' jobs, and helper mode if it was left on."""
-    from django.conf import settings
+    from modelanvil import experiments
 
-    if not getattr(settings, 'MODELANVIL_EXPERIMENTAL_HOME_TRAINING', False):
+    if not experiments.enabled('HOME_TRAINING'):
         return
     HomeTrainingSupervisor(data_dir).start()
     if (data_dir / 'home-helper' / 'enabled').exists():
@@ -420,9 +420,9 @@ def start_home_training(data_dir: Path) -> None:
 
 def start_phone_link(data_dir: Path) -> None:
     """With MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1: start the phone link again if it was left on."""
-    from django.conf import settings
+    from modelanvil import experiments
 
-    if not getattr(settings, 'MODELANVIL_EXPERIMENTAL_PHONE_HELPER', False) or not (data_dir / 'phone-link' / 'enabled').exists():
+    if not experiments.enabled('PHONE_HELPER') or not (data_dir / 'phone-link' / 'enabled').exists():
         return
     from modelanvil.compute import phone_service
 

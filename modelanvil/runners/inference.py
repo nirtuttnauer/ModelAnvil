@@ -14,6 +14,7 @@ import time
 import uuid
 
 from django.conf import settings
+from modelanvil import experiments
 from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.identity.models import check_resource_access
@@ -359,8 +360,7 @@ def keep_alive_seconds():
 
 def keep_chat_loaded():
     """Experimental, off by default: Safetensors chat models stay loaded between replies, as GGUF models do."""
-    from django.conf import settings
-    return getattr(settings, 'MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED', False) is True
+    return experiments.enabled('KEEP_CHAT_LOADED')
 
 
 def _warm_key(plan, tenant, project, device):
@@ -782,7 +782,7 @@ def warm_chat_tuning():
     """
     import os
     tuning = {'cache_prompt': True}
-    if os.environ.get('MODELANVIL_EXPERIMENTAL_KERNELS') == '1':
+    if experiments.enabled('KERNELS', os.environ):
         tuning['cache_ram_mib'] = EXPERIMENTAL_CHAT_STATE_CACHE_MIB
     return tuning
 
