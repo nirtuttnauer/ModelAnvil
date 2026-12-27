@@ -74,8 +74,8 @@ class ModelBuilds(APIView):
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) - {'spec', 'review', 'deploy', 'teacher_model'}:
-            raise serializers.ValidationError('Send spec, and optionally review, deploy and teacher_model.')
+        if set(data) - {'spec', 'review', 'deploy', 'teacher_model', 'seed'}:
+            raise serializers.ValidationError('Send spec, and optionally review, deploy, teacher_model and seed.')
         try:
             spec = model_spec.validate(data.get('spec'))
         except ValueError as exc:
@@ -86,11 +86,15 @@ class ModelBuilds(APIView):
         teacher = data.get('teacher_model') or ''
         if not isinstance(teacher, str) or len(teacher) > 128:
             raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
+        seed = data.get('seed')
+        if seed is not None and (type(seed) is not int or not 0 <= seed <= 2147483647):
+            raise serializers.ValidationError({'seed': 'Use a whole number from 0 to 2147483647.'})
         project = project_or_400()
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=model_spec.plan(spec, host_status(), model_spec.guided_base()), steps=pipeline.initial_steps(), review=review,
                                           deploy_policy=deploy, teacher_model=teacher, host=request.get_host(),
+                                          result={} if seed is None else {'seed': seed},
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])

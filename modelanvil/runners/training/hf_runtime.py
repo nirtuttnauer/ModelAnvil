@@ -145,12 +145,27 @@ def capable_worker(worker):
             return False
     return (isinstance(caps, dict) and caps.get('training_runtime') == CONTRACT_DIGEST
             and type(caps.get('memory_bytes')) is int and caps['memory_bytes'] >= LIMITS['memory_bytes']
-            and caps.get('gpu_backend') in {'cuda', 'rocm', 'xpu', 'mps'}
+            and (caps.get('gpu_backend') in {'cuda', 'rocm', 'xpu', 'mps'}
+                 or caps.get('managed_local') is True and caps.get('gpu_backend') == 'cpu')
             and isinstance(caps.get('gpu_device'), str) and caps.get('gpu_packages') == PACKAGES
             and worker.slots in (0, 1))
 
 
+def observed_processor():
+    """The computer's processor, for a managed service the owner started with ``--device cpu``. Slow, but it needs no GPU."""
+    from modelanvil.device_admission import host_key
+    from modelanvil.runners.training.hardware import cpu_brand, total_memory_bytes
+    memory = total_memory_bytes()
+    if type(memory) is not int or memory < LIMITS['memory_bytes']:
+        raise ValueError('Training on the processor needs at least 8 GiB of memory.')
+    return {'host_key': host_key(), 'device': {'id': 'cpu', 'backend': 'cpu', 'torch_device': 'cpu',
+            'name': cpu_brand(), 'total_memory_bytes': memory}, 'packages': PACKAGES,
+            'capacity_source': 'Observed physical host memory; not a free-memory reservation.'}
+
+
 def observed_device(selector):
+    if selector == 'cpu':
+        return observed_processor()
     report = inventory()
     device = select_device(report, selector)
     if device['backend'] == 'mps' and os.environ.get('PYTORCH_ENABLE_MPS_FALLBACK') == '1':
@@ -174,6 +189,9 @@ def observed_device(selector):
 def memory_observation(selector):
     """Live headroom, separate from immutable placement identity and preflight tokens."""
     from django.utils import timezone
+    if selector == 'cpu':
+        memory = observed_processor()['device']['total_memory_bytes']
+        return {'total_bytes': memory, 'required_bytes': LIMITS['memory_bytes'], 'scope': 'Total system memory; free memory is not observed.'}
     if selector=='mps:0':
         value=mps_memory()
         headroom=value['process_headroom_bytes']

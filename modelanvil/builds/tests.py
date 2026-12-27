@@ -149,6 +149,14 @@ class BuildFlowTests(TestCase):
             pipeline.advance(build.pk)
         self.fail(f'Build stopped at {build.step} ({build.status}): {build.error}')
 
+    def test_a_seed_makes_a_build_repeatable(self):
+        first, second = (ModelBuild.all_objects.get(build_id=self.start(seed=7)['build_id']) for _ in range(2))
+        self.assertEqual([pipeline.build_seed(first), pipeline.build_seed(second)], [7, 7])
+        spec = first.spec
+        for seed in ('7', -1, True, 2**31):
+            response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'seed': seed}, format='json')
+            self.assertEqual(response.status_code, 400, seed)
+
     def test_a_build_runs_from_examples_to_deployment(self):
         from modelanvil.agent_access import tools
         data = self.start()

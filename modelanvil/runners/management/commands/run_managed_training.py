@@ -50,10 +50,10 @@ def managed_workers():
 
 
 class Command(BaseCommand):
-    help = 'Run the managed local GPU service. End users launch training through the browser.'
+    help = 'Run the managed local training service. End users launch training through the browser.'
 
     def add_arguments(self, parser):
-        parser.add_argument('--device', default='mps:0')
+        parser.add_argument('--device', default='mps:0', help='mps:0, cuda:0 or another GPU, or cpu: slower, for a computer without a GPU')
         parser.add_argument('--once', action='store_true')
 
     def handle(self, *args, **options):

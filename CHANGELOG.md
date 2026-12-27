@@ -35,6 +35,9 @@ Numbers in parentheses are pull requests.
 - `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, and whether the weights are identical.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
+- A real build every night: GitHub goes from a description to a deployed model that answers a question, keeps the last 30 nights in one issue and opens or updates one issue when a night fails. `python scripts/nightly_build.py` runs the same thing on your computer (#NNN).
+- Guided training on the processor: `manage.py run_local --device cpu`, for computers without a supported GPU and for the nightly build (#NNN).
+- A build accepts a `seed`, so the same description, teacher and seed ask for the same examples and training order (#NNN).
 
 ### Fixed
 

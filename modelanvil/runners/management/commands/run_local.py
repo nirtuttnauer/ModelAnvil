@@ -14,7 +14,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('addrport', nargs='?', default='127.0.0.1:8000')
-        parser.add_argument('--device', default='mps:0')
+        parser.add_argument('--device', default='mps:0', help='mps:0, cuda:0 or another GPU, or cpu: slower, for a computer without a GPU')
 
     def handle(self, *args, **options):
         call_command('migrate', interactive=False, stdout=self.stdout)

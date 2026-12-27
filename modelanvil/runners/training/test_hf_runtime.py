@@ -19,6 +19,20 @@ from modelanvil.runners.training import hf_runtime as gpu
 
 
 class GPUInputTests(TestCase):
+    def test_the_processor_is_used_only_by_a_managed_service_started_for_it(self):
+        with patch('modelanvil.runners.training.hardware.total_memory_bytes', return_value=16 * 1024**3):
+            observed = gpu.observed_device('cpu')
+            self.assertEqual((observed['device']['id'], observed['device']['backend']), ('cpu', 'cpu'))
+            self.assertEqual(gpu.memory_observation('cpu')['total_bytes'], 16 * 1024**3)
+        with patch('modelanvil.runners.training.hardware.total_memory_bytes', return_value=4 * 1024**3), \
+                self.assertRaisesRegex(ValueError, 'at least 8 GiB'):
+            gpu.observed_device('cpu')
+        capabilities = {'training_runtime': gpu.CONTRACT_DIGEST, 'memory_bytes': 16 * 1024**3, 'gpu_backend': 'cpu', 'gpu_device': 'cpu',
+                        'gpu_packages': gpu.PACKAGES}
+        self.assertFalse(gpu.capable_worker(SimpleNamespace(capabilities=capabilities, slots=1)))
+        with patch('modelanvil.jobs.setup.connection_state', return_value='connected'):
+            self.assertTrue(gpu.capable_worker(SimpleNamespace(capabilities={**capabilities, 'managed_local': True}, slots=1)))
+
     def test_guided_shuffle_visits_each_training_sample_once_and_replays_after_resume(self):
         pins = {'sample_order': 'seeded_epoch_shuffle_v1', 'initialization_seed': 42}
         first = [gpu.training_sample_index(step, 12, pins) for step in range(1, 13)]

@@ -659,7 +659,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### LA-04 Align with preferences
 **As a** model builder, **I want** to train from preferred and rejected responses **so that** the model prefers the answers people like.
 - Where: `#alignment`.
-- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model, PPO, or RL with a verifier rule.
+- I write or import preference pairs (JSON up to 256 KiB) and plan a run: DPO, a Bradley–Terry reward model or PPO.
 - History shows configuration, state and stop reasons.
 
 ### LA-05 Open runs from the removed checked-answer method

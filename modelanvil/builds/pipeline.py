@@ -382,6 +382,8 @@ def answer_tokens(cases):
 
 
 def build_seed(build):
+    if 'seed' in build.result:
+        return build.result['seed']
     return zlib.crc32(str(build.build_id).encode())
 
 
