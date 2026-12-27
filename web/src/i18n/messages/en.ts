@@ -109,6 +109,7 @@ export const en = {
   'settings.updateAvailable': 'Version {version} is available.',
   'settings.updateSeeRelease': 'See what’s new',
   'settings.upToDate': 'You have the newest version.',
+  'settings.updateKey': 'This app only installs updates signed with key {id}. Its SHA-256 fingerprint:',
   'updates.reloadTitle': 'ModelAnvil was updated to {version}.',
   'updates.reloadDetail': 'Reload to use the new version. Nothing you saved is lost.',
   'updates.reload': 'Reload',

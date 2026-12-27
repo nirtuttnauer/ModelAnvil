@@ -114,11 +114,11 @@ runtime. Rebuild `web/` to see web changes in the app.
 ## Build installers
 
 CI builds them for every pull request that touches the desktop app
-(`.github/workflows/desktop.yml`) and uploads them as workflow artifacts:
+(`.github/workflows/ci.yml`) and uploads them as workflow artifacts:
 a `.dmg` for Apple Silicon Macs, `.exe` and `.msi` for Windows, and `.deb`
 and `.rpm` for Linux. A release (see
-[Versions and releases](../CONTRIBUTING.md#versions-and-releases)) attaches
-them to the GitHub release and publishes it.
+[Versions and releases](../CONTRIBUTING.md#versions-and-releases)) builds them
+again in `.github/workflows/desktop.yml`, signs them and publishes them.
 
 To keep downloads small, `prepare_backend.py` leaves out files the backend
 never loads (test suites, headers, Arrow Flight and S3, AWS API models other
@@ -156,57 +156,211 @@ The shell and the workspace talk through small files in `<data folder>/updates/`
 
 **Rollback.** Before a new version migrates the database, the backend copies
 it to `updates/rollback/`. If the first start after an update fails, the app
-puts that copy back, installs the previous release from its own signed
-`latest.json` (`releases/download/vX.Y.Z/latest.json`), restarts, and never
+puts that copy back, installs the previous release from its own signed update
+list (`releases/download/vX.Y.Z/`), restarts, and never
 offers the failed version again; the workspace then says what happened. The
 newer database is kept next to the copy in case something needs recovering.
 
-To try the whole path locally, build two versions with
-`TAURI_CONFIG='{"version":"9.9.9","plugins":{"updater":{"pubkey":"…","endpoints":["http://127.0.0.1:8765/releases/latest/download/latest.json"],"dangerousInsecureTransportProtocol":true}}}' cargo build`,
-sign each binary with `npx tauri signer sign`, and serve a `latest.json`
-with a `linux-x86_64` entry: a plain debug binary updates by replacing
-itself, so no package install is needed.
+To try the whole path on your own computer, run
+`desktop/scripts/rehearse_key_change.py`. It builds the app four times with
+test keys and drives installed copies through updates and rollbacks.
 
-Updates are turned on for a release once the repository has an update
-signing key:
+Builds without a public key (local builds) don't check for updates; their
+**Check for updates…** opens the releases page. Test builds in CI sign with a
+key that is made for that run and thrown away, so CI exercises the signed
+update path on all three systems and nobody can make an update for them.
 
-1. Make a key pair: `cd desktop && npx tauri signer generate -w ~/.modelanvil-updater.key`.
-   Keep the private key and its password somewhere safe: losing them means
-   installed apps can't verify updates any more, and people have to
-   download the next version by hand.
-2. Add the private key file's contents as the repository secret
-   `TAURI_SIGNING_PRIVATE_KEY`, and its password (if you set one) as
-   `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`.
-3. Add the contents of the `.key.pub` file as the repository variable
-   `MODELANVIL_UPDATER_PUBKEY`.
-4. Optional: set the variable `MODELANVIL_UPDATER_ENDPOINT` to serve the
-   update manifest from somewhere else. By default the app reads
-   `latest.json` from the newest published GitHub release, which needs the
-   repository's releases to be public.
+**Is this the right key?** The About panel of the desktop app shows the key it
+checks updates with. For every release so far it is:
 
-The repository has this key (added 2026-12-09). Releases are cut as described
-in [Versions and releases](../CONTRIBUTING.md#versions-and-releases): merge a
-`VERSION` bump to `main`, and CI tags it `v<version>`, creates the release
-with the `CHANGELOG.md` notes, each platform attaches its signed installers, a
-last job attaches `latest.json`, and the release is published. Installed apps
-see the update from then on. If the private key secret is ever lost, a new key
-pair means installed apps can't verify updates and need one manual reinstall.
+| | |
+| --- | --- |
+| Key ID | `3649BDBF35DF5F9E` |
+| SHA-256 | `6436 EB50 FB0D 4607 A23B 72C4 CEC9 68A0 5DD3 9C40 5297 66AC 9A56 1EE4 C0D7 E425` |
 
-Builds without the key (local builds, and releases before the key is added)
-don't check for updates; their **Check for updates…** opens the releases
-page. Pull request builds sign with a throwaway key so CI exercises the
-whole signed-update path; nobody holds that key, so those builds never
-install an update.
+To check a file you downloaded, take the `.sig` file next to it on the
+releases page and run, from this repository:
 
-`desktop/scripts/release.py` does the version, updater config, file
-collection and `latest.json` steps, and has tests in
+```sh
+MODELANVIL_UPDATER_PUBKEY=<the variable's value> \
+  python desktop/scripts/update_signature.py verify --version 0.2.1 ModelAnvil_0.2.1_amd64.deb
+```
+
+## How a release is signed
+
+Building runs thousands of downloaded packages, so no build step can read a
+key. Builds make unsigned packages and a list of their hashes. Signing happens
+afterwards, in jobs of `.github/workflows/desktop.yml` that install nothing,
+use no cache, and start only after a person approves them in GitHub.
+
+| Order | Job | What it changes | Secrets it reads, and the step that needs them |
+| --- | --- | --- | --- |
+| 1 | `plan` | nothing | none |
+| 2 | `build-macos`, `build-windows`, `build-linux` | makes the unsigned packages and `SHA256SUMS` | none |
+| 3a | `sign-macos` | signs every program inside the app, then the app; writes the `.app.tar.gz` and `.dmg` again | *Import the Apple signing certificate*: `APPLE_CERTIFICATE`, `APPLE_CERTIFICATE_PASSWORD`. *Sign and notarize*: `APPLE_API_KEY`, `APPLE_API_ISSUER`, `APPLE_API_KEY_P8` (or `APPLE_ID`, `APPLE_PASSWORD`, `APPLE_TEAM_ID`) |
+| 3b | `sign-windows` | signs the `.exe` and `.msi` | *Import the Windows signing certificate*: `WINDOWS_CERTIFICATE`, `WINDOWS_CERTIFICATE_PASSWORD`. Or *Sign the installers*: `AZURE_CLIENT_ID`, `AZURE_CLIENT_SECRET`, `AZURE_TENANT_ID` |
+| 4 | `sign-updates` | adds a `.sig` file for each package, and the update lists | *Sign the updates*: `TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` |
+| 5 | `publish` | tags the commit and publishes the release | *Tag the commit*: `RELEASE_TAG_KEY` |
+
+The order matters: the update signature covers the exact bytes of a package,
+so Apple's and Microsoft's signatures have to be inside it already.
+
+Each job hands the next one the hash of `SHA256SUMS` separately from the files.
+The next job refuses to go on if a file is missing, added or changed. The
+signing secrets live in the `release` environment, which asks for approval and
+accepts only `main`. See
+[Who can release](../CONTRIBUTING.md#who-can-release) for the settings.
+
+`desktop/scripts/release.py` does these steps and
+`desktop/scripts/update_signature.py` makes the update signatures, both with
+nothing but Python and `openssl`. Their tests are in
 `modelanvil/test_desktop_release.py`.
+
+The repository variables are public settings, not secrets:
+
+- `MODELANVIL_UPDATER_PUBKEY`: the public update key that goes into the app.
+- `MODELANVIL_UPDATER_PREVIOUS_PUBKEY`: the key before it, during a change.
+- `MODELANVIL_UPDATER_ENDPOINT` (optional): serve the update list from
+  somewhere else than the newest GitHub release.
+- `MODELANVIL_SIGN_MACOS`, `MODELANVIL_SIGN_WINDOWS`: `true` once there is a
+  certificate, see [Code signing](#code-signing).
+
+## Changing the update key
+
+**The decision.** An installed app trusts one update key. It moves to a new one
+through a *bridge release*: signed with the old key, so installed apps accept
+it, with the new key inside, so they accept the releases after it. The other
+option was an app that accepts two keys for updates all the time. That app
+would also accept updates from an old key that we stopped trusting, for as long
+as it is installed, so we chose the bridge.
+
+**People who skip the bridge.** Each key has its own update list, named after
+it: `latest-<key ID>.json`. Every release carries the lists of the earlier keys
+along, unchanged, and those keep pointing at the bridge. Somebody who was away
+for a year is offered the bridge first and the newest release right after it.
+Releases up to 0.2.1 read `latest.json`, which is the list of the first key.
+
+**Going back.** The release before a bridge is signed with the old key. The app
+therefore also carries the old key, and uses it only to go back to the release
+it just came from, never for an update. If it can't go back, it puts the
+earlier database back, says which release to install by hand, and can be opened
+again.
+
+To change the key, the repository owner does this:
+
+1. Make the new pair on their own computer:
+   `cd desktop && npx tauri signer generate -w ~/.modelanvil-updater-new.key`,
+   with a password. Store the copies described below before going on.
+2. Set the variable `MODELANVIL_UPDATER_PREVIOUS_PUBKEY` to the current public
+   key and `MODELANVIL_UPDATER_PUBKEY` to the new one. Leave the secret alone.
+3. Release a version as usual. This is the bridge: the log of *Sign the
+   updates* says so.
+4. Replace `TAURI_SIGNING_PRIVATE_KEY` and its password in the `release`
+   environment with the new ones. If the repository still has secrets of these
+   names outside the environment, delete them. Update the key ID and fingerprint
+   in this file.
+5. Release as usual from then on. Keep `MODELANVIL_UPDATER_PREVIOUS_PUBKEY` for
+   at least one more release, so that one can go back to the bridge. Keep the
+   old private key's copies until the bridge has been out for a year.
+
+**The rehearsal.** `desktop/scripts/rehearse_key_change.py` does all of this
+with test keys and real builds. On 2026-12-27 every step had the same result on
+macOS 26.7 (Apple silicon) and Linux (x86_64):
+
+| What happens | Result |
+| --- | --- |
+| 1.0.0 (old key) to 1.1.0, the bridge | Updated. The app now trusts the new key |
+| 1.1.0 to 1.2.0, the first release signed with the new key | Updated. The data came along |
+| 1.0.0, opened only after 1.3.0 was out | Was offered the bridge 1.1.0 first, then 1.3.0 |
+| The bridge 1.1.0 fails its first start | Went back to 1.0.0 with the earlier database. 1.1.0 is not offered again |
+| 1.2.0 fails its first start | Went back to the bridge 1.1.0, which is signed with the old key |
+| 1.3.0, which no longer knows the old key, fails its first start | Said that 1.1.0 has to be installed by hand and put the earlier database back. Opening it again worked |
+
+The same steps run on macOS and Linux in the `rehearse-key-change` jobs when the
+Desktop workflow is run by hand on a branch.
+
+## Keeping the update key, and emergencies
+
+"The owner" is the owner of the GitHub repository.
+
+**Copies.** The key exists as a secret in the `release` environment, which
+nobody can read back, and as a second copy that the owner keeps offline: the
+private key file on a storage device in one place, its password on paper or in
+a password manager in another. Whoever finds only one of them can't sign. The
+owner names one other person or place that can reach both. Only the owner uses
+the offline copy, and only for the steps below.
+
+**Test the copy** once after making it, and once a year. The owner does this
+on a computer that is offline, from this repository:
+
+```sh
+echo test > /tmp/restore-test.txt
+export TAURI_SIGNING_PRIVATE_KEY="$(cat /Volumes/<device>/modelanvil-updater.key)"
+read -rs TAURI_SIGNING_PRIVATE_KEY_PASSWORD && export TAURI_SIGNING_PRIVATE_KEY_PASSWORD
+python3 desktop/scripts/update_signature.py sign --version 0.0.0 /tmp/restore-test.txt
+export MODELANVIL_UPDATER_PUBKEY=<the variable's value>
+python3 desktop/scripts/update_signature.py verify --version 0.0.0 /tmp/restore-test.txt
+python3 desktop/scripts/update_signature.py fingerprint
+```
+
+The copy is good when `verify` accepts the file and the fingerprint is the one
+in this document. Close the terminal afterwards.
+
+**The key is lost** (the secret is gone or unusable, but nobody else has it)
+
+1. The owner puts the offline copy back into the `release` environment and
+   releases as usual. Nobody notices.
+2. If the offline copy is gone too, installed apps can never accept another
+   update. The owner makes a new pair, sets it up as if it were the first, and
+   releases. Whoever writes the release notes says at the top that this version
+   has to be downloaded and installed by hand once, and why.
+
+**The key is stolen** (somebody else has, or may have, the key and its password)
+
+Changing the key does not undo a theft. A thief can sign too, so an installed
+app can't tell their update from ours. What still stands between them and
+people's computers is that the app only looks for updates on this repository's
+releases page.
+
+1. The owner locks that page first: change the GitHub password, end other
+   sessions, remove unknown access tokens, deploy keys and apps, and remove
+   other people's write access for now.
+2. The owner compares the files of the newest release with the hashes in the
+   log of its *Refuse files that changed after signing* step. If they differ,
+   treat it as a bad release as well, see below.
+3. The owner deletes the key from the `release` environment.
+4. The owner publishes a
+   [security advisory](https://docs.github.com/en/code-security/security-advisories)
+   with the date, the versions concerned and the fingerprint of the new key. It
+   asks people to download the next version from the releases page and to
+   compare the fingerprint in the About panel, instead of relying on the update
+   inside the app.
+5. The owner makes a new pair, and signs one bridge release from the offline
+   copy of the old key so that people who never read the advisory move away
+   from the stolen key too. This shortens the danger and does not end it:
+   someone who already installed a thief's update has to reinstall by hand.
+6. The owner finds out how it happened and writes that into the advisory.
+
+**A release is bad** (it is signed correctly, but it breaks or harms)
+
+1. The owner, or anyone with write access, opens the release on GitHub and
+   marks it as a *pre-release*. The release before it becomes the latest one
+   again, and apps that have not updated yet are no longer offered the bad one.
+   Leave its files in place while people may still need them to go back.
+2. Apps that already installed it stay on it unless it failed to start, in
+   which case they went back by themselves. An app never goes to a lower
+   version, so whoever fixes the problem releases a higher one.
+3. Whoever marks it as a pre-release writes at the top of its notes what is
+   wrong and what to do. If people's data or safety is concerned, the owner
+   also publishes a security advisory.
 
 ## Code signing
 
-The installers are unsigned until the repository has signing secrets; then
-CI signs (and on macOS notarizes) every build with no other changes. All
-names below go under Settings > Secrets and variables > Actions.
+The installers are not signed by Apple or Microsoft yet. To turn that on, add
+the secrets below to the `release` environment (Settings > Environments) and
+set the repository variable `MODELANVIL_SIGN_MACOS` or
+`MODELANVIL_SIGN_WINDOWS` to `true`. The next release is then signed, and on
+macOS notarized. Test builds are never signed.
 
 **macOS** (Apple Developer Program, $99/year). Without it, macOS asks people
 to confirm the first open.
@@ -223,11 +377,11 @@ Instead of the three API key secrets you can notarize with `APPLE_ID`,
 `APPLE_PASSWORD` (an app-specific password from appleid.apple.com) and
 `APPLE_TEAM_ID`.
 
-CI imports the certificate into a temporary keychain, signs every binary in
-the bundled Python (`desktop/scripts/sign_macos.py`, with the hardened
-runtime; the interpreter gets `src-tauri/python.entitlements` so the
-training runtime installed later can load), then Tauri signs and notarizes
-the app.
+The `sign-macos` job imports the certificate into a temporary keychain.
+`desktop/scripts/sign_macos.py` then signs every program in the bundled Python
+with the hardened runtime (the interpreter gets `src-tauri/python.entitlements`
+so the training runtime installed later can load), signs the app, has Apple
+notarize it, and makes the archive and disk image from the signed app.
 
 **Windows**. Without signing, SmartScreen warns on download and first run.
 Use one of:
@@ -252,7 +406,10 @@ Use one of:
   | Secret | `WINDOWS_CERTIFICATE_PASSWORD` | Its password |
   | Variable (optional) | `WINDOWS_TIMESTAMP_URL` | Your CA's timestamp server; default DigiCert's |
 
-Either way CI signs the app, both installers and the bundled `python.exe`.
+Either way both installers are signed. The programs inside them are not, because
+the installers are only signed after they are made. For Azure, first add a step
+that puts a pinned version of `artifact-signing-cli` on the path of the
+`sign-windows` job; it must not be able to read a secret.
 
 **Linux** needs nothing; the `.deb` and `.rpm` are not signed.
 
@@ -261,8 +418,7 @@ Either way CI signs the app, both installers and the bundled `python.exe`.
 - Installers are signed only once the secrets above are added. Until then
   macOS and Windows ask people to confirm the first start; see
   [Opening it the first time](#opening-it-the-first-time).
-- Updates need the signing key above before the first release that should
-  offer them. Linux updates install the `.deb` or `.rpm` with `pkexec`, so
+- Linux updates install the `.deb` or `.rpm` with `pkexec`, so
   they ask for an administrator password.
 - Intel Macs, Linux on ARM and an AppImage are not built yet.
 - Other optional runtimes (the isolated specialist environment, MLX, llama.cpp,

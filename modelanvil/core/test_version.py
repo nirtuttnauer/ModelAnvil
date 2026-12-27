@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import importlib.util
 import io
+import subprocess
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -82,6 +83,47 @@ class VersionFileTests(SimpleTestCase):
         self.assertEqual(script.TAG.match('v1.2.3').group(1), '1.2.3')
         self.assertEqual(script.TAG.match('desktop-v1.2.3-rc.1').group(1), '1.2.3-rc.1')
         self.assertIsNone(script.TAG.match('1.2.3'))
+
+
+class OnMainTests(SimpleTestCase):
+    """A release tag on a commit that is not on main is refused."""
+
+    def git(self, folder, *arguments):
+        command = ['git', '-c', 'user.name=t', '-c', 'user.email=t@example.invalid', '-c', 'commit.gpgsign=false', '-c', 'tag.gpgsign=false']
+        return subprocess.run([*command, *arguments], cwd=folder, check=True, capture_output=True, text=True).stdout.strip()
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.origin, self.clone = Path(folder.name, 'origin'), Path(folder.name, 'clone')
+        self.origin.mkdir()
+        self.git(self.origin, 'init', '-q', '-b', 'main')
+        for text in ('one', 'two'):
+            self.git(self.origin, 'commit', '-q', '--allow-empty', '-m', text)
+        self.git(self.origin, 'checkout', '-q', '-b', 'side')
+        self.git(self.origin, 'commit', '-q', '--allow-empty', '-m', 'side')
+        self.git(self.origin, 'tag', '-a', 'v9.9.9', '-m', 'x')
+        self.git(self.origin, 'checkout', '-q', 'main')
+        self.git(folder.name, 'clone', '-q', str(self.origin), 'clone')
+
+    def test_a_commit_on_main_passes(self):
+        script.check_on_main('HEAD', self.clone)
+        script.check_on_main('HEAD~1', self.clone)
+
+    def test_a_commit_on_another_branch_is_refused(self):
+        commit = script.tag_commit('v9.9.9', self.clone)
+        self.assertEqual(commit, self.git(self.origin, 'rev-parse', 'side'))
+        with self.assertRaisesRegex(script.VersionError, 'is not on main'):
+            script.check_on_main(commit, self.clone)
+        self.assertIsNone(script.tag_commit('v1.0.0', self.clone))
+
+    def test_a_checkout_that_cannot_tell_is_refused(self):
+        self.git(self.origin.parent, 'clone', '-q', '--depth', '1', self.origin.as_uri(), 'shallow')
+        with self.assertRaisesRegex(script.VersionError, 'full history'):
+            script.check_on_main('HEAD', self.origin.parent / 'shallow')
+        self.git(self.clone, 'remote', 'remove', 'origin')
+        with self.assertRaisesRegex(script.VersionError, 'does not know origin/main'):
+            script.check_on_main('HEAD', self.clone)
 
 
 class CompareTests(SimpleTestCase):

@@ -65,9 +65,11 @@ Set `MODELANVIL_ACQUISITION_ORIGINS` to a comma-separated exact-origin subset or
 
 Every redirect is checked against the effective policy, and credentials are stripped on a change of origin. Ambient proxy/netrc credentials and SDK cookies are disabled. The pinned Hugging Face 1.x SDK uses a guarded HTTPX client with request and redirect checks; native Xet transfer and Hub telemetry are disabled. Shared SDK sessions recheck current scope and restrictions before each request and refuse lost scope. Already-started responses are not retroactively cancelled; updated restrictions apply to subsequent requests. HTTP is accepted only for loopback development with Django DEBUG enabled. Custom transports supplied by trusted code remain the operator's responsibility.
 
+Code: `modelanvil/core/privacy.py`.
+
 ## Collection, retention and deletion
 
-Local interaction measurements contain only fixed event/session/project identities, event kind and approximate active milliseconds. There is no free-form metadata field or external analytics sink. The retention period is 1–365 days, default 30. Expiry makes measurements eligible for explicit administrator/operator deletion; it does not promise a scheduled cleanup process.
+Local interaction measurements contain only fixed event/session/project identities, event kind and approximate active milliseconds. There is no free-form metadata field or external analytics sink. The retention period is 1–365 days, default 30. Expiry makes measurements eligible for explicit administrator/operator deletion; it does not promise a scheduled cleanup process. Code: `modelanvil/annotation/feedback.py`, `modelanvil/annotation/models.py`.
 
 The project administrator can POST exactly `{"confirm":"delete_expired_measurements"}` to `/api/v1/privacy/purge-measurements/` after reviewing the current period. The operator command below previews all eligible measurements. Adding `--apply` explicitly deletes them:
 
@@ -75,15 +77,19 @@ The project administrator can POST exactly `{"confirm":"delete_expired_measureme
 .venv/bin/python manage.py purge_expired_measurements
 ```
 
-Prompts, conversations, uploaded datasets, artifacts, annotations, comparisons and durable improvement decisions are intentional product records, separate from diagnostic collection. Existing authorized APIs govern their export, mutation and deletion. Records protected by lineage/integrity constraints require their supported lifecycle; this ticket does not add a blanket content purge. Saved decisions remain after interaction measurements expire. Backups and downloaded exports are under operator/recipient retention control. No diagnostic bundle is retained by the export endpoint, and responses use `Cache-Control: no-store`.
+Code: `modelanvil/api/views/privacy.py`, `modelanvil/core/management/commands/purge_expired_measurements.py`.
 
-Default structured application and Django request/server logs omit message arguments, raw exception text, tracebacks, URLs and request bodies. They retain severity, logger, timestamps, validated identities, HTTP status and exception class. Inbound request IDs must be UUIDs. This deliberately reduces free-form debugging detail. Third-party process output, reverse-proxy access logs and custom operator handlers need their own configuration; they are excluded from the diagnostic export.
+Prompts, conversations, uploaded datasets, artifacts, annotations, comparisons and durable improvement decisions are intentional product records, separate from diagnostic collection. Existing authorized APIs govern their export, mutation and deletion. Records protected by lineage/integrity constraints can only be removed in the ways that kind of record allows. Saved decisions remain after interaction measurements expire. Backups and downloaded exports are under operator/recipient retention control. No diagnostic bundle is retained by the export endpoint, and responses use `Cache-Control: no-store`.
+
+Default structured application and Django request/server logs omit message arguments, raw exception text, tracebacks, URLs and request bodies. They retain severity, logger, timestamps, validated identities, HTTP status and exception class. Inbound request IDs must be UUIDs. This deliberately reduces free-form debugging detail. Third-party process output, reverse-proxy access logs and custom operator handlers need their own configuration; they are excluded from the diagnostic export. Code: `modelanvil/core/logging.py`, `modelanvil/core/middleware.py`, `LOGGING` in `modelanvil/settings.py`.
 
 ## Project isolation and revocation
 
 New knowledge bases inherit the selected project. Index APIs filter through current knowledge-base permissions. An existing retrieval engine rechecks the current index state, current knowledge-base grant, source revocation and deletion tombstones before retrieving chunks; cached engine construction cannot preserve a revoked permission. Saved comparisons also require current access to both model versions. Existing annotation, artifact-download and worker-grant isolation controls remain in effect.
 
 The additive migration preserves existing knowledge bases with no project as tenant-shared. It does not guess their owner or silently transfer their content. Operators must review those legacy records before a private-project rollout. This compatibility boundary is material: legacy tenant-shared content is not newly isolated by this migration.
+
+Code: `modelanvil/api/views/rag_views.py`, `modelanvil/rag/retrieval.py`, `modelanvil/rag/pipeline.py`, `modelanvil/rag/migrations/0003_private_data_policy.py`, `modelanvil/api/views/_workspace/comparisons.py`.
 
 See the [verification report](verification/task48-privacy-2026-10-23/report.md) for executable offline evidence, permission checks and unqualified deployment boundaries.
 
@@ -105,9 +111,11 @@ Only bounded text completion is supported: at most 256 output tokens requested, 
 
 External arena comparisons persist the exact public target snapshot, requested/reported model identifiers, inputs, settings, output digests, usage and latency. A provider selector or reported model name does not establish immutable upstream weights. Votes are informal product preferences. External pairs cannot enter the local model review workflow, independent held-out evaluation or release qualification through an arena vote. The actual Mac transport proof uses a self-hosted compatible endpoint on loopback; it makes no third-party provider, network residency or production claim.
 
+Code: `modelanvil/runners/external_inference.py`, `modelanvil/api/views/_workspace/comparisons.py`, `modelanvil/settings.py`.
+
 ## Optional inference replay cache
 
-`Idempotency-Key` opts a completion into a scoped durable replay cache containing its generated response, original request ID and measured usage. It stores no raw input prompt. Normal inference records continue to retain input/output digests and usage rather than text. Completed retries for seven days return the original output and usage after current access checks, without another generation or ledger charge. Incomplete/failed requests never become successful cached output. The replay window does not promise automatic physical deletion: expired completed bodies are removed on key reuse or by `purge_expired_inference_replays --apply` (preview without the flag). Pending interrupted-key metadata and ordinary product/measurement history have their existing retention. Requests without a key do not opt into output caching.
+`Idempotency-Key` opts a completion into a scoped durable replay cache containing its generated response, original request ID and measured usage. It stores no raw input prompt. Normal inference records continue to retain input/output digests and usage rather than text. Completed retries for seven days return the original output and usage after current access checks, without another generation or ledger charge. Incomplete/failed requests never become successful cached output. The replay window does not promise automatic physical deletion: expired completed bodies are removed on key reuse or by `purge_expired_inference_replays --apply` (preview without the flag). Pending interrupted-key metadata and ordinary product/measurement history have their existing retention. Requests without a key do not opt into output caching. Code: `modelanvil/runners/inference_replay.py`, `modelanvil/core/management/commands/purge_expired_inference_replays.py`.
 
 ## Open models through OpenCode
 
@@ -118,6 +126,8 @@ With `MODELANVIL_OPENCODE=1` (the desktop app's default; a server stays off, bec
 - OpenCode normally adds the person's own instructions to every question (`~/.claude/CLAUDE.md`, the `AGENTS.md` and settings in its own folders). ModelAnvil gives it an empty settings folder instead, so those files, plugins and connected servers are left out, and a provider set up only in OpenCode's settings file is not used. OpenCode itself still adds the model's name, the temporary folder's path, the platform and the date.
 - Nothing is sent until a project administrator ticks a model under Settings > Privacy and data. Some free models keep prompts and learn from them, so don't use those with private data.
 - The program has no seed or answer-length setting, so `seed` and `max_tokens` are not applied. Each answer takes about two seconds longer than a direct call.
+
+Code: `modelanvil/runners/opencode.py`.
 
 ### A project's own OpenCode API key
 
@@ -130,3 +140,5 @@ A server with production settings refuses keys until its operator sets `MODELANV
 - It is sent only to `https://opencode.ai/inference`, and never follows a redirect. Refusals name the reason by HTTP status, without the provider's own words.
 - Offline mode stops both the models and the key check. Removing the key deletes it here; delete it in OpenCode to stop it working elsewhere.
 - OpenCode describes its Go plan as meant for coding agents, so use pay-as-you-go models for builds that write many examples. Thinking models get up to 4,096 more output tokens than `max_tokens`, because thinking counts towards the limit.
+
+Code: `modelanvil/runners/opencode_key.py`, `modelanvil/api/views/opencode_connection.py`.

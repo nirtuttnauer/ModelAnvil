@@ -95,15 +95,32 @@ To cut a release:
 3. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
 4. Open a pull request with that change and merge it.
 
-Everything after the merge happens in GitHub Actions (the Desktop workflow), with nothing to run by hand. It tags the merge commit `vX.Y.Z`, checks the changelog section, opens a draft release with the summary and those notes, builds and signs the installers for each platform, attaches them and the `latest.json` update manifest, and then publishes the release. If a build fails, the release stays a draft; fix the cause and run the Desktop workflow by hand on `main` to finish it. Pushing a `vX.Y.Z` tag yourself also starts a release.
+That merge is the only way to start a release. The Desktop workflow then:
+
+1. checks that the commit is on `main`, came in through a pull request and passed every required check, and that the versions and changelog agree,
+2. builds the packages for each platform, without access to any key,
+3. waits until a reviewer approves the signing, in the run on the Actions page,
+4. signs the packages, creates the tag `vX.Y.Z` and publishes the release with the summary and changelog.
+
+If something fails, nothing is published. Fix the cause and run the Desktop workflow by hand on `main` to finish. Run by hand on another branch, it only makes test builds with a throwaway key.
 
 Once the release is published:
 
-- Installed desktop apps find the new version within six hours (or from **Check for updates…** in the tray) and offer to restart into it. Updates are signed with the key in the `TAURI_SIGNING_PRIVATE_KEY` secret; see [desktop/README.md](desktop/README.md#updates).
+- Installed desktop apps find the new version within six hours (or from **Check for updates…** in the tray) and offer to restart into it. [desktop/README.md](desktop/README.md#how-a-release-is-signed) explains how updates are signed, how the key is changed, and what to do in an emergency.
 - The web app's **About** panel, `GET /api/v1/updates/`, `python manage.py check_updates` and `anvil version --check` report that a newer version is out. The server asks GitHub's latest-release API at most every six hours, only when asked. `MODELANVIL_OFFLINE=1` or `MODELANVIL_UPDATE_CHECK=0` turns the check off, and `MODELANVIL_UPDATE_FEED` points it at another https feed.
 - Self-host operators build the tagged version with `scripts/build_selfhost_release.py` and run the controller's `upgrade` ([docs/self-host-install.md](docs/self-host-install.md)).
 
 A pre-release version (`1.0.0-rc.1`) is published as a GitHub pre-release; installed apps ignore pre-releases.
+
+### Who can release
+
+Anyone can prepare the pull request. Only a reviewer of the `release` environment can let it be signed. The workflow makes the tag. The repository owner is the only person who can go around this route, and only to repair something, such as deleting a tag that a stopped release left behind.
+
+GitHub enforces this with settings that the owner makes once:
+
+- **Settings > Environments > `release`**: required reviewers (the people who may approve a release), deployment branches limited to `main`, and administrators not allowed to bypass. It holds every signing secret; the repository itself holds none. The workflow stops if this environment is missing, has no reviewer or accepts other branches.
+- **Settings > Environments > `release-tag`**: deployment branches limited to `main`, no reviewer. It holds `RELEASE_TAG_KEY`, the private half of a deploy key with write access.
+- **Settings > Rules > Rulesets**: a tag ruleset for `v*` and `desktop-v*` that restricts creating, updating and deleting them. Its bypass list has the repository administrators and deploy keys.
 
 ## License
 

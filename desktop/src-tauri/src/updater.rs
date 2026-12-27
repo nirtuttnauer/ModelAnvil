@@ -1,7 +1,7 @@
 //! Updates from signed GitHub releases, with a rollback if a new version fails to start.
 //!
 //! Release builds get an updater configuration (public key and endpoint) from
-//! CI only when the repository has an update signing key. Builds without one,
+//! CI only when the repository has a public update key. Builds without one,
 //! such as local and pull request builds, keep the tray item but it opens the
 //! releases page instead, so nothing here needs a key to compile or run.
 //!
@@ -16,7 +16,12 @@
 //!
 //! Rollback: if the first start after an update fails, the shell restores the
 //! database copy the backend took before migrating, installs the previous
-//! release (its own signed latest.json), and skips the failed version.
+//! release (its own signed update list), and skips the failed version.
+//!
+//! Changing the update key: a "bridge" release is signed with the old key and
+//! carries the new one. `plugins.modelanvil.previousPubkeys` then holds the old
+//! key. It is used only to go back to the release before the bridge, never to
+//! accept an update. See "Changing the update key" in desktop/README.md.
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -96,6 +101,19 @@ pub fn configured(app: &AppHandle) -> bool {
     app.config().plugins.0.get("updater").is_some_and(|value| value.get("pubkey").is_some())
 }
 
+/// The public key this build checks updates with.
+fn public_key(app: &AppHandle) -> Option<String> {
+    app.config().plugins.0.get("updater")?.get("pubkey")?.as_str().map(str::to_string)
+}
+
+/// Keys of earlier releases. They only open the way back, see `roll_back`.
+fn previous_public_keys(app: &AppHandle) -> Vec<String> {
+    let Some(keys) = app.config().plugins.0.get("modelanvil").and_then(|value| value.get("previousPubkeys")) else {
+        return Vec::new();
+    };
+    keys.as_array().into_iter().flatten().filter_map(|key| key.as_str().map(str::to_string)).collect()
+}
+
 /// Register the updater plugin, but only for builds that can verify updates.
 pub fn init(app: &AppHandle) -> tauri::Result<()> {
     app.manage(UpdateState::default());
@@ -170,6 +188,7 @@ fn publish(app: &AppHandle, state: &str, version: Option<&str>, notes: Option<&s
             "checked_at": preferences.last_check,
             "automatic": preferences.automatic,
             "configured": configured(app),
+            "public_key": public_key(app),
             "updated_at": now(),
         }),
     );
@@ -579,6 +598,22 @@ fn restore_database(app: &AppHandle, pending: &Pending) -> Result<(), String> {
     Ok(())
 }
 
+/// Where the previous release's update list can be. Lists are named after the key they are for; releases
+/// up to 0.2.1 only have latest.json, and older desktop releases were tagged desktop-vX.Y.Z.
+fn rollback_endpoints(endpoint: &str) -> Result<Vec<url::Url>, String> {
+    let folder = endpoint.rsplit_once('/').map(|(folder, _)| folder).unwrap_or(endpoint);
+    let mut endpoints: Vec<url::Url> = Vec::new();
+    for address in [endpoint.to_string(), format!("{folder}/latest.json")] {
+        for candidate in [address.clone(), address.replace("/releases/download/v", "/releases/download/desktop-v")] {
+            let parsed = candidate.parse::<url::Url>().map_err(|_| "the previous release's address is not valid".to_string())?;
+            if !endpoints.contains(&parsed) {
+                endpoints.push(parsed);
+            }
+        }
+    }
+    Ok(endpoints)
+}
+
 async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(), String> {
     crate::show_startup_status(
         app,
@@ -592,27 +627,45 @@ async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(
         ));
     }
     let endpoint = pending.rollback_endpoint.clone().ok_or("this build does not know where the previous release is")?;
-    // Older desktop releases were tagged desktop-vX.Y.Z: try that form too.
-    let mut endpoints = Vec::new();
-    for candidate in [endpoint.clone(), endpoint.replace("/releases/download/v", "/releases/download/desktop-v")] {
-        if !endpoints.iter().any(|known: &url::Url| known.as_str() == candidate) {
-            endpoints.push(candidate.parse::<url::Url>().map_err(|_| "the previous release's address is not valid".to_string())?);
+    let endpoints = rollback_endpoints(&endpoint)?;
+    let mut keys: Vec<String> = public_key(app).into_iter().collect();
+    keys.extend(previous_public_keys(app));
+    let mut refused = None;
+    let mut found = None;
+    for key in keys {
+        let target = pending.from.clone();
+        let updater = app
+            .updater_builder()
+            .pubkey(key)
+            .endpoints(endpoints.clone())
+            .map_err(|error| error.to_string())?
+            .version_comparator(move |_current, remote| remote.version.to_string() == target)
+            .build()
+            .map_err(|error| error.to_string())?;
+        let update = updater
+            .check()
+            .await
+            .map_err(|error| error.to_string())?
+            .ok_or_else(|| format!("release {} is not available", pending.from))?;
+        match update.download(|_, _| {}, || {}).await {
+            Ok(bytes) => {
+                found = Some((update, bytes));
+                break;
+            }
+            // Signed with another key than this one: try the next.
+            Err(tauri_plugin_updater::Error::Minisign(_)) => refused = Some(pending.from.clone()),
+            Err(error) => return Err(error.to_string()),
         }
     }
-    let target = pending.from.clone();
-    let updater = app
-        .updater_builder()
-        .endpoints(endpoints)
-        .map_err(|error| error.to_string())?
-        .version_comparator(move |_current, remote| remote.version.to_string() == target)
-        .build()
-        .map_err(|error| error.to_string())?;
-    let update = updater
-        .check()
-        .await
-        .map_err(|error| error.to_string())?
-        .ok_or_else(|| format!("release {} is not available", pending.from))?;
-    let bytes = download(app, &update).await?;
+    let Some((update, bytes)) = found else {
+        // Nothing here can install the old release, so the person has to. Give them the database it can read;
+        // if this version is opened again instead, it brings that database up to date again.
+        restore_database(app, pending)?;
+        return Err(match refused {
+            Some(version) => format!("release {version} is signed with an older key that this version does not accept"),
+            None => "this build has no update key".to_string(),
+        });
+    };
     restore_database(app, pending)?;
     // Only now, with the old release downloaded and the database restored: a failure before this
     // keeps pending.json so the next start tries the rollback again (for example once back online).
@@ -632,5 +685,28 @@ async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(
             crate::QUITTING.store(false, Ordering::SeqCst);
             Err(error.to_string())
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::rollback_endpoints;
+
+    #[test]
+    fn a_rollback_looks_for_the_keys_own_list_and_then_the_first_one() {
+        let base = "https://github.com/o/r/releases/download";
+        let found: Vec<String> =
+            rollback_endpoints(&format!("{base}/v0.2.1/latest-AB.json")).unwrap().iter().map(|url| url.to_string()).collect();
+        assert_eq!(
+            found,
+            [
+                format!("{base}/v0.2.1/latest-AB.json"),
+                format!("{base}/desktop-v0.2.1/latest-AB.json"),
+                format!("{base}/v0.2.1/latest.json"),
+                format!("{base}/desktop-v0.2.1/latest.json"),
+            ]
+        );
+        assert_eq!(rollback_endpoints(&format!("{base}/v0.2.1/latest.json")).unwrap().len(), 2);
+        assert!(rollback_endpoints("not an address").is_err());
     }
 }
