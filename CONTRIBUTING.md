@@ -14,6 +14,8 @@ Once a week, in about 30 minutes, the maintainer:
 
 Afterwards every open issue has a label and a next step.
 
+Found a security problem? Do not open a public issue. [Report it privately](SECURITY.md); that page also says when you get an answer.
+
 ## Development setup
 
 Follow the [local setup](docs/engineering/developer-guide.md#local-development) (`make setup` with Python 3.12 and Node.js 24), then install the developer tools and the pre-commit hooks once:

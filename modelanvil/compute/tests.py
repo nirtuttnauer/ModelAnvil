@@ -77,6 +77,14 @@ class ComputeApiTests(TestCase):
     def allocate(self, payload=None):
         return self.client.post("/api/v1/compute-allocations/", payload or self.payload, format="json", **self.auth)
 
+    @override_settings(MODELANVIL_OFFLINE=True)
+    def test_an_offline_installation_rents_nothing(self):
+        response = self.allocate()
+        self.assertGreaterEqual(response.status_code, 400)
+        self.assertIn("offline", str(response.json()))
+        self.provider.create.assert_not_called()
+        self.assertFalse(ComputeAllocation.all_objects.exists())
+
     def test_create_bootstraps_scoped_worker_and_replay_does_not_rent_again(self):
         first, second = self.allocate(), self.allocate()
         self.assertEqual(first.status_code, 201, first.content)

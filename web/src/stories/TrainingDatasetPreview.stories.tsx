@@ -2,7 +2,7 @@ import type { StoryObj } from '@storybook/react-vite';
 import { http, HttpResponse } from 'msw';
 import { expect, userEvent, within, waitFor } from 'storybook/test';
 import screens from './Screens.stories';
-import { writeDraft } from '../api/drafts';
+import { draftKey, writeDraft } from '../api/drafts';
 import { trainingDefaults } from '../api/training-workspace';
 import { mlResponses } from './ml-fixtures';
 import { demoRequests } from './demo-network';
@@ -20,7 +20,7 @@ const meta = {
   parameters: { demoRoute: '#training', demoHeading: 'Fine-tune', demoApiPath: '/api/v1/fine-tuning/options/' },
   beforeEach(context: Parameters<typeof screens.beforeEach>[0]) {
     screens.beforeEach(context); inspected = 0; mappings = []; prepared = null;
-    writeDraft(sessionStorage, 'modelanvil.draft.v1:' + JSON.stringify(['demo-tenant', '1', 'training', 'new']), { ...trainingDefaults, guidedStage: 1 }, trainingDefaults);
+    writeDraft(sessionStorage, draftKey('01a26384-56d0-7b9f-844b-958dec955711', '1', 'training', 'new'), { ...trainingDefaults, guidedStage: 1 }, trainingDefaults);
     const state = context.parameters.datasetState;
     const activeRecords = state === 'messages' ? [{ dialogue: [{ role: 'user', content: 'Reset?' }, { role: 'assistant', content: 'Open settings.' }] }] : records;
     let artifact = { artifact_id: artifactId, state: 'staging', sha256: '', byte_size: 0 };

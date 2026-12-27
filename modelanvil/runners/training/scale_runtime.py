@@ -45,6 +45,7 @@ from modelanvil import experiments
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.identity.models import check_resource_access
+from modelanvil.runners import disk_space
 from modelanvil.runners.training import early_stopping as stopping
 from modelanvil.runners.training.runtime import digest, _locked_live_run
 from modelanvil.runners.training.scale import planner
@@ -354,13 +355,14 @@ def staged(files, tenant, project, directory=None, *, only=None):
     if any(not (filename_allowed(name) or name.startswith('ckpt/')) for name in files):
         raise ValueError('Model files contain unsupported names.')
     with contextlib.ExitStack() as stack:
-        root = Path(directory) if directory else Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='modelanvil-scale-')))
+        root = Path(directory) if directory else stack.enter_context(disk_space.model_folder('scale'))
         root.mkdir(parents=True, exist_ok=True)
-        for name in names:
-            target = root / name
-            target.parent.mkdir(parents=True, exist_ok=True)
-            with target.open('wb') as stream:
-                copy_verified(files[name], tenant, project, stream)
+        with disk_space.copying(sum(files[name]['byte_size'] for name in names), root):
+            for name in names:
+                target = root / name
+                target.parent.mkdir(parents=True, exist_ok=True)
+                with target.open('wb') as stream:
+                    copy_verified(files[name], tenant, project, stream)
         yield root
 
 
@@ -607,7 +609,7 @@ def execute_training(run, context):
         if not pins['accelerator'].get('home_computer'):
             for device in pins['accelerator']['devices']:
                 stack.enter_context(device_lease(device))  # a paired computer leases its own devices
-        work = Path(stack.enter_context(tempfile.TemporaryDirectory(prefix='modelanvil-scale-run-')))
+        work = stack.enter_context(disk_space.model_folder('scale-run'))
         with staged(inputs['bundle']['files'], run.tenant_id, run.project_id, work / 'base'):
             pass
         resume = None

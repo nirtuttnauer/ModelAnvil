@@ -38,7 +38,10 @@ function Components() {
       <div data-ui="actions">{['queued', 'running', 'succeeded', 'interrupted', 'failed', 'accepted_without_edit', ''].map(status => <StatusBadge key={status} status={status} />)}</div>
       <Notice tone="info">Information uses the primary accent.</Notice><Notice tone="success">Configuration saved.</Notice><Notice tone="caution">Review the recorded evidence.</Notice><Notice tone="error">A retry is available.</Notice>
       <Feedback state="loading" title="Loading workspace data…" />
-      <EmptyState title="No training runs yet" description="Start a run to see progress here." action={<Button type="button">Start training</Button>} layout="centered" />
+      <EmptyState kind="runs" title="No training runs yet" description="Start a run to see progress here." action={<Button type="button">Start training</Button>} layout="centered" />
+      <EmptyState kind="models" title="No models yet" description="Add a model from the hub or from this computer." />
+      <EmptyState kind="evaluations" title="No comparisons yet" description="Compare a trained version with its base model." />
+      <EmptyState kind="search" title="Nothing matches these filters" description="Clear a filter to see more." />
     </Section>
     <Section title="Structure" description="Stats, facts, journeys and disclosures.">
       <StatRow><Stat label="Elapsed" value="4 min" /><Stat label="Training loss" value="1.887" hint="step 50" /><Stat label="Validation loss" value="Not reported" /><Stat label="Checkpoints" value={6} tone="success" /></StatRow>

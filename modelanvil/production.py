@@ -4,7 +4,7 @@ from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
 
-from .settings import *  # noqa: F403
+from .core.installation_secrets import load_secret_files, refuse_public_default
 
 
 def required(name):
@@ -13,6 +13,11 @@ def required(name):
         raise ImproperlyConfigured(f'{name} is required for production.')
     return value
 
+
+# Before the shared settings, which would otherwise make a local secret when it is missing.
+load_secret_files(os.environ, ('DJANGO_SECRET_KEY',))
+required('DJANGO_SECRET_KEY')
+from .settings import *  # noqa: E402,F403
 
 if os.environ.get('DJANGO_DEBUG', '0') != '0':
     raise ImproperlyConfigured('DJANGO_DEBUG must be 0 for production.')
@@ -43,6 +48,7 @@ if os.environ.get('DATABASE_ENGINE') != 'postgresql':
     raise ImproperlyConfigured('Production requires DATABASE_ENGINE=postgresql.')
 for name in ('DATABASE_NAME', 'DATABASE_USER', 'DATABASE_PASSWORD', 'DATABASE_HOST'):
     required(name)
+refuse_public_default('DATABASE_PASSWORD', os.environ['DATABASE_PASSWORD'])
 
 MODELANVIL_SELF_SERVICE_ACCOUNTS = False
 # A project's own key sends its prompts to another company, so here the operator decides whether that is possible at all.

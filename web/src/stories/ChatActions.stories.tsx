@@ -57,6 +57,8 @@ export const SavedMarkdownResponse: Story = {
     await expect(transcript.findByRole('heading', { name: 'Example answer' })).resolves.toBeVisible();
     await expect(transcript.getByRole('button', { name: 'Copy code' })).toBeVisible();
     await expect(transcript.getByRole('button', { name: 'Copy response' })).toBeVisible();
+    // Both export formats are offered once a conversation is open.
+    await expect(canvas.getByRole('button', { name: 'Export as Markdown' })).toBeEnabled();
     canvasElement.dataset.demoVerified = 'passed';
   },
 };
@@ -77,6 +79,31 @@ export const GenerateMarkdownComparison: Story = {
     await expect(comparison.getAllByRole('button', { name: 'Copy response' })).toHaveLength(2);
     await expect(savedBody).toMatchObject({ messages: [{ role: 'user', content: 'Show the code.' }, { role: 'assistant', content: answer }] });
     canvasElement.dataset.demoVerified = 'passed';
+  },
+};
+
+export const RateASavedReply: Story = {
+  beforeEach(context) {
+    context.msw.use(http.post('/api/v1/chat-conversations/:id/rate-reply/', async ({ request, params }) => {
+      const body = await request.json() as { message_index: number; rating: string | null };
+      return HttpResponse.json({ conversation_id: params.id, reply_ratings: body.rating ? [body] : [] });
+    }));
+  },
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const select = canvas.getByLabelText('Saved conversation', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, conversationId);
+    const good = await canvas.findByRole('button', { name: 'Good answer' });
+    await expect(good).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(good);
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Good answer' })).toHaveAttribute('aria-pressed', 'true'));
+    // Opening a conversation closes the list, so open it again to read the count.
+    await userEvent.click(canvas.getByText('Saved conversations', { selector: 'summary' }));
+    await expect(canvas.getByText('1 good and 0 bad answers rated')).toBeVisible();
+    await userEvent.click(canvas.getByRole('button', { name: 'Good answer' }));
+    await waitFor(() => expect(canvas.getByRole('button', { name: 'Good answer' })).toHaveAttribute('aria-pressed', 'false'));
   },
 };
 
@@ -105,6 +132,43 @@ export const ChatComposerKeyboard: Story = {
     await expect(transcript.getByRole('heading', { name: 'Example answer' })).toBeVisible();
     await expect(savedBody).toMatchObject({ messages: [{ role: 'user', content: 'First line\nSecond line' }, { role: 'assistant', content: answer }] });
     canvasElement.dataset.demoVerified = 'passed';
+  },
+};
+
+export const FavoriteASavedConversation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const select = canvas.getByLabelText('Saved conversation', { exact: true });
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.selectOptions(select, conversationId);
+    const star = canvas.getByRole('button', { name: 'Favorite this conversation' });
+    await expect(star).toHaveAttribute('aria-pressed', 'false');
+    await userEvent.click(star);
+    await expect(canvas.getByRole('button', { name: 'Favorite this conversation' })).toHaveAttribute('aria-pressed', 'true');
+    await waitFor(() => expect(within(select).getByRole('option', { name: '★ Markdown example' })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: 'Favorite this conversation' }));
+    await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+  },
+};
+
+export const SavedConversationFiltering: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await canvas.findByLabelText('Model', { exact: true });
+    await userEvent.click(await canvas.findByText('Saved conversations', { selector: 'summary' }));
+    const search = await canvas.findByLabelText('Search saved conversations');
+    await userEvent.type(search, 'zzz');
+    await waitFor(() => expect(canvas.queryByRole('option', { name: 'Markdown example' })).not.toBeInTheDocument());
+    await expect(canvas.getByText('0 of 1 shown')).toBeVisible();
+    await userEvent.clear(search);
+    await waitFor(() => expect(canvas.getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    // A term that only appears in the conversation's answer still matches.
+    await userEvent.type(search, 'published');
+    await waitFor(() => expect(canvas.getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
+    await userEvent.clear(search);
+    await userEvent.selectOptions(canvas.getByLabelText('Sort saved conversations'), 'title');
+    await expect(canvas.getByText('1 of 1 shown')).toBeVisible();
   },
 };
 

@@ -15,7 +15,7 @@ from django.conf import settings
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.inference import verified_artifact,copy_verified
 from modelanvil.runners.training.runtime import digest
-from modelanvil.runners import tool_schema
+from modelanvil.runners import disk_space,tool_schema
 
 RUNTIME_ID='modelanvil.qwen3-cpu-tools.v1'
 SOURCE={'repo_id': 'Qwen/Qwen3-0.6B', 'revision': 'c1899de289a04d12100db370d81485cdf75e47ca', 'license': 'Apache-2.0'}
@@ -86,12 +86,13 @@ def candidate_bundle(version,tenant,project):
 @contextmanager
 def staged_files(files,tenant,project):
     if not isinstance(files,dict) or set(files)!=set(FILES):raise ValueError('Tool snapshot filenames differ.')
-    with tempfile.TemporaryDirectory(prefix='modelanvil-tool-model-') as temp:
-        directory=Path(temp)
-        for name,pin in FILES.items():
-            artifact=verified_artifact(files[name],tenant,project)
-            if artifact.sha256!=pin['sha256'] or artifact.byte_size!=pin['byte_size']:raise ValueError('Tool artifact differs from its exact source pin.')
-            with (directory/name).open('wb') as output:copy_verified(files[name],tenant,project,output)
+    for name,pin in FILES.items():
+        artifact=verified_artifact(files[name],tenant,project)
+        if artifact.sha256!=pin['sha256'] or artifact.byte_size!=pin['byte_size']:raise ValueError('Tool artifact differs from its exact source pin.')
+    with disk_space.model_folder('tool') as directory:
+        with disk_space.copying(sum(pin['byte_size'] for pin in FILES.values()),directory):
+            for name in FILES:
+                with (directory/name).open('wb') as output:copy_verified(files[name],tenant,project,output)
         yield directory
 
 

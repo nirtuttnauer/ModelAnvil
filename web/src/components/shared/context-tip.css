@@ -3,5 +3,5 @@
   .context-tip { display: flex; align-items: center; gap: var(--space-10); padding: var(--space-6) var(--space-6) var(--space-6) var(--space-12);
     border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface-subtle); }
   .context-tip p { flex: 1; margin: 0; font-size: var(--type-13); color: var(--text-secondary); }
-  .context-tip-icon { flex-shrink: 0; color: var(--primary-text); }
+  .context-tip-icon { flex-shrink: 0; color: var(--text-secondary); }
 }

@@ -53,7 +53,7 @@ export function PrivacySettings({ token }: { token: string }) {
         <p className="muted">Allowed destinations may read models and datasets. They never receive your examples.</p>
         {policy.installation_origins.map(value => <Checkbox key={value} label={value} checked={origins.includes(value)} onChange={e => setOrigins(current => e.target.checked ? [...current,value] : current.filter(v => v !== value))} />)}
         {installed.length > 0 && <fieldset><legend>Connected models</legend>
-          <p className="muted">A model you tick can be used in chat and to write training examples. It receives those prompts over the internet. Some free models keep what they receive and learn from it.</p>
+          <p className="muted">A model you tick can answer in chat, write training examples and judge them. It receives that text over the internet. Some free models keep what they receive and learn from it.</p>
           <div data-ui="actions"><Button type="button" size="sm" onClick={() => setTargets(installed.map(target => target.id))}>Allow all</Button><Button type="button" size="sm" onClick={() => setTargets([])}>Allow none</Button></div>
           {installed.map(target => <Checkbox key={target.id} label={target.name} checked={targets.includes(target.id)} disabled={offline} onChange={e => setTargets(current => e.target.checked ? [...current,target.id] : current.filter(id => id !== target.id))} />)}
         </fieldset>}

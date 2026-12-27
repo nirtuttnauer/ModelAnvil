@@ -279,11 +279,28 @@ pub fn menu_clicked(app: &AppHandle) {
 
 // ---- checking and downloading --------------------------------------------
 
+/// `MODELANVIL_OFFLINE=1` stops every outside call, the same as in the backend this app starts.
+fn offline() -> bool {
+    std::env::var("MODELANVIL_OFFLINE").is_ok_and(|value| value == "1")
+}
+
 /// Check, and download the update in the background if there is one.
 /// `interactive` checks (from the tray) also report "up to date" and errors.
 async fn check(app: AppHandle, interactive: bool) {
     let state = app.state::<UpdateState>();
     if state.ready.lock().unwrap().is_some() || state.busy.swap(true, Ordering::SeqCst) {
+        return;
+    }
+    if offline() {
+        state.busy.store(false, Ordering::SeqCst);
+        if interactive {
+            message(
+                &app,
+                "ModelAnvil is offline",
+                "Updates are not checked while MODELANVIL_OFFLINE=1 is set. Remove it and start ModelAnvil again to check.",
+                MessageDialogKind::Info,
+            );
+        }
         return;
     }
     if interactive {
@@ -568,6 +585,12 @@ async fn roll_back(app: &AppHandle, pending: &Pending, reason: &str) -> Result<(
         &format!("ModelAnvil {} didn't start", pending.to),
         &format!("Going back to {}. Your projects and models are kept.", pending.from),
     );
+    if offline() {
+        return Err(format!(
+            "release {} has to be downloaded, and MODELANVIL_OFFLINE=1 is set. Remove it and start ModelAnvil again",
+            pending.from
+        ));
+    }
     let endpoint = pending.rollback_endpoint.clone().ok_or("this build does not know where the previous release is")?;
     // Older desktop releases were tagged desktop-vX.Y.Z: try that form too.
     let mut endpoints = Vec::new();

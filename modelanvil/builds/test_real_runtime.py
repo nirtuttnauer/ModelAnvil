@@ -129,12 +129,14 @@ class LocalModelTests(BuildFixture):
         from modelanvil.runners.models import ModelVersion
         version = ModelVersion.all_objects.get(model_version_id=self.models[0])
         files = inference.snapshot(version, self.tenant.pk, self.project.pk)['files']
-        check = lambda: inference.verified_once(files, self.tenant.pk, self.project.pk, inference.staged_snapshot)  # noqa: E731
+        read = patch.object(inference, 'copy_verified', wraps=inference.copy_verified).start(); self.addCleanup(patch.stopall)
+        every_file = lambda *scope: [inference.copy_verified(ref, *scope[1:]) for ref in scope[0].values()]  # noqa: E731
+        check = lambda: inference.verified_once(files, self.tenant.pk, self.project.pk, every_file)  # noqa: E731
         check(); check()
-        self.assertEqual(len(self.loads), 2)
+        self.assertEqual(read.call_count, 2 * len(files))
         with inference.keep_loaded():
             check(); check(); check()
-            self.assertEqual(len(self.loads), 3)
+            self.assertEqual(read.call_count, 3 * len(files))
             Artifact.all_objects.filter(artifact_id=files['model.safetensors']['artifact_id']).update(state='staging')
             with self.assertRaises(ValueError):  # access and state are still checked every time
                 check()

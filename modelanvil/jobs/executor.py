@@ -6,7 +6,13 @@ interpreted as Python or shell commands. Long-running executors must call
 """
 from __future__ import annotations
 
+import contextlib
+import contextvars
+import threading
 from typing import Any, Callable
+
+from django.conf import settings
+from django.db import DatabaseError, connections
 
 from contracts import validate_envelope
 
@@ -47,6 +53,38 @@ class ExecutionContext:
         )
         return not self.cancel_requested
 
+    @contextlib.contextmanager
+    def keep_alive(self, interval: float | None = None):
+        """Renew the lease from a background thread while the executor blocks.
+
+        Staging multi-gigabyte weights or loading a large model can take longer
+        than the lease, and those phases never reach a heartbeat of their own.
+        A cancelled or fenced-out job stops being renewed, so its lease expires.
+        """
+        if interval is None:
+            interval = max(5.0, settings.MODELANVIL["worker_lease_seconds"] / 3)
+        stop = threading.Event()
+
+        def beat():
+            try:
+                while not stop.wait(interval):
+                    try:
+                        if not self.heartbeat():
+                            return
+                    except DatabaseError:  # a busy or restarting database: the next beat tries again
+                        connections.close_all()
+            finally:
+                connections.close_all()
+
+        # The copied context carries the active tenant, which a new thread would not have.
+        thread = threading.Thread(target=contextvars.copy_context().run, args=(beat,), name="modelanvil-lease", daemon=True)
+        thread.start()
+        try:
+            yield
+        finally:
+            stop.set()
+            thread.join(timeout=5)
+
 
 def execute_claim(
     worker: Worker,
@@ -69,7 +107,8 @@ def execute_claim(
     result_envelope = None
     error = ""
     try:
-        result_envelope = executor(descriptor, context)
+        with context.keep_alive():
+            result_envelope = executor(descriptor, context)
         if result_envelope is not None:
             validate_envelope(result_envelope)
     except Exception as exc:  # executor and contract failures are durable outcomes

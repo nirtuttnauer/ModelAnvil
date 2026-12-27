@@ -12,6 +12,7 @@ venv
 **/*.key
 **/credentials*
 **/auth.json
+**/secret-key
 **/*.db
 **/*.db-*
 **/*.sqlite3

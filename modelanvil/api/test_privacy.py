@@ -57,7 +57,25 @@ class PrivacyTests(TestCase):
                 require_destination('https://huggingface.co/a')
             connect.assert_not_called()
         for purpose in ('judge','generation','analytics','support'):
-            with self.assertRaises(PrivacyRefused): require_destination('https://huggingface.co',purpose=purpose)
+            with self.assertRaises(PrivacyRefused) as refused: require_destination('https://huggingface.co',purpose=purpose)
+            self.assertNotIn('not supported', str(refused.exception))  # connected models may write and judge
+
+    def test_outside_writing_and_judging_follow_the_ticked_models_and_the_offline_setting(self):
+        teacher = {'id':'11111111-1111-4111-8111-111111111111', 'name':'Teacher', 'model':'open-model', 'endpoint':'https://models.test'}
+        def reported():
+            value = self.client.get('/api/v1/privacy/').json()
+            return value['external_generation'], value['external_judges']
+        with patch('modelanvil.runners.external_inference.installed_targets', return_value=[teacher]):
+            self.assertEqual(reported(), (False, False))  # connected, but nobody allowed it
+            policy = ProjectPrivacyPolicy.all_objects.create(tenant_id=self.tenant.pk, project=self.project,
+                external_generation_targets=[teacher['id']])
+            self.assertEqual(reported(), (True, True))
+            with override_settings(MODELANVIL_OFFLINE=True):
+                self.assertEqual(reported(), (False, False))
+            policy.offline = True; policy.save(update_fields=['offline'])
+            self.assertEqual(reported(), (False, False))
+        policy.offline = False; policy.save(update_fields=['offline'])
+        self.assertEqual(reported(), (False, False))  # allowed once, but no longer connected
 
     @skipUnless(importlib.util.find_spec('requests'), 'Optional acquisition transport is not installed')
     @override_settings(MODELANVIL_ACQUISITION_ORIGINS=['https://one.test','https://two.test'])

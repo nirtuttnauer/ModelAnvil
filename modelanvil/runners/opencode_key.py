@@ -8,16 +8,13 @@ import base64
 import hashlib
 import json
 import logging
-import os
-import secrets
-import time
 import urllib.error
 import urllib.request
 
 from django.conf import settings
 from django.utils import timezone
 
-from modelanvil.core.checks import INSECURE_DEFAULT_SECRET_KEY
+from modelanvil.core.installation_secrets import sealing_material
 from modelanvil.runners import opencode
 
 log = logging.getLogger(__name__)
@@ -49,30 +46,10 @@ def _open(path, key=None, *, body=None, headers=None, timeout=30):
 # -- Keeping the key ----------------------------------------------------------
 
 
-def _material():
-    if settings.MODELANVIL_SECRETS_KEY or settings.SECRET_KEY != INSECURE_DEFAULT_SECRET_KEY:
-        return settings.MODELANVIL_SECRETS_KEY or settings.SECRET_KEY
-    # A development install shares its default secret with everyone who has the source, so it gets a random one of its own.
-    path = settings.MODELANVIL_HOME / 'storage' / 'opencode-sealing-key'
-    path.parent.mkdir(parents=True, exist_ok=True)
-    try:
-        with os.fdopen(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600), 'w') as file:
-            file.write(secrets.token_urlsafe(50))
-    except FileExistsError:
-        pass
-    for _ in range(40):  # another process may be writing it at this moment
-        value = path.read_text().strip()
-        if value:
-            return value
-        time.sleep(0.05)
-    log.error('The file that protects saved OpenCode keys is empty: %s', path)
-    raise ValueError('ModelAnvil could not read the file that protects saved keys. The server log says where it is.')
-
-
-def _box(tenant, project):
+def _box(tenant, project, material=None):
     from cryptography.fernet import Fernet
     # The project is part of the key, so one project's sealed text opens for no other.
-    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(f'modelanvil.opencode-key.v1:{tenant}:{project}:{_material()}'.encode()).digest()))
+    return Fernet(base64.urlsafe_b64encode(hashlib.sha256(f'modelanvil.opencode-key.v1:{tenant}:{project}:{material or sealing_material()}'.encode()).digest()))
 
 
 def _unseal(credential):

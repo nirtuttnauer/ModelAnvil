@@ -27,7 +27,7 @@ test.describe('Playground chat', () => {
     await page.reload();
     await expect(page.getByRole('heading', { level: 1, name: 'Playground' })).toBeVisible();
     await page.locator('summary', { hasText: 'Saved conversations' }).click();
-    const saved = page.getByRole('combobox', { name: 'Saved conversation' });
+    const saved = page.getByRole('combobox', { name: 'Saved conversation', exact: true });
     const title = await saved.locator('option', { hasText: prompt.slice(0, 24) }).first().innerText();
     await saved.selectOption({ label: title });
     await expect(page.getByRole('log', { name: 'Conversation' }).getByText(`Echo: ${prompt}`)).toBeVisible();

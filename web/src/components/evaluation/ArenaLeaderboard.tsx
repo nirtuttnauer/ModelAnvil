@@ -37,7 +37,7 @@ export function ArenaLeaderboard({ token, refreshKey }: { token: string; refresh
   return <Section title={t('arena.title')} description={t('arena.description')}
     actions={<LinkButton href="#chat">{t('arena.compare')}</LinkButton>}>
     {error ? <p className="error-text" role="alert">{error}</p> : !arena ? <Feedback state="loading" title={t('arena.loading')} />
-      : !rows.length ? <EmptyState title={funTitle(t('arena.empty'), 'fun.empty.arena')} description={t('arena.emptyHint')} action={<LinkButton href="#chat" variant="primary">{t('arena.openPlayground')}</LinkButton>} />
+      : !rows.length ? <EmptyState kind="evaluations" title={funTitle(t('arena.empty'), 'fun.empty.arena')} description={t('arena.emptyHint')} action={<LinkButton href="#chat" variant="primary">{t('arena.openPlayground')}</LinkButton>} />
       : <>
         {upset && <SmallWinBanner id={`arena:${upset.small}:${upset.big}`} title={t('arena.upset', { small: upset.small, big: upset.big })}
           detail={tp('arena.upsetDetail', upset.battles, { score: percent(upset.score) })} />}

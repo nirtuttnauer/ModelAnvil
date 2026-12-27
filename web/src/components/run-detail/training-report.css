@@ -9,7 +9,7 @@
 .training-verdict[data-verdict-tone="error"] { --verdict: var(--error); --verdict-surface: var(--error-surface); --verdict-border: var(--error-border); }
 .training-verdict h3 { margin: 0; font-size: var(--type-17); line-height: 1.3; }
 .training-verdict p { margin: var(--space-4) 0 0; color: var(--text-secondary); max-width: 72ch; line-height: 1.5; }
-.training-verdict-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--surface); border: 1px solid var(--verdict-border); color: var(--verdict); box-shadow: var(--shadow-xs); }
+.training-verdict-icon { display: grid; place-items: center; width: 44px; height: 44px; border-radius: var(--radius-lg); background: var(--surface); border: 1px solid var(--verdict-border); color: var(--verdict); box-shadow: var(--shadow-xs); }
 .training-report-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(280px, 1fr); gap: var(--space-16); align-items: start; }
 .training-report-curve { min-width: 0; }
 .training-report-curve h3, .training-report-side h3 { margin: 0 0 var(--space-8); font-size: var(--type-16); }
@@ -17,10 +17,10 @@
 .training-report-side { display: grid; gap: var(--space-16); min-width: 0; }
 .training-recipe { list-style: none; margin: 0; padding: 0; display: grid; }
 .training-recipe li + li { border-block-start: 1px solid var(--border); }
-.training-recipe-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-12); align-items: center; padding: var(--space-10) var(--space-8); margin-inline: calc(-1 * var(--space-8)); border-radius: 8px; color: var(--text); text-decoration: none; }
+.training-recipe-row { display: grid; grid-template-columns: 32px minmax(0, 1fr) auto; gap: var(--space-12); align-items: center; padding: var(--space-10) var(--space-8); margin-inline: calc(-1 * var(--space-8)); border-radius: var(--radius-control); color: var(--text); text-decoration: none; }
 a.training-recipe-row:hover { background: var(--surface-subtle); }
 a.training-recipe-row:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
-.training-recipe-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 8px; background: var(--surface-subtle); color: var(--text-secondary); }
+.training-recipe-icon { display: grid; place-items: center; width: 32px; height: 32px; border-radius: var(--radius-control); background: var(--surface-subtle); color: var(--text-secondary); }
 .training-recipe-text { display: grid; gap: 1px; min-width: 0; }
 .training-recipe-label { font-size: var(--type-12); color: var(--text-muted); }
 .training-recipe-value { font-weight: var(--weight-strong); overflow-wrap: anywhere; }
@@ -37,7 +37,7 @@ a.training-recipe-row:hover .training-recipe-go { color: var(--primary); }
   .training-verdict { gap: var(--space-12); }
   .training-report-next { display: grid; margin-inline-start: calc(-36px - var(--space-12)); }
   .training-report-next > * { justify-content: flex-start; }
-  .training-verdict-icon { width: 36px; height: 36px; border-radius: var(--radius-10); }
+  .training-verdict-icon { width: 36px; height: 36px; border-radius: var(--radius-panel); }
 }
 .training-helped { display: grid; gap: var(--space-8); }
 .training-helped-title { margin: 0; font-size: var(--type-16); }
