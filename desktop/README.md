@@ -256,16 +256,18 @@ To change the key, the repository owner does this:
 3. Release a version as usual. This is the bridge: the log of *Sign the
    updates* says so.
 4. Replace `TAURI_SIGNING_PRIVATE_KEY` and its password in the `release`
-   environment with the new ones, and update the key ID and fingerprint in this
-   file.
+   environment with the new ones. If the repository still has secrets of these
+   names outside the environment, delete them. Update the key ID and fingerprint
+   in this file.
 5. Release as usual from then on. Keep `MODELANVIL_UPDATER_PREVIOUS_PUBKEY` for
    at least one more release, so that one can go back to the bridge. Keep the
    old private key's copies until the bridge has been out for a year.
 
 **The rehearsal.** `desktop/scripts/rehearse_key_change.py` does all of this
-with test keys and real builds. Results:
+with test keys and real builds. On 2026-12-27 every step had the same result on
+macOS 26.7 (Apple silicon) and Linux (x86_64):
 
-| What happens | Linux (x86_64), 2026-12-27 |
+| What happens | Result |
 | --- | --- |
 | 1.0.0 (old key) to 1.1.0, the bridge | Updated. The app now trusts the new key |
 | 1.1.0 to 1.2.0, the first release signed with the new key | Updated. The data came along |
