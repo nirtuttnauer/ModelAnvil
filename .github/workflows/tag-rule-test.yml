@@ -1,0 +1,28 @@
+# Temporary, on this branch only. Acceptance test for the "protect-release-tags" rule:
+# an account without admin rights must not be able to push a version tag.
+name: Tag rule test
+on:
+  push:
+    branches: [claude/project-thread-e9i6mw]
+permissions:
+  contents: write
+jobs:
+  refuse-tag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Two version tags must be refused
+        run: |
+          refused=0
+          for tag in v0.0.0-ruletest desktop-v0.0.0-ruletest; do
+            git tag "$tag"
+            if git push origin "refs/tags/$tag" > push.log 2>&1; then
+              git push origin ":refs/tags/$tag"
+            elif grep -q GH013 push.log; then
+              refused=$((refused + 1))
+            fi
+            cat push.log
+          done
+          echo "Refused: $refused of 2"
+          [ "$refused" = 2 ]
