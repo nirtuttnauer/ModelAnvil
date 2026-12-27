@@ -2,6 +2,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod backend;
+mod notices;
 mod updater;
 
 use std::path::PathBuf;
@@ -19,7 +20,7 @@ use tauri_plugin_opener::OpenerExt;
 const HIDDEN_FLAG: &str = "--hidden";
 pub(crate) static QUITTING: AtomicBool = AtomicBool::new(false);
 
-fn js_string(value: &str) -> String {
+pub(crate) fn js_string(value: &str) -> String {
     serde_json::to_string(value).expect("strings serialize")
 }
 
@@ -50,7 +51,7 @@ pub(crate) fn show_startup_error(app: &AppHandle, status: &str, detail: &str) {
     splash_status(app, status, detail, true);
 }
 
-fn show_main(app: &AppHandle) {
+pub(crate) fn show_main(app: &AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.unminimize();
         let _ = window.show();
@@ -253,6 +254,7 @@ fn main() {
         .plugin(tauri_plugin_autostart::init(MacosLauncher::LaunchAgent, Some(vec![HIDDEN_FLAG])))
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_notification::init())
         .manage(BackendState::default())
         .setup(|app| {
             let visible = !std::env::args().any(|arg| arg == HIDDEN_FLAG);
@@ -263,6 +265,7 @@ fn main() {
             }
             start_backend(app.handle().clone(), visible);
             updater::start_background_checks(app.handle().clone());
+            notices::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

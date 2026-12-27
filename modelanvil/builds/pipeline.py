@@ -25,7 +25,7 @@ from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
-from modelanvil.builds import teacher
+from modelanvil.builds import notices, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -736,15 +736,18 @@ def paused_since(build):
 
 
 def needs_awake(build, now):
-    """Whether a build is working. One that waits for a person, or for a computer that stays busy, lets it sleep."""
+    """Whether a build is working. One that waits for a person, or for a computer that stays busy, lets it sleep.
+
+    A build can wait for a person while a runner still works on it: it holds a claim then."""
     since = paused_since(build)
-    return build.status in ('queued', 'running') and not (since and now - since > LONG_PAUSE)
+    working = build.status in ('queued', 'running') or (build.status == 'waiting' and build.claimed_until and build.claimed_until > now)
+    return bool(working) and not (since and now - since > LONG_PAUSE)
 
 
 def keep_awake():
     """Hold the computer awake while any build is working and let go when none is. Called around every pass."""
     now = timezone.now()
-    working = [b.pk for b in ModelBuild.all_objects.filter(status__in=('queued', 'running')).only('pk', 'status', 'step', 'steps') if needs_awake(b, now)]
+    working = [b.pk for b in ModelBuild.all_objects.filter(status__in=ACTIVE).only('pk', 'status', 'step', 'steps', 'claimed_until') if needs_awake(b, now)]
     if working:
         state = stay_awake.builds.hold()
         ModelBuild.all_objects.filter(pk__in=working).update(awake={'state': state, 'at': now.isoformat()})
@@ -818,6 +821,7 @@ def advance(build_pk, *, heavy=True):
         build.work = {**build.work, 'at': timezone.now().isoformat() if training else None}
     build.claimed_until = None
     build.save()
+    notices.announce(build)
     # A paused build did nothing, so the runner waits its usual interval instead of coming straight back.
     return None if paused else build
 
@@ -827,6 +831,7 @@ def run_due(*, limit=20, heavy=True):
     done = 0
     try:
         keep_awake()
+        notices.catch_up()
         for pk in ModelBuild.all_objects.filter(status__in=ACTIVE).order_by('created_at').values_list('pk', flat=True)[:limit]:
             if advance(pk, heavy=heavy) is not None:
                 done += 1

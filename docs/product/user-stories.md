@@ -372,6 +372,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
 - Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
+- The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
+- In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
 - A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
 

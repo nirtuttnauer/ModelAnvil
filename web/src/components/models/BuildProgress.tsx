@@ -6,6 +6,7 @@ import {
   approveBuild, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
+import { BUILDS_CHANGED, markStopSeen } from '../../api/build-notices';
 import { formatDuration } from '../../api/first-run';
 import { t, type MessageKey } from '../../i18n';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
@@ -36,6 +37,20 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     void load();
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [token, buildId, active]);
+
+  // The browser tab counts builds that need someone; a stop counts as seen once it was on a screen someone could look at.
+  const { status, finished_at: finishedAt } = build ?? {};
+  useEffect(() => {
+    if (!status) return;
+    const looked = () => {
+      if (document.hidden) return;
+      if (status === 'failed') markStopSeen({ build_id: buildId, finished_at: finishedAt ?? null });
+      window.dispatchEvent(new Event(BUILDS_CHANGED));
+    };
+    looked();
+    document.addEventListener('visibilitychange', looked);
+    return () => document.removeEventListener('visibilitychange', looked);
+  }, [buildId, status, finishedAt]);
 
   async function act(action: (token: string, id: string) => Promise<BuildDetail>) {
     setBusy(true); setError('');

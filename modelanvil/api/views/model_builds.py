@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import notices, pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -116,6 +116,27 @@ class ModelBuilds(APIView):
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])
         return Response(detail(build), status=201)
+
+
+class BuildNotices(APIView):
+    """Whether this desktop app shows a notification when a build ends or needs someone. ``available`` is false on a server."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+
+    def get_permissions(self):
+        self.required_role = Role.ENGINEER if self.request.method == 'PUT' else Role.VIEWER
+        return super().get_permissions()
+
+    def get(self, request):
+        return Response({'available': notices.available(), 'enabled': notices.available() and notices.enabled()})
+
+    def put(self, request):
+        if not notices.available():
+            raise NotFound('Only the desktop app shows notifications.')
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {'enabled'} or not isinstance(data['enabled'], bool):
+            raise serializers.ValidationError('Send {"enabled": true} or {"enabled": false}.')
+        notices.set_enabled(data['enabled'])
+        return self.get(request)
 
 
 class ModelBuildDetail(APIView):

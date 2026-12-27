@@ -41,6 +41,7 @@ class ModelBuild(TenantContextModel):
     work = models.JSONField(default=dict, blank=True)
     # Whether the runner's computer is kept awake: {'state': stay_awake.ON or UNSUPPORTED, 'at': when it last said so}.
     awake = models.JSONField(default=dict, blank=True)
+    noticed = models.CharField(max_length=48, blank=True, default='')  # the last thing announced, see builds/notices.py
 
     class Meta:
         ordering = ('-created_at',)

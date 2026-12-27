@@ -24,6 +24,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (PRNUM)
 - The computer stays awake while a build is working, on macOS, Windows and Linux with systemd, and may sleep again as soon as the build ends or waits for you. The screen may turn off. The build says whether the computer is kept awake and what closing a laptop's lid does. (362)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)
 - Label forecast for labeling campaigns: after three scored cycles, the campaign says about how many more reviewed labels it needs to reach its accuracy goal, with a likely range, fitted from each cycle's accuracy. When accuracy is flat, the cycles disagree or the goal is far out of reach, it says so instead of giving a number. Also in the API as `label_forecast`.

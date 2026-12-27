@@ -536,6 +536,13 @@ class BuildFlowTests(TestCase):
             rows.update(step='approve')
             self.assertEqual(self.awake_after(first, lambda b: pipeline.step_approve(b, None)), (['on'], 'released', 'released'))
             self.assertEqual(self.awake_after(first, lambda b: None), ([], 'released', 'released'))
+            # A runner that works on a build while it waits for a person holds a claim, and that is work.
+            ModelBuild.all_objects.filter(build_id=first).update(claimed_until=timezone.now() + pipeline.CLAIM)
+            pipeline.keep_awake()
+            self.assertEqual(holder.state, 'on')
+            ModelBuild.all_objects.filter(build_id=first).update(claimed_until=None)
+            pipeline.keep_awake()
+            self.assertEqual(holder.state, 'released')
             # A second build that works holds it again, whatever the first is waiting for.
             second = self.start()['build_id']
             self.assertEqual(self.awake_after(second, lambda b: None), (['on'], 'on', 'on'))
