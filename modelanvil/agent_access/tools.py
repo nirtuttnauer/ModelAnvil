@@ -840,6 +840,7 @@ def _build_view(data: dict) -> dict:
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
     if result.get("speed"):
         view["speed"] = result["speed"]
+    view["sent"] = data.get("sent")
     if data.get("status") == "waiting" and data.get("step") == "approve":
         view["test_cases"] = [{"input": case.get("input"), "expected": case.get("expected")} for case in data.get("test_cases") or []]
         view["next"] = ("Show the person these blind test cases. When they agree, call approve_model_build; "

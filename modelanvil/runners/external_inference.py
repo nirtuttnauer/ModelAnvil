@@ -1,5 +1,5 @@
 """Explicit project-scoped compatible providers. Credentials stay on the API host."""
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from copy import deepcopy
 import json
@@ -16,16 +16,21 @@ from modelanvil.runners import opencode, opencode_key
 NAMESPACE = uuid.UUID('264db0a6-845e-43b5-b71a-42f7c7618e05')
 _ANY = object()
 _only = ContextVar('external_only_target', default=_ANY)
+_record = ContextVar('external_call_record', default=None)
 
 
 @contextmanager
-def only_target(target):
-    """Refuse every connected model but ``target``, an ``(endpoint, model)`` pair, or all of them when it is None."""
-    token = _only.set(target)
+def only_target(target, record=None):
+    """Refuse every connected model but ``target``, an ``(endpoint, model)`` pair, or all of them when it is None.
+
+    ``record(value)`` is a context manager entered around every call that is let through, before anything is sent. It
+    yields a function that is called when the answer has arrived whole."""
+    token, recording = _only.set(target), _record.set(record)
     try:
         yield
     finally:
         _only.reset(token)
+        _record.reset(recording)
 
 
 def configured(tenant, project):
@@ -113,6 +118,22 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
     only = _only.get()
     if only is not _ANY and only != (value['endpoint'], value['model']):
         raise ValueError(f'Nothing was sent to {value["name"]}: it is not the teacher chosen for this build.')
+    record = _record.get()
+    with record(value) if record else nullcontext(lambda: None) as answered:
+        with _send(value, messages, max_tokens=max_tokens, temperature=temperature, seed=seed) as stream:
+            yield _until_complete(stream, answered)
+
+
+def _until_complete(stream, answered):
+    """The same parts, saying so when the answer is whole."""
+    for part in stream:
+        if 'finish_reason' in part:
+            answered()
+        yield part
+
+
+@contextmanager
+def _send(value, messages, *, max_tokens, temperature, seed):
     if value['endpoint'] == opencode.ENDPOINT and value.get('api_key'):
         with opencode_key.ask(value, messages, max_tokens=max_tokens, temperature=temperature, seed=seed) as response:
             try:

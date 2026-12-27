@@ -8,7 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import pipeline, teachers
+from modelanvil.builds import pipeline, sent, teachers
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -38,7 +38,7 @@ def detail(build):
     result = {**(build.result or {})}
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
-    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'examples': build.examples,
+    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'sent': sent.shown(build), 'examples': build.examples,
             'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build)}
 
 
@@ -113,7 +113,7 @@ class ModelBuilds(APIView):
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
-                                          deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, host=request.get_host(),
+                                          deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, sent=sent.empty(), host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
         build.save(update_fields=['agent_key'])

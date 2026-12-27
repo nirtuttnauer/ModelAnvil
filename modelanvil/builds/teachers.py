@@ -20,7 +20,7 @@ RECEIVES_WORDS = {'description': 'the description', 'rules': 'its rules', 'label
 MOST_NAMED = 8
 
 
-def _provider(target):
+def provider_of(target):
     """``(name, host)`` of the company that receives the text."""
     from modelanvil.runners import opencode
     if target['endpoint'] == opencode.ENDPOINT:
@@ -30,7 +30,7 @@ def _provider(target):
 
 
 def _option(target):
-    provider, host = _provider(target)
+    provider, host = provider_of(target)
     return {'id': target['id'], 'where': OUTSIDE, 'name': target['name'], 'provider': provider, 'host': host,
             'endpoint': target['endpoint'], 'upstream_model': target['model'], 'receives': list(RECEIVES),
             # Free models answer in exchange for what they are sent. For the others nothing has been checked.

@@ -24,7 +24,7 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
-from modelanvil.builds import teacher, teachers
+from modelanvil.builds import sent, teacher, teachers
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -162,12 +162,14 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None
     place = {'device': None} if place is None else place
 
     def ask(messages, max_tokens, temperature, sample_seed):
-        waits, again = iter(RETRY_SECONDS), True
+        waits, again, asked = iter(RETRY_SECONDS), True, False
         while True:
             beat()
             started = time.monotonic()
             try:
-                answer = _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed, device=place['device'])
+                with sent.asking_again(asked):
+                    asked = True
+                    answer = _chat(ctx, model, messages, max_tokens, temperature, seed=sample_seed, device=place['device'])
                 if timings is not None:
                     timings.append(time.monotonic() - started)
                 return answer
@@ -321,6 +323,8 @@ def step_write(build, ctx):
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
     build.examples = written['examples']
+    if (build.teacher_choice or {}).get('where') == teachers.THIS_COMPUTER:
+        sent.used_model(build, model)
     kept = [e for e in build.examples if e['status'] == 'verified']
     if len(kept) < 8:
         raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
@@ -390,6 +394,7 @@ def step_train(build, ctx):
     status = run.get('status')
     if status == 'completed':
         trained, base = trained_models(build)
+        sent.used_model(build, base)
         build.result = {**build.result, 'trained_model': trained, 'base_model': base,
                         'training_loss': run.get('latest_loss'), 'training_steps': run.get('total_steps')}
         _next(build, 'train', note=f'Finished {run.get("total_steps")} steps.')
@@ -678,7 +683,7 @@ def advance(build_pk, *, heavy=True):
         extend_key(build)
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
         # Whatever a step asks for, only the connected model the person chose can be reached from here.
-        with only_target(teachers.allowed_target(build)), keep_loaded() if build.step in HEAVY else nullcontext():
+        with only_target(teachers.allowed_target(build), sent.recorder(build)), keep_loaded() if build.step in HEAVY else nullcontext():
             RUN[build.step](build, context_for(build))
     except (KeyboardInterrupt, SystemExit):
         # The runner is being stopped. Let go of the build so the next runner need not wait out the claim.

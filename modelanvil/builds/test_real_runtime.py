@@ -186,7 +186,7 @@ class ConnectedTeacherTests(BuildFixture):
 
     def setUp(self):
         super().setUp()
-        owner, self.received, self.failures = self, [], 0
+        owner, self.received, self.failures, self.cut = self, [], 0, 0
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -203,6 +203,9 @@ class ConnectedTeacherTests(BuildFixture):
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
                 for chunk in ({'choices': [{'delta': {'content': text}, 'finish_reason': None}]}, {'choices': [{'delta': {}, 'finish_reason': 'stop'}]},
                               {'choices': [], 'usage': {'prompt_tokens': 5, 'completion_tokens': 2, 'total_tokens': 7}}):
+                    if owner.cut and chunk['choices'] and chunk['choices'][0]['finish_reason']:
+                        owner.cut -= 1
+                        return  # the answer began and the connection ends before it is complete
                     self.wfile.write(('data: ' + json.dumps({**chunk, 'model': 'big-teacher'}) + '\r\n\r\n').encode())
                 self.wfile.write(b'data: [DONE]\r\n\r\n')
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -244,3 +247,39 @@ class ConnectedTeacherTests(BuildFixture):
         self.assertEqual(build.status, 'failed')
         self.assertIn('External generation failed', build.error)
         self.assertEqual(len(self.received), 4)
+
+    def test_every_call_is_recorded_with_its_failures_and_retries_and_without_text(self):
+        self.failures = 2
+        started = self.start()
+        self.assertEqual(started.sent, {'calls': [], 'downloads': []})
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            build = pipeline.advance(started.pk)
+        self.assertEqual((build.step, build.error), ('hold_out', ''))
+        shown = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data['sent']
+        writing, checking = shown['calls']
+        self.assertEqual((shown['state'], writing['purpose'], checking['purpose']), ('sent', 'writing', 'checking'))
+        # The provider's own count is the truth here: nothing it received is missing.
+        checks = sum('careful reviewer' in body['messages'][0]['content'] for body in self.received)
+        self.assertEqual((writing['calls'], checking['calls']), (len(self.received) - checks, checks))
+        self.assertGreater(checks, 80)
+        self.assertEqual((writing['failed'], writing['retries'], checking['failed'], checking['retries']), (2, 2, 0, 0))
+        self.assertEqual((writing['host'], writing['model'], writing['upstream_model']), ('127.0.0.1', 'Connected teacher', 'big-teacher'))
+        self.assertEqual(writing['kinds'], ['description', 'rules', 'labels', 'examples'])
+        self.assertLessEqual(writing['first_at'], checking['last_at'])
+        text = json.dumps(shown)
+        for secret in (build.spec['description'], *build.spec['labels'], *(e['input'] for e in build.examples), 'not-a-real-key'):
+            self.assertNotIn(secret, text)
+
+    def test_an_answer_that_breaks_off_counts_as_failed(self):
+        self.cut = 1
+        build = pipeline.advance(self.start().pk)
+        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls']], [(len(self.received), 1)])
+
+    def test_a_call_cut_short_by_a_stop_is_already_on_record(self):
+        from modelanvil.runners import external_inference
+        build = self.start()
+        with patch.object(external_inference, '_send', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            pipeline.advance(build.pk)
+        build.refresh_from_db()
+        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls']], [(1, 1)])
+        self.assertEqual(self.received, [])
