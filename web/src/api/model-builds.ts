@@ -13,6 +13,8 @@ export type BuildCase = { input: string; expected: string; target: string; base_
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
+  /** Seconds the build worked, and seconds it was asleep, waiting or stopped. Null for builds from before this was counted. */
+  worked_seconds?: number | null; waited_seconds?: number | null;
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
 };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
@@ -73,6 +75,15 @@ export function buildProgress(steps: BuildStep[]): { done: number; total: number
 /** "0.8" -> "80%"; null stays empty. */
 export function percent(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 100)}%` : '';
+}
+
+/** Working and waiting time to show, in whole minutes once they reach one, or null for a build that never counted them. */
+export function buildTimes(build: Pick<BuildSummary, 'worked_seconds' | 'waited_seconds'>): { worked: number; waited: number } | null {
+  if (typeof build.worked_seconds !== 'number') return null;
+  const whole = (seconds: number) => (seconds < 60 ? seconds : Math.round(seconds / 60) * 60) * 1000;
+  // A few seconds between two checks is not a wait worth reading about.
+  const waited = build.waited_seconds ?? 0;
+  return { worked: whole(build.worked_seconds), waited: waited < 60 ? 0 : whole(waited) };
 }
 
 /** Minutes between two timestamps, at least 1, or null when either is missing. */

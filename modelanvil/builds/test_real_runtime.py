@@ -168,6 +168,13 @@ class LocalModelTests(BuildFixture):
             return original(*args, **kwargs)
         with patch('modelanvil.api.views.model_workspace.generate', side_effect=two_then_busy):
             self.assertIsNone(pipeline.advance(build.pk))  # no work done, so the runner waits its usual interval
+            # Trying again and again leaves nothing that looks like a failure in the log.
+            with self.assertNoLogs('modelanvil', 'WARNING'), device_lease('cpu'):  # another process holds the device
+                for _ in range(20):
+                    self.assertIsNone(pipeline.advance(build.pk))
+        with patch('modelanvil.api.views.model_workspace.generate', side_effect=ValueError('weights are damaged')), \
+             patch.object(pipeline, 'time'), self.assertLogs('modelanvil.events.inference', 'ERROR'):
+            self.client.post('/api/v1/inference/chat/completions', {'model': self.models[0], 'messages': [{'role': 'user', 'content': 'hello'}]}, format='json')
         paused = ModelBuild.all_objects.get(pk=build.pk)
         self.assertEqual((paused.status, paused.step, paused.error), ('running', 'evaluate', ''))
         self.assertIn('busy', pipeline._step(paused, 'evaluate')['note'])

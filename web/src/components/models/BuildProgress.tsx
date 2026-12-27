@@ -3,9 +3,10 @@ import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, 
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
+  approveBuild, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
+import { formatDuration } from '../../api/first-run';
 import { t, type MessageKey } from '../../i18n';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
 import './build-progress.css';
@@ -43,7 +44,9 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
 
   if (!build) return <section className="build-progress" aria-busy="true"><p role="status" className="muted">{error || t('build.loading')}</p></section>;
   const progress = buildProgress(build.steps);
-  const minutes = elapsedMinutes(build.started_at || build.created_at, build.finished_at);
+  const times = buildTimes(build);
+  // Builds from before working time was counted only know when they started and ended.
+  const minutes = times ? null : elapsedMinutes(build.started_at || build.created_at, build.finished_at);
   const evaluation = build.result?.evaluation;
   const preview = build.result?.preview, speed = build.result?.speed;
   const waiting = build.status === 'waiting' && build.step === 'approve';
@@ -53,6 +56,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <div>
         <h3 id={`build-${build.build_id}`}><span className="mono">{build.name}</span></h3>
         <p className="muted">{[t('build.progress', { done: progress.done, total: progress.total }),
+          times ? t('build.worked', { time: formatDuration(times.worked) }) : '',
+          times?.waited ? t('build.waited', { time: formatDuration(times.waited) }) : '',
           minutes ? t(active ? 'build.elapsed' : 'build.took', { minutes }) : '',
           build.written ? t('build.kept', { kept: build.kept, written: build.written }) : ''].filter(Boolean).join(' · ')}</p>
       </div>

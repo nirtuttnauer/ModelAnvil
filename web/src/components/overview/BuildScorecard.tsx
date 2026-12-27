@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Button, Section, StatusBadge } from '../ui';
-import { buildHash, buildLine, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { buildHash, buildLine, buildTimes, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { formatDuration } from '../../api/first-run';
 import { t, type MessageKey } from '../../i18n';
 
 const REFRESH_MS = 30_000;
@@ -15,6 +16,12 @@ function describe(build: BuildSummary): string {
       line.deployment ? t('build.line.serving', { name: line.deployment }) : t('build.line.notDeployed')].join(' · ');
     default: return t('build.line.finished');
   }
+}
+
+/** "42 min of work · 1 h 5 min waiting", or nothing for a build that did not count them. */
+function timeLine(build: BuildSummary): string {
+  const times = buildTimes(build);
+  return times ? [t('build.worked', { time: formatDuration(times.worked) }), times.waited ? t('build.waited', { time: formatDuration(times.waited) }) : ''].filter(Boolean).join(' · ') : '';
 }
 
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
@@ -54,6 +61,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
         </span>
         <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
         <small>{describe(build)}</small>
+        {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}
     </ul>
   </Section>;

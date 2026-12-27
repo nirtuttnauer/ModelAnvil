@@ -34,6 +34,9 @@ KEY_LIFETIME = timedelta(days=3)
 HEAVY = ('write', 'evaluate')
 # A build that has been waiting for a busy computer this long no longer keeps it awake.
 LONG_PAUSE = timedelta(minutes=30)
+# Training runs in another process and is only looked at now and then. A longer gap between two looks means the app was
+# closed or the computer slept, so it does not count as work.
+TRAINING_GAP = timedelta(seconds=60)
 # A connected provider that times out or rate-limits is asked again after these waits before the build gives up.
 RETRY_SECONDS = (2, 15, 60)
 # An unclaimed build that a runner has not touched for this long has no runner.
@@ -200,15 +203,51 @@ def chat_with(ctx, model, seed=None, place=None, beat=lambda: None, timings=None
 # Steps
 # ---------------------------------------------------------------------------
 
+def work_clock():
+    """Seconds that never jump with the wall clock. On macOS and Linux they also stand still while the computer sleeps."""
+    return time.monotonic()
+
+
+def _count(build, step_id):
+    """Add the time since the last count to a step's working time. A gap longer than the claim was not work: nobody held it."""
+    now, last = work_clock(), getattr(build, 'counted_at', None)
+    build.counted_at = now
+    if last is not None and 'seconds' in build.work and 0 < now - last <= CLAIM.total_seconds():
+        _add_work(build, step_id, now - last)
+
+
+def _add_work(build, step_id, seconds):
+    done = build.work['seconds']
+    build.work = {**build.work, 'seconds': {**done, step_id: round(done.get(step_id, 0) + seconds, 3)}}
+
+
+def _count_training(build):
+    """Training goes on between two looks at it, whichever process looks."""
+    last = parse_datetime(build.work.get('at') or '')
+    gap = timezone.now() - last if last else None
+    if gap and timedelta(0) < gap <= TRAINING_GAP:
+        _add_work(build, 'train', gap.total_seconds())
+
+
+def times(build):
+    """(working seconds, waiting seconds) since the build started, or (None, None) for a build from before this was counted."""
+    if 'seconds' not in build.work:
+        return None, None
+    worked = sum(build.work['seconds'].values())
+    elapsed = ((build.finished_at or timezone.now()) - build.started_at).total_seconds() if build.started_at else 0
+    return round(worked), max(0, round(elapsed - worked))
+
+
 def _renew(build):
     """Hold the claim while a long step makes progress, so another runner never starts the same step twice."""
     now = timezone.now()
+    _count(build, build.step)
     build.claimed_until = now + CLAIM
     if stay_awake.builds.state == stay_awake.ON:
         stay_awake.builds.hold()  # asks again if the system's own tool was stopped during a step that lasts hours
     if stay_awake.builds.state:  # '' when another process carries the builds, such as a web request that only polls
         build.awake = {'state': stay_awake.builds.state, 'at': now.isoformat()}
-    ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=build.claimed_until, awake=build.awake)
+    ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=build.claimed_until, awake=build.awake, work=build.work)
 
 
 def _step(build, step_id):
@@ -218,7 +257,9 @@ def _step(build, step_id):
 def _mark(build, step_id, state, note=None):
     item = _step(build, step_id)
     now = timezone.now().isoformat()
-    item.pop('paused_at', None)
+    since, tries = parse_datetime(item.pop('paused_at', None) or ''), item.pop('busy_tries', 0)
+    if since:
+        log.info('model build %s waited %d s for a busy computer (%d tries)', build.build_id, (timezone.now() - since).total_seconds(), tries)
     if state in ('running', 'waiting') and not item['started_at']:
         item['started_at'] = now
     if state in ('done', 'skipped', 'failed'):
@@ -229,6 +270,14 @@ def _mark(build, step_id, state, note=None):
         item['note'] = note[:500]
     if state == 'running' and build.pk:
         _renew(build)
+
+
+def _pause(build, note):
+    """Say what a build waits for. The wait is one line in the log, written by ``_mark`` when it is over."""
+    item = _step(build, build.step)
+    now = timezone.now().isoformat()
+    item.update(state='running', note=note, started_at=item['started_at'] or now, paused_at=item.get('paused_at') or now,
+                busy_tries=item.get('busy_tries', 0) + 1)
 
 
 def _next(build, step_id, state='done', note=None):
@@ -348,10 +397,15 @@ def step_write(build, ctx):
 
 
 def writing_pace(project_id):
-    """Seconds per example in this project's latest build that wrote its examples, or None. Waiting counts too, as it will next time."""
+    """Seconds of work per example in this project's latest build that wrote its examples, or None.
+
+    Builds from before working time was counted give the time between start and finish, waiting included."""
     for build in ModelBuild.objects.filter(project_id=project_id).order_by('-created_at')[:10]:
         step = next((s for s in build.steps if s['id'] == 'write' and s['state'] == 'done'), None)
         started, finished = (parse_datetime(step[key] or '') for key in ('started_at', 'finished_at')) if step else (None, None)
+        worked = (build.work.get('seconds') or {}).get('write')
+        if step and worked and build.examples:
+            return max(0.1, worked / len(build.examples))
         if started and finished and build.examples:
             return max(0.1, (finished - started).total_seconds() / len(build.examples))
     return None
@@ -400,6 +454,7 @@ def step_train(build, ctx):
             raise Paused from None
         raise StepError(exc.message) from None
     status = run.get('status')
+    build.in_line = status == 'queued'  # the computer is still training something else, so this is waiting
     if status == 'completed':
         trained, base = trained_models(build)
         build.result = {**build.result, 'trained_model': trained, 'base_model': base,
@@ -656,7 +711,13 @@ def claim(build_pk, *, heavy=True):
         if not heavy and build.step in HEAVY:
             return None
         build.claimed_until = now + CLAIM
-        build.save(update_fields=['claimed_until'])
+        if build.status == 'queued':
+            # Said before the first model call returns: listing and loading models can take a while.
+            build.status, build.started_at = 'running', build.started_at or now
+            _step(build, build.step).update(state='running', note='Getting the teacher model ready.', started_at=now.isoformat())
+            build.save(update_fields=['claimed_until', 'status', 'started_at', 'steps', 'updated_at'])
+        else:
+            build.save(update_fields=['claimed_until'])
         return build
 
 
@@ -716,7 +777,10 @@ def advance(build_pk, *, heavy=True):
     def cancelled():
         return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
-    paused = False
+    paused, step = False, build.step
+    build.counted_at = work_clock()
+    if step == 'train' and 'seconds' in build.work:
+        _count_training(build)
     try:
         build.started_at = build.started_at or timezone.now()
         build.status = 'running'
@@ -730,9 +794,7 @@ def advance(build_pk, *, heavy=True):
         raise
     except Paused:
         paused = True
-        since = _step(build, build.step).get('paused_at') or timezone.now().isoformat()
-        _mark(build, build.step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
-        _step(build, build.step)['paused_at'] = since
+        _pause(build, 'This computer is busy with another model. The build carries on by itself when it is free.')
     except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
         # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
@@ -750,6 +812,10 @@ def advance(build_pk, *, heavy=True):
         _mark(build, build.step, 'skipped', 'Cancelled.')
         _finish(build, 'cancelled')
         stop_training(build)  # the cancel may have come while this step was queueing the training
+    _count(build, step)
+    training = build.step == 'train' and build.status == 'running' and build.training_run and not paused and not getattr(build, 'in_line', False)
+    if 'seconds' in build.work:
+        build.work = {**build.work, 'at': timezone.now().isoformat() if training else None}
     build.claimed_until = None
     build.save()
     # A paused build did nothing, so the runner waits its usual interval instead of coming straight back.

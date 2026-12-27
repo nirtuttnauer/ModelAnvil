@@ -28,7 +28,8 @@ def summary(build):
     if evaluation:
         data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
                          for step in build.steps]
-    data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
+    worked, waited = pipeline.times(build)
+    data.update(worked_seconds=worked, waited_seconds=waited, spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
                 deployment=(build.result or {}).get('deployment'))
     return data
@@ -109,7 +110,7 @@ class ModelBuilds(APIView):
                                                + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
-                                          plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
+                                          plan=plan, work={'seconds': {}}, steps=pipeline.initial_steps(spec['task']), review=review,
                                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
                                           created_by=str(getattr(request.user, 'pk', '') or ''))
         build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))

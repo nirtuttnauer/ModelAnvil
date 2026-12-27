@@ -15,6 +15,8 @@ export const build = {
   'build.progress': ['{done} of {total} steps', '{done} מתוך {total} שלבים', '{done} de {total} pasos', '{done} von {total} Schritten'],
   'build.elapsed': ['{minutes} min so far', '{minutes} דק׳ עד כה', '{minutes} min hasta ahora', 'bisher {minutes} Min.'],
   'build.took': ['took {minutes} min', 'נמשך {minutes} דק׳', 'tardó {minutes} min', 'dauerte {minutes} Min.'],
+  'build.worked': ['{time} of work', '{time} של עבודה', '{time} de trabajo', '{time} Arbeit'],
+  'build.waited': ['{time} waiting', '{time} של המתנה', '{time} de espera', '{time} Wartezeit'],
   'build.kept': ['{kept} of {written} examples kept', '{kept} מתוך {written} דוגמאות נשמרו', '{kept} de {written} ejemplos conservados', '{kept} von {written} Beispielen behalten'],
   'build.status.queued': ['Starting soon', 'מתחיל בקרוב', 'Empieza pronto', 'Startet gleich'],
   'build.status.running': ['Building', 'בבנייה', 'Construyendo', 'Wird gebaut'],

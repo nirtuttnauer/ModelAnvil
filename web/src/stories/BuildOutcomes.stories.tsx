@@ -21,7 +21,7 @@ function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher')
     trained_range: ranges[0], base_range: ranges[1], test_author: author, test_authors: author === 'teacher' ? { teacher: cases, person: 0 } : null };
   return {
     build_id: 'b0000000-0000-4000-8000-000000000001', name: 'support-tickets', status: 'completed', step: 'deploy', review: 'me', deploy_policy: 'if_better', error: '',
-    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, teacher_model: 'demo-teacher',
+    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, worked_seconds: 2410, waited_seconds: 50, teacher_model: 'demo-teacher',
     steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'package' || (id === 'deploy' && !deployed) ? 'skipped' : 'done', note: '', started_at: at, finished_at: at })),
     spec: { name: 'support-tickets', description: 'Sort support tickets into billing, access and technical.', task: 'classification', labels: ['billing', 'access', 'technical'], language: 'English',
       parameters: 135e6, device: 'laptop', latency_ms: null, metric: 'label', examples: 48, test_cases: 30 },
@@ -48,6 +48,7 @@ async function fits(root: HTMLElement) {
 export const Better: Story = { args: { initial: build('better') }, play: async ({ canvas, canvasElement }) => {
   await expect(canvas.getByText('Better than the base model')).toBeVisible();
   await expect(canvas.getByText('28 of 30 right')).toBeVisible();
+  await expect(canvas.getByText(/40\smin of work/)).toBeVisible();
   await expect(canvas.getByText('Likely between 79% and 98%')).toBeVisible();
   await expect(canvas.getByText(/measures agreement with the teacher/)).toBeVisible();
   await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
@@ -92,12 +93,14 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
 /** A build in progress says whether the computer is kept awake, in the words that match what the server reported. */
 const going = (awake: BuildDetail['awake'], extra: Partial<BuildDetail> = {}): BuildDetail => {
   const done = build('better');
-  return { ...done, status: 'running', step: 'write', finished_at: null, approved_at: null, training_run: '', dataset_revision: null, written: 12, kept: 11, verdict: null, evaluation: null, deployment: null, result: {}, awake,
+  return { ...done, status: 'running', step: 'write', finished_at: null, approved_at: null, training_run: '', dataset_revision: null, written: 12, kept: 11, worked_seconds: 412, waited_seconds: 3910, verdict: null, evaluation: null, deployment: null, result: {}, awake,
     steps: done.steps.map(step => step.id === 'write' ? { ...step, state: 'running', note: '12 of 78 written, 11 kept.', finished_at: null } : { ...step, state: 'pending', started_at: null, finished_at: null }), ...extra };
 };
 const showsAwake = (current: BuildDetail, text: RegExp): Story => ({ args: { initial: current },
   beforeEach({ msw }) { msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(current))); },
   play: async ({ canvas }) => { await expect(canvas.getByText(text)).toBeVisible(); } });
 export const KeptAwake = showsAwake(going('on'), /is kept awake while the build works.*Closing the lid still puts a laptop to sleep/);
+/** Working and waiting time are said apart: an hour of sleep is not an hour of work. */
+export const WorkAndWaiting = showsAwake(going('on'), /7\smin of work · 1\sh 5\smin waiting/);
 export const CannotKeepAwake = showsAwake(going('unsupported'), /cannot keep this computer awake/);
 export const WaitingLetsItSleep = showsAwake(going('released', { status: 'waiting', step: 'approve' }), /does not keep the computer awake/);

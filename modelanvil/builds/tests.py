@@ -559,6 +559,124 @@ class BuildFlowTests(TestCase):
                 pipeline.run_due()
         self.assertEqual(holder.state, 'released')
 
+    def clock(self):
+        """A clock the test moves: ``wait(seconds, asleep)`` passes time, which the working clock does not see while asleep."""
+        start, passed = timezone.now(), {'wall': 0.0, 'work': 0.0}
+
+        def wait(seconds, asleep=False):
+            passed['wall'] += seconds
+            passed['work'] += 0 if asleep else seconds
+        for target, name, value in ((pipeline.timezone, 'now', lambda: start + timedelta(seconds=passed['wall'])), (pipeline, 'work_clock', lambda: passed['work'])):
+            fake = patch.object(target, name, side_effect=value)
+            fake.start(); self.addCleanup(fake.stop)
+        return wait
+
+    def night(self, wait, interrupt=lambda step: None):
+        """A build of 40 minutes: 10 writing, 25 training (looked at every 5 seconds), 5 scoring. Returns (worked, waited) seconds."""
+        from modelanvil.agent_access import tools
+        started = self.start(review='skip')['build_id']
+        rows = ModelBuild.all_objects.filter(build_id=started)
+
+        def questions(step, count):
+            def run(build, ctx):
+                for done in range(count):
+                    if done == count // 2:
+                        interrupt(step)
+                    pipeline._renew(build)
+                    wait(10)
+                pipeline._next(build, step)
+            return run
+        looks = {'n': 0}
+
+        def look(ctx, args):
+            looks['n'] += 1
+            return {'status': 'completed', 'total_steps': 30} if looks['n'] > 300 else {'status': 'running'}
+        steps = {'write': questions('write', 60), 'hold_out': lambda b, ctx: pipeline._next(b, 'hold_out'), 'evaluate': questions('evaluate', 30)}
+        with patch.dict(pipeline.RUN, steps), patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7}}), \
+             patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
+             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), patch.object(tools, 'get_training_run', side_effect=look):
+            for _ in range(400):
+                try:
+                    build = pipeline.advance(rows.get().pk)
+                except KeyboardInterrupt:
+                    continue  # the runner starts again
+                if build is None or build.status != 'running':
+                    break
+                if build.step == 'train':
+                    if looks['n'] == 150:
+                        interrupt('train')
+                    wait(5)
+        build = rows.get()
+        self.assertEqual(build.status, 'completed', build.error)
+        return pipeline.times(build)
+
+    def test_a_build_stopped_for_an_hour_reports_the_same_working_time(self):
+        wait = self.clock()
+        plain, waited = self.night(wait)
+        self.assertAlmostEqual(plain, 40 * 60, delta=60)
+        self.assertLess(waited, 60)
+        for where in ('write', 'train', 'evaluate'):
+            for asleep in (True, False):
+                stops = []
+
+                def hour(step, where=where, asleep=asleep, stops=stops):
+                    if step == where and not stops:
+                        stops.append(1)
+                        wait(3600, asleep)
+                        if not asleep and step != 'train':
+                            raise KeyboardInterrupt  # the app was closed for an hour and starts again
+                with self.subTest(where=where, asleep=asleep):
+                    ModelBuild.all_objects.all().delete()
+                    worked, waited = self.night(wait, hour)
+                    again = 300 if where == 'write' else 150  # these stand-in steps start over; the real ones carry on
+                    extra = again if not asleep and where != 'train' else 0
+                    self.assertAlmostEqual(worked - extra, plain, delta=0.05 * plain)
+                    self.assertAlmostEqual(waited, 3600, delta=120)
+
+    def test_waiting_for_a_person_or_a_busy_computer_is_not_work(self):
+        wait = self.clock()
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+
+        def busy(b, ctx):
+            wait(1)
+            raise pipeline.Paused
+        with patch.dict(pipeline.RUN, {'write': busy}), self.assertNoLogs('modelanvil', 'INFO'):
+            for _ in range(100):
+                pipeline.advance(build.pk)
+                wait(5)
+        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: pipeline._next(b, 'write')}), self.assertLogs('modelanvil', 'INFO') as logs:
+            pipeline.advance(build.pk)
+        self.assertEqual([r.levelname for r in logs.records], ['INFO'])  # one line for the whole wait
+        self.assertRegex(logs.output[0], r'waited 59\d s for a busy computer \(100 tries\)')
+        ModelBuild.all_objects.filter(pk=build.pk).update(step='approve')
+        pipeline.advance(build.pk)
+        wait(3600)
+        data = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data
+        self.assertEqual(data['status'], 'waiting')
+        self.assertAlmostEqual(data['worked_seconds'], 100, delta=2)  # the tries themselves
+        self.assertAlmostEqual(data['waited_seconds'], 3600 + 500, delta=2)
+
+    def test_a_build_from_before_working_time_was_counted_still_shows(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        ModelBuild.all_objects.filter(pk=build.pk).update(work={}, started_at=timezone.now() - timedelta(hours=2))
+        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: pipeline._next(b, 'write')}):
+            pipeline.advance(build.pk)
+        for data in (self.client.get(f'/api/v1/model-builds/{build.build_id}/').data, self.client.get('/api/v1/model-builds/').data['results'][0]):
+            self.assertEqual((data['worked_seconds'], data['waited_seconds']), (None, None))
+            self.assertTrue(data['started_at'])
+
+    def test_a_build_shows_as_running_during_the_first_slow_call(self):
+        build_id = self.start()['build_id']
+        seen = []
+
+        def slow(ctx, build):
+            row = self.client.get(f'/api/v1/model-builds/{build_id}/').data  # what the browser reads meanwhile
+            seen.append((row['status'], row['steps'][0]['state'], bool(row['started_at'])))
+            return 'teacher', ''
+        with patch.object(pipeline, 'pick_teacher', side_effect=slow), patch.object(pipeline, 'chat_with', return_value=fake_chat()):
+            pipeline.advance(ModelBuild.all_objects.get(build_id=build_id).pk)
+        self.assertEqual(seen, [('running', 'running', True)])
+
     def test_an_old_answer_about_sleep_is_not_repeated(self):
         build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
         self.assertIsNone(pipeline.awake_state(build))  # no runner has said anything yet
