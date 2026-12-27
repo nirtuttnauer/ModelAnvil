@@ -51,7 +51,8 @@ def activate(home: Path) -> None:
 
 
 def training_device() -> str | None:
-    """The GPU the managed training service uses here, or None where it can't train.
+    """The GPU the managed training service uses here, or None where it can't train. ``platform_support`` says whether
+    the app offers to set it up.
 
     MODELANVIL_DESKTOP_TRAINING_DEVICE overrides it (a device such as cuda:1, or "off").
     """
@@ -67,20 +68,36 @@ def training_device() -> str | None:
     return None
 
 
-def platform_support() -> tuple[bool, str]:
-    """The managed training service runs on Apple GPUs and NVIDIA CUDA GPUs."""
+READY, BEING_TESTED, NOT_SUPPORTED = 'ready', 'being_tested', 'not_supported'
+STILL_WORKS = 'You can still chat with small models, label data, and connect a server that trains.'
+
+
+def _override() -> str:
+    value = os.environ.get('MODELANVIL_DESKTOP_TRAINING_DEVICE') or ''
+    return '' if value == 'off' else value
+
+
+def untested() -> bool:
+    """Whether someone deliberately chose a training device on which no complete build has been recorded."""
+    return bool(_override()) and not _override().startswith('mps')
+
+
+def platform_support() -> tuple[str, str]:
+    """``(level, what to tell the person)``. Only computers on which a complete build is recorded are 'ready'.
+
+    Apple GPUs are. NVIDIA GPUs are 'being_tested' until their builds are recorded; testers set
+    MODELANVIL_DESKTOP_TRAINING_DEVICE to use one anyway, and it is labelled untested. AMD and Intel GPUs are not offered.
+    """
     device = training_device()
+    if untested():
+        return READY, f'Untested: training on {device} was turned on by hand, and no complete build on it is recorded. The download can be about 3 GB.'
     if device and device.startswith('mps'):
-        return True, 'Trains on your Mac\'s GPU. The download is about 300 MB.'
+        return READY, 'Trains on your Mac\'s GPU. The download is about 300 MB.'
     if device:
-        return True, 'Trains on your NVIDIA GPU. The download is about 3 GB.'
+        return BEING_TESTED, f'NVIDIA training is being tested and is not ready yet. {STILL_WORKS}'
     if os.environ.get('MODELANVIL_DESKTOP_TRAINING_DEVICE') == 'off':
-        return False, 'Training on this computer is turned off.'
-    if sys.platform == 'darwin':
-        return False, 'Training on this computer needs a Mac with Apple silicon.'
-    if sys.platform.startswith('linux'):
-        return False, 'Training on Linux needs an NVIDIA GPU with its driver installed.'
-    return False, 'Training on Windows needs an NVIDIA GPU with its driver installed.'
+        return NOT_SUPPORTED, 'Training on this computer is turned off.'
+    return NOT_SUPPORTED, f'Training on this computer is not supported. It needs a Mac with Apple silicon. {STILL_WORKS}'
 
 
 def _state_file() -> Path:
@@ -96,7 +113,7 @@ def _write_state(**state) -> None:
 
 
 def status() -> dict:
-    supported, detail = platform_support()
+    support, detail = platform_support()
     installed = (runtime_dir() / '.complete').is_file()
     try:
         recorded = json.loads(_state_file().read_text())
@@ -107,7 +124,7 @@ def status() -> dict:
         # The app quit during an install; it can be started again.
         state = 'failed'
         recorded['error'] = 'The install was interrupted. Start it again.'
-    return {'supported': supported, 'state': state, 'detail': detail,
+    return {'support': support, 'supported': support == READY, 'untested': untested(), 'state': state, 'detail': detail,
             'error': recorded.get('error') if state == 'failed' else None,
             'restart_required': installed and str(runtime_dir()) not in sys.path}
 
@@ -135,8 +152,8 @@ def _pip_command(target: Path) -> list[str]:
 def start_install() -> dict:
     from modelanvil.core.privacy import refuse_when_offline
     refuse_when_offline('The training runtime download')
-    supported, detail = platform_support()
-    if not supported:
+    support, detail = platform_support()
+    if support != READY:
         raise ValueError(detail)
     if not _lock.acquire(blocking=False):
         return status()

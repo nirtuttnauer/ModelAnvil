@@ -1,0 +1,43 @@
+{
+  "limit": 128,
+  "template_tokens": 32,
+  "longest_label_tokens": 2,
+  "languages": {
+    "English": {
+      "message_tokens": 724,
+      "median_example_tokens": 47.5,
+      "longest_example_tokens": 92,
+      "fit": 40,
+      "cases": 40,
+      "characters_per_token": 4.42,
+      "characters_that_fit": 415
+    },
+    "Hebrew": {
+      "message_tokens": 2753,
+      "median_example_tokens": 89.0,
+      "longest_example_tokens": 259,
+      "fit": 36,
+      "cases": 40,
+      "characters_per_token": 0.92,
+      "characters_that_fit": 86
+    },
+    "Spanish": {
+      "message_tokens": 1314,
+      "median_example_tokens": 57.5,
+      "longest_example_tokens": 142,
+      "fit": 37,
+      "cases": 40,
+      "characters_per_token": 2.62,
+      "characters_that_fit": 246
+    },
+    "German": {
+      "message_tokens": 1482,
+      "median_example_tokens": 62.0,
+      "longest_example_tokens": 158,
+      "fit": 36,
+      "cases": 40,
+      "characters_per_token": 2.62,
+      "characters_that_fit": 245
+    }
+  }
+}

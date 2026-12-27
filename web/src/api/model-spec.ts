@@ -5,17 +5,30 @@ export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
 export type SpecMetric = 'label' | 'json_match' | 'token_f1';
 export type ModelSpec = {
-  name: string; description: string; task: SpecTask; labels: string[]; language: string; parameters: number;
-  device: SpecDevice; latency_ms: number | null; metric: SpecMetric; examples: 12 | 24 | 48;
+  name: string; description: string;
+  /** null until the person says which job it is. */
+  task: SpecTask | null; labels: string[]; language: string;
+  /** What the description asked for, or null. They never change which model is trained or where it runs. */
+  parameters: number | null; device: SpecDevice | null; latency_ms: number | null;
+  metric: SpecMetric | null; examples: 12 | 24 | 48;
   /** Blind cases, written on top of the training examples. */ test_cases: 30 | 60 | 100;
 };
 export type SpecField = keyof ModelSpec;
 export type SpecAssumption = { field: SpecField; reason: string };
 export type SpecStep = { id: 'write' | 'hold_out' | 'approve' | 'train' | 'evaluate' | 'package' | 'deploy'; title: string; detail: string; automatic: boolean };
+/** One thing the description asked for, beside what the build will do. */
+export type SpecRequest =
+  | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
+  | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
+  | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
+export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string; message_characters: number | null };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
-  /** The size table's pick for this spec, when it differs from the model this computer trains. */
-  suggested_model: { name: string; parameters: number } | null;
+  /** Previews show answers side by side: no verdict, and the build never deploys them. */
+  support: { level: 'supported' | 'preview'; reason: string };
+  comparison: SpecRequest[]; language: LanguageEvidence;
+  /** Who writes the examples. outside: the description and the examples leave this computer. */
+  teacher?: { id: string; name: string; outside: boolean } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
@@ -23,22 +36,22 @@ export type SpecPlan = {
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
-export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan; compute: { available: boolean; device: string | null } };
+export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
 
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
-export const SPEC_DEVICES: SpecDevice[] = ['phone', 'browser', 'laptop', 'server'];
-export const SPEC_SIZES = [135e6, 360e6, 500e6, 1.5e9, 3e9, 7e9];
+export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
+export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
 export const SPEC_TEST_CASES = [30, 60, 100] as const;
 /** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
-export const DESCRIPTION_EXAMPLES = ['triage', 'extract', 'guard'] as const;
+export const DESCRIPTION_EXAMPLES = ['tickets', 'reviews', 'refund'] as const;
 
 /** Where a description written elsewhere is drafted: the Describe card on Training reads it from the address, drafts it once and drops it. */
 export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
 
-export function draftSpec(token: string, body: { description: string } | { spec: ModelSpec }, signal?: AbortSignal) {
+export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never' }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
 }
 
@@ -48,9 +61,17 @@ export function formatSize(parameters: number): string {
   return `${Math.round(parameters / 1e6)}M`;
 }
 
-/** Size choices always include the spec's own size, sorted. */
-export function sizeChoices(current: number): number[] {
-  return [...new Set([...SPEC_SIZES, current])].sort((a, b) => a - b);
+/** Requests the build will not meet. It starts only once the person has accepted them. */
+export function differences(plan: SpecPlan | null | undefined): SpecRequest[] {
+  return (plan?.comparison || []).filter(item => item.status === 'different');
+}
+
+/** What the API needs to hear back for each accepted difference: its code and what the build does instead. */
+export const acceptedDifferences = (plan: SpecPlan | null | undefined) => differences(plan).map(item => `${item.code}:${item.actual}`);
+
+/** Identifies a set of differences, so accepting one set never accepts a later, different one. */
+export function differencesKey(plan: SpecPlan | null | undefined): string {
+  return differences(plan).map(item => `${item.code}:${item.requested}:${item.actual}`).join('|');
 }
 
 /** "billing, bugs ,, other" -> ["billing", "bugs", "other"]; duplicates dropped, order kept. */
@@ -66,6 +87,8 @@ export function guessedFields(assumptions: SpecAssumption[]): Set<SpecField> {
 
 /** "2 to 8 minutes" style range from the advisor's [optimistic, conservative] minutes. */
 export function minutesRange([low, high]: [number, number]): { low: number; high: number; unit: 'minutes' | 'hours' } {
-  if (high >= 120) return { low: Math.max(1, Math.round(low / 60)), high: Math.max(1, Math.round(high / 60)), unit: 'hours' };
-  return { low: Math.max(1, Math.round(low)), high: Math.max(1, Math.round(high)), unit: 'minutes' };
+  const unit = high >= 120 ? 'hours' : 'minutes', size = unit === 'hours' ? 60 : 1;
+  // Two ends that round to the same number would read "1 to 1", so the upper end is always at least one more.
+  const from = Math.max(1, Math.round(low / size));
+  return { low: from, high: Math.max(from + 1, Math.round(high / size)), unit };
 }

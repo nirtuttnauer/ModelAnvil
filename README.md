@@ -24,7 +24,12 @@ No examples yet? Describe the job in a sentence, and a teacher model writes the 
 
 ### A real result
 
-In an early run, 60 examples trained in about three minutes on one Mac. The model then answered six reworded questions as expected. Six questions are too few to prove much. [Read the full report](docs/engineering/verification/defaults-fresh-account-2026-10-15/report.md).
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/scorecard-top-dark.png">
+  <img src="docs/images/scorecard-top-light.png" alt="Scorecard: too few cases to tell. Trained model 8 of 9 right, base model 5 of 9." width="912">
+</picture>
+
+An early run, as the app shows it. The trained model got 8 of 9 blind cases right and its base model 5 of 9. Nine cases are too few to tell, and the app says so. A teacher model wrote this test. See the [whole scorecard](docs/images/scorecard-light.png) and [every case](docs/images/scorecard.json).
 
 ## Will it work on my computer?
 
@@ -78,4 +83,4 @@ ModelAnvil is free and open source under the Apache License 2.0. See [LICENSE](L
 
 <a id="who-it-is-for-and-how-to-try-it"></a><a id="local-development"></a><a id="bounded-cpu-smollm2-checkout"></a><a id="architecture"></a><a id="checks"></a><a id="production-deployment"></a><a id="current-capabilities"></a><a id="measured-rag-reference"></a><a id="limits-and-work-in-progress"></a><a id="planning-documents"></a><a id="use-it-from-claude-or-a-terminal"></a><a id="desktop-app"></a><a id="guided-fine-tuning"></a><a id="troubleshooting"></a><a id="faster-local-gguf-inference"></a><a id="gguf-chat-on-the-gpu"></a><a id="development-only-container"></a><a id="explore-the-ui-with-fixtures"></a><a id="compose-reference"></a><a id="worker-and-transfer-reference"></a><a id="external-compute-and-custom-plugins"></a><a id="license-and-contributions"></a>
 
-**Looking for an older section?** Local development, architecture, checks and deployment are in the [developer guide](docs/engineering/developer-guide.md). Current capabilities and technical limits are in the [capability table](docs/engineering/capability-table.md). Retrieval results are on [their own page](docs/engineering/retrieval-results.md).
+**Looking for an older section?** Local development, architecture, checks and deployment are in the [developer guide](docs/engineering/developer-guide.md). Current capabilities and technical limits are in the [capability table](docs/engineering/capability-table.md). Retrieval results are on [their own page](docs/engineering/retrieval-results.md). Guided fine-tuning has [a guide](docs/engineering/guided-fine-tuning.md), and so do [Claude and the terminal](docs/claude.md) and the [desktop app](desktop/README.md).

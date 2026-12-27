@@ -42,6 +42,9 @@ Numbers in parentheses are pull requests.
 - `scripts/two_computer_check.py`: the two-computer test for home training. Run it with helper mode on a second computer to measure wall-clock time on each, bytes sent, and whether the weights are identical.
 
 - Experimental, off by default (`MODELANVIL_EXPERIMENTAL_KEEP_CHAT_LOADED=1`): fine-tuned (Safetensors) models stay loaded between chat replies, as GGUF models already do, instead of being copied and loaded again for each one. An idle model holds its memory for `MODELANVIL_INFERENCE_KEEP_ALIVE_SECONDS` (default 300). (334)
+- Get started offers "Open labeling": label a sample campaign and export the result without setting up a model. (320)
+
+- Speed you asked for, measured: when the description names a response time, the build times your model on the blind test and shows the middle value, how many answers were timed and on which computer. Missing it does not fail the model. (337)
 
 ### Fixed
 
@@ -72,6 +75,11 @@ Numbers in parentheses are pull requests.
 
 - The privacy page lists every connection ModelAnvil can make, what it sends, who receives it and how to stop it. Settings and the API now say that a connected model you allow may also judge examples: `external_judges` in `GET /api/v1/privacy/` is true when it can happen. (339)
 - Offline mode now also stops the desktop app's update check, the training runtime download, renting computers and, for an offline project, its connected tool servers. (339)
+- Build plans say what will really happen. The plan names a teacher that runs outside this computer and says its provider may charge. A size, or a place to run, that the build will not use is shown beside what it will do, and needs one confirmation before the start, in the app, the API (`accept_differences`) and for agents. The size and device settings, which changed nothing, are now facts about this computer. (337)
+- Replies and pulling out fields are previews: the build shows both models' answers side by side, gives no verdict and never deploys them. Sorting and checks stay fully supported. When a description does not say which job it is, the app asks. (337)
+- The plan says how much evidence there is for building in the chosen language. English word checks on the teacher's messages now judge English jobs only. It also says how long a message can be: Hebrew takes almost four times the room English does. (337)
+- The three example descriptions can be built exactly as written, in every app language. (337)
+- The desktop app offers the training install only on Macs with Apple silicon. NVIDIA training is being tested and is not ready yet; AMD and Intel GPUs are not offered. Testers can still turn it on with `MODELANVIL_DESKTOP_TRAINING_DEVICE`, labelled untested. (337)
 - The README, the sign-in screen, Get started and shared links now tell the same short story: what ModelAnvil does, what it runs on, how to start and its limits. "Nothing leaves this machine" is gone, because a connected teacher or a model download uses the network. Developer setup, the capability table and retrieval results moved to their own pages, and every public sentence has its proof on the claims page. (336)
 - Release pages open with a written summary: which file to download, how to open it the first time, what is new and what the limits are. The Mac steps are correct for macOS Sequoia and later. (336)
 - Three short forms for telling us that something broke, that something was confusing, or how a build went, with a code of conduct and a stated reply time. (336)

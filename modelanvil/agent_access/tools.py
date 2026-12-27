@@ -834,6 +834,12 @@ def _build_view(data: dict) -> dict:
         view["verdict_meaning"] = BUILD_VERDICT.get(data.get("verdict"), "")
         view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer", "base_passed", "trained_passed")}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
+    elif result.get("preview"):
+        view["preview"] = result["preview"]
+        view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer")}
+                         for case in (result.get("cases") or [])[:CASES_SHOWN]]
+    if result.get("speed"):
+        view["speed"] = result["speed"]
     if data.get("status") == "waiting" and data.get("step") == "approve":
         view["test_cases"] = [{"input": case.get("input"), "expected": case.get("expected")} for case in data.get("test_cases") or []]
         view["next"] = ("Show the person these blind test cases. When they agree, call approve_model_build; "
@@ -846,17 +852,30 @@ def _build_view(data: dict) -> dict:
 
 
 @tool("describe_model", "Describe the model you want", TRAINING,
-      "Turn one sentence (what the model should do, labels or fields, language, size, device) into an editable model spec and a "
-      "build plan. Changes nothing. Fields it had to guess are listed in assumptions; edit the spec before start_model_build.",
+      "Turn one sentence (what the model should do, its labels, the language) into an editable model spec and a build plan. Changes "
+      "nothing. Fields it had to guess are listed in assumptions. comparison says which requests (size, device, speed) the build "
+      "will not meet or can only measure; check those with the person before start_model_build. Sorting and yes/no checks are "
+      "supported; extraction and chat are previews without a verdict.",
       {"description": {"type": "string", "minLength": 12, "maxLength": 2000,
                        "description": "For example: 'Sort support tickets into billing, access and technical, in English.'"}},
       required=("description",), read_only=True, idempotent=True)
 def describe_model(ctx, args):
-    data = ctx.ok("POST", "/model-specs/draft/", "Reading the description", body={"description": args["description"]})
-    plan = data.get("plan") or {}
+    data = ctx.ok("POST", "/model-specs/draft/", "Reading the description", body={"description": args["description"], "deploy": "never"})
+    plan = data.get("plan")
+    if plan is None:
+        return {"spec": data.get("spec"), "assumptions": data.get("assumptions"), "plan": None,
+                "next": "The description does not say which job this is. Ask the person whether the model should sort messages into labels "
+                        "(classification), check them against a policy (guardrail), pull out fields (extraction, a preview) or write replies "
+                        "(chat, a preview). Then describe it again with that job named."}
+    unmet = [row["text"] for row in plan.get("comparison") or [] if row.get("status") == "different"]
+    keys = [f"{row['code']}:{row['actual']}" for row in plan.get("comparison") or [] if row.get("status") == "different"]
+    outside = (plan.get("teacher") or {}).get("outside")
     return {"spec": data.get("spec"), "assumptions": data.get("assumptions"),
-            "plan": {key: plan.get(key) for key in ("base_model", "suggested_model", "steps", "warnings")},
-            "next": "Check the assumptions with the person, then pass spec to start_model_build."}
+            "plan": {key: plan.get(key) for key in ("base_model", "support", "comparison", "language", "teacher", "steps", "warnings")},
+            "next": ("This build will not do everything that was asked. Tell the person each difference: " + " ".join(unmet) + " Only if they "
+                     "agree, pass spec to start_model_build with accept_differences " + json.dumps(keys) + "." if unmet else
+                     "Check the assumptions and the language note with the person, then pass spec to start_model_build.")
+                    + (" Also tell the person that the examples are written by a model outside this computer, whose provider may charge." if outside else "")}
 
 
 @tool("start_model_build", "Build a model from a spec", TRAINING,
@@ -867,6 +886,9 @@ def describe_model(ctx, args):
       {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
        "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
+       "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
+                              "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
+                                             "as describe_model's next line gives them."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
       required=("spec",))
@@ -875,7 +897,8 @@ def start_model_build(ctx, args):
     if deploy == "if_better" and ctx.scopes and DEPLOY not in ctx.scopes:
         raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
                         "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
-    body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy}
+    body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy,
+            "accept_differences": list(args.get("accept_differences") or [])}
     if args.get("teacher_model"):
         body["teacher_model"] = args["teacher_model"]
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
