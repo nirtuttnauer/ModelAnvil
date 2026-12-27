@@ -27,7 +27,7 @@ class AudioDataGuards(TestCase):
                 pins.append({'sha256':('a' if duplicate=='raw' else str(index))*64,
                     'normalized_sha256':('b' if duplicate=='normalized' else str(index))*64,
                     'media_type':'audio/wav','normalized_rms':.1})
-            value={'rows':rows,'split_manifest':{split:[row['sample_id']] for split,row in zip(('train','validation','test'),rows)}}
+            value={'rows':rows,'split_manifest':{split:[row['sample_id']] for split,row in zip(('train','validation','test'),rows, strict=False)}}
             raw=json.dumps(value).encode();manifest=self.store(raw,'application/json')
             revision=DatasetRevision.all_objects.create(tenant_id=self.tenant.pk,project=self.project,dataset=dataset,
                 revision_no=revision_no,state='published',manifest_artifact=manifest,manifest_digest=hashlib.sha256(raw).hexdigest())

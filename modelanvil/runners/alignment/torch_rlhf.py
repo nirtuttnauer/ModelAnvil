@@ -51,7 +51,7 @@ def apply_update(loss, model, adam, max_gradient_norm):
     if any(not torch.isfinite(p).all().item() for p in trainable):
         raise ValueError('Non-finite updated alignment weights; checkpoint refused.')
     return {'loss': float(loss.detach()), 'gradient_norm': float(norm),
-        'changed_parameters': sum(int(torch.count_nonzero(a != p.detach())) for a, p in zip(before, trainable)),
+        'changed_parameters': sum(int(torch.count_nonzero(a != p.detach())) for a, p in zip(before, trainable, strict=False)),
         'trainable_parameters': sum(p.numel() for p in trainable)}
 
 

@@ -231,7 +231,7 @@ class PinnedRangeTests(SimpleTestCase):
                     pq.write_table(pa.Table.from_pylist(rows), buffer)
                     raw = buffer.getvalue()
                     data_path = prefix + "-of-00001.parquet"
-                def metadata(url):
+                def metadata(url, data_path=data_path, raw=raw):
                     if url.endswith("/revision/main"):
                         return http.canonical_json({"sha": "a" * 40})
                     if "/tree/" in url:

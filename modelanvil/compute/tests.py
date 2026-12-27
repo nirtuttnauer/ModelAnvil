@@ -184,7 +184,7 @@ class ComputeApiTests(TestCase):
                 response = self.allocate()
                 allocation = ComputeAllocation.all_objects.get(allocation_id=response.json()['allocation_id'])
                 replies = [{'id': 'pod-1', 'name': allocation_name(allocation), 'status': status}, None]
-                def inspect(resource_id):
+                def inspect(resource_id, replies=replies):
                     reply = replies.pop(0)
                     return RunpodProvider._resource(reply) if reply is not None else None
                 self.provider.inspect.side_effect = inspect

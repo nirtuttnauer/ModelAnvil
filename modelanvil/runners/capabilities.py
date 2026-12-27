@@ -9,7 +9,7 @@ def training_memory_requirements(architecture_ref, source=None):
     module = runtime_for_architecture(architecture_ref)
     if module is None:
         return None
-    from modelanvil.runners.training import hf_runtime, mlx_runtime, cpu_hf_runtime, vlm_runtime, cpu_vlm_runtime
+    from modelanvil.runners.training import hf_runtime, mlx_runtime, vlm_runtime
     large = module is hf_runtime and source == hf_runtime.LARGE_GUIDED_SOURCE
     return {'host_memory_bytes': 32 * 1024**3 if large else module.LIMITS['memory_bytes'],
             'accelerator_memory_bytes': 12 * 1024**3 if large else module.LIMITS.get('gpu_memory_bytes', 0),

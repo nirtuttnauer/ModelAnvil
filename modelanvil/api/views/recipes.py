@@ -4,7 +4,7 @@ import uuid
 from django.db import IntegrityError
 from rest_framework import serializers
 from rest_framework.decorators import action
-from rest_framework.exceptions import NotFound, MethodNotAllowed
+from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet

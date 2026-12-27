@@ -338,7 +338,7 @@ class S3ArtifactStorageTests(TestCase):
         with override_settings(MODELANVIL=config), patch("boto3.client", return_value=fake) as client_factory:
             backend = artifact_storage_backend()
         self.assertIsInstance(backend, S3ArtifactStorage)
-        self.assertEqual(getattr(backend, "bucket"), "platform-artifacts")
+        self.assertEqual(backend.bucket, "platform-artifacts")
         client_factory.assert_called_once_with(
             "s3",
             endpoint_url="http://storage.example.test",

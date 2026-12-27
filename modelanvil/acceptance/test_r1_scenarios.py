@@ -8,8 +8,6 @@ Executes and qualifies all 17 PRD acceptance scenarios in compliance with:
 
 from __future__ import annotations
 
-import hashlib
-import json
 import uuid
 from django.test import TestCase
 
@@ -17,7 +15,6 @@ from modelanvil.annotation.campaign_engine import CampaignEngine
 from modelanvil.annotation.models import (
     AnnotationRecord,
     AnnotationTask,
-    CampaignBatch,
     LabelSchema,
     LabelingCampaign,
 )
@@ -44,21 +41,18 @@ from modelanvil.rag.models import (
 from modelanvil.releases.lifecycle import (
     ReleasePromotionBlockedError,
     evaluate_release_gates,
-    export_release_bundle,
     promote_endpoint,
     quantize_and_evaluate,
     record_policy_exception,
     rollback_endpoint,
 )
 from modelanvil.releases.models import (
-    DeploymentRevision,
     Release,
     ReleaseVersion,
     ServingEndpoint,
 )
 from modelanvil.runners.alignment.dpo import DPOEngine
 from modelanvil.runners.alignment.preferences import (
-    PreferenceDataset,
     build_preference_dataset_from_records,
 )
 from modelanvil.runners.alignment.release_gate import evaluate_alignment_release_gate
@@ -558,7 +552,7 @@ class R1AcceptanceScenariosTests(TestCase):
         doc = SourceDocument.objects.create(tenant_id=self.tenant.tenant_id, knowledge_base=kb, title="Doc 15", content="Content", content_hash="hash-15")
         chunk1 = DocumentChunk.objects.create(tenant_id=self.tenant.tenant_id, document=doc, chunk_index=0, text="p1", content_hash="h1", embedding=[1.0, 0.0, 0.0])
         chunk2 = DocumentChunk.objects.create(tenant_id=self.tenant.tenant_id, document=doc, chunk_index=1, text="p2", content_hash="h2", embedding=[0.9, 0.1, 0.0])
-        chunk3 = DocumentChunk.objects.create(tenant_id=self.tenant.tenant_id, document=doc, chunk_index=2, text="p3", content_hash="h3", embedding=[0.0, 1.0, 0.0])
+        DocumentChunk.objects.create(tenant_id=self.tenant.tenant_id, document=doc, chunk_index=2, text="p3", content_hash="h3", embedding=[0.0, 1.0, 0.0])
 
         explorer = ClusterExplorer(index_ver)
         artifact = explorer.build_and_save_projection(method="pca", num_clusters=2)

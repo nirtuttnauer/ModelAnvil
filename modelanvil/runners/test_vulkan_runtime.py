@@ -10,7 +10,6 @@ import os
 from pathlib import Path
 import signal
 import tempfile
-import time
 from unittest import skipUnless
 from unittest.mock import patch
 
@@ -387,7 +386,7 @@ class VulkanNative(SimpleTestCase if _NATIVE else object):
                     self.assertEqual(text, ''.join(p.get('text', '') for p in second))
                     self.assertTrue(0 < first[-1]['usage']['completion_tokens'] <= 8)
                     stopped, parts = [False], []
-                    for part in generate(session, messages, max_tokens=64, cancelled=lambda: stopped[0]):
+                    for part in generate(session, messages, max_tokens=64, cancelled=lambda stopped=stopped: stopped[0]):
                         parts.append(part)
                         stopped[0] = stopped[0] or 'text' in part
                     self.assertEqual(parts[-1]['finish_reason'], 'cancelled')

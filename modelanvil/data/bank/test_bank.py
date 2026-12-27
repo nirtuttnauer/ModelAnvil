@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import json
-import uuid
 from pathlib import Path
 
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -15,7 +14,7 @@ from modelanvil.data.bank.svg_starter import (
     prepare_svg_record,
     prepare_svg_starter_dataset,
 )
-from modelanvil.data.models import DataSource, SourceSnapshot
+from modelanvil.data.models import SourceSnapshot
 from modelanvil.identity.models import Tenant
 
 

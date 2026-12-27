@@ -1,11 +1,9 @@
 """Budgeted tool chats: committed calls are replayed as results, never executed twice."""
 import io
 import json
-import tempfile
 import time
 from django.db import transaction
 from django.utils import timezone
-from modelanvil.artifacts.models import Artifact
 from modelanvil.budgets.models import BudgetPolicy,BudgetReservation,UsageEvent
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import IdempotencyKey
@@ -13,7 +11,7 @@ from modelanvil.core.privacy import project_policy
 from modelanvil.identity.models import Tenant
 from modelanvil.jobs.models import Job,JobAttempt,Worker
 from modelanvil.runners.models import InferenceRequest,ToolApprovalRule
-from modelanvil.runners.inference import runtime_input_identity,verified_artifact,copy_verified
+from modelanvil.runners.inference import runtime_input_identity
 from modelanvil.runners.model_catalog import _store
 from modelanvil.runners import tool_runtime as runtime,tool_schema,mcp_connections as mcp,tool_sandbox
 from modelanvil.runners.training.runtime import digest
@@ -242,9 +240,9 @@ def tool_executor(descriptor,context):
                     record,job=live(context)
                     if record.configuration['tool_calls']+len(reply['calls'])>2:raise ValueError('The bounded two-call limit was reached.')
                     ids=[f'call_{turn}_{i}' for i in range(len(reply['calls']))]
-                    messages=[*messages,{'role':'assistant','content':'','tool_calls':[{'id':identifier,'type':'function','function':call} for identifier,call in zip(ids,reply['calls'])]}]
+                    messages=[*messages,{'role':'assistant','content':'','tool_calls':[{'id':identifier,'type':'function','function':call} for identifier,call in zip(ids,reply['calls'], strict=False)]}]
                     _save(record,messages=messages)
-                for identifier,call in zip(ids,reply['calls']):
+                for identifier,call in zip(ids,reply['calls'], strict=False):
                     binding=frozen['catalog']['bindings'][call['name']]
                     if not _approval(context,record,identifier,call,binding):
                         with transaction.atomic():

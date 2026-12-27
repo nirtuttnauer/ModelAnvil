@@ -1,7 +1,7 @@
-# Lint gate for CI and pre-commit: errors that break code at runtime.
-# E9: syntax errors. F63/F7: invalid comparisons and statements. F82: undefined names.
-# Wider rules (unused imports and variables) can be added once the tree is clean.
+# Lint gate for CI and pre-commit.
+# E9: syntax errors. F: undefined names, unused imports and variables, invalid comparisons.
+# B: likely bugs, such as closures over loop variables and errors that hide their cause.
 target-version = "py312"
 
 [lint]
-select = ["E9", "F63", "F7", "F82"]
+select = ["E9", "F", "B"]

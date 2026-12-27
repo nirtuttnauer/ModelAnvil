@@ -173,7 +173,7 @@ def _apply(model, gradients, hp):
     if not math.isfinite(norm):
         raise ValueError('Alignment produced non-finite gradients.')
     rate = hp['learning_rate'] * min(1., hp['max_gradient_norm'] / max(norm, 1e-12))
-    tensors = {name: (shape, [v - rate * g for v, g in zip(values, gradients[name])])
+    tensors = {name: (shape, [v - rate * g for v, g in zip(values, gradients[name], strict=False)])
                for name, (shape, values) in model.export_tensors().items()}
     model.import_tensors(tensors)
     return norm
@@ -182,7 +182,7 @@ def _apply(model, gradients, hp):
 def _transitions(spec, prompt, response):
     table = {t: i for i, t in enumerate(spec['tokens'])}
     sequence = [table[prompt[-1]] if prompt else 1] + [table[c] for c in response] + [2]
-    return list(zip(sequence, sequence[1:]))
+    return list(zip(sequence, sequence[1:], strict=False))
 
 
 def _logp(model, transitions, *, allowed=None, gradients=None, coefficient=1.):
@@ -224,7 +224,7 @@ def _features(model, spec, prompt, response):
 
 
 def _dot(a, b):
-    return sum(x * y for x, y in zip(a, b))
+    return sum(x * y for x, y in zip(a, b, strict=False))
 
 
 def score_reward(bundle, prompt, response):
@@ -308,7 +308,7 @@ def _heldout(model, reference, spec, rows, algorithm, hp, reward_weights, reward
             if algorithm == 'dpo':
                 loss, margin = _dpo(model, reference, spec, pair, hp['beta'])
             else:
-                delta = [a - b for a, b in zip(_features(model, spec, pair['prompt'], pair['chosen']), _features(model, spec, pair['prompt'], pair['rejected']))]
+                delta = [a - b for a, b in zip(_features(model, spec, pair['prompt'], pair['chosen']), _features(model, spec, pair['prompt'], pair['rejected']), strict=False)]
                 margin = _dot(reward_weights, delta); loss = _pair_loss(margin)
             margins.append(margin); losses.append(loss)
         return {'held_out_preference_accuracy': sum(m > 0 for m in margins) / len(rows), 'held_out_loss': sum(losses) / len(rows), 'held_out_margin': sum(margins) / len(rows), 'held_out_sample_count': len(rows)}
@@ -378,12 +378,12 @@ def train_alignment(algorithm, policy_bundle, train_preferences, heldout_prefere
             norm = _apply(model, gradients, hp)
             metrics = {'loss': loss, 'reward_margin': margin, 'preference_accuracy': float(margin > 0), 'gradient_norm': norm}
         elif algorithm == 'reward_model':
-            delta = [a - b for a, b in zip(_features(model, spec, row['prompt'], row['chosen']), _features(model, spec, row['prompt'], row['rejected']))]
+            delta = [a - b for a, b in zip(_features(model, spec, row['prompt'], row['chosen']), _features(model, spec, row['prompt'], row['rejected']), strict=False)]
             margin = _dot(reward_weights, delta)
             derivative = _sigmoid(margin) - 1.
             gradient = [derivative * feature for feature in delta]
             norm = math.sqrt(sum(g * g for g in gradient)); scale = min(1., hp['max_gradient_norm'] / max(norm, 1e-12))
-            reward_weights = [w - hp['learning_rate'] * scale * g for w, g in zip(reward_weights, gradient)]
+            reward_weights = [w - hp['learning_rate'] * scale * g for w, g in zip(reward_weights, gradient, strict=False)]
             metrics = {'loss': _pair_loss(margin), 'reward_margin': margin, 'preference_accuracy': float(margin > 0), 'gradient_norm': norm}
         else:
             for index in range(hp['rollout_batch_size']):
@@ -397,7 +397,7 @@ def train_alignment(algorithm, policy_bundle, train_preferences, heldout_prefere
                                kl_divergence=_kl(model, reference, rollout['transitions']))
                 rollouts.append(rollout)
             clipped_count, objective, norm = 0, 0., 0.
-            for epoch in range(hp['ppo_epochs']):
+            for _epoch in range(hp['ppo_epochs']):
                 gradients = _zero_grad(model); objective = 0.
                 for rollout in rollouts:
                     logp = _logp(model, rollout['transitions'], allowed=[2, *range(4, model.vocab_size)])
@@ -412,7 +412,7 @@ def train_alignment(algorithm, policy_bundle, train_preferences, heldout_prefere
             for rollout in rollouts:
                 feature = _features(model, spec, rollout['prompt'], '')
                 error = _dot(value_weights, feature) - rollout['reward']; value_loss += error * error / len(rollouts)
-                value_weights = [w - hp['value_learning_rate'] * error * f / len(rollouts) for w, f in zip(value_weights, feature)]
+                value_weights = [w - hp['value_learning_rate'] * error * f / len(rollouts) for w, f in zip(value_weights, feature, strict=False)]
             mean_reward = sum(r['reward'] for r in rollouts) / len(rollouts)
             mean_kl = sum(r['kl_divergence'] for r in rollouts) / len(rollouts)
             metrics = {'policy_loss': objective, 'value_loss': value_loss, 'raw_reward_mean': mean_reward,

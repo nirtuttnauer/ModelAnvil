@@ -192,9 +192,9 @@ def agreement(outputs, reference):
     breaks the model diverges at once (low agreement); a numerically equivalent one tracks for a while.
     """
     shares = []
-    for text, ref in zip(outputs, reference):
+    for text, ref in zip(outputs, reference, strict=False):
         a, b = text.split(), ref.split()
-        common = next((i for i, (x, y) in enumerate(zip(a, b)) if x != y), min(len(a), len(b)))
+        common = next((i for i, (x, y) in enumerate(zip(a, b, strict=False)) if x != y), min(len(a), len(b)))
         shares.append(common / max(len(a), len(b), 1))
     return 100 * statistics.mean(shares) if shares else None
 

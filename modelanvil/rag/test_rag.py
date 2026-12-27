@@ -1,13 +1,11 @@
 """Acceptance and unit tests for WP-12 RAG implementation, evaluation metrics, pipeline, and cluster explorer."""
 import hashlib
-import uuid
 from django.test import TestCase
 
 from modelanvil.artifacts.models import DeletionTombstone
 from modelanvil.identity.models import Tenant
 from modelanvil.rag.explorer import ClusterExplorer
 from modelanvil.rag.metrics import (
-    compute_all_retrieval_metrics,
     hit_at_k,
     mrr_at_k,
     ndcg_at_k,
@@ -20,7 +18,6 @@ from modelanvil.rag.models import (
     IndexVersion,
     KnowledgeBase,
     ProjectionArtifact,
-    QueryTrace,
     SourceDocument,
 )
 from modelanvil.rag.embedding_model import MODEL_ID, REVISION

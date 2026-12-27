@@ -1,10 +1,9 @@
 """Exact typed context compiler, token budgeting, and omission/truncation tracking (TECH-026)."""
 from __future__ import annotations
 
-import math
 import re
 from dataclasses import dataclass, field
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Mapping, Optional
 
 from modelanvil.context_lab.models import ContextBlockRevision, ContextRecipeVersion, SessionMemorySnapshot
 

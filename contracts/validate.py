@@ -15,15 +15,14 @@ check a machine document against its canonical schema. It:
 from __future__ import annotations
 
 import json
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Dict, List, Optional
 
-import jsonschema
-from jsonschema import Draft202012Validator, ValidationError
+from jsonschema import Draft202012Validator
 
 from contracts.errors import ApiError, ErrorCode
 from contracts.schemas import load_schema
-from contracts.versioning import ContractId, is_compatible, parse_version, supported_versions
+from contracts.versioning import ContractId, parse_version, supported_versions
 
 __all__ = [
     "ValidationErrorDetail",

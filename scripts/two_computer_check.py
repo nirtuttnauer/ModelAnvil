@@ -114,7 +114,7 @@ if __name__ == '__main__':
     try:
         report['helper_hello'] = helper_hello()
     except OSError as exc:
-        raise SystemExit(f'Cannot reach helper mode at {args.helper}: {exc}. Is it running, and are both computers on the same network?')
+        raise SystemExit(f'Cannot reach helper mode at {args.helper}: {exc}. Is it running, and are both computers on the same network?') from exc
     log(f"This computer: {device_line(report['this_computer']['observed'])}, {gib(report['this_computer']['memory_bytes'])}")
     log(f"Helper: {report['helper_hello'].get('name')} (protocol {report['helper_hello'].get('protocol')})")
     MODEL = model_dir()

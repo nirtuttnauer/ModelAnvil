@@ -5,7 +5,6 @@ from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import timezone
 
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import TenantContextModel

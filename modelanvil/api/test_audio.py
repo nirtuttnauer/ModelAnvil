@@ -1,4 +1,5 @@
 """Audio API authorization and typed request boundaries; fixtures do not qualify quality."""
+import importlib.util
 import io
 import math
 import struct
@@ -25,8 +26,7 @@ class AudioApiTests(TestCase):
             queue.assert_not_called()
 
     def test_upload_records_actual_normalization_and_rejects_invalid_or_oversize_bytes(self):
-        try:import soundfile,scipy
-        except ImportError:self.skipTest('Optional audio media dependencies are absent.')
+        if not all(importlib.util.find_spec(name) for name in ('soundfile','scipy')):self.skipTest('Optional audio media dependencies are absent.')
         stream=io.BytesIO()
         with wave.open(stream,'wb') as output:
             output.setparams((1,2,8000,0,'NONE','not compressed'))

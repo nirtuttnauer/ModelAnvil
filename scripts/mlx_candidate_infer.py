@@ -44,7 +44,7 @@ def load_candidate(directory, seed=42, training=False):
         if set(saved) != set(expected) or any(saved[n].shape != p.shape or saved[n].dtype != p.dtype for n, p in expected.items()):
             raise ValueError('Adapter keys, shapes or precision changed.')
         model.load_weights(list(saved.items()), strict=False)
-    for name, parameter in tree_flatten(model.parameters()):
+    for _, parameter in tree_flatten(model.parameters()):
         if mx.issubdtype(parameter.dtype, mx.floating) and not mx.all(mx.isfinite(parameter)).item():
             raise ValueError('Model contains non-finite tensors.')
     mx.eval(model.parameters())

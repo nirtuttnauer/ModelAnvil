@@ -111,7 +111,7 @@ def ingest(*,project,principal,values,model,suite=None):
         with transaction.atomic():event.save()
     except IntegrityError:
         existing=ApplicationFeedback.all_objects.get(tenant_id=project.tenant_id,project=project,receipt_key=receipt)
-        if existing.request_digest!=request_digest:raise ValueError('This application event ID already identifies different feedback.')
+        if existing.request_digest!=request_digest:raise ValueError('This application event ID already identifies different feedback.') from None
         return existing,False
     if collected and event.verdict=='failure':
         name=f'Application feedback {event.feedback_id}'
@@ -182,7 +182,6 @@ def erase(event):
         AnnotationTask.all_objects.filter(campaign=campaign).update(content={},status='skipped')
         # Rubrics may contain application-specific information; erase this owned copy.
         RubricRevision.all_objects.filter(pk=campaign.rubric_id).update(guidelines_text='Deleted application feedback rubric.')
-    from modelanvil.artifacts.storage import artifact_storage_backend
     from modelanvil.artifacts.tombstones import register_tombstone
     for artifact in artifacts:
         register_tombstone(event.tenant_id,'artifact',str(artifact.artifact_id),reason='Application feedback content deletion')

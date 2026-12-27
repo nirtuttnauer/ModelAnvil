@@ -1,6 +1,5 @@
 """Opt-in isolated CPU reward/RLOO correctness proof; authored labels are not customer quality evidence."""
 import argparse
-import hashlib
 import io
 import json
 import os
@@ -116,7 +115,7 @@ try:
         recovery = launch(create()); worker.refresh_from_db(); descriptor = claim_job(worker, recovery.job); assert descriptor
         attempt = JobAttempt.all_objects.get(attempt_id=descriptor['attempt_id'])
         class ExpireAfterStage(ExecutionContext):
-            def heartbeat(self, progress=None):
+            def heartbeat(self, progress=None, recovery=recovery, stop_sequence=stop_sequence):
                 if recovery.checkpoints.filter(step=stop_sequence).exists():
                     JobAttempt.all_objects.filter(pk=self.attempt.pk).update(lease_expires_at=timezone.now() - timedelta(seconds=1))
                     self.lease_lost = True; return False

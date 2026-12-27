@@ -97,7 +97,7 @@ def _prices(values):
         name, _, numbers = value.partition('=')
         parts = [float(x) for x in numbers.split(',')]
         keys = ('input', 'output', 'cache_read', 'cache_write')
-        prices[name] = dict(zip(keys, parts))
+        prices[name] = dict(zip(keys, parts, strict=False))
     return prices
 
 

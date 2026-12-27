@@ -7,7 +7,6 @@ import uuid
 from typing import Any, Callable, Optional
 
 from django.core.exceptions import ValidationError
-from django.utils import timezone
 
 from modelanvil.annotation.models import (
     AnnotationRecord,

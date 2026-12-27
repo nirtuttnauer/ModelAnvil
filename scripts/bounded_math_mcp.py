@@ -1,6 +1,5 @@
 """Bundled read-only MCP2025-11-25 arithmetic server; no arbitrary executors or I/O tools."""
 import json
-import math
 import sys
 
 VERSION='2025-11-25'

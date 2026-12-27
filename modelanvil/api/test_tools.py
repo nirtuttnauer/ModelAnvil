@@ -3,7 +3,7 @@ import uuid
 from unittest.mock import patch
 from django.test import TestCase,SimpleTestCase
 from modelanvil.api import test_specialists as fixtures
-from modelanvil.api.views.tools import NativeCompletionInput,ToolInput
+from modelanvil.api.views.tools import NativeCompletionInput
 from modelanvil.runners import tool_completion,tool_jobs as tools
 from modelanvil.identity.models import Role
 from modelanvil.runners.models import InferenceRequest

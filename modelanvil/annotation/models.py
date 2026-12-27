@@ -1,11 +1,8 @@
 """Annotation records, rubric revisions, campaign lifecycle, and approved cumulative snapshots (WP-09, WP-10 / TECH-011-013)."""
 from __future__ import annotations
 
-from typing import Any, Optional
 
-from django.core.exceptions import ValidationError
 from django.db import models
-from django.utils import timezone
 
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import TenantContextModel

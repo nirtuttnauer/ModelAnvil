@@ -20,7 +20,6 @@ from rest_framework.response import Response
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.data.bank.acquisition import (
     AcquisitionCapacityError,
-    AcquisitionRefused,
     access_acquisition,
     acquisition_state,
     cancel_acquisition,

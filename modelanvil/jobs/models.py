@@ -537,8 +537,8 @@ def renew_lease(attempt: JobAttempt, fencing_token: str, progress: Optional[floa
     job.save(update_fields=("lease_expires_at", "updated_at"))
     if current.worker_id:
         Worker.objects.filter(pk=current.worker_id).update(last_heartbeat_at=now)
-    setattr(attempt, "lease_expires_at", current.lease_expires_at)
-    setattr(attempt, "desired_action", job.desired_action)
+    attempt.lease_expires_at = current.lease_expires_at
+    attempt.desired_action = job.desired_action
     return True
 
 

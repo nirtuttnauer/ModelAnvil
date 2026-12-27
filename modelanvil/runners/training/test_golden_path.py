@@ -217,7 +217,7 @@ class GoldenPathOfflineTests(SimpleTestCase):
                 for item in started:
                     item.start()
                 try:
-                    with self.assertRaises(Exception):
+                    with self.assertRaises((OSError, ValueError, ImportError)):
                         golden_path.prepare_and_train(directory, 1)
                 finally:
                     for item in reversed(started):

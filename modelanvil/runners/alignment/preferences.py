@@ -152,7 +152,7 @@ def score_distribution_summary(
     c_var = sum((s - c_mean) ** 2 for s in chosen_scores) / n
     r_var = sum((s - r_mean) ** 2 for s in rejected_scores) / n
 
-    margins = [c - r for c, r in zip(chosen_scores, rejected_scores)]
+    margins = [c - r for c, r in zip(chosen_scores, rejected_scores, strict=False)]
     m_mean = sum(margins) / n
     m_var = sum((m - m_mean) ** 2 for m in margins) / n
 

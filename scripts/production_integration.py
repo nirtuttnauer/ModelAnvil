@@ -104,7 +104,7 @@ print(json.dumps({'key': secret, 'project_id': str(project.pk), 'model': str(ver
             print('Fresh database, non-root API, private files excluded, staging account and real numerical model fixture verified')
             compose('up', '-d', '--wait', '--wait-timeout', '60', 'api', 'web')
             ca = directory / 'staging-ca.crt'
-            for attempt in range(15):
+            for _attempt in range(15):
                 result = subprocess.run(command + ['cp', 'web:/data/caddy/pki/authorities/local/root.crt', str(ca)],
                                         cwd=ROOT, capture_output=True, text=True)
                 if result.returncode == 0:

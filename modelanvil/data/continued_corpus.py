@@ -85,14 +85,14 @@ def assemble(sources,*,train_samples,seed):
         trains.append(train)
     total=sum(weights);quotas=[train_samples*w//total for w in weights]
     for i in sorted(range(len(weights)),key=lambda i:(-(train_samples*weights[i]%total),i))[:train_samples-sum(quotas)]:quotas[i]+=1
-    if any(q==0 or q>len(rows) for q,rows in zip(quotas,trains)):
+    if any(q==0 or q>len(rows) for q,rows in zip(quotas,trains, strict=False)):
         raise ValueError('Requested weighted quotas must include each source and fit its available training rows; weights are not silently rebalanced.')
     rng=random.Random(seed);train=[]
-    for rows,quota in zip(trains,quotas):train.extend(rng.sample(rows,quota))
+    for rows,quota in zip(trains,quotas, strict=False):train.extend(rng.sample(rows,quota))
     rng.shuffle(train);rows=train+held['validation']+held['test']
     if len(rows)>1000 or not held['validation'] or not held['test']:
         raise ValueError('A corpus supports at most1000 total rows and requires nonempty protected validation/test splits.')
-    components=[{**s['pin'],'weight':f'{w//1000}.{w%1000:03d}','normalized_weight':str(Fraction(w,total)),'train_quota':q} for s,w,q in zip(sources,weights,quotas)]
+    components=[{**s['pin'],'weight':f'{w//1000}.{w%1000:03d}','normalized_weight':str(Fraction(w,total)),'train_quota':q} for s,w,q in zip(sources,weights,quotas, strict=False)]
     recipe={'version':VERSION,'components':components,'seed':seed,'ordering':'seeded_weighted_without_replacement_then_frozen_cyclic_v1',
         'split_policy':'inherit_source_splits_no_reallocation','train_samples':train_samples,'normalization':'NFKC_casefold_whitespace_duplicate_guard_v1'}
     return {'schema_version':'1.0','rows':rows,'row_count':len(rows),'recipe':recipe,'recipe_digest':digest(recipe),

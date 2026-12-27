@@ -27,7 +27,7 @@ def _split(url: str):
     """Parse a URL, or None when urlsplit can't read it (the port is checked lazily and raises)."""
     try:
         parts = urlsplit(url)
-        parts.port
+        _ = parts.port
     except ValueError:
         return None
     return parts

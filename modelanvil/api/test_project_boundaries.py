@@ -20,7 +20,7 @@ from rest_framework.test import APIClient
 
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
 from modelanvil.core.models import AuditEvent
-from modelanvil.data.models import DataSource, SourceSnapshot
+from modelanvil.data.models import DataSource
 from modelanvil.identity.models import (
     ApiKey,
     Project,
@@ -31,7 +31,6 @@ from modelanvil.identity.models import (
     generate_api_key,
 )
 from modelanvil.releases.models import (
-    DeploymentRevision,
     GateResult,
     Release,
     ReleaseVersion,
@@ -405,7 +404,7 @@ class ProjectBoundariesAndAuthorizationTests(TestCase):
             "intended_tasks": ["chat"],
         }, format="json")
         self.assertEqual(res.status_code, status.HTTP_201_CREATED)
-        model_id = res.data["model_id"]
+        res.data["model_id"]
 
         # Create ModelVersion
         res = self.client.post("/api/v1/model-versions/", {

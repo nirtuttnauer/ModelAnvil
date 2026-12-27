@@ -75,7 +75,7 @@ def samples(dataset, processor, tenant, project):
                 or blocks[1].get('media_type',pin['media_type']) != pin['media_type']):
             raise ValueError('Paired audio hash or MIME differs from its committed source.')
         if pin['normalized_rms'] < .0001: raise ValueError('This speech profile requires a nonsilent target recording.')
-        for value,ledger in zip((group,speaker,pin['sha256'],pin['normalized_sha256']),ledgers):
+        for value,ledger in zip((group,speaker,pin['sha256'],pin['normalized_sha256']),ledgers, strict=False):
             if value in ledger and ledger[value] != split:
                 raise ValueError('Speaker/source groups or identical decoded audio cross protected splits.')
             ledger[value] = split

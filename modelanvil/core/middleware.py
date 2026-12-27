@@ -16,9 +16,8 @@ from typing import Callable
 
 from django.http import HttpRequest, HttpResponse, JsonResponse
 
-from contracts import ApiError, ErrorCode, error_from_exception
+from contracts import error_from_exception
 from modelanvil.core.ids import uuid7
-from modelanvil.core import tenancy
 from modelanvil.core.signals import bind_request
 
 logger = logging.getLogger("modelanvil.core")

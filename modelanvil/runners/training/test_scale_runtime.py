@@ -271,7 +271,7 @@ class TrainerTests(SimpleTestCase):
         for strategy in ('ddp', 'fsdp'):
             spec = self.spec('lora', steps=2, settings={'strategy': strategy, 'devices': 2, 'gradient_accumulation_steps': 1})
             ranks = [e for e in run_trainer(spec, nproc=2) if e['event'] == 'step']
-            for a, b in zip(single, ranks):
+            for a, b in zip(single, ranks, strict=False):
                 self.assertAlmostEqual(a['loss'], b['loss'], places=5)
 
 

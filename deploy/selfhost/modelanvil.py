@@ -137,7 +137,7 @@ class Instance:
     def start(self):
         self.compose('up','-d','--wait','--wait-timeout','120','db','api','worker','reconciler','web')
         ca=self.root/'ca.crt'
-        for attempt in range(30):
+        for _attempt in range(30):
             try:self.compose('cp','web:/data/caddy/pki/authorities/local/root.crt',str(ca),timeout=5);break
             except InstallError:time.sleep(.5)
         else:raise InstallError('The local TLS authority was not available; inspect deployment readiness.')

@@ -14,9 +14,8 @@ import logging
 from typing import Any
 
 from django.core.exceptions import PermissionDenied as DjangoPermissionDenied
-from django.http import Http404, HttpRequest, JsonResponse
+from django.http import Http404, JsonResponse
 from rest_framework import exceptions as drf_exceptions
-from rest_framework.views import APIView
 
 from contracts import ApiError, ErrorCode, error_from_exception
 

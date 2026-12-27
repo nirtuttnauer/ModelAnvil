@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import math
-import uuid
-from typing import Any, Sequence
+from typing import Any
 
 from django.utils import timezone
 

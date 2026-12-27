@@ -177,7 +177,7 @@ def layout_pages(directory, pages, count=0):
             result = processor.post_process_object_detection(output,
                 target_sizes=torch.tensor([source.size[::-1]]), threshold=0.5)[0]
         regions = []
-        for order, (box, label, score) in enumerate(zip(result['boxes'], result['labels'], result['scores'])):
+        for order, (box, label, score) in enumerate(zip(result['boxes'], result['labels'], result['scores'], strict=False)):
             coordinates = box.tolist(); confidence = score.item()
             if not all(math.isfinite(n) for n in [*coordinates, confidence]) or not 0.5 <= confidence <= 1:
                 raise ValueError('Layout detector returned nonfinite geometry.')

@@ -381,7 +381,7 @@ def tokenize_blocks(blocks, tokenizer):
     encoded = tokenizer(text, add_special_tokens=False, return_offsets_mapping=True)
     ids = encoded['input_ids']
     labels = [token if any(end > lo and start < hi for lo, hi in spans) else -100
-              for token, (start, end) in zip(ids, encoded['offset_mapping'])]
+              for token, (start, end) in zip(ids, encoded['offset_mapping'], strict=False)]
     if not any(i != -100 for i in labels[1:]):
         raise ValueError('Each conversation needs assistant tokens to train on.')
     return text, ids, labels

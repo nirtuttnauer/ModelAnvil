@@ -135,7 +135,7 @@ def _payloads(listings) -> list[dict]:
                    .values_list('listing__listing_id', flat=True)}
     rows = [exchange.listing_json(listing, active_project_id=project, adopted=adopted, adoption_counts=counts) for listing in listings]
     if public_models.enabled():
-        for row, listing in zip(rows, listings):
+        for row, listing in zip(rows, listings, strict=False):
             checks = public_models.checks_for(listing) if listing.published_at else []
             row['public'] = {'published_at': listing.published_at.isoformat() if listing.published_at else None,
                              'verdict': public_models.verdict(checks) if listing.published_at else None,
@@ -181,7 +181,7 @@ class ExchangeShare(APIView):
         try:
             run = resolve_run(run_id)
         except Exception:  # noqa: BLE001 - bad uuid and unknown run read the same
-            raise NotFound('Training run not found.')
+            raise NotFound('Training run not found.') from None
         active = get_active_project()
         if not active or str(run.project_id) != str(active):
             return _refused(exchange.ExchangeRefused('Share a model from the project that trained it.'))

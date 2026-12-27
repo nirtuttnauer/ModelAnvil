@@ -94,7 +94,7 @@ class ClusterExplorer:
         return ProjectionArtifact.objects.create(tenant_id=self.tenant_id, index_version=self.index_version,
             method='pca', coordinates=[{'chunk_id':str(c.chunk_id), 'title':c.document.title,
                 'x':round(float(xy[0]),6), 'y':round(float(xy[1]),6), 'cluster_id':int(label)}
-                for c,xy,label in zip(chunks,projected,labels)],
+                for c,xy,label in zip(chunks,projected,labels, strict=False)],
             clusters={str(i):f'Vector cluster {i+1}' for i in range(len(centers))},
             settings={'method_version':METHOD_VERSION, 'numpy_version':np.__version__, 'input_digest':digest,
                 'mean':mean.tolist(), 'components':basis.tolist(), 'explained_variance_ratio':ratios,

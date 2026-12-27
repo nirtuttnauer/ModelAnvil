@@ -15,7 +15,6 @@ from django.utils import timezone
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import LocalArtifactStorage, artifact_storage_backend, upload_staged_artifact
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
-from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.local_execution import load_character_bundle
 from modelanvil.runners.models import AlignmentCheckpoint, AlignmentRun, Model, ModelVersion
 from modelanvil.runners.training import runtime

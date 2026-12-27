@@ -187,7 +187,7 @@ class RemoteWorkerAgent:
                  remote_gpu=None, gpu_probe=None, metadata_probe=None):
         try:
             parsed = urlsplit(endpoint_url)
-            parsed.port  # Validate a supplied port without including its value in errors.
+            _ = parsed.port  # Validate a supplied port without including its value in errors.
             invalid = (
                 not parsed.hostname or parsed.username is not None or parsed.password is not None
                 or parsed.query or parsed.fragment or "?" in endpoint_url or "#" in endpoint_url

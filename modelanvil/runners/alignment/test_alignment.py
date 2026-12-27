@@ -1,5 +1,4 @@
 """Unit and acceptance tests for WP-11 Alignment: DPO, Reward Model, RLHF, Verifier, and Release Gates."""
-import uuid
 from django.test import TestCase
 
 from modelanvil.identity.models import Tenant
@@ -12,11 +11,8 @@ from modelanvil.runners.models import (
     EvaluationRun,
     EvaluationMetric,
     AlignmentRun,
-    AlignmentCheckpoint,
 )
 from modelanvil.runners.alignment.preferences import (
-    PreferencePair,
-    PreferenceDataset,
     build_preference_dataset_from_records,
     score_distribution_summary,
 )
@@ -26,7 +22,6 @@ from modelanvil.runners.alignment.rlhf import RLHFOrchestrator
 from modelanvil.runners.alignment.verifier import VerifierEngine
 from modelanvil.runners.alignment.release_gate import (
     evaluate_alignment_release_gate,
-    AlignmentReleaseGateResult,
 )
 
 

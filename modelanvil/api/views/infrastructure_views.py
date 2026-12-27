@@ -7,7 +7,7 @@ from django.db import transaction
 from django.utils import timezone
 from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.api.views.workers import _require_worker_admin
-from modelanvil.jobs.models import Worker, WorkerPool, Job, JobAttempt
+from modelanvil.jobs.models import Worker, WorkerPool, JobAttempt
 from modelanvil.identity.models import Role, role_at_least
 from modelanvil.core.models import record_audit
 

@@ -102,12 +102,12 @@ def infer(cfg, tensors, prompt, count):
                     for c in range(lo,hi):
                         attended[p][c] = sum(exps[j]/total*v[j][c] for j in range(p+1))
             projected = [linear(row, tensors[prefix+'.attn.o.weight']) for row in attended]
-            x = [[a+b for a,b in zip(row,proj)] for row,proj in zip(x,projected)]
+            x = [[a+b for a,b in zip(row,proj, strict=False)] for row,proj in zip(x,projected, strict=False)]
             normalized = [norm(row, prefix+'.mlp_ln') for row in x]
             hidden = [[0.5*v*(1+math.tanh(math.sqrt(2/math.pi)*(v+0.044715*v**3)))
                        for v in linear(row,tensors[prefix+'.mlp.fc1.weight'])] for row in normalized]
             projected = [linear(row,tensors[prefix+'.mlp.fc2.weight']) for row in hidden]
-            x = [[a+b for a,b in zip(row,proj)] for row,proj in zip(x,projected)]
+            x = [[a+b for a,b in zip(row,proj, strict=False)] for row,proj in zip(x,projected, strict=False)]
         return linear(norm(x[-1],'transformer.ln_f'),tensors['lm_head.weight'])
     context = [1, *[b+4 for b in prompt.encode()], 2]
     if len(context)+count > cfg['context_window']:

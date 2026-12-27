@@ -1,10 +1,8 @@
 """Frozen public relevance controls and raw ANN-neighbor recall on actual PostgreSQL."""
 import hashlib
-import json
 import platform
 import subprocess
 import time
-from pathlib import Path
 
 from django.db import connection
 from modelanvil.core.ids import uuid7
@@ -42,7 +40,7 @@ def native_index(source,project,chunks,kind,vectors):
         metadata={'profile_digest':digest(adapter.PINS) if kind=='real' else digest(PROTOCOL),'purpose':'public benchmark only'})
     runtime=runtime_digest() if kind=='real' else digest({'negative_control':PROTOCOL['random_seed']})
     ChunkEmbedding.all_objects.bulk_create([ChunkEmbedding(tenant_id=project.tenant_id,space=space,chunk=c,vector=v,
-        content_hash=c.content_hash,vector_digest=adapter.vector_digest(v),runtime_digest=runtime) for c,v in zip(chunks,vectors)])
+        content_hash=c.content_hash,vector_digest=adapter.vector_digest(v),runtime_digest=runtime) for c,v in zip(chunks,vectors, strict=False)])
     name=create_hnsw(space)
     return IndexVersion.all_objects.create(tenant_id=project.tenant_id,project=project,knowledge_base=source.knowledge_base,
         embedding_space=space,revision_no=2 if kind=='real' else 3,adapter_type='dense',status='ready',chunks_count=len(chunks),
@@ -81,7 +79,7 @@ def benchmark():
         encoded={}
         for start in range(0,len(queries),16):
             batch=queries[start:start+16];matrix=adapter.encode([row['query'] for row in batch])
-            encoded.update({row['id']:v.tolist() for row,v in zip(batch,matrix)})
+            encoded.update({row['id']:v.tolist() for row,v in zip(batch,matrix, strict=False)})
         def relevance(rows):
             result={}
             for mode in ['real','random','full_text']:

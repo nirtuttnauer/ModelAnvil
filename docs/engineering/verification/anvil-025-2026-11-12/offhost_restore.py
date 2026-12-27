@@ -6,7 +6,6 @@ usage: offhost_restore.py <worktree> <release-0.1.0> <backup-dir> <baseline.json
 """
 import hashlib
 import json
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -53,7 +52,7 @@ try:
     sh('cleanup-before',['docker','rm','-f',NAME],check=False,quiet=True);sh('volume-cleanup-before',['docker','volume','rm',VOLUME],check=False,quiet=True)
     sh('dind-start',['docker','run','-d','--privileged','--name',NAME,'--platform','linux/arm64','-v',VOLUME+':/var/lib/docker',
         '-v',str(REL)+':/release:ro','-v',str(WT/'scripts')+':/scripts:ro',IMAGE],quiet=True)
-    for attempt in range(90):
+    for _attempt in range(90):
         if subprocess.run(['docker','exec',NAME,'docker','info'],capture_output=True).returncode==0:break
         time.sleep(1)
     else:raise SystemExit('inner engine did not start')

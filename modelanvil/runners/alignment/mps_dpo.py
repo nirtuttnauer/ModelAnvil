@@ -136,7 +136,7 @@ def validate_inputs(run, *, require_capacity=True):
         raise ValueError('DPO policy and frozen reference must use the same pinned tokenizer revision.')
     datasets = [_preferences(artifact, run.tenant_id, run.project_id) for artifact in
                 (run.train_dataset_artifact, run.held_out_dataset_artifact, run.regression_dataset_artifact)]
-    for index, (pairs, sha, groups) in enumerate(datasets):
+    for index, (pairs, _sha, groups) in enumerate(datasets):
         prompts = {pair['prompt'].strip() for pair in pairs}
         for other, _, other_groups in datasets[:index]:
             if groups & other_groups or prompts & {pair['prompt'].strip() for pair in other}:
@@ -325,7 +325,7 @@ def _updates(run, inputs, context, directory, policy, reference, optimizer):
         row = rows[hf.training_sample_index(step, len(rows), inputs['pins'])]
         if any(p.device != device for model in (policy, reference) for p in model.parameters()):
             raise ValueError('DPO policy/reference parameters left the selected MPS device.')
-        logp = lambda model, field: response_log_probability(model, row[field], row['prompt_tokens'], device)
+        logp = lambda model, field, row=row: response_log_probability(model, row[field], row['prompt_tokens'], device)
         started, cpu = time.perf_counter(), time.process_time()
         before = [parameter.detach().clone() for parameter in trainable]
         optimizer.zero_grad(set_to_none=True)
@@ -340,7 +340,7 @@ def _updates(run, inputs, context, directory, policy, reference, optimizer):
         if norm.item() <= 0: raise ValueError('DPO produced no nonzero adapter gradient.')
         optimizer.step()
         changed = sum(torch.count_nonzero(parameter.detach() != previous).item()
-                      for parameter, previous in zip(trainable, before))
+                      for parameter, previous in zip(trainable, before, strict=False))
         if not changed: raise ValueError('DPO optimizer changed no actual adapter weights.')
         if any(not torch.isfinite(p).all().item() for p in trainable) or any(p.grad is not None for p in reference.parameters()):
             raise ValueError('DPO adapter weights are non-finite or the frozen reference received gradients.')

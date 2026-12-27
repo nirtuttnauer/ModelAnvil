@@ -3,7 +3,6 @@ from django.test import TestCase
 from modelanvil.api import test_annotation as labeling
 from modelanvil.runners.training import test_cpu_runtime as cpu
 from modelanvil.annotation.models import AnnotationRecord, AnnotationTask
-from modelanvil.artifacts.models import Artifact, Dataset
 from modelanvil.data.publication import publish_prepared_dataset
 from modelanvil.identity.models import ApiKey, Team, Project, Role
 

@@ -4,7 +4,6 @@ from django.db import migrations, models
 
 
 def backfill_project(apps, schema_editor):
-    import uuid
     Audit = apps.get_model('core', 'AuditEvent')
     mappings = {
         'training_run': ('runners', 'TrainingRun', 'run_id'),

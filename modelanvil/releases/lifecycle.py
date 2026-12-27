@@ -3,8 +3,7 @@ from __future__ import annotations
 
 import hashlib
 import json
-import uuid
-from typing import Any, Mapping, Optional, Sequence
+from typing import Any, Optional, Sequence
 
 from django.utils import timezone
 
@@ -16,7 +15,7 @@ from modelanvil.releases.models import (
     ReleaseVersion,
     ServingEndpoint,
 )
-from modelanvil.runners.models import EvaluationRun, ModelVersion
+from modelanvil.runners.models import EvaluationRun
 from modelanvil.runners.evidence import release_evidence, evaluation_evidence
 
 

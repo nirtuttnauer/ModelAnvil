@@ -12,7 +12,6 @@
 from __future__ import annotations
 
 import hmac
-from datetime import timedelta
 
 from django.conf import settings
 from django.http import Http404, HttpResponse

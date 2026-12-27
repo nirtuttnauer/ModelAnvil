@@ -273,7 +273,7 @@ class ExportChildIsolationTests(SimpleTestCase):
         self.assertEqual(run.call_args.kwargs['timeout'], 305)
 
     def test_deadline_survives_parent_lease_close_and_releases_after_child_exit(self):
-        import os, signal, subprocess, sys
+        import signal, subprocess, sys
         from modelanvil.device_admission import device_lease, device_available
         with tempfile.TemporaryDirectory() as directory, override_settings(MODELANVIL_DEVICE_LOCK_ROOT=directory):
             Path(directory).chmod(0o700)

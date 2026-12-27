@@ -142,7 +142,7 @@ def evaluate(model,value,cutoff=3):
         for case in [c for c in value['qrels'] if c['split']==split]:
             query=model.encode([case['query']],device='cpu',normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)
             query=adapter.validate_vectors(query,1)[0]
-            ranked=sorted(zip(ids,(vectors@query).tolist()),key=lambda x:(-x[1],x[0]))[:cutoff]
+            ranked=sorted(zip(ids,(vectors@query).tolist(), strict=False),key=lambda x:(-x[1],x[0]))[:cutoff]
             metrics=compute_all_retrieval_metrics([key for key,_ in ranked],{key for key,v in case['grades'].items() if v>0},case['grades'],cutoff)
             rows.append({'query_id':case['id'],'retrieved_ids':[key for key,_ in ranked],'metrics':metrics,'positive_qrels':sum(v>0 for v in case['grades'].values())})
         means={key:(sum(r['metrics'][key] for r in rows if r['metrics'][key] is not None)/sum(r['metrics'][key] is not None for r in rows)
@@ -170,7 +170,7 @@ def train_weights(value,target,*,steps,learning_rate,seed):
     mining=[]
     for row in value['triplets']:
         query=model.encode([row['query']],normalize_embeddings=True,convert_to_numpy=True,show_progress_bar=False)[0]
-        eligible=sorted([(d['id'],float(v@query)) for d,v in zip(pool,pool_vectors) if d['id']!=row['positive']],
+        eligible=sorted([(d['id'],float(v@query)) for d,v in zip(pool,pool_vectors, strict=False) if d['id']!=row['positive']],
                         key=lambda item:(-item[1],item[0]))
         rank=next(i for i,(key,_) in enumerate(eligible,1) if key==row['negative'])
         if row['negative_provenance']['kind']=='baseline_mined' and rank!=1:

@@ -7,7 +7,6 @@ import threading
 from types import SimpleNamespace
 from unittest import skipUnless
 from unittest.mock import patch
-from django.conf import settings
 from django.db import connection,close_old_connections
 from django.test import TestCase,TransactionTestCase,override_settings,tag
 from django.utils import timezone

@@ -16,7 +16,6 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from modelanvil.compute import home_client, home_helper, home_protocol, home_service
@@ -509,7 +508,7 @@ class RealTrainingTests(TestCase):
         from modelanvil.runners.training.executor import training_worker_executor
         worker.refresh_from_db()
         descriptor = claim_job(worker)
-        from modelanvil.jobs.models import Job, WorkerPool
+        from modelanvil.jobs.models import WorkerPool
         self.assertIsNotNone(descriptor, (run.job.status, run.job.pool_id, worker.pool_id, WorkerPool.all_objects.get(pk=worker.pool_id).status,
                                           worker.slots, worker.drain_requested, run.job.tenant_id, worker.tenant_id))
         outcome = execute_claim(worker, descriptor, training_worker_executor)

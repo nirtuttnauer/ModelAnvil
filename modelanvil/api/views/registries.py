@@ -30,7 +30,7 @@ def scope_serializer_relations(serializer, incoming):
         return serializer
     tenant = get_active_tenant()
     project = get_active_project()
-    for name, field in serializer.fields.items():
+    for _name, field in serializer.fields.items():
         qs = getattr(field, "queryset", None)
         if qs is None or field.read_only:
             continue

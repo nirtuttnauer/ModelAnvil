@@ -20,14 +20,12 @@ from rest_framework.test import APIClient
 from modelanvil.annotation.campaign_engine import CampaignEngine
 from modelanvil.annotation.models import (
     AnnotationRecord,
-    AnnotationTask,
     CampaignBatch,
     CumulativeSnapshot,
     LabelingCampaign,
     LabelSchema,
-    RubricRevision,
 )
-from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
+from modelanvil.artifacts.models import Artifact, DatasetRevision
 from modelanvil.identity.models import (
     ApiKey,
     Project,

@@ -1,7 +1,5 @@
 """Failure/recovery accounting tests. Mock tensors never qualify a model or hardware."""
 from contextlib import nullcontext
-import hashlib
-import json
 import uuid
 from pathlib import Path
 from unittest.mock import patch

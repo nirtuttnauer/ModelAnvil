@@ -5,11 +5,10 @@ Verifies that the canonical OpenAPI 3.1 contract is published at
 """
 from __future__ import annotations
 
-import json
 from django.test import TestCase, override_settings
 from rest_framework.test import APIClient
 
-from contracts.schemas import load_schema, schema_path
+from contracts.schemas import load_schema
 
 
 @override_settings(ALLOWED_HOSTS=["testserver"])

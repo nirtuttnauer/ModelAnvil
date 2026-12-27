@@ -106,7 +106,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
                     raise exceptions.AuthenticationFailed("Project not found in active tenant.")
                 project_id = parsed_project_id
             except (ValueError, TypeError):
-                raise exceptions.AuthenticationFailed("Invalid X-Project-ID header.")
+                raise exceptions.AuthenticationFailed("Invalid X-Project-ID header.") from None
 
         set_active_tenant(tenant.tenant_id)
         if project_id:

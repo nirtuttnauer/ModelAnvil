@@ -13,7 +13,7 @@ from typing import Any
 import pika
 from pika.exceptions import ConnectionWrongStateError
 from django.db import connections
-from modelanvil.jobs.executor import ExecutionContext, Executor, execute_claim
+from modelanvil.jobs.executor import Executor, execute_claim
 from modelanvil.jobs.models import Job, Worker, claim_job, dispatch_topic
 
 logger = logging.getLogger(__name__)

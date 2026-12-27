@@ -1,7 +1,6 @@
 """Unit and scenario tests for WP-14 Extension SDK and Format Qualification (TECH-007, TECH-028 / PRD Scenarios 5, 6)."""
 from unittest import TestCase
 
-from contracts.validate import InvalidDocumentError
 from modelanvil.sdk.custom_format import (
     CustomFormatValidationError,
     NoCodeRecordMapper,

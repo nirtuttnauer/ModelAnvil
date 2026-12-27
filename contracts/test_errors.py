@@ -82,8 +82,8 @@ class ApiErrorEnvelopeTests(unittest.TestCase):
         self.assertEqual(set(bare_body), {"code", "message"})
 
         leaked = RuntimeError(f"password={password} token={token}")
-        setattr(leaked, "password", password)
-        setattr(leaked, "token", token)
+        leaked.password = password
+        leaked.token = token
         hidden = error_from_exception(leaked).to_dict()
         hidden_text = json.dumps(hidden)
         self.assertEqual(hidden["error"]["code"], ErrorCode.INTERNAL)

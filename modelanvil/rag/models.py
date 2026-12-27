@@ -1,9 +1,7 @@
 """Durable models for Knowledge Bases, Chunks, Embeddings, Indices, Retrieval Metrics, Projections, and Traces (WP-12 / TECH-022-025)."""
 from __future__ import annotations
 
-from typing import Any
 
-from django.core.exceptions import ValidationError
 from django.db import models
 from pgvector.django import VectorField
 

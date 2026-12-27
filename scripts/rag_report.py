@@ -92,7 +92,7 @@ def compare(reference,current):
     a,b=reference['generation'],current['generation']
     require(a['model']==b['model'] and a['abstention']==b['abstention'] and a['retrieval_relevance']==b['retrieval_relevance'],'Generation pins/abstention/retrieval summary changed.')
     require([(r['condition'],r['status']) for r in a['runs']]==[(r['condition'],r['status']) for r in b['runs']],'Generation status reproduction failed.')
-    for first,second in zip(a['runs'],b['runs']):
+    for first,second in zip(a['runs'],b['runs'], strict=False):
         require(first['query']==second['query'] and first['receipt']['settings']==second['receipt']['settings'],'Generation question/decoding changed.')
         one,two=first['receipt'].get('budget'),second['receipt'].get('budget')
         require(bool(one)==bool(two),'Generation forward schedule changed.')
@@ -143,7 +143,7 @@ def table(report,baseline=None):
         f'`{old[:7]}` result. Not a long-context, entailment, leaderboard or general quality result.','',
         f'| Small correctness check | Baseline `{old[:7]}` | `{new[:7]}` under `rag-answer-format-v1` | Scope |','| --- | --- | --- | --- |']
     dip=lambda b:'met' if b['positions']['summary']['middle_dip_observed'] else 'not met'
-    for (label,before,scope),(_,after,current) in zip(results(baseline),results(report)):
+    for (label,before,scope),(_,after,_current) in zip(results(baseline),results(report), strict=False):
         if 'position code-only' in label:
             scope=f'Code-only format required; descriptive middle-dip rule (middle below the start/end mean) {dip(baseline)} at baseline, {dip(report)} now'
         lines.append(f'| {label} | {before} | {after} | {scope} |')

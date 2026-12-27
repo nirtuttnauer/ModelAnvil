@@ -8,7 +8,6 @@ in ``docs/engineering/verification/``.
 from __future__ import annotations
 
 import hashlib
-import io
 import json
 import tempfile
 from decimal import Decimal
@@ -25,7 +24,6 @@ from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 from modelanvil.data.bank.acquisition import (
     AcquisitionCapacityError,
-    JOB_TYPE,
     RecordStore,
     access_acquisition,
     acquisition_state,
@@ -178,7 +176,7 @@ class BankAcquisitionTests(TestCase):
             return {"claimed": False}
         with patch("modelanvil.data.bank.acquisition.https_transport", self.upstream):
             if context is not None:
-                with self.assertRaises(Exception):
+                with self.assertRaises(RuntimeError):
                     execute_acquisition(descriptor, context)
                 return {"claimed": True, "stopped": True}
             outcome = execute_claim(self.worker, descriptor, bank_acquisition_executor)
@@ -352,7 +350,7 @@ class BankAcquisitionTests(TestCase):
 
     def test_crashed_transfer_resumes_from_persisted_state_without_refetching(self):
         launch = self.launch(record_limit=10)
-        first = self.run_worker(context=CrashingContext(crash_after=3))
+        self.run_worker(context=CrashingContext(crash_after=3))
 
         snapshot = SourceSnapshot.all_objects.get(pk=launch.snapshot.pk)
         self.assertEqual(snapshot.state, SourceSnapshot.State.INGESTING)

@@ -502,7 +502,6 @@ def main(argv: list[str] | None = None) -> None:
     sys.path.insert(0, str(ROOT))
 
     import django
-    from django.core.management import call_command
 
     from modelanvil import desktop_runtime
 

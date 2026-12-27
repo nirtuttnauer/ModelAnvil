@@ -1,5 +1,4 @@
 """Pinned local SmolVLM LoRA training with paired asset admission and durable checkpoints."""
-import copy
 import hashlib
 import importlib.metadata
 import json

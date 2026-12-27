@@ -144,7 +144,7 @@ def check(process: subprocess.Popen, ready: dict) -> None:
         process.wait(timeout=20)
     except subprocess.TimeoutExpired:
         process.kill()
-        raise SystemExit('The backend kept running after its stdin closed.')
+        raise SystemExit('The backend kept running after its stdin closed.') from None
     print('The backend exits when the app closes its stdin.')
 
 

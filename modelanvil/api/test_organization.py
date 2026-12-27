@@ -8,7 +8,6 @@ from modelanvil.identity.models import (
     ApiKey,
     Membership,
     Project,
-    ProjectConfig,
     Team,
     TeamMembership,
     Tenant,

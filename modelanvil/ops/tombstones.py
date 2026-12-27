@@ -6,10 +6,8 @@ served in RAG queries, or exported in releases.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List
+from typing import Any, Dict
 from modelanvil.artifacts.models import DeletionTombstone
-from modelanvil.releases.lifecycle import export_release_bundle
-from modelanvil.releases.models import ReleaseVersion
 
 
 def verify_tombstone_enforcement(tenant_id: Any, resource_type: str, resource_id: str) -> Dict[str, Any]:

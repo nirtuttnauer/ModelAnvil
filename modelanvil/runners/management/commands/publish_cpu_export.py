@@ -56,7 +56,7 @@ class Command(BaseCommand):
             record_audit('training.hub_export', 'artifact', record.artifact_id, actor_id='local-operator',
                          actor_kind='system', input_snapshot=receipt)
             self.stdout.write(json.dumps(receipt, sort_keys=True))
-        except (ValueError, OSError, subprocess.TimeoutExpired, Project.DoesNotExist, TrainingRun.DoesNotExist) as exc:
+        except (ValueError, OSError, subprocess.TimeoutExpired, Project.DoesNotExist, TrainingRun.DoesNotExist):
             raise CommandError('Private Hub publication refused or unconfirmed. Verify the installed target and exact archive authorization; retry the same identity after a transport interruption.') from None
         finally:
             reset_context()

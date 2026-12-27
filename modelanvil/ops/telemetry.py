@@ -325,7 +325,7 @@ class Metrics:
             lines += [f"# HELP {name} {text}", f"# TYPE {name} histogram"]
             for labels, (buckets, total, count) in sorted(histograms[name].items()):
                 running = 0
-                for bound, hits in zip(DURATION_BUCKETS, buckets):
+                for bound, hits in zip(DURATION_BUCKETS, buckets, strict=False):
                     running += hits
                     lines.append(f"{name}_bucket{_render_labels(labels, (('le', _number(bound)),))} {running}")
                 lines.append(f"{name}_bucket{_render_labels(labels, (('le', '+Inf'),))} {count}")

@@ -43,10 +43,10 @@ def _fit(points):
     spread = sum((x - mean_x) ** 2 for x in xs)
     if spread <= 0:
         return None
-    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys)) / spread
+    slope = sum((x - mean_x) * (y - mean_y) for x, y in zip(xs, ys, strict=False)) / spread
     intercept = mean_y - slope * mean_x
     total = sum((y - mean_y) ** 2 for y in ys)
-    residual = sum((y - (intercept + slope * x)) ** 2 for x, y in zip(xs, ys))
+    residual = sum((y - (intercept + slope * x)) ** 2 for x, y in zip(xs, ys, strict=False))
     r2 = 1 - residual / total if total > 0 else 1.0
     return math.exp(intercept), -slope, r2
 

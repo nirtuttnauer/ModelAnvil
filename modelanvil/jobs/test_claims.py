@@ -9,7 +9,6 @@ from modelanvil.jobs.models import (
     WorkerPool,
     claim_job,
     commit_result,
-    reconcile_expired_leases,
 )
 
 

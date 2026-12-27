@@ -9,11 +9,11 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet
-from modelanvil.context_lab.compiler import ContextCompiler, ContextOverflowError
+from modelanvil.context_lab.compiler import ContextOverflowError
 from modelanvil.context_lab.experiments import ContextExperimentRunner
 from modelanvil.context_lab.measured import model_codec, pinned_compiler, run_pair, visible_experiment, TEMPLATE, serialize as serialize_context
 from modelanvil.runners.models import ModelVersion
-from modelanvil.identity.models import get_accessible_queryset, check_resource_access
+from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.context_lab.models import (
     ContextBlockRevision,
     ContextExperiment,

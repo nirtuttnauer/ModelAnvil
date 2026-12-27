@@ -6,7 +6,6 @@ import uuid
 
 from django.db import transaction
 
-from modelanvil.annotation.models import AnnotationRecord, AnnotationTask
 from modelanvil.identity.models import ApiKey, Role, get_accessible_queryset
 from modelanvil.runners.models import ChatComparison, EvaluationSuiteVersion
 from modelanvil.runners.training.runtime import digest

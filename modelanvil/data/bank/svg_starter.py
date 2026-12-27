@@ -2,12 +2,10 @@
 from __future__ import annotations
 
 import hashlib
-import json
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from typing import Any, Optional
 
-from django.core.exceptions import ValidationError
 
 from modelanvil.data.isolation import sanitize_svg_for_rendering
 

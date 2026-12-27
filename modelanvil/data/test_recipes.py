@@ -1,5 +1,4 @@
 """Typed recipe validation and deterministic transforms never interpret code."""
-import copy
 from django.test import SimpleTestCase
 from modelanvil.data import recipes
 

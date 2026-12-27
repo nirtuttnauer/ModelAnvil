@@ -88,22 +88,22 @@ def merge(directories, weights, output, *, method='svd'):
         if set(_pairs(tensors)[0]) != set(reference):
             raise ValueError('Adapters cover different modules.')
     merged, out_rank = {}, rank
-    for prefix, (a_key, b_key) in reference.items():
+    for _prefix, (a_key, b_key) in reference.items():
         a_list = [tensors[a_key].float() for _, tensors in loaded]
         b_list = [tensors[b_key].float() for _, tensors in loaded]
         dtype = loaded[0][1][a_key].dtype
         if method == 'fedavg':
-            a = sum(s * x for s, x in zip(shares, a_list))
-            b = sum(s * x for s, x in zip(shares, b_list))
+            a = sum(s * x for s, x in zip(shares, a_list, strict=False))
+            b = sum(s * x for s, x in zip(shares, b_list, strict=False))
         elif method == 'exact':
             a = torch.cat(a_list, dim=0)
-            b = torch.cat([s * x for s, x in zip(shares, b_list)], dim=1)
+            b = torch.cat([s * x for s, x in zip(shares, b_list, strict=False)], dim=1)
             out_rank = rank * len(loaded)
         else:
             # Exact average ΔW/scale = Σ s_i B_i A_i, cut to rank r. Computed through the small
             # stacked factors, so the full out×in matrix is never decomposed.
             a_cat = torch.cat(a_list, dim=0)
-            b_cat = torch.cat([s * x for s, x in zip(shares, b_list)], dim=1)
+            b_cat = torch.cat([s * x for s, x in zip(shares, b_list, strict=False)], dim=1)
             qb, rb = torch.linalg.qr(b_cat)
             qa, ra = torch.linalg.qr(a_cat.T)
             u, sigma, vh = torch.linalg.svd(rb @ ra.T, full_matrices=False)
@@ -116,7 +116,7 @@ def merge(directories, weights, output, *, method='svd'):
                 a = torch.cat([a, a.new_zeros(rank - keep, a.shape[1])], dim=0)
         merged[a_key], merged[b_key] = a.contiguous().to(dtype), b.contiguous().to(dtype)
     for key in other:  # e.g. trainable embeddings saved with the adapter
-        merged[key] = sum(s * tensors[key].float() for s, (_, tensors) in zip(shares, loaded)).to(loaded[0][1][key].dtype)
+        merged[key] = sum(s * tensors[key].float() for s, (_, tensors) in zip(shares, loaded, strict=False)).to(loaded[0][1][key].dtype)
     output = Path(output)
     output.mkdir(parents=True, exist_ok=True)
     out_config = dict(config)

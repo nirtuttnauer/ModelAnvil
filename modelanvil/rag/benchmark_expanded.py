@@ -295,7 +295,7 @@ def _native_index(source, project, chunks, kind, vectors, shard, current):
     runtime = runtime_digest() if real else digest({'negative_control': seed, 'policy': current['id']})
     ChunkEmbedding.all_objects.bulk_create([ChunkEmbedding(tenant_id=project.tenant_id, space=space, chunk=c, vector=v,
         content_hash=c.content_hash, vector_digest=adapter.vector_digest(v), runtime_digest=runtime)
-        for c, v in zip(chunks, vectors)], batch_size=1000)
+        for c, v in zip(chunks, vectors, strict=False)], batch_size=1000)
     name = create_hnsw(space)
     index = IndexVersion.all_objects.create(tenant_id=project.tenant_id, project=project, knowledge_base=source.knowledge_base,
         embedding_space=space, revision_no=2 if real else 3, adapter_type='dense', status='ready', chunks_count=len(chunks),
@@ -398,7 +398,7 @@ def run(phase, thresholds_path=None):
         encoded = {}
         for start in range(0, len(rows), adapter.BATCH_SIZE):
             batch = rows[start:start + adapter.BATCH_SIZE]
-            encoded.update({row['id']: vector.tolist() for row, vector in zip(batch, adapter.encode([row['query'] for row in batch]))})
+            encoded.update({row['id']: vector.tolist() for row, vector in zip(batch, adapter.encode([row['query'] for row in batch]), strict=False)})
         controls = {row['id']: random_vector('query:' + row['id'], seed) for row in rows}
         timings['embed_queries_seconds'] = round(time.monotonic() - mark, 3)
 
@@ -434,7 +434,7 @@ def run(phase, thresholds_path=None):
                     members.append(chosen)
                 originals = [dict(item['real'].configuration) for item in built]
                 try:
-                    for item, chosen, original in zip(built, members, originals):
+                    for item, chosen, original in zip(built, members, originals, strict=False):
                         item['real'].configuration = {**original, 'chunk_ids': [str(c.chunk_id) for c in chosen]}
                         item['real'].save(update_fields=['configuration'])
                     for ef in ann_policy['ef_search']:
@@ -455,7 +455,7 @@ def run(phase, thresholds_path=None):
                                        'mean_neighbor_recall': sum(values) / len(values), 'minimum_neighbor_recall': min(values),
                                        'observations': observations})
                 finally:
-                    for item, original in zip(built, originals):
+                    for item, original in zip(built, originals, strict=False):
                         item['real'].configuration = original
                         item['real'].save(update_fields=['configuration'])
             return result

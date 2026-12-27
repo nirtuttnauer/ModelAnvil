@@ -1,6 +1,5 @@
 """Fixed bounded MCP broker; source/permissions are admitted by the project-scoped parent."""
 import base64
-import contextlib
 import hashlib
 import importlib.util
 import json

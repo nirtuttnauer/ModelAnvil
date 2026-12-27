@@ -118,7 +118,7 @@ def validate(s, f, root):
                     assert len(a["text"]) == len(a["answer_start"])
                     assert all(
                         row["context"][pos : pos + len(txt)] == txt
-                        for txt, pos in zip(a["text"], a["answer_start"])
+                        for txt, pos in zip(a["text"], a["answer_start"], strict=False)
                     )
                 elif sid == "preference-ultrafeedback-binarized":
                     for key in ("chosen", "rejected", "messages"):

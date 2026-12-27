@@ -11,7 +11,6 @@ import subprocess
 import sys
 import tempfile
 import time
-from django.conf import settings
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.inference import verified_artifact,copy_verified
 from modelanvil.runners.training.runtime import digest

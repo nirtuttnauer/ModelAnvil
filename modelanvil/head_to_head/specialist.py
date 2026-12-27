@@ -41,7 +41,7 @@ _WORD = re.compile(r"[a-z0-9']+|[^\sa-z0-9]")
 def features(text, buckets):
     text = text.lower()
     words = _WORD.findall(text)
-    grams = [f'w:{w}' for w in words] + [f'b:{a} {b}' for a, b in zip(words, words[1:])]
+    grams = [f'w:{w}' for w in words] + [f'b:{a} {b}' for a, b in zip(words, words[1:], strict=False)]
     padded = f' {text} '
     for n in (3, 4, 5):
         grams += [f'c:{padded[i:i + n]}' for i in range(len(padded) - n + 1)]
@@ -102,7 +102,7 @@ class Specialist:
 
     def accuracy(self, examples):
         guesses = self.predict([e.text for e in examples])
-        return sum(g == e.label for g, e in zip(guesses, examples)) / len(examples)
+        return sum(g == e.label for g, e in zip(guesses, examples, strict=False)) / len(examples)
 
     def save(self, directory):
         directory = Path(directory)

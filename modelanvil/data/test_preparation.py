@@ -89,7 +89,7 @@ class PreparationTests(SimpleTestCase):
             with self.subTest(options=options):
                 consumed = []
 
-                def documents():
+                def documents(consumed=consumed):
                     consumed.append(True)
                     yield envelope()
 
@@ -257,7 +257,7 @@ class FeatureOptionTests(SimpleTestCase):
             with self.subTest(options=options):
                 consumed = []
 
-                def documents():
+                def documents(consumed=consumed):
                     consumed.append(True)
                     yield envelope()
 

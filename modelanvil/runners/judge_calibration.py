@@ -38,7 +38,7 @@ def compute_cohens_kappa(
         raise ValueError("Non-matching or empty rating sequences.")
 
     # 1. Observed agreement Po
-    observed_matches = sum(1 for j, h in zip(judge_choices, human_choices) if j == h)
+    observed_matches = sum(1 for j, h in zip(judge_choices, human_choices, strict=False) if j == h)
     p_o = observed_matches / n
 
     # 2. Expected chance agreement Pe
@@ -80,7 +80,7 @@ def compute_verbosity_bias(
     length_diffs: list[float] = []
     preferred_a_indicators: list[float] = []
 
-    for sample, choice in zip(samples, judge_choices):
+    for sample, choice in zip(samples, judge_choices, strict=False):
         len_a = len(str(sample.get("candidate_a_text", "")))
         len_b = len(str(sample.get("candidate_b_text", "")))
         diff = float(len_a - len_b)
@@ -102,7 +102,7 @@ def compute_verbosity_bias(
     mean_diff = sum(length_diffs) / n
     mean_ind = sum(preferred_a_indicators) / n
 
-    cov = sum((d - mean_diff) * (i - mean_ind) for d, i in zip(length_diffs, preferred_a_indicators))
+    cov = sum((d - mean_diff) * (i - mean_ind) for d, i in zip(length_diffs, preferred_a_indicators, strict=False))
     var_d = sum((d - mean_diff) ** 2 for d in length_diffs)
     var_i = sum((i - mean_ind) ** 2 for i in preferred_a_indicators)
 
@@ -131,7 +131,7 @@ def calibrate_llm_judge(
         judge_choices.append(item["judge_choice"])
 
     kappa = compute_cohens_kappa(judge_choices, human_choices)
-    percent_agree = round(sum(1 for j, h in zip(judge_choices, human_choices) if j == h) / len(human_choices), 4)
+    percent_agree = round(sum(1 for j, h in zip(judge_choices, human_choices, strict=False) if j == h) / len(human_choices), 4)
     pos_bias = compute_position_bias(judge_choices)
     verbosity_bias = compute_verbosity_bias(calibration_dataset, judge_choices)
 

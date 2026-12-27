@@ -452,7 +452,7 @@ def _find_cycle(
             elif state.get(dependency) == 1:
                 start = stack.index(dependency)
                 cycle_keys = stack[start:] + [dependency]
-                return list(zip(cycle_keys, cycle_keys[1:]))
+                return list(zip(cycle_keys, cycle_keys[1:], strict=False))
         stack.pop()
         state[key] = 2
         return None

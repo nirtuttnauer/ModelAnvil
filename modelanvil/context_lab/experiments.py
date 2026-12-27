@@ -1,10 +1,8 @@
 """Context Lab Experiments: History strategy comparisons, evidence position sweeps, stress suites, and rollbacks (TECH-027 / PRD Scenario 16)."""
 from __future__ import annotations
 
-import math
-from typing import Any, Mapping, Sequence
+from typing import Any
 
-from modelanvil.context_lab.compiler import ContextCompiler, ContextOverflowError
 from modelanvil.context_lab.models import (
     ContextExperiment,
     ContextRecipeVersion,

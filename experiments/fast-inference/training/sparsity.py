@@ -43,7 +43,7 @@ def main():
           f"(per layer {' '.join(f'{quad_density(h):.2f}' for h in H)})")
     if a.permute:
         Ht = stats(model, train[:200_000])                   # firing rates from training text
-        for blk, h in zip(model.blocks, Ht):
+        for blk, h in zip(model.blocks, Ht, strict=False):
             rate = (h != 0).float().mean(0)
             perm = torch.argsort(rate)                       # rare neurons first, grouped
             blk.gate.weight.data = blk.gate.weight.data[perm]

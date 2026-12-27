@@ -11,7 +11,6 @@ import json
 import os
 from pathlib import Path
 import sys
-import uuid
 
 parser = argparse.ArgumentParser(description=__doc__)
 parser.add_argument('--model-dir', type=Path, required=True)
@@ -32,7 +31,7 @@ from rest_framework.test import APIClient
 from modelanvil.identity.models import Tenant, Team, Project, ApiKey, Role, generate_api_key
 from modelanvil.jobs.models import Job, Worker, JobAttempt, claim_job, commit_result, reconcile_expired_leases
 from modelanvil.jobs.executor import execute_claim, ExecutionContext
-from modelanvil.runners.models import AlignmentRun, ModelVersion
+from modelanvil.runners.models import AlignmentRun
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 from modelanvil.runners.alignment import mps_dpo
 from modelanvil.runners.inference import snapshot

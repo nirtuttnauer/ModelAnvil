@@ -1,6 +1,5 @@
 """Installed local worker profiles and observed connection readiness."""
 import os
-from datetime import timedelta
 
 from django.utils import timezone
 
