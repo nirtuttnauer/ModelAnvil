@@ -63,7 +63,7 @@ class PublishTests(TestCase):
         self.saved = []
         self.run = SimpleNamespace(tenant_id=self.tenant.pk, project_id=self.project.pk, status='completed', name='Support SLM v2',
             hardware_config={'execution_mode': 'worker'}, run_id='0190-run', recipe_type='lora_adapter', total_steps=120,
-            dataset_manifest_digest='d' * 64, dataset_revision=SimpleNamespace(revision_no=3, dataset=SimpleNamespace(name='Support chats')),
+            dataset_manifest_digest='d' * 64, dataset_revision=SimpleNamespace(revision_no=3, metadata={}, dataset=SimpleNamespace(name='Support chats')),
             output_model_version=None, checkpoints=SimpleNamespace(get=lambda step: 'checkpoint'), save=lambda **kw: self.saved.append(kw))
         policy = patch('modelanvil.core.privacy.project_policy', return_value={'offline': False, 'acquisition_origins': ['https://huggingface.co']})
         policy.start(); self.addCleanup(policy.stop)

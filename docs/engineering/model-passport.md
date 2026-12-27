@@ -8,7 +8,7 @@ A model passport is a signed JSON card (`schema: modelanvil.passport/v2`) for on
 |---|---|
 | `model`, `base_model` | The run's output and base model versions (name, version, parameters, architecture, license, Hub repo) |
 | `lineage` | This model and every model it was trained from, newest first, until an imported or registered model (at most 12 steps) |
-| `data` | The dataset revision, its source snapshots or mixed revisions, and any license recorded on them. `licenses_declared` is false when any source has none |
+| `data` | The dataset revision, its source snapshots or mixed revisions, and any license recorded on them. `licenses_declared` is false when any source has none. `row_sources` says who wrote the rows, see below |
 | `training` | Method, runtime, device backend and name, steps, learning rate, verdict, best step, losses, duration, cost |
 | `evaluations` | Up to 10 completed evaluation runs of the output model, with baseline metrics when frozen together |
 | `build_test` | The blind test of the build that made the model: metric, cases, both scores with 95% ranges, wins, losses, p-value, outcome, who wrote the test, a digest of the frozen cases and the instructions the base model was given. `null` means no build tested this model |
@@ -19,7 +19,37 @@ Host keys, device UUIDs and worker ids are never included.
 
 `build_test.outcome` is `better`, `worse`, `no_clear_difference` or `too_few_cases`, from the rule every comparison uses (`core/decision_report.py`: at least 30 paired cases and an exact two-sided McNemar p-value below 0.05). A result that was too small to judge is shown as such, never left out. The case texts and answers are included only with `?examples=1`.
 
+## Who wrote the rows
+
+`data.row_sources` is the record kept with the dataset version the model learned from (`metadata.row_sources`, `modelanvil/data/row_sources.py`):
+
+```json
+{"version": 1,
+ "rows": {"teacher": 88, "person": 0, "uploaded": 0, "corrected": 4, "not_recorded": 0},
+ "teachers": [{"id": "opencode.ai/opencode/kimi-k3", "where": "outside", "name": "Kimi K3 (OpenCode)", "provider": "OpenCode",
+               "model": "opencode/kimi-k3", "rows": 88,
+               "terms": {"reviewed": true, "license": "Kimi K3 License", "license_link": "https://…", "link": "https://…", "checked_on": "2026-12-27",
+                         "open": "yes", "learns_from_prompts": "no", "limits_training": "yes"}}]}
+```
+
+| Row kind | Meaning |
+|---|---|
+| `teacher` | A teacher model wrote it. `teachers` names each one with its provider, exact model, terms and number of rows |
+| `person` | A person wrote it, and the program that saved the row knows that |
+| `corrected` | A person changed the answer of a row that existed |
+| `uploaded` | It came in a file. Who wrote it was not recorded, so it could be a person or another model |
+| `not_recorded` | It came from a dataset version published before this record existed |
+
+- The counts add up to `data.rows`. They are counted from the published rows, after duplicates were removed, and include the validation rows.
+- Only a build can say that a row is a teacher's or a person's. A mark inside an uploaded file is ignored, and its rows count as `uploaded`.
+- The mark stays on each row (`metadata.row_source`), so a mixture of datasets keeps the counts and the teachers' terms.
+- `terms` is what was known when the build started: `yes`, `no` or `unknown` ([how terms are reviewed](model-terms.md)). `unknown` means nobody checked. It never means that there are no restrictions.
+- `row_sources` is `null` when the dataset version does not say. The model page (Models, a trained model) shows the same record.
+- A connected provider is named by its web address, also in copies you share or publish.
+
 ## Versions
+
+`data.row_sources` was added within version 2: a version 2 passport without it, like every version 1 passport, does not say who wrote the rows, and still verifies.
 
 Version 2 added `build_test`. Version 1 passports still verify; they have no `build_test`, which means the passport does not say, not that the model failed a test.
 

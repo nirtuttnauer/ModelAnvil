@@ -6,6 +6,7 @@ import json
 import uuid
 from itertools import islice
 
+from modelanvil.data import row_sources
 from modelanvil.data.source_import import SourceImportError, _object, _constant
 
 VERSION = 'modelanvil.training-records.v1'
@@ -329,7 +330,7 @@ def _training_records(records, source, mapping, start=1):
                      'provenance': {'source_snapshot_ref': f'sha256:{source}', 'source_record_key': f'example/{number}',
                                     'content_sha256': hashlib.sha256(content.encode()).hexdigest(),
                                     'transformation_revision_ref': VERSION},
-                     'metadata': {'source_format': 'training'}})
+                     'metadata': {'source_format': 'training', **row_sources.of_record(record)}})
     return rows
 
 

@@ -1,3 +1,4 @@
+import type { ModelTerms } from './model-spec.ts';
 import type { BuildVerdict, ScoreRange, TestAuthor } from './model-builds.ts';
 import { ApiRequestError, apiPath, apiRequest, authHeaders, getActiveProjectId } from './client.ts';
 
@@ -7,6 +8,11 @@ export interface PassportModelRef {
   license: string | null; source_repo: string | null;
 }
 export interface PassportSource { kind: string; name: string; revision: string | null; items: number | null; license: string | null; digest: string | null }
+/** Who wrote the training rows (modelanvil/data/row_sources.py). Missing or null: the data does not say. */
+export interface RowSources {
+  version: number; rows: Record<'teacher' | 'person' | 'uploaded' | 'corrected' | 'not_recorded', number>;
+  teachers: { id: string; where?: 'this_computer' | 'outside' | 'not_recorded'; name?: string; provider?: string; model?: string; terms?: ModelTerms; rows: number }[];
+}
 export interface PassportMetric { key: string; slice: string; value: number | null; cases?: number; interval?: Record<string, unknown> | null }
 export interface PassportEvaluation {
   run_id: string; suite: string | null; suite_version: number | null; scorer: string | null; baseline: string | null; completed_at: string | null;
@@ -33,7 +39,7 @@ export interface Passport {
   model: PassportModelRef & { description: string | null; intended_tasks: string[]; state: string };
   base_model: PassportModelRef | null;
   lineage: PassportLineageStep[];
-  data: { dataset: string; revision: number; rows: number | null; manifest_digest: string | null; sources: PassportSource[]; licenses: string[]; licenses_declared: boolean } | null;
+  data: { dataset: string; revision: number; rows: number | null; manifest_digest: string | null; sources: PassportSource[]; licenses: string[]; licenses_declared: boolean; row_sources?: RowSources | null } | null;
   training: { run_id: string; method: string; runtime: string | null; device: { backend: string | null; name: string | null } | null; steps: number; verdict: string | null; duration_seconds: number | null; cost: { amount: number; currency: string } | null; [key: string]: unknown };
   build_test?: PassportBuildTest | null;
   evaluations: PassportEvaluation[];

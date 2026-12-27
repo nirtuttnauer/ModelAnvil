@@ -204,6 +204,7 @@ def publish_mixture(*, tenant_id, project_id, name, sources, prepared):
     from django.utils import timezone
     from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision, LineageEdge
     from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
+    from modelanvil.data import row_sources
     payload = json.dumps(prepared, sort_keys=True, separators=(',', ':'), ensure_ascii=False, allow_nan=False).encode('utf-8')
     with transaction.atomic():
         dataset, _ = Dataset.all_objects.select_for_update().get_or_create(tenant_id=tenant_id, name=name,
@@ -222,6 +223,8 @@ def publish_mixture(*, tenant_id, project_id, name, sources, prepared):
             row_count=prepared['row_count'], state=DatasetRevision.State.PUBLISHED, published_at=manifest.committed_at or timezone.now(),
             metadata={'preparation_kind': ALGORITHM, 'recipe': prepared['recipe'], 'mixture_report': report,
                       'source_group_count': prepared['source_group_count'],
+                      # A component's label is the id of the dataset version it came from (dataset-revisions/mix/).
+                      'row_sources': row_sources.inherited(prepared, sources, lambda row: row['metadata']['mixture']['source']),
                       'split_counts': {key: len(value) for key, value in prepared['split_manifest'].items()}})
         dataset.current_revision = revision
         dataset.save(update_fields=['current_revision', 'updated_at'])

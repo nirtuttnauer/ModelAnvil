@@ -280,3 +280,74 @@ class BuildTestSectionTests(PassportFixture):
         self.assertNotIn('Sort into billing', json.dumps(shared))
         self.assertEqual(shared['build_test']['outcome'], 'better')
         self.assertTrue(passport.verify(shared)['valid'])
+
+
+TERMS = {'reviewed': True, 'license': 'MIT License', 'license_link': 'https://example.test/license', 'open': 'yes', 'learns_from_prompts': 'no',
+         'limits_training': 'yes', 'link': 'https://example.test/terms', 'checked_on': '2026-12-27'}
+
+
+@override_settings(ALLOWED_HOSTS=['testserver'])
+class WrittenByTests(PassportFixture):
+    """Who wrote the training rows, as the passport, the model card and the model page say it."""
+
+    def record(self, *teachers, **rows):
+        found = {'version': 1, 'rows': {'teacher': 0, 'person': 0, 'uploaded': 0, 'corrected': 0, 'not_recorded': 0, **rows}, 'teachers': list(teachers)}
+        DatasetRevision.all_objects.filter(pk=self.revision.pk).update(metadata={'row_sources': found})
+        return found
+
+    def shown(self):
+        card = self.get(self.child).json()
+        self.assertTrue(passport.verify(card)['valid'])
+        page = self.client.get(f'/api/v1/model-versions/{self.output.model_version_id}/lineage/', **self.auth).json()['written_by']
+        self.assertEqual(page, {'recorded': card['data']['row_sources']})  # the model page and the passport give the same answer
+        body = self.get(self.child, '?as=markdown').content.decode()
+        self.assertTrue(body.count('### Who wrote the examples') == 1)
+        return card['data']['row_sources'], body
+
+    def test_a_reviewed_teacher_is_named_with_its_terms_and_counts(self):
+        saved = self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'OpenCode', 'model': 'opencode/x', 'terms': TERMS, 'rows': 36},
+                            teacher=36, corrected=4)
+        found, body = self.shown()
+        self.assertEqual(found, saved)
+        self.assertEqual(sum(found['rows'].values()), self.get(self.child).json()['data']['rows'])
+        for words in ('- 36 rows written by a teacher model', '- 4 rows corrected by a person', 'Teacher: **Far Model** (`opencode/x`), asked at OpenCode. License: MIT License.',
+                      'its terms limit training other models on its answers', '[terms](https://example.test/terms)', 'read 2026-12-27'):
+            self.assertIn(words, body)
+        self.assertNotIn('unknown', body.split('### Who wrote the examples')[1].split('## ')[0])
+
+    def test_unknown_terms_read_as_unknown(self):
+        from modelanvil.runners import model_terms
+        self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'api.example', 'model': 'x', 'terms': model_terms.unknown(), 'rows': 40}, teacher=40)
+        found, body = self.shown()
+        self.assertEqual({found['teachers'][0]['terms'][key] for key in ('open', 'learns_from_prompts', 'limits_training')}, {'unknown'})
+        for words in ('License: unknown', 'Not known whether it learns', 'Its terms are unknown: nobody has checked them, so there may be restrictions'):
+            self.assertIn(words, body)
+
+    def test_all_rows_from_a_person_say_so_and_name_no_teacher(self):
+        self.record(person=40)
+        found, body = self.shown()
+        self.assertEqual((found['rows']['person'], found['teachers']), (40, []))
+        self.assertIn('- 40 rows written by a person', body)
+        self.assertNotIn('Teacher:', body)
+
+    def test_data_from_before_this_was_kept_is_not_recorded(self):
+        found, body = self.shown()
+        self.assertIsNone(found)
+        self.assertIn('Not recorded. That does not mean there are no terms to follow.', body)
+
+    def test_a_passport_issued_before_the_field_still_verifies(self):
+        card = self.get(self.child).json()
+        old = passport.sign({**{k: v for k, v in card.items() if k not in ('digest', 'signature')},
+                             'data': {k: v for k, v in card['data'].items() if k != 'row_sources'}})
+        self.assertTrue(passport.verify(old)['valid'])
+        self.assertIn('Not recorded.', passport.markdown(old))
+
+    def test_a_model_that_was_not_trained_here_makes_no_claim(self):
+        page = self.client.get(f'/api/v1/model-versions/{self.base.model_version_id}/lineage/', **self.auth).json()
+        self.assertIsNone(page['written_by'])
+
+    def test_the_hub_card_names_the_teacher(self):
+        from modelanvil.runners.hub_publish import model_card
+        self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'OpenCode', 'model': 'opencode/x', 'terms': TERMS, 'rows': 40}, teacher=40)
+        self.child = TrainingRun.objects.get(pk=self.child.pk)
+        self.assertIn('Teacher: **Far Model**', model_card(self.child, {}, 'nir/tickets', ['model.safetensors']))

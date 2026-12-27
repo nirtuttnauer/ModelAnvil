@@ -415,5 +415,5 @@ def hold_out(examples, share=0.2, minimum=4, seed=11):
 
 
 def training_jsonl(examples):
-    return ''.join(json.dumps({'messages': [{'role': 'user', 'content': e['input']}, {'role': 'assistant', 'content': e['answer']}]},
-                              ensure_ascii=False) + '\n' for e in examples)
+    return ''.join(json.dumps({'messages': [{'role': 'user', 'content': e['input']}, {'role': 'assistant', 'content': e['answer']}],
+                               'written_by': 'teacher'}, ensure_ascii=False) + '\n' for e in examples)

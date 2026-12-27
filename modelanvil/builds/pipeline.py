@@ -25,6 +25,7 @@ from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil.builds import sent, teacher, teachers
+from modelanvil.data import row_sources
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
@@ -376,8 +377,9 @@ def step_train(build, ctx):
     try:
         if not build.dataset_revision:
             train = [e for e in build.examples if e.get('split') == 'train']
-            uploaded = tools.upload_dataset(ctx, {'name': f'{build.name} (teacher examples)'[:200], 'content': teacher.training_jsonl(train),
-                                                  'validation_percent': 10, 'test_percent': 0})
+            with row_sources.declared(teachers.writer(build)):
+                uploaded = tools.upload_dataset(ctx, {'name': f'{build.name} (teacher examples)'[:200], 'content': teacher.training_jsonl(train),
+                                                      'validation_percent': 10, 'test_percent': 0})
             build.dataset_revision = uploaded['revision']['id']
             _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.')
             return

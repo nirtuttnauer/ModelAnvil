@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (PRNUM2)
 - Every build asks who writes its examples: a model on this computer, or one outside it, with the provider, what it receives and whether it may learn from it. The choice is saved with the build, and a restart or a missing model never swaps it. Before, a build used a connected model by itself when one was allowed. Starting a build through the API or an agent now needs `teacher_model`: `this_computer`, or an id from the plan's `teachers`. (364)
 - One rule decides whether a model is better, in builds, evaluation reports, the CI gate, agent tools and passports: at least 30 cases answered by both models and an exact paired test below 0.05. The result is better, worse, no clear difference or too few cases. Before, a build could say "Training clearly helped" on a 2-case lead. Results of older builds are worked out again from their saved cases. (341)
 - Described builds write a blind test of at least 30 cases on top of the training examples, and the plan shows both counts and the extra time. A build deploys by itself only when its result is better; a sorting build that was held back can be used anyway after a notice that names the result, and the history shows a person chose it. (341)
@@ -24,6 +25,8 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- A model's passport, model card and details page say who wrote the rows it learned from: a teacher model, a person, or a file whose writer was not recorded, with counts that match the data. Each teacher is named with its provider, exact model, license and limits, and the page and day they were read. Unknown terms are shown as unknown, and older passports still verify. (PRNUM2)
+- Each teacher shows its terms before a build starts, with a link: its license, whether it may learn from what you send, and whether its terms limit training another model on its answers. (PRNUM2)
 - Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (PRNUM)
 - A check that a build on this computer reaches nothing outside it: `scripts/local_only_build.py` runs a complete build with outside connections refused and names any address that was tried. (PRNUM)
 - The About panel of the desktop app shows which key it checks updates with, and that key's fingerprint, so you can compare it with the one in the documentation. (353)

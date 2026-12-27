@@ -268,7 +268,14 @@ def _data(run, recipe: dict[str, Any]) -> dict[str, Any] | None:
         'sources': sources,
         'licenses': licenses,
         'licenses_declared': bool(licenses) and all(s.get('license') for s in sources),
+        'row_sources': row_sources(revision),
     }
+
+
+def row_sources(revision):
+    """Who wrote the rows and under which teachers' terms (data/row_sources.py), or None when the dataset version does not say."""
+    metadata = revision.metadata if revision is not None and isinstance(revision.metadata, dict) else {}
+    return metadata.get('row_sources') or None
 
 
 def _training(run, report: dict[str, Any]) -> dict[str, Any]:
@@ -537,6 +544,36 @@ def build_test_lines(tested) -> list[str]:
     return lines
 
 
+ROWS_TEXT = {
+    'teacher': 'written by a teacher model',
+    'person': 'written by a person',
+    'uploaded': 'uploaded in a file; who wrote them was not recorded',
+    'corrected': 'corrected by a person',
+    'not_recorded': 'from data that does not say who wrote it',
+}
+LEARNS_TEXT = {'yes': 'may keep what it was sent and learn from it', 'no': 'nothing sent to it is used for training', 'unknown': 'not known whether it learns from what it was sent'}
+LIMITS_TEXT = {'yes': 'its terms limit training other models on its answers', 'no': 'no limit on training with its answers was found',
+               'unknown': 'not known whether its terms limit training other models on its answers'}
+
+
+def writer_lines(found) -> list[str]:
+    """Who wrote the training rows as Markdown, shared by the model card and hub uploads."""
+    lines = ['', '### Who wrote the examples', '']
+    if not found:
+        return [*lines, 'Not recorded. That does not mean there are no terms to follow.']
+    lines += [f"- {count} rows {ROWS_TEXT[by]}" for by, count in found['rows'].items() if count]
+    for teacher in found['teachers']:
+        terms = teacher.get('terms') or {}
+        links = [f'[{word}]({terms[key]})' for word, key in (('terms', 'link'), ('license', 'license_link')) if terms.get(key)]
+        read = f", read {terms['checked_on']}" if terms.get('checked_on') else ''
+        known = '' if terms.get('reviewed') else ' **Its terms are unknown: nobody has checked them, so there may be restrictions.**'
+        lines += ['', f"Teacher: **{_md(teacher.get('name') or 'not recorded')}**" + (f" (`{_md(teacher['model'])}`)" if teacher.get('model') else '')
+                  + (f", asked at {_md(teacher['provider'])}" if teacher.get('provider') else ', on the computer that built the model' if teacher.get('where') == 'this_computer' else '')
+                  + f". License: {_md(terms.get('license') or 'unknown')}. {LEARNS_TEXT[terms.get('learns_from_prompts', 'unknown')].capitalize()}; "
+                  + f"{LIMITS_TEXT[terms.get('limits_training', 'unknown')]}.{known}" + (f" See its {' and '.join(links)}{read}." if links else '')]
+    return lines
+
+
 def markdown(passport: dict[str, Any]) -> str:
     """A README-style model card for the passport, with the digest so readers can match it to the JSON."""
     model = passport['model']
@@ -575,6 +612,7 @@ def markdown(passport: dict[str, Any]) -> str:
         lines += [f"| {_md(s['name'])} | {_md(s['kind'])} | {_md(s.get('items'))} | {_md(s.get('license') or 'not declared')} |" for s in data['sources']]
         if not data.get('licenses_declared'):
             lines += ['', '> Not every data source declares a license.']
+        lines += writer_lines(data.get('row_sources'))
     else:
         lines += ['No dataset revision was recorded for this run.']
     lines += build_test_lines(passport.get('build_test'))
