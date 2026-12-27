@@ -99,15 +99,15 @@ class TransformerRecoveryTests(TestCase):
     execute = general.GeneralRuntimeTests.execute
 
     def test_real_adamw_state_continuation_matches_uninterrupted_weights(self):
-        from modelanvil.runners.training.general_transformer import GeneralTransformer
+        from modelanvil.runners.training.array_transformer import ArrayTransformer
         parent = self.launch(total_steps=4)
-        descriptor = claim_job(self.worker); original = GeneralTransformer.loss; calls = 0
+        descriptor = claim_job(self.worker); original = ArrayTransformer.loss; calls = 0
         def fail(model, *args):
             nonlocal calls
             calls += 1
-            if calls == 5: raise ValueError('Interrupted after two updates.')
+            if calls == 3: raise ValueError('Interrupted after two updates.')
             return original(model, *args)
-        with patch.object(GeneralTransformer, 'loss', fail):
+        with patch.object(ArrayTransformer, 'loss', fail):
             execute_claim(self.worker, descriptor, training_worker_executor)
         parent.refresh_from_db(); self.assertEqual(parent.current_step, 2)
         checkpoint = parent.checkpoints.get(step=2)

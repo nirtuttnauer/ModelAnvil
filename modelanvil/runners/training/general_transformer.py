@@ -8,6 +8,7 @@ updates parameters with AdamW. Checkpoints reuse the repository's Safetensors co
 Support envelope (honest, by construction):
 - Runs on CPU only, single process. No GPU, distributed, remote-worker or provider support.
 - This is a correctness reference for small models, not a performance or production path.
+- Training runs and replies execute :mod:`modelanvil.runners.training.array_transformer`; tests hold it to this module.
 """
 from __future__ import annotations
 

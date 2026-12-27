@@ -24,7 +24,7 @@ CONTRACT = {'runtime': RUNTIME_ID, 'cases': 64, 'max_tokens': generated_token_ce
 CONTRACT_DIGEST = digest(CONTRACT)
 BUILD_DIGEST = hashlib.sha256(b''.join((Path(__file__).parent / name).read_bytes()
     for name in ('eval_worker.py', 'eval_executor.py', 'local_execution.py', 'inference.py',
-        'training/runtime.py', 'training/general_runtime.py', 'training/general_transformer.py',
+        'training/runtime.py', 'training/general_runtime.py', 'training/general_transformer.py', 'training/array_transformer.py',
         'training/autograd.py', 'training/engine.py', 'training/registry.py', 'training/hf_runtime.py',
         'guided_evaluation.py'))).hexdigest()
 MEMORY_BYTES = 512 * 1024 * 1024

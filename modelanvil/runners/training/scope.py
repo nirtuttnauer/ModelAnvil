@@ -65,7 +65,7 @@ def runtime_scope_targets(*, gpu_count: Optional[int] = None, provider_configure
     targets: list[RuntimeTarget] = [
         RuntimeTarget(
             target_id=GENERAL_RUNTIME_ID,
-            label="General transformer SFT (pure-Python CPU reference)",
+            label="General transformer SFT (CPU reference)",
             category="compatibility",
             status=STATUS_AVAILABLE,
             reason="Causal multi-head attention, context window, chat template and AdamW are implemented and locally testable.",

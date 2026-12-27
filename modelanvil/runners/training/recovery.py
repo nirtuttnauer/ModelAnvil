@@ -51,7 +51,7 @@ def recovery_review(run, *, policy=None):
             if module == general_runtime:
                 model, _ = module._load_general_export_model(bundle)
                 moments = checkpoint.weights_manifest.get('adam', {})
-                count = len(model.parameters())
+                count = model.parameter_count()
                 if (moments.get('t') != checkpoint.step or len(moments.get('m', [])) != count
                         or len(moments.get('v', [])) != count
                         or any(not math.isfinite(x) for x in [*moments['m'], *moments['v']])
