@@ -81,19 +81,34 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertEqual(approved["status"], "running")
         self.assertNotIn("test_cases", approved)
 
-    def test_finished_build_reports_verdict_cases_and_where_it_is_served(self):
+    def finished(self, cases, deployment=""):
         started = self.data(self.call("start_model_build", {"spec": self.spec()}))
-        evaluation = {"outcome": "better", "cases": 2, "base_passed": 0, "trained_passed": 2, "wins": 2, "losses": 0,
-                      "base_score": 0.0, "trained_score": 1.0}
-        cases = [{"input": "Reset link expired", "expected": "access", "target": "access", "base_answer": "Sorry!",
-                  "trained_answer": "access", "base_passed": False, "trained_passed": True}] * 2
+        right = {side: sum(case[f"{side}_passed"] for case in cases) for side in ("base", "trained")}
+        evaluation = {"outcome": "better", "cases": len(cases), "base_passed": right["base"], "trained_passed": right["trained"],
+                      "wins": right["trained"], "losses": 0, "base_score": 0.0, "trained_score": 1.0}
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(
-            status="completed", step="deploy", result={"evaluation": evaluation, "cases": cases, "deployment": "support-ticket-triage"})
-        done = self.data(self.call("get_model_build", {"build_id": started["build_id"]}))
+            status="completed", step="deploy", result={"evaluation": evaluation, "cases": cases, "deployment": deployment})
+        return self.data(self.call("get_model_build", {"build_id": started["build_id"]}))
+
+    case = {"input": "Reset link expired", "expected": "access", "target": "access", "base_answer": "Sorry!",
+            "trained_answer": "access", "base_passed": False, "trained_passed": True}
+
+    def test_finished_build_reports_verdict_cases_and_where_it_is_served(self):
+        done = self.finished([self.case] * 30, "support-ticket-triage")
         self.assertEqual((done["verdict"], done["deployment"]), ("better", "support-ticket-triage"))
-        self.assertEqual(done["evaluation"]["trained_passed"], 2)
+        self.assertEqual((done["evaluation"]["trained_passed"], done["evaluation"]["cases"]), (30, 30))
+        self.assertIn("30 cases won and 0 lost", done["reason"])
         self.assertEqual(done["cases"][0]["trained_answer"], "access")
         self.assertIn('"model": "support-ticket-triage"', done["next"])
+
+    def test_a_build_with_a_small_blind_test_is_never_called_better(self):
+        # Saved as "better" by an older version: two wins out of two show nothing.
+        done = self.finished([self.case] * 2)
+        self.assertEqual((done["verdict"], done["evaluation"]["outcome"]), ("too_few_cases", "too_few_cases"))
+        self.assertIn("at least 30 are needed", done["reason"])
+        self.assertNotIn("better", done["verdict_meaning"].split(";")[0])
+        listed = self.data(self.call("list_model_builds", {}))["builds"]
+        self.assertEqual(listed[0]["verdict"], "too_few_cases")
 
     def test_deploying_needs_the_deploy_permission(self):
         refused = self.call("start_model_build", {"spec": self.spec(), "deploy": "if_better"})

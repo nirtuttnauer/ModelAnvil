@@ -17,6 +17,8 @@ export const passport = {
   'passport.evalBaseline': ['{metric} · base model {baseline}', '{metric} · מודל הבסיס {baseline}', '{metric} · modelo base {baseline}', '{metric} · Basismodell {baseline}'],
   'passport.evalMetric': ['{metric} on {suite}', '{metric} ב-{suite}', '{metric} en {suite}', '{metric} in {suite}'],
   'passport.notEvaluated': ['Not evaluated yet', 'עדיין לא הוערך', 'Aún sin evaluar', 'Noch nicht bewertet'],
+  'passport.blindTest': ['Blind test from its build', 'המבחן העיוור מהבנייה', 'Prueba ciega de su construcción', 'Blindtest aus dem Build'],
+  'passport.testedByBuild': ['Blind test, {cases} cases · {outcome}', 'מבחן עיוור, {cases} מקרים · {outcome}', 'Prueba ciega, {cases} casos · {outcome}', 'Blindtest, {cases} Fälle · {outcome}'],
   'passport.evaluateIt': ['Evaluate it to add scores', 'הריצו הערכה כדי להוסיף ציונים', 'Evalúalo para añadir puntuaciones', 'Bewerten Sie es, um Ergebnisse hinzuzufügen'],
   'passport.speed': ['Runs at', 'רץ ב', 'Velocidad', 'Läuft mit'],
   'passport.tokensPerSecond': ['{value} tokens/s', '{value} טוקנים לשנייה', '{value} tokens/s', '{value} Tokens/s'],

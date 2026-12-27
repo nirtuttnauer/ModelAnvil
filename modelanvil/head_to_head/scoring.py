@@ -4,9 +4,10 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import random
 from statistics import median
+
+from modelanvil.core.decision_report import mcnemar  # noqa: F401 - the app and this benchmark share one paired test
 
 
 def commit(predictions):
@@ -34,18 +35,6 @@ def bootstrap_interval(correct, samples=2000, seed=0):
     n = len(correct)
     means = sorted(sum(correct[rng.randrange(n)] for _ in range(n)) / n for _ in range(samples))
     return means[int(0.025 * samples)], means[int(0.975 * samples) - 1]
-
-
-def mcnemar(a_correct, b_correct):
-    """Exact two-sided McNemar test on paired right/wrong answers."""
-    only_a = sum(1 for a, b in zip(a_correct, b_correct) if a and not b)
-    only_b = sum(1 for a, b in zip(a_correct, b_correct) if b and not a)
-    n = only_a + only_b
-    if n == 0:
-        return {'only_a': 0, 'only_b': 0, 'p_value': 1.0}
-    k = min(only_a, only_b)
-    tail = sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n
-    return {'only_a': only_a, 'only_b': only_b, 'p_value': min(1.0, 2 * tail)}
 
 
 def cost_per_1000(predictions, prices):

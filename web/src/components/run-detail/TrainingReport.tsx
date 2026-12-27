@@ -46,6 +46,7 @@ export function TrainingReport({ detail, report }: { detail: RunDetail; report: 
       <div className="training-verdict-body">
         <h3>{t(`report.verdict.${report.verdict}` as MessageKey, values)}</h3>
         <p>{t(`report.verdict.${report.verdict}.body` as MessageKey, values)}</p>
+        {finished && <p className="muted">{t('report.aboutTraining')}</p>}
         {(retrain || output) && <nav className="training-report-next" aria-label={t('report.next')}>
           {fixable && retrain}
           {output && <LinkButton variant={fixable ? 'secondary' : 'primary'} href={`#chat?model_version=${encodeURIComponent(output.id)}&compare_base=1`}><MessageSquare size={16} aria-hidden="true" />{t('report.tryIt')}</LinkButton>}
@@ -110,7 +111,7 @@ function TrainingHelped({ report, detailId }: { report: Report; detailId: string
     <LinkButton variant="secondary" href={measure}><ClipboardCheck size={16} aria-hidden="true" />{t('evs.measure')}</LinkButton>
   </Card>;
   const summary = summarizeEvaluation({ status: evaluation.status, metrics: evaluation.metrics, baseline: evaluation.baseline_metrics,
-    compatible: evaluation.comparison.compatible, coverage: evaluation.case_coverage });
+    compatible: evaluation.comparison.compatible, coverage: evaluation.case_coverage, result: evaluation.result ?? null });
   const output = report.output_model;
   return <div className="training-helped">
     <h3 className="training-helped-title">{t('evs.title')}</h3>

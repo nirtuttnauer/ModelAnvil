@@ -5,7 +5,7 @@ import { BuildProgress } from './BuildProgress';
 import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  DESCRIPTION_EXAMPLES, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
@@ -191,6 +191,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <TextControl label={label('describe.language', 'language')} value={spec.language} maxLength={40} disabled={disabled} onChange={event => change({ language: event.target.value })} />
             <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
               options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />
+            <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
+              options={SPEC_TEST_CASES.map(value => ({ value: String(value), label: String(value) }))} />
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
           </div>
@@ -210,6 +212,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {busy === 'replanning' && <span className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.replanning')}</span>}
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
+            {plan.writing && <span>{(() => { const range = minutesRange(plan.writing.minutes);
+              return t(range.unit === 'hours' ? 'describe.writingHours' : 'describe.writingMinutes', { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}

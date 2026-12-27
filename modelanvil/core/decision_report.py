@@ -4,6 +4,59 @@ from __future__ import annotations
 import math
 
 DECISIVE_CASES = 30
+SIGNIFICANCE = 0.05
+
+# The one rule for comparing two models on the same cases. Builds, evaluation reports, the CI gate, passports and the
+# app all show these four outcomes and none of them works out its own.
+BETTER, WORSE, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES = OUTCOMES = ('better', 'worse', 'no_clear_difference', 'too_few_cases')
+RELATION = {BETTER: 'improved', WORSE: 'regressed', NO_CLEAR_DIFFERENCE: 'inconclusive', TOO_FEW_CASES: 'inconclusive'}
+
+
+def mcnemar(a_correct, b_correct):
+    """Exact two-sided McNemar test on paired right/wrong answers."""
+    only_a = sum(1 for a, b in zip(a_correct, b_correct) if a and not b)
+    only_b = sum(1 for a, b in zip(a_correct, b_correct) if b and not a)
+    return {'only_a': only_a, 'only_b': only_b, 'p_value': _exact_p(only_a, only_b)}
+
+
+def _exact_p(only_a, only_b):
+    n = only_a + only_b
+    if n == 0:
+        return 1.0
+    tail = sum(math.comb(n, i) for i in range(min(only_a, only_b) + 1)) / 2 ** n
+    return min(1.0, 2 * tail)
+
+
+def judge_counts(wins, losses, cases):
+    """The outcome for ``cases`` paired answers, of which only the candidate got ``wins`` right and only the baseline ``losses``."""
+    p_value = _exact_p(wins, losses)
+    if cases < DECISIVE_CASES:
+        outcome = TOO_FEW_CASES
+    elif p_value >= SIGNIFICANCE:
+        outcome = NO_CLEAR_DIFFERENCE
+    else:
+        outcome = BETTER if wins > losses else WORSE
+    return {'outcome': outcome, 'cases': cases, 'wins': wins, 'losses': losses, 'p_value': round(p_value, 6)}
+
+
+def judge(candidate_passed, baseline_passed):
+    """Compare two models on the same cases, given each one's right/wrong answers in the same order."""
+    candidate, baseline = list(candidate_passed), list(baseline_passed)
+    if len(candidate) != len(baseline):
+        raise ValueError('Both models must answer the same cases.')
+    paired = mcnemar(candidate, baseline)
+    return judge_counts(paired['only_a'], paired['only_b'], len(candidate))
+
+
+def explain(judged):
+    """One sentence of evidence for an outcome, for reports, notes and agents."""
+    cases, wins, losses = judged['cases'], judged['wins'], judged['losses']
+    counts = f'{wins} case{"" if wins == 1 else "s"} won and {losses} lost out of {cases}'
+    if judged['outcome'] == TOO_FEW_CASES:
+        return f'{cases} case{"" if cases == 1 else "s"} cannot be called a win or a loss; at least {DECISIVE_CASES} are needed.'
+    if judged['outcome'] == NO_CLEAR_DIFFERENCE:
+        return f'The difference is small enough to be chance ({counts}), so it cannot be called a win or a loss.'
+    return f'The candidate is {judged["outcome"]} than the baseline: {counts}, too lopsided to be chance (p below {SIGNIFICANCE}).'
 
 
 def wilson_interval(passed, total):
@@ -34,20 +87,13 @@ def _rows(values, label):
     return rows
 
 
-def _relation(candidate_interval, baseline_interval, count):
-    if count < DECISIVE_CASES or not (candidate_interval['lower'] > baseline_interval['upper'] or candidate_interval['upper'] < baseline_interval['lower']):
-        return 'inconclusive'
-    if candidate_interval['lower'] > baseline_interval['upper']:
-        return 'improved'
-    return 'regressed'
-
-
 def _slice_report(name, candidate_rows, baseline_rows):
     count = len(candidate_rows)
     candidate_passed = sum(row['passed'] for row in candidate_rows)
     baseline_passed = sum(baseline_rows[row['case_id']]['passed'] for row in candidate_rows)
     candidate_interval = wilson_interval(candidate_passed, count)
     baseline_interval = wilson_interval(baseline_passed, count)
+    judged = judge([row['passed'] for row in candidate_rows], [baseline_rows[row['case_id']]['passed'] for row in candidate_rows])
     return {
         'slice': name,
         'sample_count': count,
@@ -55,7 +101,11 @@ def _slice_report(name, candidate_rows, baseline_rows):
         'baseline_accuracy': round(baseline_passed / count, 4),
         'candidate_uncertainty': candidate_interval,
         'baseline_uncertainty': baseline_interval,
-        'relation': _relation(candidate_interval, baseline_interval, count),
+        'outcome': judged['outcome'],
+        'wins': judged['wins'],
+        'losses': judged['losses'],
+        'p_value': judged['p_value'],
+        'relation': RELATION[judged['outcome']],
     }
 
 
@@ -77,6 +127,10 @@ def build_report(*, candidate_rows, baseline_rows, evidence_level, status, pins=
         'baseline_pins': pins.get('baseline'),
         'runtime_seconds': runtime_seconds if isinstance(runtime_seconds, (int, float)) and math.isfinite(runtime_seconds) else None,
         'decisive': False,
+        'outcome': None,
+        'wins': None,
+        'losses': None,
+        'p_value': None,
         'recommended_outcome': 'unavailable',
         'sample_count': 0,
         'candidate_accuracy': None,
@@ -110,21 +164,17 @@ def build_report(*, candidate_rows, baseline_rows, evidence_level, status, pins=
     improved = [row['slice'] for row in slices if row['relation'] == 'improved']
     regressed = [row['slice'] for row in slices if row['relation'] == 'regressed']
     decisive = overall['relation'] in ('improved', 'regressed')
-    if overall['relation'] == 'improved' and not regressed:
-        recommended = 'accept'
-        reason = 'Candidate accuracy is above the baseline on this sample, and the uncertainty intervals do not overlap.'
-    elif overall['relation'] == 'regressed':
-        recommended = 'reject'
-        reason = 'Candidate accuracy is below the baseline on this sample, and the uncertainty intervals do not overlap.'
-    elif overall['relation'] == 'improved' and regressed:
-        recommended = 'inconclusive'
-        reason = 'At least one slice regressed, so this comparison is not an accept.'
-    else:
-        recommended = 'inconclusive'
-        reason = f'A sample under {DECISIVE_CASES} cases, or overlapping uncertainty, cannot be called a win or a loss.'
+    recommended = 'accept' if overall['outcome'] == BETTER and not regressed else 'reject' if overall['outcome'] == WORSE else 'inconclusive'
+    reason = explain({**overall, 'cases': overall['sample_count']})
+    if regressed and overall['outcome'] != WORSE:
+        reason += f' These groups of cases got worse: {", ".join(regressed)}.'
     report.update({
         'eligible': True,
         'decisive': decisive,
+        'outcome': overall['outcome'],
+        'wins': overall['wins'],
+        'losses': overall['losses'],
+        'p_value': overall['p_value'],
         'recommended_outcome': recommended,
         'sample_count': overall['sample_count'],
         'candidate_accuracy': overall['candidate_accuracy'],
@@ -165,3 +215,11 @@ def report_for_run(run):
         suite_id=str(run.suite_version_id) if run.suite_version_id else None,
         runtime_seconds=runtime,
     )
+
+
+def result_of(run):
+    """The shared outcome of one evaluation in short: what pages and agents show. ``outcome`` is None when nothing can be compared."""
+    report = report_for_run(run)
+    return {'outcome': report['outcome'], 'cases': report['sample_count'], 'wins': report['wins'], 'losses': report['losses'],
+            'p_value': report['p_value'], 'reason': report['gate']['reason'],
+            'slices': [{'slice': row['slice'], 'outcome': row['outcome']} for row in report['slices']]}

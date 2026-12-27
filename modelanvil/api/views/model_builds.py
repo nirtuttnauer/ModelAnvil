@@ -8,6 +8,7 @@ from rest_framework.views import APIView
 
 from modelanvil.builds import pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
+from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Project, Role, role_at_least
@@ -21,7 +22,10 @@ SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_poli
 def summary(build):
     data = {key: getattr(build, key) for key in SUMMARY}
     examples = build.examples or []
-    evaluation = (build.result or {}).get('evaluation')
+    evaluation = pipeline.evaluation_of(build)
+    if evaluation:
+        data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
+                         for step in build.steps]
     data.update(spec=build.spec, written=len(examples), kept=sum(e.get('status') == 'verified' for e in examples),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
                 deployment=(build.result or {}).get('deployment'))
@@ -29,8 +33,11 @@ def summary(build):
 
 
 def detail(build):
+    result = {**(build.result or {})}
+    if evaluation := pipeline.evaluation_of(build):
+        result['evaluation'] = evaluation
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
-            'test_cases': build.test_cases, 'result': build.result, 'stalled': pipeline.stalled(build)}
+            'test_cases': build.test_cases, 'result': result, 'stalled': pipeline.stalled(build)}
 
 
 def project_or_400():
@@ -91,12 +98,12 @@ class ModelBuilds(APIView):
         accepted = data.get('accept_differences', False)
         if type(accepted) is not bool:
             raise serializers.ValidationError({'accept_differences': 'Send true or false.'})
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base())
+        project = project_or_400()
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk))
         unmet = model_spec.differences(plan)
         if unmet and not accepted:
             raise serializers.ValidationError({'accept_differences': ' '.join(row['text'] for row in unmet)
                                                + ' Send accept_differences true once the person agrees, or change the spec.'})
-        project = project_or_400()
         check_can_train(request, project)
         build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                                           plan=plan, steps=pipeline.initial_steps(spec['task']), review=review,
@@ -146,6 +153,30 @@ class ModelBuildResume(APIView):
             raise serializers.ValidationError('Only a build that stopped on a problem can carry on.')
         check_can_train(request, project_or_400())
         pipeline.resume(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+        return Response(detail(build))
+
+
+class ModelBuildDeploy(APIView):
+    """POST ``{"outcome": "..."}`` serves a finished build that was held back. Naming the outcome shows the person saw it."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.ENGINEER
+
+    @transaction.atomic
+    def post(self, request, build_id):
+        build = find(build_id)
+        build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks deploy it once
+        evaluation = pipeline.evaluation_of(build)
+        if build.status != 'completed' or not evaluation or (build.result or {}).get('deployment'):
+            raise serializers.ValidationError('Only a finished, tested build that is not serving yet can be deployed here.')
+        data = request.data if isinstance(request.data, dict) else {}
+        if data != {'outcome': evaluation['outcome']}:
+            raise serializers.ValidationError(f'Confirm the blind test outcome by sending {{"outcome": "{evaluation["outcome"]}"}}.')
+        try:
+            item = pipeline.use_anyway(build, actor=request.user.pk)
+        except ValueError as exc:
+            raise serializers.ValidationError(str(exc)) from None
+        record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
+                     input_snapshot={'name': item.name, 'model_build': str(build.build_id), 'unproven': evaluation['outcome']})
         return Response(detail(build))
 
 

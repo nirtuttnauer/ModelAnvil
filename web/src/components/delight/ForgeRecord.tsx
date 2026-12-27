@@ -45,7 +45,7 @@ export function ForgeRecord({ runs, evaluations, project, loading, now = Date.no
   const locked = record.list.filter(item => !item.earned);
   const active = record.streak.days.filter(Boolean).length;
   const summary = runs.length
-    ? `${plural(runs.length, 'run', 'runs')} · ${plural(record.improved, 'model improved', 'models improved')} · ${earned.length} of ${record.list.length} milestones`
+    ? `${plural(runs.length, 'run', 'runs')} · ${plural(record.improved, 'run lowered its loss', 'runs lowered their loss')} · ${earned.length} of ${record.list.length} milestones`
     : 'Your first training run lights the first spark.';
   return <Section title="Forge record" variant="card" className="forge-record" description={summary}>
     {fresh.length > 0 && <div className="milestone-toast" role="status">

@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { approveBuild, buildHash, buildLine, buildProgress, elapsedMinutes, isActive, overnightBuilds, percent, startBuild } from '../src/api/model-builds.ts';
+import { build as texts } from '../src/i18n/messages/areas/build.ts';
+import { approveBuild, buildHash, buildLine, buildProgress, elapsedMinutes, isActive, overnightBuilds, percent, startBuild, deployBuildAnyway } from '../src/api/model-builds.ts';
 
 test('progress counts finished and skipped steps', () => {
   const steps = ['done', 'skipped', 'running', 'pending'].map((state, i) => ({ id: String(i), title: '', state, note: '', started_at: null, finished_at: null }));
@@ -22,10 +23,13 @@ test('starting and approving post to the build endpoints', async () => {
   try {
     await startBuild('key', { name: 'x' }, { review: 'me', deploy: 'if_better' });
     await approveBuild('key', 'b1');
+    await deployBuildAnyway('key', 'b1', 'too_few_cases');
   } finally { globalThis.fetch = original; }
   assert.match(calls[0][0], /\/api\/v1\/model-builds\/$/);
   assert.deepEqual(calls[0][2], { spec: { name: 'x' }, review: 'me', deploy: 'if_better' });
   assert.match(calls[1][0], /\/model-builds\/b1\/approve\/$/);
+  assert.match(calls[2][0], /\/model-builds\/b1\/deploy\/$/);
+  assert.deepEqual(calls[2][2], { outcome: 'too_few_cases' });
 });
 
 const NOW = Date.parse('2026-12-11T08:00:00Z');
@@ -51,9 +55,21 @@ test('scorecard lines say what happened or what is needed', () => {
   assert.deepEqual(buildLine(made('a', 'waiting', null)), { kind: 'approve' });
   assert.deepEqual(buildLine(made('a', 'failed', 'x', { error: 'Only 3 examples passed review.' })), { kind: 'failed', error: 'Only 3 examples passed review.' });
   assert.deepEqual(buildLine(made('a', 'running', null)), { kind: 'step', done: 1, total: 3, title: 'Train' });
-  const evaluation = { outcome: 'better', cases: 10, base_passed: 1, trained_passed: 10, wins: 9, losses: 0, base_score: 0.1, trained_score: 1 };
-  assert.deepEqual(buildLine(made('a', 'completed', 'x', { evaluation, deployment: 'triage' })),
-    { kind: 'verdict', verdict: 'better', trained: 10, base: 1, cases: 10, deployment: 'triage' });
+  for (const [outcome, trained, cases, deployment] of [['better', 30, 30, 'triage'], ['worse', 8, 30, null], ['no_clear_difference', 21, 30, null], ['too_few_cases', 9, 9, null]]) {
+    const evaluation = { outcome, cases, base_passed: 4, trained_passed: trained, wins: 5, losses: 0, base_score: 0.1, trained_score: 1 };
+    assert.deepEqual(buildLine(made('a', 'completed', 'x', { evaluation, deployment })), { kind: 'verdict', verdict: outcome, trained, base: 4, cases, deployment });
+  }
   assert.deepEqual(buildLine(made('a', 'completed', 'x')), { kind: 'finished' });
   assert.equal(buildHash('a b'), '#training?tab=configure&build=a%20b');
+});
+
+test('each outcome has its own sentence, reason and next action in four languages', () => {
+  const outcomes = ['better', 'worse', 'no_clear_difference', 'too_few_cases'];
+  for (const part of ['', '.body', '.next']) {
+    const rows = outcomes.map(outcome => texts[`build.verdict.${outcome}${part}`]);
+    rows.forEach((row, i) => assert.equal(row?.filter(Boolean).length, 4, outcomes[i] + part));
+    assert.equal(new Set(rows.map(row => row[0])).size, 4);
+  }
+  assert.doesNotMatch(Object.values(texts).flat().join('\n'), /clearly helped|klar geholfen|ayudó claramente|עזר בבירור/i);
+  assert.match(texts['build.author.teacher'][0], /agreement with the teacher/);
 });

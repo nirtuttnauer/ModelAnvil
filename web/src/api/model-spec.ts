@@ -11,6 +11,7 @@ export type ModelSpec = {
   /** What the description asked for, or null. They never change which model is trained or where it runs. */
   parameters: number | null; device: SpecDevice | null; latency_ms: number | null;
   metric: SpecMetric | null; examples: 12 | 24 | 48;
+  /** Blind cases, written on top of the training examples. */ test_cases: 30 | 60 | 100;
 };
 export type SpecField = keyof ModelSpec;
 export type SpecAssumption = { field: SpecField; reason: string };
@@ -28,6 +29,8 @@ export type SpecPlan = {
   comparison: SpecRequest[]; language: LanguageEvidence;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
+  /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
+  writing?: { examples: number; training: number; test: number; minutes: [number, number]; measured: boolean };
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
@@ -37,6 +40,7 @@ export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrai
 export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
 export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
+export const SPEC_TEST_CASES = [30, 60, 100] as const;
 /** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
 export const DESCRIPTION_EXAMPLES = ['tickets', 'reviews', 'refund'] as const;
 

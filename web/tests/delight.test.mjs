@@ -23,7 +23,7 @@ test('the reveal needs two real losses and reports the change honestly', () => {
 test('playful headlines appear only with fun on and a real improvement', () => {
   const better = smarterReveal({ baseline_loss: 2, validation_loss: 1 });
   const worse = smarterReveal({ baseline_loss: 1, validation_loss: 2 });
-  assert.equal(finishHeadline(true, better, true), 'Your model got smarter');
+  assert.equal(finishHeadline(true, better, true), 'Your model learned your examples');
   assert.equal(finishHeadline(true, worse, true), 'Fresh from the forge: your model is ready');
   assert.equal(finishHeadline(true, better, false), 'Your trained model is ready.');
   assert.equal(finishHeadline(false, null, true), 'Training finished.');

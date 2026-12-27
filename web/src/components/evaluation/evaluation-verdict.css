@@ -21,7 +21,7 @@
 .eval-slices-legend [data-dot] { inline-size: 10px; block-size: 10px; border-radius: var(--radius-pill); }
 .eval-slices-legend [data-dot="candidate"] { margin-inline-start: var(--space-8); }
 .eval-slices-list { display: grid; margin: 0; padding: 0; list-style: none; }
-.eval-slices-list li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 2fr) 56px 88px; gap: var(--space-12); align-items: center; padding-block: var(--space-8); }
+.eval-slices-list li { display: grid; grid-template-columns: minmax(120px, 1fr) minmax(120px, 2fr) 56px 140px; gap: var(--space-12); align-items: center; padding-block: var(--space-8); }
 .eval-slices-list li + li { border-block-start: 1px solid var(--border); }
 .eval-slice-name { display: grid; min-inline-size: 0; }
 .eval-slice-name strong { overflow: hidden; font-size: var(--type-14); font-weight: var(--weight-strong); text-overflow: ellipsis; white-space: nowrap; }
@@ -36,6 +36,7 @@ li[data-direction="down"] .eval-slice-span { background: var(--error); opacity: 
 [data-dot="candidate"] { background: var(--primary); }
 .eval-slice-score { font-variant-numeric: tabular-nums; font-weight: var(--weight-strong); text-align: end; }
 .eval-slice-change { color: var(--text-secondary); font-size: var(--type-13); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.eval-slice-change small { display: block; color: var(--text-muted); font-size: var(--type-12); }
 li[data-direction="up"] .eval-slice-change { color: var(--success); }
 li[data-direction="down"] .eval-slice-change { color: var(--error); }
 @media (max-width: 600px) {

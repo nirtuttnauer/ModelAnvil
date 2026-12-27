@@ -407,7 +407,7 @@ def get_training_run(ctx, args):
 
 
 VERDICT_MEANING = {
-    "healthy": "It learned and levelled off. More of the same steps are unlikely to help; evaluate it.",
+    "healthy": "Training went well: it learned and levelled off. This is about training, not about being better than the base model. More of the same steps are unlikely to help; evaluate it.",
     "still_improving": "Loss was still falling at the end. Training longer will probably help.",
     "overfitting": "Validation loss rose after its best point: it started memorising the training examples.",
     "stopped_early": "Early stopping ended it at the best checkpoint, which is the one kept.",
@@ -446,7 +446,7 @@ def suggest_next(run: dict, verdict: str | None) -> dict:
 
 @tool("get_training_report", "Read a training report", READ,
       "Read a finished run's report: the verdict (healthy, still_improving, overfitting, stopped_early, barely_learned, diverged), "
-      "what it means, the loss numbers behind it, what was trained, the output model and the suggested next step.",
+      "which is about how training went and never says the model is better (get_evaluation says that), the loss numbers behind it, what was trained, the output model and the suggested next step.",
       {"run_id": UUID}, required=("run_id",), read_only=True, idempotent=True)
 def get_training_report(ctx, args):
     run_id = uid(args["run_id"], "run_id")
@@ -547,7 +547,9 @@ def list_evaluations(ctx, args):
 
 
 @tool("get_evaluation", "Check an evaluation", READ,
-      "Show an evaluation run's status, metrics against the baseline, and per-case results. Pass wait_seconds to wait for it to finish.",
+      "Show an evaluation run's status, metrics against the baseline, and per-case results. result says whether the model is better: "
+      "outcome is better, worse, no_clear_difference or too_few_cases (null when nothing can be compared yet), with the case count "
+      "and the reason. Do not judge from the scores yourself. Pass wait_seconds to wait for it to finish.",
       {"run_id": UUID, "cases": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10, "description": "Case results to include."},
        **WAIT},
       required=("run_id",), read_only=True, idempotent=True)
@@ -556,7 +558,15 @@ def get_evaluation(ctx, args):
     run = waited(lambda: ctx.ok("GET", f"/evaluation-runs/{run_id}/", "Reading the evaluation"),
                  lambda data: data.get("status"), args.get("wait_seconds", 0))
     cases = ctx.call("GET", f"/evaluation-runs/{run_id}/cases/") if args.get("cases", 10) else None
-    return {"evaluation": compact(run), "cases": [compact(c) for c in rows(cases.data)[:args.get("cases", 10)]] if cases and cases.ok else []}
+    judged = ctx.call("GET", f"/evaluation-runs/{run_id}/decision-report/") if run.get("status") == "completed" else None
+    return {"evaluation": compact(run), "result": comparison_result(judged.data) if judged and judged.ok else None, "cases": [compact(c) for c in rows(cases.data)[:args.get("cases", 10)]] if cases and cases.ok else []}
+
+
+def comparison_result(report: dict) -> dict:
+    """The app's own outcome for two models, in the same words everywhere."""
+    return {"outcome": report.get("outcome"), "cases": report.get("sample_count"), "minimum_cases": report.get("minimum_decisive_cases"),
+            "wins": report.get("wins"), "losses": report.get("losses"), "p_value": report.get("p_value"),
+            "reason": (report.get("gate") or {}).get("reason")}
 
 
 @tool("evaluate_training_run", "Evaluate a trained model", EVALS,
@@ -581,7 +591,7 @@ def regression_gate(evaluation: dict, report: dict) -> dict:
     Only a completed, decisive comparison with no regressed slice passes. A
     regression needs a decisive loss on the whole suite or on any slice.
     Everything else (still running, failed, cancelled, missing baseline, too
-    few cases, overlapping uncertainty) is incomplete, and incomplete never
+    few cases, a difference that could be chance) is incomplete, and incomplete never
     passes.
     """
     status = evaluation.get("status")
@@ -604,6 +614,7 @@ def regression_gate(evaluation: dict, report: dict) -> dict:
         outcome, reason = "incomplete", gate.get("reason") or "Not enough evidence to call this a pass or a regression."
     return {"outcome": outcome, "passed": outcome == "pass", "reason": reason,
             "evaluation_run_id": evaluation.get("run_id"), "status": status,
+            "verdict": report.get("outcome"), "wins": report.get("wins"), "losses": report.get("losses"), "p_value": report.get("p_value"),
             "sample_count": report.get("sample_count"), "minimum_decisive_cases": report.get("minimum_decisive_cases"),
             "candidate_accuracy": report.get("candidate_accuracy"), "baseline_accuracy": report.get("baseline_accuracy"),
             "candidate_uncertainty": report.get("candidate_uncertainty"),
@@ -802,6 +813,14 @@ BUILD_DONE = ("completed", "failed", "cancelled", "waiting")
 CASES_SHOWN = 20
 
 
+BUILD_VERDICT = {
+    "better": "The trained model is better than its base model on the blind test.",
+    "worse": "The trained model is worse than its base model on the blind test.",
+    "no_clear_difference": "The blind test found no clear difference; do not call the model improved.",
+    "too_few_cases": "The blind test is too small to compare the two models; do not call the model improved.",
+}
+
+
 def _build_view(data: dict) -> dict:
     """The parts of a build an agent acts on; the full example list stays in the app."""
     keys = ("build_id", "name", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
@@ -811,6 +830,8 @@ def _build_view(data: dict) -> dict:
     result = data.get("result") or {}
     if result.get("evaluation"):
         view["evaluation"] = result["evaluation"]
+        view["reason"] = result["evaluation"].get("reason")
+        view["verdict_meaning"] = BUILD_VERDICT.get(data.get("verdict"), "")
         view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer", "base_passed", "trained_passed")}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
     elif result.get("preview"):
@@ -826,7 +847,7 @@ def _build_view(data: dict) -> dict:
     elif data.get("status") == "completed":
         view["next"] = (f"Deployed as \"{data['deployment']}\": apps call POST /api/v1/inference/chat/completions with "
                         f"\"model\": \"{data['deployment']}\"." if data.get("deployment") else
-                        "Not deployed. Read evaluation and cases; use deploy_model if the person still wants it served.")
+                        "Not deployed. Tell the person the verdict and reason; use deploy_model only if they still want it served.")
     return view
 
 
@@ -857,7 +878,7 @@ def describe_model(ctx, args):
 @tool("start_model_build", "Build a model from a spec", TRAINING,
       "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, "
       "the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind "
-      "test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when training clearly helped, "
+      "test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, "
       "and needs the deploy permission. Follow it with get_model_build.",
       {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
@@ -890,7 +911,8 @@ def list_model_builds(ctx, args):
 
 
 @tool("get_model_build", "Check a model build", READ,
-      "Show one build: each step, the blind-test verdict and cases, and where it is served. Pass wait_seconds to wait until it "
+      "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and "
+      "cases, and where it is served. Pass wait_seconds to wait until it "
       "finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
       {"build_id": UUID, **WAIT}, required=("build_id",), read_only=True, idempotent=True)
 def get_model_build(ctx, args):

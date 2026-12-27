@@ -6,7 +6,8 @@ import {
   changeListing, checkPassport, fetchPassportFile, getExchange, getPassport, headlineScore, lineageChain, passportFileName, saveBlob, shareModel,
   type ExchangeListing, type Passport, type PassportCheck,
 } from '../../api/passport';
-import { getLocale, t, tp } from '../../i18n';
+import { getLocale, t, tp, type MessageKey } from '../../i18n';
+import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from '../models/BlindTestScores';
 import './passport.css';
 
 function number(value: number | null | undefined, digits = 1): string {
@@ -69,6 +70,7 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
   }
 
   const evaluation = passport.evaluations[0];
+  const tested = passport.build_test;
   const headline = evaluation ? headlineScore(evaluation) : null;
   const serving = passport.device_benchmarks.find(row => row.kind === 'inference' && row.value !== null);
   const training = passport.device_benchmarks.find(row => row.kind === 'training' && row.value !== null);
@@ -103,16 +105,24 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
             ? <span className="passport-stamp-detail">{t('passport.licenses', { licenses: data.licenses.join(', ') })}</span>
             : <span className="passport-stamp-warn"><ShieldAlert size={14} aria-hidden="true" />{t('passport.noLicense')}</span>)}
         </Stamp>
-        <Stamp icon={Target} label={t('passport.eval')} value={headline ? score(headline.value) : t('passport.notEvaluated')}
+        <Stamp icon={Target} label={t('passport.eval')} value={headline ? score(headline.value) : tested ? score(tested.model.score) : t('passport.notEvaluated')}
           detail={headline && evaluation
             ? headline.baseline !== null
               ? t('passport.evalBaseline', { metric: t('passport.evalMetric', { metric: headline.key, suite: evaluation.suite ?? '' }), baseline: score(headline.baseline) })
               : t('passport.evalMetric', { metric: headline.key, suite: evaluation.suite ?? '' })
-            : t('passport.evaluateIt')} />
+            : tested ? t('passport.testedByBuild', { cases: tested.cases, outcome: t(`build.verdict.${tested.outcome}` as MessageKey) }) : t('passport.evaluateIt')} />
         <Stamp icon={Gauge} label={t('passport.speed')}
           value={speed ? t(speed.unit === 'tokens_per_second' ? 'passport.tokensPerSecond' : 'passport.examplesPerSecond', { value: number(speed.value) }) : t('passport.noSpeed')}
           detail={speed ? t(speed.kind === 'inference' ? 'passport.servedOn' : 'passport.trainedOn', { device: speed.device }) : undefined} />
       </ul>
+
+      {tested && <section className="passport-test" aria-labelledby="passport-test-title">
+        <h4 id="passport-test-title"><Target size={14} aria-hidden="true" />{t('passport.blindTest')}</h4>
+        <BlindTestOutcome outcome={tested.outcome} />
+        <BlindTestScores model={tested.model} base={tested.base} cases={tested.cases} />
+        <BlindTestAuthor author={tested.test_author} counts={tested.test_authors} />
+        <p className="muted">{t('build.how.instructions')}</p>
+      </section>}
 
       <div className="passport-lineage">
         <h4><GitBranch size={14} aria-hidden="true" />{t('passport.lineage')}</h4>
