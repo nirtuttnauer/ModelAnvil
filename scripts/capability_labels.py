@@ -180,7 +180,7 @@ def main():
         else:
             check(text, manifest)
     except ValueError as exc:
-        raise SystemExit(str(exc))
+        raise SystemExit(str(exc)) from exc
 
 
 if __name__ == '__main__':

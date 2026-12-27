@@ -26,7 +26,6 @@ tenant scoping.
 
 from __future__ import annotations
 
-from typing import Any
 
 from django.core.exceptions import ValidationError
 from django.db import IntegrityError, transaction

@@ -1,4 +1,3 @@
-import io
 import json
 import tempfile
 from datetime import timedelta
@@ -244,7 +243,7 @@ class ManagedHostTests(TestCase):
         tenant = Tenant.objects.create(name='One', slug='one')
         team = Team.all_objects.create(tenant_id=tenant.pk, name='Team', slug='team')
         project = Project.all_objects.create(tenant_id=tenant.pk, team=team, name='One', slug='one')
-        host = LocalTrainingHost.objects.create(status='ready', device='mps:0', memory_bytes=16 * 1024**3,
+        LocalTrainingHost.objects.create(status='ready', device='mps:0', memory_bytes=16 * 1024**3,
             build_digest=hf_runtime.build_digest(), last_heartbeat_at=timezone.now())
         class Tokenizer:
             special_tokens_map = {}

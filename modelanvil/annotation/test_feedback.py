@@ -1,7 +1,6 @@
 """Real HTTP feedback consent, existing human review/publication, erasure and leakage gates."""
 from datetime import timedelta
 import tempfile
-from pathlib import Path
 from django.conf import settings
 from django.test import TestCase, TransactionTestCase, override_settings, tag
 from django.utils import timezone
@@ -103,7 +102,7 @@ class ApplicationFeedbackTests(TestCase):
         development=self.suite('development',group='development-group',prompt='What is two plus two?')
         event=self.ingest(evaluation_suite=str(development.suite_version_id),evaluation_case_id='case-one')
         development.refresh_from_db();self.assertEqual(development.protected_role,'development_inspected')
-        snapshot=self.review_publish(event);development.refresh_from_db();self.assertEqual(development.protected_role,'training_feedback_inspected')
+        self.review_publish(event);development.refresh_from_db();self.assertEqual(development.protected_role,'training_feedback_inspected')
         # Existing clean-evaluation registration must refuse the inspected group.
         response=self.client.post('/api/v1/evaluation-suites/register-cpu/',{'name':'False clean suite','cases':development.cases,'protected_role':'protected_eval'},format='json')
         self.assertEqual(response.status_code,400,response.content)

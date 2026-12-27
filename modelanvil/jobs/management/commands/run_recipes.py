@@ -1,5 +1,6 @@
 """Run a trusted recipe worker against the existing durable claim protocol."""
 import importlib.metadata
+import importlib.util
 import time
 
 from django.core.management.base import BaseCommand, CommandError
@@ -26,8 +27,7 @@ class Command(BaseCommand):
             from modelanvil.runners.training.hf_runtime import PACKAGES
             if device=='mlx:0':
                 import mlx.core as mx
-                import mlx_lm
-                generation=mx.metal.is_available()
+                generation=mx.metal.is_available() and importlib.util.find_spec('mlx_lm') is not None
             else:
                 generation=all(importlib.metadata.version(k)==v for k,v in PACKAGES.items())
                 if device=='mps:0':

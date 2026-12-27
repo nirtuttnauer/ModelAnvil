@@ -54,7 +54,7 @@ class LocalServingTests(TestCase):
         self.assertEqual(self.client.get(self.path+'local-health/').data['state'], 'ready')
 
     def test_rollback_reprobes_previous_revision_and_runtime_drift_blocks_inference(self):
-        first = self.client.post(self.path+'deploy-local/', self.deploy_body, format='json').data
+        self.client.post(self.path+'deploy-local/', self.deploy_body, format='json')
         second = self.client.post(self.path+'deploy-local/', self.deploy_body, format='json').data
         rollback = self.client.post(self.path+'rollback/', {}, format='json')
         self.assertEqual(rollback.status_code, 200, rollback.json())

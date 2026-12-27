@@ -24,7 +24,7 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
-from modelanvil.compute import home_protocol, phone_eval, phone_link, phone_service
+from modelanvil.compute import phone_eval, phone_link, phone_service
 from modelanvil.compute.test_home_training import HomeTrainingSetup
 
 REPO = Path(__file__).resolve().parent.parent.parent
@@ -185,7 +185,7 @@ class BridgeTests(SimpleTestCase):
         self.assertIn('kept stopping', lost.result['error'])
         # Errors the phone reports: tried again, then failed with the phone's reason.
         broken = bridge.submit('p1', {}, {})
-        for attempt in range(phone_eval.MAX_CASE_ERRORS):
+        for _attempt in range(phone_eval.MAX_CASE_ERRORS):
             self.assertIs(bridge.next('p1', 0), broken)
             bridge.fail('p1', broken.id, 'Weight x is truncated')
         self.assertTrue(broken.done.is_set())

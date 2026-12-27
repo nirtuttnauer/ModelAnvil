@@ -1,5 +1,3 @@
-import hashlib
-import io
 import json
 from django.test import TestCase
 from django.core.files.uploadedfile import SimpleUploadedFile

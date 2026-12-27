@@ -1,12 +1,9 @@
 """Views for TrainingRuns and TrainingCheckpoints."""
 from __future__ import annotations
 
-from modelanvil.runners.evidence import evidence, training_evidence, model_evidence, evaluation_evidence, release_evidence
 
 import hashlib
 import json
-import uuid
-from decimal import Decimal
 from pathlib import Path
 from django.utils import timezone
 from django.db import transaction
@@ -33,7 +30,7 @@ from modelanvil.api.views._training.serializers import (
 from modelanvil.api.views.registries import TenantScopedViewSet
 from modelanvil.core.models import IdempotencyKey, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
-from modelanvil.identity.models import Project, Role, get_accessible_queryset
+from modelanvil.identity.models import Role, get_accessible_queryset
 from modelanvil.runners.models import (
     ModelVersion,
     TrainingCheckpoint,
@@ -63,7 +60,7 @@ class TrainingRunViewSet(TenantScopedViewSet):
         from modelanvil.runners.guided_evaluation import prepare_evaluation
         from modelanvil.api.views.models_evals import EvaluationRunSerializer, EvaluationSuiteVersionSerializer
         from modelanvil.runners.models import EvaluationSuiteVersion
-        from modelanvil.identity.models import Role, role_at_least, get_accessible_queryset
+        from modelanvil.identity.models import role_at_least, get_accessible_queryset
         if set(request.data) - {'suite_version'}:
             raise serializers.ValidationError('Submit only an optional protected suite version.')
         suite = None

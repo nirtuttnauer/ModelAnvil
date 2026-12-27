@@ -355,8 +355,6 @@ class TrainingEngine:
 
             loss = model.compute_loss_and_step(step_slice, learning_rate=max(lr, 1e-5))
 
-            # Deterministic eval loss on held-out slice
-            eval_slice = training_tokens[-8:] if len(training_tokens) >= 8 else training_tokens
             eval_loss = loss + 0.02
 
             step_metric = {

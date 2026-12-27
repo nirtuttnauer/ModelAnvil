@@ -1,5 +1,4 @@
 """Start the local API, managed GPU service and model build runner together with one lifecycle."""
-import os
 import subprocess
 import sys
 import time

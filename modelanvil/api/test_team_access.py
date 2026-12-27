@@ -168,7 +168,7 @@ class TeamAccessTests(TestCase):
         self.assertEqual(self.post(guest, '/api/v1/accounts/signin/', {'email': 'reviewer@example.invalid', 'password': 'reviewer-testing-password-937!'}).status_code, 401)
 
     def test_raw_membership_deletion_still_fails_closed_for_personal_key(self):
-        self.invite(); guest = self.guest()
+        self.invite(); self.guest()
         member = Membership.objects.get(user__email='owner@example.invalid')
         secret, hashed = generate_api_key()
         ApiKey.objects.create(tenant=member.tenant, created_by=member.user, role=Role.OWNER, secret_hash=hashed, name='Personal key')

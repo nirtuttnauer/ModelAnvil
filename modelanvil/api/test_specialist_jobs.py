@@ -42,7 +42,7 @@ class DurableSpecialistTests(TestCase):
         return self.client.post('/api/v1/specialists/jobs/', self.body, format='json')
 
     def test_stale_draining_and_zero_slot_workers_refuse_new_specialist_jobs(self):
-        record=self.record(self.setup_job())
+        self.record(self.setup_job())
         for index, changes in enumerate(({'last_heartbeat_at':timezone.now()-timezone.timedelta(seconds=61)},
                                         {'drain_requested':True}, {'slots':0})):
             Worker.all_objects.filter(pk=self.worker.pk).update(last_heartbeat_at=None,drain_requested=False,slots=1)

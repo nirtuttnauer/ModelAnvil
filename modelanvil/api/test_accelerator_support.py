@@ -1,5 +1,4 @@
 """Operation-selection fixtures are not hardware/model qualification."""
-from types import SimpleNamespace
 from unittest.mock import patch
 from django.test import SimpleTestCase,TestCase,override_settings
 from rest_framework.test import APIClient

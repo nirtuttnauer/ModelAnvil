@@ -226,7 +226,7 @@ def _argilla_record(record):
             values = record[f'{question}.responses'] or []
             statuses = record.get(f'{question}.responses.status')
             statuses = statuses if isinstance(statuses, list) and len(statuses) == len(values) else ['submitted'] * len(values)
-            answers[question] = [(_answer(value), False) for value, status in zip(values, statuses)
+            answers[question] = [(_answer(value), False) for value, status in zip(values, statuses, strict=False)
                                  if status in _SUBMITTED and _answer(value)]
             used |= {key for key in record if key == question or key.startswith(question + '.')}
     else:

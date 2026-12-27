@@ -1,5 +1,4 @@
 """One installation-owned service runs local training for isolated user workspaces."""
-import os
 from pathlib import Path
 import signal
 import threading

@@ -215,7 +215,7 @@ class GPUInputTests(TestCase):
         revision = self.published()
         for tokens in ([1], list(range(129))):
             with self.assertRaisesRegex(ValueError, 'never truncated'):
-                gpu._training_samples(revision, SimpleNamespace(encode=lambda *a,**k:tokens), self.tenant.pk, self.project.pk)
+                gpu._training_samples(revision, SimpleNamespace(encode=lambda *a,tokens=tokens,**k:tokens), self.tenant.pk, self.project.pk)
 
     def test_absent_validation_is_reported_without_using_training_examples(self):
         revision = self.published()

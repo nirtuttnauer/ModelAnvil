@@ -6,7 +6,6 @@ import io
 import json
 import tempfile
 import threading
-import uuid
 from unittest.mock import patch
 
 from django.conf import settings

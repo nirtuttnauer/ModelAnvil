@@ -43,7 +43,7 @@ class MergeTests(unittest.TestCase):
 
     def wanted(self, directories, weights, prefix):
         total = sum(weights)
-        return sum(w / total * federated.delta(d, prefix) for d, w in zip(directories, weights))
+        return sum(w / total * federated.delta(d, prefix) for d, w in zip(directories, weights, strict=False))
 
     def test_exact_merge_is_the_weighted_average_of_the_weight_changes(self):
         import torch

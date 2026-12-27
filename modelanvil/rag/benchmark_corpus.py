@@ -88,7 +88,7 @@ def select(docs,claims):
         group=find(positives[0]);role='development' if int(ordered_key('group',group)[:2],16)%2==0 else 'held_out'
         roles[role].append({'id':str(case['id']),'query':case['claim'],'relevant':positives,'source_group':group,'role':role})
     selected=[]
-    for role,rows in roles.items():
+    for rows in roles.values():
         rows.sort(key=lambda row:ordered_key('query',row['id']))
         if len(rows)<PROTOCOL['queries_per_split']:raise ValueError('Insufficient independent labeled query groups.')
         selected+=rows[:PROTOCOL['queries_per_split']]

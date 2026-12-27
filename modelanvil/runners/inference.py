@@ -8,7 +8,6 @@ import gc
 import hashlib
 import json
 from pathlib import Path
-import tempfile
 import threading
 import time
 import uuid
@@ -184,7 +183,7 @@ def staged_snapshot(files, tenant, project):
     artifacts = [verified_artifact(ref, tenant, project) for ref in files.values()]
     if sum(a.byte_size for a in artifacts) > MAX_BYTES:
         raise ValueError(f'Snapshot exceeds the {MAX_BYTES // 1024**3} GiB import limit.')
-    if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts) if not n.endswith(('.safetensors', '.gguf'))):
+    if any(a.byte_size > 8 * 1024**2 for n, a in zip(files, artifacts, strict=False) if not n.endswith(('.safetensors', '.gguf'))):
         raise ValueError('Auxiliary model files must fit within 8 MiB.')
     from modelanvil.runners import disk_space
     with disk_space.model_folder('inference') as directory:

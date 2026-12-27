@@ -45,7 +45,7 @@ class VisionInputTests(TestCase):
         for duplicate in ('asset', 'group'):
             with self.subTest(duplicate=duplicate):
                 rows = [self.row('same-group' if duplicate == 'group' else str(i), self.artifact) for i in range(3)]
-                value = {'rows': rows, 'split_manifest': {split: [row['sample_id']] for split,row in zip(('train','validation','test'),rows)}}
+                value = {'rows': rows, 'split_manifest': {split: [row['sample_id']] for split,row in zip(('train','validation','test'),rows, strict=False)}}
                 raw = json.dumps(value).encode(); manifest = self.store(raw, 'application/json')
                 revision = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=dataset,
                     revision_no=1 if duplicate == 'asset' else 2, state='published', manifest_artifact=manifest, manifest_digest=hashlib.sha256(raw).hexdigest())

@@ -26,7 +26,7 @@ import os
 import urllib.error
 import urllib.request
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional
@@ -262,7 +262,7 @@ def list_inventory(
             raise UpstreamError("Pinned upstream inventory failed digest verification.") from None
         payload = json.loads(raw)
         if payload.get("revision") != card.pinned_revision:
-            raise UpstreamError("Pinned upstream inventory does not match the qualified revision.")
+            raise UpstreamError("Pinned upstream inventory does not match the qualified revision.") from None
     if payload.get("truncated"):
         raise UpstreamError("Upstream tree listing was truncated; the scope cannot be bounded.")
     entries = payload.get("tree")

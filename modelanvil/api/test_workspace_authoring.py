@@ -7,7 +7,7 @@ from rest_framework.test import APIClient
 from modelanvil.context_lab.compiler import estimate_tokens
 from modelanvil.context_lab.models import ContextBlockRevision, ContextRecipe, ContextRecipeVersion
 from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
-from modelanvil.rag.models import DocumentChunk, IndexVersion, KnowledgeBase, SourceDocument
+from modelanvil.rag.models import DocumentChunk, IndexVersion, SourceDocument
 
 
 class WorkspaceAuthoringTests(TestCase):

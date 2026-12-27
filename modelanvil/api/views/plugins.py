@@ -85,7 +85,7 @@ class PluginViewSet(viewsets.ViewSet):
         project = selected_project()
         results = []
         with transaction.atomic():
-            for plugin_id, (manifest, files) in bundle.bundled().items():
+            for _plugin_id, (manifest, files) in bundle.bundled().items():
                 row, created = registry.install(project.tenant_id, project.pk, manifest, files, source='bundled', principal=request.user.pk)
                 record_audit('install' if created else 'upgrade', 'plugin', project.pk,
                              input_snapshot={'plugin': row.plugin_id, 'version': row.version, 'digest': row.digest, 'source': 'bundled'})

@@ -6,7 +6,7 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-from modelanvil.artifacts.models import Artifact, DeletionTombstone
+from modelanvil.artifacts.models import DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.annotation.feedback import artifact_live
 from modelanvil.identity.models import check_resource_access

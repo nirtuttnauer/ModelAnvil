@@ -1,5 +1,4 @@
 """Acceptance tests for WP-15: Release gates, exceptions, exports, quantization, promotion, and rollback (PRD Scenario 10 / TECH-020-021, TECH-024)."""
-import uuid
 from django.test import TestCase
 
 from modelanvil.artifacts.models import DeletionTombstone
@@ -16,9 +15,7 @@ from modelanvil.releases.lifecycle import (
 )
 from modelanvil.releases.models import (
     DeploymentRevision,
-    GateResult,
     Release,
-    ReleaseException,
     ReleaseVersion,
     ServingEndpoint,
 )

@@ -1,7 +1,6 @@
 """Tests for expanded REST API endpoints across Models, Training, RAG, Context Lab, and Releases."""
 from __future__ import annotations
 
-import json
 from django.test import TestCase
 from rest_framework import status
 from rest_framework.test import APIClient
@@ -108,7 +107,7 @@ class ExpandedApiEndpointsTests(TestCase):
         space = EmbeddingSpace.objects.create(tenant_id=self.tenant.tenant_id, name="Space", dimension=3)
         iv = IndexVersion.objects.create(tenant_id=self.tenant.tenant_id, knowledge_base=kb, embedding_space=space, revision_no=1)
         doc = SourceDocument.objects.create(tenant_id=self.tenant.tenant_id, knowledge_base=kb, title="Doc", content="Text", content_hash="h1")
-        chunk = DocumentChunk.objects.create(
+        DocumentChunk.objects.create(
             tenant_id=self.tenant.tenant_id,
             document=doc,
             chunk_index=0,

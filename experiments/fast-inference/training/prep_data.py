@@ -1,7 +1,7 @@
 """Train a small byte-level BPE (GPT-2 style pre-tokenizer, so llama.cpp's "gpt-2"
 pre-tokenizer reproduces it) on WikiText-2 and write token id arrays.
 usage: prep_data.py DATA_DIR VOCAB"""
-import sys, json, numpy as np
+import sys, numpy as np
 from tokenizers import Tokenizer, models, trainers, pre_tokenizers, decoders
 d, vocab = sys.argv[1], int(sys.argv[2])
 tok = Tokenizer(models.BPE())

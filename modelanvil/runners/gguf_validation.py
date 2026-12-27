@@ -34,7 +34,7 @@ def inspect_gguf(path):
     ranges=sorted((t.data_offset,t.data_offset+t.n_bytes) for t in reader.tensors)
     if len(ranges)!=tensors or any(start<reader.data_offset or end<=start or end>path.stat().st_size for start,end in ranges):
         raise ValueError('GGUF tensor payload is missing, empty or truncated.')
-    if any(left[1]>right[0] for left,right in zip(ranges,ranges[1:])):
+    if any(left[1]>right[0] for left,right in zip(ranges,ranges[1:], strict=False)):
         raise ValueError('GGUF tensor payloads overlap.')
     chat=template.contents() if template is not None else ''
     if not isinstance(chat,str) or len(chat)>1024*1024:

@@ -33,10 +33,8 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
-import uuid
 
 from django.db import transaction
 from django.utils import timezone
@@ -640,7 +638,7 @@ def _spec(run, pins, work, resume, latest):
 
 
 def _run_child(run, context, inputs, pins, work, resume, latest):
-    from modelanvil.runners.models import TrainingCheckpoint, TrainingRun
+    from modelanvil.runners.models import TrainingRun
     spec_path = work / 'spec.json'
     spec = _spec(run, pins, work, resume, latest)
     spec_path.write_text(json.dumps(spec))
@@ -741,7 +739,6 @@ def best_checkpoint(run):
 
 def _export(run, context, pins, work):
     """Merge the best checkpoint into a standalone 16-bit model and store it for the candidate version."""
-    from modelanvil.runners.models import TrainingRun
     run.refresh_from_db()
     checkpoint = best_checkpoint(run)
     bundle = checkpoint_bundle(run, checkpoint)

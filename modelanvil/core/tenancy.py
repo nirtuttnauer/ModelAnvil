@@ -33,7 +33,7 @@ def set_active_tenant(tenant_id: Optional[uuid.UUID]) -> None:
     _TENANT_VAR.set(tenant_id)
     request = _REQUEST_VAR.get()
     if request is not None:
-        setattr(request, "modelanvil_tenant", tenant_id)
+        request.modelanvil_tenant = tenant_id
 
 
 def get_active_tenant() -> Optional[uuid.UUID]:
@@ -52,7 +52,7 @@ def set_active_project(project_id: Optional[uuid.UUID]) -> None:
     _PROJECT_VAR.set(project_id)
     request = _REQUEST_VAR.get()
     if request is not None:
-        setattr(request, "modelanvil_project_id", project_id)
+        request.modelanvil_project_id = project_id
 
 
 def get_active_project() -> Optional[uuid.UUID]:

@@ -33,7 +33,7 @@ if any(not host or '*' in host or host.startswith('.') or '/' in host for host i
 origin = required('MODELANVIL_PUBLIC_ORIGIN')
 try:
     parsed = urlsplit(origin)
-    parsed.port
+    _ = parsed.port
 except ValueError:
     raise ImproperlyConfigured('MODELANVIL_PUBLIC_ORIGIN must be a valid HTTPS origin.') from None
 if (parsed.scheme != 'https' or parsed.hostname not in ALLOWED_HOSTS

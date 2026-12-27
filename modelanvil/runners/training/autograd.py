@@ -161,7 +161,7 @@ def dot(a: Sequence[Value], b: Sequence[Value]) -> Value:
     if len(a) != len(b):
         raise ValueError("dot product requires equal-length vectors.")
     total = Value(0.0)
-    for x, y in zip(a, b):
+    for x, y in zip(a, b, strict=False):
         total = total + (x * y)
     return total
 

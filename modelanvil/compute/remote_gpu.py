@@ -18,11 +18,10 @@ import io
 import json
 import re
 import subprocess
-import time
 from typing import Any, Callable, Mapping
 from urllib.error import HTTPError, URLError
 from urllib.parse import urlsplit
-from urllib.request import HTTPRedirectHandler, HTTPSHandler, ProxyHandler, Request, build_opener
+from urllib.request import HTTPRedirectHandler, ProxyHandler, Request, build_opener
 
 
 REMOTE_GPU_SCHEMA = "modelanvil.remote-gpu/v1"
@@ -304,7 +303,7 @@ def assert_gpu(
             raise RemoteGPUError("gpu_probe_unavailable") from None
         expected_count = dict(config.metadata_instance_types).get(instance.instance_type)
         if expected_count != config.gpu_count:
-            raise RemoteGPUError("gpu_sku_mismatch")
+            raise RemoteGPUError("gpu_sku_mismatch") from None
         return {"source": instance.source, "instance_type": instance.instance_type, "count": expected_count}
     if not isinstance(identity, GPUIdentity):
         raise RemoteGPUError("gpu_probe_unavailable")

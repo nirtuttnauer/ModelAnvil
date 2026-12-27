@@ -13,7 +13,7 @@ import os
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, NoReturn, Optional, Union
+from typing import Any, Dict, List, NoReturn, Optional
 
 logger = logging.getLogger(__name__)
 _REDACTED = "[redacted]"
@@ -307,7 +307,7 @@ class ModelAnvilClient:
             model_version_id=train_run.get("model_version_id", str(train_id)),
             evaluation_suite_id="default-suite",
         )
-        eval_id = eval_run.get("run_id") or eval_run.get("id")
+        eval_run.get("run_id") or eval_run.get("id")
 
         # 4. Release export
         release = self.create_release(

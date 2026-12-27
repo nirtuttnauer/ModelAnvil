@@ -15,8 +15,8 @@ import uuid
 from django.test import TestCase
 
 from modelanvil.artifacts.models import DeletionTombstone
-from modelanvil.core.models import AuditEvent, record_audit
-from modelanvil.identity.models import Membership, Role, Membership, Role, Tenant, User
+from modelanvil.core.models import record_audit
+from modelanvil.identity.models import Membership, Role, Tenant, User
 from modelanvil.ops.audit_verification import verify_tenant_audit_trail
 from modelanvil.ops.backup import generate_backup, verify_restore_drill
 from modelanvil.ops.tombstones import verify_tombstone_enforcement

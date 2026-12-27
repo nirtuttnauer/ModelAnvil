@@ -23,7 +23,6 @@ import hashlib
 import importlib.metadata
 import json
 import math
-import os
 from pathlib import Path
 import platform
 import re
@@ -261,14 +260,14 @@ def summarize(results, adapters):
         steps = min(len(runs[0]['steps_detail']), len(baseline['steps_detail']))
         if config not in NOT_QUALITY_COMPARABLE:
             row['max_step_loss_relative_deviation'] = max(abs(a['loss'] - b['loss']) / b['loss']
-                for a, b in zip(runs[0]['steps_detail'][:steps], baseline['steps_detail'][:steps]))
+                for a, b in zip(runs[0]['steps_detail'][:steps], baseline['steps_detail'][:steps], strict=False))
             row['update_cosine_to_baseline'] = update_cosine(adapters, config, 'baseline', LORA['scale'])
             if config in EXACT_REFORMULATIONS:
                 row['equivalence_gate'] = 'pass' if (row['max_step_loss_relative_deviation'] <= EQUIVALENCE_LOSS_TOLERANCE
                     and row['update_cosine_to_baseline'] >= EQUIVALENCE_UPDATE_COSINE) else 'fail'
         rows[config] = row
     base = rows['baseline']
-    for config, row in rows.items():
+    for row in rows.values():
         row['wall_seconds_vs_baseline'] = row['wall_seconds_median'] / base['wall_seconds_median']
         row['tokens_per_second_vs_baseline'] = row['tokens_per_second_median'] / base['tokens_per_second_median']
         row['peak_allocated_vs_baseline'] = row['peak_allocated_bytes_max'] / base['peak_allocated_bytes_max']

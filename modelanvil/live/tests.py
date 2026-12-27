@@ -11,7 +11,7 @@ from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Membership, Project, Team, Tenant, User, generate_api_key
 from modelanvil.live import hub as hub_module
 from modelanvil.live.changes import resource_for
-from modelanvil.live.identity import issue_ticket, read_ticket
+from modelanvil.live.identity import read_ticket
 from modelanvil.live.models import LiveChange
 
 

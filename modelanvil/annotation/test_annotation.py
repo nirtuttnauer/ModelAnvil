@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import uuid
 from django.core.exceptions import ValidationError
 from django.test import TestCase
 
@@ -11,7 +10,6 @@ from modelanvil.annotation.models import (
     AnnotationRecord,
     AnnotationTask,
     CampaignBatch,
-    CumulativeSnapshot,
     LabelSchema,
     LabelingCampaign,
     RubricRevision,

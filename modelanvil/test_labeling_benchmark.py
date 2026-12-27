@@ -1,7 +1,6 @@
 """The labeling benchmark is reproducible and never invents human timings (#291)."""
 import json
 import tempfile
-from pathlib import Path
 
 from django.test import SimpleTestCase
 

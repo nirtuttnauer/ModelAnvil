@@ -124,7 +124,7 @@ def supervision(sample):
     if labels is None:
         return [1.0] * (len(tokens) - 1)
     labels = list(labels)
-    if len(labels) != len(tokens) or any(label != IGNORE_LABEL and label != token for label, token in zip(labels, tokens)):
+    if len(labels) != len(tokens) or any(label != IGNORE_LABEL and label != token for label, token in zip(labels, tokens, strict=False)):
         raise ValueError('Conversation labels must match the token IDs, with -100 marking context tokens.')
     weights = [0.0 if label == IGNORE_LABEL else 1.0 for label in labels[1:]]
     if not any(weights):
@@ -145,9 +145,9 @@ def build_batch(samples, layout):
     if layout == 'padded':
         width = max(len(tokens) for tokens in sequences) - 1
         pad = [width - len(tokens) + 1 for tokens in sequences]
-        inputs = [tokens[:-1] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad)]
-        targets = [tokens[1:] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad)]
-        weights = [row + [0.0] * extra for row, extra in zip(supervised, pad)]
+        inputs = [tokens[:-1] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad, strict=False)]
+        targets = [tokens[1:] + [PAD_TOKEN_ID] * extra for tokens, extra in zip(sequences, pad, strict=False)]
+        weights = [row + [0.0] * extra for row, extra in zip(supervised, pad, strict=False)]
         # Right padding under a causal mask: real positions never attend to later padding.
         mask = 'causal' if width > 1 else None
         positions = len(sequences) * width

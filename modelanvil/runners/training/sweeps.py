@@ -42,7 +42,7 @@ def run_bounded_parameter_sweep(
 
     for combo in combinations:
         hp = dict(base_hyperparameters)
-        for k, v in zip(keys, combo):
+        for k, v in zip(keys, combo, strict=False):
             hp[k] = v
         hp["max_steps"] = steps_per_trial
 

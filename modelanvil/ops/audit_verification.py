@@ -6,7 +6,7 @@ and model promotions record immutable audit entries with correlated context.
 
 from __future__ import annotations
 
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict
 from modelanvil.core.models import AuditEvent
 
 

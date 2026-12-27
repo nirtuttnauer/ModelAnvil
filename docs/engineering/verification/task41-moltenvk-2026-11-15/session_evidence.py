@@ -46,7 +46,7 @@ def main():
             parts = list(generate(session, messages, max_tokens=16, temperature=0, seed=42))
             repeat = list(generate(session, messages, max_tokens=16, temperature=0, seed=42))
             stopped, cancelled = [False], []
-            for part in generate(session, messages, max_tokens=64, cancelled=lambda: stopped[0]):
+            for part in generate(session, messages, max_tokens=64, cancelled=lambda stopped=stopped: stopped[0]):
                 cancelled.append(part)
                 stopped[0] = stopped[0] or 'text' in part
             unauthorized = requests.post(address + '/v1/completions', json={'prompt': 'hi', 'max_tokens': 2}, timeout=5).status_code

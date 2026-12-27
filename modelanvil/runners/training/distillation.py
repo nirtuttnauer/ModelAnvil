@@ -102,7 +102,7 @@ def kd_loss_reference(student_logits, teacher_logits, labels, *, temperature=2.0
         count += 1
         student_t = _log_softmax(student_logits[position], temperature)
         teacher_t = _log_softmax(teacher_logits[position], temperature)
-        kd += sum(math.exp(t) * (t - s) for t, s in zip(teacher_t, student_t))
+        kd += sum(math.exp(t) * (t - s) for t, s in zip(teacher_t, student_t, strict=False))
         ce -= _log_softmax(student_logits[position], 1.0)[target]
     if not count:
         raise ValueError('The sample has no trained tokens to distill.')
@@ -112,7 +112,6 @@ def kd_loss_reference(student_logits, teacher_logits, labels, *, temperature=2.0
 
 def kd_loss(student_logits, teacher_logits, labels, *, temperature=2.0, alpha=0.5):
     """Torch version of ``kd_loss_reference`` for batched [batch, seq, vocab] logits."""
-    import torch
     import torch.nn.functional as F
     student = student_logits[:, :-1, :].float()
     teacher = teacher_logits[:, :-1, :].float()

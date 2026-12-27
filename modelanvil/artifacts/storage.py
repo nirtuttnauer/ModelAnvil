@@ -327,7 +327,7 @@ def upload_staged_artifact(
         str(artifact.object_key),
         stream,
         expected_sha256=str(artifact.sha256),
-        expected_size=int(getattr(artifact, "byte_size")),
+        expected_size=int(artifact.byte_size),
     )
     if observed["sha256"] != artifact.sha256 or observed["byte_size"] != artifact.byte_size:
         raise ValueError("Uploaded bytes do not match staged artifact checksum and size.")

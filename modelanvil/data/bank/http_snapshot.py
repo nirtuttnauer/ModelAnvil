@@ -492,7 +492,7 @@ def validate_sample(source_id, payload):
                 or len(answers["text"]) != len(answers["answer_start"])
             ):
                 raise ValueError()
-            for text, start in zip(answers["text"], answers["answer_start"]):
+            for text, start in zip(answers["text"], answers["answer_start"], strict=False):
                 if (
                     type(start) is not int
                     or start < 0

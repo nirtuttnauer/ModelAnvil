@@ -3,7 +3,6 @@ import json
 from unittest.mock import patch
 
 from django.test import TestCase
-from rest_framework.test import APIClient
 
 from modelanvil.runners import tool_jobs as tools, tool_runtime as runtime
 from modelanvil.runners.models import ToolApprovalRule

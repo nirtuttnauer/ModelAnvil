@@ -221,7 +221,7 @@ class Handler(BaseHTTPRequestHandler):
             self._send(403, {'error': str(exc)})
         except LookupError as exc:
             self._send(404, {'error': str(exc).strip("'")})
-        except (ValueError, TypeError, json.JSONDecodeError) as exc:
+        except TypeError as exc:
             self._send(400, {'error': str(exc)[:300]})
         except (BrokenPipeError, ConnectionResetError, ssl.SSLError):
             pass

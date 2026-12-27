@@ -12,7 +12,7 @@ from rest_framework.test import APIClient
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import Tenant, Team, Project, ApiKey, Role, generate_api_key
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation
-from modelanvil.jobs.models import Worker, WorkerPool, Job, JobAttempt, claim_job, publish_outbox_batch, dispatch_topic
+from modelanvil.jobs.models import Worker, WorkerPool, Job, claim_job, publish_outbox_batch, dispatch_topic
 from modelanvil.jobs.executor import execute_one, execute_claim
 from modelanvil.rag import embedding_adapter as adapter, embedding_jobs as builds
 from modelanvil.rag.models import ChunkEmbedding, EmbeddingSpace, EmbeddingBuild, IndexVersion, KnowledgeBase

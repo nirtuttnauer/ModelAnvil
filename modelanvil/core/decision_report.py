@@ -14,8 +14,8 @@ RELATION = {BETTER: 'improved', WORSE: 'regressed', NO_CLEAR_DIFFERENCE: 'inconc
 
 def mcnemar(a_correct, b_correct):
     """Exact two-sided McNemar test on paired right/wrong answers."""
-    only_a = sum(1 for a, b in zip(a_correct, b_correct) if a and not b)
-    only_b = sum(1 for a, b in zip(a_correct, b_correct) if b and not a)
+    only_a = sum(1 for a, b in zip(a_correct, b_correct, strict=False) if a and not b)
+    only_b = sum(1 for a, b in zip(a_correct, b_correct, strict=False) if b and not a)
     return {'only_a': only_a, 'only_b': only_b, 'p_value': _exact_p(only_a, only_b)}
 
 

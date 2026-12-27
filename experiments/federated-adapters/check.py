@@ -200,7 +200,7 @@ def federated_run(split, budget, method, computers, share_paths):
         name = f'{split}-{budget}-{method}-r{round_}'
         results, errors = [None] * len(computers), []
 
-        def work(k):
+        def work(k, name=name, adapter=adapter, results=results, errors=errors):
             try:
                 results[k] = computers[k].run(spec_for(f'{name}-c{k}', share_paths[k], steps, adapter))
             except Exception as exc:  # noqa: BLE001 - reported below

@@ -179,7 +179,7 @@ class GrantDownload:
                 chunk = self.stream.read(min(self.chunk_size, self.remaining))
         except (PermissionDenied, NotFound):
             self.close()
-            raise StopIteration
+            raise StopIteration from None
         if not chunk:
             self.close()
             raise StopIteration

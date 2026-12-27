@@ -1,6 +1,6 @@
-from django.core.exceptions import ValidationError
 from django.test import TestCase
 
+from contracts.validate import InvalidDocumentError
 from modelanvil.data.models import DataSource, SourceSnapshot, validate_sample_envelope
 from modelanvil.identity.models import Tenant
 
@@ -29,5 +29,5 @@ class DataRegistryTests(TestCase):
         }
         self.assertIs(validate_sample_envelope(doc), doc)
         doc["schema_version"] = "99.0"
-        with self.assertRaises(Exception):
+        with self.assertRaises(InvalidDocumentError):
             validate_sample_envelope(doc)

@@ -2,7 +2,6 @@
 """Build a source-pinned offline package; never read instance secrets or publish it."""
 import argparse
 import base64
-import hashlib
 import json
 from pathlib import Path
 import re

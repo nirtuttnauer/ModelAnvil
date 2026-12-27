@@ -48,7 +48,7 @@ class SpecialistRasterTests(unittest.TestCase):
         Image.new('RGB',(400,200),'white').save(path,format='PNG',save_all=True,append_images=[Image.new('RGB',(400,200),'black')])
         with self.assertRaisesRegex(ValueError,'single PNG/JPEG'):render_sources(path)
         path.write_bytes(b'%PDF-broken')
-        with self.assertRaises(Exception):render_sources(path)
+        with self.assertRaises((RuntimeError, ValueError)):render_sources(path)
 
     def test_uniform_image_and_blank_pdf_refuse_before_model_allocation(self):
         from PIL import Image

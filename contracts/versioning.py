@@ -16,7 +16,7 @@ these rules so the data plane, runner registry, and API all agree.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Dict, Iterable, Tuple
+from typing import Dict, Tuple
 
 __all__ = [
     "ContractVersion",

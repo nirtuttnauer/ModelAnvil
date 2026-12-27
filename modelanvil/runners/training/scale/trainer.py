@@ -224,7 +224,7 @@ def build_model(spec, device, *, training=True):
             model = get_peft_model(model, LoraConfig(r=lora['r'], lora_alpha=lora['alpha'], lora_dropout=lora.get('dropout', 0.0),
                 target_modules=lora_targets(model, lora.get('target_modules')), bias='none', task_type='CAUSAL_LM',
                 use_rslora=bool(lora.get('rslora')), use_dora=bool(lora.get('dora'))))
-        for name, parameter in model.named_parameters():
+        for _name, parameter in model.named_parameters():
             if parameter.requires_grad and parameter.dtype != torch.float32:
                 parameter.data = parameter.data.float()  # FP32 adapters under 16-bit autocast
     if settings['gradient_checkpointing'] and training:
@@ -571,7 +571,7 @@ def train(spec):
         if step_tokens <= 0:
             raise ValueError('This step has no labelled tokens; check the dataset labels.')
         loss_sum = 0.0
-        for position, (items, epoch) in enumerate(micro):
+        for position, (items, _epoch) in enumerate(micro):
             batch = collate(items, pad_id, device)
             sync = position == accumulation - 1 or world == 1 or settings['strategy'] != 'ddp'
             context = contextlib.nullcontext() if sync else model.no_sync()
@@ -630,7 +630,6 @@ def train(spec):
 def export(spec):
     """Write a standalone Hugging Face model: LoRA adapters are merged into a 16-bit copy of the base."""
     import shutil
-    import torch
     from transformers import AutoModelForCausalLM
     source = Path(spec['checkpoint_dir'])
     output = Path(spec['output_dir'])

@@ -96,7 +96,6 @@ def encode(processor, pixels, question, answer=None):
 
 
 def score(model, encoded, start):
-    import torch
     logits=model(**encoded,use_cache=False).logits[0,start-1:-1].float()
     labels=encoded['input_ids'][0,start:]
     return -float(logits.log_softmax(-1).gather(-1,labels[:,None]).sum()),len(labels)

@@ -269,7 +269,7 @@ class CpuRuntimeTests(TestCase):
             matrix[row][column] = value
             expected.append((value, (high - low) / (2 * epsilon)))
         model.compute_loss_and_step([4, 5], 0.05)
-        for (matrix, row, column), (value, gradient) in zip(parameters, expected):
+        for (matrix, row, column), (value, gradient) in zip(parameters, expected, strict=False):
             self.assertAlmostEqual(matrix[row][column], value - 0.05 * gradient, places=8)
 
     def test_operator_reference_setup_produces_browser_selectable_inputs(self):

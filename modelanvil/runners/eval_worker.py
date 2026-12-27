@@ -470,7 +470,7 @@ def evaluation_worker_executor(descriptor, context):
                                                  max_tokens, context, chunk, None, baseline=True)
                 if baseline_outputs is None:
                     return
-            for case, output, baseline_output in zip(chunk, outputs, baseline_outputs):
+            for case, output, baseline_output in zip(chunk, outputs, baseline_outputs, strict=False):
                 if record_case(run, context, native, case, output, baseline_output) is None:
                     return
     # Job result commit below determines terminal state and settles recorded cases.

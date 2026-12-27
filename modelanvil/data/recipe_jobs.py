@@ -10,7 +10,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from modelanvil.core.ids import uuid7
-from modelanvil.artifacts.models import Artifact, Dataset, LineageEdge
+from modelanvil.artifacts.models import Artifact, LineageEdge
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 from modelanvil.data.models import RecipeRun
 from modelanvil.data import recipes

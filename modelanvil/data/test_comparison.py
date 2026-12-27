@@ -1,7 +1,7 @@
 """Tests for revision comparison and export manifests (WP-05)."""
 from django.test import TestCase
 
-from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
+from modelanvil.artifacts.models import Dataset, DatasetRevision
 from modelanvil.data.comparison import compare_revisions, export_revision_manifest
 from modelanvil.identity.models import Tenant
 

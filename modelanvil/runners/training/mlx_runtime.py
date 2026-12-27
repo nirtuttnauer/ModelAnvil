@@ -10,7 +10,7 @@ import time
 from django.db import transaction
 from django.utils import timezone
 
-from modelanvil.device_admission import device_available, device_lease
+from modelanvil.device_admission import device_lease
 from modelanvil.runners.training import hf_runtime as hf
 from modelanvil.runners.training import mlx_profile as optimization
 from modelanvil.runners.training.runtime import digest, _locked_live_run, _finalize_worker_job

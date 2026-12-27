@@ -332,7 +332,7 @@ class JobAttemptViewSet(viewsets.ReadOnlyModelViewSet):
             try:
                 job_id = uuid.UUID(job_id)
             except ValueError:
-                raise ValidationError({"job_id": "Provide a valid job UUID."})
+                raise ValidationError({"job_id": "Provide a valid job UUID."}) from None
             qs = qs.filter(job__job_id=job_id)
         return qs
 
@@ -562,7 +562,7 @@ class ArtifactViewSet(ScopedViewSet):
             raise ValidationError({"file": "A multipart file field is required."})
         try:
             upload_staged_artifact(artifact, uploaded_file, backend=artifact_storage_backend())
-        except FileExistsError as exc:
+        except FileExistsError:
             return Response({"detail": "An object already exists at this immutable key."}, status=status.HTTP_409_CONFLICT)
         except S3ArtifactStorage.ConditionalConflict as exc:
             return Response({"detail": str(exc)}, status=status.HTTP_503_SERVICE_UNAVAILABLE)

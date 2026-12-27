@@ -1,5 +1,4 @@
 """Behavioral tests for the pure content-detection kernel (WP-05)."""
-import hashlib
 import uuid
 
 from django.test import SimpleTestCase

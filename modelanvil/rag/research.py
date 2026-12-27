@@ -15,7 +15,6 @@ from modelanvil.identity.models import check_resource_access
 from modelanvil.rag import generation,web_search
 from modelanvil.rag.ingestion import index_documents
 from modelanvil.rag.models import SourceDocument,RAGGeneration
-from modelanvil.runners.training.runtime import digest
 
 FETCHER=Path(__file__).resolve().parents[2]/'scripts/research_fetch.py'
 LIMITS={'searches_per_session':8,'search_results':web_search.MAX_RESULTS,'pages_per_step':2,'page_bytes':1024**2,'page_seconds':8,'fetch_wall_seconds':20,'research_steps_per_session':8,

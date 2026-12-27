@@ -40,7 +40,7 @@ class ContinuedCorpusGuards(SimpleTestCase):
             if kind=='text':b['prepared']['rows'][8]['blocks']=copy.deepcopy(a['prepared']['rows'][0]['blocks'])
             elif kind=='group':b['prepared']['rows'][8]['source_group_id']=a['prepared']['rows'][0]['source_group_id']
             else:
-                old=b['prepared']['rows'][0]['sample_id'];new=a['prepared']['rows'][0]['sample_id'];b['prepared']['rows'][0]['sample_id']=new
+                b['prepared']['rows'][0]['sample_id'];new=a['prepared']['rows'][0]['sample_id'];b['prepared']['rows'][0]['sample_id']=new
                 b['prepared']['split_manifest']['train'][0]=new
             with self.assertRaises(ValueError):assemble([a,b],train_samples=4,seed='fixed')
 

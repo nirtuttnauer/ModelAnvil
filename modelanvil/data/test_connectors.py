@@ -1,6 +1,5 @@
 """Tests for repository and Scrapling crawler connectors (WP-04)."""
 import json
-from unittest.mock import MagicMock
 from django.test import TestCase
 
 from modelanvil.data.connectors.base import ConnectorConfig

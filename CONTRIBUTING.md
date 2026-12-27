@@ -48,7 +48,7 @@ These checks block a merge. The list matches the `protect-main` ruleset in the r
 
 | Required check | What it protects |
 | --- | --- |
-| `lint` | Code that would break at runtime, such as undefined names |
+| `lint` | Undefined names, unused code and likely bugs, by the rules in `ruff.toml` |
 | `backend` | The server tests, migrations, a fresh local setup and the `anvil` CLI |
 | `frontend` | The web tests, the web build and Storybook |
 | `production` | The production images start and answer over HTTPS |

@@ -1,16 +1,13 @@
 """Acceptance and unit tests for WP-13 Context Lab: Compiler, token budgets, multi-turn stress suites, and rollbacks."""
-import uuid
 from django.test import TestCase
 
 from modelanvil.context_lab.compiler import (
     ContextCompiler,
     ContextOverflowError,
-    estimate_tokens,
 )
 from modelanvil.context_lab.experiments import ContextExperimentRunner
 from modelanvil.context_lab.models import (
     ContextBlockRevision,
-    ContextExperiment,
     ContextRecipe,
     ContextRecipeVersion,
     SessionMemorySnapshot,
@@ -238,7 +235,7 @@ class ContextLabTests(TestCase):
 
     def test_session_isolation(self):
         """PRD Scenario 16: Memory snapshots belonging to Session A cannot be observed by Session B."""
-        snap_a = SessionMemorySnapshot.objects.create(
+        SessionMemorySnapshot.objects.create(
             tenant_id=self.tenant_id,
             session_key="session-a",
             entries=[{"content": "Confidential Project Titan data for Alice.", "expired": False}],

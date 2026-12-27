@@ -1,5 +1,4 @@
 """Typed, budgeted offline TTS jobs using the durable worker and physical CPU fence."""
-import hashlib
 import io
 import json
 import math
@@ -17,7 +16,7 @@ from modelanvil.budgets.models import BudgetPolicy,BudgetReservation,UsageEvent
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import IdempotencyKey
 from modelanvil.identity.models import Tenant,check_resource_access
-from modelanvil.jobs.models import Job,JobAttempt,Worker,WorkerPool
+from modelanvil.jobs.models import Job,JobAttempt,Worker
 from modelanvil.runners.models import InferenceRequest,TrainingRun
 from modelanvil.runners.inference import verified_artifact,copy_verified,runtime_input_identity
 from modelanvil.runners.model_catalog import _store

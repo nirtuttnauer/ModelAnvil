@@ -15,7 +15,7 @@ from modelanvil.identity.models import Project
 from modelanvil.jobs.models import Worker, WorkerPool
 from modelanvil.runners.models import Model, ModelVersion, RunnerManifest, TokenizerVersion
 from modelanvil.runners.training.engine import pack_safetensors
-from modelanvil.runners.training.general_transformer import ByteTokenizer, GeneralTransformer
+from modelanvil.runners.training.general_transformer import GeneralTransformer
 from modelanvil.runners.training.general_runtime import (
     CONTRACT_DIGEST, LIMITS, RUNTIME_ID, digest, runner_manifest, tokenizer_spec, _load_general_export_model,
 )

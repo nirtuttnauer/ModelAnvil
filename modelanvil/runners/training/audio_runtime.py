@@ -439,9 +439,9 @@ def verify_external_loadable(bundle):
     provenance=bundle['provenance.json'];model=None
     with device_lease('cpu'),staged_files(bundle['files'],provenance['tenant_id'],provenance['project_id']) as directory:
         try:
-            model=math.load_model(directory);vocoder=math.load_vocoder(directory);processor=math.processor(directory);math.speaker(directory)
+            model=math.load_model(directory);math.load_vocoder(directory);math.processor(directory);math.speaker(directory)
             count=sum(p.numel() for p in model.parameters())
-        finally:model=vocoder=processor=None;gc.collect()
+        finally:model=None;gc.collect()
     return {'is_loadable':True,'format':'speecht5_head_safetensors','model_instantiated':True,'parameters':count,
         'weights_sha256':bundle['weights_manifest.json']['weights_sha256'],'verification_scope':'local_cpu_exact_speech_head_processor_vocoder_reload',
         'independent_runtime_verified':False,'production_qualified':False}

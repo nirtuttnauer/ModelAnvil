@@ -1,9 +1,7 @@
 """Offline execution, scoped policy, safe diagnostics and egress revocation."""
-import io
 import importlib.util
 import json
 import logging
-import socket
 import sys
 import uuid
 from datetime import timedelta

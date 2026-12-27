@@ -4,10 +4,10 @@ from __future__ import annotations
 import math
 import re
 from dataclasses import dataclass
-from typing import Any, Callable, Sequence
+from typing import Callable, Sequence
 
 from modelanvil.artifacts.models import DeletionTombstone
-from modelanvil.rag.models import DocumentChunk, IndexVersion, SourceDocument, KnowledgeBase
+from modelanvil.rag.models import DocumentChunk, IndexVersion, KnowledgeBase
 
 
 @dataclass
@@ -33,7 +33,7 @@ def cosine_similarity(v1: Sequence[float], v2: Sequence[float]) -> float:
     if not scale1 or not scale2:
         return 0.0
     left, right = [v/scale1 for v in left], [v/scale2 for v in right]
-    dot = sum(a*b for a,b in zip(left,right))
+    dot = sum(a*b for a,b in zip(left,right, strict=False))
     norm1, norm2 = math.sqrt(sum(v*v for v in left)), math.sqrt(sum(v*v for v in right))
     return max(-1.0,min(1.0,dot/(norm1*norm2)))
 
@@ -190,7 +190,7 @@ class RetrievalEngine:
                     names.append('enable_sort');values.append('off')
                 defaults={'hnsw.ef_search':'40','hnsw.iterative_scan':'off','hnsw.max_scan_tuples':'20000','enable_sort':'on'}
                 previous = []
-                for name,value in zip(names,values):
+                for name,value in zip(names,values, strict=False):
                     cursor.execute('SELECT current_setting(%s,true)',[name]);previous.append(cursor.fetchone()[0] or defaults[name])
                     cursor.execute('SELECT set_config(%s,%s,true)',[name,value])
                 order = 'distance' if settings['dense_search']=='hnsw' else F('distance')+Value(0.0)
@@ -200,7 +200,7 @@ class RetrievalEngine:
                     self.execution['exact_fallback_used']=True
                     ranked = list(distances.order_by(F('distance')+Value(0.0),'chunk_id')[:top_k])
                 # Exceptions roll the local settings back with this atomic block.
-                for name,value in zip(names,previous):
+                for name,value in zip(names,previous, strict=False):
                     cursor.execute('SELECT set_config(%s,%s,true)',[name,value])
             current_chunks={chunk.pk:chunk for chunk in eligible.filter(pk__in=[row.chunk_id for row in ranked])}
             result=[]

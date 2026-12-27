@@ -105,7 +105,7 @@ class TokenIndexTests(TestCase):
         self.assertEqual(SourceDocument.all_objects.count(),2)
 
     def test_legacy_character_chunks_survive_but_do_not_enter_token_snapshot(self):
-        index=self.build();document=SourceDocument.all_objects.get()
+        self.build();document=SourceDocument.all_objects.get()
         legacy=DocumentChunk.all_objects.create(tenant_id=document.tenant_id,document=document,chunk_index=0,text='legacy',content_hash=hashlib.sha256(b'legacy').hexdigest())
         current=self.build(20,3)
         self.assertNotIn(str(legacy.chunk_id),current.configuration['chunk_ids'])

@@ -96,7 +96,7 @@ class ExpandedCorpusGuards(SimpleTestCase):
     def test_only_a_qualified_development_report_can_be_frozen(self):
         report={'phase':'development','ready_to_freeze':True,'policy_id':'rag-expanded-corpus-v1','plan_digest':'p','commit':'c',
             'thresholds':{'minimum_relevance':0.01,'chosen_ef_search':40},
-            'relevance':{mode:{'metrics':{'ndcg@5':value}} for mode,value in zip(expanded.MODES,[.6,.01,0.0])}}
+            'relevance':{mode:{'metrics':{'ndcg@5':value}} for mode,value in zip(expanded.MODES,[.6,.01,0.0], strict=False)}}
         frozen=expanded.freeze(report,b'report')
         self.assertEqual((frozen['source_phase'],frozen['thresholds']),('development',report['thresholds']))
         self.assertEqual(frozen['development_report_sha256'],expanded.sha256(b'report'))

@@ -5,7 +5,7 @@ from unittest.mock import patch
 from django.test import TestCase
 from django.utils import timezone
 from modelanvil.api import test_specialists as fixtures
-from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
+from modelanvil.artifacts.models import Dataset, DatasetRevision
 from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEvent
 from modelanvil.data import recipe_jobs
 from modelanvil.data.models import RecipeRun

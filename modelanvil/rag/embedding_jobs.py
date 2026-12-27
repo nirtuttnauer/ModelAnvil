@@ -163,7 +163,7 @@ def embedding_executor(descriptor,context):
             current=live_build(context);checked_chunks(current)
             ChunkEmbedding.all_objects.bulk_create([ChunkEmbedding(tenant_id=build.tenant_id,chunk=c,space=build.index.embedding_space,
                 vector=v,content_hash=c.content_hash,vector_digest=adapter.vector_digest(v),runtime_digest=build.frozen['runtime'])
-                for c,v in zip(batch,vectors)],ignore_conflicts=True)
+                for c,v in zip(batch,vectors, strict=False)],ignore_conflicts=True)
             cached=checked_rows(current,chunks)
             current.completed_chunks=len(cached);current.save(update_fields=['completed_chunks','updated_at'])
     context.heartbeat(progress=1)

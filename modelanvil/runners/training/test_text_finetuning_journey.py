@@ -1,9 +1,6 @@
 """Legacy synthetic training fixture regression tests. CPU qualification lives in test_cpu_runtime."""
 from __future__ import annotations
 
-import base64
-import json
-import uuid
 from decimal import Decimal
 from django.test import TestCase
 from rest_framework import status

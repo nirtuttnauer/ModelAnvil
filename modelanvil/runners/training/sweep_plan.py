@@ -56,7 +56,7 @@ def expand_grid(vary: Any) -> list[dict[str, Any]]:
         if len(set(parsed)) != len(parsed):
             raise SweepError(f'Remove the repeated {key} value.')
         columns.append(parsed)
-    grid = [dict(zip(keys, combo)) for combo in itertools.product(*columns)]
+    grid = [dict(zip(keys, combo, strict=False)) for combo in itertools.product(*columns)]
     if len(grid) < 2:
         raise SweepError('A sweep needs at least two trials. Add another value.')
     if len(grid) > MAX_TRIALS:

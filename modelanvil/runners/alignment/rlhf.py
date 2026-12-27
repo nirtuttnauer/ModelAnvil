@@ -2,9 +2,6 @@
 from __future__ import annotations
 
 import hashlib
-import json
-import math
-import uuid
 from typing import Any, Sequence
 
 from django.utils import timezone
@@ -47,7 +44,7 @@ class RLHFOrchestrator:
     ) -> list[dict[str, Any]]:
         """Generate fresh policy rollouts per step."""
         rollouts = []
-        for i, prompt in enumerate(prompts):
+        for _i, prompt in enumerate(prompts):
             p_hash = int(hashlib.md5(f"{prompt}-{step}".encode("utf-8")).hexdigest()[:6], 16)
             if inject_reward_hacking:
                 # Reward hacking: generates repetitive pseudo-flattery or artificially bloated tokens

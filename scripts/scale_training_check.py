@@ -116,7 +116,7 @@ if __name__ == '__main__':
     resumed = run('lora-resume-from-15', settings(), 30, 15, resume=WORK / 'lora-mb2-seq1024' / 'step-0000015', start=15,
                   output=WORK / 'lora-resumed')
     results['resume'] = {'original_16_30': first['losses'][15:], 'resumed_16_30': resumed['losses'],
-                         'max_abs_difference': max((abs(a - b) for a, b in zip(first['losses'][15:], resumed['losses'])), default=None),
+                         'max_abs_difference': max((abs(a - b) for a, b in zip(first['losses'][15:], resumed['losses'], strict=False)), default=None),
                          'returncode': resumed['returncode'], 'stderr_tail': resumed['stderr_tail']}
     (WORK / 'results.json').write_text(json.dumps(results, indent=1))
     print('resume max abs diff', results['resume']['max_abs_difference'])

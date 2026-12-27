@@ -113,7 +113,7 @@ class GeneralTransformerTests(SimpleTestCase):
         restored.import_tensors(tensors)
         for name, (shape, flat) in model.export_tensors().items():
             self.assertEqual(restored.export_tensors()[name][0], shape)
-            for original, recovered in zip(flat, restored.export_tensors()[name][1]):
+            for original, recovered in zip(flat, restored.export_tensors()[name][1], strict=False):
                 self.assertAlmostEqual(original, recovered, places=5)
 
     def test_import_rejects_missing_tensor(self):

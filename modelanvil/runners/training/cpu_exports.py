@@ -15,7 +15,6 @@ from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.identity.models import check_resource_access
 from modelanvil.device_admission import device_lease
-from modelanvil.runners.models import TrainingRun
 from modelanvil.runners.training import cpu_hf_runtime, hf_runtime
 from modelanvil.runners.training.registry import runtime_for_run
 from modelanvil.runners.training.runtime import digest
@@ -303,6 +302,6 @@ def prepare(run, selected_format):
                 with artifact_storage_backend().open(run.tenant_id, record.object_key) as stored, tempfile.NamedTemporaryFile() as recovered:
                     shutil.copyfileobj(stored, recovered, 1024 * 1024); recovered.flush()
                     if pin(recovered.name) != receipt['archive']:
-                        raise ValueError('Staged upload bytes differ from the immutable archive.')
+                        raise ValueError('Staged upload bytes differ from the immutable archive.') from None
                 record.mark_verified(verified_sha256=record.sha256, verified_size=record.byte_size)
         return record

@@ -1,7 +1,6 @@
 """Training configuration preflight validation, FLOP/cost estimation, and sample preview (WP-08 / TECH-016)."""
 from __future__ import annotations
 
-import math
 from typing import Any, Optional
 
 from django.core.exceptions import ValidationError

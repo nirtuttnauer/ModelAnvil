@@ -85,7 +85,7 @@ def run_pair(version,baseline,*,name,cases,seed):
     with inference.local_session(version.model_version,tenant=get_active_tenant(),project=get_active_project(),device='cpu') as session:
         for number,case in enumerate(cases):
             variants=[]
-            for recipe,compiler in zip((baseline,version),compilers):
+            for recipe,compiler in zip((baseline,version),compilers, strict=False):
                 try:
                     compiled=compiler.compile(case['variables'])
                     if not compiled.included_blocks:raise ValueError('No context blocks remain after compilation.')

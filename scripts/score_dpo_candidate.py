@@ -128,7 +128,7 @@ def main():
     baseline = score(consumer.load_candidate(args.base).eval())
     candidate = score(consumer.load_candidate(args.candidate).eval())
     losses = [-torch.nn.functional.logsigmoid(torch.tensor(beta * (c['margin'] - b['margin']))).item()
-              for b, c in zip(baseline['pairs'], candidate['pairs'])]
+              for b, c in zip(baseline['pairs'], candidate['pairs'], strict=False)]
     objective = sum(losses) / len(losses)
     checks = {'preference_accuracy_not_regressed': candidate['preference_accuracy'] >= baseline['preference_accuracy'],
               'reference_relative_preference_loss_not_regressed': objective <= math.log(2) + 1e-6,

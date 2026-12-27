@@ -2,10 +2,10 @@
 from __future__ import annotations
 from modelanvil.identity.models import Role
 
-from modelanvil.runners.evidence import evidence, training_evidence, model_evidence, evaluation_evidence, release_evidence
+from modelanvil.runners.evidence import evidence, model_evidence, evaluation_evidence
 
 from django.db import IntegrityError, transaction
-from rest_framework import serializers, viewsets
+from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 

@@ -12,12 +12,11 @@ import uuid
 import zipfile
 from xml.etree.ElementTree import ParseError
 
-from django.conf import settings
 from django.db import transaction
 from django.db.models import Max
 
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision, LineageEdge
-from modelanvil.artifacts.storage import LocalArtifactStorage, artifact_storage_backend, upload_staged_artifact
+from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 10000
@@ -154,7 +153,7 @@ def publish_prepared_dataset(dataset, artifact, *, split_seed="0", validation_pe
     backend = artifact_storage_backend()
     if artifact.storage_location_id != "local" or artifact.object_version is not None:
         raise DatasetPreparationError("Preparation currently supports only unversioned local storage artifacts.")
-    from modelanvil.data.source_import import MEDIA_TYPES, VERSION, PDF_VERSION, SourceImportError, extract_source
+    from modelanvil.data.source_import import MEDIA_TYPES, VERSION
     if artifact.media_type != {"jsonl": "application/x-ndjson", **MEDIA_TYPES}.get(source_format):
         raise DatasetPreparationError("Source format does not match the committed media type.")
     if source_format == "jsonl" and (text_field != "text" or group_field is not None):

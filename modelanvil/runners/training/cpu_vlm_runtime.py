@@ -3,7 +3,6 @@ import copy
 import sys
 
 from . import vlm_runtime as vlm
-from .vlm_runtime import SOURCE, FILE_HASHES, LORA, PACKAGES, OPTIMIZER, require_packages, observed_device, memory_observation, staged_files, validate_options, file_ref, verify_external_loadable
 from .runtime import digest
 
 RUNTIME_ID = 'modelanvil.smolvlm-cpu-lora.v1'

@@ -173,7 +173,7 @@ def add_transfer_part(
                     backend, current.tenant_id, object_key
                 )
                 if observed_sha256 != expected_sha256 or observed_size != expected_size:
-                    raise TransferConflict("A previously stored part conflicts with this upload.")
+                    raise TransferConflict("A previously stored part conflicts with this upload.") from None
                 observed = {"sha256": observed_sha256, "byte_size": observed_size}
 
             manifest = dict(current.part_manifest)
@@ -237,7 +237,7 @@ def complete_transfer(
                         backend, current.tenant_id, current.artifact.object_key
                     )
                     if sha256 != current.artifact.sha256 or byte_size != current.artifact.byte_size:
-                        raise TransferConflict("An immutable object already conflicts with this artifact.")
+                        raise TransferConflict("An immutable object already conflicts with this artifact.") from None
                     current.artifact.mark_verified(verified_sha256=sha256, verified_size=byte_size)
                     observed = {"sha256": sha256, "byte_size": byte_size}
             except TransferConflict:

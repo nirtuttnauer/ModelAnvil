@@ -186,7 +186,7 @@ def main():
         for index in range(len(PROMPTS)):
             texts = {build: [o['text'] for o in rows[build]['completions'] if o['prompt'] == index] for build in ('vulkan', 'cpu')}
             first, second = texts['vulkan'][0], texts['cpu'][0]
-            prefix = next((i for i, (a, b) in enumerate(zip(first, second)) if a != b), min(len(first), len(second)))
+            prefix = next((i for i, (a, b) in enumerate(zip(first, second, strict=False)) if a != b), min(len(first), len(second)))
             comparison.append({'prompt': index, 'vulkan_repeat_identical': len(set(texts['vulkan'])) == 1,
                                'cpu_repeat_identical': len(set(texts['cpu'])) == 1, 'vulkan_equals_cpu': first == second,
                                'common_prefix_characters': prefix, 'vulkan_text': first, 'cpu_text': second})

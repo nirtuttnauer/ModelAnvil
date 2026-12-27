@@ -16,7 +16,7 @@ from unittest.mock import MagicMock, patch
 from django.test import TestCase
 
 from modelanvil.cli.client import ModelAnvilClient, ModelAnvilClientError
-from modelanvil.cli.config import get_setting, load_config, save_config, set_setting
+from modelanvil.cli.config import get_setting, set_setting
 from modelanvil.cli.main import build_parser, main
 
 

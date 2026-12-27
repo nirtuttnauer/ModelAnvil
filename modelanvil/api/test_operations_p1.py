@@ -1,5 +1,3 @@
-from datetime import timedelta
-from decimal import Decimal
 from django.test import TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -8,8 +6,8 @@ from modelanvil.identity.models import ApiKey, Role, Team, Project, generate_api
 from modelanvil.jobs.models import Job, claim_job
 from modelanvil.jobs.executor import execute_claim
 from modelanvil.runners.training.executor import training_worker_executor
-from modelanvil.budgets.models import UsageEvent, BudgetReservation
-from modelanvil.core.models import AuditEvent, record_audit
+from modelanvil.budgets.models import UsageEvent
+from modelanvil.core.models import AuditEvent
 
 
 class OperationsP1Tests(TestCase):

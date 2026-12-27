@@ -11,9 +11,9 @@ from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.data.publication import _read_verified_input
 
-from modelanvil.runners.evidence import evidence, training_evidence, model_evidence, evaluation_evidence, release_evidence
+from modelanvil.runners.evidence import evidence, release_evidence
 
-from rest_framework import serializers, status, viewsets
+from rest_framework import serializers, status
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
@@ -297,7 +297,7 @@ class ReleaseVersionViewSet(TenantScopedViewSet):
                     run_id = serializers.UUIDField().run_validation(criterion["eval_run"])
                     evaluation = get_accessible_queryset(EvaluationRun).get(run_id=run_id)
                 except (EvaluationRun.DoesNotExist, serializers.ValidationError):
-                    raise serializers.ValidationError({"criteria": "Evaluation reference is unavailable."})
+                    raise serializers.ValidationError({"criteria": "Evaluation reference is unavailable."}) from None
                 if evaluation.candidate_model_version_id != version.model_version_id:
                     raise serializers.ValidationError({"criteria": "Evaluation must reference this candidate."})
                 criterion["eval_run"] = evaluation
