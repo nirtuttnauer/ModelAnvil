@@ -58,8 +58,8 @@ Numbers in parentheses are pull requests.
 
 ### Removed
 
-- Learning from checked answers (GRPO), on the CPU and on worker computers. Runs made with it still open with their history and trained models. If you use a CPU alignment worker, run `manage.py setup_cpu_rlhf_worker` again after the update. (PRNUM)
-- Merging adapters trained on separate computers is no longer part of the app; the code moved to `experiments/federated-adapters`. (PRNUM)
+- Learning from checked answers (GRPO), on the CPU and on worker computers. Runs made with it still open with their history and trained models. If you use a CPU alignment worker, run `manage.py setup_cpu_rlhf_worker` again after the update. (338)
+- Merging adapters trained on separate computers is no longer part of the app; the code moved to `experiments/federated-adapters`. (338)
 
 ### Changed
 - The README, the sign-in screen, Get started and shared links now tell the same short story: what ModelAnvil does, what it runs on, how to start and its limits. "Nothing leaves this machine" is gone, because a connected teacher or a model download uses the network. Developer setup, the capability table and retrieval results moved to their own pages, and every public sentence has its proof on the claims page. (336)
@@ -72,7 +72,7 @@ Numbers in parentheses are pull requests.
 - Calmer surfaces: icon-only row actions stay neutral until hovered, model hub staff picks use neutral borders with a secondary Download (the hub's Search stays the one primary action), and helper strips and forms (recipe plugins, context tips, pairing and server forms, recovery review) drop accent borders and tints.
 - Run details: the run's properties (state, progress, worker, lease, evidence, run ID) now sit in a quiet side panel beside the report on wide screens, and in a compact two-column list on phones, instead of a card or a collapsed "Run operations" section.
 
-- Every experimental feature is in [one list](docs/engineering/experiments.md) with its purpose, who decides about it and by when. A setting for an experiment that isn't in the list does nothing. (PRNUM)
+- Every experimental feature is in [one list](docs/engineering/experiments.md) with its purpose, who decides about it and by when. A setting for an experiment that isn't in the list does nothing. (338)
 - Fine-tune run history is one line per run: the name over what it trained (model, method, data), then status, verdict with loss, time and steps, with Inspect and Monitor as icon buttons. Seven runs fit where five did.
 - A calmer, denser look across the whole web app. The sidebar now sits on the same background as the page frame (dark only in the dark theme), and every page is one rounded sheet beside it. Headings are smaller and firmer, labels and table headers are no longer in capitals, tabs are pill filters, buttons and controls are flatter and 34px tall, and the ember colour is kept for the main action: tips and highlighted cards use neutral surfaces and decorative glows are gone.
 
