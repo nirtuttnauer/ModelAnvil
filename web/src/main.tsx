@@ -10,6 +10,8 @@ import { DraftScope } from './components/shared/Draft';
 import { ScreenBoundary } from './components/shell/ScreenBoundary';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { SettingsMenu } from './components/shell/SettingsMenu';
+import { useBuildsNeedingYou } from './components/shell/BuildNotices';
+import { titleWithCount } from './api/build-notices';
 import { ConnectApps } from './components/access/ConnectApps';
 import { KeyboardShortcuts } from './components/shell/KeyboardShortcuts';
 import { announce } from './components/primitives';
@@ -235,11 +237,11 @@ export function App() {
     announcedPage.current = active;
   }, [active]);
 
+  const buildsNeedingYou = useBuildsNeedingYou(token, activeProjectId || '');
   React.useEffect(() => {
-    document.title = active === 'Run Detail' && runRoute
-      ? `${t('nav.runs')} · ModelAnvil`
-      : `${navigationLabel(active)} · ModelAnvil`;
-  }, [active, runRoute, locale]);
+    const page = active === 'Run Detail' && runRoute ? t('nav.runs') : navigationLabel(active);
+    document.title = titleWithCount(`${page} · ModelAnvil`, buildsNeedingYou);
+  }, [active, runRoute, locale, buildsNeedingYou]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -447,6 +449,7 @@ export function App() {
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
             {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
+              token={token}
               tenantName={tenantName}
               organizations={organizationConnections.map((connection) => connection.organization)}
               currentOrganization={currentOrganization}

@@ -16,6 +16,11 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
+- A build that was stopped at a bad moment always carries on: after its process was killed between uploading its examples and saving that, after days of sleep in the middle of a question, after the clock was set back, and after the disk was full. It used to fail with an unrelated or internal error, or could never be carried on. (362)
+- `manage.py run_local` starts a service again when it stops, after a growing delay, instead of stopping everything. (362)
+- A build's time counts only work. Sleep, waiting for you, waiting for a busy computer and time when ModelAnvil was closed are shown apart as waiting time. (362)
+- A build says it is running as soon as it is picked up, not after the teacher model's first answer, and a build that waits for a busy computer writes one line to the log when the wait is over instead of an error for every try. (362)
 - Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (366)
 - A training file with blank answers can be used after one click that removes those rows, and a file with a message column beside a label column is mapped by itself. (366)
 - Restoring a workspace archive no longer refuses a good archive because a stored time fell in the first thousandth of a second. The larger the workspace, the more likely this was. Archives you already have restore too. (360)
@@ -26,6 +31,9 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- A build checks the computer before it starts and when it is carried on: too little free disk or a teacher that does not answer is refused at once with the reason and the fix, and tight disk space or low memory is a warning. If the disk fills up later, the build waits before training or the blind test and carries on when there is room. (362)
+- The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (362)
+- The computer stays awake while a build is working, on macOS, Windows and Linux with systemd, and may sleep again as soon as the build ends or waits for you. The screen may turn off. The build says whether the computer is kept awake and what closing a laptop's lid does. (362)
 - Build from your own examples: choose a CSV, JSON or JSONL file or a saved dataset beside the description, and the build reads the job and labels from your answers, sets real rows aside for the blind test before anything else, and trains on the rest. A teacher model writes only training rows for labels that have too few, and is never shown a row. Before the start, a check lists rows that are too long, near-copies, contradicting, unanswered or likely to hold private details, with one next step each; a fix makes a new dataset version, so it can be undone. The build page counts every row: trained on, tested on, written by a teacher, or left out and why. (366)
 - Back up your whole workspace into one folder with `python manage.py backup_workspace <folder>`: the database, trained models and every other stored file, each checked while it is copied. It works while ModelAnvil is in use, and a later backup copies only new files. With `--password` everything is encrypted and saved sign-ins are included; without one the secret key is left out and the backup says which sign-ins to set up again. For installations on SQLite. (363)
 - Restore a backup with `python manage.py restore_workspace <folder> --into <new folder>`. It builds a new workspace beside the one in use, which is never changed. A damaged, cut-short or altered backup is refused with the reason, and `check_workspace_backup` checks one without restoring it. Jobs that were running are stopped in the restored copy, and a stopped build can be carried on. (369)

@@ -3,21 +3,22 @@ import { ArchiveRestore, Bot, Keyboard, KeyRound, LogOut, Plug, RefreshCw, Setti
 import { Button } from '../ui';
 import { Menu, MenuSection } from '../primitives';
 import { ThemeControl } from './ThemeControl';
+import { BuildNotices } from './BuildNotices';
 import { t } from '../../i18n';
 import { LanguageControl } from './LanguageControl';
 
 type OrganizationOption = { tenant_id: string; name: string };
 
 /** Header settings menu: appearance, organization scope, workspace actions, API status and build identity. */
-export function SettingsMenu({ tenantName, organizations, currentOrganization, organizationDisabled, onSelectOrganization, onRefresh, isSession, connectionBusy, onConnection, onSignOut, apiStatus, onWorkspaceSettings, onConnectApps, onConnectAgents, onBackup, onShortcuts, about }: {
-  tenantName: string; organizations: OrganizationOption[]; currentOrganization: OrganizationOption | null; organizationDisabled: boolean;
+export function SettingsMenu({ token, tenantName, organizations, currentOrganization, organizationDisabled, onSelectOrganization, onRefresh, isSession, connectionBusy, onConnection, onSignOut, apiStatus, onWorkspaceSettings, onConnectApps, onConnectAgents, onBackup, onShortcuts, about }: {
+  token: string; tenantName: string; organizations: OrganizationOption[]; currentOrganization: OrganizationOption | null; organizationDisabled: boolean;
   onSelectOrganization(id: string): void; onRefresh(): void; isSession: boolean; connectionBusy: boolean; onConnection(): void; onSignOut(): void;
   apiStatus: string; onWorkspaceSettings(): void; onConnectApps?(): void; onConnectAgents?(): void; onBackup?(): void; onShortcuts?(): void; about: ReactNode;
 }) {
   const statusText = apiStatus === 'API unavailable' ? t('shell.apiUnavailable') : apiStatus === 'Checking API' ? t('shell.apiChecking') : apiStatus === 'API connected' ? t('shell.apiConnected') : apiStatus;
   const statusClass = apiStatus === 'API unavailable' ? 'offline' : apiStatus === 'Checking API' ? 'checking' : '';
   return <Menu label={t('settings.label')} icon={<Settings2 size={18} aria-hidden="true" />} className="settings-menu">
-    <MenuSection label={t('settings.appearance')}><ThemeControl /><LanguageControl /></MenuSection>
+    <MenuSection label={t('settings.appearance')}><ThemeControl /><LanguageControl /><BuildNotices token={token} /></MenuSection>
     <MenuSection label={t('settings.organization')}>
       <select aria-label={t('settings.organization')} value={currentOrganization?.tenant_id || ''} disabled={organizationDisabled} onChange={event => onSelectOrganization(event.target.value)}>
         {!currentOrganization && <option value="" disabled>{tenantName}</option>}

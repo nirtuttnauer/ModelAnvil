@@ -25,9 +25,9 @@ MAX_DATASET_BYTES = 4 * 1024 * 1024
 class ToolError(Exception):
     """A failure the agent can act on; reported as an isError tool result."""
 
-    def __init__(self, message: str, details: Any = None):
+    def __init__(self, message: str, details: Any = None, status: int | None = None):
         super().__init__(message)
-        self.message, self.details = message, details
+        self.message, self.details, self.status = message, details, status  # status: what the server answered, if it did
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class Context:
     def ok(self, method: str, path: str, step: str, **kwargs) -> Any:
         result = self.call(method, path, **kwargs)
         if not result.ok:
-            raise ToolError(f"{step} failed (HTTP {result.status}): {error_message(result.data)}", result.data)
+            raise ToolError(f"{step} failed (HTTP {result.status}): {error_message(result.data)}", result.data, result.status)
         return result.data
 
 
@@ -846,6 +846,8 @@ def _build_view(data: dict) -> dict:
         view["preview"] = result["preview"]
         view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer")}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
+    if result.get("start_warnings") and data.get("status") in ("queued", "running", "waiting"):
+        view["warnings"] = result["start_warnings"]
     if result.get("speed"):
         view["speed"] = result["speed"]
     if data.get("test_ready_at"):

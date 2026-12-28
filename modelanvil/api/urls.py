@@ -174,6 +174,7 @@ urlpatterns = [
     path("fine-tuning/drop-rows/", guided_training.GuidedSourceDropRows.as_view()),
     path("model-specs/draft/", model_specs.ModelSpecDraft.as_view()),
     path("model-builds/", model_builds.ModelBuilds.as_view()),
+    path("build-notices/", model_builds.BuildNotices.as_view()),
     path("model-builds/examples/report/", model_builds.BuildExamplesReport.as_view()),
     path("model-builds/examples/edit/", model_builds.BuildExamplesEdit.as_view()),
     path("model-builds/test-versions/", model_builds.BlindTestVersions.as_view()),

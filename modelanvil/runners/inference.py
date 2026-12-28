@@ -17,7 +17,7 @@ from modelanvil import experiments
 from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend
 from modelanvil.identity.models import check_resource_access
-from modelanvil.device_admission import device_lease
+from modelanvil.device_admission import DeviceBusy, device_lease
 
 _allocation = threading.Lock()
 # The one model kept loaded between requests (see local_session(keep_warm=True)). Guarded by _allocation.
@@ -669,7 +669,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
         from modelanvil.runners.local_execution import load_reference_bundle
         bundle, _, _ = load_reference_bundle(version, tenant=tenant, project=project)
         if not _allocation.acquire(blocking=False):
-            raise ValueError('Local inference is busy; retry after the current request finishes.')
+            raise DeviceBusy('Local inference is busy; retry after the current request finishes.')
         try:
             _evict()
             with device_lease(device):
@@ -686,7 +686,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     if plan['format'] == 'vision':
         from modelanvil.runners.vlm_inference import session as vision_session
         if not _allocation.acquire(blocking=False):
-            raise ValueError('Local inference is busy.')
+            raise DeviceBusy('Local inference is busy.')
         try:
             _evict()
             with vision_session(plan, image_id=image_id, tenant=tenant, project=project, device=device) as session:
@@ -697,7 +697,7 @@ def local_session(version, *, tenant, project, device='cpu', image_id=None, allo
     if image_id is not None:
         raise ValueError('Image input requires a supported vision model.')
     if not _allocation.acquire(blocking=False):
-        raise ValueError('Local inference is busy; retry after the current request finishes.')
+        raise DeviceBusy('Local inference is busy; retry after the current request finishes.')
 
     model, session, admission = None, {}, ExitStack()
     mx_mod = torch_mod = None
