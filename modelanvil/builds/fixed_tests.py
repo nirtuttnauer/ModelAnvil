@@ -48,7 +48,8 @@ def _suite_for(build):
     from modelanvil.runners.models import EvaluationSuite
     if build.test_version_id:
         return build.test_version.suite
-    earlier = versions(build.project).filter(suite__in=_tests_of(build)).order_by('-created_at').first()
+    # Only this model's own suite: an earlier build may have been scored on another model's test, which stays that model's.
+    earlier = versions(build.project).filter(revision_no=1, origin__model=build.name).order_by('-created_at').first()
     if earlier:
         return earlier.suite
     name = f'Blind test of {build.name}'
