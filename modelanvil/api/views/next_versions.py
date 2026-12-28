@@ -8,7 +8,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.api.views.model_builds import actor, check_can_train, check_start, detail, find as find_build, project_or_400
-from modelanvil.builds import fixes, next_version, pipeline, teachers
+from modelanvil.builds import fixes, history, next_version, pipeline, teachers
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -148,13 +148,13 @@ class NextVersion(Improving):
         if warnings := check_start(request, build):
             build.result = {**build.result, 'start_warnings': warnings}
         try:
-            build, started = self.refusing(lambda: next_version.start(build, plan, check=make))
+            with transaction.atomic():
+                build, started = self.refusing(lambda: next_version.start(build, plan, check=make))
+                if started:
+                    history.record('start', build, model=str(model.model_id), version=build.version, fixes=len(build.result['fixes']), replaced=len(build.result['replaced']))
         except BaseException:
             pipeline.revoke_key(build)
             raise
-        if started:
-            record_audit('built_model.next_version', 'model_build', build.build_id, input_snapshot={
-                'model': str(model.model_id), 'version': build.version, 'fixes': len(build.result['fixes']), 'replaced': len(build.result['replaced'])})
         return Response(detail(build), status=201 if started else 200)
 
 
@@ -176,13 +176,14 @@ class Deciding(Improving):
             raise serializers.ValidationError('A person chooses which version is live. Show them the comparison and ask them to open the model in ModelAnvil.')
         return {'name': who['name']}
 
-    def change(self, build, work):
-        """Change the build while its row is held, so two clicks act once."""
+    def change(self, build, work, record):
+        """Change the build and keep who did it while its row is held, so two clicks act once and neither is saved without the other."""
         with transaction.atomic():
             row = ModelBuild.objects.select_for_update().get(pk=build.pk)
             result = NextVersion.refusing(lambda: work(row))
             row.save()
-        return row, result
+            record(row, result)
+        return row
 
 
 class ModelBuildUse(Deciding):
@@ -196,10 +197,9 @@ class ModelBuildUse(Deciding):
         found = next_version.decision(build)
         if found and not found['live'] and not found['compare_again']:
             NextVersion.refusing(lambda: next_version.answers_one_case(build))
-        build, item = self.change(build, lambda row: next_version.use(row, actor=request.user.pk, by=who))
-        record_audit('deployment.deploy', 'model_deployment', item.deployment_id, input_snapshot={
-            'name': item.name, 'model_build': str(build.build_id), 'version': build.version, 'outcome': outcome, 'instead_of': build.result['used']['instead_of']})
-        return Response(detail(build))
+        return Response(detail(self.change(build, lambda row: next_version.use(row, actor=request.user.pk, by=who), lambda row, item: record_audit(
+            'deployment.deploy', 'model_deployment', item.deployment_id, input_snapshot={**history.facts(row), 'model_version': row.result['trained_model'],
+                                                                                         'version': row.version, 'outcome': outcome, 'instead_of': row.result['used']['instead_of']}))))
 
 
 class ModelBuildKeep(Deciding):
@@ -207,9 +207,8 @@ class ModelBuildKeep(Deciding):
 
     def post(self, request, build_id):
         who = self.person(request)
-        build, _ = self.change(find_build(build_id), lambda row: next_version.keep_current(row, actor=who))
-        record_audit('model_build.keep_current', 'model_build', build.build_id, input_snapshot={'live_version': build.result['kept']['version']})
-        return Response(detail(build))
+        return Response(detail(self.change(find_build(build_id), lambda row: next_version.keep_current(row, actor=who),
+                                           lambda row, _: history.record('keep_current', row, live_version=row.result['kept']['version']))))
 
 
 class ModelBuildCompare(Improving):
@@ -222,4 +221,5 @@ class ModelBuildCompare(Improving):
             NextVersion.refusing(lambda: next_version.compare_again(row))
             row.agent_key = pipeline.issue_key(row, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
             row.save()
+            history.record('compare_again', row, version=row.version)
         return Response(detail(row))

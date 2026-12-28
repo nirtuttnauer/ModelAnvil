@@ -22,6 +22,7 @@ from typing import Any
 from django.db import models
 from django.utils import timezone
 
+from modelanvil.core.audit_protection import HistoryProtected, ProtectedQuerySet
 from modelanvil.core.ids import uuid7
 from modelanvil.core.tenancy import get_active_tenant
 
@@ -93,12 +94,29 @@ class TenantContextModel(models.Model):
         super().save(*args, **kwargs)
 
 
-class AuditEvent(TenantContextModel):
-    """An immutable, append-only audit record of a significant action.
+class ProtectedTenantQuerySet(ProtectedQuerySet, TenantScopedQuerySet):
+    pass
 
-    Audit rows are never updated or deleted. The event captures *who* did
-    *what* to *which* resource, with a JSON snapshot of the relevant input,
-    so the audit trail is self-contained.
+
+class ProtectedTenantManager(TenantScopedManager):
+    def get_queryset(self) -> ProtectedTenantQuerySet:
+        return ProtectedTenantQuerySet(self.model, using=self._db)._apply_tenant()
+
+
+class AuditRetention(models.Model):
+    """Holds a row only inside the transaction that removes old events (core/audit_protection.py). Otherwise it is empty."""
+
+    opened_at = models.DateTimeField(auto_now_add=True)
+
+
+class AuditEvent(TenantContextModel):
+    """An append-only audit record of a significant action.
+
+    Neither this class nor the database lets a saved event be changed or
+    removed; see core/audit_protection.py for the one retention route. The
+    event captures *who* did *what* to *which* resource, with a JSON snapshot
+    of the relevant input, so the audit trail is self-contained. It points to
+    its workspace by id only, so it outlives the workspace.
     """
 
     class Action(models.TextChoices):
@@ -131,6 +149,9 @@ class AuditEvent(TenantContextModel):
     input_snapshot = models.JSONField(default=dict, blank=True)
     result = models.CharField(max_length=16, choices=[("ok", "ok"), ("denied", "denied"), ("error", "error")], default="ok")
 
+    objects = ProtectedTenantManager()
+    all_objects = models.Manager.from_queryset(ProtectedQuerySet)()
+
     class Meta:
         ordering = ("-created_at", "-id")
         indexes = [
@@ -139,6 +160,15 @@ class AuditEvent(TenantContextModel):
 
     def __str__(self) -> str:
         return f"{self.action} {self.resource_type}:{self.resource_id} by {self.actor_id}"
+
+    def save(self, *args: Any, **kwargs: Any) -> None:
+        if not self._state.adding or args or kwargs.get("force_update") or kwargs.get("update_fields") is not None:
+            raise HistoryProtected()
+        # Without this, an event that carries the id of a saved one would overwrite it.
+        super().save(**{**kwargs, "force_insert": True})
+
+    def delete(self, *args: Any, **kwargs: Any) -> None:
+        raise HistoryProtected()
 
 
 def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, system_reason=""):
