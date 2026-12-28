@@ -1,42 +1,65 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { chatModels, currentStep, deviceLabel, firstRunKey, formatClock, formatDuration, markFirstRun, memoryLabel, offersTraining, parameterLabel, preferredDevice, readFirstRun } from '../src/api/first-run.ts';
+import { chatModels, deviceLabel, dismissGuide, formatDuration, guideBuild, guideDismissed, guideState, hasWriter, memoryLabel, offersTraining, parameterLabel, resultReadyAt } from '../src/api/first-run.ts';
 
-test('first-run record survives reloads and rejects damaged values', () => {
-  assert.deepEqual(readFirstRun(null, 100), { startedAt: 100 });
-  assert.deepEqual(readFirstRun('{bad', 100), { startedAt: 100 });
-  assert.deepEqual(readFirstRun('{"startedAt":-4}', 100), { startedAt: 100 });
-  assert.deepEqual(readFirstRun('{"startedAt":50,"computerAt":60,"modelAt":10,"replyAt":"x","dismissed":true}', 100),
-    { startedAt: 50, computerAt: 60, dismissed: true });
-  assert.equal(firstRunKey('p1'), 'modelanvil_first_run_p1');
-  assert.equal(firstRunKey(null), 'modelanvil_first_run_workspace');
+const build = (status, day = 1) => ({ status, created_at: `2026-12-0${day}T10:00:00Z` });
+const at = (found = {}) => guideState({ computerReady: true, canWrite: true, builds: [], ...found }).state;
+
+test('the guide opens at the first thing that is missing', () => {
+  assert.equal(at({ computerReady: false, canWrite: false }), 'no_runtime');
+  assert.equal(at({ computerReady: false }), 'no_runtime');
+  assert.equal(at({ canWrite: false }), 'no_model');
+  assert.equal(at(), 'no_build');
+  assert.deepEqual(guideState({ computerReady: true, canWrite: true, builds: [build('waiting')] }), { step: 'build', state: 'waiting' });
 });
 
-test('a milestone keeps the first time it was reached', () => {
-  const start = { startedAt: 1000 };
-  const once = markFirstRun(start, 'replyAt', 5000);
-  assert.equal(once.replyAt, 5000);
-  assert.equal(markFirstRun(once, 'replyAt', 9000), once);
-  assert.equal(markFirstRun(start, 'modelAt', 10).modelAt, 1000);
+test('any build that started ends the guide, even while the computer is off', () => {
+  const off = { computerReady: false, canWrite: false };
+  for (const [status, state] of [['queued', 'running'], ['running', 'running'], ['waiting', 'waiting'], ['completed', 'finished'], ['failed', 'stopped']])
+    assert.equal(at({ ...off, builds: [build(status)] }), state);
+  assert.equal(at({ builds: [build('cancelled')] }), 'no_build');
+  assert.equal(at({ builds: [build('completed')], again: true }), 'no_build');
 });
 
-test('the open step is the first missing prerequisite', () => {
-  assert.equal(currentStep({ computerReady: false, hasModel: false, replied: false }), 'computer');
-  assert.equal(currentStep({ computerReady: true, hasModel: false, replied: false }), 'model');
-  // A model someone already set up is usable even while the training service is offline.
-  assert.equal(currentStep({ computerReady: false, hasModel: true, replied: false }), 'chat');
-  assert.equal(currentStep({ computerReady: true, hasModel: true, replied: true }), 'tune');
+test('the guide follows the build that needs someone, then the newest that goes on', () => {
+  assert.equal(guideBuild([build('completed', 4), build('running', 3), build('waiting', 1)]).status, 'waiting');
+  assert.equal(guideBuild([build('failed', 4), build('completed', 1)]).status, 'completed');
+  assert.equal(guideBuild([build('running', 2), build('running', 3)]).created_at, build('', 3).created_at);
+  assert.equal(guideBuild([build('cancelled')]), null);
 });
 
-test('durations and clocks read naturally', () => {
+test('the time to come back adds the writing and the training of the plan', () => {
+  const start = Date.parse('2026-12-01T10:00:00Z'), plan = { writing: { minutes: [10, 30] }, advice: { minutes: [5, 20] } };
+  const made = { created_at: '2026-12-01T10:00:00Z', plan };
+  assert.equal(resultReadyAt(made, start), start + 50 * 60_000);
+  assert.equal(resultReadyAt(made, start + 51 * 60_000), null);
+  assert.equal(resultReadyAt({ ...made, plan: { ...plan, advice: null } }, start), null);
+  assert.equal(resultReadyAt({ created_at: made.created_at }, start), null);
+});
+
+test('hiding the guide is the only thing kept on the device', () => {
+  const data = new Map(), storage = { getItem: k => data.get(k) ?? null, setItem: (k, v) => data.set(k, v), removeItem: k => data.delete(k) };
+  assert.equal(guideDismissed('p1', storage), false);
+  dismissGuide('p1', true, storage);
+  assert.equal(guideDismissed('p1', storage), true);
+  assert.equal(guideDismissed('p2', storage), false);
+  dismissGuide('p1', false, storage);
+  assert.equal(data.size, 0);
+  // Records of the earlier guide: a first reply no longer counts as finished, a hidden guide stays hidden.
+  storage.setItem('modelanvil_first_run_p1', '{"startedAt":10,"replyAt":20}');
+  assert.equal(guideDismissed('p1', storage), false);
+  storage.setItem('modelanvil_first_run_p1', '{"startedAt":10,"dismissed":true}');
+  assert.equal(guideDismissed('p1', storage), true);
+  storage.setItem('modelanvil_first_run_p1', '{bad');
+  assert.equal(guideDismissed('p1', storage), false);
+});
+
+test('durations read naturally', () => {
   const nb = text => text.replaceAll('\u00a0', ' ');
   assert.equal(nb(formatDuration(48_400)), '48 s');
   assert.equal(nb(formatDuration(161_000)), '2 min 41 s');
   assert.equal(nb(formatDuration(120_000)), '2 min');
   assert.equal(nb(formatDuration(3_900_000)), '1 h 5 min');
-  assert.equal(formatClock(42_000), '0:42');
-  assert.equal(formatClock(725_000), '12:05');
-  assert.equal(formatClock(3_729_000), '1:02:09');
 });
 
 test('hardware and model labels', () => {
@@ -62,14 +85,10 @@ test('training is offered only where it is ready', () => {
   assert.equal(offersTraining(undefined), false);
 });
 
-test('chat models and device choice', () => {
-  const models = [
-    { id: 'a', devices: [], name: 'A' },
-    { id: 'b', devices: ['cpu', 'mps:0'], load_tested_devices: ['cpu'], name: 'B' },
-    { id: 'c', devices: ['cpu'], modalities: ['image'], name: 'C' },
-  ];
+test('a chat model here or a connected one can write examples', () => {
+  const models = [{ id: 'a', devices: [], name: 'A' }, { id: 'b', devices: ['cpu', 'mps:0'], name: 'B' }, { id: 'c', devices: ['cpu'], modalities: ['image'], name: 'C' }];
   assert.deepEqual(chatModels(models).map(m => m.id), ['b']);
-  assert.equal(preferredDevice(models[1]), 'cpu');
-  assert.equal(preferredDevice({ ...models[1], load_tested_devices: [] }), 'mps:0');
-  assert.equal(preferredDevice({ id: 'x', name: 'x' }), 'cpu');
+  assert.equal(hasWriter(models), true);
+  assert.equal(hasWriter([models[0], models[2]]), false);
+  assert.equal(hasWriter([{ id: 'far', name: 'Far', owned_by: 'external-provider' }]), true);
 });

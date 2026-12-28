@@ -59,39 +59,39 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### FR-02 Check my computer
 **As a** newcomer, **I want** ModelAnvil to check my hardware for me **so that** I know what I can run before I download anything.
-- Where: `#get-started`.
+- Where: `#get-started`, the first of four steps. A new account starts here.
 - The guide says that the model runs on this computer once it is downloaded, and that Privacy and data in Settings shows what else can use the network.
-- The first step reports the accelerator (or "CPU only") and memory, and how long detection took.
+- The step reports the accelerator (or "CPU only") and memory.
 - In the desktop app, only a Mac with Apple silicon is offered the training install. With an NVIDIA GPU the step says training is being tested and is not ready yet; with an AMD or Intel GPU, or none, it says training is not supported here. Both say what still works, and neither shows an install button.
-- If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up.
-- If the service is offline but a model already exists, the guide says so and lets me keep chatting.
+- If the local service is not running, the step shows the exact command to start it and finishes by itself once the service is up. I can write the plan meanwhile.
 
-### FR-03 Get a model that fits
+### FR-03 Get a model that writes examples
 **As a** newcomer, **I want** a recommended model for my computer **so that** I don't have to judge model sizes myself.
 - Where: `#get-started`.
-- The heading says what comes first: meet a small model, then make it your own.
+- The step says what the model is for: it writes practice examples and a test from my description.
 - One model is marked "Recommended for this computer", with parameter count, licence and the device and memory it fits.
 - "Set up this model" downloads and registers it; "Choose a different model" lists the others.
-- If the model is registered but not yet loaded, the guide says it will appear as soon as it is ready.
+- With my own examples I can go on without it. A connected model also counts.
 
-### FR-04 See my first reply
-**As a** newcomer, **I want** to chat with the model right inside the guide **so that** I see a working model within minutes.
-- Where: `#get-started`.
-- Suggested prompts are offered; the reply streams in place.
-- Each reply shows time to first word, tokens and tokens per second.
-- After the first reply the guide shows the total time from sign-up to first reply.
+### FR-04 Start my first build
+**As a** newcomer, **I want** one place to say what my model should do **so that** I reach a model of my own, with or without a file.
+- Where: `#get-started`, "Say what your model should do".
+- I choose an example, a file of mine or a description. All three lead to the same plan, the same test choices and the same start button.
+- I never have to pass through a sample or a chat to use my own file. A chat with a model is offered but not required.
+- Nothing starts before I have seen the plan and the test.
 
-### FR-05 Make it mine (optional)
-**As a** newcomer, **I want** an easy first fine-tune **so that** I see how training changes the model.
-- Where: `#get-started`, "Make it yours".
-- I can try a sample dataset (teaches a friendly tone with a sign-off) or use my own examples.
-- Both paths open the guided fine-tune with the recommended model already chosen.
+### FR-05 Know when to come back
+**As a** newcomer, **I want** the guide to end with a time and a link **so that** I can leave the computer without worrying.
+- Where: `#get-started`, "Follow the build", and Home.
+- Once a build has started, the guide says around when to come back, for the test or for the result, and links to the build.
+- When the test waits for me, the build stopped or it is done, the guide says that instead, with one button to the right place.
+- "Build another model" opens the start again.
 
-### FR-06 Retire the guide when I am done
-**As a** returning user, **I want** the getting-started guide to step aside once I have succeeded **so that** it doesn't clutter my workspace.
-- The guide hides itself after a chat reply or a completed training run.
-- It stays reachable from the command palette, and "Show this guide on the overview again" brings it back.
-- "Skip for now" closes it without completing it.
+### FR-06 Find my place again
+**As a** newcomer, **I want** the guide to remember where I was **so that** a refresh, a restart or another browser does not start me over.
+- The step comes from what is saved on the server: this computer, the models and the builds.
+- Home shows the same step as its one main action until a build has started, and the build after that.
+- "Skip for now" hides the guide on Home in this browser only. It stays in search, and "Show this guide on Home again" brings it back.
 
 ---
 
@@ -165,7 +165,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-11 Let a teammate check the blind test
 **As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
-- Where: Home, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- Where: Home, "Overnight builds", "Open" on a build that waits for approval. It opens the page of its model (`#model/<id>?version=<n>`).
 - I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
 - Viewers see the same test without anything to change.
 - The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
@@ -396,7 +396,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The result is one of four, by the same rule everywhere: better than the base model, worse than the base model, no clear difference, or too few cases to tell. Better or worse needs at least 30 cases and a difference too large to be chance.
 - The scorecard says which one, what it means and what to do next. It shows both scores with the range each is likely in, who wrote the test (the teacher, a person, both, or not recorded for older builds), and "How this was tested". A test only the teacher wrote says it measures agreement with the teacher.
 - When a sorting build was held back, "Use it anyway" says why, names the result before I confirm, and the deployment history shows that a person chose it.
-- It also shows where apps can call the model, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
+- It also shows where apps can call the model, and each case with Pass or Miss. Starting a build opens the page of its model (MH-09), and recent builds on the card link to theirs; I can cancel a running build. At most 3 builds run at once.
 - If this computer is busy with a chat or another training run, the build waits and carries on by itself. After a restart it keeps the examples and answers it already has.
 - Builds run in the desktop app and with `manage.py run_local`. If nothing is working on a build, it says so and how to start it.
 - Before it starts, the build checks this computer. With too little free disk it is refused, with how much it needs, how much is free and what to do. A connected teacher must answer one short message, and the files of a teacher on this computer must all be there. When disk space is tight, or memory is low for the teacher, the build starts and says so. Carrying on checks again, for the steps that are left.
@@ -620,6 +620,16 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The run offers "Export your trained model".
 - **Limit:** GGUF conversion and merging adapter weights are not available here.
 
+### MH-09 See one model on one page
+**As a** model builder, **I want** one page for each model I built **so that** I see how good it is, whether my apps use it and what to do next without looking through runs.
+- Where: `#models`, "Models you built", or `#model/<id>?version=<n>`. Older links to a build open the same page.
+- My built models are listed apart from downloaded and other models, and one search looks through both.
+- "Current model" says in a sentence which version is live and the name apps call. A newer version that stopped, waits or is being built never hides the live one.
+- The page opens on the version that needs me, else the live one, else the newest that finished. Each state has one main action: approve the test, carry on, use the model or try it.
+- "Versions" lists every version with its result and the test it was scored on. The address keeps the model and the version, so a reload and Back stay there.
+- "Technical details" links to the training run, the model files, the dataset version, the test's fingerprint and the passport, so I never search by ID.
+- When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
+
 ---
 
 ## 9. Playground
@@ -672,9 +682,12 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-01 Deploy under a stable name
 **As an** app developer, **I want** to give a model a name my app calls **so that** I can swap models without changing my app.
-- Where: run detail, "Use it from your apps".
+- Where: the page of a built model (MH-09), "Use it in an app", or for any other run its details, "Use it from your apps".
 - I set a deployment name, optional system prompt and reply length; deploying a newer model under the same name changes what answers.
-- "Roll back to the previous model" returns to the earlier model; the last 20 changes are kept.
+- On a built model's page I type a message and get one answer, asked the same way as the blind test; a sorting model shows just its label, and the page names the version that answered.
+- From the list of models it takes at most three clicks and one copy to get a working request in Python or curl. The key is made in its own step, shown once and never kept in the browser.
+- "Change the live version" goes back to the version before after I confirm; the last 20 changes are kept. When there is no earlier version, the button is off and says why.
+- The page says who can reach the address: in the desktop app only this computer, and only while ModelAnvil is open; on a server, every computer that can reach it while it runs.
 - Responses carry `X-ModelAnvil-Deployment` so logs show which model answered.
 - A built model keeps its name for apps when I rename it, and another model with the same name gets a name of its own, so nothing takes over my apps by accident.
 
@@ -695,12 +708,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
 
-### DP-05 See what each version learned (Experimental)
+### DP-05 See what each version learned
 **As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
-- Flag: `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY`. Where: Inbox, Live deployments.
+- Where: Inbox, Live deployments.
 - A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
 - Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
-- Question and answer text is removed after the project's retention period; counts stay.
+- A deployment that was live before ModelAnvil kept this record starts with the version it served then.
+- Question and answer text is hidden and removed after the project's retention period; counts stay.
 
 ---
 
@@ -711,7 +725,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#annotation`.
 - I create a schema and guidelines, import samples (JSON or JSONL up to 1 MB and 500 samples) and open cycles of batches.
 - Protected source groups and already reviewed samples are excluded.
-- New here, I open a sample campaign from Get started ("Open labeling"), label its 12 requests and export the result without a model or a GPU.
+- New here, I open a sample campaign in Annotation, label its 12 requests and export the result without a model or a GPU.
 
 ### LA-02 Review and adjudicate
 **As a** reviewer, **I want** to accept, correct, reject or escalate each item **so that** only approved labels reach training.

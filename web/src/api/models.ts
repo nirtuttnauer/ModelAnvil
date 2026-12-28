@@ -1,7 +1,8 @@
 import type { ModelCapabilities } from './resources';
 
 /** A model family as listed by /api/v1/models/. */
-export interface Model { id?: number; model_id: string; name: string; description: string; intended_tasks: string[] }
+export interface Model { id?: number; model_id: string; name: string; description: string; intended_tasks: string[];
+  /** Made by a model build, so it is shown as a version of the model on its own page (api/built-models.ts). */ built?: boolean }
 
 /** One registered model version as listed by /api/v1/model-versions/. */
 export interface ModelVersion {

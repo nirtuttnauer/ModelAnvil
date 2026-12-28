@@ -17,6 +17,8 @@ import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
+import { built } from './areas/built.ts';
+import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -46,6 +48,7 @@ export const es: Messages = {
   'nav.budgets': 'Presupuestos', 'desc.budgets': 'Uso, reservas y políticas de gasto.',
   'nav.plugins': 'Plugins', 'desc.plugins': 'Añade herramientas, recetas, métricas y paneles desde plugins, cada uno en su propio entorno aislado.',
   'nav.audit': 'Registro de auditoría', 'desc.audit': 'Consulta quién cambió qué en este espacio de trabajo.',
+  'nav.model': 'Tu modelo', 'desc.model': 'Qué tan bueno es, si está en uso y qué hacer después.',
   'nav.resources': 'Detalles del recurso', 'desc.resources': 'Una versión exacta, su evidencia y las siguientes acciones.',
   'nav.runs': 'Detalles de la ejecución', 'desc.runs': 'Una ejecución de principio a fin: qué se entrenó, cómo fue y qué probar después.',
   'navgroup.context': 'Contexto', 'navgroup.operations': 'Operaciones',
@@ -235,7 +238,6 @@ export const es: Messages = {
   'welcome.haveInvite': '¿Tienes un código de invitación? Únete a tu equipo',
   'welcome.backToSignIn': 'Volver a iniciar sesión',
 
-  'getStarted.link': '¿Necesitas primero un modelo en este equipo?',
   'overview.reviewOnly': 'Espacio de revisión: tu rol te permite consultar la evidencia y enviar revisiones. Las acciones de configuración y entrenamiento están ocultas.',
   'overview.viewOnly': 'Espacio de solo lectura: tu rol te permite ver todos los proyectos, conjuntos de datos, ejecuciones y modelos. Los cambios están ocultos.',
   'overview.team': 'Acceso del equipo',
@@ -386,7 +388,7 @@ export const es: Messages = {
   ...column(report, 2),
   ...column(describe, 2), ...column(own, 2),
   ...column(backup, 2),
-  ...column(build, 2),
+  ...column(build, 2), ...column(built, 2), ...column(use, 2),
   ...column(passport, 2),
   ...column(live, 2), ...column(menu, 2),
 };

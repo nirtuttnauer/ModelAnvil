@@ -95,12 +95,6 @@ def expires_at(project):
     return timezone.now() + timedelta(days=max(1, int(days)))
 
 
-def purge_expired(project) -> int:
-    from modelanvil.runners.models import FailureReport
-    deleted, _ = FailureReport.all_objects.filter(project=project, expires_at__lte=timezone.now()).delete()
-    return deleted
-
-
 def current(rows):
     """Only failures inside their time limit. An expired one is gone for every reader, also before it is removed."""
     return rows.filter(expires_at__gt=timezone.now())
@@ -267,8 +261,8 @@ def _open(row):
 
 
 def train(row, *, actor, reply, max_examples):
-    """Save the corrected reply as a chat training example."""
-    from modelanvil.builds import corrections
+    """Save the corrected reply as a chat training example, for the next version of the model that answered."""
+    from modelanvil.builds import corrections, fixes
     from modelanvil.runners.models import ChatExample
     _open(row)
     build = corrections.builds_for([row]).get(row.pk)
@@ -301,6 +295,8 @@ def train(row, *, actor, reply, max_examples):
             messages=[*row.messages, {'role': 'assistant', 'content': reply.strip()}],
             model_name=(f'Fix for {row.deployment_name or row.model_name}' if (row.deployment_name or row.model_name) else 'Failure inbox fix')[:180],
             edited=True, created_by=str(actor or ''))
+        if build:
+            fixes.link(build.model, example, report=row.failure_id)
         row.status, row.outcome, row.resolved_by = 'trained', {'example_id': str(example.example_id)}, str(actor or '')
         row.save(update_fields=['status', 'outcome', 'resolved_by', 'updated_at'])
     return row

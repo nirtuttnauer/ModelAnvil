@@ -30,6 +30,7 @@ const InfrastructurePage = React.lazy(() => import('../pages/InfrastructurePage'
 const PluginsPage = React.lazy(() => import('../pages/PluginsPage').then((m) => ({ default: m.PluginsPage })));
 const ObservabilityPage = React.lazy(() => import('../pages/ObservabilityPage').then((m) => ({ default: m.ObservabilityPage })));
 const InboxPage = React.lazy(() => import('../pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const BuiltModelPage = React.lazy(() => import('../pages/BuiltModelPage').then((m) => ({ default: m.BuiltModelPage })));
 const RunDetailPage = React.lazy(() => import('../pages/RunDetailPage').then((m) => ({ default: m.RunDetailPage })));
 
 type StandardPageComponent = React.ComponentType<{ token: string; refreshKey: number }>;
@@ -43,6 +44,7 @@ const STANDARD_PAGES: Partial<Record<Page, StandardPageComponent>> = {
   Workflows: WorkflowsPage,
   Budgets: BudgetsPage,
   Models: ModelsPage,
+  'Model Detail': BuiltModelPage,
   Chat: ChatPage,
   Recipes: RecipesPage,
   Specialists: SpecialistsPage,

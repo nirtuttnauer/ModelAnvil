@@ -16,6 +16,8 @@ import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
+import { built } from './areas/built.ts';
+import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -46,6 +48,7 @@ export const en = {
   'nav.budgets': 'Budgets', 'desc.budgets': 'Usage, reservations and spending policies.',
   'nav.plugins': 'Plugins', 'desc.plugins': 'Add tools, recipes, metrics and panels from plugins, each in its own sandbox.',
   'nav.audit': 'Audit log', 'desc.audit': 'See who changed what in this workspace.',
+  'nav.model': 'Your model', 'desc.model': 'How good it is, whether it is live and what to do next.',
   'nav.resources': 'Resource details', 'desc.resources': 'One exact version, its evidence and next actions.',
   'nav.runs': 'Run details', 'desc.runs': 'One run end to end: what was trained, how it went and what to try next.',
   'navgroup.context': 'Context', 'navgroup.operations': 'Operations',
@@ -241,7 +244,6 @@ export const en = {
   'welcome.backToSignIn': 'Back to sign in',
 
   // Overview
-  'getStarted.link': 'Need a model on this computer first?',
   'overview.reviewOnly': 'Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.',
   'overview.viewOnly': 'View-only workspace: your role lets you look at every project, dataset, run and model. Changes are hidden.',
   'overview.team': 'Team access',
@@ -395,7 +397,7 @@ export const en = {
   ...column(report, 0),
   ...column(describe, 0), ...column(own, 0),
   ...column(backup, 0),
-  ...column(build, 0),
+  ...column(build, 0), ...column(built, 0), ...column(use, 0),
   ...column(passport, 0),
   ...column(live, 0), ...column(menu, 0),
 } as const;
