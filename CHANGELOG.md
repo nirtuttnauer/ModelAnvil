@@ -8,7 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (PRNUM)
+- A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (382)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
 - Every build asks who writes its examples: a model on this computer, or one outside it, with the provider, what it receives and whether it may learn from it. The choice is saved with the build, and a restart or a missing model never swaps it. Before, a build used a connected model by itself when one was allowed. Starting a build through the API or an agent now needs `teacher_model`: `this_computer`, or an id from the plan's `teachers`. (364)
 - A described build writes its blind test first, so you can approve it minutes after the start and leave. The start says how long to stay, the build says when the test should be ready, and training examples are written while it waits for you. It never trains before you approve, and leaves out training examples that repeat a corrected case. Builds that already started keep their order. (365)
@@ -40,7 +40,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
-- Every build belongs to one model and has a version number. The API lists your models with each version's score, its test and which one is live, lets you rename a model without changing the name your apps call, and joins two models when you say they are the same. Builds you already have each get their own model and keep their score and deployment. Start a build with `model` to make it the next version; agents can too. (PRNUM)
+- Every build belongs to one model and has a version number. The API lists your models with each version's score, its test and which one is live, lets you rename a model without changing the name your apps call, and joins two models when you say they are the same. Builds you already have each get their own model and keep their score and deployment. Start a build with `model` to make it the next version; agents can too. (382)
 - A model's passport, model card and details page say who wrote the rows it learned from: a teacher model, a person, or a file whose writer was not recorded, with counts that match the data. Each teacher is named with its provider, exact model, license and limits, and the page and day they were read. Unknown terms are shown as unknown, and older passports still verify. (377)
 - Each teacher shows its terms before a build starts, with a link: its license, whether it may learn from what you send, and whether its terms limit training another model on its answers. (377)
 - Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (376)
