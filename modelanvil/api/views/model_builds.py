@@ -101,8 +101,6 @@ class ModelBuilds(APIView):
         data = request.data if isinstance(request.data, dict) else {}
         if set(data) - {'spec', 'description', 'review', 'deploy', 'teacher_model', 'accept_differences', 'dataset_revision', 'test_version'} or ('spec' in data) == ('description' in data):
             raise serializers.ValidationError('Send spec or description, and optionally dataset_revision, review, deploy, teacher_model, test_version and accept_differences.')
-        if data.get('dataset_revision') and data.get('test_version'):
-            raise serializers.ValidationError({'test_version': model_spec.OWN_TEST_ONLY})
         revision = examples.find_revision(data['dataset_revision']) if data.get('dataset_revision') else None
         prepared = examples.read(revision) if revision else None
         try:
@@ -116,7 +114,9 @@ class ModelBuilds(APIView):
             raise serializers.ValidationError({'spec' if 'spec' in data else 'description': str(exc)}) from None
         if spec['task'] is None:
             raise serializers.ValidationError({'spec': ' '.join(['Choose the job first: classification, guardrail, extraction or chat.', *asked])})
-        own = examples.describe(revision, prepared, spec) if revision else None
+        project = project_or_400()
+        version = chosen_test(project, data.get('test_version'), spec)
+        own = examples.describe(revision, prepared, spec, fixed_tests.asked(project, spec['name'], version.pk) if version else None) if revision else None
         if stop := next((item for item in own['checks'] if item['severity'] == 'blocking'), None) if own else None:
             raise serializers.ValidationError({'dataset_revision': stop['message']})
         review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
@@ -128,8 +128,6 @@ class ModelBuilds(APIView):
         accepted = data.get('accept_differences', [])
         if not isinstance(accepted, list) or not all(isinstance(key, str) for key in accepted):
             raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
-        project = project_or_400()
-        version = chosen_test(project, data.get('test_version'), spec)
         planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
         plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy, own=own,
                                fixed=fixed_tests.view(version) if version else None)

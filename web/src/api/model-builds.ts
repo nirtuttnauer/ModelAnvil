@@ -25,8 +25,9 @@ export type BuildSummary = {
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
   source?: ExampleSource | null; split?: RowSplit | null;
 };
-/** What happened to every row of the person's examples: `train`, `test` and `dropped` add up to `file_rows`; `teacher` rows come on top. */
-export type RowSplit = { file_rows: number; train: number; test: number; teacher: number; dropped: Partial<Record<DropReason, number>> };
+/** What happened to every row of the person's examples: `train`, `test` and `dropped` add up to `file_rows`; `teacher` rows come on top.
+ * With `fixed_test` the build is scored on an approved test, so no row is set aside. */
+export type RowSplit = { file_rows: number; train: number; test: number; teacher: number; fixed_test?: boolean; dropped: Partial<Record<DropReason, number>> };
 export type DropReason = 'no_answer' | 'conversation' | 'unknown_label' | 'too_long' | 'contradiction' | 'copy' | 'reserved' | 'removed_before' | 'repeats_test';
 /** The exact dataset version a build was started from. */
 export type ExampleSource = { dataset_id: string; dataset_name: string; revision_id: string; revision_no: number };

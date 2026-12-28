@@ -901,14 +901,16 @@ def describe_model(ctx, args):
                        "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples."},
        "dataset_revision": {"type": "integer", "minimum": 1,
                             "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set "
-                                           "aside as the blind test when there are enough; a teacher only fills labels with too few rows and never sees a row."},
+                                           "aside as the blind test when there are enough, or none when test_version names an approved test; a teacher only fills "
+                                           "labels with too few rows and never sees a row."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
        "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
        "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
                               "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
                                              "as describe_model's next line gives them."},
        "test_version": {**UUID, "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same "
-                                              "questions. Its labels must match the spec. Leave out to write a new test."},
+                                              "questions. Its labels must match the spec. With dataset_revision, rows that repeat its cases are left out of training. "
+                                              "Leave out for a new test."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used."}},
       required=())

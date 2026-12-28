@@ -39,6 +39,6 @@ def source_of(revision):
             'mapping': (recipe.get('extraction') or {}).get('source_mapping') or {'mode': 'auto'}}
 
 
-def describe(revision, prepared, spec):
+def describe(revision, prepared, spec, asked=None):
     from modelanvil.runners.training.managed import guided_tokenizer
-    return {'source': source_of(revision), **own_data.view(prepared, spec, guided_tokenizer())}
+    return {'source': source_of(revision), **own_data.view(prepared, spec, guided_tokenizer(), asked)}

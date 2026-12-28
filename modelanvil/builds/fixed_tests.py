@@ -39,9 +39,9 @@ def cases_of(version):
              'author': case['author']} for case in version.cases]
 
 
-def _tests_of(build):
+def _tests_of(project, name):
     """The suites that hold tests of this model: every one a build with this name in the project was scored on."""
-    return ModelBuild.all_objects.filter(project_id=build.project_id, name=build.name, test_version__isnull=False).values('test_version__suite')
+    return ModelBuild.all_objects.filter(project=project, name=name, test_version__isnull=False).values('test_version__suite')
 
 
 def _suite_for(build):
@@ -93,10 +93,15 @@ def find(project, version_id, spec):
     return version
 
 
+def asked(project, name, version_id):
+    """Every message the fixed tests of the model with this name ask, and those of the test it is scored on, in all their versions."""
+    fixed = versions(project).filter(Q(suite__in=_tests_of(project, name)) | Q(suite__versions=version_id)).distinct()
+    return [case['input_prompt'] for version in fixed for case in version.cases]
+
+
 def kept_apart(build):
     """Every message this model's training must not repeat: its own test's, and those of all versions of its earlier tests."""
-    fixed = versions(build.project).filter(Q(suite__in=_tests_of(build)) | Q(suite__versions=build.test_version_id)).distinct()
-    return [case['input'] for case in build.test_cases] + [case['input_prompt'] for version in fixed for case in version.cases]
+    return [case['input'] for case in build.test_cases] + asked(build.project, build.name, build.test_version_id)
 
 
 def times_used(version):

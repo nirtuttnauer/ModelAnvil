@@ -78,9 +78,17 @@ def is_busy(exc):
 
 def use_version(build, version):
     """Give a new build a fixed test instead of letting the teacher write one. With review on, a person can still change it,
-    which makes a new version; without, the approval it already has counts."""
+    which makes a new version; without, the approval it already has counts. A build from the person's own rows still has its
+    test step, where it finds the rows the test already asks (``hold_out_own``)."""
     build.test_version, build.test_cases = version, fixed_tests.cases_of(version)
-    _next(build, 'test', 'skipped', f'Uses version {version.revision_no} of "{version.suite.name}": {version.cases_count} cases.')
+    if build.source:
+        _step(build, 'test')['title'] = 'Use an approved blind test'
+    else:
+        _next(build, 'test', 'skipped', _uses(version))
+
+
+def _uses(version):
+    return f'Uses version {version.revision_no} of "{version.suite.name}": {version.cases_count} cases.'
 
 
 def initial_steps(task, *, own=False):
@@ -533,7 +541,7 @@ def acting_for(build):
         set_active_project(before[1])
 
 
-def own_rows(build):
+def own_rows(build, asked=None):
     """The rows of the exact dataset version this build was started from, examined for its spec."""
     from modelanvil.api.resource_inspection import prepared_manifest
     from modelanvil.runners.training.managed import guided_tokenizer
@@ -545,22 +553,29 @@ def own_rows(build):
             prepared = prepared_manifest(revision)
     except (ValueError, OSError) as exc:
         raise StepError(f'The examples could not be read. {exc if isinstance(exc, ValueError) else ""}'.strip()) from None
-    return own_data.examine(prepared, build.spec, guided_tokenizer())
+    return own_data.examine(prepared, build.spec, guided_tokenizer(), asked=asked)
 
 
 def hold_out_own(build):
-    """Set the blind test aside from the person's rows. Every case is one of their rows; the teacher's are never in it."""
-    seen = own_rows(build)
+    """Set the blind test aside from the person's rows. Every case is one of their rows; the teacher's are never in it.
+
+    A build started on an approved test keeps that test: its rows are all for training, without those the test asks."""
+    fixed = build.test_version  # only a build started on a test has one this early; others get theirs at the approval
+    seen = own_rows(build, fixed_tests.kept_apart(build) if fixed else None)
     stop = next((item for item in own_data.checks(seen, build.spec) if item['severity'] == 'blocking'), None)
     if stop:
         raise StepError(stop['message'])
     sorting = build.spec['task'] in own_data.SORTING
-    build.test_cases = blind_test.numbered([{'input': row['input'], 'expected': row['answer'], 'target': row['answer'] if sorting else 'help', 'author': 'person',
-                         'row': row['row']} for row in seen['test']])
+    if not fixed:
+        build.test_cases = blind_test.numbered([{'input': row['input'], 'expected': row['answer'], 'target': row['answer'] if sorting else 'help', 'author': 'person',
+                             'row': row['row']} for row in seen['test']])
     split = {**seen['split'], 'teacher': 0, 'fill': seen['fill']}
     build.result = {**build.result, 'split': split, 'split_rows': {side: [row['id'] for row in seen[side]] for side in ('train', 'test')}}
     dropped = sum(split['dropped'].values())
     left_out = f' {dropped} left out.' if dropped else ''
+    if fixed:
+        _next(build, 'test', note=f'{_uses(fixed)} {split["train"]} of your {split["file_rows"]} rows are for training.{left_out}')
+        return
     short = '' if split['test'] >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
     _next(build, 'test', note=f'{split["test"]} of your {split["file_rows"]} rows set aside for the blind test; {split["train"]} for training.{left_out}{short}')
 
@@ -570,15 +585,9 @@ def own_training_rows(build):
 
     A person may have corrected or added cases since the split, and an earlier build of this model may have been tested on a row."""
     chosen = set(build.result['split_rows']['train'])
-    cases = fixed_tests.kept_apart(build)
-    words = [teacher.words_in(case) for case in cases]
-    train, repeated = [], []
-    for row in own_rows(build)['rows']:
-        if row['id'] in chosen:
-            mine = teacher.words_in(row['input'])
-            copy = any(teacher.same_words(row['input'], case) for case in cases) or any(teacher.overlap(mine, other) >= teacher.NEAR_COPY for other in words)
-            (repeated if copy else train).append(row)
-    return train, repeated
+    rows = [row for row in own_rows(build)['rows'] if row['id'] in chosen]
+    repeats = own_data.repeating(rows, fixed_tests.kept_apart(build))
+    return [row for row in rows if row['row'] not in repeats], [row for row in rows if row['row'] in repeats]
 
 
 def link_source(build):
@@ -645,7 +654,7 @@ def step_train(build, ctx):
                 removed += len(repeated)
                 if repeated:
                     split = build.result['split']
-                    build.result = {**build.result, 'split': {**split, 'train': len(rows), 'dropped': {**split['dropped'], 'repeats_test': len(repeated)}}}
+                    build.result = {**build.result, 'split': {**split, 'train': len(rows), 'dropped': {**split['dropped'], 'repeats_test': split['dropped'].get('repeats_test', 0) + len(repeated)}}}
                 build.result = {**build.result, 'split': {**build.result['split'], 'teacher': len(train)}}
                 train, content = [*rows, *train], own_data.training_records(rows, train)
             if removed:

@@ -360,15 +360,16 @@ def writing(spec, pace=None, own=None, fixed=None):
             'test_minutes': [round(test * low / 60, 1), round(test * high / 60, 1)]}
 
 
-OWN_TEST_ONLY = 'A build from your own examples sets its blind test aside from them. Send dataset_revision or test_version, not both.'
-
-
-def own_steps(own, writer, write, minutes):
-    """The first steps of a build from the person's own rows: the blind test comes out of the file before anything is written."""
+def own_steps(own, writer, write, minutes, fixed=None):
+    """The first steps of a build from the person's own rows: the blind test comes out of the file before anything is written,
+    unless the build is scored on an approved test."""
     split = own['split']
     left_out = sum(split['dropped'].values())
+    repeats = split['dropped'].get('repeats_test', 0)
     return {
-        'test': {'title': 'Set aside a blind test from your examples',
+        'test': {'detail': f'Version {fixed["version"]} of "{fixed["name"]}", {fixed["cases"]} cases. The model is scored on the same questions as the ones before it. '
+                           + (f'{repeats} of your rows match its cases, so they are left out of training.' if repeats else 'None of your rows match its cases.')} if fixed else
+                {'title': 'Set aside a blind test from your examples',
                  'detail': f'{split["test"]} of your {split["file_rows"]} rows are set aside, spread over the labels. Training never sees them, and no teacher model does.'
                            + (f' {left_out} rows are left out; the check of your examples says why.' if left_out else '')},
         'approve': {'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it. The build trains once you approve.'},
@@ -450,7 +451,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
           'detail': 'Served behind an OpenAI-compatible endpoint only if it scored better than the base model. The previous version stays one click away.'}),
     ]
     if own:
-        changed = own_steps(own, writer, write, (write_low, write_high))
+        changed = own_steps(own, writer, write, (write_low, write_high), fixed)
         steps = [{**step, **changed.get(step['id'], {})} for step in steps]
         train = next(step for step in steps if step['id'] == 'train')
         train['detail'] = (f'{base["name"]} learns from {own["split"]["train"]} of your rows' + (f' and {own["split"]["teacher"]} written ones' if own['split']['teacher'] else '')
