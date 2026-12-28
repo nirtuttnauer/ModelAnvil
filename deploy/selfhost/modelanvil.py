@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Standard-library installer/controller for a verified, provisioned local Docker release."""
 import argparse
+from contextlib import contextmanager
 import getpass
 import hashlib
 import json
@@ -16,15 +17,59 @@ import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import urllib.request
 import uuid
 import webbrowser
 
 FILES={'modelanvil.py','compose.yaml','reference.json','README.md','LICENSE','requirements.selfhost.lock.txt','images.tar'}
+BACKED_UP=('database.dump','artifacts.tar','.env','instance.json')
+MINIMUM_PASSWORD=10
+# Runs inside the release's own API image, without a network, because this controller has only Python's standard
+# library. Every release image since 0.1.0 has the `cryptography` package. The first line of the input holds the
+# password, so it never shows in a process list, an environment or a file. AES-256-GCM in 1 MiB blocks; the key comes
+# from the password and a random salt per file (scrypt). A block's nonce holds its number and whether it is the last,
+# and the backup's ID and the file's name are authenticated with it: nothing can be changed, cut off or swapped.
+SEALER=r'''
+import json,os,sys
+from cryptography.exceptions import InvalidTag
+from cryptography.hazmat.primitives.ciphers.aead import AESGCM
+from cryptography.hazmat.primitives.kdf.scrypt import Scrypt
+source,out=sys.stdin.buffer,sys.stdout.buffer
+MAGIC,BLOCK=b'MASEALED1',1024*1024
+ask=json.loads(source.readline())
+seal=ask['action']=='seal'
+if seal:
+    salt=os.urandom(16);out.write(MAGIC+salt)
+else:
+    header=source.read(len(MAGIC)+16);salt=header[len(MAGIC):]
+    if not header.startswith(MAGIC) or len(salt)!=16:sys.exit(3)
+box=AESGCM(Scrypt(salt=salt,length=32,n=2**17,r=8,p=1).derive(ask['password'].encode()))
+size=BLOCK if seal else BLOCK+16
+number,block=0,source.read(size)
+while True:
+    following=source.read(size)
+    nonce=number.to_bytes(11,'big')+(b'\0' if following else b'\1')
+    try:out.write((box.encrypt if seal else box.decrypt)(nonce,block,ask['purpose'].encode()))
+    except InvalidTag:sys.exit(3)
+    if not following:break
+    number,block=number+1,following
+out.flush()
+'''
 
 
 class InstallError(ValueError):pass
+class CannotOpen(InstallError):pass
+
+
+def new_password(from_stdin):
+    if from_stdin:value=sys.stdin.readline().rstrip('\r\n')
+    else:
+        value=getpass.getpass(f'New backup password ({MINIMUM_PASSWORD}+ characters): ')
+        if getpass.getpass('The same password again: ')!=value:raise InstallError('The two passwords differ. Nothing was changed.')
+    if len(value)<MINIMUM_PASSWORD:raise InstallError(f'Use a backup password of at least {MINIMUM_PASSWORD} characters. Nothing was changed.')
+    return value
 
 
 def sha(path):
@@ -134,6 +179,55 @@ class Instance:
             info=json.loads(self.call(['image','inspect',identifier],timeout=5))[0]
             if info['Id']!=identifier or info['Architecture']!=manifest['architecture'] or info['Os']!='linux':raise InstallError('Release image identity/platform differs from its manifest.')
 
+    def sealer(self,image,**streams):
+        return subprocess.Popen([*self.docker,'run','--rm','-i','--pull','never','--network','none','--read-only','--cap-drop','ALL',
+            '--security-opt','no-new-privileges','--memory','512m',image,'python','-c',SEALER],stdin=subprocess.PIPE,env=self.env,**streams)
+
+    @contextmanager
+    def sealed_file(self,image,password,purpose,path):
+        """A stream whose content lands encrypted in ``path``. The readable content is never written to disk."""
+        with open(path,'wb',opener=lambda p,flags:os.open(p,flags|os.O_EXCL,0o600)) as target,tempfile.TemporaryFile() as diagnostic:
+            process=self.sealer(image,stdout=target,stderr=diagnostic)
+            try:
+                process.stdin.write(json.dumps({'action':'seal','password':password,'purpose':purpose}).encode()+b'\n');process.stdin.flush()
+                yield process.stdin
+                process.stdin.close()
+                if process.wait(timeout=3600):raise InstallError('The backup could not be encrypted: '+path.name)
+            except (BrokenPipeError,subprocess.TimeoutExpired):raise InstallError('The backup could not be encrypted: '+path.name) from None
+            finally:self.end(process)
+
+    @contextmanager
+    def opened_file(self,image,password,purpose,path):
+        """The readable content of an encrypted file, as a stream. Leaving the block raises if any of it was not as written."""
+        with path.open('rb') as source,tempfile.TemporaryFile() as diagnostic:
+            process=self.sealer(image,stdout=subprocess.PIPE,stderr=diagnostic)
+            def feed():
+                try:
+                    process.stdin.write(json.dumps({'action':'open','password':password,'purpose':purpose}).encode()+b'\n')
+                    shutil.copyfileobj(source,process.stdin,1024**2)
+                except (OSError,ValueError):pass  # the exit code says why
+                finally:
+                    try:process.stdin.close()
+                    except OSError:pass
+            feeder=threading.Thread(target=feed,daemon=True);feeder.start()
+            try:
+                yield process.stdout
+                # Read what the block left over, so a tail that was changed is noticed too.
+                while process.stdout.read(1024**2):pass
+                code=process.wait(timeout=60);feeder.join(60)
+                if code==3:raise CannotOpen('The password is wrong, or this file was changed: '+path.name)
+                if code:raise InstallError('The backup could not be decrypted: '+path.name)
+            finally:self.end(process)
+
+    @staticmethod
+    def end(process):
+        if process.poll() is None:process.kill()
+        process.wait()
+        for stream in (process.stdin,process.stdout):
+            try:
+                if stream:stream.close()
+            except OSError:pass
+
     def start(self):
         self.compose('up','-d','--wait','--wait-timeout','120','db','api','worker','reconciler','web')
         ca=self.root/'ca.crt'
@@ -179,7 +273,7 @@ class Instance:
         self.environment(manifest,**options,secrets_from=self.private_secrets(self.root/'.env'))
         self.launchers();return self.start()
 
-    def backup(self,destination,*,restart=True):
+    def backup(self,destination,*,restart=True,password=None):
         if destination.exists():raise InstallError('Use a new backup directory so previous recovery points survive.')
         destination.mkdir(parents=True,mode=0o700)
         self.compose('stop','web','api','worker','reconciler')
@@ -187,34 +281,45 @@ class Instance:
         try:
             self.compose('run','--rm','-T','--no-deps','migrate','python','-c',
                 "import django;django.setup();from modelanvil.jobs.models import Job;assert not Job.all_objects.filter(status__in=['queued','running','interrupted']).exists(),'Wait for or cancel active jobs before backing up.'")
-            with open(destination/'database.dump','wb',opener=lambda p,flags:os.open(p,flags,0o600)) as stream:
+            identifier=uuid.uuid4().hex;ending='.sealed' if password else ''
+            image=read_json(self.root/'release/release.json')['images']['api'] if password else None
+            def writing(name):
+                if password:return self.sealed_file(image,password,identifier+':'+name,destination/(name+ending))
+                return open(destination/name,'wb',opener=lambda p,flags:os.open(p,flags,0o600))
+            with writing('database.dump') as stream:
                 self.compose('exec','-T','db','pg_dump','-U','modelanvil','-d','modelanvil','-Fc',output=stream)
-            with open(destination/'artifacts.tar','wb',opener=lambda p,flags:os.open(p,flags,0o600)) as stream:
+            with writing('artifacts.tar') as stream:
                 self.compose('run','--rm','-T','--no-deps','migrate','tar','-C','/app/storage/artifacts','-cf','-','.',output=stream)
-            shutil.copy2(self.root/'.env',destination/'.env');shutil.copy2(self.root/'instance.json',destination/'instance.json')
-            write_json(destination/'backup.json',{'schema_version':'modelanvil.selfhost-backup.v1','release':self.state['version'],
-                'files':{n:sha(destination/n) for n in ('database.dump','artifacts.tar','.env','instance.json')}})
+            for name in ('.env','instance.json'):
+                with writing(name) as stream:stream.write((self.root/name).read_bytes())
+            # Older controllers refuse the v2 name instead of misreading an encrypted backup.
+            write_json(destination/'backup.json',{'schema_version':'modelanvil.selfhost-backup.v'+('2' if password else '1'),'release':self.state['version'],
+                **({'protection':'scrypt-aes256gcm-1','id':identifier} if password else {}),
+                'files':{n+ending:sha(destination/(n+ending)) for n in BACKED_UP}})
             completed=True
         finally:
             if restart or not completed:self.start()
-        return {'backup':str(destination),'verified_checksums':4,'contains_private_identity_and_credentials':True}
+        return {'backup':str(destination),'verified_checksums':4,'contains_private_identity_and_credentials':True,'password_protected':bool(password)}
 
     def container_status(self):
         raw=self.compose('ps','--format','json').decode().strip()
         if not raw:return []
         return json.loads(raw) if raw.startswith('[') else [json.loads(line) for line in raw.splitlines()]
 
-    def private_secrets(self,path):
-        values=dict(line.split('=',1) for line in path.read_text().splitlines() if '=' in line)
+    def private_secrets(self,path):return self.parse_secrets(path.read_text())
+
+    @staticmethod
+    def parse_secrets(text):
+        values=dict(line.split('=',1) for line in text.splitlines() if '=' in line)
         result={k:values.get(k,'') for k in ('DJANGO_SECRET_KEY','POSTGRES_PASSWORD')}
         if any(not re.fullmatch(r'[A-Za-z0-9_-]{32,128}',v) for v in result.values()):raise InstallError('The private instance secrets are invalid.')
         return result
 
-    def upgrade(self,source,backup):
+    def upgrade(self,source,backup,password=None):
         manifest=release(source);self.load_images(manifest,directory=source)
         if manifest['version']==self.state['version']:raise InstallError('This release is already installed.')
         staged=self.root/('.release-staging-'+uuid.uuid4().hex[:8]);shutil.copytree(source,staged);release(staged)
-        self.backup(backup,restart=False)
+        self.backup(backup,restart=False,password=password)
         previous=self.root/'release-history'/(self.state['version']+'-'+uuid.uuid4().hex[:8]);previous.parent.mkdir(exist_ok=True)
         private=self.private_secrets(self.root/'.env');options={k:self.state[k] for k in ('host','bind','http_port','https_port')}
         shutil.move(str(self.root/'release'),str(previous));shutil.move(str(staged),str(self.root/'release'))
@@ -224,7 +329,7 @@ class Instance:
         except Exception as error:
             reason=str(error) if isinstance(error,InstallError) else type(error).__name__
             progress={'old_release':str(previous)}
-            try:self.roll_back(previous,backup,private,options,manifest['version'],progress)
+            try:self.roll_back(previous,backup,private,options,manifest['version'],progress,password)
             except Exception as second:
                 detail=str(second) if isinstance(second,InstallError) else type(second).__name__
                 # Name where the releases are now: the rollback may already have moved them.
@@ -235,7 +340,7 @@ class Instance:
         result['previous_release_retained']=str(previous);result['backup']=str(backup)
         return result
 
-    def roll_back(self,previous,backup,private,options,failed_version,progress=None):
+    def roll_back(self,previous,backup,private,options,failed_version,progress=None,password=None):
         """Put back the release and database from just before a failed upgrade.
 
         The paired backup was taken with writes stopped, so restoring it also
@@ -254,34 +359,57 @@ class Instance:
         # migrations added would stay behind (and their foreign keys would block dropping the old ones).
         self.compose('exec','-T','db','psql','-U','modelanvil','-d','modelanvil','-v','ON_ERROR_STOP=1','-c',
                      'DROP SCHEMA public CASCADE; CREATE SCHEMA public;')
-        with (backup/'database.dump').open('rb') as stream:
+        with self.reading(backup,'database.dump',old,password) as stream:
             self.compose('exec','-T','db','pg_restore','-U','modelanvil','-d','modelanvil','--exit-on-error','--no-owner',input_file=stream,timeout=3600)
         self.start()
         history=self.state.setdefault('failed_upgrades',[]);history.append({'version':failed_version,'release_retained':str(failed),'at':int(time.time())})
         write_json(self.root/'instance.json',self.state)
 
-    def restore(self,backup,source,options):
+    def reading(self,backup,name,manifest,password):
+        if not password:return (backup/name).open('rb')
+        saved=read_json(backup/'backup.json')
+        return self.opened_file(manifest['images']['api'],password,saved['id']+':'+name,backup/(name+'.sealed'))
+
+    @staticmethod
+    def protected(backup):
+        """Whether a backup asks for a password."""
+        return read_json(backup/'backup.json').get('schema_version')=='modelanvil.selfhost-backup.v2'
+
+    def restore(self,backup,source,options,password=None):
         if self.root.exists():raise InstallError('Restore requires a new directory and isolated Docker project; live data is never overwritten.')
         manifest=release(source);saved=read_json(backup/'backup.json')
-        names={'database.dump','artifacts.tar','.env','instance.json'}
-        if (saved.get('schema_version')!='modelanvil.selfhost-backup.v1' or saved.get('release')!=manifest['version'] or set(saved.get('files',{}))!=names):
+        version=saved.get('schema_version');protected=version=='modelanvil.selfhost-backup.v2'
+        names={name+('.sealed' if protected else '') for name in BACKED_UP}
+        if (version not in ('modelanvil.selfhost-backup.v1','modelanvil.selfhost-backup.v2') or saved.get('release')!=manifest['version'] or set(saved.get('files',{}))!=names
+                or (protected and (saved.get('protection')!='scrypt-aes256gcm-1' or not re.fullmatch(r'[a-f0-9]{32}',str(saved.get('id')))))):
             raise InstallError('Use the complete verified backup and its matching release.')
         for name in names:
             path=backup/name
             if path.is_symlink() or not path.is_file() or sha(path)!=saved['files'][name]:raise InstallError('Backup checksum failed: '+name)
+        if protected:
+            if not password:raise InstallError('This backup has a password. Nothing was changed.')
+            self.load_images(manifest,directory=source)
+        def reading(name):return self.reading(backup,name,manifest,password if protected else None)
+        # Everything is read to its end once before anything is created.
+        try:
+            with reading('.env') as stream:secret=stream.read(65536)
+        except CannotOpen:raise InstallError('That password does not open this backup. Nothing was changed.') from None
         import tarfile
         from pathlib import PurePosixPath
-        with tarfile.open(backup/'artifacts.tar','r:') as archive:
+        with reading('artifacts.tar') as stream,tarfile.open(fileobj=stream,mode='r|') as archive:
             for member in archive:
                 path=PurePosixPath(member.name)
                 if path.is_absolute() or '..' in path.parts or not (member.isdir() or member.isfile()):raise InstallError('Artifact backup contains an unsafe path or link.')
-        private=self.private_secrets(backup/'.env')
+        with reading('database.dump') as stream:
+            while stream.read(1024**2):pass
+        with reading('instance.json') as stream:state=json.loads(stream.read(65536))
+        private=self.parse_secrets(secret.decode())
         self.root.mkdir(parents=True,mode=0o700);self.root.chmod(0o700);shutil.copytree(source,self.root/'release')
-        self.state=read_json(backup/'instance.json');self.state['compose_project']='modelanvil-local-'+uuid.uuid4().hex[:12]
+        self.state=state;self.state['compose_project']='modelanvil-local-'+uuid.uuid4().hex[:12]
         self.environment(manifest,host=options.host,bind=options.bind,http_port=options.http_port,https_port=options.https_port,secrets_from=private)
         self.load_images(manifest);self.compose('up','-d','--wait','--wait-timeout','60','db')
-        with (backup/'database.dump').open('rb') as stream:self.compose('exec','-T','db','pg_restore','-U','modelanvil','-d','modelanvil','--exit-on-error','--no-owner',input_file=stream)
-        with (backup/'artifacts.tar').open('rb') as stream:self.compose('run','--rm','-T','--no-deps','migrate','tar','-C','/app/storage/artifacts','-xf','-',input_file=stream)
+        with reading('database.dump') as stream:self.compose('exec','-T','db','pg_restore','-U','modelanvil','-d','modelanvil','--exit-on-error','--no-owner',input_file=stream)
+        with reading('artifacts.tar') as stream:self.compose('run','--rm','-T','--no-deps','migrate','tar','-C','/app/storage/artifacts','-xf','-',input_file=stream)
         self.compose('run','--rm','-T','migrate');self.launchers();return self.start()
 
     def diagnostics(self):
@@ -301,6 +429,8 @@ def main():
         if name=='upgrade':item.add_argument('--release',type=Path,required=True);item.add_argument('--backup',type=Path,required=True)
         if name=='start':item.add_argument('--open',action='store_true')
         if name=='backup':item.add_argument('--output',type=Path,required=True)
+        if name in ('backup','upgrade'):item.add_argument('--password',action='store_true',help='Ask for a password and encrypt the backup with it. A forgotten password can not be recovered.')
+        if name in ('backup','upgrade','restore'):item.add_argument('--password-stdin',action='store_true',help='Read the backup password from the first line of the input instead of asking.')
         if name in ('example','import-reference'):item.add_argument('--name',required=True)
         if name=='import-reference':item.add_argument('--file',type=Path,required=True);item.add_argument('--license',required=True)
     args=parser.parse_args();instance=Instance(args.directory)
@@ -308,14 +438,19 @@ def main():
         if args.credentials_stdin:credentials=json.loads(sys.stdin.buffer.read(8193))
         else:credentials={'email':input('Owner email: '),'name':input('Workspace name: '),'password':getpass.getpass('New owner password (12+ characters): ')}
         result=instance.install(args.release.resolve(),credentials,args) if args.action=='install' else instance.initialize(credentials)
-    elif args.action=='restore':result=instance.restore(args.backup.resolve(),args.release.resolve(),args)
-    elif args.action=='upgrade':result=instance.upgrade(args.release.resolve(),args.backup.resolve())
+    elif args.action=='restore':
+        backup,password=args.backup.resolve(),None
+        if instance.protected(backup):password=sys.stdin.readline().rstrip('\r\n') if args.password_stdin else getpass.getpass('Backup password: ')
+        result=instance.restore(backup,args.release.resolve(),args,password)
+    elif args.action in ('backup','upgrade'):
+        password=new_password(args.password_stdin) if args.password or args.password_stdin else None
+        if args.action=='backup':result=instance.backup(args.output.resolve(),password=password)
+        else:result=instance.upgrade(args.release.resolve(),args.backup.resolve(),password)
     elif args.action=='start':
         result=instance.start()
         if args.open:webbrowser.open(instance.state['origin'])
     elif args.action=='stop':instance.compose('stop');result={'stopped':True,'user_data_retained':True}
     elif args.action=='uninstall':instance.compose('down');result={'containers_removed':True,'user_data_and_volumes_retained':True,'directory':str(instance.root)}
-    elif args.action=='backup':result=instance.backup(args.output.resolve())
     elif args.action in ('example','import-reference'):
         path=instance.root/'release/reference.json' if args.action=='example' else args.file.resolve()
         if args.action=='example':release(instance.root/'release')
