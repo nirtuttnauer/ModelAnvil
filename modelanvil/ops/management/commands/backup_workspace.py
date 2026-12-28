@@ -13,8 +13,7 @@ from modelanvil.ops.workspace_backup.create import create_backup
 
 class Command(BaseCommand):
     help = ('Back up the whole workspace into a folder. It works while ModelAnvil is in use, and a later backup into the '
-            'same folder copies only new files. Without a password, saved sign-ins are left out. '
-            'There is no command yet that restores a backup. ' + console.EXIT_CODES)
+            'same folder copies only new files. Without a password, saved sign-ins are left out. ' + console.EXIT_CODES)
 
     def add_arguments(self, parser):
         parser.add_argument('folder', type=Path, help='An empty or new folder, or the folder of an earlier backup.')
@@ -46,7 +45,6 @@ class Command(BaseCommand):
         if result['repaired_files']:
             self.stdout.write(self.style.WARNING(f'{result["repaired_files"]} stored files in the folder were damaged and have been copied again. '
                                                  'Check the disk that holds the folder.'))
-        self.stdout.write('This version can\'t restore a backup yet, so keep the original too.')
         left_out = result['not_included']
         if left_out['secret_key']:
             self.stdout.write(self.style.WARNING(

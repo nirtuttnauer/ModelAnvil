@@ -52,7 +52,7 @@ class Progress:
             if stage == 'check':
                 self.stream.write('Reading older stored files again, once a month…')
             if not total:
-                self.stream.write({'database': 'Copying the database…'}.get(stage, f'{stage}…'))
+                self.stream.write({'database': 'Copying the database…', 'finish': 'Upgrading the copy and stopping what was running…'}.get(stage, f'{stage}…'))
         percent = done * 100 // total if total else -1
         if percent > self.percent and (percent == 100 or percent >= self.percent + 5 or time.monotonic() - self.at > 30):
             self.percent, self.at = percent, time.monotonic()
