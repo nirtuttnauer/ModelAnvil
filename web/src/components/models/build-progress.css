@@ -31,6 +31,7 @@
   .delete-build section, .delete-build ul { display: grid; gap: var(--space-8); }
   .delete-build h3 { margin: 0; font-size: var(--type-14); font-weight: var(--weight-strong); }
   .delete-build p, .delete-build ul { margin: 0; }
+  .delete-build p > button { display: flex; margin-block-start: var(--space-8); }
   .delete-build button { white-space: normal; text-align: start; }
   .delete-build ul { padding-inline-start: var(--space-20); }
   .delete-build li small { display: block; color: var(--text-secondary); }

@@ -6,7 +6,7 @@ import { deleteBuild, readDeletion, type BuildSummary, type DeletionItem, type D
 import { removeDeployment } from '../../api/deployments';
 import { BUILDS_CHANGED } from '../../api/build-notices';
 import { formatBytes } from '../../api/system-monitor';
-import { t, type MessageKey } from '../../i18n';
+import { getLocale, t, type MessageKey } from '../../i18n';
 
 const POLL_MS = 1500;
 const USERS = ['build', 'deployment', 'training', 'model', 'dataset', 'evaluation', 'app_feedback', 'research', 'recipe', 'shared', 'release', 'labeling', 'examples', 'test', 'source'];
@@ -107,15 +107,21 @@ export function DeleteBuild({ token, build, onDeleted }: { token: string; build:
   </div>;
 }
 
+/** A training has no name, so the server names it by its start in UTC. The person reads their own time. */
+function called({ kind, name }: { kind: string; name: string }) {
+  const at = kind === 'training' ? new Date(`${name.replace(' ', 'T')}Z`) : null;
+  return at && !Number.isNaN(at.getTime()) ? at.toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : name;
+}
+
 function described(item: DeletionItem) {
   const count = item.rows ?? item.steps ?? item.cases;
-  return <span>{t(`delete.item.${item.kind}` as MessageKey, { name: item.name })}{!!count && ` (${t(`delete.count.${item.kind}` as MessageKey, { count })})`}</span>;
+  return <span>{t(`delete.item.${item.kind}` as MessageKey, { name: called(item) })}{!!count && ` (${t(`delete.count.${item.kind}` as MessageKey, { count })})`}</span>;
 }
 
 /** Why something stays, with the name of what uses it. */
 function reason(item: KeptItem) {
   if (item.reason === 'yours') return t('delete.why.yours');
-  const users = item.used_by.map(user => { const kind = t(`delete.user.${USERS.includes(user.kind) ? user.kind : 'record'}` as MessageKey, { name: user.name }); return user.name && user.kind !== 'training' ? t('delete.user.named', { kind, name: user.name }) : kind; });
+  const users = item.used_by.map(user => { const kind = t(`delete.user.${USERS.includes(user.kind) ? user.kind : 'record'}` as MessageKey, { name: called(user) }); return user.name && user.kind !== 'training' ? t('delete.user.named', { kind, name: user.name }) : kind; });
   const some = users.slice(0, 3).join(', ');
   return users.length > 3 ? t('delete.why.usedMore', { users: some, more: users.length - 3 }) : t('delete.why.used', { users: some });
 }
