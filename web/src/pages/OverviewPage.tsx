@@ -34,7 +34,8 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const [usage, setUsage] = useState<UsageSummaryResponse | null>(null);
   const [loading, setLoading] = useState({ training: true, evaluations: true, jobs: true, usage: true });
   const [errors, setErrors] = useState<{ training: string | null; evaluations: string | null; jobs: string | null; usage: string | null }>({ training: null, evaluations: null, jobs: null, usage: null });
-  const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
+  // Undefined until the list answers: a trained version of a build must not be offered as a separate training meanwhile.
+  const [builds, setBuilds] = useState<BuildSummary[] | null | undefined>(undefined);
   const [retry, setRetry] = useState(0);
 
   const run = useCallback(<T,>(key: keyof typeof loading, request: (signal: AbortSignal) => Promise<T>, apply: (value: T) => void, signal: AbortSignal) => {
@@ -79,7 +80,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     {/* A new workspace shows where its guide is; otherwise the scorecard or the next step leads. */}
     {hero === 'guide' && <GuideCard token={token} refreshKey={refreshKey} onDismiss={() => { dismissGuide(getActiveProjectId(), true); setDismissed(true); }} />}
-    {hero === 'next' && <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />}
+    {hero === 'next' && <NextStepCard action={nextAction} loading={loading.training || loading.evaluations || builds === undefined} error={!!(errors.training || errors.evaluations) || builds === null} hasRuns={training.length > 0} onNavigate={onNavigate} />}
     {advanced && <OnboardingChecklist
       compact
       token={token}

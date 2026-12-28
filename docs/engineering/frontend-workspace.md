@@ -24,6 +24,8 @@ The menu holds five pages. Each everyday task starts within two choices from Hom
 | Try a model | "Try a model" or Playground |
 | Fix mistakes | "Fix mistakes" or Inbox |
 | See how a build went | the next step, or Models |
+| Use a model in an app | Models, then the model: "Use it in an app" |
+| Go back to an earlier version | Models, then the model: "Change the live version" |
 
 Every page kept its address when the menu became short, so an old link opens
 the same page as before.
@@ -51,6 +53,42 @@ under Advanced. A viewer's is Home and Models, with Evaluate, Release gate and
 Annotation under Advanced. `web/src/app/navigation.ts` is the one list, and
 `web/e2e/navigation.spec.ts` opens every address as every role.
 
+### One word for each idea
+
+Home, Models, Data, Playground, Inbox, the model page and the guide use the words
+below, in every language. Exact technical terms stay on the Advanced pages and in
+closed "Technical details", where the person who needs them looks for them.
+
+| Idea | English | Hebrew | Spanish | German | Not on the main pages |
+|---|---|---|---|---|---|
+| What someone makes and uses | model | מודל | modelo | Modell | artifact, checkpoint, adapter |
+| One finished try at that model | version | גרסה | versión | Version | candidate, revision |
+| What a model learns from | examples, example set | דוגמאות, אוסף דוגמאות | ejemplos, conjunto de ejemplos | Beispiele, Beispielsammlung | dataset, corpus, record |
+| How we know if it is good | test | מבחן | prueba | Test | evaluation, suite, benchmark run |
+| Apps get this version now | live | פעיל | en uso | live | deployed, serving, released |
+| All the work from a request to a tested version | build | בנייה | construcción | Build | pipeline, job |
+| The part of a build where a model learns | training | אימון | entrenamiento | Training | fine-tuning, training run |
+
+Two pairs are easy to mix up:
+
+- A **build** writes or splits the examples, trains, tests and can put the version
+  live. **Training** is one step of it. A *training run* is the record of that step,
+  and belongs to the Advanced Fine-tune page.
+- A **test** is the set of questions a model has not seen, with the right answers. An
+  *evaluation* is the record of one model answering one, and belongs to the Advanced
+  Evaluate page.
+
+A main page never asks for a worker pool, a tokenizer, a budget, a suite or an ID.
+ModelAnvil uses the prepared one, and "Technical details" shows or changes it.
+
+The words change on screen only. API fields, saved links and message keys keep their
+names, so `data.datasets` reads "Your examples" and `#datasets` still opens Data.
+
+`web/tests/main-page-words.test.mjs` follows the imports of the main pages and fails
+on an avoided word in any of the four languages. When a word is right after all, add
+its key to `ALLOWED` with the reason. A key that no longer needs its exception fails
+too.
+
 ### The guide to a first model
 
 `#get-started` is the one guide, and Home shows its current step as the one main
@@ -67,12 +105,12 @@ guide on Home. `guideState` in `web/src/api/first-run.ts` holds the rules.
 | No build | nothing was built yet | choose an example, a file or a description, then start the build | skip |
 | Waiting | a build needs its test checked | check the test | build another model, or close |
 | Running | a build is queued or running | follow the build; the guide says when to come back | build another model, chat, or close |
-| Stopped | the only builds failed | see what happened | build another model, or close |
+| Stopped | the last build failed | see what happened | build another model, or close |
 | Finished | a build is done | see the result | build another model, or close |
 
 The guide ends when a build has started. Cancelled builds do not count. With
-several builds, one that waits for a person comes first, then one that runs, a
-finished one and a stopped one. `#get-started?new=1` opens the start of another
+several builds, one that waits for a person comes first, then one that runs, then
+the one that ended last. `#get-started?new=1` opens the start of another
 build whatever was built before, and every "Build a model" button leads there.
 The three ways to start share one form (`DescribeModel` with `onStarted`), one
 plan and one start button. A chat with a model is offered but never required.

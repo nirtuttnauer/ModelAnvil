@@ -117,7 +117,7 @@ test('my rows make a test within a minute, and a second model from them is score
   // The same rows again, scored on the approved test: nothing is set aside, and the tested rows stay out of training.
   await openPage(page, 'training', 'Fine-tune');
   await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
-  await card.getByLabel('Or a saved dataset').selectOption({ label: 'team' });
+  await card.getByLabel('Or examples you saved before').selectOption({ label: 'team' });
   await card.getByRole('button', { name: 'Draft my model' }).click();
   await card.getByLabel('Blind test', { exact: true }).selectOption({ index: 1 });
   await expect(card.getByText(/170 of your 200 rows are used to train on\. The approved blind test is used/)).toBeVisible();

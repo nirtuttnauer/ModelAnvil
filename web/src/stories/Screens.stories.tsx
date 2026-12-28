@@ -155,10 +155,10 @@ export const ToolsChat: Story = {
     await userEvent.click(await canvas.findByRole('button', { name: 'Tools' }));
     const model = await canvas.findByLabelText('Tool model');
     await waitFor(() => expect(within(model).getAllByRole('option').length).toBeGreaterThan(1));
-    const runs = canvas.getByLabelText('Recent tool runs');
+    const runs = canvas.getByLabelText('Recent answers with tools');
     await waitFor(() => expect(within(runs).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(runs, 'b1000000-0000-4000-8000-000000000001');
-    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Tool run result' })).toBeVisible());
+    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Answer with tools' })).toBeVisible());
     await waitFor(() => expect(canvas.queryAllByRole('alert')).toHaveLength(0));
     await expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0);
     canvasElement.dataset.demoVerified = 'passed'; canvasElement.dataset.demoRoute = parameters.demoRoute;

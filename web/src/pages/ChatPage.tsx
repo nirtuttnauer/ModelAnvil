@@ -22,7 +22,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plus, Download, FileText, Pencil, Trash2, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
 import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, versionModels } from '../api/inference';
-import { t, useLocale } from '../i18n';
+import { t, tp, useLocale } from '../i18n';
 import './styles/chat-page.css';
 import { useFunTitle } from '../components/delight/useFun';
 import { BaseTrainedComparison, BlindComparisonArena, SavedComparisonPanel } from './chat/ChatComparison';
@@ -335,10 +335,10 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
   } });
   useEffect(() => {
     if (!handoffModel || conversationId || !models.length) return;
-    const base = matchedBaseModel(models.find(value => value.id === handoffModel.id), models);
-    setModel(handoffModel.id); setCompare(handoffModel.compareBase ? base?.id || '' : ''); setComparisonMode(handoffModel.compareBase ? 'base-trained' : 'blind'); setSystem('');
+    const chosen = models.find(value => value.id === handoffModel.id), base = matchedBaseModel(chosen, models);
+    setModel(chosen?.id || ''); setCompare(handoffModel.compareBase ? base?.id || '' : ''); setComparisonMode(handoffModel.compareBase ? 'base-trained' : 'blind'); setSystem('');
     setPromptFormat(handoffModel.hasTemplate && (!handoffModel.compareBase || base?.chat_template) ? 'model' : 'plain'); setTemperature(0);
-    setNotice(handoffModel.compareBase ? 'Your trained model and its recorded base are selected. Test the same prompt on both.' : 'Your model is selected and ready. Ask a question from your dataset, then try a new example.');
+    setNotice(!chosen ? t('chat.keep.missing') : handoffModel.compareBase && base ? t('chat.keep.pair') : t('chat.keep.ready'));
     // Consume the handoff so reloading restores the saved conversation instead of starting over.
     const query = new URLSearchParams(window.location.hash.split('?')[1]);
     query.delete('model_version'); query.delete('compare_base');
@@ -421,7 +421,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     {notice && <p className={namedAnswers.length ? 'chat-notice chat-notice-saved' : 'chat-notice'} role="status">{notice}</p>}
     {loading && <p className="muted" role="status">{t('chat.loading')}</p>}
     {!loading && unavailable.map(item => <p key={item.id} className="muted" role="status">{t('chat.unavailable', { name: modelDisplayName(item.name), reason: item.reason })}</p>)}
-    {baseComparison && !loading && !pairReady && (trainedModels.length > 0 || !unavailable.length) && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : 'No completed trained models are available for comparison. Complete a training run first.'}</p>}
+    {baseComparison && !loading && !pairReady && (trainedModels.length > 0 || !unavailable.length) && <p className="muted" role="status">{pairedBase ? 'Preparing the base model comparison…' : trainedModels.length ? 'The exact base model is unavailable. Choose another trained model or restore its base in Models.' : t('chat.noTrained')}</p>}
     {!loading && models.length > 0 && !baseComparison && <ContextTip id="playground-compare">After a fine-tune, open <strong>Base vs trained</strong> to see side by side what your examples changed.</ContextTip>}
     {!loading && !models.length && !unavailable.length && <EmptyState kind="chat" title={funTitle('No chat models yet', 'fun.empty.chatModels')} description="Set up the model recommended for this computer in about a minute, or add one from Hugging Face or your own files."
       action={<><LinkButton variant="primary" size="sm" href="#get-started">Set up a model</LinkButton><LinkButton variant="quiet" size="sm" href="#models">Browse models</LinkButton></>} />}
@@ -449,7 +449,7 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
     <ReportFailureDialog token={token} draft={failureDraft} onClose={() => setFailureDraft(null)}
       onSent={() => { setFailureDraft(null); setNotice(t('chat.report.sent')); }} />
     <SaveExampleDialog token={token} draft={exampleDraft} onClose={() => setExampleDraft(null)}
-      onSaved={count => { setExampleDraft(null); setNotice(`Saved as a training example. ${count} saved in this project; use them from Fine-tune.`); }} />
+      onSaved={count => { setExampleDraft(null); setNotice(tp('chat.keep.saved', count)); }} />
     <ConversationDialogs title={conversation?.title} busy={busy} renameOpen={renameOpen} renameTitle={renameTitle} deleteOpen={deleteOpen}
       onRenameTitle={setRenameTitle} onRename={renameConversation} onCloseRename={() => setRenameOpen(false)} onDelete={() => { setDeleteOpen(false); void deleteConversation(); }} onCloseDelete={() => setDeleteOpen(false)} />
   </div>;

@@ -19,7 +19,7 @@ test('notes explain shortfalls, repeats, duplicates and leak removals', () => {
   assert.match(notes[0], /only 10 training rows/);
   assert.match(notes[1], /repeats 10 rows/);
   assert.match(notes[2], /2 exact duplicates/);
-  assert.match(notes[3], /was removed so evaluation stays honest/);
+  assert.match(notes[3], /was removed so the test stays honest/);
 });
 
 test('request body matches the API', () => {
