@@ -15,7 +15,7 @@ export const plugins = {
   'plug.nothing': ['Nothing', 'כלום', 'Nada', 'Nichts'],
   'plug.perm.sandbox': ['Runs tool code in the offline Python sandbox', 'מריץ קוד כלים בארגז החול של Python ללא רשת', 'Ejecuta el código de herramientas en el sandbox de Python sin conexión', 'Führt Tool-Code in der Offline-Python-Sandbox aus'],
   'plug.perm.panel': ['Shows panels in a sandboxed frame', 'מציג לוחות במסגרת מבודדת', 'Muestra paneles en un marco aislado', 'Zeigt Panels in einem isolierten Rahmen'],
-  'plug.place.overview': ['Overview', 'סקירה', 'Resumen', 'Übersicht'],
+  'plug.place.overview': ['Home', 'בית', 'Inicio', 'Start'],
   'plug.place.evaluation': ['Evaluate', 'הערכה', 'Evaluar', 'Bewerten'],
   'plug.place.recipes': ['Recipes', 'מתכונים', 'Recetas', 'Rezepte'],
   'plug.place.training': ['Fine-tune', 'כוונון עדין', 'Ajuste fino', 'Fine-Tuning'],

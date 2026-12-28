@@ -13,11 +13,11 @@ function outcome(evaluation: OverviewEvaluation): { status: string; label: strin
   return decision === 'accept' ? { status: 'approved', label: t('overview.accepted') } : decision === 'reject' ? { status: 'rejected', label: t('overview.rejected') } : { status: 'unknown', label: t('overview.undecided') };
 }
 
-export function LatestResults({ evaluations, loading, error, onNavigate }: { evaluations: OverviewEvaluation[]; loading: boolean; error: string | null; onNavigate: (page: string) => void }) {
+export function LatestResults({ evaluations, loading, error, onNavigate }: { evaluations: OverviewEvaluation[]; loading: boolean; error: string | null; /** Left out when the page it leads to is not in this person's menu. */ onNavigate?: (page: string) => void }) {
   const funTitle = useFunTitle();
   const completed = evaluations.filter(e => e.status === 'completed').slice(0, 3);
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
-  return <Section title={t('overview.latestResults')} variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
+  return <Section title={t('overview.latestResults')} variant="card" actions={onNavigate && <Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
     <ResourceState loading={loading} error={error} />
     {!loading && !error && !completed.length && !running && <EmptyState kind="evaluations" layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
     {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">

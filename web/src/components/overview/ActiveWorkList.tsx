@@ -6,9 +6,9 @@ import { runHash } from '../../api/runs';
 import { t } from '../../i18n';
 import { useFunTitle } from '../delight/useFun';
 
-export function ActiveWorkList({ jobs, loading, error, onRetry, onNavigate }: { jobs: ActiveJob[]; loading: boolean; error: string | null; onRetry: () => void; onNavigate: (page: string) => void }) {
+export function ActiveWorkList({ jobs, loading, error, onRetry, onNavigate }: { jobs: ActiveJob[]; loading: boolean; error: string | null; onRetry: () => void; /** Left out when the page it leads to is not in this person's menu. */ onNavigate?: (page: string) => void }) {
   const funTitle = useFunTitle();
-  return <Section title={t('overview.activeWork')} variant="card" actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Workflows')}>{t('overview.allJobs')}</Button>}>
+  return <Section title={t('overview.activeWork')} variant="card" actions={onNavigate && <Button type="button" variant="quiet" onClick={() => onNavigate('Workflows')}>{t('overview.allJobs')}</Button>}>
     <ResourceState loading={loading} error={error} onRetry={onRetry} />
     {!loading && !error && !jobs.length && <EmptyState kind="runs" layout="centered" title={funTitle(t('overview.noActiveWork'), 'fun.empty.activeWork')} description={t('overview.noActiveWorkDetail')} />}
     {!loading && !error && jobs.length > 0 && <ul className="work-rows">{jobs.slice(0, 5).map(job => <li key={job.job_id}>

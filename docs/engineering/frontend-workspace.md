@@ -13,10 +13,59 @@ applies the edited key; Refresh reloads the current area's data and the health
 probe without discarding form drafts. Changing the applied key resets the area's
 state. The existing local development key behavior is retained.
 
+## Everyday tasks and where every page lives
+
+The menu holds five pages. Each everyday task starts within two choices from Home.
+
+| Task | From Home |
+|---|---|
+| Build a model | "Build a model" |
+| Add examples | "Add examples" or Data |
+| Try a model | "Try a model" or Playground |
+| Fix mistakes | "Fix mistakes" or Inbox |
+| See how a build went | the next step, or Models |
+
+Every page kept its address when the menu became short, so an old link opens
+the same page as before.
+
+| Page | Address | Place |
+|---|---|---|
+| Home (was Overview) | `#overview` | Main menu |
+| Models | `#models` | Main menu |
+| Data (was Data Lab) | `#datasets` | Main menu |
+| Playground | `#chat` | Main menu |
+| Inbox (was Failure inbox) | `#inbox` | Main menu |
+| Get started | `#get-started` | Home and search |
+| Fine-tune | `#training` | Advanced, Train and compare |
+| Evaluate | `#evaluation` | Advanced, Train and compare |
+| Release gate | `#releases` | Advanced, Train and compare |
+| Alignment, Audio, Specialists | `#alignment`, `#audio`, `#specialists` | Advanced, Train and compare |
+| Annotation, Dataset Bank, Recipes | `#annotation`, `#dataset-bank`, `#recipes` | Advanced, Data tools |
+| RAG, Context Lab | `#rag`, `#context-lab` | Advanced, Context |
+| Workflows, Logs & metrics, Infrastructure, Budgets, Audit log, Plugins | `#workflows`, `#observability`, `#infrastructure`, `#budgets`, `#audit`, `#plugins` | Advanced, Operations |
+| Run details | `#runs/{kind}/{id}` | Linked; marks Fine-tune, Evaluate or Workflows, or Models while those are hidden |
+| Resource details | `#resources/{kind}/{id}` | Linked; marks Models or Data |
+
+A reviewer's menu is Home, Models and Annotation, with Evaluate and Release gate
+under Advanced. A viewer's is Home and Models, with Evaluate, Release gate and
+Annotation under Advanced. `web/src/app/navigation.ts` is the one list, and
+`web/e2e/navigation.spec.ts` opens every address as every role.
+
+### Advanced tools
+
+`GET` and `PATCH /api/v1/accounts/preferences/` keep the choice on the account.
+An API key belongs to a program, so there the browser keeps it. The field is
+empty for accounts from before the choice; the app settles it once, on the first
+visit: shown when the audit log has a change made with an Advanced tool (a
+training run of a build does not count) or this browser remembers opening one,
+otherwise hidden. While hidden, the tools are absent from the menu, search and
+Home. Search names the hidden pages it matched and offers to show them. A direct
+link opens the page with a notice and does not change the choice.
+
 ## Available interactions
 
-- Overview loads dataset, model, training, and job summaries with shortcuts.
-  Counts describe the loaded page unless the API provides a total count.
+- Home (`#overview`) shows one next step, four everyday actions, and active work
+  and results when there are any.
 - Workflows creates durable jobs with a discovered tenant worker pool, JSON payload, slots,
   accelerator, priority, and an enabled budget policy when required. Creation
   uses a stable idempotency key for retries of the same submission. Search and
