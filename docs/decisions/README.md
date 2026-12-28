@@ -30,3 +30,5 @@ Each record should contain:
 - [002 Technology stack](002-technology-stack.md) — Vite/React, SwiftUI, Django, PostgreSQL, S3 providers, Scrapling, worker boundaries, deployment qualification, and the PRD 0.6 RAG/context extension.
 
 - [003 Fine-tune decision loop](003-fine-tune-decision-loop.md) — the next product slice is private fine-tune and decide; broader R1 surfaces stay later.
+
+- [004 One home for fixed tests](004-blind-test-versions.md) — approved blind tests are versions of an evaluation suite, compared with the build's own list and the inbox test set.

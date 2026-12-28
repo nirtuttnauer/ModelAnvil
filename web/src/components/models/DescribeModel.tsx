@@ -2,11 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Select, StatusBadge, TextControl } from '../ui';
 import { BuildProgress } from './BuildProgress';
-import { listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice } from '../../api/model-builds';
+import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice, type TestVersion } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
   DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
-  minutesRange, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
+  minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
@@ -38,6 +38,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const generation = useRef(0);
   const edited = useRef(false);
   const [review, setReview] = useState(true);
+  const [tests, setTests] = useState<TestVersion[]>([]);
+  const [testVersion, setTestVersion] = useState('');
   const [deploy, setDeploy] = useState(true);
   const [accepted, setAccepted] = useState('');
   const [teachers, setTeachers] = useState<TeacherChoice[]>([]);
@@ -58,8 +60,9 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     if (!hasSpec) return;
     const controller = new AbortController();
     listTeachers(token, controller.signal).then(rows => { if (!controller.signal.aborted) setTeachers(rows); }).catch(() => undefined);
+    listTestVersions(token, controller.signal).then(rows => { if (!controller.signal.aborted) setTests(rows); }).catch(() => undefined);
     return () => controller.abort();
-  }, [token, hasSpec]);
+  }, [token, hasSpec, openBuild?.id]);
 
   function show(id: string | null, initial: BuildDetail | null = null) {
     if (id) localStorage.setItem(OPEN_BUILD, id); else localStorage.removeItem(OPEN_BUILD);
@@ -76,7 +79,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -92,7 +95,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   }, [initialText]);
 
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
-  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}) };
+  const usedTest = spec ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
+  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
 
   async function read(description: string) {
     const id = ++generation.current;
@@ -119,7 +123,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token, teacher, deploy]);
+  }, [spec, token, teacher, deploy, usedTest?.id]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);
@@ -194,7 +198,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <TextControl label={label('describe.language', 'language')} value={spec.language} maxLength={40} disabled={disabled} onChange={event => change({ language: event.target.value })} />
             <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
               options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />
-            <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
+            <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled || !!usedTest} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
               options={SPEC_TEST_CASES.map(value => ({ value: String(value), label: String(value) }))} />
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
@@ -216,7 +220,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
             {plan.writing && <span>{(() => { const range = minutesRange(plan.writing.minutes);
-              return t(range.unit === 'hours' ? 'describe.writingHours' : 'describe.writingMinutes', { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
+              return t(`describe.writing${plan.writing.test ? '' : 'Only'}${range.unit === 'hours' ? 'Hours' : 'Minutes'}` as MessageKey, { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
           {plan.teacher?.outside && <Notice tone="caution" as="p"><strong>{t('describe.outsideTitle', { model: plan.teacher.name })}</strong>{' '}{t('describe.outsideNote')}{teachers.length > 1 ? ` ${t('describe.outsideChoice')}` : ''}</Notice>}
@@ -242,10 +246,13 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </section>}
           {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
             options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
+          {spec && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t('build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
+            options={[{ value: '', label: t('build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
+          {review && !usedTest && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
           <div data-ui="actions">
             <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
             <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>
