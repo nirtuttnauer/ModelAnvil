@@ -1032,7 +1032,7 @@
     "readOnlyHint": true,
     "title": "List chat-ready models"
    },
-   "description": "List models that can answer chat messages right now, with device and token limits. Use an id with chat_with_model or compare_models.",
+   "description": "List models that can answer chat messages right now, with device and token limits. Use an id with chat_with_model or compare_models. Say display_name to people: name can be a technical one.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {

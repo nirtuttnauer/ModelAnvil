@@ -218,11 +218,12 @@ def list_models(ctx, args):
 
 
 @tool("list_chat_models", "List chat-ready models", READ,
-      "List models that can answer chat messages right now, with device and token limits. Use an id with chat_with_model or compare_models.",
+      "List models that can answer chat messages right now, with device and token limits. Use an id with chat_with_model or compare_models. "
+      "Say display_name to people: name can be a technical one.",
       {}, read_only=True, idempotent=True)
 def list_chat_models(ctx, args):
     data = ctx.ok("GET", "/inference/models/", "Listing chat models")
-    return {"models": [{key: model.get(key) for key in ("id", "name", "format", "devices", "max_tokens", "context_limit",
+    return {"models": [{key: model.get(key) for key in ("id", "name", "display_name", "format", "devices", "max_tokens", "context_limit",
                                                          "modalities", "training_run_id", "base_model_id")}
                        for model in rows(data)]}
 

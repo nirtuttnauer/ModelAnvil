@@ -6,20 +6,33 @@ from rest_framework.response import Response
 
 from modelanvil.api.views._workspace.common import selected_project
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import names
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
 from modelanvil.runners.models import ModelDeployment, ModelVersion
 
 
-def _deployment_json(item, request=None, canaries=None):
+def _made(items):
+    """The names of every version these deployments serve or served, in one lookup."""
+    return names.built_versions(one for item in items for one in
+                                (item.model_version.model_version_id, *(entry.get('model_version_id') for entry in item.history)))
+
+
+def _deployment_json(item, request=None, canaries=None, made=None):
     from modelanvil.runners.deployments import previous_version_id
     version = item.model_version
+    if made is None:
+        made = _made([item])
+    here = made.get(str(version.model_version_id))
     return {
         'deployment_id': str(item.deployment_id), 'name': item.name, 'model': item.name,
         'model_version_id': str(version.model_version_id), 'model_version': version.pk, 'model_name': version.model.name,
+        'display_name': names.text(here, version.model.name), 'built_version': here,
         'revision_no': version.revision_no, 'system_prompt': item.system_prompt, 'temperature': item.temperature,
-        'max_tokens': item.max_tokens, 'history': list(reversed(item.history)), 'can_roll_back': previous_version_id(item) is not None,
+        'max_tokens': item.max_tokens, 
+        'history': [{**entry, 'built_version': made.get(str(entry.get('model_version_id')))} for entry in reversed(item.history)],
+        'can_roll_back': previous_version_id(item) is not None,
         'catch_failures': item.catch_failures,
         **({'canary': canaries.get(item.pk)} if canaries is not None else {}),
         'created_at': item.created_at.isoformat(), 'updated_at': item.updated_at.isoformat(),
@@ -106,8 +119,8 @@ class DeploymentViewSet(TenantScopedViewSet):
 
     def list(self, request):
         items = list(self._queryset())
-        canaries = _running_canaries(items)
-        return Response({'results': [_deployment_json(item, canaries=canaries) for item in items]})
+        canaries, made = _running_canaries(items), _made(items)
+        return Response({'results': [_deployment_json(item, canaries=canaries, made=made) for item in items]})
 
     def retrieve(self, request, name=None):
         item = self._get(name)

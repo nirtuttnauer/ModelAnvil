@@ -284,6 +284,7 @@ def listing_json(listing, *, active_project_id=None, adopted: set[str] | None = 
     return {
         'id': key,
         'model': {'id': str(listing.model_version.model_version_id), 'name': model.get('name') or listing.model_version.model.name,
+                  'display_name': model.get('display_name'),
                   'version': model.get('version') or listing.model_version.revision_no},
         'summary': listing.summary,
         'project': {'id': str(listing.project_id), 'name': listing.project.name},
