@@ -12,6 +12,13 @@ export type KeyReport = { finished: boolean; restart: boolean; connections: Conn
 
 const TONES = { moved: 'success', current: 'neutral', failed: 'error', busy: 'caution' } as const;
 
+// The server names each kind in English. One it adds later is shown as it is.
+const KINDS = {
+  'Hugging Face account': 'key.kind.hub', 'OpenCode key': 'key.kind.opencode', 'Connected tool server': 'key.kind.tools',
+  'Home computer': 'key.kind.computer', 'Self-improvement schedule': 'key.kind.schedule', 'Weekly backup password': 'key.kind.backup',
+} as const;
+const kindName = (kind: string) => kind in KINDS ? t(KINDS[kind as keyof typeof KINDS]) : kind;
+
 /** Settings, "Key for saved connections": what the key protects, change it, and what happened to each connection. */
 export function ConnectionKeyPanel({ token }: { token: string }) {
   useLocale();
@@ -56,7 +63,7 @@ export function ConnectionKeyPanel({ token }: { token: string }) {
     {report?.identity && <Notice as="p" tone="info">{t('key.identityDone', { to: report.identity.to, from: report.identity.from })}</Notice>}
     <Section level={3} title={t('key.connections')} description={rows.length ? t(report ? 'key.connectionsAfter' : 'key.connectionsBefore') : t('key.none')}>
       {rows.length > 0 && <ul className="backup-previous">{rows.map((row, index) => <li key={index}>
-        <span dir="auto">{row.name ? `${row.kind}: ${row.name}` : row.kind}</span>
+        <span>{kindName(row.kind)}{row.name && <>: <bdi>{row.name}</bdi></>}</span>
         {(report || row.result === 'failed') && <StatusBadge status={null} tone={TONES[row.result]} label={t(`key.result.${row.result}`)} />}
       </li>)}</ul>}
       {rows.some(row => row.result === 'failed') && <p className="muted">{t('key.failedHelp')}</p>}

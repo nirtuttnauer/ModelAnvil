@@ -63,19 +63,23 @@ class Report:
                 **{name: self.count(name) for name in (MOVED, CURRENT, FAILED, BUSY)}}
 
 
-def _rows() -> Iterator[Value]:
+def stores() -> tuple:
+    """Every saved sign-in in the database: what it is, its rows, the encrypted column, its purpose, its name."""
     from modelanvil.agent_access.models import RemoteMcpServer
     from modelanvil.compute.models import HomeComputer
     from modelanvil.runners.models import HubCredential, OpenCodeCredential, SelfImprovementPolicy
     box = sealing.TOOL_SERVER
-    stores = (
+    return (
         ('Hugging Face account', HubCredential.all_objects, 'token_ciphertext', sealing.HUB_ACCOUNT, lambda row: row.username),
         ('OpenCode key', OpenCodeCredential.all_objects, 'key_ciphertext', sealing.OPENCODE_KEY, lambda row: ''),
         ('Connected tool server', RemoteMcpServer.objects, 'sealed', box, lambda row: row.name),
         ('Home computer', HomeComputer.all_objects, 'sealed_token', box, lambda row: row.name),
         ('Self-improvement schedule', SelfImprovementPolicy.all_objects, 'sealed_key', box, lambda row: ''),
     )
-    for kind, rows, column, purpose, name in stores:
+
+
+def _rows() -> Iterator[Value]:
+    for kind, rows, column, purpose, name in stores():
         for row in rows.exclude(**{column: ''}).order_by('pk').iterator():
             sealed = getattr(row, column)
             scope = (row.tenant_id, row.project_id) if purpose == sealing.OPENCODE_KEY else ()
