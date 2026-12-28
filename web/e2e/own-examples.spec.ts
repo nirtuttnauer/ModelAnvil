@@ -77,13 +77,20 @@ test('the start waits for the labels to be settled, and removing the examples go
   const card = page.locator('.describe-model');
   await card.getByLabel('What should your model do?').fill('Sort support tickets into billing, bugs and refunds');
   await card.getByLabel('A file from this computer').setInputFiles({ name: 'support.csv', mimeType: 'text/csv',
-    buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n').replace('Ticket,Team', 'message,label')) });
+    buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n').replace('Ticket,Team', 'message,label')
+      .replace('Aster Haifa order 1000', 'Write to sam@example.com about order 1000')) });
   await expect(card.getByText('200 rows can be read', { exact: false })).toBeVisible();
   await card.getByRole('button', { name: 'Draft my model' }).click();
   await expect(card.getByText('Your description and your file name different labels')).toBeVisible({ timeout: 20_000 });
   await expect(card.getByRole('button', { name: 'Choose which labels to use first' })).toBeDisabled();
   await card.getByRole('button', { name: 'Use the labels in my file' }).click();
   await expect(card.getByRole('button', { name: 'Build it overnight' })).toBeEnabled();
+  // Rows stay on this computer, so private details are a note beside the start and not one more thing to accept.
+  const note = card.locator('.own-checks [data-severity="note"]');
+  await expect(note).toContainText('Note: Likely private details');
+  await expect(note).toContainText('Write to sam@example.com about order 1000');
+  await expect(note).toContainText('never sent to a teacher model');
+  await expect(note.getByRole('checkbox')).toHaveCount(0);
 
   await card.getByRole('button', { name: 'Build without them' }).click();
   await expect(card.getByRole('region', { name: 'Your examples' })).toHaveCount(0);
@@ -95,6 +102,9 @@ test('the start waits for the labels to be settled, and removing the examples go
     buffer: Buffer.from('message,label\nhello there,a\ngood morning,a\nnice to meet you,a\nbye now,b\nsee you soon,b\nuntil tomorrow,b\n') });
   await card.getByRole('button', { name: 'Draft my model' }).click();
   await expect(card.getByText(/support \d{4}-\d\d-\d\d .*, version 1/)).toBeVisible({ timeout: 20_000 });
+  const tooFew = card.locator('.own-checks [data-severity="blocking"]');
+  await expect(tooFew).toContainText('hello there');
+  await expect(tooFew.getByRole('button', { name: 'Choose other examples' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Fix first: Too few rows' })).toBeDisabled();
 });
 

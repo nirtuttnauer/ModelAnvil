@@ -334,7 +334,7 @@ def _shown(rows):
 def _check(code, severity, message, rows=(), *, count=None, examples=None, action=None):
     """One problem: a stable code, how many rows, a few of them, and the one thing to do next."""
     return {'code': code, 'severity': severity, 'count': len(rows) if count is None else count, 'rows': [row['row'] for row in rows[:SHOWN]],
-            'examples': _shown(rows) if examples is None else examples, 'message': message, 'action': action or {'kind': 'none'}}
+            'examples': _shown(rows) if examples is None else examples, 'message': message, 'action': action or {'kind': 'replace'}}
 
 
 def _exclude(rows):
@@ -372,19 +372,21 @@ def checks(seen, spec):
     sorting = spec['task'] in SORTING
     table = label_table(rows)
     names = {label_key(item['label']) for item in table['labels']}
+    kept = sorted(seen['train'] + seen['test'], key=lambda row: row['row'])
     if not any(row['answer'] for row in rows):
         return [_check('no_answers', 'blocking', 'These examples have no answers to learn from. Choose the column that holds the answer, or another file.', rows)]
     if sorting and len(names) > MAX_LABELS:
         found.append(_check('too_many_labels', 'blocking', f'Your examples use {len(names)} labels and a build can hold {MAX_LABELS}. '
-                            'Join labels that mean the same, or build from the rows of the labels that matter most.', count=len(names), examples=[]))
+                            'Join labels that mean the same, or build from the rows of the labels that matter most.',
+                            [next(row for row in rows if row['answer'] == item['label']) for item in reversed(table['labels'])], count=len(names)))
     long_names = [item['label'] for item in table['labels'] if len(item['label']) > MAX_LABEL_LENGTH] if sorting else []
     if long_names:
         found.append(_check('long_labels', 'blocking', f'{_plural(len(long_names), "label")} of your examples {"is" if len(long_names) == 1 else "are"} '
                             f'longer than {MAX_LABEL_LENGTH} characters. Shorten them in your file.', [r for r in rows if r['answer'] in long_names]))
-    left = len(seen['train']) + len(seen['test'])
+    left = len(kept)
     if left < LEAST_ROWS and spec['task']:
         found.append(_check('too_few_rows', 'blocking', f'Only {_plural(left, "row")} can be used; a build needs at least {LEAST_ROWS}. Add more examples.',
-                            count=left, examples=[], action={'kind': 'add_rows'}))
+                            kept or rows, count=left, action={'kind': 'add_rows'}))
     if sorting:
         for merge in table['merges']:
             spelled = ', '.join(merge['labels'])
@@ -408,16 +410,17 @@ def checks(seen, spec):
     if spec['task'] and seen['fill'] and left:
         named = ', '.join(f'{label} ({n} more)' for label, n in seen['fill'].items()) if sorting else _plural(seen['split']['teacher'], 'more row')
         found.append(_check('short_labels', 'warning', f'Too few rows to train on: {named}. A teacher model writes the missing ones, for training only. '
-                            'Your own rows would teach it better.', count=len(seen['fill']), examples=[], action={'kind': 'add_rows'}))
+                            'Your own rows would teach it better.', [row for row in kept if not sorting or row['answer'] in seen['fill']],
+                            count=len(seen['fill']), action={'kind': 'add_rows'}))
     if spec['task'] and not seen['split'].get('fixed_test') and LEAST_ROWS <= left and len(seen['test']) < DECISIVE_CASES:
         found.append(_check('small_test', 'warning', f'Only {_plural(len(seen["test"]), "row")} can be set aside for the blind test. Under {DECISIVE_CASES} the result will be '
-                            '"Too few cases to tell".', count=len(seen['test']), examples=[], action={'kind': 'add_rows'}))
-    counts = Counter(row['answer'] for row in seen['train'] + seen['test'])
+                            '"Too few cases to tell".', seen['test'], count=len(seen['test']), action={'kind': 'add_rows'}))
+    counts = Counter(row['answer'] for row in kept)
     if sorting and len(counts) > 1:
         top, count = counts.most_common(1)[0]
         if count / counts.total() >= DOMINANT_LABEL_SHARE:
             found.append(_check('one_sided', 'warning', f'{round(100 * count / counts.total())}% of the usable rows are {top}. A model can score well by always saying it. '
-                                'Add rows of the other labels.', count=count, examples=[], action={'kind': 'add_rows'}))
+                                'Add rows of the other labels.', [row for row in kept if row['answer'] == top], count=count, action={'kind': 'add_rows'}))
     private = private_details(rows)
     if private['rows']:
         found.append(_check('private_details', 'note', f'{_plural(private["count"], "row")} with likely private details, such as an email address or a phone number. '
