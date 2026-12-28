@@ -9,12 +9,18 @@ import { useEffect, useRef, useState } from 'react';
 import { apiPage, apiRequest, errorMessage, nextPagePath } from '../api/client';
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
+import { describeActor, type AuditEvent } from '../api/audit';
 import { ChartPanel, ChartEmpty, BarChart, SegmentBar, EventTimeline } from '../components/shared/Charts';
 import { t } from '../i18n';
 import './styles/operations.css';
 
-interface Event { event_id: string; actor_id: string | null; actor_kind: string; action: string; resource_type: string; resource_id: string | null; result: string; created_at: string; input_snapshot: Record<string, unknown> }
+type Event = AuditEvent;
 const endpoint = '/api/v1/audit/';
+
+function ActorCell({ event }: { event: Event }) {
+  const { who, how } = describeActor(event.actor);
+  return <span className="ops-actor"><bdi>{who}</bdi>{how && <small>{how}</small>}</span>;
+}
 
 export function AuditPage({ token, refreshKey }: { token: string; refreshKey: number }) {
   const [events, setEvents] = useState<Event[]>([]);
@@ -117,7 +123,7 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
               <td><When value={e.created_at} /></td>
               <td><Button type="button" variant="quiet" size="sm" onClick={() => { setSelected(e); setSelectedId(e.event_id); }}>{e.action}</Button></td>
               <td>{e.resource_type}</td>
-              <td>{e.actor_kind}</td>
+              <td><ActorCell event={e} /></td>
               <td><StatusBadge status={e.result} label={e.result ? statusLabel(e.result) : t('common.notReported')} /></td>
             </tr>)}</tbody>
           </RecordTable></div>}
@@ -127,14 +133,15 @@ export function AuditPage({ token, refreshKey }: { token: string; refreshKey: nu
           <div data-ui="actions"><StatusBadge status={selected.result} label={selected.result ? statusLabel(selected.result) : t('common.notReported')} /></div>
           <KeyValueList items={[
             { label: t('audit.col.time'), value: new Date(selected.created_at).toLocaleString() },
-            { label: t('audit.col.actor'), value: <>{selected.actor_kind}{selected.actor_id && <> <Identifier value={selected.actor_id} label={t('ledger.actorId')} display="code" /></>}</> },
+            { label: t('audit.col.actor'), value: <><ActorCell event={selected} />{selected.actor_id && <Identifier value={selected.actor_id} label={t('ledger.actorId')} display="code" />}</> },
+            ...(selected.actor?.person?.email ? [{ label: t('audit.actor.email'), value: <bdi>{selected.actor.person.email}</bdi> }] : []),
             { label: t('audit.col.resource'), value: <>{selected.resource_type}{selected.resource_id && <> <Identifier value={selected.resource_id} label={t('audit.resourceId')} display="code" /></>}</> },
             { label: t('audit.eventId'), value: <Identifier value={selected.event_id} label={t('audit.auditEventId')} display="code" /> },
           ]} />
           {resourceHref ? <div data-ui="actions"><LinkButton href={resourceHref}>{t('audit.openResource')}</LinkButton></div> : <p className="muted">{t('audit.noDetail')}</p>}
           {resourceState && <p role="status">{statusLabel(resourceState.state)}: {resourceState.reason}</p>}
           <h3>{t('audit.activity')}</h3>
-          <EventTimeline events={related.map(e => ({ label: e.action, detail: `${new Date(e.created_at).toLocaleString()} · ${e.actor_kind}`, status: e.result }))} />
+          <EventTimeline events={related.map(e => ({ label: e.action, detail: `${new Date(e.created_at).toLocaleString()} · ${describeActor(e.actor).who}`, status: e.result }))} />
           <Disclosure summary={t('audit.inputSnapshot')} variant="quiet" open><DataInspector value={selected.input_snapshot} /></Disclosure>
           <Disclosure summary={t('audit.exactRecord')} variant="quiet"><DataInspector value={selected} /></Disclosure>
         </InspectorPanel>}

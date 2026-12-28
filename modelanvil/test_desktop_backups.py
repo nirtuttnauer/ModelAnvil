@@ -168,7 +168,7 @@ class EndpointTests(DesktopBackupCase):
         self.post(action='cancel')
         events = list(AuditEvent.all_objects.filter(resource_type='workspace_backup').order_by('pk'))
         self.assertEqual([event.input_snapshot['operation'] for event in events], ['backup', 'check', 'cancel'])
-        self.assertEqual({(event.actor_id, event.input_snapshot['person']) for event in events}, {(self.person.pk, self.person.email)})
+        self.assertEqual({(event.actor_id, event.actor_type, event.person_name) for event in events}, {(self.person.pk, 'person', self.person.name)})
         self.assertNotIn(PASSWORD, json.dumps([event.input_snapshot for event in events]))
 
     def test_the_password_is_not_kept(self):

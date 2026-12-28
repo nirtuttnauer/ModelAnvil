@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The audit history names who acted in every event: the person, the key and who created it, the connected agent and who connected it, or the worker. Work ModelAnvil does by itself says why. Events from before this say "Not recorded" when nobody was stored, and email addresses show only to administrators. New events hold the ID of a deployment, not its name. In the API, each event has a new `actor` object. (PRNUM)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
 - Every build asks who writes its examples: a model on this computer, or one outside it, with the provider, what it receives and whether it may learn from it. The choice is saved with the build, and a restart or a missing model never swaps it. Before, a build used a connected model by itself when one was allowed. Starting a build through the API or an agent now needs `teacher_model`: `this_computer`, or an id from the plan's `teachers`. (364)
 - A described build writes its blind test first, so you can approve it minutes after the start and leave. The start says how long to stay, the build says when the test should be ready, and training examples are written while it waits for you. It never trains before you approve, and leaves out training examples that repeat a corrected case. Builds that already started keep their order. (365)
