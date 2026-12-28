@@ -6,6 +6,10 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
+
 ### Changed
 
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)

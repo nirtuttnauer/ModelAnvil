@@ -4,6 +4,8 @@ import { test as base, expect, type Browser, type Page, type Route } from '@play
 export const DEV_KEY = 'mkv_dev_master_key_for_local_testing_12345';
 /** Owner of the workspace where real model builds run up to training (scripts/e2e_server.py). */
 export const BUILDS_KEY = 'mkv_e2e_builds_owner_key_1234567890';
+/** Owner of the workspace with models that finished builds made (scripts/e2e_models.py). */
+export const MODELS_KEY = 'mkv_e2e_models_owner_key_1234567890';
 export const ECHO_PROVIDER = 'E2E echo provider';
 
 export function fixture(name: string): string {
