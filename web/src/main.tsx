@@ -10,6 +10,7 @@ import { DraftScope } from './components/shared/Draft';
 import { ScreenBoundary } from './components/shell/ScreenBoundary';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { SettingsMenu } from './components/shell/SettingsMenu';
+import { movedBuildLink } from './api/model-builds';
 import { useBuildsNeedingYou } from './components/shell/BuildNotices';
 import { titleWithCount } from './api/build-notices';
 import { ConnectApps } from './components/access/ConnectApps';
@@ -64,6 +65,13 @@ interface OrganizationConnection {
   organization: Organization;
   token: string;
 }
+
+/** Older build links open the page of the model. Replaced, not added, so Back does not return to the old address. */
+function followMovedLink() {
+  const moved = movedBuildLink(window.location.hash);
+  if (moved) window.history.replaceState(window.history.state, '', moved);
+}
+followMovedLink();
 
 export function App() {
   const locale = useLocale();
@@ -217,6 +225,7 @@ export function App() {
 
   React.useEffect(() => {
     const onHashChange = () => {
+      followMovedLink();
       const request = agentRequestFromHash(window.location.hash);
       if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }
       if (window.location.hash === '#settings/agents') { setConnectTab('agents'); setConnectAgentsOpen(true); }

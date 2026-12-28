@@ -58,7 +58,7 @@ class NoticeTests(TestCase):
                 self.assertTrue(notices.announce(build))
                 self.assertFalse(notices.announce(build))
                 self.assertFalse(notices.announce(ModelBuild.all_objects.get(pk=build.pk)))
-                self.assertEqual(self.waiting(), [{'title': 'support-tickets', 'body': words, 'open': f'#training?tab=configure&build={build.build_id}'}])
+                self.assertEqual(self.waiting(), [{'title': 'support-tickets', 'body': words, 'open': f'#model?build={build.build_id}'}])
         self.assertEqual(notices.catch_up(), 0)
         self.assertEqual(self.waiting(), [])
 
@@ -174,4 +174,4 @@ class NoticeTests(TestCase):
 class AddressTests(SimpleTestCase):
     def test_the_address_is_the_one_the_web_app_opens(self):
         source = (Path(__file__).resolve().parents[2] / 'web/src/api/model-builds.ts').read_text(encoding='utf-8')
-        self.assertIn("'#training?tab=configure&'}build=${encodeURIComponent(id)}`", source)
+        self.assertIn("`#model?build=${encodeURIComponent(id)}`", source)

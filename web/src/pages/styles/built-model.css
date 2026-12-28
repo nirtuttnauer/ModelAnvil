@@ -1,0 +1,24 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .built-model { display: grid; gap: var(--space-32); min-width: 0; }
+  .built-model > section + section { margin-top: 0; }
+  .model-head { display: grid; gap: var(--space-8); min-width: 0; }
+  .model-head > div { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8) var(--space-12); }
+  .model-head > div > a { margin-inline-start: auto; }
+  .model-head h2 { margin: 0; font-size: var(--type-24); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
+  .model-head p { margin: 0; max-width: 72ch; }
+  .model-current { margin: 0; max-width: 72ch; }
+  .model-version-shown { min-width: 0; }
+  .model-versions { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); overflow: hidden; }
+  .model-versions li { display: grid; grid-template-columns: minmax(96px, auto) minmax(120px, auto) 1fr auto; align-items: center; gap: var(--space-8) var(--space-16); padding: var(--space-12) var(--space-16); }
+  .model-versions li + li { border-top: 1px solid var(--border); }
+  .model-versions li:has(> [aria-current="true"]) { background: var(--primary-surface); }
+  .model-versions li > a { font-weight: var(--weight-strong); }
+  .model-versions small { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-4) var(--space-12); }
+  .model-version-score { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .model-details { display: grid; gap: var(--space-24); }
+  @media (max-width: 760px) {
+    .model-versions li { grid-template-columns: 1fr auto; }
+    .model-versions small, .model-version-score { grid-column: 1 / -1; justify-content: flex-start; }
+  }
+}

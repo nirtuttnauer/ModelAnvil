@@ -11,7 +11,7 @@ async function written(page: Page, id: string): Promise<Build> {
 
 async function openBuild(page: Page, id: string) {
   await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
-  await page.goto(`/#training?tab=configure&build=${id}`);
+  await page.goto(`/#model?build=${id}`);
   await expect(page.getByRole('heading', { name: 'Check the blind test' })).toBeVisible();
 }
 

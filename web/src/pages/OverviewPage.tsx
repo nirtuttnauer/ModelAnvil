@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { Button, Disclosure, Section } from '../components/ui';
+import { Button, Disclosure } from '../components/ui';
 import { CheckCheck, Database, Flame, MessageSquare } from 'lucide-react';
 import { TeamAccess } from '../components/access/TeamAccess';
 import { useCanReview, useReviewOnly } from '../components/access/Access';
@@ -10,8 +10,6 @@ import { GetStartedCard } from '../components/overview/GetStartedCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
 import { BuildScorecard } from '../components/overview/BuildScorecard';
-import { BuildProgress } from '../components/models/BuildProgress';
-import { overviewBuild } from '../api/model-builds';
 import { DescribeHero } from '../components/overview/DescribeHero';
 import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
@@ -65,16 +63,6 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     { page: 'Evaluation', label: t('overview.action.evaluate'), icon: CheckCheck },
     { page: 'Chat', label: t('overview.action.chat'), icon: MessageSquare },
   ];
-  // #overview?build=<id> shows that build here: reviewers and viewers check a blind test without the Fine-tune page.
-  const [openBuild, setOpenBuild] = useState(() => overviewBuild(window.location.hash));
-  useEffect(() => {
-    const changed = () => setOpenBuild(overviewBuild(window.location.hash));
-    window.addEventListener('hashchange', changed);
-    return () => window.removeEventListener('hashchange', changed);
-  }, []);
-  if (openBuild) return <div className="overview-page">
-    <Section title={t('build.onOverview')} actions={<a href="#overview">{t('build.backToOverview')}</a>}><BuildProgress key={openBuild} token={token} buildId={openBuild} /></Section>
-  </div>;
   return <div className="overview-page">
     {!reviewOnly && <nav className="overview-quick-actions" aria-label={t('overview.quickActions')}>
       {quickActions.map(({ page, label, icon: Icon }) => <Button key={page} type="button" variant="quiet" size="sm" className="overview-quick-action" onClick={() => onNavigate(page)}><Icon size={15} aria-hidden="true" />{label}</Button>)}

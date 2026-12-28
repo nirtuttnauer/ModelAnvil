@@ -5,11 +5,13 @@ from modelanvil.identity.models import Role
 from modelanvil.runners.evidence import evidence, model_evidence, evaluation_evidence
 
 from django.db import IntegrityError, transaction
+from django.db.models import Exists, OuterRef
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.runners.models import (
     EvaluationCaseResult,
@@ -58,6 +60,9 @@ class TokenizerVersionViewSet(TenantScopedViewSet):
 
 
 class ModelSerializer(serializers.ModelSerializer):
+    # Made by a model build, so its own page (built-models) shows it with its versions, scores and live state.
+    built = serializers.BooleanField(read_only=True, default=False)
+
     def validate_intended_tasks(self, value):
         if not isinstance(value, list) or len(value) > 50 or any(not isinstance(task, str) or not task.strip() for task in value):
             raise serializers.ValidationError('Intended tasks must be a list of up to 50 nonempty task names.')
@@ -65,12 +70,12 @@ class ModelSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Model
-        fields = ("id", "model_id", "name", "description", "intended_tasks", "created_at", "updated_at")
+        fields = ("id", "model_id", "name", "description", "intended_tasks", "built", "created_at", "updated_at")
         read_only_fields = ("id", "model_id", "created_at", "updated_at")
 
 
 class ModelViewSet(TenantScopedViewSet):
-    queryset = Model.objects.all()
+    queryset = Model.objects.annotate(built=Exists(ModelBuild.all_objects.filter(output_version__model=OuterRef('pk'))))
     serializer_class = ModelSerializer
     lookup_field = "model_id"
 
