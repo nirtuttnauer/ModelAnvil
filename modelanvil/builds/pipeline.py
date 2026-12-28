@@ -156,7 +156,7 @@ def issue_key(build, *, user=None, role=None):
     from modelanvil.identity.models import ApiKey, Role, generate_api_key, role_at_least
     _, hashed = generate_api_key()
     granted = Role.ENGINEER if role is None or role_at_least(role, Role.ENGINEER) else role
-    return ApiKey.objects.create(tenant_id=build.tenant_id, project_id=build.project_id, name=f'Model build {build.name}'[:200],
+    return ApiKey.objects.create(tenant_id=build.tenant_id, project_id=build.project_id, name=f'Model build {str(build.build_id)[-12:]}',
                                  secret_hash=hashed, role=granted, created_by=user, expires_at=timezone.now() + KEY_LIFETIME)
 
 

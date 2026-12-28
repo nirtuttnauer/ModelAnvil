@@ -16,6 +16,8 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test.client import RequestFactory
 from django.urls import Resolver404, resolve
 
+from modelanvil.core.tenancy import get_active_actor, set_active_actor
+
 log = logging.getLogger(__name__)
 API = "/api/v1/"
 
@@ -68,6 +70,8 @@ class Dispatcher:
             match = resolve(path)
         except Resolver404:
             return Result(404, {"detail": "Not found."})
+        # The call signs in as the agent; whoever was acting before it acts again afterwards.
+        before = get_active_actor()
         try:
             response = match.func(request, *match.args, **match.kwargs)
             if hasattr(response, "render") and not getattr(response, "is_rendered", True):
@@ -75,6 +79,8 @@ class Dispatcher:
         except Exception:  # noqa: BLE001 - a tool must report, not crash the MCP request
             log.exception("agent tool dispatch failed: %s %s", method, path)
             return Result(500, {"detail": "ModelAnvil hit an internal error running this step."})
+        finally:
+            set_active_actor(before)
         content_type = response.get("Content-Type", "")
         if response.status_code == 204 or not getattr(response, "content", b""):
             return Result(response.status_code, None)

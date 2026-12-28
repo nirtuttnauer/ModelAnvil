@@ -13,7 +13,7 @@ from modelanvil.budgets.models import BudgetPolicy, BudgetReservation, UsageEven
 from modelanvil.compute.models import ComputeAllocation as Allocation
 from modelanvil.compute.plugins import PluginError, ProviderError, compute_provider, definition, validate_configuration
 from modelanvil.compute.remote_gpu import RemoteGPUConfig, RemoteGPUError, validate_cold_pull_estimate
-from modelanvil.core.models import record_audit
+from modelanvil.core.models import record_audit, record_system_audit
 from modelanvil.core.privacy import PrivacyRefused, refuse_when_offline
 from modelanvil.core.ids import uuid7
 from modelanvil.identity.models import Tenant
@@ -54,7 +54,14 @@ def _validate_bootstrap(entry):
     return remote_gpu
 
 
-def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, policy_id, actor_id=None, actor_kind="system"):
+def _audit(*, actor_id, actor_kind, **event):
+    """Name the caller, or say that the routine check did it."""
+    if actor_id:
+        return record_audit(actor_id=actor_id, actor_kind=actor_kind, **event)
+    return record_system_audit(reason="Routine check of rented computers, which also returns them on time", **event)
+
+
+def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, policy_id, actor_id=None, actor_kind=None):
     entry, digest = definition(plugin_id, tenant_id, "compute")
     try:
         # Checking on and stopping a machine that is already rented still works offline, so it cannot run up a bill.
@@ -101,7 +108,7 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
         allocation = Allocation.all_objects.create(tenant_id=tenant_id, allocation_id=allocation_id,
             request_id=request_id, plugin_id=plugin_id, plugin_digest=digest, spec=spec, worker=worker,
             created_at=now, expires_at=now + timedelta(seconds=lifetime_seconds), reservation=reservation)
-        record_audit(tenant_id=tenant_id, action="create", resource_type="compute_allocation",
+        _audit(tenant_id=tenant_id, action="create", resource_type="compute_allocation",
                      resource_id=allocation.allocation_id, actor_id=actor_id, actor_kind=actor_kind,
                      input_snapshot={"plugin_id": plugin_id})
 
@@ -143,7 +150,7 @@ def allocate(*, tenant_id, request_id, plugin_id, pool, spec, lifetime_seconds, 
                 current.save()
     allocation.refresh_from_db()
     if allocation.release_requested or allocation.expires_at <= timezone.now():
-        return reconcile(allocation, release=True)
+        return reconcile(allocation, release=True, actor_id=actor_id, actor_kind=actor_kind)
     return allocation
 
 
@@ -234,7 +241,7 @@ def _disable_worker(allocation):
     WorkerCredential.all_objects.filter(worker_id=allocation.worker_id, revoked_at__isnull=True).update(revoked_at=timezone.now())
 
 
-def reconcile(allocation, *, release=False, actor_id=None, actor_kind="system"):
+def reconcile(allocation, *, release=False, actor_id=None, actor_kind=None):
     # Commit cancellation intent and credential revocation before network I/O.
     with transaction.atomic():
         current = Allocation.all_objects.select_for_update().get(pk=allocation.pk, tenant_id=allocation.tenant_id)
@@ -248,7 +255,7 @@ def reconcile(allocation, *, release=False, actor_id=None, actor_kind="system"):
 
 
 @transaction.atomic
-def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
+def _reconcile(allocation, *, actor_id=None, actor_kind=None):
     allocation = Allocation.all_objects.select_for_update().select_related("worker", "reservation").get(
         pk=allocation.pk, tenant_id=allocation.tenant_id)
     if allocation.state in (Allocation.State.RELEASED, Allocation.State.FAILED):
@@ -297,7 +304,7 @@ def _reconcile(allocation, *, actor_id=None, actor_kind="system"):
         allocation.state = Allocation.State.RELEASING if allocation.release_requested else Allocation.State.UNCERTAIN
         allocation.error_code = "provider_reconcile_uncertain"
     allocation.save()
-    record_audit(tenant_id=allocation.tenant_id, action="update", resource_type="compute_allocation",
+    _audit(tenant_id=allocation.tenant_id, action="update", resource_type="compute_allocation",
                  resource_id=allocation.allocation_id, actor_id=actor_id, actor_kind=actor_kind,
                  input_snapshot={"state": allocation.state,
                      "release_requested": allocation.release_requested}, result="error" if allocation.error_code else "ok")

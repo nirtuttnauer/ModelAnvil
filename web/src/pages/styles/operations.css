@@ -11,6 +11,7 @@
   .ops-count { margin: 0; font-size: var(--type-13); color: var(--text-muted); }
   .ops-row-end { width: 1%; text-align: end; white-space: nowrap; }
   .ops-page td small { display: block; color: var(--text-muted); }
+  .ops-actor small { display: block; color: var(--text-muted); overflow-wrap: anywhere; }
   .ops-charts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-20); min-width: 0; }
   .ops-endpoints { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(360px, 100%), 1fr)); gap: var(--space-16); }
   .ops-endpoint { display: grid; gap: var(--space-12); min-width: 0; padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }

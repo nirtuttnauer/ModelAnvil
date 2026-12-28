@@ -8,6 +8,7 @@ from pathlib import Path
 
 from django.conf import settings
 from django.db import connection
+from django.db.models.signals import post_save
 from django.test import runner as django_runner
 from django.test.runner import (
     DiscoverRunner,
@@ -82,6 +83,15 @@ class PicklableParallelTestSuite(ParallelTestSuite):
     runner_class = PicklableRemoteTestRunner
 
 
+def refuse_unnamed_audit(sender, instance, created, **kwargs):
+    """Fail the test that made a request whose audit event does not say who asked for it."""
+    from modelanvil.core.tenancy import get_active_request
+    request = get_active_request()
+    if created and request is not None and instance.actor_type in ("", "system"):
+        raise AssertionError(f"{request.method} {request.path} wrote the audit event {instance.action} without naming who asked. "
+                             "Use record_audit in code that answers a request.")
+
+
 class Runner(DiscoverRunner):
     parallel_test_suite = PicklableParallelTestSuite
 
@@ -93,6 +103,8 @@ class Runner(DiscoverRunner):
 
     def setup_test_environment(self, **kwargs):
         super().setup_test_environment(**kwargs)
+        from modelanvil.core.models import AuditEvent
+        post_save.connect(refuse_unnamed_audit, sender=AuditEvent, dispatch_uid="refuse-unnamed-audit")
         # Tests create many jobs and runs; keep their INFO events off the console.
         # The in-app log buffer still records them.
         for handler in logging.getLogger("modelanvil.events").handlers:
