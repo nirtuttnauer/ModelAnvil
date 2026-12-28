@@ -16,6 +16,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
+- A chat answer through OpenCode that is stopped for taking too long always says so. (374)
 - Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
 - A build that was stopped at a bad moment always carries on: after its process was killed between uploading its examples and saving that, after days of sleep in the middle of a question, after the clock was set back, and after the disk was full. It used to fail with an unrelated or internal error, or could never be carried on. (362)
 - `manage.py run_local` starts a service again when it stops, after a growing delay, instead of stopping everything. (362)
