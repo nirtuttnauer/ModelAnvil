@@ -21,7 +21,7 @@ from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
 from modelanvil.builds.models import ModelBuild
-from modelanvil.core.models import AuditEvent
+from modelanvil.core.models import AuditEvent, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import (
@@ -300,6 +300,8 @@ class AccountInvite(APIView):
             raise serializers.ValidationError(f'This workspace has reached its limit of {limit} members and pending invitations. '
                                               'Revoke an unused invitation or remove a member first.')
         code = issue_action(AccountAction.Purpose.INVITATION, email, tenant=tenant, project=project, role=role, hours=72)
+        invitation = self.pending(tenant_id).filter(email=email).latest('created_at')
+        record_audit('invitation.create', 'invitation', invitation.pk, input_snapshot={'role': role})
         delivery = 'Share this one-time code privately. It expires in 72 hours.'
         if getattr(settings, 'MODELANVIL_SEND_INVITE_EMAIL', False) and settings.EMAIL_HOST:
             try:
@@ -323,8 +325,10 @@ class AccountInvite(APIView):
             return Response(status=404)
         if action.used_at:
             raise serializers.ValidationError('This invitation was accepted. Remove the membership to revoke access.')
-        action.revoked_at = timezone.now()
-        action.save(update_fields=['revoked_at'])
+        if not action.revoked_at:
+            action.revoked_at = timezone.now()
+            action.save(update_fields=['revoked_at'])
+            record_audit('invitation.delete', 'invitation', action.pk, input_snapshot={'role': action.role})
         return Response(status=204)
 
 
@@ -399,6 +403,8 @@ class AccountInviteAccept(APIView):
                 apply_password(user, password)
                 user.save()
                 membership = Membership.objects.create(tenant=action.tenant, user=user, role=action.role)
+                record_audit('invitation.accept', 'invitation', action.pk, actor_id=user.pk, actor_kind='user', tenant_id=action.tenant_id,
+                             input_snapshot={'role': action.role, 'membership': str(membership.pk)})
         except IntegrityError:
             raise serializers.ValidationError('That email already has an account.') from None
         return browser_session(request, user, membership)

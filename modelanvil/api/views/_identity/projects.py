@@ -12,6 +12,9 @@ from modelanvil.api.views._identity.common import (
     _other_project_refusal,
     _outside_key_project,
     _role_change_refusal,
+    person,
+    record_access,
+    record_role,
 )
 from modelanvil.identity.models import (
     Project,
@@ -211,6 +214,11 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
     _owner_label = ""
     _owner_field = ""
 
+    _kind = ""  # what the history calls it
+
+    def _facts(self, membership) -> dict:
+        return {f"for_{self._owner_field}": str(getattr(membership, f"{self._owner_field}_id")), **person(membership)}
+
     def _grant_model(self):
         raise NotImplementedError
 
@@ -247,12 +255,14 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
                 tenant_id=tenant,
                 defaults={"role": role},
             )
+            before = None if created else membership.role
             if not created and membership.role != role:
                 refusal = _role_change_refusal(caller_role, role, membership.role)
                 if refusal is not None:
                     return refusal
                 membership.role = role
                 membership.save(update_fields=["role", "role_rank"])
+            record_role(self._kind, membership, before, **self._facts(membership))
         return Response(self.get_serializer(membership).data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args: object, **kwargs: object) -> Response:
@@ -266,8 +276,10 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
             refusal = _role_change_refusal(caller_role, requested_role, instance.role)
             if refusal is not None:
                 return refusal
-            instance.role = requested_role
-            instance.save()
+            with transaction.atomic():
+                before, instance.role = instance.role, requested_role
+                instance.save()
+                record_role(self._kind, instance, before, **self._facts(instance))
         return Response(self.get_serializer(instance).data)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
@@ -277,7 +289,9 @@ class _MembershipGrantViewSet(_TenantRBACViewSet):
                 {"error": {"code": "forbidden", "message": "Cannot remove a grant above your own role."}},
                 status=status.HTTP_403_FORBIDDEN,
             )
-        instance.delete()
+        with transaction.atomic():
+            record_access('delete', self._kind, instance, role=instance.role, **self._facts(instance))
+            instance.delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -287,6 +301,7 @@ class TeamMembershipViewSet(_MembershipGrantViewSet):
     serializer_class = TeamMembershipSerializer
     _owner_label = "Team"
     _owner_field = "team"
+    _kind = "team_membership"
 
     def _grant_model(self):
         return TeamMembership
@@ -314,6 +329,7 @@ class ProjectMembershipViewSet(_MembershipGrantViewSet):
     serializer_class = ProjectMembershipSerializer
     _owner_label = "Project"
     _owner_field = "project"
+    _kind = "project_membership"
 
     def _grant_model(self):
         return ProjectMembership
@@ -495,14 +511,16 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
                 {"error": {"code": "bad_request", "message": "Cannot grant a project access to itself."}},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-        grant, _ = ProjectGrant.objects.get_or_create(
-            tenant_id=tenant,
-            project=owner_proj,
-            granted_to_project=target_proj,
-            resource_type=ser.validated_data.get("resource_type", "all"),
-            resource_id=ser.validated_data.get("resource_id"),
-            defaults={"role": ser.validated_data.get("role", Role.VIEWER)},
-        )
+        with transaction.atomic():
+            grant, created = ProjectGrant.objects.get_or_create(
+                tenant_id=tenant,
+                project=owner_proj,
+                granted_to_project=target_proj,
+                resource_type=ser.validated_data.get("resource_type", "all"),
+                resource_id=ser.validated_data.get("resource_id"),
+                defaults={"role": ser.validated_data.get("role", Role.VIEWER)},
+            )
+            record_role('project_grant', grant, None if created else grant.role, **self._facts(grant))
         return Response(ProjectGrantSerializer(grant).data, status=status.HTTP_201_CREATED)
 
     def update(self, request, *args: object, **kwargs: object) -> Response:
@@ -517,6 +535,17 @@ class ProjectGrantViewSet(_TenantRBACViewSet):
             )
             if refusal is not None:
                 return refusal
-            instance.role = ser.validated_data["role"]
-            instance.save(update_fields=["role"])
+            with transaction.atomic():
+                before, instance.role = instance.role, ser.validated_data["role"]
+                instance.save(update_fields=["role"])
+                record_role('project_grant', instance, before, **self._facts(instance))
         return Response(ProjectGrantSerializer(instance).data)
+
+    @transaction.atomic
+    def perform_destroy(self, instance: ProjectGrant) -> None:
+        record_access('delete', 'project_grant', instance, role=instance.role, **self._facts(instance))
+        super().perform_destroy(instance)
+
+    @staticmethod
+    def _facts(grant) -> dict:
+        return {'for_project': str(grant.project_id), 'given_to_project': str(grant.granted_to_project_id), 'covers': grant.resource_type}
