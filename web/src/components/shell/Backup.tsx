@@ -169,7 +169,7 @@ export function BackupPanel({ backup }: { backup: DesktopBackup }) {
   return <div className="backup-panel">
     {error && <Notice as="p" tone="error" role="alert">{error}</Notice>}
     {running ? <Progress operation={operation} busy={busy} onStop={() => void send('cancel')} /> : operation && <Result operation={operation} />}
-    {status.restore_ready && <Notice tone="info">
+    {status.restore_ready && status.can_restore && <Notice tone="info">
       <div data-ui="notice-body"><div className="backup-notice-text"><strong>{t('backup.readyTitle')}</strong><span>{t('backup.readyDetail')}</span></div></div>
       <div data-ui="actions">
         <Button type="button" size="sm" disabled={busy || restarting} onClick={() => void send('cancel_restore')}>{t('backup.drop')}</Button>
@@ -200,7 +200,7 @@ export function BackupPanel({ backup }: { backup: DesktopBackup }) {
       </ul></Disclosure>
     </Section>
 
-    <Section level={3} title={t('backup.restoreSection')} description={t('backup.restoreIntro')}>
+    <Section level={3} title={t('backup.restoreSection')} description={status.can_restore ? t('backup.restoreIntro') : t('backup.restoreOwnerOnly')}>
       <div className="backup-form">
         {status.backups_problem && <Notice as="p" tone="caution">{status.backups_problem}</Notice>}
         {selected ? <Select label={t('backup.pick')} value={selected.backup_id} disabled={locked} onChange={event => { setPicked(event.target.value); setConfirming(false); }}
@@ -214,13 +214,13 @@ export function BackupPanel({ backup }: { backup: DesktopBackup }) {
             <Button type="button" size="sm" variant="primary" disabled={locked} onClick={() => void act('restore')}>{t('backup.confirm', { name: status.workspace })}</Button></div>
         </Notice> : <div data-ui="actions">
           {selected && <><Button type="button" disabled={locked || (selected.protected && !restorePassword)} onClick={() => void act('check')}>{t('backup.check')}</Button>
-            <Button type="button" disabled={locked || (selected.protected && !restorePassword)} onClick={() => setConfirming(true)}>{t('backup.restore')}</Button></>}
+            {status.can_restore && <Button type="button" disabled={locked || (selected.protected && !restorePassword)} onClick={() => setConfirming(true)}>{t('backup.restore')}</Button>}</>}
           <Button type="button" variant="quiet" disabled={locked} onClick={() => void send('choose_folder', { purpose: 'restore' })}>{t('backup.lookElsewhere')}</Button>
         </div>}
       </div>
     </Section>
 
-    {status.previous_workspaces.length > 0 && <Section level={3} title={t('backup.previousSection')}>
+    {status.can_restore && status.previous_workspaces.length > 0 && <Section level={3} title={t('backup.previousSection')}>
       <ul className="backup-previous">{status.previous_workspaces.map(entry => <li key={entry.name}>
         <span>{t('backup.previous', { when: when(timeInName(entry.name)), size: formatBytes(entry.bytes) })}</span>
         {removing === entry.name

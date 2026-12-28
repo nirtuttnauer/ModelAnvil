@@ -13,7 +13,7 @@ export type BackupOperation = {
 };
 
 export type BackupStatus = {
-  workspace: string; folder: string | null; restore_folder: string | null; same_disk: boolean | null; protected: boolean;
+  workspace: string; can_restore: boolean; folder: string | null; restore_folder: string | null; same_disk: boolean | null; protected: boolean;
   last: { at: number; bytes: number; protected: boolean; scheduled: boolean } | null;
   error: { at: number; reason: string; scheduled: boolean } | null;
   weekly: boolean; next_at: number | null; overdue: boolean; waiting_for: string | null;
@@ -35,7 +35,7 @@ export type BackupNoticeView =
 /** At most one line at the top of the workspace: the result of a restore first, then a problem, then the reminder. */
 export function backupNotice(status: BackupStatus | null): BackupNoticeView {
   if (!status) return { kind: 'none' };
-  if (status.restore_ready) return { kind: 'ready' };
+  if (status.restore_ready && status.can_restore) return { kind: 'ready' };
   if (status.outcome) return status.outcome.result === 'restored'
     ? { kind: 'restored', report: status.outcome.report } : { kind: 'restore-failed', reason: status.outcome.reason };
   if (status.operation?.state === 'running') return { kind: 'none' };

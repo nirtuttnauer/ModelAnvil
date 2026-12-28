@@ -2,11 +2,12 @@
 from django.conf import settings
 from django.http import Http404
 from rest_framework import permissions, serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Role
+from modelanvil.identity.models import Role, role_at_least
 
 
 class DesktopWorkers(APIView):
@@ -52,7 +53,11 @@ class DesktopTrainingRuntime(APIView):
 
 
 class DesktopBackup(APIView):
-    """Back up this computer's workspace, check a backup, or restore one. For the workspace's owner and administrators."""
+    """Back up this computer's workspace, check a backup, or restore one.
+
+    Owners and administrators can back up and check. Replacing the workspace, and deleting a replaced one, is the owner's.
+    A key that is limited to one project can do none of it, because a backup holds every project.
+    """
 
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
     required_role = Role.ADMIN
@@ -62,19 +67,26 @@ class DesktopBackup(APIView):
         'restore': {'backup_id', 'password', 'replace'}, 'cancel': set(), 'restart': set(), 'cancel_restore': set(),
         'remove_previous': {'name'}, 'dismiss': {'what'},
     }
+    OWNER_ONLY = {'restore', 'restart', 'cancel_restore', 'remove_previous'}
     AUDITED = {'backup', 'weekly', 'check', 'restore', 'cancel', 'restart', 'cancel_restore', 'remove_previous'}
 
     def initial(self, request, *args, **kwargs):
         if not settings.MODELANVIL_DESKTOP:
             raise Http404()
         super().initial(request, *args, **kwargs)
+        if getattr(request.auth, 'project_id', None):
+            raise PermissionDenied('This key is limited to one project, and a backup holds the whole workspace.')
 
     def get(self, request):
         return Response(self.status(request))
 
     def status(self, request):
         from modelanvil import desktop_backups
-        return {'workspace': self.workspace(request), **desktop_backups.status()}
+        return {'workspace': self.workspace(request), 'can_restore': self.may_restore(request), **desktop_backups.status()}
+
+    @staticmethod
+    def may_restore(request):
+        return role_at_least(request.modelanvil_role, Role.OWNER)
 
     @staticmethod
     def workspace(request):
@@ -87,6 +99,8 @@ class DesktopBackup(APIView):
         action = data.get('action')
         if action not in self.ACTIONS:
             raise serializers.ValidationError(f'Use one of: {", ".join(self.ACTIONS)}.')
+        if action in self.OWNER_ONLY and not self.may_restore(request):
+            raise PermissionDenied('Only an owner of this workspace can replace it or delete an earlier one.')
         extra = set(data) - {'action'} - self.ACTIONS[action]
         if extra:
             raise serializers.ValidationError('Folders are chosen in the window that ModelAnvil opens on this computer, not sent here.'

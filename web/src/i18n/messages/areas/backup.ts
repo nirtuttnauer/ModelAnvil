@@ -50,6 +50,7 @@ export const backup = {
   'backup.count.empty': ['an empty workspace', 'סביבת עבודה ריקה', 'un espacio de trabajo vacío', 'einen leeren Arbeitsbereich'],
   'backup.restoreSection': ['Restore', 'שחזור', 'Restaurar', 'Wiederherstellen'],
   'backup.restoreIntro': ['A restore replaces everything in this workspace. The workspace you have now is kept on this computer until you remove it.', 'שחזור מחליף את כל מה שיש בסביבת העבודה הזו. סביבת העבודה הנוכחית נשמרת במחשב הזה עד שתסירו אותה.', 'Restaurar sustituye todo lo que hay en este espacio de trabajo. El que tienes ahora se conserva en este equipo hasta que lo quites.', 'Das Wiederherstellen ersetzt alles in diesem Arbeitsbereich. Der jetzige bleibt auf diesem Computer, bis Sie ihn entfernen.'],
+  'backup.restoreOwnerOnly': ['Only an owner of this workspace can restore. You can still check a backup.', 'רק הבעלים של סביבת העבודה יכולים לשחזר. אפשר עדיין לבדוק גיבוי.', 'Solo un propietario de este espacio de trabajo puede restaurar. Aún puedes comprobar una copia.', 'Nur ein Eigentümer dieses Arbeitsbereichs kann wiederherstellen. Prüfen können Sie eine Sicherung trotzdem.'],
   'backup.pick': ['Backup to use', 'הגיבוי לשימוש', 'Copia que usar', 'Zu verwendende Sicherung'],
   'backup.protectedOption': ['{when} (password)', '{when} (עם סיסמה)', '{when} (con contraseña)', '{when} (mit Passwort)'],
   'backup.none': ['No backups in this folder.', 'אין גיבויים בתיקייה הזו.', 'No hay copias en esta carpeta.', 'In diesem Ordner sind keine Sicherungen.'],

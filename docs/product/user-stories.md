@@ -900,7 +900,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - **Check this backup** reads all of it and says what it holds, or why it can't be restored.
 - **Restore…** names the workspace it will replace and asks first. ModelAnvil builds the restored workspace beside the current one and switches at a restart. The earlier workspace is kept until I remove it, and comes back by itself if the restored one doesn't start.
 - Builds that were running when the backup was made are stopped and can be carried on from their page. The result lists sign-ins to set up again.
-- Only the workspace's owner and administrators can use it, and every action is in the audit log.
+- Only the workspace's owner and administrators can use it. Only an owner can restore, or remove a replaced workspace. Every action is in the audit log.
 - **Limits:** training software, downloaded starter models, logs and pairings with other computers and phones are not in a backup. A backup on the computer's own disk does not help when the computer is lost, and the screen says so. Servers use [their own backup command](../self-host-install.md).
 
 ### DT-06 Run evaluations on a phone while it charges (Experimental)

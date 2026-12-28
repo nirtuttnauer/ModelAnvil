@@ -38,9 +38,9 @@ class DesktopBackupCase(WorkspaceCase, TestCase):
         self.addCleanup(self.finish)
         self.headers = self.key(Role.OWNER)
 
-    def key(self, role):
+    def key(self, role, project=None):
         secret, hashed = generate_api_key()
-        ApiKey.objects.create(tenant=self.tenant, name=str(role), role=role, secret_hash=hashed)
+        ApiKey.objects.create(tenant=self.tenant, name=str(role), role=role, secret_hash=hashed, project=project)
         return {'HTTP_AUTHORIZATION': f'Bearer {secret}'}
 
     def post(self, expect=202, headers=None, **body):
@@ -98,6 +98,21 @@ class EndpointTests(DesktopBackupCase):
                 self.post(403, headers, action=action)
         self.assertEqual(self.client.get(URL, **self.key(Role.ADMIN)).status_code, 200)
         self.assertEqual(self.client.get(URL).status_code, 401)
+
+    def test_only_an_owner_can_replace_the_workspace(self):
+        backup_id = self.back_up()['backups'][0]['backup_id']
+        admin = self.key(Role.ADMIN)
+        self.assertEqual((self.client.get(URL, **admin).json()['can_restore'], self.look()['can_restore']), (False, True))
+        for body in ({'action': 'restore', 'backup_id': backup_id, 'replace': 'Night shop'}, {'action': 'restart'},
+                     {'action': 'cancel_restore'}, {'action': 'remove_previous', 'name': 'x'}):
+            self.post(403, admin, **body)
+        self.post(202, admin, action='check', backup_id=backup_id)
+        self.assertEqual(self.wait()['operation']['state'], 'done')
+
+    def test_a_key_for_one_project_is_refused(self):
+        headers = self.key(Role.OWNER, self.project)
+        self.assertEqual(self.client.get(URL, **headers).status_code, 403)
+        self.post(403, headers, action='backup')
 
     def test_a_backup_asks_for_the_folder_once(self):
         found = self.back_up()

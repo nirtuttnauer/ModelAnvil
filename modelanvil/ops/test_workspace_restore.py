@@ -248,7 +248,7 @@ class DamagedBackupTests(RestoreCase):
     def test_unsafe_names_are_refused(self):
         tenant = next(self.artifacts.iterdir()).name
         for name in ('../../outside', f'{tenant}/../../outside', '/etc/passwd', f'{tenant}//x', f'{tenant}/a\\..\\b', 'C:/x', f'{tenant}/', 'nobody/x',
-                     f'{tenant}/a\x00b', f'{tenant}/./x', 7, None):
+                     f'{tenant}/a\x00b', f'{tenant}/./x', f'{tenant}/D:/Users/x', f'{tenant}/models/c:x', 7, None):
             with self.subTest(name):
                 self.rewrite(files=lambda files: [{**files[0], 'path': name}, *files[1:]])  # noqa: B023
                 self.refused('unsafe name' if isinstance(name, str) else 'list of contents')
@@ -262,6 +262,7 @@ class DamagedBackupTests(RestoreCase):
             ('another file size', {'files': lambda files: [{**files[0], 'size': files[0]['size'] + 1}, *files[1:]]}, 'does not match'),
             ('other rows', {'row_counts': lambda counts: {**counts, 'jobs_job': 99}}, 'does not match'),
             ('says it is protected', {'protected': True}, 'list of contents'), ('an unknown secret', {'secrets': ['../key']}, 'list of contents'),
+            ('a planted key', {'secrets': ['secret-key']}, 'brings a secret key'),
             ('a negative size', {'database': lambda entry: {**entry, 'size': -1}}, 'list of contents'), ('no files', {'files': None}, 'list of contents'),
         ):
             with self.subTest(name):

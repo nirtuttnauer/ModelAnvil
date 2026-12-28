@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { backupNotice, nextBackupPoll, operationPercent, timeInName } from '../src/components/shell/backupStatus.ts';
 
-const quiet = { weekly: false, error: null, overdue: false, next_at: null, waiting_for: null, operation: null, restore_ready: null, outcome: null, reminder: false };
+const quiet = { can_restore: true, weekly: false, error: null, overdue: false, next_at: null, waiting_for: null, operation: null, restore_ready: null, outcome: null, reminder: false };
 
 test('the notice shows a restore first, then a weekly backup that failed or is late, then the reminder', () => {
   const everything = { ...quiet, weekly: true, reminder: true, overdue: true, next_at: 5, waiting_for: 'A build is working.',
@@ -11,6 +11,7 @@ test('the notice shows a restore first, then a weekly backup that failed or is l
   assert.equal(backupNotice(quiet).kind, 'none');
   assert.equal(backupNotice(everything).kind, 'ready');
   assert.equal(backupNotice({ ...everything, restore_ready: null }).kind, 'restore-failed');
+  assert.notEqual(backupNotice({ ...everything, can_restore: false }).kind, 'ready', 'only an owner can restart into a restored workspace');
   const late = { ...everything, restore_ready: null, outcome: null };
   assert.deepEqual(backupNotice(late), { kind: 'failed', at: 4, reason: 'The drive is not connected.' });
   assert.deepEqual(backupNotice({ ...late, error: null }), { kind: 'overdue', due: 5, reason: 'A build is working.' });
