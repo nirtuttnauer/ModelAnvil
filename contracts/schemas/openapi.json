@@ -7928,6 +7928,134 @@
         }
       }
     },
+    "/accounts/preferences/": {
+      "get": {
+        "tags": [
+          "Identity"
+        ],
+        "operationId": "accountPreferences",
+        "summary": "Read how the app looks for the signed-in person",
+        "security": [
+          {
+            "BrowserSession": [],
+            "CSRFToken": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Read how the app looks for the signed-in person",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved_in": {
+                      "type": "string",
+                      "enum": [
+                        "account",
+                        "browser"
+                      ]
+                    },
+                    "advanced_tools": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "used_advanced_tools": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved_in",
+                    "advanced_tools",
+                    "used_advanced_tools"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Identity"
+        ],
+        "operationId": "updateAccountPreferences",
+        "summary": "Save whether the signed-in person sees the Advanced tools (browser sessions only)",
+        "security": [
+          {
+            "BrowserSession": [],
+            "CSRFToken": []
+          },
+          {
+            "BearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "advanced_tools"
+                ],
+                "properties": {
+                  "advanced_tools": {
+                    "type": "boolean"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Save whether the signed-in person sees the Advanced tools (browser sessions only)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "saved_in": {
+                      "type": "string",
+                      "enum": [
+                        "account",
+                        "browser"
+                      ]
+                    },
+                    "advanced_tools": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "used_advanced_tools": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "saved_in",
+                    "advanced_tools",
+                    "used_advanced_tools"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/accounts/invitations/": {
       "get": {
         "tags": [

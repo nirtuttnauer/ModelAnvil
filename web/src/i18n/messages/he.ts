@@ -19,15 +19,16 @@ import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
+import { menu } from './areas/menu.ts';
 import { training } from './areas/training.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
 export const he: Messages = {
   'language.label': 'שפה',
 
-  'nav.overview': 'סקירה', 'title.overview': 'סקירת הפרויקט', 'desc.overview': 'הצעד הבא, עבודה פעילה ותוצאות אחרונות.',
+  'nav.overview': 'בית', 'title.overview': 'בית', 'desc.overview': 'הצעד הבא ומה שקורה עכשיו.',
   'nav.dataset-bank': 'מאגר נתונים', 'desc.dataset-bank': 'מצאו נתוני מקור ובדקו את הרישיון והמוכנות שלהם.',
-  'nav.datasets': 'מעבדת נתונים', 'desc.datasets': 'הכינו מערכי נתונים מקומיים ופרסמו גרסאות לאימון.',
+  'nav.datasets': 'נתונים', 'desc.datasets': 'הקבצים והדוגמאות שלכם, מוכנים לאימון.',
   'nav.annotation': 'תיוג', 'desc.annotation': 'סקרו דוגמאות ובנו תמונות מצב של תוויות מאושרות.',
   'nav.models': 'מודלים', 'desc.models': 'גרסאות מודל ומה הן יודעות לעשות.',
   'nav.chat': 'מגרש משחקים', 'desc.chat': 'נסו גרסת מודל מקומית לפני שאתם משחררים אותה.',
@@ -47,8 +48,7 @@ export const he: Messages = {
   'nav.audit': 'יומן ביקורת', 'desc.audit': 'ראו מי שינה מה בסביבת העבודה הזו.',
   'nav.resources': 'פרטי משאב', 'desc.resources': 'גרסה מדויקת אחת, הראיות שלה והפעולות הבאות.',
   'nav.runs': 'פרטי הרצה', 'desc.runs': 'הרצה אחת מקצה לקצה: מה אומן, איך זה הלך ומה לנסות הלאה.',
-  'navgroup.workspace': 'סביבת עבודה', 'navgroup.data': 'נתונים', 'navgroup.develop': 'פיתוח', 'navgroup.context': 'הקשר', 'navgroup.operations': 'תפעול',
-  'nav.more': 'עוד',
+  'navgroup.context': 'הקשר', 'navgroup.operations': 'תפעול',
   'nav.workspaceNavigation': 'ניווט בסביבת העבודה',
   'nav.mainNavigation': 'ניווט ראשי',
   'nav.brandHome': 'סקירת ModelAnvil',
@@ -163,10 +163,6 @@ export const he: Messages = {
   'palette.close': 'סגירה',
   'action.fineTune': 'התחלת כוונון',
   'action.fineTune.desc': 'בחירת מודל, הוספת דוגמאות וסקירת התוכנית.',
-  'action.dataset': 'העלאת מערך נתונים',
-  'action.dataset.desc': 'הכנת דוגמאות JSONL, JSON או CSV לאימון.',
-  'action.model': 'הוספת מודל',
-  'action.model.desc': 'ייבוא מודל מאומן מראש או רישום קבצים מקומיים.',
   'action.chat': 'שיחה עם מודל',
   'action.chat.desc': 'ניסוי גרסת מודל לפני שמשחררים אותה.',
   'action.evaluate': 'השוואת שני מודלים',
@@ -252,7 +248,7 @@ export const he: Messages = {
   'overview.journey': 'מסלול הכוונון',
   'overview.unverified': 'לא ניתן לאמת את ההרצה האחרונה שלכם. נסו שוב לטעון את הנתונים החסרים למטה לפני שתמשיכו.',
   'overview.newRun': 'הרצת אימון חדשה',
-  'overview.quickActions': 'פעולות מהירות', 'overview.action.train': 'אימון מודל', 'overview.action.data': 'הוספת דוגמאות', 'overview.action.evaluate': 'השוואת גרסאות', 'overview.action.chat': 'ניסיון במגרש המשחקים',
+  'overview.quickActions': 'פעולות מהירות',
   'overview.activeWork': 'עבודה פעילה',
   'overview.allJobs': 'כל המשימות',
   'overview.noActiveWork': 'אין עבודה פעילה',
@@ -271,7 +267,7 @@ export const he: Messages = {
   'overview.progress': 'התקדמות',
   'stage.Prepare': 'הכנה', 'stage.Train': 'אימון', 'stage.Compare': 'השוואה', 'stage.Decide': 'החלטה', 'stage.Export': 'ייצוא',
 
-  'next.first.title': 'התחילו את הרצת האימון הראשונה שלכם', 'next.first.description': 'בחרו מודל, הוסיפו דוגמאות ואמנו על המחשב הזה.', 'next.first.label': 'התחלת אימון',
+  'next.first.title': 'בנו את המודל הראשון שלכם', 'next.first.description': 'אמרו מה הוא צריך לעשות. תקבלו תוכנית לפני שמשהו מתחיל.', 'next.first.label': 'בניית מודל',
   'next.running.title': 'האימון שלכם בתהליך', 'next.running.description': 'עקבו אחרי ההתקדמות ונקודות השמירה. אפשר לצאת ולחזור להרצה הזו.', 'next.running.label': 'צפייה בהתקדמות האימון',
   'next.interrupted.title': 'המשך אחרי הרצה שנקטעה', 'next.interrupted.description': 'בדקו את ההתקדמות השמורה ואת אפשרויות השחזור לפני שמתחילים מחדש.', 'next.interrupted.label': 'אפשרויות שחזור',
   'next.continue.title': 'המשיכו את הרצת האימון', 'next.continue.description': 'בדקו את המודל המאומן והראיות של ההרצה כדי לבחור את הצעד הבא.', 'next.continue.label': 'פתיחת הרצת האימון',
@@ -392,5 +388,5 @@ export const he: Messages = {
   ...column(backup, 1),
   ...column(build, 1),
   ...column(passport, 1),
-  ...column(live, 1),
+  ...column(live, 1), ...column(menu, 1),
 };

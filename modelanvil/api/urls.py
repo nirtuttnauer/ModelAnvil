@@ -160,6 +160,7 @@ urlpatterns = [
     path("accounts/password-reset/", accounts.AccountPasswordReset.as_view()),
     path("accounts/password-reset/confirm/", accounts.AccountPasswordResetConfirm.as_view()),
     path("accounts/access/", accounts.AccountAccess.as_view()),
+    path("accounts/preferences/", accounts.AccountPreferences.as_view()),
     path("live/ticket/", LiveTicket.as_view(), name="live-ticket"),
     path("accounts/invitations/", accounts.AccountInvite.as_view()),
     path("accounts/invitations/<uuid:invitation_id>/", accounts.AccountInviteRevoke.as_view()),
