@@ -849,7 +849,10 @@ def _build_view(data: dict) -> dict:
         view["evaluation"] = result["evaluation"]
         view["reason"] = result["evaluation"].get("reason")
         view["verdict_meaning"] = BUILD_VERDICT.get(data.get("verdict"), "")
-        view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer", "base_passed", "trained_passed")}
+        if result["evaluation"].get("against", "base") != "base":  # a next version is judged against an earlier version of the same model
+            view["verdict_meaning"] = view["verdict_meaning"].replace("its base model", f'version {result["evaluation"]["against_version"]}')
+        view["cases"] = [{key: case[key] for key in ("input", "expected", "base_answer", "compared_answer", "trained_answer",
+                                                     "base_passed", "compared_passed", "trained_passed") if key in case}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
     elif result.get("preview"):
         view["preview"] = result["preview"]

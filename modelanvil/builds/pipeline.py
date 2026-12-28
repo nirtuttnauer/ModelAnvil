@@ -66,6 +66,9 @@ OWN_TITLES = {'test': 'Set aside a blind test from your examples', 'write': 'Fil
 OUTCOME_WORDS = {BETTER: 'Better than the base model', WORSE: 'Worse than the base model',
                  NO_CLEAR_DIFFERENCE: 'No clear difference', TOO_FEW_CASES: 'Too few cases to tell'}
 
+# What a next version was compared with: the version that was live when it was compared, or the one it was built from when none was.
+OPPONENTS = {'live': 'the live version', 'previous': 'the version before it', 'base': 'the base model'}
+
 HELD_BACK = {
     WORSE: 'Not deployed: the trained model scored worse than the base model on the blind test.',
     NO_CLEAR_DIFFERENCE: 'Not deployed: the blind test found no clear difference from the base model.',
@@ -901,11 +904,20 @@ def trained_models(build):
 
 
 def verdict(cases):
-    """The shared outcome (core/decision_report.py) for a build's scored blind test, with both models' scores."""
-    base, trained = [bool(c['base_passed']) for c in cases], [bool(c['trained_passed']) for c in cases]
+    """The shared outcome (core/decision_report.py) for a build's scored blind test, with every model's score.
+
+    A next version is judged against the earlier version that answered the same cases (``compared``); how it did against
+    the base model stays beside it as ``against_base``."""
     total = len(cases)
-    return {**judge(trained, base), 'base_passed': sum(base), 'trained_passed': sum(trained),
-            'base_score': round(sum(base) / total, 3) if total else None, 'trained_score': round(sum(trained) / total, 3) if total else None}
+    sides = {side: [bool(c[f'{side}_passed']) for c in cases] for side in ('base', 'trained', 'compared')
+             if side != 'compared' or (cases and all('compared_passed' in c for c in cases))}
+    scores = {}
+    for side, passed in sides.items():
+        scores.update({f'{side}_passed': sum(passed), f'{side}_score': round(sum(passed) / total, 3) if total else None})
+    first = judge(sides['trained'], sides['base'])
+    if 'compared' not in sides:
+        return {**first, **scores}
+    return {**judge(sides['trained'], sides['compared']), **scores, 'against_base': first}
 
 
 def evaluation_of(build):
@@ -922,8 +934,15 @@ def evaluation_of(build):
     else:
         summary = {**saved, **judge_counts(saved.get('wins', 0), saved.get('losses', 0), saved['cases'])}
     total = summary['cases']
-    return {**summary, 'reason': explain(summary), 'base_range': wilson_interval(summary['base_passed'], total) if total else None,
-            'trained_range': wilson_interval(summary['trained_passed'], total) if total else None, **test_authors(cases)}
+    ranges = {f'{side}_range': wilson_interval(summary[f'{side}_passed'], total) if total else None
+              for side in ('base', 'trained', 'compared') if f'{side}_passed' in summary}
+    return {**summary, 'against': 'base', **against(result), 'reason': explain(summary), **ranges, **test_authors(cases)}
+
+
+def against(result):
+    """``{'against', 'against_version'}`` of a next version's result, or nothing for a build judged against the base model."""
+    compared = result.get('compared') or {}
+    return {'against': compared['kind'], 'against_version': compared['version']} if compared.get('model') else {}
 
 
 def test_authors(cases):
@@ -934,7 +953,15 @@ def test_authors(cases):
     return {'test_author': 'both' if all(counts.values()) else 'teacher' if counts['teacher'] else 'person', 'test_authors': counts}
 
 
+def outcome_words(summary):
+    words, other = OUTCOME_WORDS[summary['outcome']], OPPONENTS[summary.get('against', 'base')]
+    return words.replace(OPPONENTS['base'], other)
+
+
 def evaluation_note(summary):
+    if summary.get('against', 'base') != 'base':
+        return (f'{outcome_words(summary)}: {summary["trained_passed"]} of {summary["cases"]} passed, version {summary["against_version"]} '
+                f'{summary["compared_passed"]}, base model {summary["base_passed"]}. {summary["wins"]} newly right, {summary["losses"]} newly wrong.')
     return (f'{OUTCOME_WORDS[summary["outcome"]]}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]} '
             '(the base model was given the instructions; yours got the bare message).')
 
@@ -972,62 +999,91 @@ def measured_speed(build, timings, device):
 def finish_preview(build, answers):
     """Replies and extraction: keep both answers for a person to compare. No score, verdict or percentage is stored."""
     from modelanvil.runners.model_spec import PREVIEW_REASON
-    cases = [{**case, 'base_answer': base, 'trained_answer': trained}
-             for case, base, trained in zip(build.test_cases, answers['base'], answers['trained'], strict=True)]
+    cases = [{**case, **{f'{side}_answer': reply for side, reply in zip(answers, replies, strict=True)}}
+             for case, *replies in zip(build.test_cases, *answers.values(), strict=True)]
     build.result = {**build.result, 'cases': cases, 'preview': {'cases': len(cases), 'reason': PREVIEW_REASON[build.spec['task']]}}
-    _next(build, 'evaluate', note=f'Both models answered {len(cases)} test cases. Compare the answers; a preview gets no score.')
+    _next(build, 'evaluate', note=f'{"All three" if "compared" in answers else "Both"} models answered {len(cases)} test cases. Compare the answers; a preview gets no score.')
 
 
 def step_evaluate(build, ctx):
     from modelanvil.runners.model_spec import is_preview
-    from modelanvil.runners.task_metrics import score
     trained, base = build.result.get('trained_model'), build.result.get('base_model')
     if not trained or not base:
         raise StepError('The trained or base model is missing, so the blind test cannot run.')
     if not build.result.get('answers'):
         wait_for_disk(build, 'evaluate')
-    config, cases = scorer_config(build.spec), []
-    limit = answer_tokens(build.test_cases)
+    compared, learned = opponent(build), build.result.get('fixes') or []
+    limit = answer_tokens([*build.test_cases, *({'expected': fix['answer']} for fix in learned)])
     instructions = base_instructions(build.spec)
-    answers = {'base': [], 'trained': [], **(build.result.get('answers') or {})}
     # Both models answer on the same device, also when a restart comes between their answers.
     moved = bool(build.result.get('answers_on_cpu'))
     place = {'device': None if moved else gpu_for(ctx, base, trained), 'moved': moved}
     timings = list(build.result.get('answer_seconds') or [])
     prompts = [[{'role': 'user', 'content': case['input']}] for case in build.test_cases]
     system = {'role': 'system', 'content': instructions}
-    # One model at a time, all its answers in a row: each model is loaded once instead of once per question.
-    sides = [(side, title, messages, chat_with(ctx, model, place=place, beat=lambda: _renew(build),
-                                                 timings=timings if side == 'trained' else None))
-             for side, model, title, messages in (('base', base, 'Base model', [[system, *prompt] for prompt in prompts]),
-                                                  ('trained', trained, 'Your model', prompts))]
-    while unfinished := next((side for side in sides if len(answers[side[0]]) < len(prompts)), None):
+    # One model at a time, all its answers in a row: each model is loaded once instead of once per question. Every version gets
+    # the bare message, as in use. The corrections a version learned are asked last and never count in the blind test.
+    questions = [('base', base, 'Base model', [[system, *prompt] for prompt in prompts])]
+    if compared:
+        questions.append(('compared', compared['model'], f'Version {compared["version"]}', prompts))
+    questions.append(('trained', trained, 'Your model', prompts))
+    if learned:
+        questions.append(('learned', trained, 'Your model, on the corrections it learned', [[{'role': 'user', 'content': fix['input']}] for fix in learned]))
+    sides = [(side, title, messages, chat_with(ctx, model, place=place, beat=lambda: _renew(build), timings=timings if side == 'trained' else None))
+             for side, model, title, messages in questions]
+    answers = {**{side: [] for side, *_ in sides}, **(build.result.get('answers') or {})}
+    while unfinished := next((side for side in sides if len(answers[side[0]]) < len(side[2])), None):
         side, title, messages, ask = unfinished
         reply = ask(messages[len(answers[side])], limit, 0.0)
         if place['moved'] and not moved:
-            # Answers from the GPU can't be compared with answers from the CPU, so both models start over there.
-            moved, answers = True, {'base': [], 'trained': []}
+            # Answers from the GPU can't be compared with answers from the CPU, so every model starts over there.
+            moved, answers = True, {side: [] for side, *_ in sides}
             timings.clear()
         else:
             answers[side].append(reply)
-        _mark(build, 'evaluate', 'running', f'{title}: {len(answers[side])} of {len(prompts)} test cases answered.{ON_CPU if moved else ""}')
+        _mark(build, 'evaluate', 'running', f'{title}: {len(answers[side])} of {len(messages)} {"answered" if side == "learned" else "test cases answered"}.{ON_CPU if moved else ""}')
         build.result = {**build.result, 'answers': answers, 'answers_on_cpu': moved, 'answer_seconds': timings}
         build.save(update_fields=['result', 'steps', 'updated_at'])
     for key in ('answers', 'answers_on_cpu', 'answer_seconds'):
         build.result.pop(key, None)
     if build.spec.get('latency_ms') and timings:
         build.result = {**build.result, 'speed': measured_speed(build, timings, place['device'])}
-    if is_preview(build.spec['task']):
+    learned_answers, unscored = answers.pop('learned', []), is_preview(build.spec['task'])
+    if learned:
+        rows = [{**fix, **scored(build.spec, fix['answer'], {'trained': reply}, unscored)} for fix, reply in zip(learned, learned_answers, strict=True)]
+        build.result = {**build.result, 'learned': {'asked': len(rows), 'right': None if unscored else sum(row['trained_passed'] for row in rows), 'cases': rows}}
+    if unscored:
         finish_preview(build, answers)
         return
-    for case, base_answer, trained_answer in zip(build.test_cases, answers['base'], answers['trained'], strict=True):
-        base_score, base_passed = score(base_answer, case['expected'], build.spec['metric'], config)
-        trained_score, trained_passed = score(trained_answer, case['expected'], build.spec['metric'], config)
-        cases.append({**case, 'base_answer': base_answer, 'trained_answer': trained_answer, 'base_passed': bool(base_passed),
-                      'trained_passed': bool(trained_passed), 'base_score': base_score, 'trained_score': trained_score})
-    summary = {**verdict(cases), 'base_instructions': instructions}
-    build.result = {**build.result, 'evaluation': summary, 'cases': cases}
-    _next(build, 'evaluate', note=evaluation_note(summary))
+    cases = [{**case, **scored(build.spec, case['expected'], dict(zip(answers, replies, strict=True)))}
+             for case, *replies in zip(build.test_cases, *answers.values(), strict=True)]
+    build.result = {**build.result, 'evaluation': {**verdict(cases), 'base_instructions': instructions}, 'cases': cases}
+    _next(build, 'evaluate', note=evaluation_note(evaluation_of(build)))
+
+
+def scored(spec, expected, answers, unscored=False):
+    """Each model's answer to one question with whether it passed; only the answers for a job that gets no score."""
+    from modelanvil.runners.task_metrics import score
+    row = {}
+    for side, answer in answers.items():
+        row[f'{side}_answer'] = answer
+        if not unscored:
+            value, passed = score(answer, expected, spec['metric'], scorer_config(spec))
+            row.update({f'{side}_passed': bool(passed), f'{side}_score': value})
+    return row
+
+
+def opponent(build):
+    """The earlier version a next version is compared with, ``{'kind', 'model', 'version'}``, or None for a first version.
+
+    When that model was deleted since, the base model is the comparison that is left, and the result says so."""
+    from modelanvil.runners.models import ModelVersion
+    compared = build.result.get('compared') or {}
+    if compared.get('model') and not ModelVersion.all_objects.filter(tenant_id=build.tenant_id, model_version_id=compared['model']).exists():
+        build.result = {**build.result, 'compared': {**compared, 'model': None, 'missing': True}}
+        if 'answers' in build.result:
+            build.result['answers'] = {side: rows for side, rows in build.result['answers'].items() if side != 'compared'}
+    return build.result['compared'] if (build.result.get('compared') or {}).get('model') else None
 
 
 def step_package(build, ctx):

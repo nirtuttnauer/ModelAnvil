@@ -78,7 +78,7 @@ def body(build) -> str:
         stopped = next((item['id'] for item in build.steps if item['state'] == 'failed'), build.step)
         return f'Stopped at "{pipeline.TITLES[stopped]}". Open it to see why and carry on.'
     evaluation = pipeline.evaluation_of(build)
-    return FINISHED[evaluation['outcome']] if evaluation else 'Finished. Compare the answers of both models.'
+    return FINISHED[evaluation['outcome']].replace(pipeline.OPPONENTS['base'], pipeline.OPPONENTS[evaluation['against']]) if evaluation else 'Finished. Compare the answers of both models.'
 
 
 def announce(build) -> bool:
