@@ -13,9 +13,18 @@ python manage.py backup_workspace /path/to/folder --password      # asks for a p
 
 `--password-stdin` reads the password from standard input, for scripts. A password is never an argument, because other programs on the computer can read those. `--json` prints the result as JSON.
 
-There is no command yet that checks or restores a backup. Until there is, a backup is a second copy, not a tested way back, and the command says so.
-
 Use the same folder every time. A later backup copies the database again and only the stored files that are new.
+
+## Check and restore
+
+```sh
+python manage.py check_workspace_backup /path/to/folder                      # reads everything, changes nothing
+python manage.py restore_workspace /path/to/folder --into /path/to/new-home  # the newest backup, or --backup NAME
+```
+
+A restore always builds a new workspace in a folder that does not exist yet. The one in use is never written to. To use the restored one, start ModelAnvil with `MODELANVIL_HOME` set to the new folder.
+
+These commands use the same password options and exit codes as `backup_workspace`:
 
 | Exit code | Meaning |
 |---:|---|
@@ -66,6 +75,32 @@ Each stored file is hashed while it is copied and compared with the hash that wa
 A file that is already in the folder with the right size is used again without reading it, for a month. After that the next backup reads it back and compares its hash, because a disk or a synchronised folder can damage a file without changing its size. A damaged file is copied again from this computer, which also repairs the older backups that share it. The file's modification time says when it was last read or written. This monthly reading covers every file in the folder that this workspace still uses, so on a synchronised folder it downloads files that were kept online only.
 
 The computer's own disk needs room for one copy of the database while the backup runs. That and the room in the backup folder are checked first.
+
+## How a restore stays safe
+
+`check.py` decides whether a backup can be restored, and trusts nothing in it. A backup is refused, with the reason, when:
+
+- the list of contents is damaged, incomplete or does not match its hash
+- it was made by a newer ModelAnvil, or has a database migration this version does not know
+- a stored file or the database is missing, cut short, longer or altered. Everything is read and hashed again
+- the database is not sound, or its rows, migrations or stored files differ from the list
+- a file name could leave the workspace folder, or appears twice
+
+The restore then works in a hidden `.partial-` folder: it checks that the disk has room, copies and checks each file, upgrades the database to this version, and stops what was running. The folder gets its real name last. A restore that is stopped or killed leaves only the hidden folder, which the next restore removes.
+
+A restored workspace may be on another computer, and nothing in it should start by itself. So in the copy:
+
+- queued and running jobs and runs are marked as failed, and what they had reserved is released
+- a build that was running is stopped at its step, with everything it had made. **Carry on from here** on its page continues it
+- pairings with home computers and phones, worker sign-ins and claims on graphics cards are removed
+
+The result lists all of these, the sign-ins that need setting up again, and rented computers that were still rented when the backup was made.
+
+### The switch in the desktop app
+
+The desktop app builds the restored workspace in `restore/ready/` in its data folder and switches to it at the next start, before it opens the database (`modelanvil/desktop_restore.py`). The switch is a list of renames on one disk. Each phase is written to `restore/pending.json` first, so a start that was killed half way is finished by the next one.
+
+The old workspace moves to `previous-workspaces/` and stays there until the person removes it. If ModelAnvil can't start on the restored workspace, or was killed twice while starting, the next start puts the old one back and says so.
 
 ## What a backup leaves out
 

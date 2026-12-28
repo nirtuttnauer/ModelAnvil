@@ -20,6 +20,7 @@ import os
 import subprocess
 import sys
 import tempfile
+import time
 import uuid
 from pathlib import Path
 
@@ -38,8 +39,12 @@ class Api:
         self.client, self.headers = client, headers
 
     def call(self, method, path, body=None, expect=(200, 201), **extra):
-        response = getattr(self.client, method)(path, data=json.dumps(body) if body is not None else None,
-                                                content_type='application/json', **self.headers, **extra)
+        for _ in range(60):
+            response = getattr(self.client, method)(path, data=json.dumps(body) if body is not None else None,
+                                                    content_type='application/json', **self.headers, **extra)
+            if response.status_code != 400 or b'device is busy in another' not in response.content:
+                break
+            time.sleep(1)  # another program on this computer is using a model
         if response.status_code not in expect:
             raise SystemExit(f'{method.upper()} {path} -> {response.status_code}: {response.content[:800]!r}')
         return response.json() if response.content else None
@@ -137,10 +142,10 @@ def fill(api, tenant, project, steps=STEPS):
     _dataset(tenant, project)
     run, base, trained = _train(api, tenant, project, steps)
     evaluation = _evaluate(api, base, trained)
-    deployment = api.post('/api/v1/deployments/', {'name': 'sample-helper', 'model_version': trained, 'max_tokens': ANSWER_TOKENS})
+    api.post('/api/v1/deployments/', {'name': 'sample-helper', 'model_version': trained, 'max_tokens': ANSWER_TOKENS})
     records = {'dataset': '/api/v1/datasets/', 'training run': f'/api/v1/training-runs/{run}/', 'evaluation': f'/api/v1/evaluation-runs/{evaluation}/',
                'evaluation cases': f'/api/v1/evaluation-runs/{evaluation}/cases/', 'model versions': '/api/v1/model-versions/',
-               'deployment': f"/api/v1/deployments/{deployment['deployment_id']}/", 'people': '/api/v1/memberships/'}
+               'deployment': '/api/v1/deployments/', 'people': '/api/v1/memberships/'}
     if find_spec('modelanvil.builds'):
         build = _build(tenant, project, 'sample-build', 'completed', 'deploy', training_run=run, result={'trained_model': trained, 'base_model': base})
         records['build'] = f'/api/v1/model-builds/{build.build_id}/'
@@ -148,6 +153,8 @@ def fill(api, tenant, project, steps=STEPS):
         failure = api.post('/api/v1/failures/', {'deployment': 'sample-helper', 'messages': [{'role': 'user', 'content': PROMPT}],
                                                  'reply': 'It is green.', 'reason': 'wrong'})
         records['failure report'] = f"/api/v1/failures/{failure['failure_id']}/" if 'failure_id' in failure else '/api/v1/failures/'
+    for path in records.values():
+        api.get(path)
     return {'records': records, 'deployment': 'sample-helper', 'prompt': PROMPT, 'answer': answer(api)}
 
 
