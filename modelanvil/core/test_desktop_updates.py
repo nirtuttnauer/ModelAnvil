@@ -2,9 +2,13 @@
 from __future__ import annotations
 
 import json
+import os
+import shutil
 import sqlite3
 import tempfile
+from contextlib import closing
 from pathlib import Path
+from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
@@ -12,6 +16,7 @@ from rest_framework.test import APIClient
 from modelanvil import desktop_updates, version
 from modelanvil.core.tenancy import set_active_tenant
 from modelanvil.identity.models import ApiKey, Role, Tenant, generate_api_key
+from scripts import upgrade_sample
 
 
 class HandOffTests(SimpleTestCase):
@@ -116,6 +121,44 @@ class HandOffTests(SimpleTestCase):
 
     def test_first_launch_has_no_database_to_copy(self):
         self.assertIsNone(desktop_updates.snapshot_before_migrate(self.data, '0.3.0', self.data / 'modelanvil.db'))
+
+
+class RollbackWithDataTests(SimpleTestCase):
+    """A workspace made by the released 0.2.1, an update that fails to start, and the way back."""
+
+    def test_every_record_of_the_older_version_is_back(self):
+        sample = Path(__file__).resolve().parents[2] / 'testdata' / 'releases' / '0.2.1' / 'sqlite'
+        with tempfile.TemporaryDirectory() as folder, patch.dict(os.environ):
+            for name in [name for name in os.environ if name.startswith('DATABASE_')]:
+                del os.environ[name]
+            data = Path(folder)
+            facts = upgrade_sample.unpack(sample, data)
+            database = data / 'modelanvil.db'
+            before = self.contents(database)
+            desktop_updates.record_migrated(data, '0.2.1')
+            desktop_updates.snapshot_before_migrate(data, '9.9.9', database)
+            # The new version changes the database, loses something and never gets ready.
+            self.assertEqual(upgrade_sample.migrate(data), {'migrated': True})
+            with closing(sqlite3.connect(database)) as connection, connection:
+                connection.execute('delete from runners_trainingcheckpoint')
+            self.assertNotEqual(self.contents(database), before)
+            # What the desktop shell does before it starts the older version again (restore_database in updater.rs).
+            for suffix in ('-wal', '-shm'):
+                Path(f'{database}{suffix}').unlink(missing_ok=True)
+            shutil.copyfile(data / 'updates' / 'rollback' / 'modelanvil.db', database)
+            after = self.contents(database)
+            self.assertEqual(after, before)
+            self.assertEqual({table: len(rows) for table, rows in after.items()},
+                             {table: count for table, count in facts['row_counts'].items() if table in after})
+            # And the next attempt at the update finds everything too.
+            result = upgrade_sample.look(data, facts)
+            self.assertEqual(result['problems'], [])
+
+    @staticmethod
+    def contents(database):
+        with closing(sqlite3.connect(database)) as connection:
+            tables = [name for name, in connection.execute("select name from sqlite_master where type = 'table' and name not like 'sqlite_%'")]
+            return {name: sorted(map(repr, connection.execute(f'select * from "{name}"'))) for name in tables}
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'], MODELANVIL_OFFLINE=True)

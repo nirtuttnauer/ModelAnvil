@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
 """Fill a fresh ModelAnvil installation with made-up work, using the released code of any version.
 
-    python scripts/upgrade_sample.py build --app <checkout of a release> --out <folder>
+    python scripts/upgrade_sample.py build --app <checkout of a release> --out testdata/releases/<version>
+    python scripts/upgrade_sample.py check testdata/releases/<version>/sqlite
+
+`build` runs once per release and its result is stored in the repository. `check` upgrades a copy with the code
+of this checkout and fails when a record is missing or the model answers differently. Both use SQLite, or the
+empty PostgreSQL database named by DATABASE_NAME and its companions when DATABASE_ENGINE=postgresql.
 
 The sample is what upgrade tests start from: a person with a workspace, a dataset, a model trained on this
 computer, an evaluation, a deployment and a conversation, plus a build and a failure report in versions that
@@ -17,17 +22,24 @@ import hashlib
 import io
 import json
 import os
+import shutil
 import subprocess
 import sys
+import tarfile
 import tempfile
 import time
 import uuid
+from importlib.util import find_spec
 from pathlib import Path
 
+HERE = Path(__file__).resolve().parents[1]
 KEY = 'mkv_dev_master_key_for_local_testing_12345'  # the public development key every checkout prints
 PROMPT = 'The kettle '
 ANSWER_TOKENS = 12
 STEPS = 400
+DUMPS = {'sqlite': 'modelanvil.db', 'postgresql': 'modelanvil.sql'}
+# Tables whose rows describe the installed version or a passing moment, not anyone's work. Every other row must survive.
+VERSION_TABLES = {'auth_permission', 'django_content_type', 'django_migrations', 'live_livechange'}
 TOPICS = ('kettle', 'lamp', 'ladder', 'basket', 'garden', 'window', 'bicycle', 'umbrella')
 SENTENCES = [f'The {thing} is {state}.' for thing in TOPICS for state in ('ready', 'clean', 'near the door', 'on the top shelf', 'blue and round')]
 
@@ -114,8 +126,10 @@ def _evaluate(api, base, trained):
     suite = api.post('/api/v1/evaluation-suites/register-cpu/', {'name': 'Household check', 'cases': cases, 'scorer_type': 'exact_match', 'protected_role': 'protected_eval'})
     versions = [ModelVersion.all_objects.get(model_version_id=value).pk for value in (trained, base)]
     evaluation = api.post('/api/v1/evaluation-runs/', {'suite_version': suite['id'], 'candidate_model_version': versions[0], 'baseline_model_version': versions[1]})
-    api.post(f"/api/v1/evaluation-runs/{evaluation['run_id']}/execute/", {'max_tokens': 8})
-    return evaluation['run_id']
+    # 0.2.0 and 0.2.1 can't score an evaluation on PostgreSQL. Their people have it waiting, so the sample has too.
+    old = engine() == 'postgresql' and not find_spec('modelanvil.builds')
+    api.post(f"/api/v1/evaluation-runs/{evaluation['run_id']}/execute/", {'max_tokens': 8}, expect=(500,) if old else (200, 201))
+    return evaluation['run_id'], not old
 
 
 def answer(api, model='sample-helper'):
@@ -138,14 +152,17 @@ def _build(tenant, project, name, status, step, **fields):
 
 def fill(api, tenant, project, steps=STEPS):
     """Everything the upgrade tests look for. Returns where to find it again."""
-    from importlib.util import find_spec
     _dataset(tenant, project)
     run, base, trained = _train(api, tenant, project, steps)
-    evaluation = _evaluate(api, base, trained)
+    evaluation, scored = _evaluate(api, base, trained)
     api.post('/api/v1/deployments/', {'name': 'sample-helper', 'model_version': trained, 'max_tokens': ANSWER_TOKENS})
-    records = {'dataset': '/api/v1/datasets/', 'training run': f'/api/v1/training-runs/{run}/', 'evaluation': f'/api/v1/evaluation-runs/{evaluation}/',
-               'evaluation cases': f'/api/v1/evaluation-runs/{evaluation}/cases/', 'model versions': '/api/v1/model-versions/',
+    conversation = api.post('/api/v1/chat-conversations/', {'title': 'About the kettle', 'configuration': {'model': trained, 'max_tokens': ANSWER_TOKENS},
+                                                            'messages': [{'role': 'user', 'content': PROMPT}, {'role': 'assistant', 'content': 'is ready.'}]})
+    records = {'conversation': f"/api/v1/chat-conversations/{conversation['conversation_id']}/", 'dataset': '/api/v1/datasets/', 'training run': f'/api/v1/training-runs/{run}/', 'evaluation': f'/api/v1/evaluation-runs/{evaluation}/',
+               'model versions': '/api/v1/model-versions/',
                'deployment': '/api/v1/deployments/', 'people': '/api/v1/memberships/'}
+    if scored:
+        records['evaluation cases'] = f'/api/v1/evaluation-runs/{evaluation}/cases/'
     if find_spec('modelanvil.builds'):
         build = _build(tenant, project, 'sample-build', 'completed', 'deploy', training_run=run, result={'trained_model': trained, 'base_model': base})
         records['build'] = f'/api/v1/model-builds/{build.build_id}/'
@@ -180,43 +197,163 @@ def connect():
     return api, project.tenant_id, project.pk
 
 
-def fill_installation(steps: int) -> dict:
-    """Runs in its own process, with the release's code first on the path."""
+def _migrate():
     import django
     django.setup()
     from django.core.management import call_command
     call_command('migrate', verbosity=0)
+
+
+def fill_installation(steps: int) -> dict:
+    """Runs in its own process, with the release's code first on the path."""
+    _migrate()
+    from django.core.management import call_command
     with open(os.devnull, 'w') as quiet:
         call_command('bootstrap_dev', verbosity=0, stdout=quiet)
     return {**fill(*connect(), steps), 'row_counts': table_counts()}
 
 
-def build(app: Path, home: Path, *, steps: int = STEPS) -> dict:
-    """Fill ``home`` with the code in ``app``."""
+def _run(app: Path, home: Path, *arguments: str, stdin: str = '') -> dict:
+    """Run this file in its own process with the code in ``app`` and the data in ``home``."""
     environment = {**os.environ, 'MODELANVIL_HOME': str(home), 'DJANGO_SETTINGS_MODULE': 'modelanvil.settings', 'PYTHONPATH': str(app),
                    'MODELANVIL_OFFLINE': '1', 'LOG_LEVEL': 'ERROR', 'MODELANVIL_EVENT_STDOUT_LEVEL': 'ERROR'}
-    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), '--fill', str(steps)], cwd=app, env=environment,
+    done = subprocess.run([sys.executable, str(Path(__file__).resolve()), *arguments], cwd=app, env=environment, input=stdin,
                           capture_output=True, text=True)
     if done.returncode:
-        raise SystemExit(f'Filling the sample failed:\n{done.stdout[-2000:]}\n{done.stderr[-4000:]}')
+        raise SystemExit(f'{arguments[0][2:].capitalize()} failed for the sample:\n{done.stdout[-2000:]}\n{done.stderr[-4000:]}')
     return json.loads(done.stdout.strip().splitlines()[-1])
 
 
+def build(app: Path, home: Path, *, steps: int = STEPS) -> dict:
+    """Fill ``home`` with the code in ``app``."""
+    return _run(app, home, '--fill', str(steps))
+
+
+def engine() -> str:
+    return 'postgresql' if os.environ.get('DATABASE_ENGINE') == 'postgresql' else 'sqlite'
+
+
+def _postgres():
+    import psycopg
+    return psycopg.connect(dbname=os.environ['DATABASE_NAME'], user=os.environ['DATABASE_USER'], password=os.environ.get('DATABASE_PASSWORD', ''),
+                           host=os.environ.get('DATABASE_HOST', 'localhost'), port=os.environ.get('DATABASE_PORT', '5432'), autocommit=True)
+
+
+def _dump(home: Path) -> Path:
+    if engine() == 'sqlite':
+        return home / DUMPS['sqlite']
+    # INSERT statements, because the upgrade test has a database connection but not always PostgreSQL's own tools.
+    done = subprocess.run(['pg_dump', '--no-owner', '--no-privileges', '--inserts', '--rows-per-insert=200', '-h', os.environ.get('DATABASE_HOST', 'localhost'),
+                           '-p', os.environ.get('DATABASE_PORT', '5432'), '-U', os.environ['DATABASE_USER'], os.environ['DATABASE_NAME']],
+                          env={**os.environ, 'PGPASSWORD': os.environ.get('DATABASE_PASSWORD', '')}, capture_output=True, text=True, check=True)
+    out = home / DUMPS['postgresql']
+    # Lines that start with a backslash are commands for psql, not SQL.
+    out.write_text(''.join(line for line in done.stdout.splitlines(keepends=True) if not line.startswith(('\\restrict', '\\unrestrict'))), encoding='utf-8')
+    return out
+
+
+def save(app: Path, out: Path) -> dict:
+    """Make the sample of the release in ``app`` and store it, packed, with its manifest."""
+    with tempfile.TemporaryDirectory(prefix='modelanvil-sample-') as temporary:
+        home = Path(temporary)
+        facts = build(app, home)
+        dump = _dump(home)
+        folder = out / engine()
+        shutil.rmtree(folder, ignore_errors=True)
+        folder.mkdir(parents=True)
+        packed = folder / 'sample.tar.xz'
+        with tarfile.open(packed, 'w:xz') as archive:
+            archive.add(dump, dump.name)
+            for name in ('storage', 'artifacts'):
+                if (home / name).exists():
+                    archive.add(home / name, name)
+        manifest = {'version': (app / 'VERSION').read_text().strip(), 'database': engine(), 'sha256': hashlib.sha256(packed.read_bytes()).hexdigest(), **facts}
+        (folder / 'manifest.json').write_text(json.dumps(manifest, indent=1, sort_keys=True) + '\n', encoding='utf-8')
+    return manifest
+
+
+def unpack(sample: Path, home: Path) -> dict:
+    """Put a stored sample in ``home``, and in the empty PostgreSQL database if that is what it was made on."""
+    manifest = json.loads((sample / 'manifest.json').read_text(encoding='utf-8'))
+    if hashlib.sha256((sample / 'sample.tar.xz').read_bytes()).hexdigest() != manifest['sha256']:
+        raise SystemExit(f'{sample} was changed after it was made. Get it from the repository again.')
+    if manifest['database'] != engine():
+        raise SystemExit(f'{sample} holds a {manifest["database"]} database, and the settings are for {engine()}.')
+    with tarfile.open(sample / 'sample.tar.xz') as archive:
+        archive.extractall(home, filter='data')
+    if engine() == 'postgresql':
+        with _postgres() as connection:
+            connection.execute((home / DUMPS['postgresql']).read_text(encoding='utf-8'))
+    return manifest
+
+
+def upgraded(facts: dict) -> dict:
+    """Runs in its own process: upgrade, then look at everything the sample recorded."""
+    _migrate()
+    counts = table_counts()  # before asking the model, which records the request
+    problems = [f'{table}: {before} rows before the upgrade, {counts.get(table, "no table")} after'
+                for table, before in facts['row_counts'].items() if table not in VERSION_TABLES and counts.get(table) != before]
+    api, _, _ = connect()
+    for name, path in facts['records'].items():
+        try:
+            found = api.get(path)
+            if not (found.get('results', True) if isinstance(found, dict) else found):
+                problems.append(f'{name}: {path} is empty')
+        except SystemExit as error:
+            problems.append(f'{name}: {error}')
+    try:
+        reply = answer(api, facts['deployment'])
+        if reply != facts['answer']:
+            problems.append(f'The deployed model answered {facts["answer"]!r} before the upgrade and {reply!r} after')
+    except SystemExit as error:
+        problems.append(f'The deployed model: {error}')
+    return {'problems': problems, 'records': len(facts['records']), 'tables': len(facts['row_counts'])}
+
+
+def look(home: Path, facts: dict) -> dict:
+    """Upgrade the workspace in ``home`` with this checkout. An empty ``problems`` means everything in ``facts`` is there."""
+    return _run(HERE, home, '--upgrade', stdin=json.dumps(facts))
+
+
+def migrate(home: Path) -> dict:
+    """Only change the database, as an update that then fails to start does."""
+    return _run(HERE, home, '--migrate')
+
+
+def check(sample: Path, home: Path) -> dict:
+    """Upgrade a copy of a stored sample."""
+    return look(home, unpack(sample, home))
+
+
 def main(argv=None):
-    if argv is None and sys.argv[1:2] == ['--fill']:
+    if argv is None and sys.argv[1:2] in (['--fill'], ['--upgrade'], ['--migrate']):
         # Python put this file's own folder first on the path; the release's code must win.
         sys.path[:] = [path for path in sys.path if Path(path or '.').resolve() != Path(__file__).resolve().parent]
-        print(json.dumps(fill_installation(int(sys.argv[2]))))
-        return
+        if sys.argv[1] == '--fill':
+            print(json.dumps(fill_installation(int(sys.argv[2]))))
+        elif sys.argv[1] == '--upgrade':
+            print(json.dumps(upgraded(json.load(sys.stdin))))
+        else:
+            _migrate()
+            print(json.dumps({'migrated': True}))
+        return 0
     parser = argparse.ArgumentParser(description=__doc__.split('\n\n')[0])
     commands = parser.add_subparsers(dest='command', required=True)
-    make = commands.add_parser('build', help='Fill a fresh installation with a release\'s own code.')
-    make.add_argument('--app', type=Path, required=True)
-    make.add_argument('--out', type=Path, required=True)
+    make = commands.add_parser('build', help='Make the sample of a release with that release\'s own code.')
+    make.add_argument('--app', type=Path, required=True, help='a checkout of the release')
+    make.add_argument('--out', type=Path, required=True, help='testdata/releases/<version>')
+    look = commands.add_parser('check', help='Upgrade a copy of a stored sample with this checkout and look for losses.')
+    look.add_argument('sample', type=Path)
     options = parser.parse_args(argv)
+    if options.command == 'build':
+        manifest = save(options.app.resolve(), options.out)
+        print(f"{manifest['version']} on {manifest['database']}: {sum(manifest['row_counts'].values())} rows, {len(manifest['records'])} records to open.")
+        return 0
     with tempfile.TemporaryDirectory(prefix='modelanvil-sample-') as temporary:
-        print(json.dumps(build(options.app.resolve(), Path(temporary)), indent=1))
+        result = check(options.sample, Path(temporary))
+    print('\n'.join(result['problems']) or f"Upgraded: {result['tables']} tables, {result['records']} records and the model's answer are as before.")
+    return 1 if result['problems'] else 0
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main())
