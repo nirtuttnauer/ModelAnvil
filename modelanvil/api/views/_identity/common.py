@@ -9,6 +9,7 @@ from rest_framework import serializers, status, viewsets
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 
+from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import (
@@ -22,12 +23,28 @@ from modelanvil.identity.models import (
 )
 
 
+def record_access(decision, kind, row, **facts):
+    """One event for a change to who may do what. Roles and ids only: a person's address never lands in the history."""
+    return record_audit(f'{kind}.{decision}', kind, row.pk, input_snapshot=facts)
+
+
+def record_role(kind, row, before, **facts):
+    """The same for a role that was given (``before`` is None) or changed. Asking for the role someone has changes nothing."""
+    if before != row.role:
+        record_access('role_change' if before else 'create', kind, row, **({'from': before, 'to': row.role} if before else {'role': row.role}), **facts)
+
+
+def person(membership):
+    return {'person': str(membership.user_id)}
+
+
 def remove_membership(membership):
     with transaction.atomic():
         Tenant.objects.select_for_update().get(pk=membership.tenant_id)
         if membership.role == Role.OWNER:
             raise serializers.ValidationError('Owner access cannot be removed here.')
-        ApiKey.objects.filter(tenant_id=membership.tenant_id, created_by_id=membership.user_id).update(is_active=False)
+        keys = ApiKey.objects.filter(tenant_id=membership.tenant_id, created_by_id=membership.user_id, is_active=True).update(is_active=False)
+        record_access('delete', 'membership', membership, role=membership.role, api_keys_stopped=keys, **person(membership))
         membership.delete()
 
 
@@ -82,12 +99,14 @@ def _assign_tenant_role(request, tenant, validated):
         membership, created = Membership.objects.get_or_create(
             tenant_id=tenant, user=user, defaults={"role": role}
         )
+        before = None if created else membership.role
         if not created and membership.role != role:
             refusal = _role_change_refusal(caller_role, role, membership.role) or _last_owner_refusal(membership, role)
             if refusal is not None:
                 return None, refusal
             membership.role = role
             membership.save(update_fields=["role", "role_rank"])
+        record_role('membership', membership, before, **person(membership))
     return membership, None
 
 

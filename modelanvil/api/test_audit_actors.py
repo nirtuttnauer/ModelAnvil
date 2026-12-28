@@ -123,6 +123,92 @@ class ActorTests(Workspace):
         self.assertEqual((event.actor_type, event.actor_kind, event.actor_name), ('key', 'api_key', 'Night script'))
 
 
+class AccessTests(Workspace):
+    """Every change to who may do what is one event, with the person or key that made it."""
+
+    def setUp(self):
+        super().setUp()
+        self.owner = self.browser()
+
+    def events(self, kind):
+        return [(event.action, {key: value for key, value in event.input_snapshot.items() if key not in ('person', 'membership')})
+                for event in AuditEvent.all_objects.filter(resource_type=kind).order_by('id')]
+
+    def send(self, method, path, body=None, expect=200, client=None):
+        response = getattr(client or self.owner, method)(f'/api/v1/{path}', body, format='json')
+        self.assertEqual(response.status_code, expect, response.content)
+        return response.json() if response.content else None
+
+    def test_api_keys(self):
+        made = self.send('post', 'api-keys/', {'name': 'Secret plan key', 'role': 'viewer'}, 201)
+        path = f'api-keys/{made["id"]}/'
+        self.send('patch', path, {'role': 'engineer'})
+        self.send('patch', path, {'role': 'engineer'})  # nothing changed, nothing recorded
+        self.send('delete', path, expect=204)
+        self.send('delete', path, expect=204)
+        self.assertEqual(self.events('api_key'), [('api_key.create', {'role': 'viewer', 'for_project': None, 'expires_at': None}),
+                                                 ('api_key.update', {'changed': ['role'], 'from': 'viewer', 'to': 'engineer'}), ('api_key.delete', {'role': 'engineer'})])
+        for event in AuditEvent.all_objects.filter(resource_type='api_key'):
+            self.assertEqual((str(event.resource_id), event.person_name), (made['id'], 'Dana'))
+            self.assertNotIn(made['secret'], str(event.input_snapshot))
+
+    def test_refused_changes_record_nothing(self):
+        _, manager = self.key(role=Role.MANAGER)
+        client = self.client_with(manager)
+        self.send('post', 'api-keys/', {'name': 'x', 'role': 'owner'}, 400, client)
+        self.send('post', 'memberships/', {'email': 'x@example.invalid', 'role': 'viewer'}, 403, client)
+        self.assertFalse(AuditEvent.all_objects.exists())
+
+    def test_roles_in_the_workspace(self):
+        made = self.send('post', 'memberships/', {'email': 'omer@example.invalid', 'role': 'viewer'}, 201)
+        self.send('post', 'memberships/', {'email': 'omer@example.invalid', 'role': 'viewer'}, 201)  # the same role again
+        self.send('patch', f'memberships/{made["id"]}/', {'role': 'engineer'})
+        self.send('delete', f'memberships/{made["id"]}/', expect=204)
+        self.assertEqual(self.events('membership'), [('membership.create', {'role': 'viewer'}), ('membership.role_change', {'from': 'viewer', 'to': 'engineer'}),
+                                                    ('membership.delete', {'role': 'engineer', 'api_keys_stopped': 0})])
+        for event in AuditEvent.all_objects.all():
+            self.assertEqual(event.input_snapshot['person'], made['user_id'])
+            self.assertNotIn('omer', str(event.input_snapshot))  # an address never lands in the history
+
+    def test_roles_in_teams_and_projects_and_between_projects(self):
+        team = str(self.project.team_id); project = str(self.project.pk)
+        for path, kind, field, owner in (('team-memberships/', 'team_membership', 'team', team), ('project-memberships/', 'project_membership', 'project', project)):
+            made = self.send('post', path, {field: owner, 'user': 'omer@example.invalid', 'role': 'viewer'}, 201)
+            self.send('patch', f'{path}{made["id"]}/', {'role': 'engineer'})
+            self.send('delete', f'{path}{made["id"]}/', expect=204)
+            self.assertEqual([action for action, _ in self.events(kind)], [f'{kind}.create', f'{kind}.role_change', f'{kind}.delete'])
+            self.assertEqual({facts[f'for_{field}'] for _, facts in self.events(kind)}, {owner})
+        other = Project.all_objects.create(tenant_id=self.tenant.pk, team_id=self.project.team_id, name='Q', slug='q')
+        grant = {'project': project, 'granted_to_project': str(other.pk), 'role': 'viewer'}
+        made = self.send('post', 'project-grants/', grant, 201)
+        self.send('post', 'project-grants/', grant, 201)
+        self.send('patch', f'project-grants/{made["id"]}/', {'role': 'engineer'})
+        self.send('delete', f'project-grants/{made["id"]}/', expect=204)
+        self.assertEqual([action for action, _ in self.events('project_grant')], ['project_grant.create', 'project_grant.role_change', 'project_grant.delete'])
+
+    def test_administrators_see_workspace_changes_beside_the_open_project(self):
+        self.owner.credentials(HTTP_X_CSRFTOKEN=self.owner.cookies['csrftoken'].value)  # no project is open
+        self.send('post', 'api-keys/', {'name': 'x', 'role': 'viewer'}, 201)
+        self.assertIsNone(AuditEvent.all_objects.get().project_id)
+        locked = self.key(role=Role.ADMIN)
+        ApiKey.objects.filter(pk=locked[0].pk).update(project=self.project)
+        for secret, seen in ((self.key(role=Role.ADMIN)[1], 1), (self.key(role=Role.MANAGER)[1], 0), (self.key(role=Role.VIEWER)[1], 0), (locked[1], 0)):
+            self.assertEqual(len(self.send('get', 'audit/', client=self.client_with(secret))['results']), seen)
+
+    def test_invitations(self):
+        invited = self.send('post', 'accounts/invitations/', {'email': 'noa@example.invalid', 'role': 'engineer'}, 201)
+        self.send('post', 'accounts/invitations/accept/', {'email': 'noa@example.invalid', 'name': 'Noa', 'password': PASSWORD, 'code': invited['invite_code']},
+                  expect=200, client=APIClient())
+        self.send('post', 'accounts/invitations/', {'email': 'gil@example.invalid', 'role': 'viewer'}, 201)
+        pending = next(row['id'] for row in self.send('get', 'accounts/invitations/')['invitations'] if row['status'] == 'pending')
+        for _ in range(2):
+            self.send('delete', f'accounts/invitations/{pending}/', expect=204)
+        self.assertEqual(self.events('invitation'), [('invitation.create', {'role': 'engineer'}), ('invitation.accept', {'role': 'engineer'}),
+                                                    ('invitation.create', {'role': 'viewer'}), ('invitation.delete', {'role': 'viewer'})])
+        self.assertEqual([event.person_name for event in AuditEvent.all_objects.order_by('id')], ['Dana', 'Noa', 'Dana', 'Dana'])
+        self.assertNotIn('example.invalid', str(list(AuditEvent.all_objects.values_list('input_snapshot'))))
+
+
 class HistoryPageTests(Workspace):
     def shown(self, secret, **query):
         response = self.client_with(secret).get('/api/v1/audit/', {'scope': 'tenant', **query})
