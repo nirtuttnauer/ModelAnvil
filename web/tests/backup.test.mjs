@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { backupNotice, nextBackupPoll, operationPercent, timeInName } from '../src/components/shell/backup.ts';
+import { backupNotice, nextBackupPoll, operationPercent, timeInName } from '../src/components/shell/backupStatus.ts';
 
 const quiet = { weekly: false, error: null, overdue: false, next_at: null, waiting_for: null, operation: null, restore_ready: null, outcome: null, reminder: false };
 

@@ -4,7 +4,7 @@ import { apiRequest, errorMessage } from '../../api/client';
 import { formatBytes } from '../../api/system-monitor';
 import { getLocale, t, useLocale } from '../../i18n';
 import { Button, Checkbox, Disclosure, Notice, Section, Select, TextControl } from '../primitives';
-import { backupNotice, nextBackupPoll, operationPercent, timeInName, type BackupOperation, type BackupReport, type BackupStatus } from './backup';
+import { backupNotice, nextBackupPoll, operationPercent, timeInName, type BackupOperation, type BackupReport, type BackupStatus } from './backupStatus';
 import './backup.css';
 
 const URL = '/api/v1/desktop/backup/';
