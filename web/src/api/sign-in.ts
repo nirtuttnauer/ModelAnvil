@@ -1,4 +1,4 @@
-import { apiRequest, ApiRequestError } from './client';
+import { apiRequest, ApiRequestError } from './client.ts';
 
 /**
  * What the page remembers about its sign-in. It opens nothing by itself: `session` for an account, `key:<workspace>` for a

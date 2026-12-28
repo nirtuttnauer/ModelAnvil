@@ -54,3 +54,8 @@ def protected(application):
             return start_response(status, [*sent, *extra], *rest)
         return application(environ, start)
     return serve
+
+
+if __name__ == '__main__':  # `vite preview` and the browser tests send what the servers send
+    import json
+    print(json.dumps({'app': headers('/'), 'frame': headers(FRAME_PAGE)}))

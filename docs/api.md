@@ -19,7 +19,7 @@ The development key and its admin account are for a local database only. Never u
 | Client | How it authenticates |
 | --- | --- |
 | Scripts and integrations | `Authorization: Bearer mkv_...` with an API key. Create one in the app or through `/api/v1/api-keys/`. A key carries a role and can be limited to one project. |
-| The browser app | `POST /api/v1/accounts/signin/` sets the `modelanvil_session` cookie. Unsafe requests made with the cookie also need Django's CSRF token. |
+| The browser app | `POST /api/v1/accounts/signin/` sets the `modelanvil_session` cookie. An API key that someone connects goes to `POST /api/v1/accounts/key/` once, and stays in a cookie that page scripts cannot read. The page then names the workspace in `X-Workspace`: a workspace id, or `account` for the signed-in account. Unsafe requests made with either cookie also need Django's CSRF token. |
 | Workers | `Authorization: Bearer mkw_...` with a worker token. Worker tokens only reach the worker protocol routes. See [worker operations](engineering/worker-operations.md). |
 
 `/health/`, `/ready/`, `/openapi.json` and the account sign-up, sign-in and password-reset routes need no credentials. Everything else returns `401` without them.
