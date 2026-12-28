@@ -662,6 +662,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - I set a deployment name, optional system prompt and reply length; deploying a newer model under the same name changes what answers.
 - "Roll back to the previous model" returns to the earlier model; the last 20 changes are kept.
 - Responses carry `X-ModelAnvil-Deployment` so logs show which model answered.
+- A built model keeps its name for apps when I rename it, and another model with the same name gets a name of its own, so nothing takes over my apps by accident.
 
 ### DP-02 OpenAI-compatible API
 **As an** app developer, **I want** an OpenAI-compatible endpoint **so that** any OpenAI client works.

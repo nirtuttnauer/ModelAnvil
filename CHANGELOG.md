@@ -9,6 +9,7 @@ Numbers in parentheses are pull requests.
 ### Changed
 
 - The audit history names who acted in every event: the person, the key and who created it, the connected agent and who connected it, or the worker. Work ModelAnvil does by itself says why. Events from before this say "Not recorded" when nobody was stored, and email addresses show only to administrators. New events hold the ID of a deployment, not its name. In the API, each event has a new `actor` object. (383)
+- A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (382)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
 - Every build asks who writes its examples: a model on this computer, or one outside it, with the provider, what it receives and whether it may learn from it. The choice is saved with the build, and a restart or a missing model never swaps it. Before, a build used a connected model by itself when one was allowed. Starting a build through the API or an agent now needs `teacher_model`: `this_computer`, or an id from the plan's `teachers`. (364)
 - A described build writes its blind test first, so you can approve it minutes after the start and leave. The start says how long to stay, the build says when the test should be ready, and training examples are written while it waits for you. It never trains before you approve, and leaves out training examples that repeat a corrected case. Builds that already started keep their order. (365)
@@ -16,9 +17,11 @@ Numbers in parentheses are pull requests.
 - Described builds write a blind test of at least 30 cases on top of the training examples, and the plan shows both counts and the extra time. A build deploys by itself only when its result is better; a sorting build that was held back can be used anyway after a notice that names the result, and the history shows a person chose it. (341)
 - The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)
 - Model passports (now version 2) carry the build's blind test. Version 1 passports still verify. (341)
+- A mistake of a model that sorts messages is corrected in the Inbox by picking the right label, instead of typing it. A reply that is none of the model's labels says so. Models that write replies keep the editor, and an error now shows beside the answer it is about. (381)
 
 ### Fixed
 
+- A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
 - Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
 - A chat answer through OpenCode that is stopped for taking too long always says so. (374)
 - Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
@@ -40,6 +43,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Every build belongs to one model and has a version number. The API lists your models with each version's score, its test and which one is live, lets you rename a model without changing the name your apps call, and joins two models when you say they are the same. Builds you already have each get their own model and keep their score and deployment. Start a build with `model` to make it the next version; agents can too. (382)
 - A model's passport, model card and details page say who wrote the rows it learned from: a teacher model, a person, or a file whose writer was not recorded, with counts that match the data. Each teacher is named with its provider, exact model, license and limits, and the page and day they were read. Unknown terms are shown as unknown, and older passports still verify. (377)
 - Each teacher shows its terms before a build starts, with a link: its license, whether it may learn from what you send, and whether its terms limit training another model on its answers. (377)
 - Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (376)

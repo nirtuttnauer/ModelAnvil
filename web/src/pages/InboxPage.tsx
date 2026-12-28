@@ -31,7 +31,8 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
   const [view, setView] = useState<View>('new');
   const [filter, setFilter] = useState('');
   const [drafts, setDrafts] = useState<Record<string, Draft>>({});
-  const [busy, setBusy] = useState(''), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [busy, setBusy] = useState(''), [notice, setNotice] = useState('');
+  const [error, setError] = useState<{ at: string; text: string } | null>(null);  // at: the failure it is about, shown beside it
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
@@ -39,7 +40,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
     Promise.all([loadSummary(token, c.signal), loadFailures(token, view, c.signal), listDeployments(token, c.signal).catch(() => []),
       apiRequest<TestSet[]>('/api/v1/conversation-test-sets/', token, { signal: c.signal }).catch(() => [])])
       .then(([value, found, live, tests]) => { if (c.signal.aborted) return; setSummary(value); setRows(found); setDeployments(live); setSets(tests); })
-      .catch(e => { if (!c.signal.aborted) { setError(errorMessage(e)); setRows([]); } });
+      .catch(e => { if (!c.signal.aborted) { setError({ at: '', text: errorMessage(e) }); setRows([]); } });
     return () => c.abort();
   }, [token, refreshKey, view, reload]);
 
@@ -47,8 +48,8 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
   const names = useMemo(() => [...new Set([...deployments.map(d => d.name), ...(summary?.deployments ?? []).map(d => d.name).filter(Boolean)])].sort(), [deployments, summary]);
 
   async function run(id: string, work: () => Promise<string>) {
-    setBusy(id); setError(''); setNotice('');
-    try { setNotice(await work()); } catch (e) { setError(errorMessage(e)); } finally { setBusy(''); }
+    setBusy(id); setError(null); setNotice('');
+    try { setNotice(await work()); } catch (e) { setError({ at: id, text: errorMessage(e) }); } finally { setBusy(''); }
   }
   function resolved(row: Failure, status: FailureStatus) {
     setRows(current => (current ?? []).filter(r => r.failure_id !== row.failure_id));
@@ -96,7 +97,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
       </StatRow>}
     </Section>
 
-    {error && <Notice tone="error" role="alert">{error}</Notice>}
+    {error && !shown.some(row => row.failure_id === error.at) && <Notice tone="error" role="alert">{error.text}</Notice>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
 
     <div className="inbox-toolbar">
@@ -132,6 +133,16 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
               : row.status === 'tested' ? <><FlaskConical size={16} aria-hidden="true" />{t('inbox.outcome.tested', { set: row.outcome.test_set_name ?? '' })}</>
               : <><CircleSlash size={16} aria-hidden="true" />{t('inbox.outcome.dismissed')}</>}
           </p>
+          : row.answers && draft?.mode !== 'test' ? <form className="inbox-draft" onSubmit={e => { e.preventDefault(); if (draft) void saveFix(row, draft.reply); }}>
+            <p>{row.answers.given ? t('inbox.pickLabel') : t('inbox.pickLabelUnknown')}</p>
+            <SegmentedControl className="inbox-labels" label={t('inbox.rightLabel')} value={draft?.reply ?? ''} onChange={reply => setDrafts(d => ({ ...d, [row.failure_id]: { mode: 'fix', reply } }))}
+              options={row.answers.labels.map(label => ({ value: label, label: <span dir="auto">{label}</span>, disabled: working || label === row.answers?.given }))} />
+            <div data-ui="actions">
+              <Button type="submit" variant="primary" size="sm" disabled={!!busy || !draft}><GraduationCap size={15} aria-hidden="true" />{working ? t('inbox.saving') : t('inbox.saveFix')}</Button>
+              <Button type="button" size="sm" disabled={!!busy} onClick={() => startTest(row)}><FlaskConical size={15} aria-hidden="true" />{t('inbox.makeTest')}</Button>
+              <Button type="button" size="sm" variant="quiet" disabled={!!busy} onClick={() => void dismiss(row)}>{t('inbox.dismiss')}</Button>
+            </div>
+          </form>
           : draft?.mode === 'fix' ? <form className="inbox-draft" onSubmit={e => { e.preventDefault(); void saveFix(row, draft.reply); }}>
             <MultilineControl label={t('inbox.fixLabel')} hint={t('inbox.fixHint')} rows={4} maxLength={20000} value={draft.reply} autoFocus
               onChange={e => setDrafts(d => ({ ...d, [row.failure_id]: { mode: 'fix', reply: e.target.value } }))} disabled={working} />
@@ -162,6 +173,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
             <Button type="button" size="sm" disabled={!!busy} onClick={() => startTest(row)}><FlaskConical size={15} aria-hidden="true" />{t('inbox.makeTest')}</Button>
             <Button type="button" size="sm" variant="quiet" disabled={!!busy} onClick={() => void dismiss(row)}>{t('inbox.dismiss')}</Button>
           </div>}
+          {error?.at === row.failure_id && <Notice tone="error" role="alert">{error.text}</Notice>}
         </li>;
       })}</ol>}
 

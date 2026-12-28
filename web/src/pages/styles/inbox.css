@@ -15,6 +15,7 @@
   .inbox-outcome[data-status="trained"], .inbox-outcome[data-status="tested"] { color: var(--success); }
   .inbox-draft { display: grid; gap: var(--space-12); padding-block-start: var(--space-8); border-block-start: 1px solid var(--border); }
   .inbox-draft p { margin: 0; }
+  .inbox-labels { flex-wrap: wrap; justify-self: start; }
   .inbox-test-fields { display: grid; grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr)); gap: var(--space-12); }
   .inbox-expect { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
   .inbox-self-title { display: inline-flex; align-items: center; gap: var(--space-8); }
