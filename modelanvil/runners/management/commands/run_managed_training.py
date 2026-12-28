@@ -12,7 +12,7 @@ from django.utils import timezone
 
 from modelanvil.core.tenancy import reset_context, set_active_tenant
 from modelanvil.jobs.executor import execute_one
-from modelanvil.jobs.models import Worker, reconcile_expired_leases
+from modelanvil.jobs.models import JobAttempt, Worker, reconcile_expired_leases
 from modelanvil.runners.models import LocalTrainingHost
 from modelanvil.runners.training import hf_runtime
 from modelanvil.runners.training.hardware import total_memory_bytes
@@ -46,6 +46,18 @@ def managed_workers():
     return Worker.all_objects.filter(capabilities__managed_local=True).filter(
         Q(capabilities__training_runtime=hf_runtime.CONTRACT_DIGEST)
         | Q(capabilities__evaluation_runtime=EVALUATION_CONTRACT, capabilities__evaluation_build=EVALUATION_BUILD))
+
+
+def free_stopped_workers():
+    """Give managed workers back the slot that a cancelled job left taken when its service died.
+
+    ``reconcile_expired_leases`` keeps such a slot until the worker is known to have stopped. Only one service runs per
+    installation and it works on one job at a time, so between jobs a managed worker without a running attempt is idle.
+    A trainer process that outlived its service still holds the device lease, which refuses a second training beside it.
+    Managed workers are always created with one slot."""
+    idle = managed_workers().filter(slots__lt=1).exclude(
+        pk__in=JobAttempt.all_objects.filter(status=JobAttempt.Status.RUNNING, worker__isnull=False).values('worker_id'))
+    return idle.update(slots=1)
 
 
 class Command(BaseCommand):
@@ -112,6 +124,7 @@ class Command(BaseCommand):
                 if hf_runtime.build_digest() != build:
                     raise ValueError('Training code changed. Restart ModelAnvil to use the updated runtime.')
                 reconcile_expired_leases()
+                free_stopped_workers()
                 workers = managed_workers().order_by('last_heartbeat_at', 'pk')
                 claimed = False
                 for worker in workers:

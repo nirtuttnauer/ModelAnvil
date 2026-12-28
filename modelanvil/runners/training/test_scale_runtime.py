@@ -17,6 +17,7 @@ from unittest.mock import patch
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 
+from modelanvil.device_admission import device_available, device_lease
 from modelanvil.runners.training import registry, scale_runtime
 from modelanvil.runners.training.scale import planner
 
@@ -189,6 +190,19 @@ def run_trainer(spec, *, nproc=1):
     if result.returncode:
         raise AssertionError(result.stderr[-3000:])
     return events
+
+
+@unittest.skipUnless(os.name == 'posix', 'Leases are inherited on macOS and Linux.')
+class TrainerLeaseTests(SimpleTestCase):
+    def test_a_trainer_that_outlives_its_service_keeps_the_device_busy(self):
+        with tempfile.TemporaryDirectory() as root, override_settings(MODELANVIL_DEVICE_LOCK_ROOT=str(Path(root) / 'locks')):
+            with device_lease('cpu', pass_descriptor=True) as lease:
+                child = scale_runtime.Child([sys.executable, '-c', 'import time; time.sleep(60)'], dict(os.environ), Path(root) / 'log', [lease])
+                self.addCleanup(child.close)
+            # The service's own hold is gone, as after a kill.
+            self.assertFalse(device_available('cpu'))
+            child.stop()
+            self.assertTrue(device_available('cpu'))
 
 
 @unittest.skipUnless(TORCH, 'Needs torch, transformers, peft, safetensors and tokenizers (requirements.gpu.txt).')

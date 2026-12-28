@@ -492,11 +492,14 @@ def _checkpoint_files(directory, run, context, step):
 # ----------------------------------------------------------------------------- execution
 
 class Child:
-    """The trainer process and a reader thread that turns its stdout into events."""
+    """The trainer process and a reader thread that turns its stdout into events.
 
-    def __init__(self, command, env, log_path):
+    It inherits the device leases, so a trainer that outlives a killed service still keeps its device busy."""
+
+    def __init__(self, command, env, log_path, leases=()):
         self.log = open(log_path, 'w+b')
-        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=self.log, env=env, start_new_session=True)
+        self.process = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=self.log, env=env, start_new_session=True,
+                                        pass_fds=tuple(leases) if os.name == 'posix' else ())
         self.events = queue.Queue()
         self.thread = threading.Thread(target=self._read, daemon=True)
         self.thread.start()
@@ -550,7 +553,7 @@ def child_env(pins):
     return env
 
 
-def start_child(run, pins, spec, work, log_name, *, export=False):
+def start_child(run, pins, spec, work, log_name, *, leases=(), export=False):
     """The trainer process: here, or on the paired computer the run was placed on."""
     home = pins['accelerator'].get('home_computer')
     devices = 1 if export else pins['settings']['devices']
@@ -566,7 +569,7 @@ def start_child(run, pins, spec, work, log_name, *, export=False):
         return child
     command = ([sys.executable, str(TRAINER), str(work / 'export.json')] if export
                else child_command(work / 'spec.json', devices))
-    return Child(command, child_env(pins), work / log_name)
+    return Child(command, child_env(pins), work / log_name, leases)
 
 
 def _record_transfer(run, child, export):
@@ -604,9 +607,10 @@ def execute_training(run, context):
     if (latest and latest.step != run.current_step) or (run.current_step and not latest):
         raise ValueError('Committed cursor lacks a matching checkpoint.')
     with contextlib.ExitStack() as stack:
+        leases = []
         if not pins['accelerator'].get('home_computer'):
             for device in pins['accelerator']['devices']:
-                stack.enter_context(device_lease(device))  # a paired computer leases its own devices
+                leases.append(stack.enter_context(device_lease(device, pass_descriptor=True)))  # a paired computer leases its own devices
         work = stack.enter_context(disk_space.model_folder('scale-run'))
         with staged(inputs['bundle']['files'], run.tenant_id, run.project_id, work / 'base'):
             pass
@@ -621,7 +625,7 @@ def execute_training(run, context):
         _write_rows(work / 'validation.jsonl', inputs['validation_samples'])
         if not context.heartbeat():
             return
-        _run_child(run, context, inputs, pins, work, resume, latest)
+        _run_child(run, context, inputs, pins, work, resume, latest, leases)
 
 
 def _spec(run, pins, work, resume, latest):
@@ -637,12 +641,12 @@ def _spec(run, pins, work, resume, latest):
             'settings': {**settings, 'learning_rate': settings['learning_rate']}}
 
 
-def _run_child(run, context, inputs, pins, work, resume, latest):
+def _run_child(run, context, inputs, pins, work, resume, latest, leases):
     from modelanvil.runners.models import TrainingRun
     spec_path = work / 'spec.json'
     spec = _spec(run, pins, work, resume, latest)
     spec_path.write_text(json.dumps(spec))
-    child = start_child(run, pins, spec, work, 'trainer.log')
+    child = start_child(run, pins, spec, work, 'trainer.log', leases=leases)
     try:
         last_beat, failure, steps_since = 0.0, None, []
         with transaction.atomic():
@@ -683,7 +687,7 @@ def _run_child(run, context, inputs, pins, work, resume, latest):
             run.refresh_from_db(fields=['hardware_config'])
             if not run.hardware_config.get('early_stop'):
                 raise ValueError(failure or f'Training process exited with code {code}: {child.tail()}')
-        _export(run, context, pins, work)
+        _export(run, context, pins, work, leases)
     finally:
         child.close()
 
@@ -737,7 +741,7 @@ def best_checkpoint(run):
     return min(measured, key=lambda c: c.metrics['validation_loss']) if measured else checkpoints[-1]
 
 
-def _export(run, context, pins, work):
+def _export(run, context, pins, work, leases):
     """Merge the best checkpoint into a standalone 16-bit model and store it for the candidate version."""
     run.refresh_from_db()
     checkpoint = best_checkpoint(run)
@@ -752,7 +756,7 @@ def _export(run, context, pins, work):
     spec = {'mode': 'export', 'checkpoint_dir': str(source), 'model_dir': str(work / 'base'), 'output_dir': str(output),
             'export_precision': precision, 'copy_files': list(EXPORT_FILES)}
     (work / 'export.json').write_text(json.dumps(spec))
-    child = start_child(run, pins, spec, work, 'export.log', export=True)
+    child = start_child(run, pins, spec, work, 'export.log', leases=leases, export=True)
     try:
         while child.process.poll() is None:
             if not context.heartbeat(progress=1.0):
