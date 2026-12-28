@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (PRNUM)
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
 - Home shows one next step and four everyday actions. A build's next step is on the build's own page. (386)
 - Signing in opens Home instead of Fine-tune. (386)

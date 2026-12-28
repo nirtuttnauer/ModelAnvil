@@ -24,9 +24,9 @@ from typing import Any, Generator
 from contracts.validate import validate_envelope
 
 from modelanvil.data.detection import (
+    FingerprintIndex,
     build_protected_set,
     content_digest,
-    hamming_distance,
     privacy_flags,
     protected_overlap,
     quality_flags,
@@ -197,7 +197,7 @@ def _evaluate_row_filters(
             if text is None:
                 text = sample_text(row)
             fingerprint = simhash(text)
-            if any(hamming_distance(fingerprint, kept) <= near_threshold for kept in kept_fingerprints):
+            if kept_fingerprints.has_near(fingerprint, near_threshold):
                 reasons.append("duplicate.near")
     return reasons, digest, fingerprint
 
@@ -255,7 +255,7 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
         dedup_near=dedup_near, near_threshold=near_threshold, protected_set=protected_set,
     )
 
-    rows, dropped, kept_fingerprints = [], [], []
+    rows, dropped, kept_fingerprints = [], [], FingerprintIndex()
     sample_ids, seen_digests = set(), set()
     groups, drop_reason_counts = {}, {}
     manifest = {"train": [], "validation": [], "test": []}
@@ -305,7 +305,7 @@ def prepare_envelopes(documents, *, split_seed="0", validation_percent=10,
         if dedup_near:
             if fingerprint is None:
                 fingerprint = simhash(sample_text(row))
-            kept_fingerprints.append(fingerprint)
+            kept_fingerprints.add(fingerprint)
 
     if not rows and not dropped:
         raise ValueError("At least one envelope is required.")
@@ -353,7 +353,7 @@ def stream_prepare_envelopes(
 
     sample_ids: set[str] = set()
     seen_digests: set[str] = set()
-    kept_fingerprints: list[int] = []
+    kept_fingerprints = FingerprintIndex()
     groups: dict[str, str] = {}
     consumed = 0
 
@@ -393,7 +393,7 @@ def stream_prepare_envelopes(
                 if text is None:
                     text = sample_text(row)
                 fingerprint = simhash(text)
-                if any(hamming_distance(fingerprint, kept) <= near_threshold for kept in kept_fingerprints):
+                if kept_fingerprints.has_near(fingerprint, near_threshold):
                     reasons.append("duplicate.near")
 
         if reasons:
@@ -415,6 +415,6 @@ def stream_prepare_envelopes(
         if dedup_near:
             if fingerprint is None:
                 fingerprint = simhash(sample_text(row))
-            kept_fingerprints.append(fingerprint)
+            kept_fingerprints.add(fingerprint)
 
         yield ("kept", row, split_name)
