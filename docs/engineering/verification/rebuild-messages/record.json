@@ -1,0 +1,39 @@
+{
+ "source": "https://amazon-massive-nlu-dataset.s3.amazonaws.com/amazon-massive-dataset-1.0.tar.gz",
+ "source_sha256": "7df623fd2d300a4d235d6ee5bd396c9a28258d3a0ccb29abdb054506eba153f8",
+ "seed": 20261228,
+ "rows_of_the_build": 540,
+ "overlaps": 0,
+ "sets": {
+  "finding": {
+   "messages": 243,
+   "labels": {
+    "alarm": 27,
+    "calendar": 27,
+    "email": 27,
+    "lists": 27,
+    "music": 27,
+    "news": 27,
+    "takeaway": 27,
+    "transport": 27,
+    "weather": 27
+   },
+   "sha256": "3804c125527f78a8100cc34dd5efa86d8046872906d5c2230efafb76cf992dc2"
+  },
+  "checking": {
+   "messages": 180,
+   "labels": {
+    "alarm": 20,
+    "calendar": 20,
+    "email": 20,
+    "lists": 20,
+    "music": 20,
+    "news": 20,
+    "takeaway": 20,
+    "transport": 20,
+    "weather": 20
+   },
+   "sha256": "0785ed7964668af4ff271bf5fcaf47bd650f4492bf17b04f4b566dc535327313"
+  }
+ }
+}

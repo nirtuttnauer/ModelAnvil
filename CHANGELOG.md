@@ -15,9 +15,11 @@ Numbers in parentheses are pull requests.
 - Described builds write a blind test of at least 30 cases on top of the training examples, and the plan shows both counts and the extra time. A build deploys by itself only when its result is better; a sorting build that was held back can be used anyway after a notice that names the result, and the history shows a person chose it. (341)
 - The build scorecard explains its result in a sentence with a next step, shows a 95% range for both scores, and says who wrote the test and how it was run. Evaluate, Overview and the training report use the same words, and "slightly better" is gone. (341)
 - Model passports (now version 2) carry the build's blind test. Version 1 passports still verify. (341)
+- A mistake of a model that sorts messages is corrected in the Inbox by picking the right label, instead of typing it. A reply that is none of the model's labels says so. Models that write replies keep the editor, and an error now shows beside the answer it is about. (381)
 
 ### Fixed
 
+- A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
 - Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
 - A chat answer through OpenCode that is stopped for taking too long always says so. (374)
 - Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)

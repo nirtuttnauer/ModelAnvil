@@ -45,6 +45,14 @@ test('the inbox page offers both outcomes and says a question is never used for 
   for (const phrase of ['Fix it', 'Make it a test', 'Dismiss', 'never both', 'Catch obvious failures']) assert.ok(page.includes(phrase), phrase);
 });
 
+test('a model that sorts is corrected with its labels, and other models keep the reply editor', () => {
+  const page = readFileSync(new URL('../src/pages/InboxPage.tsx', import.meta.url), 'utf8');
+  assert.match(page, /row\.answers && draft\?\.mode !== 'test'/);
+  assert.match(page, /row\.answers\.labels\.map/);
+  const english = readEnglishSource(new URL('../src/pages/InboxPage.tsx', import.meta.url));
+  for (const phrase of ['Which label is right?', "This reply is not one of the model's labels", 'What it should have said']) assert.ok(english.includes(phrase), phrase);
+});
+
 test('self-improvement helpers: gate accuracy change and local schedule hour', async () => {
   const { accuracyChange, localHour, ACTIVE_CYCLE } = await import('../src/api/failure-inbox.ts');
   assert.equal(accuracyChange({ baseline_accuracy: 0.81, candidate_accuracy: 0.934 }), '81% → 93%');
