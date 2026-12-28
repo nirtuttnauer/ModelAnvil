@@ -11,7 +11,7 @@ import uuid
 from django.db import transaction
 from django.db.models import F
 
-from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
+from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild, ModelFix
 
 
 class HomeError(ValueError):
@@ -155,6 +155,7 @@ def join(model, other):
             ModelBuild.all_objects.filter(pk=build.pk).update(model=model, version=highest + number)
         for number, build in enumerate(builds, start=1):
             ModelBuild.all_objects.filter(pk=build.pk).update(version=number)
+        ModelFix.all_objects.filter(model=other).update(model=model)
         deployment, app_name = other.deployment, other.app_name
         other.deployment = None
         other.save(update_fields=['deployment', 'updated_at'])

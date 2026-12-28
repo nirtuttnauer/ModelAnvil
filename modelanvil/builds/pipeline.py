@@ -69,6 +69,16 @@ OUTCOME_WORDS = {BETTER: 'Better than the base model', WORSE: 'Worse than the ba
 # What a next version was compared with: the version that was live when it was compared, or the one it was built from when none was.
 OPPONENTS = {'live': 'the live version', 'previous': 'the version before it', 'base': 'the base model'}
 
+
+
+def versus(compared):
+    """The version a next one is compared with, in words."""
+    if not compared or not compared.get('model'):
+        return OPPONENTS['base']
+    number = compared['version']
+    return (f'version {number}' + (', the live one' if compared['kind'] == 'live' else '')) if number else OPPONENTS[compared['kind']]
+
+
 HELD_BACK = {
     WORSE: 'Not deployed: the trained model scored worse than the base model on the blind test.',
     NO_CLEAR_DIFFERENCE: 'Not deployed: the blind test found no clear difference from the base model.',
@@ -348,7 +358,8 @@ def _store(build, fields=None):
     """Save a runner's work without undoing what people did meanwhile: edits to an open test, its approval, a cancel."""
     with transaction.atomic():
         row = ModelBuild.all_objects.select_for_update().only('status', *PEOPLES).filter(pk=build.pk).first()
-        if row is None or (row.status == 'cancelled' and build.status != 'cancelled'):
+        # A stopped new comparison leaves the build as finished as it was.
+        if row is None or (row.status == 'cancelled' and build.status != 'cancelled') or (row.status == 'completed' and build.result.get('comparing_again')):
             return
         if row.status == 'waiting' or row.approved_at:
             approved_now = row.approved_at and not build.approved_at
@@ -368,6 +379,13 @@ def work_step(build):
 
 
 def _finish(build, status, error=''):
+    if again := build.result.pop('comparing_again', None):
+        # Only the new comparison stopped. The version is as finished as before, with the result it had.
+        build.result = {**{key: value for key, value in build.result.items() if key not in ('answers', 'answers_on_cpu', 'answer_seconds')}, 'compared': again['compared']}
+        if error:
+            build.result['comparison_stopped'] = error[:2000]
+        _step(build, 'evaluate').update(state='done', title=f'Compare with {versus(again["compared"])}')
+        status, error, build.step = 'completed', '', 'deploy'
     build.status = status
     build.error = error[:2000]
     build.finished_at = timezone.now()
@@ -440,7 +458,7 @@ def needs_teacher(build):
     """Whether a teacher model still has something to write. A person's own examples may be enough without one."""
     if not any(item['id'] in ('test', 'write') and item['state'] not in ('done', 'skipped') for item in build.steps):
         return False
-    if not build.source:
+    if not build.source and 'rows' not in build.result:
         return True
     split = (build.result or {}).get('split')  # known once the rows are divided; before that, go by the plan
     return bool(split['fill'] if split else build.plan['writing']['examples'])
@@ -613,17 +631,19 @@ def fill_gaps(build, ctx):
 
     The rows stay here, and so do the test cases: a written message too close to one is thrown away, and the teacher never sees either."""
     wanted = (build.result.get('split') or {}).get('fill') or {}
+    next_rows = build.result.get('rows')  # a next version: the rows its plan showed
     if not wanted:
-        _written(build, 'skipped', 'Not needed: your own examples are enough to train on, so no teacher model was used.')
+        enough = 'your own examples are' if next_rows is None else 'the earlier rows and the fixes are'
+        _written(build, 'skipped', f'Not needed: {enough} enough to train on, so no teacher model was used.')
         return
-    rows = [row['input'] for row in own_rows(build)['rows']]
+    rows = [row['input'] for row in (own_rows(build)['rows'] if next_rows is None else next_rows)]
     if _write(build, ctx, 'write', 'examples', fill_brief(build.spec, wanted), seed=0, pause=lambda: _another_test_is_due(build),
               taken=lambda: [*rows, *fixed_tests.kept_apart(ModelBuild.all_objects.get(pk=build.pk))]):
         finish_filling(build, wanted, build.result.get('teacher_warning', ''))
 
 
 def step_write(build, ctx):
-    if build.source:
+    if build.source or 'rows' in build.result:
         fill_gaps(build, ctx)
         return
     apart = _tests_first(build)  # older builds write the blind test's examples here too
@@ -680,7 +700,7 @@ def test_ready_at(build):
 def finish_filling(build, wanted, warning):
     """Close the writing step of a build from the person's own rows, or stop it when a label still has almost nothing to learn from."""
     kept = {target: sum(e['status'] == 'verified' and e['target'] == target for e in build.examples) for target in wanted}
-    bare = {target: own_data.TRAIN_MINIMUM - n + kept[target] for target, n in wanted.items()}
+    bare = {} if 'rows' in build.result else {target: own_data.TRAIN_MINIMUM - n + kept[target] for target, n in wanted.items()}
     bare = {target: n for target, n in bare.items() if n < (own_data.TRAIN_MINIMUM if target == 'help' else 2)}
     if bare:
         counts = ', '.join(f'{target}: {n}' for target, n in bare.items() if target != 'help')
@@ -757,12 +777,12 @@ def own_training_rows(build):
     return [row for row in rows if row['group'] not in tested], [row for row in rows if row['group'] in tested]
 
 
-def link_source(build):
-    """Record that the training dataset was made from the person's dataset version, so passports and lineage can say so."""
+def link_source(build, source):
+    """Record which dataset version the training dataset was made from, so passports and lineage can say so."""
     from modelanvil.artifacts.models import DatasetRevision, LineageEdge
     made = DatasetRevision.all_objects.filter(pk=build.dataset_revision, tenant_id=build.tenant_id).first()
-    if made and made.manifest_artifact_id and build.source_revision and build.source_revision.manifest_artifact_id:
-        LineageEdge.all_objects.get_or_create(tenant_id=build.tenant_id, parent_artifact=build.source_revision.manifest_artifact,
+    if made and made.manifest_artifact_id and source.manifest_artifact_id:
+        LineageEdge.all_objects.get_or_create(tenant_id=build.tenant_id, parent_artifact=source.manifest_artifact,
                                               child_artifact=made.manifest_artifact, relation='build_training_rows',
                                               defaults={'detail': {'build_id': str(build.build_id)}})
 
@@ -840,15 +860,25 @@ def step_train(build, ctx):
                     build.result = {**build.result, 'split': {**split, 'train': len(rows), 'dropped': {**split['dropped'], 'repeats_test': split['dropped'].get('repeats_test', 0) + len(repeated)}}}
                 build.result = {**build.result, 'split': {**build.result['split'], 'teacher': len(train)}}
                 train, content = [*rows, *train], own_data.training_records(rows, train, bool((build.source_revision.metadata or {}).get('row_sources')))
+            trained_on = build.source_revision
+            if 'rows' in build.result:
+                from modelanvil.artifacts.models import DatasetRevision
+                from modelanvil.builds import next_version
+                trained_on = DatasetRevision.all_objects.filter(pk=build.previous.dataset_revision, tenant_id=build.tenant_id).first() if build.previous_id else None
+                rows, repeated = next_version.training_rows(build)
+                removed += repeated
+                content = own_data.training_records(rows, train, bool(((trained_on.metadata if trained_on else None) or {}).get('row_sources')))
+                build.result = {**build.result, 'split': {**build.result['split'], 'train': len(rows), 'teacher': len(train)}}
+                train = [*rows, *train]
             if removed:
                 build.result = {**build.result, 'kept_out_of_training': removed}
             if len(train) < 8:
                 raise StepError(f'Only {len(train)} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
-            earlier = ((build.source_revision.metadata or {}).get('row_sources') or {}).get('teachers', []) if build.source_revision else []
+            earlier = ((trained_on.metadata or {}).get('row_sources') or {}).get('teachers', []) if trained_on else []
             with row_sources.declared(teachers.writer(build), *earlier):
-                build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source else 'teacher examples', content)
-            if build.source:
-                link_source(build)
+                build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source or 'rows' in build.result else 'teacher examples', content)
+            if trained_on:
+                link_source(build, trained_on)
             _mark(build, 'train', 'running', f'Dataset ready with {count} examples.'
                   + (f' {removed} that repeated a blind test case were left out.' if removed else ''))
             return
@@ -954,6 +984,10 @@ def test_authors(cases):
     return {'test_author': 'both' if all(counts.values()) else 'teacher' if counts['teacher'] else 'person', 'test_authors': counts}
 
 
+def versus_short(summary):
+    return f'version {summary["against_version"]}' if summary['against_version'] else OPPONENTS[summary['against']]
+
+
 def outcome_words(summary):
     words, other = OUTCOME_WORDS[summary['outcome']], OPPONENTS[summary.get('against', 'base')]
     return words.replace(OPPONENTS['base'], other)
@@ -961,7 +995,7 @@ def outcome_words(summary):
 
 def evaluation_note(summary):
     if summary.get('against', 'base') != 'base':
-        return (f'{outcome_words(summary)}: {summary["trained_passed"]} of {summary["cases"]} passed, version {summary["against_version"]} '
+        return (f'{outcome_words(summary)}: {summary["trained_passed"]} of {summary["cases"]} passed, {versus_short(summary)} '
                 f'{summary["compared_passed"]}, base model {summary["base_passed"]}. {summary["wins"]} newly right, {summary["losses"]} newly wrong.')
     return (f'{OUTCOME_WORDS[summary["outcome"]]}: {summary["trained_passed"]} of {summary["cases"]} passed, base model {summary["base_passed"]} '
             '(the base model was given the instructions; yours got the bare message).')
@@ -1026,7 +1060,7 @@ def step_evaluate(build, ctx):
     # the bare message, as in use. The corrections a version learned are asked last and never count in the blind test.
     questions = [('base', base, 'Base model', [[system, *prompt] for prompt in prompts])]
     if compared:
-        questions.append(('compared', compared['model'], f'Version {compared["version"]}', prompts))
+        questions.append(('compared', compared['model'], f'Version {compared["version"]}' if compared['version'] else 'The live version', prompts))
     questions.append(('trained', trained, 'Your model', prompts))
     if learned:
         questions.append(('learned', trained, 'Your model, on the corrections it learned', [[{'role': 'user', 'content': fix['input']}] for fix in learned]))
@@ -1059,6 +1093,7 @@ def step_evaluate(build, ctx):
     cases = [{**case, **scored(build.spec, case['expected'], dict(zip(answers, replies, strict=True)))}
              for case, *replies in zip(build.test_cases, *answers.values(), strict=True)]
     build.result = {**build.result, 'evaluation': {**verdict(cases), 'base_instructions': instructions}, 'cases': cases}
+    build.result.pop('comparing_again', None)
     _next(build, 'evaluate', note=evaluation_note(evaluation_of(build)))
 
 
@@ -1095,6 +1130,9 @@ def step_deploy(build, ctx):
     from modelanvil.agent_access import tools
     from modelanvil.agent_access.tools import ToolError
     from modelanvil.runners.model_spec import is_preview
+    if build.result.get('compared'):  # whatever the policy says and whoever started it
+        _next(build, 'deploy', 'skipped', f'Version {build.version} is ready to try. It goes live only when a person chooses it.')
+        return
     if is_preview(build.spec['task']):
         _next(build, 'deploy', 'skipped', 'Not deployed: this job is a preview, so the build never deploys it. Compare the answers, then deploy it from Models if you like them.')
         return

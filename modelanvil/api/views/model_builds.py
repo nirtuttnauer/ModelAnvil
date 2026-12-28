@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, homes, notices, own_data, pipeline, sent, teachers
+from modelanvil.builds import blind_test, examples, fixed_tests, homes, next_version, notices, own_data, pipeline, sent, teachers
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -38,14 +38,16 @@ def summary(build):
 
 
 def detail(build):
-    result = {key: value for key, value in (build.result or {}).items() if key != 'split_rows'}
+    # Row lists are for the runner; the plan of a next version showed them, and its counts are in ``split``.
+    result = {key: value for key, value in (build.result or {}).items() if key not in ('split_rows', 'rows', 'plan_digest')}
     if evaluation := pipeline.evaluation_of(build):
         result['evaluation'] = evaluation
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'sent': sent.shown(build), 'examples': build.examples,
             'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
-            'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build)}
+            'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build),
+            'decision': next_version.decision(build)}
 
 
 def project_or_400():
@@ -168,6 +170,11 @@ class ModelBuilds(APIView):
             choice = teachers.choose(get_active_tenant(), project.pk, wanted) if writes else teachers.nobody()
         except ValueError as exc:
             raise serializers.ValidationError({'teacher_model': str(exc)}) from None
+        if model and next_version.base_of(model):
+            if data.get('deploy') == 'if_better':
+                raise serializers.ValidationError({'deploy': 'This is a next version of a model, and a next version never goes live by itself: a person '
+                                                             'compares it with the live one and chooses. Send deploy never.'})
+            deploy = 'never'
         plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), teachers.in_plan(choice), deploy, own=own,
                                fixed=fixed_tests.view(version) if version else None)
         needed = model_spec.difference_keys(plan)
@@ -183,8 +190,10 @@ class ModelBuilds(APIView):
                            created_by=str(getattr(request.user, 'pk', '') or ''))
         if version:
             pipeline.use_version(build, version)
+        if model:
+            next_version.follow(build, model)
         if warnings := check_start(request, build):
-            build.result = {'start_warnings': warnings}
+            build.result = {**build.result, 'start_warnings': warnings}
         try:
             build.save()
         except homes.HomeError as exc:  # the model was deleted while the computer was checked
@@ -418,6 +427,8 @@ class ModelBuildDeploy(APIView):
     def post(self, request, build_id):
         build = find(build_id)
         build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks deploy it once
+        if (build.result or {}).get('compared'):
+            raise serializers.ValidationError('This is a next version. Compare it with the live one on the model page and choose there.')
         evaluation = pipeline.evaluation_of(build)
         if build.status != 'completed' or not evaluation or (build.result or {}).get('deployment'):
             raise serializers.ValidationError('Only a finished, tested build that is not serving yet can be deployed here.')
@@ -441,6 +452,10 @@ class ModelBuildCancel(APIView):
         build = find(build_id)
         if build.status not in ACTIVE:
             raise serializers.ValidationError('This build has already finished.')
+        if (build.result or {}).get('comparing_again'):
+            pipeline._finish(build, 'cancelled')
+            build.save()
+            return Response(detail(build))
         build.status, build.finished_at = 'cancelled', timezone.now()
         build.save(update_fields=['status', 'finished_at', 'updated_at'])
         pipeline.revoke_key(build)
