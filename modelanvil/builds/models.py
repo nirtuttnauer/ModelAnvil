@@ -1,5 +1,5 @@
 """A model build: one spec carried from teacher-written examples to a scored, deployed model without clicks."""
-from django.db import models
+from django.db import models, transaction
 
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import TenantContextModel
@@ -11,11 +11,35 @@ ACTIVE = ('queued', 'running', 'waiting')
 TERMINAL = ('completed', 'failed', 'cancelled')
 
 
+class BuiltModel(TenantContextModel):
+    """One model a person builds, with all its versions (docs/decisions/005-one-home-for-each-model.md).
+
+    ``name`` is for people and can change. ``app_name`` is what apps call and stays when the model is renamed."""
+    model_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='built_models')
+    name = models.CharField(max_length=80)
+    app_name = models.CharField(max_length=48)
+    task = models.CharField(max_length=32, blank=True)  # the job every version shares
+    last_version = models.PositiveIntegerField(default=0)  # the highest number given out, also to a version that was deleted
+    test_version = models.ForeignKey('runners.EvaluationSuiteVersion', on_delete=models.SET_NULL, null=True, blank=True, related_name='built_models')
+    # The main deployment. The live version is the one it points at; it is never stored a second time.
+    deployment = models.OneToOneField('runners.ModelDeployment', on_delete=models.SET_NULL, null=True, blank=True, related_name='built_model')
+
+    class Meta:
+        ordering = ('-created_at', '-pk')
+        constraints = [models.UniqueConstraint(fields=('project', 'app_name'), name='built_model_app_name_unique')]
+
+
 class ModelBuild(TenantContextModel):
     STATUS = [(value, value) for value in ('queued', 'running', 'waiting', 'completed', 'failed', 'cancelled')]
 
     build_id = models.UUIDField(default=uuid7, unique=True, editable=False)
     project = models.ForeignKey('identity.Project', on_delete=models.CASCADE, related_name='model_builds')
+    # The model this build is a version of. Set ``model`` before the first save to add a version to an existing one;
+    # left empty, the build starts a new model. The number is given out on the first save.
+    model = models.ForeignKey(BuiltModel, on_delete=models.RESTRICT, related_name='versions')
+    version = models.PositiveIntegerField()
+    output_version = models.ForeignKey('runners.ModelVersion', on_delete=models.SET_NULL, null=True, blank=True, related_name='model_builds')
     name = models.CharField(max_length=48)
     spec = models.JSONField()
     plan = models.JSONField(default=dict)
@@ -57,3 +81,12 @@ class ModelBuild(TenantContextModel):
 
     class Meta:
         ordering = ('-created_at',)
+        constraints = [models.UniqueConstraint(fields=('model', 'version'), name='model_build_version_unique')]
+
+    def save(self, *args, **kwargs):
+        if not self._state.adding or self.version is not None:
+            return super().save(*args, **kwargs)
+        from modelanvil.builds import homes
+        with transaction.atomic():
+            homes.place(self)
+            super().save(*args, **kwargs)
