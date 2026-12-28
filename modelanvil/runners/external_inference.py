@@ -20,7 +20,7 @@ _only = ContextVar('external_only_target', default=_ANY)
 
 @contextmanager
 def only_target(target):
-    """Refuse every connected model but ``target``, an ``(endpoint, model)`` pair, or all of them when it is None."""
+    """Refuse every connected model but ``target``, an ``(endpoint, model, credential id)``, or all of them when it is None."""
     token = _only.set(target)
     try:
         yield
@@ -111,7 +111,7 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
         raise ValueError('External providers require their native chat formatting and external device.')
     only = _only.get()
-    if only is not _ANY and only != (value['endpoint'], value['model']):
+    if only is not _ANY and only != (value['endpoint'], value['model'], value['credential_id']):
         raise ValueError(f'Nothing was sent to {value["name"]}: it is not the teacher chosen for this build.')
     if value['endpoint'] == opencode.ENDPOINT and value.get('api_key'):
         with opencode_key.ask(value, messages, max_tokens=max_tokens, temperature=temperature, seed=seed) as response:

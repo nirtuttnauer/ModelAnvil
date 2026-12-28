@@ -200,6 +200,11 @@ class TeacherChoiceTests(TestCase):
             with external_inference.only_target(teachers.allowed_target(far)), self.assertRaisesMessage(ValueError, 'External generation failed'):
                 ask()
             opened.assert_called_once()
+            opened.reset_mock()
+            value = {**value, 'credential_id': 'another-account'}
+            with external_inference.only_target(teachers.allowed_target(far)), self.assertRaisesMessage(ValueError, 'Nothing was sent to Far Model'):
+                ask()
+            opened.assert_not_called()
 
     def test_every_step_of_a_build_runs_under_its_choice(self):
         seen = []

@@ -62,11 +62,13 @@ class BuildToolTests(AgentAccessTestCase):
         described = self.data(self.call("describe_model", {"description": DESCRIPTION}))
         self.assertEqual([item["id"] for item in described["teachers"]], ["this_computer"])
         self.assertIn('Pass teacher_model "this_computer"', described["next"])
-        far = [{"id": "far", "name": "Far Model", "model": "far-1", "endpoint": "https://api.provider.example/v1/chat/completions"}]
+        far = [{"id": "far", "name": "Far Model", "model": "far-1", "endpoint": "https://api.provider.example/v1/chat/completions", "credential_id": "account"}]
         with mock.patch("modelanvil.runners.external_inference.catalog", return_value=far):
             described = self.data(self.call("describe_model", {"description": DESCRIPTION}))
             self.assertIn("Ask the person who should write the examples", described["next"])
-            refused = self.call("start_model_build", {"spec": described["spec"]})
+            self.assertIn("teacher_model", str(self.call("start_model_build", {"spec": described["spec"]})))
+            self.assertFalse(ModelBuild.all_objects.exists())
+            refused = self.call("start_model_build", {"spec": described["spec"], "teacher_model": "anyone"})
             self.assertTrue(refused["isError"])
             for words in ("this_computer", "Far Model, outside this computer: api.provider.example receives the description"):
                 self.assertIn(words, str(refused))

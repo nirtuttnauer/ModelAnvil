@@ -896,16 +896,14 @@ def describe_model(ctx, args):
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends "
                                         "nothing outside. A build does not start without it, and never uses another teacher."}},
-      required=("spec",))
+      required=("spec", "teacher_model"))
 def start_model_build(ctx, args):
     deploy = args.get("deploy", "never")
     if deploy == "if_better" and ctx.scopes and DEPLOY not in ctx.scopes:
         raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
                         "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
     body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy,
-            "accept_differences": list(args.get("accept_differences") or [])}
-    if args.get("teacher_model"):
-        body["teacher_model"] = args["teacher_model"]
+            "accept_differences": list(args.get("accept_differences") or []), "teacher_model": args["teacher_model"]}
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
 
 
