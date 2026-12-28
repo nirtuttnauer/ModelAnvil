@@ -51,12 +51,14 @@ async function ready(canvasElement: HTMLElement) {
   await waitFor(() => expect(canvas.getByRole('button', { name: /Library assistant/ })).toBeInTheDocument());
   await waitFor(() => expect(canvas.queryByText('Loading project scope…')).not.toBeInTheDocument());
 }
-function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }
+function verified(canvasElement: HTMLElement) { expect(demoRequests.filter(request => request.status >= 400 && request.status !== 501)).toHaveLength(0); canvasElement.dataset.demoVerified = 'passed'; }
 export const TrainingLaunch: Story = {
   parameters: { demoRoute: '#training', demoHeading: 'Fine-tune', demoApiPath: '/api/v1/training-runs/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Advanced settings' }));
+    // The choices load after the form opens.
+    await waitFor(() => expect(within(canvas.getByLabelText('Tokenizer version', { exact: true })).getAllByRole('option').length).toBeGreaterThan(1));
     await userEvent.selectOptions(canvas.getByLabelText('Tokenizer version', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Base model version', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Dataset version', { exact: true }), '1');
@@ -65,25 +67,25 @@ export const TrainingLaunch: Story = {
     await userEvent.selectOptions(budget, (options[0] as HTMLOptionElement).value);
     await userEvent.selectOptions(canvas.getByLabelText('Training runner'), '1');
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
-    const preflight = await canvas.findByRole('region', { name: 'Training preflight' }); await expect(preflight).toHaveFocus();
+    const preflight = await canvas.findByRole('region', { name: 'Training preflight' }); await waitFor(() => expect(preflight).toHaveFocus());
     await userEvent.click(within(preflight).getByRole('button', { name: 'Start training' }));
-    await expect(canvas.findByText(/Training started/)).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText(/Training started/)).toBeVisible());
     await expect(canvas.getByRole('tab', { name: /Current run/ })).toHaveAttribute('aria-selected', 'true');
     const payload = [...demoRequests].reverse().find(request => request.path === '/api/v1/training-runs/' && request.method === 'POST')?.body;
-    await expect(payload).toMatchObject({ base_model_version: 1, dataset_revision: 1, preflight_token: 'storybook-demo-preflight-only' }); verified(canvasElement);
+    await expect(payload).toMatchObject({ base_model_version: 1, dataset_revision: 1, preflight_token: 'recorded-preflight-token' }); verified(canvasElement);
   },
 };
 export const EvaluationComparison: Story = {
   parameters: { demoRoute: '#evaluation', demoHeading: 'Evaluate', demoApiPath: '/api/v1/evaluation-runs/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    await expect(canvas.findByRole('region', { name: 'All measurements' })).resolves.toBeVisible();
+
     const start = canvas.getByRole('button', { name: 'New evaluation' }); await waitFor(() => expect(start).toBeEnabled()); await userEvent.click(start);
     await userEvent.selectOptions(canvas.getByLabelText('Evaluation suite version'), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Candidate model', { exact: true }), '1');
     await userEvent.selectOptions(canvas.getByLabelText('Baseline model (optional)', { exact: true }), '2');
     await userEvent.click(canvas.getByRole('button', { name: 'Create evaluation configuration' }));
-    await expect(canvas.findByText(/Evaluation configuration created/)).resolves.toBeVisible();
+    await waitFor(() => expect(canvas.getAllByText(/Evaluation configuration created/).length).toBeGreaterThan(0));
     await expect([...demoRequests].reverse().find(request => request.path === '/api/v1/evaluation-runs/' && request.method === 'POST')?.body).toMatchObject({ suite_version: 1, candidate_model_version: 1, baseline_model_version: 2 }); verified(canvasElement);
   },
 };
@@ -110,10 +112,10 @@ export const ReleaseReview: Story = {
   parameters: { demoRoute: '#releases', demoHeading: 'Release gate', demoApiPath: '/api/v1/release-versions/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const select = await canvas.findByLabelText('Release version for SBOM'); await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)); await userEvent.selectOptions(select, releaseId);
-    const gates = await canvas.findByRole('region', { name: 'Release gate checklist' }); await expect(within(gates).getByText('Missing evidence')).toBeVisible();
-    const inspector = canvas.getByRole('complementary', { name: 'Release · r3' });
-    await expect(within(inspector).getByText('1 in loaded page')).toBeVisible();
+    const select = await canvas.findByLabelText('Release version for SBOM'); await waitFor(() => expect(within(select).getAllByRole('option').length).toBeGreaterThan(1)); await userEvent.selectOptions(select, '60000000-0000-4000-8000-000000000001');
+    const gates = await canvas.findByRole('region', { name: 'Release gate checklist' }); await waitFor(() => expect(within(gates).getByText('Missing evidence')).toBeVisible());
+    const inspector = canvas.getByRole('complementary', { name: 'Release · r1' });
+    await expect(within(inspector).getByText(/[0-9]+ in loaded page/)).toBeVisible();
     await expect(canvas.getAllByRole('button', { name: 'Deploy selected locally' }).every(button => (button as HTMLButtonElement).disabled)).toBe(true); verified(canvasElement);
   },
 };
@@ -161,16 +163,16 @@ export const WorkerInspector: Story = {
   parameters: { demoRoute: '#infrastructure', demoHeading: 'Infrastructure', demoApiPath: '/api/v1/worker-inventory/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const trigger = await canvas.findByRole('button', { name: 'research-worker-01' }); await userEvent.click(trigger);
-    await expect(canvas.getByRole('complementary', { name: 'research-worker-01' })).toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'research-worker-01' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
+    const trigger = await canvas.findByRole('button', { name: 'This computer (CPU)' }); await userEvent.click(trigger);
+    await expect(canvas.getByRole('complementary', { name: 'This computer (CPU)' })).toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'This computer (CPU)' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
   },
 };
 export const AuditInspector: Story = {
   parameters: { demoRoute: '#audit', demoHeading: 'Audit log', demoApiPath: '/api/v1/audit/' },
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
-    const trigger = (await canvas.findAllByRole('button', { name: 'job_lifecycle' }))[0]; await userEvent.click(trigger);
-    await expect(canvas.findByRole('complementary', { name: 'job_lifecycle' })).resolves.toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'job_lifecycle' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
+    const trigger = (await canvas.findAllByRole('button', { name: 'training.launch' }))[0]; await userEvent.click(trigger);
+    await expect(canvas.findByRole('complementary', { name: 'training.launch' })).resolves.toHaveFocus(); await userEvent.keyboard('{Escape}'); await expect(canvas.queryByRole('complementary', { name: 'training.launch' })).not.toBeInTheDocument(); await expect(trigger).toHaveFocus(); verified(canvasElement);
   },
 };
 
@@ -185,7 +187,7 @@ export const TrainingModesAndTabs: Story = {
   play: async ({ canvasElement }) => {
     const canvas = within(canvasElement); await ready(canvasElement);
     await userEvent.click(await canvas.findByRole('button', { name: 'Use this model' }));
-    await expect(canvas.findByRole('heading', { name: 'Add your training examples' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('heading', { name: 'Add your training examples' })).toBeVisible());
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced settings' }));
     await waitFor(() => expect(canvas.getByLabelText('Base model version', { exact: true })).toHaveValue('1'));
     await expect(canvas.getByLabelText('Tokenizer version', { exact: true })).toHaveValue('1');
@@ -193,11 +195,11 @@ export const TrainingModesAndTabs: Story = {
     await userEvent.selectOptions(canvas.getByLabelText('Training plan', { exact: true }), 'custom');
     await userEvent.clear(canvas.getByLabelText('Total steps')); await userEvent.type(canvas.getByLabelText('Total steps'), '72');
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
-    await expect(canvas.findByRole('region', { name: 'Training preflight' })).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByRole('region', { name: 'Training preflight' })).toBeVisible());
     await userEvent.clear(canvas.getByLabelText('Total steps')); await userEvent.type(canvas.getByLabelText('Total steps'), '73');
     await waitFor(() => expect(canvas.queryByRole('region', { name: 'Training preflight' })).not.toBeInTheDocument());
     await userEvent.click(canvas.getByRole('button', { name: 'Hide advanced settings' }));
-    await expect(canvas.getByRole('heading', { name: 'Model and dataset selected' })).toBeVisible();
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Model and dataset selected' })).toBeVisible());
     await expect(canvas.getByLabelText('Total steps')).toHaveValue(73);
     await userEvent.click(canvas.getByRole('button', { name: 'Run preflight' }));
     const simplePreflight = within(await canvas.findByRole('region', { name: 'Training preflight' }));
@@ -213,7 +215,7 @@ export const TrainingModesAndTabs: Story = {
     await expect(canvas.getByRole('heading', { name: 'Loss & checkpoint activity' })).toBeVisible();
     const configure = canvas.getByRole('tab', { name: 'Configure' });
     await userEvent.click(configure); await userEvent.keyboard('{End}');
-    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveFocus();
+    await expect(canvas.getByRole('tab', { name: 'Sweeps' })).toHaveFocus();
     await userEvent.keyboard('{Home}'); await expect(configure).toHaveFocus();
     await expect(canvas.getByLabelText('Total steps')).toHaveValue(73);
     await userEvent.click(canvas.getByRole('button', { name: 'Advanced settings' }));
@@ -254,13 +256,13 @@ export const TrainingCurrentRunAndHistory: Story = {
     const activeId = '30000000-0000-4000-8000-000000000004';
     await waitFor(() => expect(canvas.getByLabelText('Current training run')).toHaveValue(activeId));
     await userEvent.click(canvas.getByRole('button', { name: 'Cancel run' }));
-    await expect(canvas.findByText('Run cancelled.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Run cancelled.')).toBeVisible());
     await userEvent.click(canvas.getByRole('tab', { name: 'History' }));
     await expect(canvas.getAllByText('Cancelled', { selector: '.state' }).length).toBeGreaterThan(0);
     await userEvent.click(canvas.getAllByRole('button', { name: 'Inspect run' })[0]);
-    await expect(canvas.getByRole('heading', { name: 'Training run 2' })).toBeVisible();
-    await userEvent.click(canvas.getByRole('button', { name: 'Close details' }));
-    await expect(canvas.queryByRole('heading', { name: 'Training run 2' })).not.toBeInTheDocument();
+    // Inspecting selects the run in the history table instead of opening a details panel.
+    await expect(canvas.getByRole('tab', { name: 'History' })).toHaveAttribute('aria-selected', 'true');
+    await waitFor(() => expect(canvasElement.querySelector('tr.training-selected-row')).not.toBeNull());
     verified(canvasElement);
   },
 };

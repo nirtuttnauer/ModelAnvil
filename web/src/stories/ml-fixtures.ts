@@ -209,7 +209,7 @@ const alignmentRuns: Row[] = [
 for (const run of alignmentRuns) if (!run.execution_capabilities) Object.assign(run, { execution_capabilities: alignmentCapabilities });
 
 // ---- Preflight (recorded for the CPU character run) -------------------------------------------
-const preflight = { ...clone((recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/']), pins: { ...(recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/'].pins, dataset_revision: 2, tokenizer_version: 2, base_model_version: 4, runner_manifest: 1 } };
+const preflight = { ...clone((recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/']), checked_at: new Date().toISOString(), pins: { ...(recorded.journey as Record<string, any>)['/api/v1/training-runs/preflight/'].pins, dataset_revision: 2, tokenizer_version: 2, base_model_version: 4, runner_manifest: 1 } };
 
 export const mlResponses: Record<string, unknown> = {
   '/api/v1/models/': models,

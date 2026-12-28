@@ -39,6 +39,25 @@ export function demoHandlers(state: DemoState = 'populated') {
       if (state === 'loading') await delay('infinite');
       if (state === 'error') return respond({ detail: 'Demo request failed. Try again.' }, 503);
     }
+    if (request.method === 'POST' && path === '/api/v1/training-runs/advice/') {
+      // Synthetic advice for the demo: the real endpoint plans the exact worker/model/dataset.
+      return respond({
+        model: { parameters: 135000000, layers: 30, hidden_size: 576, name: 'SmolLM2-135M', shape_source: 'config' },
+        hardware: { backend: 'mps', memory_bytes: 34359738368, name: 'Apple M5 Pro', basis: 'api_host' },
+        dataset: { examples: 300, mean_tokens: 69, p95_tokens: 87, max_tokens: 160 },
+        goal: 'balanced', task: 'chat',
+        plan: { method: 'lora', precision: 'bf16', lora: { r: 16, alpha: 32, dropout: 0.0, target_modules: ['q_proj', 'k_proj', 'v_proj', 'o_proj'] },
+          learning_rate: 0.0002, scheduler: 'cosine', warmup_steps: 5, weight_decay: 0.01, epochs: 3, sequence_length: 256, packing: true,
+          micro_batch_size: 2, gradient_accumulation_steps: 4, effective_batch_size: 8, gradient_checkpointing: false, optimizer: 'adamw',
+          max_grad_norm: 1.0, steps: 120, devices: 1, strategy: 'single', chunked_loss: true },
+        memory: { total_bytes: 2500000000, trainable_parameters: 8800000,
+          parts: { weights: 540000000, gradients: 35000000, optimizer: 70000000, activations: 1800000000, overhead: 55000000 },
+          fit: { usable_bytes: 34359738368, device_bytes: 34359738368, headroom_bytes: 31859738368, status: 'fits' } },
+        minutes: [3, 6], reasons: { steps: 'Synthetic demo plan. Choose more steps for a longer run.' }, warnings: [],
+        sweep: { learning_rate: [0.0001, 0.0002, 0.0005] },
+        apply: { recipe_type: 'lora_adapter', total_steps: 120, learning_rate: 0.0002 },
+      });
+    }
     if (request.method === 'POST' && platformActions[path] !== undefined) return respond(platformActions[path]);
     if (request.method !== 'GET' && actions[path]) {
       const body = await request.json().catch(() => ({})) as Record<string, unknown>;

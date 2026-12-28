@@ -15,7 +15,7 @@ const meta = {
         best_validation_loss: 1.23456, evaluations_without_improvement: 2, steps_saved: 900 } } } : run);
     context.msw.use(
       http.get('/api/v1/training-runs/', () => HttpResponse.json({ results: runs, next: null })),
-      http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: mlResponses['/api/v1/dataset-revisions/'], next: null })),
+      http.get('/api/v1/dataset-revisions/', () => HttpResponse.json({ results: (mlResponses['/api/v1/dataset-revisions/'] as any[]).map(revision => revision.id === 1 ? { ...revision, metadata: { ...revision.metadata, split_counts: { ...(revision.metadata?.split_counts || {}), validation: 5 } } } : revision), next: null })),
     );
   },
 };

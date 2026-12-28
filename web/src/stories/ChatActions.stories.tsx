@@ -54,7 +54,9 @@ export const SavedMarkdownResponse: Story = {
     await waitFor(() => expect(within(select).getByRole('option', { name: 'Markdown example' })).toBeInTheDocument());
     await userEvent.selectOptions(select, conversationId);
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
-    await expect(transcript.findByRole('heading', { name: 'Example answer' })).resolves.toBeVisible();
+    const heading = await transcript.findByRole('heading', { name: 'Example answer' });
+    // The assistant bubble fades in; retry until the entry animation finishes.
+    await waitFor(() => expect(heading).toBeVisible());
     await expect(transcript.getByRole('button', { name: 'Copy code' })).toBeVisible();
     await expect(transcript.getByRole('button', { name: 'Copy response' })).toBeVisible();
     // Both export formats are offered once a conversation is open.
@@ -127,11 +129,24 @@ export const ChatComposerKeyboard: Story = {
     await expect(message).toHaveValue('First line\nSecond line');
     expect(savedBody).toBeNull();
     await userEvent.keyboard('{Enter}');
-    await expect(canvas.findByText('Conversation saved.')).resolves.toBeVisible();
+    await waitFor(async () => expect(await canvas.findByText('Conversation saved.')).toBeVisible());
     const transcript = within(canvas.getByRole('log', { name: 'Conversation' }));
-    await expect(transcript.getByRole('heading', { name: 'Example answer' })).toBeVisible();
+    const heading = await transcript.findByRole('heading', { name: 'Example answer' });
+    await waitFor(() => expect(heading).toBeVisible());
     await expect(savedBody).toMatchObject({ messages: [{ role: 'user', content: 'First line\nSecond line' }, { role: 'assistant', content: answer }] });
     canvasElement.dataset.demoVerified = 'passed';
+  },
+};
+
+export const CommandPaletteNavigation: Story = {
+  play: async ({ canvasElement }) => {
+    const canvas = within(canvasElement);
+    await waitFor(() => expect(canvas.getByRole('button', { name: /Go to/ })).toBeInTheDocument());
+    await userEvent.click(canvas.getByRole('button', { name: /Go to/ }));
+    const palette = within(await canvas.findByRole('dialog', { name: 'Command palette' }));
+    await userEvent.type(palette.getByLabelText('Search pages and actions'), 'fine');
+    await userEvent.click(await palette.findByRole('option', { name: /Fine-tune/ }));
+    await waitFor(() => expect(canvas.getByRole('heading', { name: 'Fine-tune', level: 1 })).toBeVisible());
   },
 };
 
@@ -184,7 +199,8 @@ export const ActiveJobsPanel: Story = {
     expect(bounds.left).toBeGreaterThanOrEqual(0);
     expect(bounds.right).toBeLessThanOrEqual(document.documentElement.clientWidth);
     expect(bounds.bottom).toBeLessThanOrEqual(window.innerHeight);
-    await expect(jobs.findByText('SmolLM2-135M adapter · MLX')).resolves.toBeVisible();
+    const jobName = await jobs.findByText('SmolLM2-135M adapter · MLX');
+    await waitFor(() => expect(jobName).toBeVisible());
     await expect(jobs.queryByText('Library helper · cancelled launch')).not.toBeInTheDocument();
     await expect(jobs.getByRole('progressbar', { name: 'SmolLM2-135M adapter · MLX progress' })).toHaveAttribute('value', '31');
     if (window.innerWidth < 1200) {

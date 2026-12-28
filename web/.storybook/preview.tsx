@@ -2,6 +2,10 @@ import type { Preview } from '@storybook/react-vite';
 import { mswLoader } from 'msw-storybook-addon/csf3';
 import { demoHandlers } from '../src/stories/demo-network';
 import { setupWorker } from 'msw/browser';
+import { configure } from 'storybook/test';
+
+// Screens load on demand, and a busy machine can need more than the default second.
+configure({ asyncUtilTimeout: 5000 });
 
 const preview: Preview = {
   beforeEach() {
