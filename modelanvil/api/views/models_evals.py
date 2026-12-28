@@ -256,6 +256,8 @@ class EvaluationSuiteViewSet(TenantScopedViewSet):
                     if suite is None or suite.project_id != project or not check_resource_access(suite, project, tenant):
                         raise serializers.ValidationError({'suite': 'Choose a suite in this project to version.'})
                     latest = suite.versions.select_for_update().order_by('-revision_no').first()
+                    if latest and latest.digest:
+                        raise serializers.ValidationError({'suite': 'This is the blind test of a model build. Change it in a build, where it is approved.'})
                     if latest and latest.protected_role != role:
                         raise serializers.ValidationError({'protected_role': 'New versions keep the existing evaluation role.'})
                     same = latest and latest.cases == cases and latest.scorer_type == scorer and latest.scorer_config == config
@@ -282,6 +284,8 @@ class EvaluationSuiteVersionSerializer(serializers.ModelSerializer):
             validate_local_suite(attrs.get('cases', []), attrs.get('scorer_type', 'exact_match'), attrs.get('scorer_config', {}))
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from exc
+        if attrs['suite'].versions.exclude(digest='').exists():
+            raise serializers.ValidationError({'suite': 'This is the blind test of a model build. Change it in a build, where it is approved.'})
         from modelanvil.annotation.feedback import assert_uninspected_cases, DEVELOPMENT_ROLES
         if attrs.get('protected_role','protected_eval') not in DEVELOPMENT_ROLES:
             try:assert_uninspected_cases(get_active_tenant(),attrs.get('cases',[]))
@@ -290,6 +294,10 @@ class EvaluationSuiteVersionSerializer(serializers.ModelSerializer):
 
     suite_name = serializers.CharField(source="suite.name", read_only=True)
     source_group_count = serializers.SerializerMethodField()
+    blind_test = serializers.SerializerMethodField()  # an approved test of a model build, which only a build can change
+
+    def get_blind_test(self, obj) -> bool:
+        return bool(obj.digest)
 
     def get_source_group_count(self, obj):
         groups = {case.get('source_group_id') for case in (obj.cases or []) if isinstance(case, dict) and isinstance(case.get('source_group_id'), str) and case['source_group_id'].strip()}
@@ -297,7 +305,7 @@ class EvaluationSuiteVersionSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = EvaluationSuiteVersion
-        fields = ("id", "suite_version_id", "suite", "suite_name", "revision_no", "cases", "cases_count", "source_group_count", "scorer_type", "scorer_config", "protected_role", "created_at")
+        fields = ("id", "suite_version_id", "suite", "suite_name", "revision_no", "cases", "cases_count", "source_group_count", "blind_test", "scorer_type", "scorer_config", "protected_role", "created_at")
         read_only_fields = ("id", "suite_version_id", "suite_name", "cases_count", "source_group_count", "created_at")
 
 
@@ -495,7 +503,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
     def execute(self, request, run_id=None):
         from modelanvil.core.tenancy import get_active_project
         from modelanvil.runners.eval_executor import execute_local_character
-        run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        run = self.get_queryset().select_for_update(of=('self',)).get(pk=self.get_object().pk)
         if request.data.get('profile', run.protocol_ref.get('profile')) != run.protocol_ref.get('profile'):
             raise serializers.ValidationError('The requested evaluation profile does not match this prepared run.')
         if 'pool' in request.data or 'budget_policy_id' in request.data or run.job_id:
@@ -546,7 +554,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
         if not selected.job_id:
             raise serializers.ValidationError('This evaluation has no worker job to cancel.')
         job = Job.all_objects.select_for_update().get(pk=selected.job_id, tenant_id=selected.tenant_id)
-        run = self.get_queryset().select_for_update().get(pk=selected.pk)
+        run = self.get_queryset().select_for_update(of=('self',)).get(pk=selected.pk)
         plan = run.protocol_ref.get('shard_plan') or {}
         if job.status == Job.Status.SUCCEEDED or job.status == Job.Status.FAILED:
             return Response({'detail': 'This evaluation job is already terminal.'}, status=409)

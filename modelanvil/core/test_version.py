@@ -79,6 +79,21 @@ class VersionFileTests(SimpleTestCase):
             self.assertIn('docs/releases/9.9.9.md', err.getvalue())
             self.assertEqual(script.mismatches(script.read_version()), [])
 
+    def test_a_release_without_a_sample_of_the_version_before_it_is_stopped(self):
+        text = '## [Unreleased]\n\n## [0.3.0] - x\n\n## [0.2.1] - x\n\n## [0.2.0] - x\n\n## [0.1.0] - x\n'
+        self.assertEqual(script.previous_releases('0.3.0', text), ['0.2.1', '0.2.0'])
+        self.assertEqual(script.previous_releases('0.4.0', text), ['0.3.0', '0.2.1', '0.2.0'])
+        current = script.read_version()
+        script.check_upgrade_samples(current)
+        with (tempfile.TemporaryDirectory() as folder, mock.patch.object(script, 'SAMPLES', Path(folder)),
+              mock.patch.object(script, 'release_summary', return_value='Summary')):
+            with self.assertRaisesRegex(script.VersionError, 'no sqlite sample of version'):
+                script.check_tag(f'v{current}')
+            with mock.patch('sys.stderr', io.StringIO()) as err:
+                self.assertEqual(script.main(['bump', '9.9.9']), 1)
+            self.assertIn('scripts/upgrade_sample.py', err.getvalue())
+        self.assertEqual(script.read_version(), current)
+
     def test_tags(self):
         self.assertEqual(script.TAG.match('v1.2.3').group(1), '1.2.3')
         self.assertEqual(script.TAG.match('desktop-v1.2.3-rc.1').group(1), '1.2.3-rc.1')

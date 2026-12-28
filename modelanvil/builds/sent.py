@@ -13,7 +13,8 @@ from contextvars import ContextVar
 
 from django.utils import timezone
 
-WRITING, CHECKING = 'writing', 'checking'
+# A test message before the start says nothing about the build, so it carries none of its parts.
+WRITING, CHECKING, TESTING = 'writing', 'checking', 'testing'
 NOT_RECORDED, NOTHING, SENT = 'not_recorded', 'nothing', 'sent'
 _purpose = ContextVar('build_call_purpose', default=WRITING)
 _again = ContextVar('build_call_again', default=False)
@@ -66,7 +67,7 @@ def recorder(build):
         provider, host = provider_of(target)
         now = timezone.now().isoformat()
         row = {'provider': provider, 'host': host, 'model': target['name'], 'upstream_model': target['model'], 'purpose': _purpose.get(),
-               'kinds': _kinds(build.spec), 'calls': 0, 'failed': 0, 'retries': 0, 'first_at': now}
+               'kinds': [] if _purpose.get() == TESTING else _kinds(build.spec), 'calls': 0, 'failed': 0, 'retries': 0, 'first_at': now}
         row = next((dict(item) for item in build.sent['calls'] if _same(item, row)), row)
         row.update(calls=row['calls'] + 1, retries=row['retries'] + _again.get(), last_at=now)
         save(row)

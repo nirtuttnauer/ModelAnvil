@@ -132,6 +132,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** reviewer, **I want** a workspace that shows only what my role allows **so that** I can review without seeing setup and training controls.
 - Reviewers see a "Review workspace" notice; setup and training actions are hidden.
 - The reviewer navigation shows Overview, Annotation, Evaluate and Release gate.
+- Blind tests that wait for approval are on the reviewer's Overview (see WS-11).
 
 ### WS-07 Celebrate milestones quietly
 **As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
@@ -147,7 +148,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-09 Roles are enforced everywhere
 **As a** workspace admin, **I want** read-only teammates to stay read-only **so that** a viewer can never change data, models or settings by accident.
-- Viewers are refused on every API write. Reviewers can only add labels and accept or reject decisions. A test walks every API route to keep this true.
+- Viewers are refused on every API write. Reviewers can only add labels, accept or reject decisions, and check and approve a blind test. A test walks every API route to keep this true.
 - Everyone sees their own role, the team's roles and what each role can do under Team access. A browser test signs in as each role and checks 16 actions against these rules.
 - When one project shares something with another, the share has a role too. A viewer share lets the other project see and use it (for example, train from a shared model) but not change or delete it. Changing it needs a share of at least the action's role, and never more than the person's own role.
 
@@ -160,6 +161,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Off in the single-user desktop app. Self-hosted installs run it as the `live` service.
 
 ---
+
+### WS-11 Let a teammate check the blind test
+**As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
+- Where: Overview, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
+- Viewers see the same test without anything to change.
+- The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
 
 ## 3. Data Lab
 
@@ -350,14 +358,22 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FT-17 Build my model overnight
 **As a** model builder, **I want** to start the whole build from my spec and walk away **so that** I come back to a tested, deployed model.
 - Where: `#training?tab=configure`, "Build it overnight" under the plan in "Describe the model you want".
-- The teacher model writes examples; two reviewers check each one and near-copies are dropped. A blind test is written on top of the training examples (30 cases unless I choose 60 or 100), spread over the labels, and never trained on.
-- If I tick "Let me approve the test cases first", the build waits for me and shows the cases with "Approve and train". Otherwise it keeps going.
+- The teacher model writes the blind test first (30 cases unless I choose 60 or 100), spread over the labels, and then the training examples. Two reviewers check each one and near-copies are dropped, also copies of a test case. A dropped test case is replaced.
+- If I tick "Let me approve the test cases first", the start says "Stay for about N minutes, then you can leave", and the build shows when the test should be ready. Then it waits for me and shows every case with "Approve and train". Otherwise it keeps going.
+- While the test waits, the build already writes its training examples, but it never trains before I approve. After I approve, nothing else needs me. A training example that repeats a test case I changed or added is left out, with a count.
+- When I start a second build, its test goes before the first one's training examples. A build started on an older version carries on in its old order.
+- While it waits, the test is mine: I keep, correct or remove each case and add my own. Every change is saved as I make it, keeps the first text and who changed it, and a removed case can be put back. A case that copies a training example is refused with that reason, and the screen warns when fewer than 30 cases are left. The whole list works with the keyboard.
+- When I approve the test, it is saved as a fixed version that never changes. Under "Blind test" I can choose it for a later build, so two models answer the same questions; only tests with the same job and labels are offered. If I edit it before approving, it becomes the next version. No later build of that model trains on a question from any of its tests, and the build says how many it left out.
+- The scorecard names the test version and how many models it has scored. From five on, it asks me to add fresh cases. A new version starts its own count.
 - Before the start button, "Who writes the examples?" asks me to pick a model on this computer or one outside it. It appears even when there is only one. For an outside model it names the provider and its address, lists what is sent (the description, its rules and labels, and every example, never uploaded data), and says whether the provider may keep or learn from it, or that this is not known.
 - Next to each teacher, here or outside, a short label sums up its terms (Terms limit training, No training limits found, Terms not checked), with its license, what the terms say and links to the pages they were read on. A model nobody checked is never shown as free of limits.
+- When my own examples already fill every label, nobody writes anything, so the question does not appear.
 - The build keeps that choice through a restart and "Carry on from here". If the chosen model is gone, the build stops and says so; it never uses another provider, and a build on this computer never goes outside. Builds from before this was saved say "not recorded".
 - "What left this computer" on the build lists each outside model that received text: its address, how many requests wrote and checked examples, how many failed or were asked again, what they included and when. It never shows the text, counts failed requests, and says that nobody here can check what the provider does with the text afterwards. A build on this computer says "Nothing". A build from before this was recorded says so. Model files are listed separately.
 - On this computer the largest chat model writes unless I pick one; the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
+- The build shows how long it worked and, apart from that, how long it waited: asleep, stopped, busy with something else or waiting for me. A build stopped for an hour shows the same working time as one that was not. Builds from before this was counted show the time from start to finish.
+- While a build works, the computer is kept awake (the screen may turn off), and the build says so and what closing a laptop's lid does: the computer sleeps, and the build carries on when it wakes. Where the computer cannot be kept awake, it says that instead. A build that waits for me, or for a busy computer for over half an hour, lets the computer sleep.
 - With OpenCode on this computer, models from it (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
 - It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name by itself only when the result is "Better than the base model" and I left "Deploy if it beats the base model" on.
@@ -369,13 +385,30 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It also shows where apps can call the model, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 - If this computer is busy with a chat or another training run, the build waits and carries on by itself. After a restart it keeps the examples and answers it already has.
 - Builds run in the desktop app and with `manage.py run_local`. If nothing is working on a build, it says so and how to start it.
+- Before it starts, the build checks this computer. With too little free disk it is refused, with how much it needs, how much is free and what to do. A connected teacher must answer one short message, and the files of a teacher on this computer must all be there. When disk space is tight, or memory is low for the teacher, the build starts and says so. Carrying on checks again, for the steps that are left.
+- If the disk fills up before training or the blind test, the build waits and says how much room it needs. It carries on by itself when there is room.
 
 ### FT-18 See last night's builds first thing
 **As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
 - Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
-- "Open" takes me to that build on Fine-tune. Anyone in the project can see the card; approving needs the engineer role.
+- The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
+- In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
+- "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on the Overview instead (see WS-11).
+
+### FT-19 Build from my own examples
+**As a** person with answered messages from my work, **I want** to build a model from them **so that** it learns my answers and is tested on them.
+- Where: `#training?tab=configure`, "Use my examples" under the description in "Describe the model you want". I choose a CSV, JSON or JSONL file (up to 16 MB and 1,000 rows), or a saved dataset. For a file I check the columns first; a message column beside a label column is recognized.
+- The job and the labels come from my answers, with how many rows each label has. When the answers do not show the job, I am asked. When my description names other labels than my file, I see both and must choose before I can start.
+- "Check before you start" lists rows that are too long, copies, the same message with different answers (side by side), rows with several turns, answers that are not a label, labels spelled two ways, labels with too few rows, and likely private details. Each has a count and one next step. More than 12 labels, or fewer than 8 usable rows, stops the start, and the button says why.
+- Removing rows or joining labels saves a new version of the dataset; the earlier one stays, and Undo goes back to it.
+- Rows for the blind test are set aside first: at least 30 when there are enough, spread over the labels. Rows of one group stay on one side, and no copy of a test row is trained on. With too few rows the result is "Too few cases to tell".
+- I can check those test cases like in any build: correct, remove or add. A row of mine that repeats a case I added, or a case from an earlier test of this model, is left out of training and counted. A saved test version cannot be combined with my own examples yet.
+- A teacher model is used only when a label has fewer than 8 rows left to train on. It writes training rows only, never test cases, and is never shown my rows. When nothing is missing, no chat model is needed.
+- The build shows the dataset and version it used, and counts every row: trained on, blind test, left out and why, and added by a teacher model. A later version of the dataset does not change it.
+- "Build without them" goes back to a build from the description alone.
+- **Limit:** a message and its answer must fit in 128 tokens, about 410 characters in English and less in other languages. Longer rows are left out and listed.
 
 ## 5. Run report
 
@@ -769,7 +802,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### AG-04 Let an agent build a model from a sentence
 **As an** agent user, **I want** my agent to describe and build a model for me **so that** "make me a ticket sorter" turns into a tested model without me clicking through the app.
-- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `approve_model_build`, `cancel_model_build`. It has to ask the person who writes the examples and pass the answer; without it the start is refused with the options.
+- Tools: `describe_model` (sentence to spec, with guesses listed), `start_model_build`, `get_model_build` (waits up to 55 s, stops early when the build needs someone), `list_model_builds`, `change_build_test_case` (passes on my corrections to the blind test), `approve_model_build`, `cancel_model_build`. It has to ask the person who writes the examples and pass the answer; without it the start is refused with the options.
 - By default an agent's build waits for the blind test to be approved and does not deploy. Deploying when the result is "Better than the base model" needs the deploy permission on that connection.
 - The agent sees each step, the verdict, the scores, up to 20 test cases and where the model is served.
 
@@ -880,6 +913,19 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Only computers on the home network can connect, over an encrypted connection pinned at pairing. Admins pair and remove computers; members can see them.
 - Where: `#infrastructure`, Home computers.
 - **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_HOME_TRAINING` with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING`); one computer per run; not yet measured between two physical computers.
+
+### DT-07 Back up my workspace and get it back
+**As a** person who builds models on one computer, **I want** a full backup on another disk and a safe restore **so that** nothing I made is lost with the computer.
+- Settings, **Back up and restore**, **Back up now**: the computer's own window asks for a folder once, then models, builds, data and settings are copied there and every file is checked.
+- ModelAnvil can be used meanwhile. A later backup copies only new files.
+- A password encrypts the whole backup. Without one, the screen says that anyone who can open the folder can read it and that saved sign-ins are left out.
+- **Back up every week** waits while a build or training is running, and a missed week runs at the next quiet moment. A backup that failed or is late is shown at the top of the workspace with the reason.
+- After the first finished build there is one reminder. It never returns once dismissed.
+- **Check this backup** reads all of it and says what it holds, or why it can't be restored.
+- **Restore…** names the workspace it will replace and asks first. ModelAnvil builds the restored workspace beside the current one and switches at a restart. The earlier workspace is kept until I remove it, and comes back by itself if the restored one doesn't start.
+- Builds that were running when the backup was made are stopped and can be carried on from their page. The result lists sign-ins to set up again.
+- Only the workspace's owner and administrators can use it. Only an owner can restore, or remove a replaced workspace. Every action is in the audit log.
+- **Limits:** training software, downloaded starter models, logs and pairings with other computers and phones are not in a backup. A backup on the computer's own disk does not help when the computer is lost, and the screen says so. Servers use [their own backup command](../self-host-install.md).
 
 ### DT-06 Run evaluations on a phone while it charges (Experimental)
 **As a** model builder, **I want** my phone to answer evaluation cases overnight while it charges **so that** a spare device checks my small model without tying up my computer.

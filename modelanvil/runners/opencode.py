@@ -244,10 +244,11 @@ def session(value, messages, *, temperature):
         process = subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True,
                                    encoding='utf-8', errors='replace', cwd=folder, env={**_environment(version, folder, _config(system, temperature)), 'PWD': folder},
                                    start_new_session=os.name == 'posix')
+        started = time.monotonic()  # before the timer, so an answer it stops always counts as too long
         timer = threading.Timer(ANSWER_SECONDS, _stop, [process])
         timer.start()
         try:
-            yield _parts(process, text, model, seen)
+            yield _parts(process, text, model, seen, started)
         finally:
             timer.cancel()
             _stop(process)
@@ -259,8 +260,7 @@ def session(value, messages, *, temperature):
                                  name='opencode-forget').start()
 
 
-def _parts(process, text, model, seen):
-    started = time.monotonic()
+def _parts(process, text, model, seen, started):
     try:
         process.stdin.write(text)
         process.stdin.close()

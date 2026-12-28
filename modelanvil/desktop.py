@@ -33,6 +33,7 @@ from pathlib import Path
 READY_PREFIX = 'MODELANVIL_DESKTOP_READY '
 DEFAULT_PORT = 47860
 KEY_NAME = 'desktop-app'
+DESKTOP_USER = 'you@desktop.modelanvil.local'
 ROOT = Path(__file__).resolve().parent.parent
 
 
@@ -77,6 +78,9 @@ def configure_environment(data_dir: Path) -> None:
 
 def _port_is_free(port: int) -> bool:
     with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as probe:
+        if os.name != 'nt':
+            # Right after a restart, closed connections still linger on the port. The server can use it, so it counts as free.
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
         try:
             probe.bind(('127.0.0.1', port))
         except OSError:
@@ -114,9 +118,9 @@ def ensure_workspace(data_dir: Path) -> str:
 
     key_file = data_dir / 'desktop-key'
     with transaction.atomic():
-        user = User.objects.filter(email='you@desktop.modelanvil.local').first()
+        user = User.objects.filter(email=DESKTOP_USER).first()
         if user is None:
-            user = User(email='you@desktop.modelanvil.local', name='You')
+            user = User(email=DESKTOP_USER, name='You')
             user.set_unusable_password()
             user.save()
         membership = Membership.objects.filter(user=user, role=Role.OWNER).select_related('tenant').first()
@@ -291,10 +295,12 @@ class WorkerSupervisor:
 def ensure_desktop_worker_pools() -> dict[str, int]:
     """Create the local pools and attempt budgets used by desktop-managed workers."""
     from modelanvil.budgets.models import BudgetPolicy
-    from modelanvil.identity.models import Tenant
+    from modelanvil.identity.models import Membership, Role, Tenant
     from modelanvil.jobs.models import WorkerPool
 
-    tenant = Tenant.objects.filter(slug='desktop').first()
+    # Not by the workspace's name: a workspace restored from a local checkout keeps its own.
+    membership = Membership.objects.filter(user__email=DESKTOP_USER, role=Role.OWNER).select_related('tenant').first()
+    tenant = membership.tenant if membership else Tenant.objects.filter(slug='desktop').first()
     if tenant is None:
         raise ValueError('The desktop workspace is not initialized yet.')
     pools = {}
@@ -498,22 +504,42 @@ def main(argv: list[str] | None = None) -> None:
     data_dir = args.data_dir.expanduser().resolve()
     if not args.no_stdin_watch:
         watch_parent()
-    configure_environment(data_dir)
     sys.path.insert(0, str(ROOT))
+    if args.service:
+        configure_environment(data_dir)
+        _setup(data_dir)
+        run_service(args.service, args.device, args.pool_id, args.worker_name)
+        return
 
+    from modelanvil import desktop_restore
+
+    # A restored workspace takes its place now, before anything reads the secret key or opens the database.
+    desktop_restore.apply(data_dir)
+    try:
+        serve(data_dir, args.port, args.threads)
+    except (Exception, SystemExit) as error:
+        desktop_restore.start_failed(data_dir, error)
+        raise
+
+
+def _setup(data_dir: Path) -> None:
     import django
 
     from modelanvil import desktop_runtime
 
     desktop_runtime.activate(data_dir)
     django.setup()
-    if args.service:
-        run_service(args.service, args.device, args.pool_id, args.worker_name)
-        return
+
+
+def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
+    from modelanvil import desktop_restore, desktop_runtime
+
+    configure_environment(data_dir)
+    _setup(data_dir)
     migrate_with_rollback_snapshot(data_dir)
     token = ensure_workspace(data_dir)
     application = build_application()
-    port = choose_port(data_dir, args.port)
+    port = choose_port(data_dir, requested_port)
     device = training_device()
     if device:
         supervisor = TrainingSupervisor(data_dir, device)
@@ -524,14 +550,18 @@ def main(argv: list[str] | None = None) -> None:
         start_desktop_workers(data_dir)
     except Exception:  # noqa: BLE001 - worker status is visible without preventing the API from starting
         logging.getLogger(__name__).exception('could not start desktop workers')
+    from modelanvil import desktop_backups
+
+    desktop_backups.start_schedule()
     start_home_training(data_dir)
     start_phone_link(data_dir)
 
     from waitress import create_server
 
     # send_bytes=1 flushes each chunk, so streamed chat tokens reach the window as they arrive.
-    server = create_server(application, host='127.0.0.1', port=port, threads=args.threads,
+    server = create_server(application, host='127.0.0.1', port=port, threads=threads,
                            send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
+    desktop_restore.started(data_dir)
     print(READY_PREFIX + json.dumps({'url': f'http://127.0.0.1:{port}/', 'token': token, 'data_dir': str(data_dir)}), flush=True)
     server.run()
 

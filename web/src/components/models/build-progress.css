@@ -14,13 +14,15 @@
   .build-steps li[data-state="failed"] .build-step-icon { color: var(--error); border-color: var(--error-border); background: var(--error-surface); }
   .build-steps li[data-state="pending"] .build-step-title { color: var(--text-secondary); font-weight: var(--weight-medium); }
   .build-step-title { font-weight: var(--weight-strong); }
-  .build-approve, .build-scorecard { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
-  .build-approve h4, .build-scorecard h4 { margin: 0; font-size: var(--type-16); }
-  .build-approve p { margin: 0; }
+  .build-approve, .build-scorecard, .build-rows { display: grid; gap: var(--space-12); padding-top: var(--space-12); border-top: 1px solid var(--border); }
+  .build-approve h4, .build-scorecard h4, .build-rows h4 { margin: 0; font-size: var(--type-16); }
+  .build-approve p, .build-rows > p { margin: 0; }
+  .build-approval { margin: 0; }
   .build-how { display: grid; gap: var(--space-8); margin: 0; padding-inline-start: var(--space-20); color: var(--text-secondary); }
   .build-anyway { display: grid; gap: var(--space-8); justify-items: start; }
   .build-anyway p { margin: 0; }
   .build-anyway-ask { display: grid; gap: var(--space-12); inline-size: 100%; padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .build-awake { margin: 0; font-size: var(--type-13); }
   .build-speed { margin: 0; font-size: var(--type-14); }
   .build-teacher { margin: 0; font-size: var(--type-13); }
   .build-sent { display: grid; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border); font-size: var(--type-13); overflow-wrap: anywhere; }

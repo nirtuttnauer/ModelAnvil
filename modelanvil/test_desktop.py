@@ -3,6 +3,7 @@ import os
 import socket
 import stat
 import tempfile
+import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -72,11 +73,22 @@ class PortTests(TestCase):
         data_dir = Path(tempfile.mkdtemp())
         port = desktop.choose_port(data_dir, None)
         self.assertEqual(desktop.choose_port(data_dir, None), port)
-        with socket.socket() as busy:
-            busy.bind(('127.0.0.1', port))
+        with socket.create_server(('127.0.0.1', port)):
             other = desktop.choose_port(data_dir, None)
         self.assertNotEqual(other, port)
         self.assertEqual((data_dir / 'port').read_text(), str(other))
+
+    @unittest.skipIf(os.name == 'nt', 'Windows does not keep closed connections on the port')
+    def test_a_port_that_was_in_use_a_moment_ago_is_kept(self):
+        with socket.create_server(('127.0.0.1', 0)) as server:
+            port = server.getsockname()[1]
+            client = socket.create_connection(('127.0.0.1', port))
+            served, _ = server.accept()
+            served.close()  # the server's side closes first, as when the app restarts
+            client.close()
+        with tempfile.TemporaryDirectory() as folder:
+            (Path(folder) / 'port').write_text(str(port))
+            self.assertEqual(desktop.choose_port(Path(folder), None), port)
 
     def test_an_explicit_port_wins(self):
         self.assertEqual(desktop.choose_port(Path(tempfile.mkdtemp()), 51234), 51234)

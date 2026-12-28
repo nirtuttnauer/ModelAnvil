@@ -344,21 +344,48 @@ def difference_keys(plan):
     return [f'{row["code"]}:{row["actual"]}' for row in differences(plan)]
 
 
-def writing(spec, pace=None):
+def writing(spec, pace=None, own=None, fixed=None):
     """How many examples the teacher writes and about how long that takes, as ``minutes: [low, high]``.
+    ``test_minutes`` is the part before a person can check the blind test, which is written first.
 
-    ``pace`` is the seconds per example measured on this installation's earlier builds, or None for a first guess."""
-    total = spec['examples'] + spec['test_cases']
+    ``pace`` is the seconds per example measured on this installation's earlier builds, or None for a first guess.
+    With the person's ``own`` rows it writes only the training rows that are missing, never a test case."""
+    if own is not None:
+        spec = {'examples': own['split']['teacher'], 'test_cases': 0}
+    test = 0 if fixed else spec['test_cases']
+    total = spec['examples'] + test
     low, high = (pace * 0.8, pace * 1.25) if pace else WRITING_PACE
-    return {'examples': total, 'training': spec['examples'], 'test': spec['test_cases'], 'measured': bool(pace),
-            'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)]}
+    return {'examples': total, 'training': spec['examples'], 'test': test, 'measured': bool(pace),
+            'minutes': [round(total * low / 60, 1), round(total * high / 60, 1)],
+            'test_minutes': [round(test * low / 60, 1), round(test * high / 60, 1)]}
 
 
-def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_better'):
+OWN_TEST_ONLY = 'A build from your own examples sets its blind test aside from them. Send dataset_revision or test_version, not both.'
+
+
+def own_steps(own, writer, write, minutes):
+    """The first steps of a build from the person's own rows: the blind test comes out of the file before anything is written."""
+    split = own['split']
+    left_out = sum(split['dropped'].values())
+    return {
+        'test': {'title': 'Set aside a blind test from your examples',
+                 'detail': f'{split["test"]} of your {split["file_rows"]} rows are set aside, spread over the labels. Training never sees them, and no teacher model does.'
+                           + (f' {left_out} rows are left out; the check of your examples says why.' if left_out else '')},
+        'approve': {'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it. The build trains once you approve.'},
+        'write': {'title': 'Fill labels that are short',
+                  'detail': (f'{writer} {write["examples"]} more examples, only for training and only for what your rows are short of. It sees your description and '
+                             f'labels, never your rows. This takes about {minutes[0]} to {minutes[1]} minutes.') if write['examples'] else
+                            'Not needed. Your own rows are enough, so no teacher model is used.'},
+    }
+
+
+def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_better', own=None, fixed=None):
     """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
 
     ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
     ``teacher`` comes from ``builds.teachers.in_plan()``, None until someone chose; ``deploy`` is the build's 'if_better' or 'never'.
+    ``own`` is ``own_data.view()`` for a build from the person's own rows.
+    ``fixed`` is an approved test version to use instead of writing one (``fixed_tests.view()``).
     """
     from modelanvil.runners.training import advisor
     if spec['task'] is None:
@@ -370,31 +397,43 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     backend = _backend(compute.get('device'))
     # Specs saved before the test was counted separately get the default test size.
     spec = {'test_cases': TEST_COUNTS[0], **spec}
-    training_examples = spec['examples']
+    training_examples = own['split']['train'] + own['split']['teacher'] if own else spec['examples']
+    if own and not own['split']['teacher']:
+        teacher = None  # nothing to write, so no teacher receives anything
     outside = teacher if teacher and teacher['outside'] else None
     writer = f'{outside["name"]}, a model outside this computer, writes' if outside else 'A teacher model writes'
-    write = writing(spec, pace)
+    write = writing(spec, pace, own, fixed)
     write_low = max(1, round(write['minutes'][0]))
     write_high = max(write_low + 1, round(write['minutes'][1]))
+    test_low = max(1, round(write['test_minutes'][0]))
+    test_high = max(test_low + 1, round(write['test_minutes'][1]))
+    charge = (f' Your description, its rules and labels, and every example it writes are sent to {outside["provider"]}, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.'
+              if outside else '')
     advice = None
     try:
         result = advisor.recommend(parameters=base['parameters'], backend=backend, memory_bytes=compute.get('memory_bytes') or None,
-                                   examples=training_examples, task='classification' if spec['task'] in ('classification', 'guardrail') else 'chat')
+                                   examples=max(1, training_examples), task='classification' if spec['task'] in ('classification', 'guardrail') else 'chat')
         advice = {'method': result['plan']['method'], 'epochs': result['plan']['epochs'], 'steps': result['plan']['steps'],
                   'learning_rate': result['plan']['learning_rate'], 'minutes': result['minutes'],
                   'fits': result['memory']['fit'], 'backend': backend, 'warnings': result['warnings']}
     except (ValueError, KeyError, TypeError) as exc:
         warnings.append(f'Training settings could not be planned yet: {exc}')
     steps = [
-        {'id': 'write', 'title': 'Write examples', 'automatic': True,
-         'detail': f'{writer} {write["examples"]} varied {spec["language"]} examples: {write["training"]} to train on and {write["test"]} for the blind test. '
-                   f'Two reviewers check each one and drop any they disagree on. This takes about {write_low} to {write_high} minutes.'
-                   + (f' Your description, its rules and labels, and every example are sent to {outside["provider"]}, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.' if outside else '')},
-        {'id': 'hold_out', 'title': 'Hold out a blind test', 'automatic': True,
-         'detail': f'{spec["test_cases"]} examples are set aside, spread over the labels. Training never sees them.'
-                   + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')},
-        {'id': 'approve', 'title': 'You approve 10 test cases', 'automatic': False,
-         'detail': 'The one step that needs you: check that the test cases ask for the right thing.'},
+        ({'id': 'test', 'title': 'Use an approved blind test', 'automatic': True,
+          'detail': f'Version {fixed["version"]} of "{fixed["name"]}", {fixed["cases"]} cases. The model is scored on the same questions as the ones before it. Training never sees them.'} if fixed else
+         {'id': 'test', 'title': 'Write the blind test', 'automatic': True,
+         'detail': f'{writer} {write["test"]} {spec["language"]} test cases first, spread over the labels. Two reviewers check each one and drop any they disagree on. '
+                   f'This takes about {test_low} to {test_high} minutes. Training never sees them.'
+                   + ('' if preview else f' Fewer than {TEST_COUNTS[0]} cannot show which model is better.')
+                   + charge}),
+        {'id': 'approve', 'title': 'You check the blind test', 'automatic': False,
+         'detail': 'The one step that needs you: correct, remove or add cases until the test asks for the right thing, then approve it. '
+                   'The build writes its training examples meanwhile, and trains once you approve.'},
+        {'id': 'write', 'title': 'Write training examples', 'automatic': True,
+         'detail': (f'{writer} {write["training"]} varied {spec["language"]} examples to train on. Two reviewers check each one and drop any they disagree on. '
+                    f'This takes about {write_low} to {write_high} minutes.{charge}') if fixed else
+                   f'The same teacher writes {write["training"]} varied examples to train on, checked the same way. '
+                   f'With the blind test, writing takes about {write_low} to {write_high} minutes.'},
         {'id': 'train', 'title': 'Train', 'automatic': True,
          'detail': f'{base["name"]} learns from the examples that pass review, up to {training_examples}. A tenth of them only check its progress.'},
         ({'id': 'evaluate', 'title': 'Answer the blind test side by side', 'automatic': True,
@@ -410,8 +449,15 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
          {'id': 'deploy', 'title': 'Deploy with rollback', 'automatic': True,
           'detail': 'Served behind an OpenAI-compatible endpoint only if it scored better than the base model. The previous version stays one click away.'}),
     ]
+    if own:
+        changed = own_steps(own, writer, write, (write_low, write_high))
+        steps = [{**step, **changed.get(step['id'], {})} for step in steps]
+        train = next(step for step in steps if step['id'] == 'train')
+        train['detail'] = (f'{base["name"]} learns from {own["split"]["train"]} of your rows' + (f' and {own["split"]["teacher"]} written ones' if own['split']['teacher'] else '')
+                           + '. A tenth of them only check its progress.')
+    different = compare(spec, base) + ([own['difference']] if own and own['difference'] else [])
     return {'base_model': base, 'support': {'level': 'preview' if preview else 'supported', 'reason': PREVIEW_REASON.get(spec['task'], '') if preview else ''},
-            'comparison': compare(spec, base), 'language': language_evidence(spec['language']),
+            'comparison': different, 'language': language_evidence(spec['language']),
             'teacher': teacher, 'advice': advice, 'writing': write, 'steps': steps, 'warnings': warnings, 'teacher_brief': teacher_brief(spec)}
 
 

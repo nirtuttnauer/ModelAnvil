@@ -1,0 +1,11 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .backup-notice { margin-block-end: var(--space-16); }
+  .backup-notice-text { display: flex; flex-direction: column; gap: var(--space-4); min-width: 0; flex: 1; }
+  .backup-notice-text progress { inline-size: 100%; block-size: 6px; accent-color: var(--primary); }
+  .backup-panel { display: grid; gap: var(--space-24); }
+  .backup-form { display: grid; gap: var(--space-16); }
+  .backup-path { display: block; overflow-wrap: anywhere; }
+  .backup-previous { display: grid; gap: var(--space-12); padding: 0; margin: 0; list-style: none; }
+  .backup-previous > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+}

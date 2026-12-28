@@ -38,7 +38,7 @@ import { ModelShowdown } from '../components/evaluation/ModelShowdown';
 import { useFunTitle } from '../components/delight/useFun';
 import { t, tp } from '../i18n';
 
-interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; scorer_type: string; scorer_config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null; protected_role: string }
+interface Suite { id: number; suite?: number; suite_version_id: string; suite_name: string; revision_no: number; cases_count: number; source_group_count?: number | null; blind_test?: boolean; scorer_type: string; scorer_config?: { plugin?: string; plugin_version?: string; metric?: { name?: string } } | null; protected_role: string }
 interface Metric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval: unknown }
 interface Coverage { completed: number; missing: number | null; failed: number; total: number | null }
 interface Comparison { compatible: boolean; reason: string }
@@ -139,7 +139,7 @@ export function EvaluationPage({ token, refreshKey }: { token: string; refreshKe
     } catch(e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   async function loadMore() { if (!next) return; setBusy(true); setError(null); try { const p = await apiPage<Case>(nextPagePath(next, `/api/v1/evaluation-runs/${selectedId}/cases/`), token); setCases(current => [...current, ...p.results]); setNext(p.next || null); } catch(e) { setError(errorMessage(e)); } finally { setBusy(false); } }
-  const suiteFamilies = [...suites.reduce((map, item) => { if (item.suite == null) return map; const current = map.get(item.suite); if (!current || item.revision_no > current.revision_no) map.set(item.suite, item); return map; }, new Map<number, Suite>()).values()];
+  const suiteFamilies = [...suites.reduce((map, item) => { if (item.suite == null || item.blind_test) return map; const current = map.get(item.suite); if (!current || item.revision_no > current.revision_no) map.set(item.suite, item); return map; }, new Map<number, Suite>()).values()];
   async function handoff(corrections: { case_id: string; corrected_output: string }[], datasetName: string) {
     if (!selected) return; setBusy(true); setError(null);
     try {

@@ -30,8 +30,8 @@ import urllib.request
 ROOT = Path(__file__).resolve().parents[1]
 GUARD = ROOT / 'tests' / 'local_only' / 'guard'
 DESCRIPTION = 'Sort support tickets into billing, bugs and other'
-#: Programs that only describe this computer: its hardware and installed libraries.
-HARDWARE = {'ldconfig', 'sysctl', 'system_profiler', 'nvidia-smi', 'rocm-smi', 'lscpu', 'uname', 'vm_stat', 'pmset'}
+#: Programs that only describe this computer (its hardware and installed libraries) or keep it from sleeping during a build.
+LOCAL_TOOLS = {'caffeinate', 'systemd-inhibit', 'ldconfig', 'sysctl', 'system_profiler', 'nvidia-smi', 'rocm-smi', 'lscpu', 'uname', 'vm_stat', 'pmset'}
 
 
 class Failed(Exception):
@@ -43,7 +43,7 @@ def attempts(log):
     lines = [json.loads(line) for line in Path(log).read_text(encoding='utf-8').splitlines()] if Path(log).exists() else []
     outside = [line for line in lines if line['kind'] == 'outside']
     unwatched = sorted({line['command'] for line in lines if line['kind'] == 'unwatched'
-                        and Path(line['command'].split(' ')[0]).name not in HARDWARE})
+                        and Path(line['command'].split(' ')[0]).name not in LOCAL_TOOLS})
     return outside, unwatched, len({line['pid'] for line in lines if line['kind'] == 'watching'})
 
 

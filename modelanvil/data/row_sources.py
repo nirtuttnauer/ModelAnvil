@@ -21,9 +21,10 @@ _declared = ContextVar('declared_row_teacher', default=None)
 
 
 @contextmanager
-def declared(teacher):
-    """Believe the ``written_by`` of the rows saved inside. ``teacher`` describes the model that wrote the teacher's rows; it needs an ``id``."""
-    token = _declared.set(teacher)
+def declared(*teachers):
+    """Believe the ``written_by`` of the rows saved inside. Each teacher describes a model that wrote rows and needs an ``id``;
+    a row says which one with ``teacher``, and means the first when it does not."""
+    token = _declared.set(teachers)
     try:
         yield
     finally:
@@ -33,9 +34,18 @@ def declared(teacher):
 def of_record(record):
     """The mark for one row of a training file, or nothing when nobody vouches for the file."""
     by = record.get('written_by')
-    if _declared.get() is None or by not in (TEACHER, PERSON, CORRECTED):
+    if _declared.get() is None or by not in KINDS:
         return {}
-    return {MARK: {'by': by, **({'teacher': _declared.get()['id']} if by == TEACHER else {})}}
+    return {MARK: {'by': by, **({'teacher': record.get('teacher') or _declared.get()[0]['id']} if by == TEACHER else {})}}
+
+
+def carried(mark, recorded):
+    """What a training file says about a row taken from a dataset version. ``mark`` is the row's own, or nothing;
+    ``recorded`` is whether that version records who wrote its rows."""
+    by = (mark or {}).get('by')
+    if by not in KINDS:
+        return {'written_by': UPLOADED if recorded else NOT_RECORDED}
+    return {'written_by': by, **({'teacher': mark['teacher']} if by == TEACHER and mark.get('teacher') else {})}
 
 
 def settle(rows):
@@ -67,8 +77,7 @@ def summary(rows, teachers=(), unmarked=lambda row: UPLOADED):
 
 def published(prepared):
     """The summary for rows being published now."""
-    teacher = _declared.get()
-    return summary(prepared['rows'], [teacher] if teacher else [])
+    return summary(prepared['rows'], _declared.get() or ())
 
 
 def inherited(prepared, parents, parent_of):

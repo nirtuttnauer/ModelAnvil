@@ -26,10 +26,11 @@ export interface DatasetHealth {
   labels: { label: string; count: number }[] | null;
   length: { median_tokens: number; p95_tokens: number; max_tokens: number; window_tokens: number; over_window: number; estimate: string } | null;
 }
-export type FixCode = 'conflicting_replies' | 'near_duplicates' | 'echo_replies';
+export type FixCode = 'conflicting_replies' | 'near_duplicates' | 'echo_replies' | 'missing_values';
 const FIX_TEXT: Record<FixCode, (n: number) => string> = {
   conflicting_replies: n => `Keep the first reply, remove ${n === 1 ? 'the other' : `${n} others`}`,
   near_duplicates: n => `Remove ${n} ${n === 1 ? 'near-copy' : 'near-copies'}`,
+  missing_values: n => `Remove ${n} ${n === 1 ? 'row' : 'rows'} without a value`,
   echo_replies: n => `Remove ${n} ${n === 1 ? 'echo reply' : 'echo replies'}`,
 };
 /** The one-click fix offered for a health issue, or null when there is nothing to remove. */

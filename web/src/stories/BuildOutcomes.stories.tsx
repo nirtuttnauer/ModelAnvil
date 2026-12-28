@@ -3,6 +3,7 @@ import { http, HttpResponse } from 'msw';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BuildProgress } from '../components/models/BuildProgress';
 import type { BuildDetail, BuildVerdict, ScoreRange, SentCalls } from '../api/model-builds';
+import '../design-system/index.css';
 
 /** Synthetic blind tests, one for each outcome of the shared rule. The counts, ranges and p-values are what the server returns for them. */
 const TESTS: Record<BuildVerdict, { trained: number; base: number; cases: number; wins: number; losses: number; p: number; ranges: [ScoreRange, ScoreRange] }> = {
@@ -11,7 +12,7 @@ const TESTS: Record<BuildVerdict, { trained: number; base: number; cases: number
   no_clear_difference: { trained: 23, base: 20, cases: 30, wins: 5, losses: 2, p: 0.4531, ranges: [{ lower: 0.591, upper: 0.882 }, { lower: 0.488, upper: 0.808 }] },
   too_few_cases: { trained: 9, base: 4, cases: 9, wins: 5, losses: 0, p: 0.0625, ranges: [{ lower: 0.701, upper: 1 }, { lower: 0.189, upper: 0.733 }] },
 };
-const STEPS = [['write', 'Write examples'], ['hold_out', 'Hold out a blind test'], ['approve', 'Approve test cases'], ['train', 'Train'], ['evaluate', 'Score against the base model'], ['package', 'Package'], ['deploy', 'Deploy']];
+const STEPS = [['test', 'Write the blind test'], ['approve', 'Approve test cases'], ['write', 'Write training examples'], ['train', 'Train'], ['evaluate', 'Score against the base model'], ['package', 'Package'], ['deploy', 'Deploy']];
 
 function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher'): BuildDetail {
   const { trained, base, cases, wins, losses, p, ranges } = TESTS[outcome], deployed = outcome === 'better';
@@ -20,14 +21,14 @@ function build(outcome: BuildVerdict, author: 'teacher' | 'unknown' = 'teacher')
     trained_range: ranges[0], base_range: ranges[1], test_author: author, test_authors: author === 'teacher' ? { teacher: cases, person: 0 } : null };
   return {
     build_id: 'b0000000-0000-4000-8000-000000000001', name: 'support-tickets', status: 'completed', step: 'deploy', review: 'me', deploy_policy: 'if_better', error: '',
-    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, teacher_model: 'demo-teacher',
+    created_at: at, started_at: at, finished_at: '2026-12-27T08:41:00Z', approved_at: at, approved_by: outcome === 'better' ? { name: 'Rina Levi', agent: '' } : outcome === 'worse' ? { name: 'Rina Levi', agent: 'Desk Agent' } : {}, training_run: 'r1', dataset_revision: 7, written: 78, kept: 78, worked_seconds: 2410, waited_seconds: 50, teacher_model: 'demo-teacher',
     steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'package' || (id === 'deploy' && !deployed) ? 'skipped' : 'done', note: '', started_at: at, finished_at: at })),
     spec: { name: 'support-tickets', description: 'Sort support tickets into billing, access and technical.', task: 'classification', labels: ['billing', 'access', 'technical'], language: 'English',
       parameters: 135e6, device: 'laptop', latency_ms: null, metric: 'label', examples: 48, test_cases: 30 },
     test_cases: [], verdict: outcome, evaluation, deployment: deployed ? 'support-tickets' : null,
     result: { evaluation, deployment: deployed ? 'support-tickets' : undefined, cases: [
-      { input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
-      { input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
+      { id: 'c1', input: 'I was charged twice this month.', expected: 'billing', target: 'billing', base_answer: 'billing', trained_answer: 'billing', base_passed: true, trained_passed: true },
+      { id: 'c2', input: 'The reset link never arrives.', expected: 'access', target: 'access', base_answer: 'technical', trained_answer: 'access', base_passed: false, trained_passed: true },
     ] },
   };
 }
@@ -47,13 +48,16 @@ async function fits(root: HTMLElement) {
 export const Better: Story = { args: { initial: build('better') }, play: async ({ canvas, canvasElement }) => {
   await expect(canvas.getByText('Better than the base model')).toBeVisible();
   await expect(canvas.getByText('28 of 30 right')).toBeVisible();
+  await expect(canvas.getByText(/40\smin of work/)).toBeVisible();
   await expect(canvas.getByText('Likely between 79% and 98%')).toBeVisible();
   await expect(canvas.getByText(/measures agreement with the teacher/)).toBeVisible();
+  await expect(canvas.getByText(/^Test approved by Rina Levi, /)).toBeVisible();
   await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
   await fits(canvasElement);
 } };
 export const Worse: Story = { args: { initial: build('worse') }, play: async ({ canvas }) => {
   await expect(canvas.getByText('Worse than the base model')).toBeVisible();
+  await expect(canvas.getByText(/^Test approved by Rina Levi through the agent Desk Agent, /)).toBeVisible();
   await userEvent.click(canvas.getByText('How this was tested'));
   await expect(canvas.getByText(/The base model was given written instructions/)).toBeVisible();
 } };
@@ -92,10 +96,11 @@ const ASKED = { provider: 'api.provider.example', host: 'api.provider.example', 
   first_at: '2026-12-27T08:00:10Z', last_at: '2026-12-27T08:19:40Z' };
 const BASE_MODEL = { name: 'HuggingFaceTB/SmolLM2-135M-Instruct', revision: '12fd25f77366fa6b3b4b768ec3050bf629380bac', host: 'huggingface.co' };
 export const SentToAProvider: Story = { args: { initial: { ...build('better'), sent: { state: 'sent', downloads: [BASE_MODEL], calls: [
-  { ...ASKED, purpose: 'writing', calls: 96, failed: 3, retries: 2 }, { ...ASKED, purpose: 'checking', calls: 162, failed: 0, retries: 0 }] } } }, play: async ({ canvas, canvasElement }) => {
+  { ...ASKED, purpose: 'writing', calls: 96, failed: 3, retries: 2 }, { ...ASKED, purpose: 'checking', calls: 162, failed: 0, retries: 0 }, { ...ASKED, kinds: [], purpose: 'testing', calls: 1, failed: 0, retries: 0 }] } } }, play: async ({ canvas, canvasElement }) => {
   const box = within(canvas.getByRole('region', { name: 'What left this computer' }));
   await expect(box.getByText('To write examples: 96 requests, 3 failed, 2 asked again')).toBeVisible();
   await expect(box.getByText('To check examples: 162 requests')).toBeVisible();
+  await expect(box.getByText('To see that it answers before the start (none of your text): 1 request')).toBeVisible();
   await expect(box.getByText(/cannot check what api.provider.example does with it/)).toBeVisible();
   await expect(box.getByText(/Downloading it sends none of this build's text/)).toBeVisible();
   const section = canvasElement.querySelector('.build-sent')!;
@@ -109,3 +114,30 @@ export const SentNotRecorded: Story = { args: { initial: build('better') }, play
   await expect(canvas.getByText(/Not recorded\. This build started before/)).toBeVisible();
   await expect(canvas.queryByText(/^Nothing/)).toBeNull();
 } };
+/** A build in progress says whether the computer is kept awake, in the words that match what the server reported. */
+const going = (awake: BuildDetail['awake'], extra: Partial<BuildDetail> = {}): BuildDetail => {
+  const done = build('better');
+  return { ...done, status: 'running', step: 'write', finished_at: null, approved_at: null, training_run: '', dataset_revision: null, written: 12, kept: 11, worked_seconds: 412, waited_seconds: 3910, verdict: null, evaluation: null, deployment: null, result: {}, awake,
+    steps: done.steps.map(step => step.id === 'write' ? { ...step, state: 'running', note: '12 of 78 written, 11 kept.', finished_at: null } : { ...step, state: 'pending', started_at: null, finished_at: null }), ...extra };
+};
+const showsAwake = (current: BuildDetail, text: RegExp): Story => ({ args: { initial: current },
+  beforeEach({ msw }) { msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(current))); },
+  play: async ({ canvas }) => { await expect(canvas.getByText(text)).toBeVisible(); } });
+/** Started with little room: the figures and the way out stay visible while the build is active. */
+export const TightComputer: Story = { args: { initial: null }, beforeEach({ msw }) {
+  const tight: BuildDetail = { ...build('better'), status: 'running', step: 'write', finished_at: null, verdict: null, evaluation: null, deployment: null, awake: 'on',
+    steps: STEPS.map(([id, title]) => ({ id, title, state: id === 'write' ? 'running' : 'pending', note: id === 'write' ? '12 of 78 written, 11 kept.' : '', started_at: null, finished_at: null })),
+    result: { start_warnings: ['Disk space is tight: this build needs about 10.1 GB of free disk space and 11.0 GB is free. If it runs out, the build waits until there is room.',
+      'Memory is low for the teacher SmolLM2-1.7B-Instruct: it needs about 7.8 GB and 4.0 GB is free, so writing may be very slow. Close other programs, or choose a smaller or connected teacher.'] } };
+  msw.use(http.get('/api/v1/model-builds/:id/', () => HttpResponse.json(tight)));
+}, async play({ canvasElement }) {
+  const canvas = within(canvasElement);
+  await expect(await canvas.findByText(/Disk space is tight/)).toBeVisible();
+  await expect(canvas.getByText(/smaller or connected teacher/)).toBeVisible();
+} };
+
+export const KeptAwake = showsAwake(going('on'), /is kept awake while the build works.*Closing the lid still puts a laptop to sleep/);
+/** Working and waiting time are said apart: an hour of sleep is not an hour of work. */
+export const WorkAndWaiting = showsAwake(going('on'), /7\smin of work · 1\sh 5\smin waiting/);
+export const CannotKeepAwake = showsAwake(going('unsupported'), /cannot keep this computer awake/);
+export const WaitingLetsItSleep = showsAwake(going('released', { status: 'waiting', step: 'approve' }), /does not keep the computer awake/);

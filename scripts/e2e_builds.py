@@ -1,0 +1,69 @@
+"""Carry model builds through their steps for the Playwright suite, with stand-ins for the models and the trainer.
+
+Reading, checking, splitting, saving and scoring are the real thing. Only what needs a GPU is replaced: the "trained
+model" answers with the label of the training row most like the message, so it knows nothing but the rows it was given.
+
+``e2e_builds.py runserver ...`` runs the API instead. Reading a build moves its quick steps along in the API's own
+process, which has no stand-ins and would ask for the real trainer, so there only the runner above moves builds.
+"""
+import os
+from pathlib import Path
+import sys
+import time
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
+
+
+def main():
+    from django.db import close_old_connections
+    from modelanvil.agent_access import tools
+    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.artifacts.models import DatasetRevision
+    from modelanvil.builds import own_data, pipeline, teacher
+
+    trained_on, ask_teacher = {}, pipeline.chat_with
+
+    def train(ctx, args):
+        revision = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
+        run = f'e2e-{revision.pk}'
+        with pipeline.acting_for(revision):
+            prepared = prepared_manifest(revision)
+        trained_on[run] = [(row['input'], row['answer']) for row in own_data.rows_of(prepared)]
+        return {'run': {'run_id': run}, 'steps': 30}
+
+    def chat_with(ctx, model, **options):
+        if model != 'base' and model not in trained_on:
+            return ask_teacher(ctx, model, **options)  # the provider scripts/e2e_server.py stands in for
+
+        def chat(messages, *args):
+            if model not in trained_on:
+                return 'I am not sure.'
+            asked = messages[-1]['content']
+            return max(trained_on[model], key=lambda row: teacher.similarity(row[0], asked))[1]
+        return chat
+
+    with patch.object(tools, 'start_fine_tune', side_effect=train), \
+         patch.object(tools, 'get_training_run', return_value={'status': 'completed', 'total_steps': 30}), \
+         patch.object(tools, 'deploy_model', return_value={}), \
+         patch.object(pipeline, 'gpu_for', return_value=None), \
+         patch.object(pipeline, 'chat_with', side_effect=chat_with), \
+         patch.object(pipeline, 'trained_models', side_effect=lambda build: (build.training_run, 'base')):
+        while True:
+            pipeline.run_due()
+            close_old_connections()
+            time.sleep(0.5)
+
+
+def serve():
+    from django.core.management import execute_from_command_line
+    from modelanvil.builds import pipeline
+    with patch.object(pipeline, 'advance', return_value=None):
+        execute_from_command_line(sys.argv)
+
+
+if __name__ == '__main__':
+    import django
+    django.setup()
+    serve() if len(sys.argv) > 1 else main()

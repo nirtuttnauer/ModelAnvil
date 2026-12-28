@@ -1,5 +1,6 @@
 /** Describe a model in words: the spec the server reads from it, and the plan that builds it. Changes nothing. */
 import { apiRequest } from './client.ts';
+import type { ExamplesReport } from './build-examples.ts';
 
 export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
@@ -15,12 +16,16 @@ export type ModelSpec = {
 };
 export type SpecField = keyof ModelSpec;
 export type SpecAssumption = { field: SpecField; reason: string };
-export type SpecStep = { id: 'write' | 'hold_out' | 'approve' | 'train' | 'evaluate' | 'package' | 'deploy'; title: string; detail: string; automatic: boolean };
+export type SpecStep = { id: 'test' | 'write' | 'hold_out' | 'approve' | 'train' | 'evaluate' | 'package' | 'deploy'; title: string; detail: string; automatic: boolean };
 /** One thing the description asked for, beside what the build will do. */
 export type SpecRequest =
   | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
   | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
+  | LabelDifference
   | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
+/** The description and the person's examples name different labels. `actual` identifies this exact difference. */
+export type LabelDifference = { code: 'labels'; status: 'different'; requested: string[]; actual: string; text: string;
+  only_in_examples: { label: string; count: number }[]; only_in_description: string[] };
 export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string; message_characters: number | null };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
@@ -32,7 +37,8 @@ export type SpecPlan = {
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
-  writing?: { examples: number; training: number; test: number; minutes: [number, number]; measured: boolean };
+  writing?: { examples: number; training: number; test: number; minutes: [number, number]; measured: boolean;
+    /** The part before a person can check the blind test. */ test_minutes?: [number, number] };
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
@@ -45,7 +51,8 @@ export type ModelTerms = { reviewed: boolean; changed?: boolean; license: string
   open: TermsAnswer; learns_from_prompts: TermsAnswer; limits_training: TermsAnswer };
 export type TermsAnswer = 'yes' | 'no' | 'unknown';
 export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';
-export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
+export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
+  /** What the server found in the person's own examples, when the build starts from them. */ examples?: ExamplesReport | null };
 
 /** `teacher_model` for a build that keeps everything here. */
 export const THIS_COMPUTER = 'this_computer';
@@ -62,7 +69,7 @@ export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
 
-export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never' }, signal?: AbortSignal) {
+export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never'; dataset_revision?: string | number; test_version?: string }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
 }
 
@@ -102,4 +109,10 @@ export function minutesRange([low, high]: [number, number]): { low: number; high
   // Two ends that round to the same number would read "1 to 1", so the upper end is always at least one more.
   const from = Math.max(1, Math.round(low / size));
   return { low: from, high: Math.max(from + 1, Math.round(high / size)), unit };
+}
+
+/** How long a person stays at the computer before they can approve the blind test, rounded up to be on the safe side. */
+export function stayTime(minutes: [number, number]): { count: number; unit: 'minutes' | 'hours' } {
+  const high = Math.max(1, Math.ceil(minutes[1]));
+  return high >= 120 ? { count: Math.ceil(high / 60), unit: 'hours' } : { count: high, unit: 'minutes' };
 }

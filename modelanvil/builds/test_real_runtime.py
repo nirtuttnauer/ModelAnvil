@@ -16,7 +16,7 @@ from django.conf import settings
 from django.test import TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.builds import pipeline
+from modelanvil.builds import needs, pipeline
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
 from modelanvil.device_admission import device_available, device_lease
@@ -37,6 +37,8 @@ class BuildFixture(TransactionTestCase):
         override = override_settings(ALLOWED_HOSTS=['testserver'], DEBUG=True,
                                      MODELANVIL={**settings.MODELANVIL, 'artifact_backend': 'filesystem', 'artifact_root': storage.name})
         override.enable(); self.addCleanup(override.disable)
+        # These models are tiny; the room a real build needs is not what a test computer must have.
+        room = patch.object(needs, '_free', side_effect=lambda path: (1, 100 * needs.GB)); room.start(); self.addCleanup(room.stop)
         self.tenant = Tenant.objects.create(slug='real-builds', name='Real builds')
         set_active_tenant(self.tenant.pk)
         team = Team.objects.create(tenant_id=self.tenant.pk, name='team', slug='team')
@@ -170,6 +172,13 @@ class LocalModelTests(BuildFixture):
             return original(*args, **kwargs)
         with patch('modelanvil.api.views.model_workspace.generate', side_effect=two_then_busy):
             self.assertIsNone(pipeline.advance(build.pk))  # no work done, so the runner waits its usual interval
+            # Trying again and again leaves nothing that looks like a failure in the log.
+            with self.assertNoLogs('modelanvil', 'WARNING'), device_lease('cpu'):  # another process holds the device
+                for _ in range(20):
+                    self.assertIsNone(pipeline.advance(build.pk))
+        with patch('modelanvil.api.views.model_workspace.generate', side_effect=ValueError('weights are damaged')), \
+             patch.object(pipeline, 'time'), self.assertLogs('modelanvil.events.inference', 'ERROR'):
+            self.client.post('/api/v1/inference/chat/completions', {'model': self.models[0], 'messages': [{'role': 'user', 'content': 'hello'}]}, format='json')
         paused = ModelBuild.all_objects.get(pk=build.pk)
         self.assertEqual((paused.status, paused.step, paused.error), ('running', 'evaluate', ''))
         self.assertIn('busy', pipeline._step(paused, 'evaluate')['note'])
@@ -225,9 +234,9 @@ class ConnectedTeacherTests(BuildFixture):
 
     def test_a_connected_teacher_writes_the_examples(self):
         build = pipeline.advance(self.start().pk)
-        self.assertEqual((build.status, build.step, build.error), ('running', 'hold_out', ''))
+        self.assertEqual((build.status, build.step, build.error), ('running', 'approve', ''))
         self.assertEqual(build.teacher_model, self.target)
-        self.assertEqual(sum(e['status'] == 'verified' for e in build.examples), 42)
+        self.assertEqual(sum(e['status'] == 'verified' for e in build.test_examples), 30)
 
     def test_chat_without_a_device_reaches_the_provider(self):
         body = {'model': self.target, 'messages': [{'role': 'user', 'content': 'hello'}]}
@@ -235,33 +244,39 @@ class ConnectedTeacherTests(BuildFixture):
         self.assertEqual(self.client.post('/api/v1/inference/chat/completions', {**body, 'device': 'cpu'}, format='json').status_code, 400)
 
     def test_a_provider_hiccup_does_not_end_the_night(self):
+        started = self.start()
         self.failures = 2
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
-            build = pipeline.advance(self.start().pk)
-        self.assertEqual((build.step, build.error), ('hold_out', ''))
+            build = pipeline.advance(started.pk)
+        self.assertEqual((build.step, build.error), ('approve', ''))
 
     def test_a_provider_that_stays_down_fails_with_its_reason(self):
-        self.failures = 1000
+        started = self.start()
+        self.failures, self.received = 1000, []
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
-            build = pipeline.advance(self.start().pk)
+            build = pipeline.advance(started.pk)
         self.assertEqual(build.status, 'failed')
         self.assertIn('External generation failed', build.error)
         self.assertEqual(len(self.received), 4)
 
     def test_every_call_is_recorded_with_its_failures_and_retries_and_without_text(self):
-        self.failures = 2
         started = self.start()
-        self.assertEqual(started.sent, {'calls': [], 'downloads': []})
+        # The test message before the start left this computer too, so it is on record, with none of the build's text.
+        (testing,) = started.sent['calls']
+        self.assertEqual((testing['purpose'], testing['calls'], testing['kinds']), ('testing', len(self.received), []))
+        self.assertNotIn('Sort support tickets', json.dumps(self.received))
+        self.received.clear()
+        self.failures = 2
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
             build = pipeline.advance(started.pk)
-        self.assertEqual((build.step, build.error), ('hold_out', ''))
+        self.assertEqual((build.step, build.error), ('approve', ''))
         shown = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data['sent']
-        writing, checking = shown['calls']
+        _, writing, checking = shown['calls']
         self.assertEqual((shown['state'], writing['purpose'], checking['purpose']), ('sent', 'writing', 'checking'))
         # The provider's own count is the truth here: nothing it received is missing.
         checks = sum('careful reviewer' in body['messages'][0]['content'] for body in self.received)
         self.assertEqual((writing['calls'], checking['calls']), (len(self.received) - checks, checks))
-        self.assertGreater(checks, 80)
+        self.assertGreater(checks, 30)
         self.assertEqual((writing['failed'], writing['retries'], checking['failed'], checking['retries']), (2, 2, 0, 0))
         self.assertEqual((writing['host'], writing['model'], writing['upstream_model']), ('127.0.0.1', 'Connected teacher', 'big-teacher'))
         self.assertEqual(writing['kinds'], ['description', 'rules', 'labels', 'examples'])
@@ -271,15 +286,41 @@ class ConnectedTeacherTests(BuildFixture):
             self.assertNotIn(secret, text)
 
     def test_an_answer_that_breaks_off_counts_as_failed(self):
+        started = self.start()
         self.cut = 1
-        build = pipeline.advance(self.start().pk)
-        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls']], [(len(self.received), 1)])
+        build = pipeline.advance(started.pk)
+        self.assertEqual((sum(row['calls'] for row in build.sent['calls']), sum(row['failed'] for row in build.sent['calls'])), (len(self.received), 1))
 
     def test_a_call_cut_short_by_a_stop_is_already_on_record(self):
         from modelanvil.runners import external_inference
         build = self.start()
+        self.received.clear()
         with patch.object(external_inference, '_send', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
             pipeline.advance(build.pk)
         build.refresh_from_db()
-        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls']], [(1, 1)])
+        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls'] if row['purpose'] != 'testing'], [(1, 1)])
         self.assertEqual(self.received, [])
+
+    def test_carrying_on_keeps_the_record_and_adds_its_own_test_message(self):
+        started = self.start()
+        self.failures = 1000
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            pipeline.advance(started.pk)
+        self.failures = 1
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            response = self.client.post(f'/api/v1/model-builds/{started.build_id}/resume/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        testing, writing = response.data['sent']['calls']
+        self.assertEqual((testing['calls'], testing['failed'], testing['retries']), (3, 1, 1))
+        self.assertEqual((testing['calls'] + writing['calls'], writing['failed']), (len(self.received), writing['calls']))
+
+    def test_a_provider_that_is_down_is_refused_before_the_build_starts(self):
+        self.failures = 1000
+        spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 24}
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'teacher_model': self.target}, format='json')
+        self.assertEqual(response.status_code, 400)
+        self.assertRegex(response.json()['error']['details'][0]['message'],
+                         r'^The teacher model Connected teacher did not answer a test message.* It said: External generation failed; check the selected [^\[{]*$')
+        self.assertEqual(len(self.received), 2)
+        self.assertFalse(ModelBuild.all_objects.exists())

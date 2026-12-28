@@ -14,6 +14,8 @@ from urllib.parse import urlsplit
 THIS_COMPUTER = 'this_computer'
 OUTSIDE = 'outside'
 NOT_RECORDED = 'not_recorded'
+#: The person's own rows were enough, so no teacher was asked for and none may be reached.
+NOBODY = 'nobody'
 #: Everything the teacher's prompts are made of (builds/teacher.py). A build never sends uploaded data.
 RECEIVES = ('description', 'rules', 'labels', 'examples')
 RECEIVES_WORDS = {'description': 'the description', 'rules': 'its rules', 'labels': 'its labels', 'examples': 'every example it writes'}
@@ -103,6 +105,11 @@ def choose(tenant, project, wanted):
     return {'where': THIS_COMPUTER, 'model': wanted, 'name': local.model.name, 'receives': []}
 
 
+def nobody():
+    """The choice of a build that has nothing to write."""
+    return {'where': NOBODY, 'model': '', 'name': '', 'receives': []}
+
+
 def recorded(build):
     """The choice as shown to people. Builds started before it was saved say so instead of guessing."""
     return build.teacher_choice or {'where': NOT_RECORDED}
@@ -130,7 +137,7 @@ def writer(build):
 
 def in_plan(choice):
     """What a plan says about the teacher (model_spec.plan), or None while nobody has chosen."""
-    if not choice:
+    if not choice or choice['where'] == NOBODY:
         return None
     return {'id': choice['model'], 'name': choice['name'], 'outside': choice['where'] == OUTSIDE,
             **({'provider': choice['provider']} if choice['where'] == OUTSIDE else {})}
