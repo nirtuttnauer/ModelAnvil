@@ -66,7 +66,7 @@ Both the upgraded instance and the rollback instance are running. Keep the one y
 
 A backup directory is self-contained: `database.dump`, `artifacts.tar`, `.env`, `instance.json` and `backup.json`. To restore it on another host:
 
-1. Copy the whole backup directory to the other host and keep it private (the files are mode 0600).
+1. Copy the whole backup directory to the other host and keep it private (the files are mode 0600). A backup made with `--password` is encrypted.
 2. Use the release whose version the backup records (`backup.json` `release`). The release carries its own PostgreSQL image (`pgvector/pgvector`, pinned by digest in the builder), so the restore host gets the same PostgreSQL and pgvector versions. `restore` refuses a release whose version differs from the backup.
 3. Restore into a new directory with that release's controller:
 

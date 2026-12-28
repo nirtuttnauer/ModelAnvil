@@ -131,7 +131,7 @@ class InstallerBoundaryTests(SimpleTestCase):
         new=self.root/'new';shutil.copytree(old,new);manifest=installer.read_json(new/'release.json');manifest['version']='test2'
         installer.write_json(new/'release.json',manifest)
         backup=self.root/'backup'
-        def fake_backup(destination,restart=True):
+        def fake_backup(destination,restart=True,password=None):
             destination.mkdir();(destination/'database.dump').write_bytes(b'paired dump')
         commands=[]
         def compose(*args,**kwargs):
@@ -152,6 +152,94 @@ class InstallerBoundaryTests(SimpleTestCase):
         self.assertEqual(saved['failed_upgrades'][0]['version'],'test2')
         self.assertTrue(Path(saved['failed_upgrades'][0]['release_retained']).joinpath('release.json').is_file())
         self.assertIn('MODELANVIL_API_IMAGE',(root/'.env').read_text())
+
+    def running(self):
+        """An installed instance with a small database and one artifact, and an engine that serves them."""
+        import shutil
+        source,_=self.package();root=self.root/'instance';root.mkdir();shutil.copytree(source,root/'release');instance=self.instance(root)
+        instance.state.update(host='localhost',bind='127.0.0.1',http_port=18080,https_port=18443,version='test1')
+        installer.write_json(root/'instance.json',instance.state)
+        (root/'.env').write_text('DJANGO_SECRET_KEY='+'k'*40+'\nPOSTGRES_PASSWORD='+'p'*40+'\n')
+        self.dump=b'PGDMP'+secrets.token_bytes(3*1024**2);self.artifact=b'made-up artifact '*1000;self.loaded={}
+        return source,self.engine(instance)
+
+    def engine(self,instance):
+        import subprocess
+        import sys
+        import tarfile
+        archive=io.BytesIO()
+        with tarfile.open(fileobj=archive,mode='w') as tar:
+            member=tarfile.TarInfo('./model.bin');member.size=len(self.artifact);tar.addfile(member,io.BytesIO(self.artifact))
+        def compose(*args,input_file=None,output=None,**kwargs):
+            # Like Docker, a child process works with the stream itself.
+            if output:subprocess.run(['cat'],input=self.dump if 'pg_dump' in args else archive.getvalue(),stdout=output,check=True)
+            elif input_file:self.loaded['database' if 'pg_restore' in args else 'artifacts']=subprocess.run(['cat'],stdin=input_file,stdout=subprocess.PIPE,check=True).stdout
+            return b''
+        instance.compose=compose;instance.start=lambda:{'ready':True};instance.load_images=lambda *a,**k:None;instance.docker=['docker'];instance.env={}
+        self.sealers=[]
+        def sealer(image,**streams):
+            self.sealers.append(image)
+            return subprocess.Popen([sys.executable,'-c',installer.SEALER],stdin=subprocess.PIPE,**streams)
+        instance.sealer=sealer
+        return instance
+
+    options=SimpleNamespace(host='localhost',bind='127.0.0.1',http_port=18081,https_port=18444)
+
+    def test_a_backup_with_a_password_is_unreadable_and_restores_only_with_it(self):
+        source,instance=self.running();backup=self.root/'backup';password='made-up long password'
+        self.assertTrue(instance.backup(backup,password=password)['password_protected'])
+        self.assertEqual({path.name for path in backup.iterdir()},{'backup.json','database.dump.sealed','artifacts.tar.sealed','.env.sealed','instance.json.sealed'})
+        stored=b''.join(path.read_bytes() for path in backup.iterdir())
+        for private in (b'k'*40,b'p'*40,b'made-up artifact',self.dump[:64],password.encode()):self.assertNotIn(private,stored)
+        self.assertTrue(all(path.stat().st_mode&0o077==0 for path in backup.iterdir()))
+        self.assertTrue(installer.Instance.protected(backup))
+        target=self.root/'restored'
+        for wrong,message in (('another long password','does not open this backup. Nothing was changed'),(None,'has a password')):
+            with self.assertRaisesRegex(installer.InstallError,message):self.engine(self.instance(target)).restore(backup,source,self.options,wrong)
+            self.assertFalse(target.exists());self.assertEqual(self.loaded,{})
+        with patch.object(installer.Instance,'launchers'):self.engine(self.instance(target)).restore(backup,source,self.options,password)
+        self.assertEqual(self.loaded['database'],self.dump);self.assertIn(self.artifact,self.loaded['artifacts'])
+        self.assertIn('k'*40,(target/'.env').read_text());self.assertNotIn(password,(target/'.env').read_text()+(target/'instance.json').read_text())
+
+    def test_a_changed_or_swapped_part_of_a_protected_backup_is_refused_before_anything_is_created(self):
+        source,instance=self.running();password='made-up long password'
+        for name in ('first','second'):instance.backup(self.root/name,password=password)
+        first=self.root/'first';target=self.root/'restored';original=(first/'database.dump.sealed').read_bytes()
+        cut=original[:9+16+2*(1024**2+16)]  # ends exactly after the second block
+        flipped=bytearray(original);flipped[-20]^=1
+        for changed in (cut,bytes(flipped),(self.root/'second/database.dump.sealed').read_bytes()):
+            (first/'database.dump.sealed').write_bytes(changed)
+            saved=installer.read_json(first/'backup.json');saved['files']['database.dump.sealed']=installer.sha(first/'database.dump.sealed')
+            installer.write_json(first/'backup.json',saved)
+            with self.assertRaisesRegex(installer.InstallError,'this file was changed: database.dump.sealed'):
+                self.engine(self.instance(target)).restore(first,source,self.options,password)
+            self.assertFalse(target.exists());self.assertEqual(self.loaded,{})
+
+    def test_backups_without_a_password_still_restore(self):
+        source,instance=self.running();backup=self.root/'backup';instance.backup(backup)
+        self.assertEqual(installer.read_json(backup/'backup.json')['schema_version'],'modelanvil.selfhost-backup.v1');self.assertEqual(self.sealers,[])
+        # Exactly the four files and four fields that 0.2.1 wrote.
+        self.assertEqual(set(installer.read_json(backup/'backup.json')),{'schema_version','release','files'})
+        self.assertFalse(installer.Instance.protected(backup))
+        with patch.object(installer.Instance,'launchers'):self.engine(self.instance(self.root/'restored')).restore(backup,source,self.options)
+        self.assertEqual(self.loaded['database'],self.dump);self.assertIn(self.artifact,self.loaded['artifacts'])
+
+    def test_a_failed_upgrade_rolls_back_from_its_protected_backup(self):
+        import shutil
+        source,instance=self.running();new=self.root/'new';shutil.copytree(source,new)
+        manifest=installer.read_json(new/'release.json');manifest['version']='test2';manifest['images']['api']='sha256:'+'b'*64;installer.write_json(new/'release.json',manifest)
+        served=instance.compose
+        def compose(*args,**kwargs):
+            if args==('run','--rm','-T','migrate'):raise installer.InstallError('Docker operation failed: compose.')
+            return served(*args,**kwargs)
+        instance.compose=compose
+        with self.assertRaisesRegex(installer.InstallError,'its data were restored'):instance.upgrade(new,self.root/'backup','made-up long password')
+        self.assertEqual(self.loaded['database'],self.dump);self.assertEqual(set(self.sealers),{'sha256:'+'a'*64})
+
+    def test_a_new_password_is_long_and_typed_twice(self):
+        for typed,message in ((['short','short'],'at least 10'),(['made-up long password','made-up lnog password'],'differ')):
+            with patch.object(installer.getpass,'getpass',side_effect=typed),self.assertRaisesRegex(installer.InstallError,message):installer.new_password(False)
+        with patch('sys.stdin',io.StringIO('made-up long password\n')):self.assertEqual(installer.new_password(True),'made-up long password')
 
     def test_compose_plugin_is_exposed_without_forwarding_host_docker_credentials(self):
         import os
