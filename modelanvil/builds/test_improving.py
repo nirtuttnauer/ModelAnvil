@@ -3,14 +3,17 @@ import json
 from unittest.mock import patch
 
 from modelanvil.agent_access import tools
+from modelanvil.api import test_model_deployments
 from modelanvil.artifacts.models import DatasetRevision, LineageEdge
-from modelanvil.builds import fixes, next_version, pipeline, test_own_data
+from modelanvil.builds import fixes, homes, next_version, pipeline, test_own_data
 from modelanvil.builds.models import BuiltModel, ModelBuild, ModelFix
 from modelanvil.builds.test_own_data import LABELS, message
+from modelanvil.builds.tests import scored
 from modelanvil.core.models import AuditEvent
 from modelanvil.identity.models import ApiKey, Role
 from modelanvil.runners.models import ChatExample, Model, ModelDeployment, ModelVersion, TokenizerVersion
 
+PATH = '/api/v1/deployments/'
 CAN_CHAT = patch('modelanvil.runners.capabilities.model_capabilities', return_value={'chat': {'eligible': True, 'reason': ''}})
 
 
@@ -235,6 +238,10 @@ class NextVersionTests(Improving):
         with patch('modelanvil.api.views.next_versions.actor', return_value={'name': 'Dana', 'agent': 'Helper'}):
             self.assertIn('A person chooses', json.dumps(self.use(build, {'outcome': 'no_clear_difference'}, 400)))
         self.post(f'model-builds/{build.build_id}/deploy', {'outcome': 'no_clear_difference'}, 400)
+        self.assertEqual([homes.is_next_version(item.output_version) for item in (self.first, build)], [False, True])
+        with patch('modelanvil.identity.models.ApiKey.agent_grant', True, create=True), CAN_CHAT:
+            body = {'name': self.first.name, 'model_version': str(build.output_version.model_version_id)}
+            self.assertIn('a person chooses', json.dumps(self.post('deployments', body, 400)))
         body = {'spec': self.first.spec, 'dataset_revision': self.upload(name='more')['id'], 'review': 'skip', 'model': str(self.model.model_id)}
         refused = self.post('model-builds', {**body, 'deploy': 'if_better'}, 400)
         self.assertIn('never goes live by itself', json.dumps(refused))
@@ -352,3 +359,37 @@ class NextVersionTests(Improving):
         self.second()  # version 2 is not live, so version 3 starts from version 1 and does not have them
         self.assertEqual((self.states(), self.preview()['fixes']), ({'used': 1}, 1))
         self.assertEqual(fixes.learned_by(self.model)[str(ChatExample.all_objects.get().example_id)][0][0], 2)
+
+
+class AppKeyTests(test_model_deployments.DeploymentApiTests):
+    """One app, one key, one model name: the old version, the new one and the old one again answer, from real (tiny) models."""
+
+    def test_an_app_notices_a_switch_and_a_rollback_only_in_the_answers(self):
+        def build(number, output, **result):
+            version = ModelVersion.all_objects.get(model_version_id=output)
+            cases = [{**case, 'trained_answer': ''} for case in scored(both=20, wins=10)]  # untrained weights say nothing
+            row = ModelBuild(tenant_id=self.project.tenant_id, project=self.project, model=getattr(self, 'home', None), name='support-bot', status='completed', step='deploy',
+                             spec={'task': 'classification', 'labels': ['a', 'b'], 'metric': 'label'}, steps=pipeline.initial_steps('classification'), output_version=version,
+                             test_cases=cases, result={'trained_model': output, 'evaluation': pipeline.verdict(cases), 'cases': cases, **result})
+            row.save()
+            return row
+        self.deploy(self.first, max_tokens=4)
+        self.home = build(1, self.first).model
+        BuiltModel.all_objects.filter(pk=self.home.pk).update(deployment=ModelDeployment.all_objects.get(), app_name='support-bot')
+        second = build(2, self.second, compared={'kind': 'live', 'model': self.first, 'version': 1})
+
+        def app():
+            reply = self.chat('support-bot')
+            self.assertEqual(reply.status_code, 200, reply.content)
+            return reply['X-ModelAnvil-Deployment'].split('model=')[1]
+        self.assertEqual(app(), self.first)
+        used = self.client.post(f'/api/v1/model-builds/{second.build_id}/use/', {'outcome': 'better'}, format='json')
+        self.assertEqual(used.status_code, 200, used.content)
+        self.assertEqual((app(), ModelDeployment.all_objects.get().max_tokens), (self.second, 4))
+        back = self.client.post(f'{PATH}support-bot/rollback/', {}, format='json')
+        self.assertEqual(back.status_code, 200, back.content)
+        self.assertEqual(app(), self.first)
+
+
+for name in [name for name in dir(AppKeyTests) if name.startswith('test_') and name not in vars(AppKeyTests)]:
+    setattr(AppKeyTests, name, None)

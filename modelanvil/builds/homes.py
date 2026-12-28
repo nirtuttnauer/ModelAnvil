@@ -79,6 +79,12 @@ def build_of_version(version):
     return ModelBuild.all_objects.select_related('model').filter(output_version=version).order_by('-created_at').first() if version else None
 
 
+def is_next_version(version):
+    """Whether a build made this trained model as the next version of a model that already had one. Only a person makes it live."""
+    build = build_of_version(version)
+    return bool(build and (build.result or {}).get('compared'))
+
+
 def model_of_deployment(deployment):
     """The model a deployment serves: the one it is the main deployment of, or the one whose version it points at."""
     if own := BuiltModel.all_objects.filter(deployment=deployment).first():

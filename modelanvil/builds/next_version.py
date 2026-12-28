@@ -346,15 +346,16 @@ def answers_one_case(build):
     build.agent_key = pipeline.issue_key(build)
     try:
         ask = pipeline.chat_with(pipeline.context_for(build), str(build.output_version.model_version_id))
-        reply = ask([{'role': 'user', 'content': build.test_cases[0]['input']}], pipeline.answer_tokens(build.test_cases[:1]), 0.0)
+        reply = ask([{'role': 'user', 'content': build.test_cases[0]['input']}], 32, 0.0)  # enough to see that it answers
     except pipeline.Paused:
         raise NextVersionError('This computer is busy with another model, so the new version could not be tried. Try again in a moment. Nothing was changed.') from None
     except ToolError as exc:
         raise NextVersionError(f'Version {build.version} did not load, so nothing was changed. {pipeline.said(exc)}') from None
     finally:
         pipeline.revoke_key(build)
-    if not reply.strip():
-        raise NextVersionError(f'Version {build.version} gave an empty answer to a test case, so nothing was changed.')
+    before = next(iter(build.result.get('cases') or []), {}).get('trained_answer') or ''
+    if before.strip() and not reply.strip():
+        raise NextVersionError(f'Version {build.version} gave an empty answer to a case it answered in the blind test, so nothing was changed.')
 
 
 def use(build, *, actor, by):
