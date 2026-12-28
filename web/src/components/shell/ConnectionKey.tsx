@@ -10,7 +10,7 @@ export type Connection = { kind: string; name: string; result: Outcome };
 export type KeyStatus = { can_change: boolean; under_way: boolean; restart_needed: boolean; connections: Connection[] };
 export type KeyReport = { finished: boolean; restart: boolean; connections: Connection[]; identity: { from: string; to: string } | null };
 
-const TONES = { moved: 'success', current: 'neutral', failed: 'danger', busy: 'warning' } as const;
+const TONES = { moved: 'success', current: 'neutral', failed: 'error', busy: 'caution' } as const;
 
 /** Settings, "Key for saved connections": what the key protects, change it, and what happened to each connection. */
 export function ConnectionKeyPanel({ token }: { token: string }) {
@@ -57,7 +57,7 @@ export function ConnectionKeyPanel({ token }: { token: string }) {
     <Section level={3} title={t('key.connections')} description={rows.length ? t(report ? 'key.connectionsAfter' : 'key.connectionsBefore') : t('key.none')}>
       {rows.length > 0 && <ul className="backup-previous">{rows.map((row, index) => <li key={index}>
         <span dir="auto">{row.name ? `${row.kind}: ${row.name}` : row.kind}</span>
-        {(report || row.result === 'failed') && <StatusBadge tone={TONES[row.result]}>{t(`key.result.${row.result}`)}</StatusBadge>}
+        {(report || row.result === 'failed') && <StatusBadge status={null} tone={TONES[row.result]} label={t(`key.result.${row.result}`)} />}
       </li>)}</ul>}
       {rows.some(row => row.result === 'failed') && <p className="muted">{t('key.failedHelp')}</p>}
     </Section>

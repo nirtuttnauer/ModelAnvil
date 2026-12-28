@@ -31,6 +31,7 @@ import { SystemMonitor } from './components/operations/SystemMonitor';
 import { startActivation } from './api/activation';
 import { BuildIdentity } from './components/shell/BuildIdentity';
 import { UpdateBanner } from './components/shell/UpdateBanner';
+import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
@@ -362,6 +363,7 @@ export function App() {
   // Backups belong to the desktop app and its owner; servers never ask for them.
   const [desktopToken, setDesktopToken] = React.useState('');
   const [backupOpen, setBackupOpen] = React.useState(false);
+  const [connectionKeyOpen, setConnectionKeyOpen] = React.useState(false);
   const onDesktop = React.useCallback(() => setDesktopToken(token), [token]);
   const mayBackUp = access?.token === token && (access.role === 'owner' || access.role === 'admin');
   const backup = useDesktopBackup(token, !!token && desktopToken === token && mayBackUp, backupOpen);
@@ -463,6 +465,7 @@ export function App() {
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
               onBackup={backup.status ? () => setBackupOpen(true) : undefined}
+              onConnectionKey={backup.status && access?.role === 'owner' ? () => setConnectionKeyOpen(true) : undefined}
               onConnectApps={() => setConnectAppsOpen(true)}
               onShortcuts={() => setShortcutsOpen(true)}
               onConnectAgents={() => setConnectAgentsOpen(true)}
@@ -521,6 +524,10 @@ export function App() {
 
         <Dialog title={t('backup.title')} description={t('backup.description')} size="lg" open={backupOpen} onClose={() => setBackupOpen(false)}>
           {backupOpen && <BackupPanel backup={backup} />}
+        </Dialog>
+
+        <Dialog title={t('key.title')} description={t('key.description')} open={connectionKeyOpen} onClose={() => setConnectionKeyOpen(false)}>
+          {connectionKeyOpen && <ConnectionKeyPanel token={token} />}
         </Dialog>
 
         <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />

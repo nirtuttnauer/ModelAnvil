@@ -44,7 +44,7 @@ backups/20261227T183000Z-1a2b3c4d/
     database.sqlite3             the database
 ```
 
-In a protected folder every file inside `objects/` and `backups/` is encrypted, the names in a backup end in `.enc`, and a backup also has `secret-key.enc`.
+In a protected folder every file inside `objects/` and `backups/` is encrypted, the names in a backup end in `.enc`, and a backup also has `secret-key.enc` and, where the installation has one, `installation-keys.enc`.
 
 Every file is written under a `.partial-` name, flushed to the disk and then renamed. A backup folder gets its name last. So a backup that has its final name was finished.
 
@@ -120,10 +120,10 @@ What the workspace holds, and what happens to it:
 
 | Secret | Where it lives | Backup without a password | Backup with a password |
 |---|---|---|---|
-| Secret key (`secret-key`, and an older `storage/opencode-sealing-key`) | Files in the data folder | Left out, and the result says so | Included, encrypted |
-| Saved sign-ins (Hugging Face, OpenCode, tool servers, home computers, self-improvement) | Database, encrypted with the secret key | Included but cannot be opened. Listed under `reconnect` | Included and work again |
+| Secret key (`secret-key`, `installation-keys`, and an older `storage/opencode-sealing-key`) | Files in the data folder | Left out, and the result says so | Included, encrypted |
+| Saved sign-ins (Hugging Face, OpenCode, tool servers, home computers, self-improvement) | Database, encrypted with the installation's [key for connections](changing-keys.md) | Included but cannot be opened. Listed under `reconnect` | Included and work again |
 | API keys and passwords of people | Database, as hashes | Hashes included | Hashes included |
-| Default signing identity for model passports | Made from the secret key | Lost: models signed later have a new identity | Kept |
+| Default signing identity for model passports | `installation-keys`, or made from the secret key | Lost: models signed later have a new identity | Kept |
 | The desktop app's own key (`desktop-key`) | File in the data folder | Never included. The app makes a new one | Never included |
 
 A backup without a password is readable by anyone who can open the folder: datasets, conversations and models. The command and the app say so.

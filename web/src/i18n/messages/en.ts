@@ -14,6 +14,7 @@ import { runs } from './areas/runs.ts';
 import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
+import { key } from './areas/key.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
 import { passport } from './areas/passport.ts';
@@ -399,6 +400,7 @@ export const en = {
   ...column(report, 0),
   ...column(describe, 0), ...column(own, 0),
   ...column(backup, 0),
+  ...column(key, 0),
   ...column(build, 0),
   ...column(passport, 0),
   ...column(live, 0),

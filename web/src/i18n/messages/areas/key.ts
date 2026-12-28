@@ -26,4 +26,4 @@ export const key = {
   'key.done': ['The key was changed', 'המפתח הוחלף', 'La clave ha cambiado', 'Der Schlüssel wurde geändert'],
   'key.doneDetail': ['Restart ModelAnvil to use it everywhere, then make a new backup. A protected backup from before still opens with the key inside it.', 'הפעילו מחדש את ModelAnvil כדי להשתמש בו בכל מקום, ואז צרו גיבוי חדש. גיבוי מוגן קודם עדיין נפתח עם המפתח שבתוכו.', 'Reinicia ModelAnvil para usarla en todas partes y haz una copia nueva. Una copia protegida anterior aún se abre con la clave que lleva dentro.', 'Starten Sie ModelAnvil neu, damit er überall gilt, und erstellen Sie eine neue Sicherung. Eine frühere geschützte Sicherung öffnet sich weiter mit dem Schlüssel darin.'],
   'key.restart': ['Restart now', 'הפעלה מחדש עכשיו', 'Reiniciar ahora', 'Jetzt neu starten'],
-} as const satisfies Rows;
+} satisfies Rows;
