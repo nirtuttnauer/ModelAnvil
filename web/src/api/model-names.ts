@@ -1,4 +1,4 @@
-import { t } from '../i18n/index.ts';
+import { getLocale, t } from '../i18n/index.ts';
 import { modelDisplayName } from './chat-input.ts';
 
 /** The name a person gave a model and which version of it this is. `made_at` is there when two of their models share the name. */
@@ -6,12 +6,13 @@ export interface BuiltVersionName { name: string; version: number; made_at: stri
 /** Any record that points at a model version. The technical name stays in `name` or `model_name`; files and apps may refer to it. */
 export interface NamedModel { built_version?: BuiltVersionName | null; name?: string | null; model_name?: string | null; revision_no?: number; version?: number }
 
-/** What people call a model: "support-sorter, version 2" when a build made it, otherwise its readable technical name. */
+/** What people call a model: "support-sorter, version 2" when a build made it, otherwise its readable technical name.
+ *  A sentence in the person's language, so show it without dir="auto": the model's name would decide the direction. */
 export function shownModel(model: NamedModel): string {
   const built = model.built_version;
   if (!built) return modelDisplayName(model.model_name || model.name || '');
   const named = t('model.versionOf', { name: built.name, version: built.version });
-  return built.made_at ? t('model.madeAt', { model: named, date: new Date(built.made_at).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) }) : named;
+  return built.made_at ? t('model.madeAt', { model: named, date: new Date(built.made_at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) }) : named;
 }
 
 /** The same, with the revision behind a technical name. A built model already says its own version. */

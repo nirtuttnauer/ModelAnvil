@@ -115,7 +115,8 @@ def main(secret):
         made = ModelBuild.all_objects.create(**ids, name=name, spec={'name': name, 'task': 'classification', 'metric': 'label', 'labels': list(LABELS), 'language': 'English',
                                              'description': description, 'parameters': 135_000_000, 'device': 'laptop', 'latency_ms': None, 'examples': 96, 'test_cases': 30},
                                              steps=steps, step=stopped or 'deploy', status=status, **{'model': model, **values, **extra} if model else {**values, **extra})
-        ModelBuild.all_objects.filter(pk=made.pk).update(created_at=at)
+        made.created_at = at  # set by the database on create, so it needs a second write
+        made.save(update_fields=['created_at'])
         if status == 'completed':
             fixed_tests.freeze(made)
             made.save()
