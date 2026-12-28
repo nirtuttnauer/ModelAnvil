@@ -11,7 +11,8 @@ export interface PassportSource { kind: string; name: string; revision: string |
 /** Who wrote the training rows (modelanvil/data/row_sources.py). Missing or null: the data does not say. */
 export interface RowSources {
   version: number; rows: Record<'teacher' | 'person' | 'uploaded' | 'corrected' | 'not_recorded', number>;
-  teachers: { id: string; where?: 'this_computer' | 'outside' | 'not_recorded'; name?: string; provider?: string; model?: string; terms?: ModelTerms; rows: number }[];
+  teachers: { id: string; where?: 'this_computer' | 'outside' | 'not_recorded'; name?: string; provider?: string; model?: string; terms?: ModelTerms; rows: number;
+    /** Rows it wrote whose answer a person then changed. */ corrected?: number }[];
 }
 export interface PassportMetric { key: string; slice: string; value: number | null; cases?: number; interval?: Record<string, unknown> | null }
 export interface PassportEvaluation {

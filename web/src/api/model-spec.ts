@@ -47,7 +47,7 @@ export type TeacherOption = { id: string; where: 'this_computer' | 'outside'; na
   /** What leaves this computer. */ receives: TeacherReceives[];
   terms?: ModelTerms; /** On the answer "this computer": the terms of each model here, by its id. */ model_terms?: Record<string, ModelTerms> };
 /** What is known about a model's terms (modelanvil/runners/model_terms.py). Unknown never means "no limits". */
-export type ModelTerms = { reviewed: boolean; changed?: boolean; license: string; license_link: string; link: string; checked_on: string | null;
+export type ModelTerms = { reviewed: boolean; changed?: boolean; /** The license is only what was recorded when the model was added here. */ declared?: boolean; license: string; license_link: string; link: string; checked_on: string | null;
   open: TermsAnswer; learns_from_prompts: TermsAnswer; limits_training: TermsAnswer };
 export type TermsAnswer = 'yes' | 'no' | 'unknown';
 export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';

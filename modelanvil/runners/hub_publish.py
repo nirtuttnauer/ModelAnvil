@@ -63,7 +63,7 @@ def model_card(run, bundle, repo_id, files):
     source = bundle.get('source') or {}
     base = source.get('repo_id')
     dataset = getattr(run.dataset_revision, 'dataset', None)
-    from modelanvil.runners.passport import build_test, build_test_lines, row_sources, writer_lines
+    from modelanvil.runners.passport import build_test, build_test_lines, row_sources, without_private_providers, writer_lines
     front = ['---', 'library_name: transformers', f'license: {str(source.get("license") or "other").lower()}',
              'tags:', '- modelanvil', '- fine-tuned', f'- {run.recipe_type.replace("_", "-")}']
     if base:
@@ -76,7 +76,7 @@ def model_card(run, bundle, repo_id, files):
              f'- Recipe: {run.recipe_type.replace("_", " ")}',
              f'- Steps: {run.total_steps}',
              f'- Dataset: {getattr(dataset, "name", "private dataset")} (version {getattr(run.dataset_revision, "revision_no", "?")}, manifest `{(run.dataset_manifest_digest or "")[:16]}`)',
-             f'- ModelAnvil run: `{run.run_id}`', *writer_lines(row_sources(run.dataset_revision)), *build_test_lines(build_test(run)), '',
+             f'- ModelAnvil run: `{run.run_id}`', *writer_lines(without_private_providers(row_sources(run.dataset_revision))), *build_test_lines(build_test(run)), '',
              '## Files', '', *[f'- `{name}`' for name in sorted(files)], '',
              'Provenance, including every file\'s SHA-256, is in `modelanvil-provenance.json`. '
              'The signed model passport (data sources, evaluation results, measured speed, lineage) is in `modelanvil-passport.json`. '
@@ -116,7 +116,7 @@ def publish_run(run, repo_id, *, private=True, actor=''):
         (directory / 'README.md').write_text(model_card(run, bundle, repo_id, files))
         from modelanvil.runners import passport
         try:
-            (directory / 'modelanvil-passport.json').write_text(json.dumps(passport.build(run, include_instructions=False), sort_keys=True, ensure_ascii=False))
+            (directory / 'modelanvil-passport.json').write_text(json.dumps(passport.build(run, for_public=True), sort_keys=True, ensure_ascii=False))
         except Exception:  # noqa: BLE001 - the passport is extra evidence; it never blocks a publish
             logging.getLogger(__name__).info('No passport for run %s', getattr(run, 'run_id', None), exc_info=True)
         receipt = _run_worker({'path': str(directory), 'repo_id': repo_id, 'private': bool(private), 'token': token,

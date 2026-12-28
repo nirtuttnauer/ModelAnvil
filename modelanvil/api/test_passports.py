@@ -276,7 +276,7 @@ class BuildTestSectionTests(PassportFixture):
         card = model_card(self.child, {}, 'nir/tickets', ['model.safetensors'])
         self.assertIn('**Better than the base model**, on 30 cases', card)
         self.assertNotIn('SECRET', card)
-        shared = passport.build(self.child, include_instructions=False)
+        shared = passport.build(self.child, for_public=True)
         self.assertNotIn('Sort into billing', json.dumps(shared))
         self.assertEqual(shared['build_test']['outcome'], 'better')
         self.assertTrue(passport.verify(shared)['valid'])
@@ -305,12 +305,13 @@ class WrittenByTests(PassportFixture):
         return card['data']['row_sources'], body
 
     def test_a_reviewed_teacher_is_named_with_its_terms_and_counts(self):
-        saved = self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'OpenCode', 'model': 'opencode/x', 'terms': TERMS, 'rows': 36},
+        saved = self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'OpenCode', 'model': 'opencode/x', 'terms': TERMS, 'rows': 36, 'corrected': 4},
                             teacher=36, corrected=4)
         found, body = self.shown()
         self.assertEqual(found, saved)
         self.assertEqual(sum(found['rows'].values()), self.get(self.child).json()['data']['rows'])
-        for words in ('- 36 rows written by a teacher model', '- 4 rows corrected by a person', 'Teacher: **Far Model** (`opencode/x`), asked at OpenCode. License: MIT License.',
+        for words in ('- 36 rows written by a teacher model', '- 4 rows corrected by a person',
+                      'Teacher: **Far Model** (`opencode/x`), asked at OpenCode. A person corrected 4 of the rows it wrote. License: MIT License.',
                       'its terms limit training other models on its answers', '[terms](https://example.test/terms)', 'read 2026-12-27'):
             self.assertIn(words, body)
         self.assertNotIn('unknown', body.split('### Who wrote the examples')[1].split('## ')[0])
@@ -351,3 +352,22 @@ class WrittenByTests(PassportFixture):
         self.record({'id': 'far/x', 'where': 'outside', 'name': 'Far Model', 'provider': 'OpenCode', 'model': 'opencode/x', 'terms': TERMS, 'rows': 40}, teacher=40)
         self.child = TrainingRun.objects.get(pk=self.child.pk)
         self.assertIn('Teacher: **Far Model**', model_card(self.child, {}, 'nir/tickets', ['model.safetensors']))
+
+    def test_copies_for_others_leave_out_a_private_providers_address(self):
+        from modelanvil.runners.hub_publish import model_card
+        host = 'llm.internal.example'
+        self.record({'id': f'{host}/x', 'where': 'outside', 'name': 'Far Model', 'provider': host, 'model': 'x', 'terms': TERMS, 'rows': 30, 'corrected': 0},
+                    {'id': 'near/y', 'where': 'this_computer', 'name': 'Near Model', 'provider': '', 'model': 'y', 'terms': {**TERMS, 'declared': True}, 'rows': 10, 'corrected': 0}, teacher=40)
+        inside = self.get(self.child).json()
+        self.assertIn(host, json.dumps(inside))
+        self.child = TrainingRun.objects.get(pk=self.child.pk)
+        uploaded, public = passport.build(self.child, for_public=True), passport.public_copy(inside)
+        card = model_card(self.child, {}, 'nir/tickets', ['model.safetensors'])
+        for shared in (uploaded, public):
+            self.assertTrue(passport.verify(shared)['valid'])
+            far, near = shared['data']['row_sources']['teachers']
+            self.assertEqual((far['name'], far['provider'], far['terms'], near['id']), ('Far Model', '', TERMS, 'near/y'))
+        for text in (json.dumps(uploaded), json.dumps(public), passport.markdown(public), card):
+            self.assertNotIn(host, text)
+        self.assertIn('Teacher: **Far Model** (`x`), at a provider whose address is not shown.', card)
+        self.assertIn('License: MIT License (as recorded when the model was added).', card)

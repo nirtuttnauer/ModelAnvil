@@ -23,7 +23,7 @@ Read on 27 December 2026. Pages were read through a web reader that may keep a c
 | [OpenCode Go](https://opencode.ai/docs/go) | Says how long requests are kept. It does not answer for each model whether it is trained on, so that is `unknown` |
 | License of each model | Linked from its entry. None of those read has a clause about training another model on its answers. Some limit commercial use or large businesses |
 
-Other connected providers are `unknown`, because nobody has read their terms. A model on this computer goes by the license recorded when it was added: Apache 2.0 and MIT were read, every other license is shown by name with its limits unknown.
+Other connected providers are `unknown`, because nobody has read their terms. A model on this computer goes by the license recorded when it was added: Apache 2.0 and MIT were read, every other license is shown by name with its limits unknown. The screens say that this license is the one recorded, because nobody checked that it is really the model's.
 
 ## Checking a model
 

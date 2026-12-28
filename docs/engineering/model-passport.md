@@ -27,7 +27,7 @@ Host keys, device UUIDs and worker ids are never included.
 {"version": 1,
  "rows": {"teacher": 88, "person": 0, "uploaded": 0, "corrected": 4, "not_recorded": 0},
  "teachers": [{"id": "opencode.ai/opencode/kimi-k3", "where": "outside", "name": "Kimi K3 (OpenCode)", "provider": "OpenCode",
-               "model": "opencode/kimi-k3", "rows": 88,
+               "model": "opencode/kimi-k3", "rows": 88, "corrected": 4,
                "terms": {"reviewed": true, "license": "Kimi K3 License", "license_link": "https://…", "link": "https://…", "checked_on": "2026-12-27",
                          "open": "yes", "learns_from_prompts": "no", "limits_training": "yes"}}]}
 ```
@@ -36,7 +36,7 @@ Host keys, device UUIDs and worker ids are never included.
 |---|---|
 | `teacher` | A teacher model wrote it. `teachers` names each one with its provider, exact model, terms and number of rows |
 | `person` | A person wrote it, and the program that saved the row knows that |
-| `corrected` | A person changed the answer of a row that existed |
+| `corrected` | A person changed the answer of a row that existed. When a teacher wrote that row, the teacher stays listed with its terms, and `teachers[].corrected` counts such rows |
 | `uploaded` | It came in a file. Who wrote it was not recorded, so it could be a person or another model |
 | `not_recorded` | It came from a dataset version published before this record existed |
 
@@ -45,7 +45,7 @@ Host keys, device UUIDs and worker ids are never included.
 - The mark stays on each row (`metadata.row_source`), so a mixture of datasets keeps the counts and the teachers' terms.
 - `terms` is what was known when the build started: `yes`, `no` or `unknown` ([how terms are reviewed](model-terms.md)). `unknown` means nobody checked. It never means that there are no restrictions.
 - `row_sources` is `null` when the dataset version does not say. The model page (Models, a trained model) shows the same record.
-- A connected provider is named by its web address, also in copies you share or publish.
+- A connected provider is named by its web address inside your organization. Copies for others (a Hugging Face upload, a model you make public) leave that address out, because it can be a private one, and keep the model's name and terms. OpenCode is named everywhere.
 
 ## Versions
 
@@ -63,7 +63,7 @@ The body (everything except `digest` and `signature`) is serialised as canonical
 - `POST /api/v1/passports/verify/` takes a passport (or `{"passport": ...}`) and answers `valid`, `digest_matches`, `signature_valid`, `issued_here` and a reason.
 - `GET /api/v1/passports/issuer/` returns this installation's public key so others can pin it.
 
-Publishing to the Hugging Face Hub adds `modelanvil-passport.json` next to the model card, without the instructions the base model was given.
+Publishing to the Hugging Face Hub adds `modelanvil-passport.json` next to the model card, without the instructions the base model was given or the address of a private provider.
 
 ## Private exchange (experimental)
 
@@ -85,7 +85,7 @@ Tests: `modelanvil/api/test_exchange.py` (grants, release bookkeeping) and `mode
 
 Off unless `MODELANVIL_EXPERIMENTAL_PUBLIC_MODELS=1` together with `MODELANVIL_EXPERIMENTAL_EXCHANGE=1`. A model shared in the organization can also be published to anyone who can reach this server, and every score it claims is re-run by ModelAnvil before it counts.
 
-- **Publish**: on the shared model's card under Models > Organization, "Publish publicly" (manager role, from the project that shared it) explains what becomes visible, then stores a public copy of the frozen passport (`passport.public_copy`): failure cases, examples, cost and the instructions and case texts of the build test are left out (`known_failure_count` says how many failure cases the private passport lists), `audience` is `public`, and it is signed again. Project and organization names are never shown.
+- **Publish**: on the shared model's card under Models > Organization, "Publish publicly" (manager role, from the project that shared it) explains what becomes visible, then stores a public copy of the frozen passport (`passport.public_copy`): failure cases, examples, cost and the instructions and case texts of the build test are left out, and so is the address of a private provider of a teacher model (`known_failure_count` says how many failure cases the private passport lists), `audience` is `public`, and it is signed again. Project and organization names are never shown.
 - **Re-checked scores**: publishing creates one `ScoreCheck` per evaluation in the passport and re-runs it: a new `EvaluationRun` on the same frozen suite version, candidate and baseline (`protocol_ref.score_check_of` names the original). Queued evaluations go back to the pool and evaluation budget the original used; small CPU models that were scored in-process are scored again in-process at once. When the re-run finishes, each claimed metric is compared with the re-run's: equal within 0.01 (scores between 0 and 1) or 1% counts as reproduced, otherwise the check says the score differs. A score whose evaluation is gone, has no numbers, ran outside a queued evaluation, or whose pool, budget or worker is unavailable is marked as one that cannot be re-run here, with the reason.
 - **Freshness**: a reproduced score counts for 30 days (`public_models.FRESH_DAYS`), then shows as needing a new check. `manage.py recheck_public_scores` (daily from cron) settles finished re-runs and re-runs stale ones. "Check scores again" re-runs them on demand.
 - **Verdict** per model: `checked` (every score reproduced and fresh), `partly_checked`, `checking`, `differs` (any score did not reproduce) or `unchecked`.

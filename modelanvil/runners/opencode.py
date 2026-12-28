@@ -27,6 +27,8 @@ log = logging.getLogger(__name__)
 _PLACES = ('~/.opencode/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin')
 #: Model families worth offering out of the hundreds OpenCode sells. A name says nothing about terms: those are in model_terms.py.
 _FAMILIES = re.compile(r'^(deepseek|qwen|kimi|glm|minimax|mimo|hy\d|nemotron|mistral|ministral|devstral|longcat|step|gpt-oss|gemma|llama)')
+#: The name shown for it, in place of its web address.
+PROVIDER = 'OpenCode'
 #: Stands where a hosted provider has its address.
 ENDPOINT = 'opencode'
 #: Models that think at length unless told otherwise. OpenCode 2 lists no details, so the ones checked by hand stand here.

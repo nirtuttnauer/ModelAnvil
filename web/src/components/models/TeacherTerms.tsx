@@ -23,7 +23,7 @@ export function TeacherTerms({ terms, provider, here }: { terms?: ModelTerms; pr
     <p><TermsLabel terms={terms} /></p>
     {(state === 'unknown' || state === 'changed') && <p>{t(`terms.${state}`)}</p>}
     <ul>
-      <li>{terms?.license ? t('terms.license', { license: terms.license }) : t('terms.license.unknown')}</li>
+      <li>{terms?.license ? t(terms.declared ? 'terms.license.declared' : 'terms.license', { license: terms.license }) : t('terms.license.unknown')}</li>
       {!here && <li>{t(`terms.learns.${learns}`, { provider: provider ?? '' })}</li>}
       <li>{t(`terms.limits.${limits}`, { provider: provider ?? '' })}</li>
     </ul>

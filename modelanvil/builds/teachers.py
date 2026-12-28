@@ -29,7 +29,7 @@ def provider_of(target):
     """``(name, host)`` of the company that receives the text."""
     from modelanvil.runners import opencode
     if target['endpoint'] == opencode.ENDPOINT:
-        return 'OpenCode', 'opencode.ai'
+        return opencode.PROVIDER, 'opencode.ai'
     host = urlsplit(target['endpoint']).hostname or ''
     return host, host
 

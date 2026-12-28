@@ -33,7 +33,7 @@ class MarkTests(SimpleTestCase):
                                      record('four', written_by='corrected'), record('five'), record('six', written_by='Dana'))
             found = row_sources.published(prepared)
         self.assertEqual(found['rows'], {**ZERO, 'teacher': 2, 'person': 1, 'corrected': 1, 'uploaded': 2})
-        self.assertEqual(found['teachers'], [{'id': 'far/x', 'name': 'X', 'rows': 2}])
+        self.assertEqual(found['teachers'], [{'id': 'far/x', 'name': 'X', 'rows': 2, 'corrected': 0}])
         self.assertEqual(sum(found['rows'].values()), prepared['row_count'])
 
     def test_a_file_cannot_say_who_wrote_it(self):
@@ -45,12 +45,24 @@ class MarkTests(SimpleTestCase):
         self.assertNotIn(row_sources.MARK, prepared['rows'][0]['metadata'])
         self.assertEqual(row_sources.published(prepared)['rows']['uploaded'], 1)
 
-    def test_a_corrected_row_is_no_longer_the_teachers(self):
+    def test_a_corrected_row_still_names_its_teacher(self):
         with row_sources.declared({'id': 'far/x'}):
             prepared = self.prepared(record('one', written_by='teacher'), record('two', written_by='teacher'))
         row_sources.corrected(prepared['rows'][0])
         found = row_sources.summary(prepared['rows'], [{'id': 'far/x'}])
-        self.assertEqual((found['rows']['teacher'], found['rows']['corrected'], found['teachers'][0]['rows']), (1, 1, 1))
+        self.assertEqual((found['rows']['teacher'], found['rows']['corrected']), (1, 1))
+        self.assertEqual(found['teachers'], [{'id': 'far/x', 'rows': 1, 'corrected': 1}])
+        # Correcting every row, twice even, does not take the teacher and its terms off the record.
+        for row in [*prepared['rows'], *prepared['rows']]:
+            row_sources.corrected(row)
+        found = row_sources.summary(prepared['rows'], [{'id': 'far/x', 'terms': {'license': 'MIT'}}])
+        self.assertEqual((found['rows'], found['teachers']), ({**ZERO, 'corrected': 2}, [{'id': 'far/x', 'terms': {'license': 'MIT'}, 'rows': 0, 'corrected': 2}]))
+
+    def test_correcting_an_uploaded_row_names_no_teacher(self):
+        prepared = self.prepared(record('one'), record('two'))
+        row_sources.corrected(prepared['rows'][0])
+        found = row_sources.summary(prepared['rows'])
+        self.assertEqual((found['rows'], found['teachers']), ({**ZERO, 'corrected': 1, 'uploaded': 1}, []))
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])

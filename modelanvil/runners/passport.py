@@ -278,6 +278,17 @@ def row_sources(revision):
     return metadata.get('row_sources') or None
 
 
+def without_private_providers(found):
+    """The record for readers outside the organization. A connected provider is known by its web address, which can be a private
+    one, so only a provider with a public name keeps it. The terms stay."""
+    from modelanvil.runners import opencode
+    if not found:
+        return found
+    return {**found, 'teachers': [
+        teacher if teacher.get('where') == 'this_computer' or teacher.get('provider') == opencode.PROVIDER else {**teacher, 'id': f'teacher-{number}', 'provider': ''}
+        for number, teacher in enumerate(found['teachers'], 1)]}
+
+
 def _training(run, report: dict[str, Any]) -> dict[str, Any]:
     recipe = report.get('recipe') or {}
     pins = (run.hardware_config or {}).get('pins') or {}
@@ -435,8 +446,9 @@ def without_instructions(tested):
     return {**{k: v for k, v in tested.items() if k != 'failures'}, 'base': {**tested['base'], 'instructions': None}}
 
 
-def build(run, *, include_examples: bool = False, include_instructions: bool = True, now=None) -> dict[str, Any]:
-    """The signed passport for one finished training run."""
+def build(run, *, include_examples: bool = False, for_public: bool = False, now=None) -> dict[str, Any]:
+    """The signed passport for one finished training run. ``for_public`` leaves out what readers outside the organization
+    should not see: the build test's instructions and the addresses of private providers."""
     from modelanvil.runners.models import TrainingRun
     from modelanvil.runners.training.run_report import report as training_report
     from modelanvil.version import current_version
@@ -449,10 +461,13 @@ def build(run, *, include_examples: bool = False, include_instructions: bool = T
     training = _training(run, report)
     model = _version_ref(output)
     tested = build_test(run, include_examples)
-    if tested and not include_instructions:
+    if tested and for_public:
         tested = without_instructions(tested)
     model |= {'description': output.model.description or None, 'intended_tasks': list(output.model.intended_tasks or []),
               'state': output.state}
+    data = _data(run, report.get('recipe') or {})
+    if data and for_public:
+        data['row_sources'] = without_private_providers(data['row_sources'])
     body = {
         'schema': SCHEMA,
         'issued_at': (now or timezone.now()).isoformat(),
@@ -460,7 +475,7 @@ def build(run, *, include_examples: bool = False, include_instructions: bool = T
         'model': model,
         'base_model': _version_ref(run.base_model_version),
         'lineage': lineage(run),
-        'data': _data(run, report.get('recipe') or {}),
+        'data': data,
         'training': training,
         'build_test': tested,
         'evaluations': _evaluations(output),
@@ -472,7 +487,7 @@ def build(run, *, include_examples: bool = False, include_instructions: bool = T
 
 
 def public_copy(card: dict[str, Any]) -> dict[str, Any]:
-    """The passport as anyone may see it: failure details, examples and cost left out, then signed again.
+    """The passport as anyone may see it: failure details, examples, cost and private provider addresses left out, then signed again.
 
     Everything else stays as it was frozen, so the public copy and the organization's copy tell the same story.
     """
@@ -482,6 +497,8 @@ def public_copy(card: dict[str, Any]) -> dict[str, Any]:
     training['cost'] = None
     if tested := body.get('build_test'):
         body['build_test'] = without_instructions(tested)
+    if (body.get('data') or {}).get('row_sources'):
+        body['data'] = {**body['data'], 'row_sources': without_private_providers(body['data']['row_sources'])}
     body |= {'audience': 'public', 'known_failures': [], 'known_failure_count': len(failures),
              'includes_examples': False, 'training': training}
     return sign(_clean(body))
@@ -568,8 +585,10 @@ def writer_lines(found) -> list[str]:
         read = f", read {terms['checked_on']}" if terms.get('checked_on') else ''
         known = '' if terms.get('reviewed') else ' **Its terms are unknown: nobody has checked them, so there may be restrictions.**'
         lines += ['', f"Teacher: **{_md(teacher.get('name') or 'not recorded')}**" + (f" (`{_md(teacher['model'])}`)" if teacher.get('model') else '')
-                  + (f", asked at {_md(teacher['provider'])}" if teacher.get('provider') else ', on the computer that built the model' if teacher.get('where') == 'this_computer' else '')
-                  + f". License: {_md(terms.get('license') or 'unknown')}. {LEARNS_TEXT[terms.get('learns_from_prompts', 'unknown')].capitalize()}; "
+                  + (f", asked at {_md(teacher['provider'])}" if teacher.get('provider') else ', on the computer that built the model' if teacher.get('where') == 'this_computer'
+                     else ', at a provider whose address is not shown' if teacher.get('where') == 'outside' else '')
+                  + (f". A person corrected {teacher['corrected']} of the rows it wrote" if teacher.get('corrected') else '')
+                  + f". License: {_md(terms.get('license') or 'unknown')}{' (as recorded when the model was added)' if terms.get('declared') and terms.get('license') else ''}. {LEARNS_TEXT[terms.get('learns_from_prompts', 'unknown')].capitalize()}; "
                   + f"{LIMITS_TEXT[terms.get('limits_training', 'unknown')]}.{known}" + (f" See its {' and '.join(links)}{read}." if links else '')]
     return lines
 

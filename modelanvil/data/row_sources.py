@@ -11,7 +11,8 @@ from contextlib import contextmanager
 from contextvars import ContextVar
 
 TEACHER, PERSON, UPLOADED, CORRECTED, NOT_RECORDED = 'teacher', 'person', 'uploaded', 'corrected', 'not_recorded'
-#: ``uploaded``: came in a file, and nobody recorded who wrote it. ``corrected``: a person changed a row that existed.
+#: ``uploaded``: came in a file, and nobody recorded who wrote it. ``corrected``: a person changed the answer of a row that
+#: existed; the mark keeps the ``teacher`` that wrote the row first, because the question is still the teacher's.
 #: ``not_recorded``: from a dataset version published before this was kept.
 KINDS = (TEACHER, PERSON, UPLOADED, CORRECTED, NOT_RECORDED)
 VERSION = 1
@@ -36,7 +37,12 @@ def of_record(record):
     by = record.get('written_by')
     if _declared.get() is None or by not in KINDS:
         return {}
-    return {MARK: {'by': by, **({'teacher': record.get('teacher') or _declared.get()[0]['id']} if by == TEACHER else {})}}
+    teacher = record.get('teacher') or (_declared.get()[0]['id'] if by == TEACHER else None)
+    return {MARK: _mark(by, teacher)}
+
+
+def _mark(by, teacher):
+    return {'by': by, **({'teacher': teacher} if teacher and by in (TEACHER, CORRECTED) else {})}
 
 
 def carried(mark, recorded):
@@ -45,7 +51,7 @@ def carried(mark, recorded):
     by = (mark or {}).get('by')
     if by not in KINDS:
         return {'written_by': UPLOADED if recorded else NOT_RECORDED}
-    return {'written_by': by, **({'teacher': mark['teacher']} if by == TEACHER and mark.get('teacher') else {})}
+    return {'written_by': by, **{key: value for key, value in _mark(by, mark.get('teacher')).items() if key != 'by'}}
 
 
 def settle(rows):
@@ -57,22 +63,24 @@ def settle(rows):
 
 
 def corrected(row):
-    """Mark a row whose answer a person changed."""
-    row['metadata'] = {**(row.get('metadata') or {}), MARK: {'by': CORRECTED}}
+    """Mark a row whose answer a person changed. A teacher that wrote it stays on the record, with its terms."""
+    metadata = row.get('metadata') or {}
+    row['metadata'] = {**metadata, MARK: _mark(CORRECTED, (metadata.get(MARK) or {}).get('teacher'))}
 
 
 def summary(rows, teachers=(), unmarked=lambda row: UPLOADED):
-    """What a dataset version records: how many rows each kind of writer has, and each teacher with its terms."""
+    """What a dataset version records: how many rows each kind of writer has, and each teacher with its terms,
+    the ``rows`` it wrote and how many more of its rows a person ``corrected``."""
     counts, written = dict.fromkeys(KINDS, 0), {}
     for row in rows:
         mark = (row.get('metadata') or {}).get(MARK) or {}
         by = mark.get('by') if mark.get('by') in KINDS else unmarked(row)
         counts[by] += 1
-        if by == TEACHER:
-            written[mark.get('teacher')] = written.get(mark.get('teacher'), 0) + 1
+        if by == TEACHER or (by == CORRECTED and mark.get('teacher')):
+            written.setdefault(mark.get('teacher'), {'rows': 0, 'corrected': 0})['rows' if by == TEACHER else 'corrected'] += 1
     known = {teacher['id']: teacher for teacher in teachers}
     return {'version': VERSION, 'rows': counts,
-            'teachers': [{**known.get(key, {'id': key}), 'rows': count} for key, count in sorted(written.items(), key=lambda item: (-item[1], str(item[0])))]}
+            'teachers': [{**known.get(key, {'id': key}), **count} for key, count in sorted(written.items(), key=lambda item: (-sum(item[1].values()), str(item[0])))]}
 
 
 def published(prepared):

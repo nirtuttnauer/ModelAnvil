@@ -401,7 +401,7 @@ class OwnBuildTests(TestCase):
         found = self.trained_on.metadata['row_sources']
         self.assertEqual(sum(found['rows'].values()), self.trained_on.row_count)
         self.assertTrue(all(found['rows'][kind] for kind in ('corrected', 'teacher', 'uploaded')), found)
-        self.assertEqual([(t['name'], t['terms'], t['rows']) for t in found['teachers']], [('Far Model', {'license': 'MIT'}, found['rows']['teacher'])])
+        self.assertEqual([(t['name'], t['terms'], t['rows'], t['corrected'] > 0) for t in found['teachers']], [('Far Model', {'license': 'MIT'}, found['rows']['teacher'], True)])
         # A version from before this was recorded says so, instead of calling its rows uploaded.
         DatasetRevision.all_objects.filter(revision_id=fixed['source']['revision_id']).update(metadata={})
         self.assertEqual(own_data.training_records([{'input': 'a', 'answer': 'b', 'group': 'g', 'mark': None}], [], False).count('not_recorded'), 1)

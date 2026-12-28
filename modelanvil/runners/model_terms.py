@@ -32,7 +32,8 @@ _UNNAMED = _entry('', _ZEN, open=UNKNOWN)
 REVIEWED = {
     'deepseek-v4.1-flash': _DEEPSEEK_FLASH, 'deepseek-v4.1-flash-fast': _DEEPSEEK_FLASH, 'deepseek-v4.1-flash-ultra-fast': _DEEPSEEK_FLASH,
     'deepseek-v4.1-flash-free': _DEEPSEEK_FLASH,
-    'deepseek-v4-pro': _entry('MIT License', _HF + 'deepseek-ai/DeepSeek-V4-Pro-0813'),
+    # The published weights are one dated version; which version is on offer is not said.
+    'deepseek-v4-pro': _entry('MIT License', _HF + 'deepseek-ai/DeepSeek-V4-Pro-0813', open=UNKNOWN),
     'kimi-k3': _entry('Kimi K3 License', _HF + 'moonshotai/Kimi-K3/blob/main/LICENSE'),
     'kimi-k3.1-pro': _KIMI_K31, 'kimi-k3.1-pro-fast': _KIMI_K31,
     'kimi-k2.6': _entry('Modified MIT License', _HF + 'moonshotai/Kimi-K2.6/blob/main/LICENSE'),
@@ -44,14 +45,17 @@ REVIEWED = {
     'mistral-large-4': _entry('Mistral Ecosystem Open-Weight License', _HF + 'mistralai/Mistral-Large-4-1T-A52B/blob/main/LICENSE'),
     'nemotron-3.5-super-vl': _entry(_OPENMDW, 'https://openmdw.ai/license/1-1/'),
     'nemotron-3.5-super-vl-free': _entry(_OPENMDW, 'https://openmdw.ai/license/1-1/'),
-    'nemotron-3.5-lightning-free': _entry(_OPENMDW, _HF + 'nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4'),
+    # Read on the page of a compressed copy; whether that copy is the one on offer is not said.
+    'nemotron-3.5-lightning-free': _entry(_OPENMDW, _HF + 'nvidia/NVIDIA-Nemotron-3.5-Lightning-30B-A3B-NVFP4', open=UNKNOWN),
     'hy4': _entry(_HY, _HF + 'tencent/Hy4/blob/main/LICENSE'),
+    # OpenCode's page calls this one "Hy4.1 flash Free", so the license is that model's.
     'hy4-flash-free': _entry(_HY, _HF + 'tencent/Hy4.1-flash/blob/main/LICENSE'),
-    'mimo-v2.6-flash-free': _entry('MIT License', _HF + 'XiaomiMiMo/MiMo-V2.6-Flash-RL'),
+    # The published weights are its "RL" version; whether that is the one on offer is not said.
+    'mimo-v2.6-flash-free': _entry('MIT License', _HF + 'XiaomiMiMo/MiMo-V2.6-Flash-RL', open=UNKNOWN),
     # The published weights are the model this one is based on, not this one.
     'qwen3.8-max': _entry('Qwen3.8-Max License', _HF + 'Qwen/Qwen3.8-2.4T-A95B/blob/main/LICENSE', open=UNKNOWN),
     # Its maker says the weights are published; no page naming their license could be read.
-    'qwen3.8-flash': _entry('', 'https://www.alibabacloud.com/blog/603503'),
+    'qwen3.8-flash': _entry('', 'https://www.alibabacloud.com/blog/603503', open=UNKNOWN),
     'qwen3.8-omni-flash': _UNNAMED,
     'qwen3.6-plus': _entry('', 'https://www.alibabacloud.com/help/en/model-studio/qwen3-6-plus', open=UNKNOWN),
     'qwen3.5-plus': _entry('', 'https://www.alibabacloud.com/help/en/model-studio/qwen3-5-plus', open=UNKNOWN),
@@ -106,8 +110,9 @@ def declared_license(version):
 
 
 def local(version):
-    """Terms of a model on this computer: nothing it is asked leaves, so nobody learns from it."""
+    """Terms of a model on this computer: nothing it is asked leaves, so nobody learns from it. ``declared``: the license is the
+    one recorded when the model was added; its text was read, but that it is this model's was not checked."""
     license = declared_license(version)
     read = LICENSES.get(license.lower())
-    found = {**unknown(license), 'learns_from_prompts': NO}
+    found = {**unknown(license), 'learns_from_prompts': NO, 'declared': bool(license)}
     return {**found, **read, 'reviewed': True, 'open': YES, 'limits_training': NO, 'link': read['license_link']} if read else found
