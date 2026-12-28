@@ -3,7 +3,7 @@ import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, 
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
+  approveBuild, isNext, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
 import { BUILDS_CHANGED, markStopSeen } from '../../api/build-notices';
@@ -12,6 +12,7 @@ import { getLocale, t, type MessageKey } from '../../i18n';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
+import { comparedWith, LearnedFixes, VersionDecision, VersionScores } from './VersionOutcome';
 import { SentOutside } from './SentOutside';
 import { RowCounts } from './OwnExamples';
 import './build-progress.css';
@@ -81,6 +82,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
   // Builds from before working time was counted only know when they started and ended.
   const minutes = times ? null : elapsedMinutes(build.started_at || build.created_at, build.finished_at);
   const evaluation = build.result?.evaluation;
+  const next = !!evaluation && isNext(evaluation);
   const preview = build.result?.preview, speed = build.result?.speed;
   const waiting = build.status === 'waiting' && build.step === 'approve';
 
@@ -137,24 +139,26 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </section>}
     {evaluation && <section className="build-scorecard" aria-labelledby={`score-${build.build_id}`} data-verdict={evaluation.outcome}>
       <h4 id={`score-${build.build_id}`}>{t('build.scorecard')}</h4>
-      <BlindTestOutcome outcome={evaluation.outcome} next />
-      <BlindTestScores cases={evaluation.cases} model={{ passed: evaluation.trained_passed, score: evaluation.trained_score, range: evaluation.trained_range ?? null }}
-        base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
-      <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
+      {next ? <VersionScores evaluation={evaluation} version={build.model?.version ?? 0} cases={build.result.cases ?? []} /> : <>
+        <BlindTestOutcome outcome={evaluation.outcome} next />
+        <BlindTestScores cases={evaluation.cases} model={{ passed: evaluation.trained_passed, score: evaluation.trained_score, range: evaluation.trained_range ?? null }}
+          base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
+        <BlindTestAuthor author={evaluation.test_author ?? 'unknown'} counts={evaluation.test_authors} />
+      </>}
       <Approval build={build} />
       {build.test_version && <p className="build-approval">{t('build.testVersion', { name: build.test_version.name, version: build.test_version.version })} {build.test_version.used === 1 ? t('build.testUsedOnce') : t('build.testUsed', { count: build.test_version.used })}
         {build.test_version.add_fresh_cases && <> <strong>{t('build.addFresh')}</strong></>}</p>}
       <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
-        <li>{t('build.how.blind', { cases: evaluation.cases })}</li>
-        <li>{t('build.how.instructions')}</li>
-        <li>{t('build.how.pairs', { wins: evaluation.wins, losses: evaluation.losses })}</li>
+        <li>{t(next ? 'improve.how.blind' : 'build.how.blind', { cases: evaluation.cases })}</li>
+        <li>{t(next ? 'improve.how.instructions' : 'build.how.instructions')}</li>
+        <li>{next ? t('improve.how.pairs', { version: build.model?.version ?? 0, other: comparedWith(evaluation), wins: evaluation.wins, losses: evaluation.losses }) : t('build.how.pairs', { wins: evaluation.wins, losses: evaluation.losses })}</li>
         <li>{t('build.how.range')}</li>
         <li>{t('build.how.limits')}</li>
       </ul></Disclosure>
-      {build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
+      {next ? null : build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
         {build.result.used_anyway && build.result.used_anyway !== 'better' && <> {t('build.usedAnyway', { outcome: t(`build.verdict.${build.result.used_anyway}` as MessageKey) })}</>}</span></Notice>
         : build.status === 'completed' && !reviewOnly && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
-      {!!build.result.cases?.length && <CaseTable cases={build.result.cases} answers />}
+      {!!build.result.cases?.length && (next ? <Disclosure summary={t('build.casesTitle')} variant="quiet"><CaseTable cases={build.result.cases} answers /></Disclosure> : <CaseTable cases={build.result.cases} answers />)}
     </section>}
     {preview && <section className="build-scorecard" aria-labelledby={`preview-${build.build_id}`}>
       <h4 id={`preview-${build.build_id}`}>{t('build.previewTitle')}</h4>
@@ -163,6 +167,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </section>}
     {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
+    {build.result?.learned && <LearnedFixes learned={build.result.learned} />}
+    {build.decision && <VersionDecision build={build} busy={busy} error={error} readOnly={reviewOnly} act={action => void act(action)} />}
     <SentOutside record={build.sent} id={build.build_id} active={active} />
   </section>;
 }
@@ -195,13 +201,15 @@ function UseAnyway({ name, outcome, busy, error, onUse }: { name: string; outcom
 
 /** ``unscored`` shows the answers without Pass or Miss, for jobs a score would mislead on. */
 function CaseTable({ cases, answers, unscored }: { cases: BuildCase[]; answers?: boolean; unscored?: boolean }) {
+  const compared = answers && cases.some(item => item.compared_answer !== undefined);
   return <div className="build-cases" role="region" aria-label={t('build.casesTitle')} tabIndex={0}>
     <table>
       <thead><tr><th scope="col">{t('build.input')}</th><th scope="col">{t('build.expected')}</th>
-        {answers && <><th scope="col">{t('build.base')}</th><th scope="col">{t('build.trained')}</th></>}</tr></thead>
+        {answers && <><th scope="col">{t('build.base')}</th>{compared && <th scope="col">{t('improve.before')}</th>}<th scope="col">{t('build.trained')}</th></>}</tr></thead>
       <tbody>{cases.map((item, index) => <tr key={index}>
         <td dir="auto">{item.input}</td><td dir="auto" className="mono">{item.expected}</td>
         {answers && <><td dir="auto">{unscored ? item.base_answer : <Answer text={item.base_answer} passed={item.base_passed} />}</td>
+          {compared && <td dir="auto">{unscored ? item.compared_answer : <Answer text={item.compared_answer} passed={item.compared_passed} />}</td>}
           <td dir="auto">{unscored ? item.trained_answer : <Answer text={item.trained_answer} passed={item.trained_passed} />}</td></>}
       </tr>)}</tbody>
     </table>

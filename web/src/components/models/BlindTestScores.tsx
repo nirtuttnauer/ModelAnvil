@@ -8,20 +8,23 @@ const ICON: Record<BuildVerdict, LucideIcon> = { better: TrendingUp, worse: Tren
 
 /** The outcome in words, with what it means and, on a build, what to do next. Colour only repeats the words. */
 export function BlindTestOutcome({ outcome, next }: { outcome: BuildVerdict; next?: boolean }) {
+  return <Outcome outcome={outcome} title={t(`build.verdict.${outcome}` as MessageKey)} body={t(`build.verdict.${outcome}.body` as MessageKey)} next={next ? t(`build.verdict.${outcome}.next` as MessageKey) : ''} />;
+}
+
+export function Outcome({ outcome, title, body, next }: { outcome: BuildVerdict; title: string; body: string; next?: string }) {
   const Icon = ICON[outcome];
   return <div className="blind-outcome" data-outcome={outcome}>
     <Icon size={20} aria-hidden="true" />
-    <div><strong>{t(`build.verdict.${outcome}` as MessageKey)}</strong>
-      <p>{t(`build.verdict.${outcome}.body` as MessageKey)}</p>
-      {next && <p className="blind-next">{t(`build.verdict.${outcome}.next` as MessageKey)}</p>}</div>
+    <div><strong>{title}</strong><p>{body}</p>{next && <p className="blind-next">{next}</p>}</div>
   </div>;
 }
 
-/** Both models' blind-test scores, each with the range its true score is likely in. */
-export function BlindTestScores({ model, base, cases }: { model: BlindTestSide; base: BlindTestSide; cases: number }) {
+/** The blind-test scores, each with the range its true score is likely in. A next version is also shown beside the one it would replace. */
+export function BlindTestScores({ model, base, cases, name = t('build.trained'), compared }: { model: BlindTestSide; base: BlindTestSide; cases: number; name?: string; compared?: BlindTestSide & { name: string } }) {
+  const sides: [string, 'model' | 'compared' | 'base', BlindTestSide][] = [[name, 'model', model], ...(compared ? [[compared.name, 'compared', compared] as [string, 'compared', BlindTestSide]] : []), [t('build.base'), 'base', base]];
   return <dl className="blind-scores">
-    {([['build.trained', model], ['build.base', base]] as const).map(([name, side]) => <div key={name} data-side={name === 'build.trained' ? 'model' : 'base'}>
-      <dt>{t(name)}</dt>
+    {sides.map(([label, which, side]) => <div key={which} data-side={which}>
+      <dt>{label}</dt>
       <dd><strong>{percent(side.score)}</strong> <span>{t('build.right', { passed: side.passed, cases })}</span></dd>
       {side.range && <dd className="blind-range">
         <span className="blind-track" aria-hidden="true">

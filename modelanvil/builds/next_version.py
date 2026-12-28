@@ -307,7 +307,11 @@ def decision(build):
         return None
     live, mine = live_model(build.model), build.output_version_id
     number = ModelBuild.all_objects.filter(model=build.model_id, output_version=live).values_list('version', flat=True).first() if live else None
-    return {'live': live is not None and live.pk == mine, 'live_version': number, 'something_live': live is not None,
+    try:
+        name = homes.serving_name(build.model)
+    except homes.NameTaken:
+        name = build.model.app_name  # choosing this version says who has the name
+    return {'name': name, 'live': live is not None and live.pk == mine, 'live_version': number, 'something_live': live is not None,
             # The result is about another version than the one it would replace, so it says nothing about this switch.
             'compare_again': bool(live and live.pk != mine and compared.get('model') != str(live.model_version_id)),
             'kept': (build.result or {}).get('kept'),

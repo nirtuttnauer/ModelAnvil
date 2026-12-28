@@ -81,7 +81,7 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
     return HttpResponse.json({ ...used, deployment: used.name, result: { ...used.result, deployment: used.name, used_anyway: 'too_few_cases' } });
   }));
 }, play: async ({ canvas, canvasElement }) => {
-  await expect(canvas.getByText(/not recorded/)).toBeVisible();
+  await expect(canvas.getByText(/made before the author was saved/)).toBeVisible();
   await fits(canvasElement);
   await userEvent.click(canvas.getByRole('button', { name: 'Use it anyway' }));
   const ask = within(canvas.getByRole('group', { name: 'Use it anyway' }));

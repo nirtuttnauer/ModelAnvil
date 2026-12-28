@@ -164,7 +164,8 @@ class NextVersionPreview(NextVersion):
 
     def post(self, request, model_id):
         model = find(model_id)
-        return Response(next_version.view(model, self.plan(request, model)[0]))
+        plan = next_version.view(model, self.plan(request, model)[0])
+        return Response({**plan, 'teachers': teachers.options(get_active_tenant(), get_active_project()) if plan['rows']['more'] else []})
 
 
 class Deciding(Improving):
