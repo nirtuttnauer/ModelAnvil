@@ -965,7 +965,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: Settings > Workspace settings.
 - A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
 - "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
-- I set interaction measurement retention; expired measurements can be purged.
+- I set how long measurements, reported failures and model memory text are kept. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, without anyone opening a page. The page says when the last clean-up ran and names what it could not remove.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 
