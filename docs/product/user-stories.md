@@ -668,9 +668,12 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-01 Deploy under a stable name
 **As an** app developer, **I want** to give a model a name my app calls **so that** I can swap models without changing my app.
-- Where: run detail, "Use it from your apps".
+- Where: the page of a built model (MH-09), "Use it in an app", or for any other run its details, "Use it from your apps".
 - I set a deployment name, optional system prompt and reply length; deploying a newer model under the same name changes what answers.
-- "Roll back to the previous model" returns to the earlier model; the last 20 changes are kept.
+- On a built model's page I type a message and get one answer, asked the same way as the blind test; a sorting model shows just its label, and the page names the version that answered.
+- From the list of models it takes at most three clicks and one copy to get a working request in Python or curl. The key is made in its own step, shown once and never kept in the browser.
+- "Change the live version" goes back to the version before after I confirm; the last 20 changes are kept. When there is no earlier version, the button is off and says why.
+- The page says who can reach the address: in the desktop app only this computer, and only while ModelAnvil is open; on a server, every computer that can reach it while it runs.
 - Responses carry `X-ModelAnvil-Deployment` so logs show which model answered.
 - A built model keeps its name for apps when I rename it, and another model with the same name gets a name of its own, so nothing takes over my apps by accident.
 

@@ -443,6 +443,13 @@ class ReadingTests(HomesCase):
         self.assertEqual([version['dataset_version'] for version in self.open(one.model)['versions']],
                          [None, {'id': str(used.revision_id), 'name': 'Ticket examples', 'version': 3}])
 
+    def test_a_finished_version_says_how_its_blind_test_asked_it(self):
+        cases = [{'id': 'c1', 'input': 'Charged twice', 'expected': 'billing'}, {'id': 'c2', 'input': 'My refund is late', 'expected': 'a' * 150}]
+        one = self.build(status='completed', test_cases=cases)
+        self.build(model=one.model, status='failed', test_cases=cases)
+        self.assertEqual([version['request'] for version in self.open(one.model)['versions']],
+                         [None, {'temperature': 0.0, 'max_tokens': 100}])
+
     def test_the_model_registry_says_which_models_a_build_made(self):
         made, _ = self.trained('made-by-a-build')
         self.trained('plain-run')

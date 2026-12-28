@@ -1,6 +1,13 @@
+// @ts-ignore Node is supplied by the Playwright runtime.
+import { execFileSync } from 'node:child_process';
+// @ts-ignore Node is supplied by the Playwright runtime.
+import { existsSync } from 'node:fs';
 import { expect, MODELS_KEY, test, type Page } from './fixtures';
 
 /** The page of a model that builds made. The models come from scripts/e2e_models.py, because training needs a GPU. */
+
+declare const process: { env: Record<string, string | undefined> };
+const python = process.env.E2E_PYTHON || (existsSync('../.venv/bin/python') ? '../.venv/bin/python' : 'python3');
 
 type Listed = { model_id: string; name: string; latest: { build_id: string } };
 async function builtModel(page: Page, name: string): Promise<Listed> {
@@ -83,4 +90,64 @@ test('a stopped build carries on from the page of its model', async ({ page }) =
   await page.getByRole('button', { name: 'Carry on from here' }).click();
   expect((await resumed).ok()).toBe(true);
   await expect(page.getByRole('heading', { name: 'first-try' })).toBeVisible();
+});
+
+test('trying a model shows one label and says which version answered', async ({ page }) => {
+  const { model_id: id } = await builtModel(page, 'refund-check');
+  await page.goto(`/#model/${id}`);
+  await page.getByLabel('Try version 1 with a message').fill('My invoice is wrong');
+  const asked = page.waitForRequest(request => request.url().endsWith('/inference/chat/completions'));
+  await page.getByRole('button', { name: 'Get the answer' }).click();
+  // The same request as in the blind test: the bare message, no variation, room for the longest answer.
+  expect((await asked).postDataJSON()).toMatchObject({ messages: [{ role: 'user', content: 'My invoice is wrong' }], temperature: 0, max_tokens: 64 });
+  await expect(current(page).getByText('billing', { exact: true })).toBeVisible();
+  await expect(current(page).getByText('Version 1 answered.')).toBeVisible();
+});
+
+for (const language of ['Python', 'curl'] as const) test(`a copied ${language} request works after three clicks`, async ({ page, context }) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto('/#models');
+  await page.getByRole('link', { name: 'message-tone' }).click(); // 1
+  const use = page.getByRole('region', { name: 'Use it in an app' });
+  await use.getByRole('button', { name: 'Create a key for this project' }).click(); // 2
+  await expect(use.getByText('Shown once', { exact: false })).toBeVisible();
+  if (language === 'curl') await use.getByRole('button', { name: 'curl' }).click(); // 3
+  await use.getByRole('button', { name: 'Copy code' }).click(); // the copy
+  await expect(use.getByText('Code copied.')).toBeVisible();
+  const code = await page.evaluate(() => navigator.clipboard.readText());
+  // Exactly what a person pastes into a terminal or a file.
+  const answer = language === 'curl' ? JSON.parse(execFileSync('sh', ['-c', code], { encoding: 'utf8' })).choices[0].message.content
+    : execFileSync(python, ['-c', code], { encoding: 'utf8' }).trim();
+  expect(['billing', 'access', 'technical']).toContain(answer);
+  // The secret lives on the page only.
+  const secret = /mkv_[\w-]+/.exec(code)![0];
+  expect(await page.evaluate(() => JSON.stringify([{ ...localStorage }, { ...sessionStorage }]))).not.toContain(secret);
+  await page.reload();
+  await expect(use.getByRole('button', { name: 'Create a key for this project' })).toBeVisible();
+  await expect(page.getByText(secret)).toHaveCount(0);
+});
+
+test('going back changes the live version, and the answer says so', async ({ page }) => {
+  const { model_id: id } = await builtModel(page, 'message-tone');
+  await page.goto(`/#model/${id}?version=1`);
+  const live = page.getByRole('region', { name: 'Change the live version' });
+  await expect(live.getByText('Version 2 answers your apps now.')).toBeVisible();
+  await live.getByRole('button', { name: 'Go back to Version 1' }).click();
+  await expect(live.getByText(/get Version 1 from their next request on/)).toBeVisible();
+  await expect(current(page)).toContainText('Version 2 is live'); // nothing changes before the confirmation
+  await live.getByRole('button', { name: 'Yes, go back' }).click();
+  await expect(current(page)).toContainText('Version 1 is live');
+  await expect(live.getByText('Went back to Version 1')).toBeVisible();
+  await page.getByLabel('Try version 1 with a message').fill('I am locked out');
+  await page.getByRole('button', { name: 'Get the answer' }).click();
+  await expect(current(page).getByText('Version 1 answered.')).toBeVisible();
+  await expect(page.getByLabel('Example request').locator('code')).toContainText('I am locked out'); // the code asks what was tried
+});
+
+test('without an earlier version, going back is off and says why', async ({ page }) => {
+  const { model_id: id } = await builtModel(page, 'support-sorter');
+  await page.goto(`/#model/${id}`);
+  const back = page.getByRole('region', { name: 'Change the live version' }).getByRole('button', { name: 'Go back' });
+  await expect(back).toBeDisabled();
+  await expect(back).toHaveAccessibleDescription('No earlier version was live under this name.');
 });

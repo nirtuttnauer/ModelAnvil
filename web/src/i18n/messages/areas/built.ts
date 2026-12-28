@@ -30,7 +30,6 @@ export const built = {
   'built.newer.failed': ['Version {version} stopped. That changes nothing for your apps: version {live} is still live.', 'גרסה {version} נעצרה. זה לא משנה כלום לאפליקציות שלכם: גרסה {live} עדיין פעילה.', 'La versión {version} se detuvo. Eso no cambia nada para tus apps: la versión {live} sigue en uso.', 'Version {version} wurde gestoppt. Für Ihre Apps ändert sich nichts: Version {live} ist weiter live.'],
   'built.newer.active': ['Version {version} is being built. Version {live} stays live meanwhile.', 'גרסה {version} בבנייה. בינתיים גרסה {live} נשארת פעילה.', 'La versión {version} se está construyendo. Mientras tanto, la versión {live} sigue en uso.', 'Version {version} wird gebaut. Solange bleibt Version {live} live.'],
   'built.open': ['Open version {version}', 'פתיחת גרסה {version}', 'Abrir la versión {version}', 'Version {version} öffnen'],
-  'built.try': ['Try version {version}', 'לנסות את גרסה {version}', 'Probar la versión {version}', 'Version {version} ausprobieren'],
   'built.appName': ['Name for apps', 'השם לאפליקציות', 'Nombre para las apps', 'Name für Apps'],
 
   'built.results': ['Test results', 'תוצאות המבחן', 'Resultados de la prueba', 'Testergebnisse'],

@@ -58,8 +58,9 @@ def main():
 
 def serve():
     from django.core.management import execute_from_command_line
+    import e2e_models
     from modelanvil.builds import pipeline
-    with patch.object(pipeline, 'advance', return_value=None):
+    with patch.object(pipeline, 'advance', return_value=None), e2e_models.answering():
         execute_from_command_line(sys.argv)
 
 
