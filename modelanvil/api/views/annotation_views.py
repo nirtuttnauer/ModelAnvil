@@ -594,7 +594,7 @@ class TaskViewSet(ReadWorkflowViewSet):
         found = self.get_object()
         LabelingCampaign.objects.select_for_update().get(pk=found.campaign_id)
         CampaignBatch.objects.select_for_update().get(pk=found.batch_id)
-        return AnnotationTask.objects.select_for_update().select_related('campaign', 'batch').get(pk=found.pk)
+        return AnnotationTask.objects.select_for_update(of=('self',)).select_related('campaign', 'batch').get(pk=found.pk)
 
     @action(detail=True, methods=['post'])
     @transaction.atomic
