@@ -292,6 +292,8 @@ class BuildFlowTests(TestCase):
                 self.assertNotRegex(' '.join(step['note'] for step in build.steps[4:]), r'%|passed|better|worse')
                 detail = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data
                 self.assertEqual((detail['verdict'], detail['evaluation'], detail['deployment']), (None, None, None))
+                for body in ({}, {'outcome': 'better'}, {'outcome': None}):
+                    self.assertEqual(self.client.post(f'/api/v1/model-builds/{build.build_id}/deploy/', body, format='json').status_code, 400)
 
     def test_a_requested_speed_is_timed_and_never_fails_the_model(self):
         chats = {'teacher': fake_chat(), 'trained': fake_chat(), 'base': fake_chat(trained=False)}

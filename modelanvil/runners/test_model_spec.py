@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -164,7 +165,6 @@ class PlanTests(SimpleTestCase):
                 self.assertEqual('no score or verdict' in steps['evaluate']['detail'], level == 'preview')
 
     def test_one_setting_makes_extraction_supported(self):
-        from unittest.mock import patch
         with patch.object(model_spec, 'SUPPORTED_JOBS', (*model_spec.SUPPORTED_JOBS, 'extraction')):
             plan, _ = self.rows('Extract the invoice number, date and total from emails', SMALL)
         self.assertEqual(plan['support'], {'level': 'supported', 'reason': ''})
@@ -293,6 +293,12 @@ class DraftApiTests(TestCase):
         response = self.client.post('/api/v1/model-specs/draft/', {'spec': edited}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn('urgent, normal, spam', response.data['plan']['teacher_brief']['rules'])
+
+    def test_the_app_marks_previews_from_the_one_setting(self):
+        jobs = lambda: self.client.post('/api/v1/model-specs/draft/', {'description': 'Help me with customers'}, format='json').data['preview_jobs']  # noqa: E731
+        self.assertEqual(jobs(), ['extraction', 'chat'])
+        with patch.object(model_spec, 'SUPPORTED_JOBS', (*model_spec.SUPPORTED_JOBS, 'extraction')):
+            self.assertEqual(jobs(), ['chat'])
 
     def test_an_unclear_job_is_asked_not_planned(self):
         response = self.client.post('/api/v1/model-specs/draft/', {'description': 'Help me with customers'}, format='json')

@@ -6,7 +6,7 @@ import { TeacherChoice } from './TeacherChoice';
 import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  DESCRIPTION_EXAMPLES, acceptedDifferences, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { blockingCheck, editExamples, mergedLabels, saveExamples, type ExamplesChange } from '../../api/build-examples';
@@ -203,7 +203,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     if (found) setLabels(found.join(', '));
     change({ task, metric: TASK_METRIC[task], ...(found ? { labels: found } : {}) });
   };
-  const taskLabel = (task: SpecTask) => PREVIEW_TASKS.includes(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
+  const previewJob = (task: SpecTask) => !!draft?.preview_jobs?.includes(task);
+  const taskLabel = (task: SpecTask) => previewJob(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
   const mark = (field: SpecField) => guessed.has(field) ? <Badge tone="caution" className="describe-guessed">{t('describe.guessed')}</Badge> : null;
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
   const listField = spec?.task === 'extraction' ? 'describe.fields' : 'describe.labels';
@@ -250,7 +251,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
         <p className="muted">{t('describe.askTaskHint')}</p>
         <div className="describe-ask-choices">
           {SPEC_TASKS.map(task => <button key={task} type="button" className="describe-ask-choice" disabled={disabled} onClick={() => pickTask(task)}>
-            <span className="describe-step-title">{t(`describe.task.${task}` as MessageKey)}</span>{PREVIEW_TASKS.includes(task) && <Badge tone="caution">{t('describe.preview')}</Badge>}
+            <span className="describe-step-title">{t(`describe.task.${task}` as MessageKey)}</span>{previewJob(task) && <Badge tone="caution">{t('describe.preview')}</Badge>}
             <span className="muted">{t(`describe.askTask.${task}` as MessageKey)}</span></button>)}
         </div>
       </section> : <>

@@ -28,6 +28,7 @@ Numbers in parentheses are pull requests.
 - Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (366)
 - A training file with blank answers can be used after one click that removes those rows, and a file with a message column beside a label column is mapped by itself. (366)
 - Restoring a workspace archive no longer refuses a good archive because a stored time fell in the first thousandth of a second. The larger the workspace, the more likely this was. Archives you already have restore too. (360)
+- The mark that shows a job is a preview now follows the server's own list of supported jobs, so both always agree. (NNN)
 - When the check before training refuses a build, the build now says why, for example that its examples are too long. Before, it only said that the check did not approve the run. (NNN)
 - The build plan shows what one real build in Spanish, German and Hebrew did, and that no fluent reader has checked the test messages yet. (NNN)
 - Cancelling a training just as ModelAnvil stops no longer blocks local training for good. Before, the cancelled run kept the only training slot, even after a restart, and every new run was refused with "0 free matching worker slot(s)". (368)

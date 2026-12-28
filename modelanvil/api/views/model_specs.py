@@ -55,4 +55,5 @@ class ModelSpecDraft(APIView):
         plan = model_spec.plan(drafted['spec'], compute, model_spec.guided_base(), pipeline.writing_pace(project),
                                teachers.in_plan(choice), deploy, own=own, fixed=version)
         return Response({**drafted, 'plan': plan, 'teachers': teachers.options(tenant, project), 'examples': own,
+                         'preview_jobs': [task for task in model_spec.TASKS if model_spec.is_preview(task)],
                          'compute': {'available': compute['available'], 'device': compute['device']}})

@@ -52,12 +52,12 @@ export type ModelTerms = { reviewed: boolean; changed?: boolean; /** The license
 export type TermsAnswer = 'yes' | 'no' | 'unknown';
 export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';
 export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
+  /** Jobs the server offers as a preview only (SUPPORTED_JOBS in modelanvil/runners/model_spec.py is the one setting). */ preview_jobs?: SpecTask[];
   /** What the server found in the person's own examples, when the build starts from them. */ examples?: ExamplesReport | null };
 
 /** `teacher_model` for a build that keeps everything here. */
 export const THIS_COMPUTER = 'this_computer';
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
-export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
 export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };
 export const SPEC_EXAMPLES = [12, 24, 48] as const;
 export const SPEC_TEST_CASES = [30, 60, 100] as const;
