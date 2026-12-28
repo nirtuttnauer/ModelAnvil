@@ -421,17 +421,19 @@ def build_test(run, include_examples: bool = False) -> dict[str, Any] | None:
     summary = evaluation_of(made_by) if made_by else None
     if not summary:
         return None
+    # A passport is read by people who never saw the earlier versions, so it keeps to the comparison with the base model.
+    judged = summary.get('against_base') or summary
     cases = (made_by.result or {}).get('cases') or []
     frozen = [{'input': c.get('input'), 'expected': c.get('expected')} for c in cases]
     row = {
         'build_id': str(made_by.build_id),
         'metric': (made_by.spec or {}).get('metric'),
-        'outcome': summary['outcome'],
+        'outcome': judged['outcome'],
         'cases': summary['cases'],
         'minimum_cases': DECISIVE_CASES,
-        'wins': summary['wins'],
-        'losses': summary['losses'],
-        'p_value': summary['p_value'],
+        'wins': judged['wins'],
+        'losses': judged['losses'],
+        'p_value': judged['p_value'],
         'model': {'passed': summary['trained_passed'], 'score': summary['trained_score'], 'range': summary['trained_range'], 'instructions': None},
         'base': {'passed': summary['base_passed'], 'score': summary['base_score'], 'range': summary['base_range'],
                  'instructions': summary.get('base_instructions')},

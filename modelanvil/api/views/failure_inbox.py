@@ -76,10 +76,6 @@ class FailureViewSet(TenantScopedViewSet):
             rows = rows.filter(deployment_name=deployment)
         return rows
 
-    def list(self, request, *args, **kwargs):
-        failure_inbox.purge_expired(selected_project())
-        return super().list(request, *args, **kwargs)
-
     def _fail(self, exc):
         raise serializers.ValidationError(str(exc)) from None
 
@@ -123,9 +119,7 @@ class FailureViewSet(TenantScopedViewSet):
 
     @action(detail=False, methods=['get'])
     def summary(self, request):
-        project = selected_project()
-        failure_inbox.purge_expired(project)
-        return Response(failure_inbox.summary(project))
+        return Response(failure_inbox.summary(selected_project()))
 
     @action(detail=True, methods=['post'])
     def train(self, request, failure_id=None):

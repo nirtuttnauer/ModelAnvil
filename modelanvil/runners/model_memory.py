@@ -1,13 +1,16 @@
-"""Experimental: model memory, a record of what each version on a deployment learned and why it went live.
+"""Model memory: a record of what each version on a deployment learned and why it went live.
 
-Off unless ``MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1``. Every time a deployment starts serving another version (a
-deploy, a canary promotion, a self-improvement promotion or a rollback), one entry is written with:
+Every time a deployment starts serving another version (a deploy, a canary promotion, a self-improvement promotion or
+a rollback), one entry is written with:
 
 * **learned**: for a self-improvement cycle, how many inbox fixes it trained on, broken down by reason, with up to
   12 of them (the question, the bad answer and the corrected one, each cut to 200 characters); for any other
   ModelAnvil training run, the dataset, steps, base model and the training report's verdict;
 * **scores**: the regression gate the cycle passed (accuracy against the base model, improved and regressed slices);
 * **canary**: how the version did on live traffic before it was promoted, next to the version it replaced.
+
+A deployment that was already live before ModelAnvil kept this record starts with the version it served then
+(``how: start``). What is known about that version comes from its training run.
 
 Entries are written at the moment of the change, so they stay true after failure reports expire or runs are cleaned
 up. Question and answer text older than the project's measurement retention period is hidden at once and dropped by
@@ -21,20 +24,15 @@ from datetime import timedelta
 
 from django.db import transaction
 from django.utils import timezone
+from django.utils.dateparse import parse_datetime
 
-from modelanvil import experiments
 from modelanvil.builds import names
 
 logger = logging.getLogger(__name__)
 
-FLAG = experiments.variable('MODEL_MEMORY')
 MAX_ENTRIES = 100
 MAX_FIXES = 12
 SNIPPET = 200
-
-
-def feature_enabled() -> bool:
-    return experiments.enabled('MODEL_MEMORY')
 
 
 def _cut(text) -> str:
@@ -103,8 +101,6 @@ def _canary(deployment, version) -> dict:
 
 def remember(deployment, *, version, previous_uuid, how, actor):
     """Write the entry for ``version`` going live. Never raises: a deploy must not fail over its memory."""
-    if not feature_enabled():
-        return None
     try:
         with transaction.atomic():
             return _remember(deployment, version=version, previous_uuid=previous_uuid, how=how, actor=actor)
@@ -113,11 +109,30 @@ def remember(deployment, *, version, previous_uuid, how, actor):
         return None
 
 
+def _start(deployment, version_uuid):
+    """The unsaved first entry of a deployment that was live before this record began, or None when that version is gone."""
+    from modelanvil.runners.models import ModelMemoryEntry, ModelVersion
+    version = ModelVersion.all_objects.select_related('model').filter(tenant_id=deployment.tenant_id, model_version_id=version_uuid).first()
+    if version is None:
+        return None
+    went_live = next((item for item in reversed(deployment.history)
+                      if item.get('model_version_id') == str(version_uuid) and item.get('action') != 'settings'), {})
+    return ModelMemoryEntry(
+        tenant_id=deployment.tenant_id, project_id=deployment.project_id, deployment=deployment, sequence=1,
+        model_version=version, version_uuid=version_uuid, model_name=version.model.name[:180], revision_no=version.revision_no,
+        how='start', actor=str(went_live.get('actor') or ''), learned=_training(version),
+        created_at=parse_datetime(went_live.get('at') or '') or deployment.created_at)
+
+
 def _remember(deployment, *, version, previous_uuid, how, actor):
     from django.db.models import Max
 
     from modelanvil.runners.models import ImprovementCycle, ModelMemoryEntry
     entries = ModelMemoryEntry.all_objects.filter(deployment=deployment)
+    if previous_uuid and not entries.exists() and (start := _start(deployment, previous_uuid)):
+        live_since = start.created_at
+        start.save()
+        entries.filter(pk=start.pk).update(created_at=live_since)  # saving stamps the time of now
     earlier = entries.filter(version_uuid=version.model_version_id).order_by('created_at', 'pk').first()
     sequence = earlier.sequence if earlier else (entries.aggregate(top=Max('sequence'))['top'] or 0) + 1
     learned, scores, canary = {}, {}, {}
@@ -193,10 +208,12 @@ def summary(deployment) -> dict:
     days = project_policy(deployment.tenant_id, deployment.project_id)['measurement_retention_days']
     text_until = timezone.now() - timedelta(days=max(1, int(days)))
     entries = list(ModelMemoryEntry.all_objects.filter(deployment=deployment).order_by('-created_at', '-pk'))
+    if not entries and (start := _start(deployment, deployment.model_version.model_version_id)):
+        entries = [start]  # shown, not stored: reading writes nothing
     fixed = sum(int(e.learned.get('fix_count') or 0) for e in entries if e.learned.get('source') == 'self_improvement' and e.how != 'rollback')
     made = names.built_versions(e.version_uuid for e in entries[:50])
     scored = [e.scores for e in reversed(entries) if isinstance(e.scores.get('candidate_accuracy'), (int, float))]
-    return {'available': True, 'flag': FLAG, 'live_sequence': entries[0].sequence if entries else None,
+    return {'live_sequence': entries[0].sequence if entries else None,
             'versions': len({e.version_uuid for e in entries}), 'fixes': fixed,
             'first_accuracy': scored[0].get('baseline_accuracy') if scored else None,
             'latest_accuracy': scored[-1].get('candidate_accuracy') if scored else None,

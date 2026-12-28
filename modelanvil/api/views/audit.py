@@ -85,7 +85,7 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
         if scope == 'tenant' and getattr(request.user, 'project_id', None):
             raise PermissionDenied('This key can investigate its project audit only.')
         if scope == 'project' and project:
-            qs = qs.filter(Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest']))
+            qs = qs.filter(Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest','expired_data']))
         if filters.get('project'):
             if scope == 'project' and project and filters['project'] != project:
                 raise PermissionDenied('Select the project in the workspace or use an authorized tenant-wide audit scope.')

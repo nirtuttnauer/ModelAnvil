@@ -1,0 +1,110 @@
+import { api } from './builds';
+import { BUILDS_KEY, expect, openPage, signUp, stubManagedTraining, test, uniqueEmail } from './fixtures';
+import { tickets } from './tickets';
+
+// The one guide to a first model. The computer's accelerator is a stand-in, and so are the models and the
+// trainer behind a build (scripts/e2e_builds.py). Accounts, files, plans and the build's records are real.
+const START = 'Build it overnight';
+
+test('a new person with a file goes from sign-up to a running build, and every browser agrees where they are', async ({ page, browser }) => {
+  test.setTimeout(180_000);
+  const account = { name: 'New Person', email: uniqueEmail(), password: 'first-model-tonight-1' };
+  await stubManagedTraining(page);
+  await signUp(page, account);
+
+  // A new account starts in the guide. The computer is ready, so it opens at the first missing thing.
+  const content = page.locator('#workspace-content');
+  await expect(content.getByRole('heading', { level: 1, name: 'Build your first model' })).toBeVisible();
+  const steps = content.getByRole('list', { name: 'Steps to a model' });
+  await expect(steps.locator('[aria-current="step"]')).toContainText('Get a model that writes examples');
+  await expect(steps.getByText('AcceleratorNVIDIA GPU')).toBeVisible();
+
+  // Home shows the same step as its one main action, and nothing else to start with.
+  await openPage(page, 'overview', 'Home');
+  const card = content.getByRole('region', { name: /get a model that writes examples/ });
+  await expect(content.locator('[data-variant="primary"]')).toHaveCount(1);
+  await card.getByRole('link', { name: 'Get a model' }).click();
+
+  // Someone with a file needs no other model and no sample.
+  await steps.getByRole('link', { name: 'Go on without it' }).click();
+  await content.getByRole('radio', { name: 'A file of mine' }).check();
+  await content.getByLabel('A file from this computer').setInputFiles({ name: 'tickets.csv', mimeType: 'text/csv', buffer: Buffer.from(tickets()) });
+  await content.getByLabel('Training data structure').selectOption('prompt_response');
+  await content.getByLabel('Prompt column').selectOption({ label: 'ticket' });
+  await content.getByLabel('Response column').selectOption({ label: 'team' });
+  await expect(content.getByText('204 rows can be read', { exact: false })).toBeVisible();
+  await content.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+  await content.getByRole('button', { name: 'Draft my model' }).click();
+  await content.getByRole('button', { name: 'Join into "billing"' }).click();
+  await expect(content.getByRole('row', { name: 'billing 69' })).toBeVisible({ timeout: 20_000 });
+  await expect(content.getByRole('checkbox', { name: 'Let me approve the test cases first' })).toBeChecked();
+  await content.getByRole('button', { name: START }).click();
+
+  // The guide ends here: the build is the current step and says what is next.
+  const current = steps.locator('[aria-current="step"]');
+  await expect(current).toContainText('Follow the build', { timeout: 30_000 });
+  await expect(content.getByRole('heading', { level: 1, name: /needs your check$/ })).toBeVisible({ timeout: 60_000 });
+  await expect(current.getByRole('link', { name: 'Check the test' })).toHaveAttribute('href', /build=/);
+  await page.reload();
+  await expect(content.getByRole('heading', { level: 1, name: /needs your check$/ })).toBeVisible();
+
+  // Another browser, with a computer that is not ready there, does not start the person again.
+  const other = await (await browser.newContext()).newPage();
+  await other.goto('/');
+  await other.getByRole('button', { name: 'Already have an account? Sign in' }).click();
+  await other.getByLabel('Email').fill(account.email);
+  await other.getByLabel('Password').fill(account.password);
+  await other.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(other.locator('#workspace-content').getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
+  await expect(other.getByRole('region', { name: 'Overnight builds' })).toBeVisible();
+  await expect(other.locator('.guide-card')).toHaveCount(0);
+  await openPage(other, 'get-started', /needs your check$/);
+});
+
+test('an example, a file and a description reach the same start button', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  await stubManagedTraining(page);
+  await page.goto('/#get-started?new=1');
+  const content = page.locator('#workspace-content');
+  const start = content.getByRole('button', { name: START });
+  const back = () => content.getByRole('button', { name: 'Edit description' }).click();
+
+  await content.getByRole('group', { name: 'An example' }).getByRole('button', { name: /^Product reviews/ }).click();
+  await expect(start).toBeVisible({ timeout: 30_000 });
+  await back();
+
+  await content.getByRole('radio', { name: 'A description' }).check();
+  await content.getByLabel('What should your model do?').fill('Sort support tickets into billing, access and technical');
+  await content.getByRole('button', { name: 'Draft my model' }).click();
+  await expect(start).toBeVisible({ timeout: 30_000 });
+  await expect(content.getByText(/^Stay for about \d+ (minutes|hours), then you can leave\.$/)).toBeVisible();
+  await back();
+
+  await content.getByRole('radio', { name: 'A file of mine' }).check();
+  await content.getByLabel('A file from this computer').setInputFiles({ name: 'rows.csv', mimeType: 'text/csv', buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n')) });
+  await content.getByLabel('Training data structure').selectOption('prompt_response');
+  await content.getByLabel('Prompt column').selectOption({ label: 'ticket' });
+  await content.getByLabel('Response column').selectOption({ label: 'team' });
+  await expect(content.getByText('200 rows can be read', { exact: false })).toBeVisible();
+  await content.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+  await content.getByRole('button', { name: 'Draft my model' }).click();
+  await expect(content.getByRole('region', { name: 'Your examples' })).toBeVisible({ timeout: 30_000 });
+  await expect(start).toBeVisible();
+});
+
+test('a started build says when to come back, and another one can start from there', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  await stubManagedTraining(page);
+  await page.goto('/#get-started?new=1');
+  const content = page.locator('#workspace-content');
+  await content.getByRole('group', { name: 'An example' }).getByRole('button', { name: /^Support tickets/ }).click();
+  await content.getByRole('radio', { name: 'A model outside this computer: E2E teacher' }).check({ timeout: 30_000 });
+  const started = page.waitForResponse(response => response.url().endsWith('/api/v1/model-builds/') && response.request().method() === 'POST');
+  await content.getByRole('button', { name: START }).click();
+  const { build_id: id } = await (await started).json() as { build_id: string };
+  await expect(content.getByText(/^Come back around .+ to check the test\.$/)).toBeVisible();
+  await expect(page).toHaveURL(/#get-started$/);
+  await content.getByRole('link', { name: 'Build another model' }).click();
+  await expect(content.getByRole('radio', { name: 'An example' })).toBeVisible();
+  await api(page, 'POST', `/api/v1/model-builds/${id}/cancel/`, {});
+});

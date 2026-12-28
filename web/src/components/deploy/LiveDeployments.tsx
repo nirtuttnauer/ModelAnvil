@@ -56,7 +56,7 @@ function decideTime(value: string, locale: string) {
 
 interface Live { canary: CanaryState | null; memory: ModelMemory | null }
 
-/** Experimental: each deployment's canary on live traffic and what every version it served learned. */
+/** Each deployment's canary on live traffic (experimental) and what every version it served learned. */
 export function LiveDeploymentsPanel({ token, deployments, onChanged }: { token: string; deployments: Deployment[]; onChanged(): void }) {
   const [states, setStates] = useState<Record<string, Live>>({});
   const [error, setError] = useState('');
@@ -70,26 +70,22 @@ export function LiveDeploymentsPanel({ token, deployments, onChanged }: { token:
   }, [token, deployments]);
   const first = Object.values(states)[0];
   if (!deployments.length || !first) return error ? <Notice tone="error" role="alert">{error}</Notice> : null;
-  const canaryOn = !!first.canary?.available, memoryOn = !!first.memory?.available;
-  const offLines = <>
-    {!canaryOn && first.canary && <p className="muted inbox-experimental-off">{t('canary.off', { flag: first.canary.flag })}</p>}
-    {!memoryOn && first.memory && <p className="muted inbox-experimental-off">{t('memory.off', { flag: first.memory.flag })}</p>}
-  </>;
-  if (!canaryOn && !memoryOn) return offLines;
-  return <Section title={<span className="inbox-self-title"><BookOpen size={18} aria-hidden="true" />{t('rollout.title')}<Badge tone="info">{t('self.experimental')}</Badge></span>}
+  const canaryOn = !!first.canary?.available;
+  const offLine = !canaryOn && first.canary && <p className="muted inbox-experimental-off">{t('canary.off', { flag: first.canary.flag })}</p>;
+  return <Section title={<span className="inbox-self-title"><BookOpen size={18} aria-hidden="true" />{t('rollout.title')}</span>}
     description={t('rollout.intro')}>
-    {offLines}
     <div className="inbox-self-list">{deployments.map(d => states[d.name] && <LiveDeployment key={d.name} token={token} deployment={d} state={states[d.name]}
       onCanary={(next, deployment) => {
         setStates(s => ({ ...s, [d.name]: { ...s[d.name], canary: s[d.name].canary && { ...s[d.name].canary!, running: null, recent: [next, ...s[d.name].canary!.recent] } } }));
         if (deployment.model_version_id !== d.model_version_id) onChanged();
       }} />)}</div>
+    {offLine}
   </Section>;
 }
 
 function LiveDeployment({ token, deployment, state, onCanary }: { token: string; deployment: Deployment; state: Live; onCanary(next: Canary, deployment: Deployment): void }) {
   const [notice, setNotice] = useState('');
-  const memory = state.memory?.available ? state.memory : null;
+  const memory = state.memory;
   const canary = state.canary?.available ? state.canary : null;
   const sequences = new Map((memory?.entries ?? []).map(e => [e.model_version_id, e.sequence] as const));
   const headline = memory && memory.live_sequence ? [
@@ -129,6 +125,7 @@ function LiveDeployment({ token, deployment, state, onCanary }: { token: string;
 
 function howLabel(entry: MemoryEntry): string {
   if (entry.how === 'rollback') return t('memory.how.rollback');
+  if (entry.how === 'start') return t('memory.how.start');
   if (entry.how === 'canary') return t('memory.how.canary');
   return entry.learned.source === 'self_improvement' ? t('memory.how.self') : t('memory.how.deploy');
 }

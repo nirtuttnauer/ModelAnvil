@@ -11,17 +11,9 @@ from modelanvil.builds.teacher import is_copy, same_words
 
 
 def builds_behind(version_pks):
-    """``{model version pk: the build that made it}`` in two queries, however many versions there are."""
-    from modelanvil.runners.models import TrainingRun
-    made = {}
-    runs = TrainingRun.all_objects.filter(output_model_version__in={pk for pk in version_pks if pk}).order_by('created_at')
-    versions = {str(run_id): (tenant, version) for run_id, tenant, version in runs.values_list('run_id', 'tenant_id', 'output_model_version')}
-    for build in ModelBuild.all_objects.filter(training_run__in=versions).select_related('project').order_by('created_at').only(
-            'tenant_id', 'project', 'name', 'spec', 'training_run', 'test_version', 'test_cases'):
-        tenant, version = versions[build.training_run]
-        if build.tenant_id == tenant:
-            made[version] = build
-    return made
+    """``{model version pk: the build that made it}`` in one query, however many versions there are."""
+    builds = ModelBuild.all_objects.filter(output_version__in={pk for pk in version_pks if pk}).select_related('project', 'model').order_by('created_at')
+    return {build.output_version_id: build for build in builds.only('tenant_id', 'project', 'model', 'name', 'spec', 'output_version', 'test_version', 'test_cases')}
 
 
 def builds_for(reports):

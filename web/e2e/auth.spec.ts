@@ -6,8 +6,8 @@ test.describe('accounts', () => {
     await signUp(page, account);
     await expect(page.getByText('Ada Lovelace workspace').first()).toBeVisible();
     await expect(projectSwitcher(page)).toContainText('My first fine-tune');
-    // A new account starts on the Get started guide.
-    await expect(page.getByRole('heading', { level: 1, name: 'Meet a small model, then make it your own.' })).toBeVisible();
+    // A new account starts on the guide to a first model.
+    await expect(page.getByRole('heading', { level: 1, name: 'Build your first model' })).toBeVisible();
 
     // The session survives a reload.
     await page.reload();

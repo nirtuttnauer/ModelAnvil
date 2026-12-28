@@ -850,7 +850,10 @@ def _build_view(data: dict) -> dict:
         view["evaluation"] = result["evaluation"]
         view["reason"] = result["evaluation"].get("reason")
         view["verdict_meaning"] = BUILD_VERDICT.get(data.get("verdict"), "")
-        view["cases"] = [{key: case.get(key) for key in ("input", "expected", "base_answer", "trained_answer", "base_passed", "trained_passed")}
+        if result["evaluation"].get("against", "base") != "base":  # a next version is judged against an earlier version of the same model
+            view["verdict_meaning"] = view["verdict_meaning"].replace("its base model", f'version {result["evaluation"]["against_version"]}')
+        view["cases"] = [{key: case[key] for key in ("input", "expected", "base_answer", "compared_answer", "trained_answer",
+                                                     "base_passed", "compared_passed", "trained_passed") if key in case}
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
     elif result.get("preview"):
         view["preview"] = result["preview"]
@@ -921,7 +924,8 @@ def describe_model(ctx, args):
                                            "aside as the blind test when there are enough, or none when test_version names an approved test; a teacher only fills "
                                            "labels with too few rows and never sees a row."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
-       "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
+       "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never",
+                  "description": "if_better is refused for the next version of a model that already has one: a person compares it with the live version and chooses."},
        "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
                               "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
                                              "as describe_model's next line gives them."},
@@ -929,7 +933,7 @@ def describe_model(ctx, args):
                                               "questions. Its labels must match the spec. With dataset_revision, rows that repeat its cases are left out of training. "
                                               "Leave out for a new test."},
        "model": {**UUID, "description": "Id of the model this is the next version of (model.id of an earlier build), when the person says so. "
-                                       "Left out, the build starts a new model, also when the name is the same."},
+                                       "It is then compared with the live version. Left out, the build starts a new model, also when the name is the same."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends "
                                         "nothing outside. A build does not start without it, and never uses another teacher. Only a build from the person's own examples that needs no written rows can leave it out."}},

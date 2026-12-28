@@ -31,8 +31,7 @@ import { allResources } from '../api/resources';
 import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useEffect, useState, useCallback, useRef } from 'react';
-import { ApiRequestError, apiRequest, errorMessage, getActiveProjectId } from '../api/client';
-import { retireFirstRun } from '../api/first-run';
+import { ApiRequestError, apiRequest, errorMessage } from '../api/client';
 import { ResourceState } from '../components/shared/ResourceState';
 import { runHash } from '../api/runs';
 import { GuidedTrainingAside } from '../components/training/GuidedTrainingAside';
@@ -171,7 +170,6 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       ]);
       if (!signal?.aborted) {
         setRuns(r); setRunsRefreshedAt(Date.now()); setProgressError(null);
-        if (r.some(run => run.status === 'completed')) retireFirstRun(getActiveProjectId());
         setSelected(current => current ? r.find(run => run.run_id === current.run_id) || null : null);
         setTokenizers(toks); setModels(m);
         setDatasetRevisions(dRes.filter(d => d.state === 'published'));

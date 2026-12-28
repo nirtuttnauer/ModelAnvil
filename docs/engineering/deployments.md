@@ -116,9 +116,9 @@ canary sends a share of its traffic to the new version and decides from what eac
   deploying, and only a promoted canary counts as "went live". A rolled-back canary holds the cycle with the reason.
 - A promoted canary is a normal deploy in the history (`action: canary`), so rollback stays one click away.
 
-## Model memory (experimental)
+## Model memory
 
-Off unless `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1`. Every time a deployment starts serving another version
+Every time a deployment starts serving another version
 (deploy, canary promotion, self-improvement promotion, rollback), one entry is written:
 
 - **learned**: for a self-improvement cycle, the number of inbox fixes it trained on by reason, with up to 12 of them
@@ -129,6 +129,7 @@ Off unless `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1`. Every time a deployment sta
 
 `GET /api/v1/deployments/<name>/memory/` returns the entries newest first with a headline: the live version number
 (distinct versions served; a rollback reuses the number), inbox fixes learned in total, and accuracy from the first
-base model to the latest version. Entries are written at the moment of the change, so they stay true after failure
+base model to the latest version. A deployment that was live before ModelAnvil kept this record starts with the version it served then
+(`how: start`), with what its training run says about it. Entries are written at the moment of the change, so they stay true after failure
 reports expire. Question and answer text older than the project's measurement retention period is hidden at once and
 removed by the [clean-up service](private-data-policy.md#collection-retention-and-deletion); counts stay. At most 100 entries per deployment are kept, and they go with the deployment.
