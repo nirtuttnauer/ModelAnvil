@@ -60,33 +60,33 @@ async function ready(canvasElement: HTMLElement) {
   const canvas = within(canvasElement);
   await waitFor(() => expect(canvas.getByRole('button', { name: 'Preview dataset' })).toBeEnabled());
   await userEvent.click(canvas.getByRole('button', { name: 'Preview dataset' }));
-  await expect(canvas.findByRole('button', { name: 'Use this dataset' })).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByRole('button', { name: 'Use this dataset' })).toBeVisible());
 }
 export const CleanDataset: Story = { play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement); await expect(canvas.findByText(/No missing values, duplicate content or formatting issues found/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement); await waitFor(async () => expect(await canvas.findByText(/No missing values, duplicate content or formatting issues found/)).toBeVisible());
   await ready(canvasElement); verified(canvasElement);
 } };
 export const WarningsOnly: Story = { parameters: { validationState: 'warnings' }, play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement, 'validation.json', 'warnings'); await expect(canvas.findByText(/Exact duplicates will be removed/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement, 'validation.json', 'warnings'); await waitFor(async () => expect(await canvas.findByText(/Exact duplicates will be removed/)).toBeVisible());
   await expect(canvas.getByText(/unused columns do not affect training/)).toBeVisible(); await expect(canvas.getByText(/same training content as row 1/)).toBeVisible();
   await ready(canvasElement); await expect(canvas.getByText(/1 duplicate examples removed/)).toBeVisible(); verified(canvasElement);
 } };
 export const MissingAndFormattingErrors: Story = { parameters: { validationState: 'errors' }, play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await expect(canvas.findByText(/2 of 7 rows need repair/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await waitFor(async () => expect(await canvas.findByText(/2 of 7 rows need repair/)).toBeVisible());
   await expect(canvas.getByText(/Example 7: response must contain nonempty text/)).toBeVisible(); await expect(canvas.getByRole('button', { name: 'Preview dataset' })).toBeDisabled();
   expect(demoRequests.some(request => request.path === '/api/v1/fine-tuning/preview/')).toBe(false); verified(canvasElement);
 } };
 export const MappingFix: Story = { parameters: { validationState: 'mapping' }, play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await expect(canvas.findByText(/2 of 7 rows need repair/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await waitFor(async () => expect(await canvas.findByText(/2 of 7 rows need repair/)).toBeVisible());
   await userEvent.selectOptions(canvas.getByLabelText(/^Response column/), 'alternate'); await ready(canvasElement);
   expect(canvas.queryByText(/rows need repair/)).not.toBeInTheDocument(); verified(canvasElement);
 } };
 export const CorrectedFile: Story = { parameters: { validationState: 'errors' }, play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await expect(canvas.findByText(/2 of 7 rows need repair/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement, 'validation.json', 'errors'); await waitFor(async () => expect(await canvas.findByText(/2 of 7 rows need repair/)).toBeVisible());
   await upload(canvasElement, 'corrected.json'); await ready(canvasElement); expect(canvas.queryByText(/rows need repair/)).not.toBeInTheDocument(); verified(canvasElement);
 } };
 export const ValidationRetry: Story = { parameters: { validationState: 'retry' }, play: async ({ canvasElement }) => {
-  const canvas = await upload(canvasElement); await expect(canvas.findByText(/No missing values, duplicate content or formatting issues found/)).resolves.toBeVisible();
+  const canvas = await upload(canvasElement); await waitFor(async () => expect(await canvas.findByText(/No missing values, duplicate content or formatting issues found/)).toBeVisible());
   await userEvent.selectOptions(canvas.getByLabelText(/^Response column/), 'alternate'); await expect(canvas.findByRole('alert')).resolves.toHaveTextContent('HTTP 503');
   await expect(canvas.getByRole('button', { name: 'Preview dataset' })).toBeDisabled(); await userEvent.click(canvas.getByRole('button', { name: 'Try again' }));
   await ready(canvasElement); await expect(canvas.getByLabelText(/^Response column/)).toHaveValue('alternate'); verified(canvasElement);

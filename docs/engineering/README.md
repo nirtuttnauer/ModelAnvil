@@ -26,7 +26,7 @@ Both scratch pretraining and fine-tuning remain required for the first complete 
 
 ## Supporting contracts
 
-- [Private AI customer discovery](../product/customer-discovery.md) provides the TASK-43 interview guide, use-case comparison rubric, pilot scope records and discovery gates. The customer evidence and use-case selection remain open.
+- [Five calls about real jobs](../product/customer-discovery.md) has the invitation, the consent sentence and ten questions for a 30-minute call. No call has been held yet.
 
 - [Supported capability baseline and local activation measurements](supported-capabilities.md) indexes operation-specific evidence, remaining limits, and the explicit improvement-decision metric.
 
