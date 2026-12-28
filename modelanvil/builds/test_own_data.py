@@ -206,6 +206,11 @@ class CheckTests(SimpleTestCase):
         item = self.found(items=many, spec=spec_for(()))['too_many_labels']
         self.assertEqual((item['severity'], item['count']), ('blocking', 14))
         self.assertIn('14 labels and a build can hold 12', item['message'])
+        long = 'a very long label ' * 10
+        item = self.found([(message(904), long)], spec=spec_for(()))['long_labels']
+        self.assertEqual((item['severity'], item['count'], item['rows']), ('blocking', 1, [151]))
+        empty = self.found(items=[(message(n), '') for n in range(20)])
+        self.assertEqual((list(empty), empty['no_answers']['severity'], empty['no_answers']['count']), (['no_answers'], 'blocking', 20))
 
     def test_contradicting_rows_come_side_by_side(self):
         pair = self.found([(message(900), 'bugs'), (message(900), 'other')])['contradiction']
