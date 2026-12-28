@@ -94,15 +94,19 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
 
   const outside = (draft?.teachers || []).filter(item => item.where === 'outside');
   // With nobody outside to ask, this computer is the only answer. Otherwise the person has to pick.
-  const writer = teacher || (draft && !outside.length ? THIS_COMPUTER : '');
+  // A pick that is no longer offered counts as no pick, so the form never shows one teacher and sends another.
+  const chosen = teacher === THIS_COMPUTER || outside.some(item => item.id === teacher) || local?.some(model => model.id === teacher) ? teacher : '';
+  const writer = chosen || (draft && !outside.length ? THIS_COMPUTER : '');
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
-  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}) };
+  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(chosen ? { teacher_model: chosen } : {}) };
 
   async function read(description: string) {
     const id = ++generation.current;
     setBusy('drafting'); setError(''); setApplied(false);
+    // Every new description asks again who writes its examples.
+    setTeacher('');
     try {
-      const result = await draftSpec(token, { description, ...choices });
+      const result = await draftSpec(token, { description, deploy: choices.deploy });
       if (id !== generation.current) return;
       edited.current = false;
       setDraft(result); setSpec(result.spec); setLabels(result.spec.labels.join(', '));
@@ -123,7 +127,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token, teacher, deploy]);
+  }, [spec, token, chosen, deploy]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);

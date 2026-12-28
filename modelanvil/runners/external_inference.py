@@ -21,7 +21,7 @@ _record = ContextVar('external_call_record', default=None)
 
 @contextmanager
 def only_target(target, record=None):
-    """Refuse every connected model but ``target``, an ``(endpoint, model)`` pair, or all of them when it is None.
+    """Refuse every connected model but ``target``, an ``(endpoint, model, credential id)``, or all of them when it is None.
 
     ``record(value)`` is a context manager entered around every call that is let through, before anything is sent. It
     yields a function that is called when the answer has arrived whole."""
@@ -116,7 +116,7 @@ def session(value, messages, *, max_tokens, temperature, seed, prompt_format, de
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
         raise ValueError('External providers require their native chat formatting and external device.')
     only = _only.get()
-    if only is not _ANY and only != (value['endpoint'], value['model']):
+    if only is not _ANY and only != (value['endpoint'], value['model'], value['credential_id']):
         raise ValueError(f'Nothing was sent to {value["name"]}: it is not the teacher chosen for this build.')
     record = _record.get()
     with record(value) if record else nullcontext(lambda: None) as answered:
