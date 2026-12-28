@@ -550,6 +550,9 @@ def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
         start_desktop_workers(data_dir)
     except Exception:  # noqa: BLE001 - worker status is visible without preventing the API from starting
         logging.getLogger(__name__).exception('could not start desktop workers')
+    from modelanvil import desktop_backups
+
+    desktop_backups.start_schedule()
     start_home_training(data_dir)
     start_phone_link(data_dir)
 

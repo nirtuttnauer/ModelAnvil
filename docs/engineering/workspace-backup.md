@@ -84,7 +84,8 @@ The computer's own disk needs room for one copy of the database while the backup
 - it was made by a newer ModelAnvil, or has a database migration this version does not know
 - a stored file or the database is missing, cut short, longer or altered. Everything is read and hashed again
 - the database is not sound, or its rows, migrations or stored files differ from the list
-- a file name could leave the workspace folder, or appears twice
+- a file name could leave the workspace folder, on this or another kind of computer, or appears twice
+- it has no password but brings a secret key, which ModelAnvil never writes
 
 The restore then works in a hidden `.partial-` folder: it checks that the disk has room, copies and checks each file, upgrades the database to this version, and stops what was running. The folder gets its real name last. A restore that is stopped or killed leaves only the hidden folder, which the next restore removes.
 
@@ -139,7 +140,7 @@ A backup without a password is readable by anyone who can open the folder: datas
 
 What it does not hide: how many files there are, their sizes, and when backups were made. Someone who can write to the folder can delete a backup or put an older one back, but can't change one without being noticed.
 
-Without a password, hashes find damage and accidental changes. They don't stop someone who changes a file and its hash on purpose.
+Without a password, hashes find damage and accidental changes. They don't stop someone who changes a file and its hash on purpose, or who adds a backup of their own. Use a password when other people can write to the folder, such as a shared or synced one.
 
 ### Limits to know
 

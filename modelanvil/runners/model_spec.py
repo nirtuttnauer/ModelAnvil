@@ -384,7 +384,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
 
     ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
-    ``teacher`` comes from ``pipeline.planned_teacher()``; ``deploy`` is the build's 'if_better' or 'never'.
+    ``teacher`` comes from ``builds.teachers.in_plan()``, None until someone chose; ``deploy`` is the build's 'if_better' or 'never'.
     ``own`` is ``own_data.view()`` for a build from the person's own rows.
     ``fixed`` is an approved test version to use instead of writing one (``fixed_tests.view()``).
     """
@@ -408,7 +408,7 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
     write_high = max(write_low + 1, round(write['minutes'][1]))
     test_low = max(1, round(write['test_minutes'][0]))
     test_high = max(test_low + 1, round(write['test_minutes'][1]))
-    charge = (f' Your description and every example are sent to its provider, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.'
+    charge = (f' Your description, its rules and labels, and every example it writes are sent to {outside["provider"]}, which may charge you: usually {CALLS_PER_EXAMPLE} requests for each example.'
               if outside else '')
     advice = None
     try:

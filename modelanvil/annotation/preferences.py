@@ -109,7 +109,7 @@ def start_batch(campaign, identifiers, assigned, creator, source_revision=None):
         for case in suite.cases if isinstance(case, dict) and isinstance(case.get('input_prompt'), str)}
     samples = []
     for identifier in identifiers:
-        pair = get_accessible_queryset(ChatComparison).select_for_update().select_related(
+        pair = get_accessible_queryset(ChatComparison).select_for_update(of=('self',)).select_related(
             'first_request__model_version__tokenizer', 'second_request__model_version__tokenizer').filter(comparison_id=identifier).first()
         if pair is None or pair.review_campaign_id:
             raise ValueError('Select accessible unused measured pairs.')

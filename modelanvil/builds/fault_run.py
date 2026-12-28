@@ -144,6 +144,7 @@ def world(home, faults):
     from modelanvil.agent_access import tools
     from modelanvil.artifacts import storage
     from modelanvil.builds import needs, pipeline
+    from modelanvil.builds.models import ModelBuild
     from modelanvil.identity.models import Project
     from modelanvil.runners import external_inference
 
@@ -182,6 +183,8 @@ def world(home, faults):
         for patcher in (
             patch.object(timezone, 'now', lambda: real_now() + faults.moved),
             patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)),
+            # The trained and base models are stand-ins over HTTP too, which a build may not ask by itself.
+            patch.object(external_inference, 'only_target', lambda *args, **kwargs: contextlib.nullcontext()),
             patch.object(pipeline, 'trained_models', return_value=(ids['trained'], ids['base'])),
             patch.object(needs, '_free', lambda path: (1, 0 if faults.disk_is_full() else 100 * needs.GB)),
             patch.dict(pipeline.RUN, {step: broken(step, work) for step, work in pipeline.RUN.items()}),
@@ -189,6 +192,9 @@ def world(home, faults):
         ):
             stack.enter_context(patcher)
         assert storage.artifact_storage_backend()
+        # The stand-in provider gets a new port in every process; to the build it is still the teacher that was chosen.
+        for build in ModelBuild.all_objects.all():
+            ModelBuild.all_objects.filter(pk=build.pk).update(teacher_choice={**build.teacher_choice, 'endpoint': endpoint})
         connection.ensure_connection()
         stack.enter_context(connection.execute_wrapper(full))
         yield ids

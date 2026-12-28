@@ -1,6 +1,6 @@
 /** Model builds: one spec carried from teacher-written examples to a scored, deployed model without clicks. */
 import { apiRequest } from './client.ts';
-import type { ModelSpec } from './model-spec.ts';
+import type { ModelSpec, TeacherOption } from './model-spec.ts';
 
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type BuildStepState = 'pending' | 'running' | 'waiting' | 'done' | 'skipped' | 'failed';
@@ -36,7 +36,10 @@ export type ExampleSource = { dataset_id: string; dataset_name: string; revision
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
-  teacher_model: string; test_cases: BuildCase[];
+  teacher_model: string;
+  /** Who the person let write the examples; `not_recorded` for builds from before this was saved, `nobody` when the person's own rows were enough. */
+  teacher_choice?: { where: 'not_recorded' | 'nobody' } | (Omit<TeacherOption, 'id'> & { model: string });
+  test_cases: BuildCase[];
   /** Taken out of the test by a person; each can be put back until the test is approved. */
   removed_cases?: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */

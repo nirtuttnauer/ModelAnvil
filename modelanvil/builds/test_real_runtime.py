@@ -29,6 +29,8 @@ CHATML = ("{% for m in messages %}<|im_start|> {{ m['role'] }} {{ m['content'] }
 
 
 class BuildFixture(TransactionTestCase):
+    teacher = 'this_computer'
+
     def setUp(self):
         reset_context(); self.addCleanup(reset_context)
         storage = tempfile.TemporaryDirectory(); self.addCleanup(storage.cleanup)
@@ -48,7 +50,7 @@ class BuildFixture(TransactionTestCase):
 
     def start(self, **extra):
         spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 12}
-        response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'review': 'skip', **extra}, format='json')
+        response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'review': 'skip', 'teacher_model': self.teacher, **extra}, format='json')
         self.assertEqual(response.status_code, 201, response.content)
         return ModelBuild.all_objects.get(build_id=response.data['build_id'])
 
@@ -222,7 +224,7 @@ class ConnectedTeacherTests(BuildFixture):
             MODELANVIL_EXTERNAL_PROVIDER_KEYS={scope: {'key': 'not-a-real-key'}})
         override.enable(); self.addCleanup(override.disable)
         from modelanvil.runners import external_inference
-        self.target = external_inference.installed_targets(self.tenant.pk, self.project.pk)[0]['id']
+        self.target = self.teacher = external_inference.installed_targets(self.tenant.pk, self.project.pk)[0]['id']
         response = self.client.put('/api/v1/privacy/', {'offline': False, 'acquisition_origins': [], 'measurement_retention_days': 30,
                                                         'external_generation_targets': [self.target]}, format='json')
         self.assertEqual(response.status_code, 200, response.content)
@@ -258,7 +260,7 @@ class ConnectedTeacherTests(BuildFixture):
         self.failures = 1000
         spec = {**model_spec.draft('Sort support tickets into billing, bugs and other')['spec'], 'examples': 24}
         with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
-            response = self.client.post('/api/v1/model-builds/', {'spec': spec}, format='json')
+            response = self.client.post('/api/v1/model-builds/', {'spec': spec, 'teacher_model': self.target}, format='json')
         self.assertEqual(response.status_code, 400)
         self.assertRegex(response.json()['error']['details'][0]['message'],
                          r'^The teacher model Connected teacher did not answer a test message.* It said: External generation failed; check the selected [^\[{]*$')

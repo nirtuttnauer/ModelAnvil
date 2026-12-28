@@ -92,8 +92,18 @@ To cut a release:
 
 1. Make sure `## [Unreleased]` in [CHANGELOG.md](CHANGELOG.md) describes everything since the last release.
 2. Write `docs/releases/<version>.md`, the summary people see above the changelog on the release page: which file to download, how to open it the first time, what they can do now, and known limits. Use only sentences the [claims page](docs/product/claims.md) allows. A release without this file stops with an error.
-3. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
-4. Open a pull request with that change and merge it.
+3. Make sure `testdata/releases/` has a sample of the version before this one. A sample is a small made-up workspace, filled by that version's own code, and the tests upgrade it with yours. A release without it stops with an error. To make one after `v0.3.0` was published:
+
+   ```sh
+   git worktree add /tmp/v0.3.0 v0.3.0
+   python scripts/upgrade_sample.py build --app /tmp/v0.3.0 --out testdata/releases/0.3.0
+   createdb sample   # an empty PostgreSQL database with the pgvector extension available
+   DATABASE_ENGINE=postgresql DATABASE_NAME=sample DATABASE_USER=$USER python scripts/upgrade_sample.py build --app /tmp/v0.3.0 --out testdata/releases/0.3.0
+   ```
+
+   Never change a sample after it is stored: it stands for what people have.
+4. Run `python scripts/version.py bump minor` (or `patch`, `major`, or an exact version such as `1.0.0-rc.1`). It writes the new version into `VERSION` and every package, and turns the Unreleased section into the new version's section with today's date.
+5. Open a pull request with that change and merge it.
 
 That merge is the only way to start a release. The Desktop workflow then:
 
