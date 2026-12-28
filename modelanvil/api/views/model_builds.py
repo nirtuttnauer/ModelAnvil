@@ -9,12 +9,13 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, next_version, notices, own_data, pipeline, sent, teachers
+from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, next_version, notices, own_data, pipeline, removal, sent, teachers
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
-from modelanvil.core.models import record_audit
+from modelanvil.core.models import Deletion, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import ApiKey, Project, Role, role_at_least
+from modelanvil.ops import deletion
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import host_status, training_allowance
 
@@ -44,7 +45,8 @@ def detail(build):
         result['evaluation'] = evaluation
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
-    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'sent': sent.shown(build), 'examples': build.examples,
+    going = deletion.open_ones().filter(kind=removal.KIND, tenant_id=build.tenant_id, target=build.build_id).exists()
+    return {**summary(build), 'deleting': going, 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'sent': sent.shown(build), 'examples': build.examples,
             'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
             'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build),
             'decision': next_version.decision(build)}
@@ -128,7 +130,8 @@ class ModelBuilds(APIView):
 
     def get(self, request):
         builds = ModelBuild.objects.filter(project_id=get_active_project()).select_related('model', 'test_version__suite')[:50]
-        return Response({'results': [summary(build) for build in builds]})
+        going = set(deletion.open_ones().filter(kind=removal.KIND, tenant_id=get_active_tenant()).values_list('target', flat=True))
+        return Response({'results': [{**summary(build), 'deleting': build.build_id in going} for build in builds]})
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
@@ -470,3 +473,55 @@ class ModelBuildCancel(APIView):
         pipeline.revoke_key(build)
         pipeline.stop_training(build)
         return Response(detail(build))
+
+
+class ModelBuildDeletion(APIView):
+    """GET lists what deleting this build removes and keeps, or how far a deletion is. POST ``{"digest": "...", "source": false}``
+    deletes it for good; the digest is the list's, so nothing goes that the person was not shown."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.VIEWER
+
+    def get_permissions(self):
+        self.required_role = Role.ENGINEER if self.request.method == 'POST' else Role.VIEWER
+        return super().get_permissions()
+
+    def get(self, request, build_id):
+        if found := self.begun(build_id):
+            deletion.run(found.pk)  # a watched deletion moves on without waiting for the clean-up service
+            found.refresh_from_db()
+            if found.state != Deletion.State.REFUSED:
+                return Response(progress(found))
+        return Response({'state': None, **removal.preview(find(build_id), with_source=request.query_params.get('source') == '1')})
+
+    def post(self, request, build_id):
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) - {'digest', 'source'} or not isinstance(data.get('digest'), str) or not isinstance(data.get('source', False), bool):
+            raise serializers.ValidationError('Send the digest of the list you were shown, and optionally source.')
+        source = data.get('source', False)
+        found = self.begun(build_id)
+        if found is None or found.state == Deletion.State.REFUSED:
+            build = find(build_id)
+            with transaction.atomic():
+                build = ModelBuild.objects.select_for_update().get(pk=build.pk)
+                shown = removal.preview(build, with_source=source)
+                if used := removal.serving(build):
+                    raise serializers.ValidationError(f'This version is in use as "{used[0]}". Make another version live or take it out of use first.')
+                if shown['digest'] != data['digest']:
+                    return Response({'state': None, 'changed': True, **shown}, status=409)
+                found = deletion.start(removal.KIND, build.build_id, build.project, {'source': source})
+                removal.halt(build)  # its key stops working now, not when the background gets to it
+                record_audit('model_build.delete', 'model_build', build.build_id, input_snapshot={
+                    'removed': [item['kind'] for item in shown['removed']], 'kept': [item['kind'] for item in shown['kept']]})
+        else:
+            Deletion.all_objects.filter(pk=found.pk).update(next_at=timezone.now())  # asked again: try now
+        deletion.run(found.pk)
+        found.refresh_from_db()
+        return Response(progress(found), status=202)
+
+    @staticmethod
+    def begun(build_id):
+        return Deletion.objects.filter(kind=removal.KIND, target=build_id, project_id=get_active_project()).first()
+
+
+def progress(found):
+    return {'state': found.state, 'files_left': len(found.files), 'error': bool(found.error), 'summary': found.summary}

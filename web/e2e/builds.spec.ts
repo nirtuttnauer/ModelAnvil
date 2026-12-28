@@ -151,3 +151,25 @@ test('a second model is scored on the same fixed test', async ({ page }) => {
   expect(reused.test_cases.map(item => item.input)).toEqual(first.test_cases.map(item => item.input));
   await api(page, 'POST', `/api/v1/model-builds/${second.build_id}/cancel/`, {});
 });
+
+test('a build is deleted with what it made, by keyboard, after its list was shown', async ({ page }) => {
+  const build = await waitingBuild(page);
+  await written(page, build.build_id);
+  await openBuild(page, build.build_id);
+  await page.getByRole('button', { name: 'Delete this build' }).focus();
+  await page.keyboard.press('Enter');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByText('This cannot be undone.')).toBeVisible();
+  await expect(dialog.getByText('The build, its description, its answers and its access key')).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toBeHidden();
+  expect((await read(page, build.build_id)).status).toBe('waiting');
+
+  await page.keyboard.press('Enter'); // focus went back to the button
+  await dialog.getByRole('button', { name: 'Delete for good' }).focus();
+  await page.keyboard.press('Enter');
+  await expect(dialog.getByRole('heading', { name: 'Deleted', exact: true })).toBeVisible({ timeout: 30_000 });
+  await dialog.getByRole('button', { name: 'Close' }).last().click();
+  const { results } = await api<{ results: Build[] }>(page, 'GET', '/api/v1/model-builds/');
+  expect(results.map(item => item.build_id)).not.toContain(build.build_id);
+});

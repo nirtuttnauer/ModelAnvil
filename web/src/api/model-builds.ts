@@ -26,6 +26,7 @@ export type BuildSummary = {
   /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
   source?: ExampleSource | null; split?: RowSplit | null;
+  /** It is being deleted right now. */ deleting?: boolean;
 };
 /** What happened to every row of the person's examples: `train`, `test` and `dropped` add up to `file_rows`; `teacher` rows come on top.
  * With `fixed_test` the build is scored on an approved test, so no row is set aside. */
@@ -192,4 +193,20 @@ export function buildLine(build: BuildSummary): BuildLine {
   const evaluation = build.evaluation;
   if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.base_passed, cases: evaluation.cases, deployment: build.deployment };
   return { kind: 'finished' };
+}
+
+/** One thing a deletion removes or keeps. The server sends kinds and names; the words are the app's. */
+export type DeletionItem = { kind: 'build' | 'examples' | 'training' | 'model' | 'test' | 'source'; name: string; rows?: number; steps?: number; cases?: number };
+export type KeptItem = DeletionItem & { reason: 'in_use' | 'yours'; used_by: { kind: string; name: string }[] };
+export type DeletionPreview = { state: null; removed: DeletionItem[]; kept: KeptItem[]; serving: string[]; trying: string[]; bytes: number; files: number; answers: number; evaluations: number;
+  /** Later versions that hold a copy of this one's training rows. */ taught: number[]; shared_copies: number; working: boolean; with_source: boolean; digest: string };
+export type DeletionProgress = { state: 'stopping' | 'files' | 'done' | 'refused'; files_left: number; error: boolean; summary: { files?: number; names?: string[] } };
+const deletionPath = (id: string) => `/api/v1/model-builds/${encodeURIComponent(id)}/deletion/`;
+/** What deleting a build would remove and keep, or how far a deletion that was started is. */
+export function readDeletion(token: string, id: string, source = false, signal?: AbortSignal) {
+  return apiRequest<DeletionPreview | DeletionProgress>(`${deletionPath(id)}${source ? '?source=1' : ''}`, token, { signal });
+}
+/** Delete for good what the list with this digest showed. The server answers 409 when the list has changed since. */
+export function deleteBuild(token: string, id: string, digest: string, source: boolean) {
+  return apiRequest<DeletionProgress>(deletionPath(id), token, { method: 'POST', body: JSON.stringify({ digest, source }) });
 }

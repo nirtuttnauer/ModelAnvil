@@ -196,6 +196,7 @@ urlpatterns = [
     path("model-builds/<uuid:build_id>/use/", next_versions.ModelBuildUse.as_view()),
     path("model-builds/<uuid:build_id>/keep/", next_versions.ModelBuildKeep.as_view()),
     path("model-builds/<uuid:build_id>/compare/", next_versions.ModelBuildCompare.as_view()),
+    path("model-builds/<uuid:build_id>/deletion/", model_builds.ModelBuildDeletion.as_view()),
     path("model-builds/<uuid:build_id>/cancel/", model_builds.ModelBuildCancel.as_view()),
     path('build/', api_health.build, name='api-build'),
     path('updates/', api_health.updates, name='api-updates'),
