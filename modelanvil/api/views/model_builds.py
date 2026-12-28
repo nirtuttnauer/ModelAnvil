@@ -9,12 +9,12 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, own_data, pipeline
+from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Project, Role, role_at_least
+from modelanvil.identity.models import ApiKey, Project, Role, role_at_least
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import host_status, training_allowance
 
@@ -29,7 +29,8 @@ def summary(build):
     if evaluation:
         data['steps'] = [{**step, 'note': pipeline.evaluation_note(evaluation)} if step['id'] == 'evaluate' and step['state'] == 'done' else step
                          for step in build.steps]
-    data.update(source=build.source or None, split=(build.result or {}).get('split'), spec=build.spec, written=len(written), kept=sum(e.get('status') == 'verified' for e in written),
+    worked, waited = pipeline.times(build)
+    data.update(worked_seconds=worked, waited_seconds=waited, source=build.source or None, split=(build.result or {}).get('split'), spec=build.spec, written=len(written), kept=sum(e.get('status') == 'verified' for e in written),
                 verdict=evaluation.get('outcome') if evaluation else None, evaluation=evaluation or None,
                 deployment=(build.result or {}).get('deployment'), test_version=fixed_tests.view(build.test_version) if build.test_version_id else None)
     return data
@@ -43,7 +44,7 @@ def detail(build):
         result['cases'] = blind_test.numbered(result['cases'])
     return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
             'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
-            'test_ready_at': pipeline.test_ready_at(build)}
+            'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build)}
 
 
 def project_or_400():
@@ -73,6 +74,20 @@ def check_can_train(request, project):
         training_allowance(project.tenant_id, allow_new=role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN))
     except ValueError as exc:
         raise serializers.ValidationError(str(exc)) from None
+
+
+def check_start(request, build):
+    """Check what the build needs from this computer, with the key it will work with. Returns the warnings.
+
+    Nothing is saved yet and no row is locked: asking a connected teacher can take seconds."""
+    build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+    try:
+        return pipeline.check_start(build)
+    except BaseException as exc:
+        pipeline.revoke_key(build)
+        if isinstance(exc, pipeline.StepError):
+            raise serializers.ValidationError(str(exc)) from None
+        raise
 
 
 def find(build_id):
@@ -137,16 +152,38 @@ class ModelBuilds(APIView):
                                                + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
         steps = pipeline.initial_steps(spec['task'], own=bool(own))
-        build = ModelBuild.objects.create(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
-                                          plan=plan, steps=steps, step=steps[0]['id'], review=review,
-                                          source_revision=revision, source=own['source'] if own else {},
-                                          deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
-                                          created_by=str(getattr(request.user, 'pk', '') or ''))
-        build.agent_key = pipeline.issue_key(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
+        build = ModelBuild(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
+                           plan=plan, work={'seconds': {}}, steps=steps, step=steps[0]['id'], review=review,
+                           source_revision=revision, source=own['source'] if own else {},
+                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
+                           created_by=str(getattr(request.user, 'pk', '') or ''))
         if version:
             pipeline.use_version(build, version)
+        if warnings := check_start(request, build):
+            build.result = {'start_warnings': warnings}
         build.save()
         return Response(detail(build), status=201)
+
+
+class BuildNotices(APIView):
+    """Whether this desktop app shows a notification when a build ends or needs someone. ``available`` is false on a server."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+
+    def get_permissions(self):
+        self.required_role = Role.ENGINEER if self.request.method == 'PUT' else Role.VIEWER
+        return super().get_permissions()
+
+    def get(self, request):
+        return Response({'available': notices.available(), 'enabled': notices.available() and notices.enabled()})
+
+    def put(self, request):
+        if not notices.available():
+            raise NotFound('Only the desktop app shows notifications.')
+        data = request.data if isinstance(request.data, dict) else {}
+        if set(data) != {'enabled'} or not isinstance(data['enabled'], bool):
+            raise serializers.ValidationError('Send {"enabled": true} or {"enabled": false}.')
+        notices.set_enabled(data['enabled'])
+        return self.get(request)
 
 
 class BuildExamplesReport(APIView):
@@ -320,15 +357,28 @@ class ModelBuildResume(APIView):
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]
     required_role = Role.ENGINEER
 
-    @transaction.atomic
     def post(self, request, build_id):
         build = find(build_id)
-        build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks start it once
+        project = project_or_400()
+        self.require_stopped(build)
+        check_can_train(request, project)
+        warnings = check_start(request, build)
+        key = build.agent_key
+        try:
+            with transaction.atomic():
+                build = ModelBuild.objects.select_for_update().get(pk=build.pk)  # two clicks start it once
+                self.require_stopped(build)
+                build.result = {**(build.result or {}), 'start_warnings': warnings}
+                pipeline.resume(build, key=key)
+        except serializers.ValidationError:
+            ApiKey.objects.filter(pk=key.pk).update(is_active=False)
+            raise
+        return Response(detail(build))
+
+    @staticmethod
+    def require_stopped(build):
         if build.status != 'failed':
             raise serializers.ValidationError('Only a build that stopped on a problem can carry on.')
-        check_can_train(request, project_or_400())
-        pipeline.resume(build, user=getattr(request.auth, 'created_by', None), role=getattr(request, 'modelanvil_role', None))
-        return Response(detail(build))
 
 
 class ModelBuildDeploy(APIView):
