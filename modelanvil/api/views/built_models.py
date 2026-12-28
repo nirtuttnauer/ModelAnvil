@@ -8,6 +8,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modelanvil.artifacts.models import DatasetRevision
 from modelanvil.builds import homes, pipeline
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
@@ -108,9 +109,11 @@ def detail(model):
     live, scores = live_view(model, builds), scores_of(builds)
     newest = next((b for b in builds if b.status == 'completed'), None) or (builds[0] if builds else None)
     spec = ModelBuild.all_objects.values_list('spec', flat=True).get(pk=newest.pk) if newest else {}
+    datasets = {revision.pk: {'id': str(revision.revision_id), 'name': revision.dataset.name, 'version': revision.revision_no} for revision in
+                DatasetRevision.all_objects.filter(pk__in={b.dataset_revision for b in builds}, tenant_id=model.tenant_id).select_related('dataset')}
     return {**model_view(model, builds=builds, live=live, scores=scores, same_name=same_name(model, namesakes())),
             'description': spec.get('description', ''), 'labels': spec.get('labels') or [],
-            'versions': [version_view(build, live, scores) for build in builds]}
+            'versions': [{**version_view(build, live, scores), 'dataset_version': datasets.get(build.dataset_revision)} for build in builds]}
 
 
 class BuiltModels(APIView):

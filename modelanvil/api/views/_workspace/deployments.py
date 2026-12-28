@@ -118,7 +118,7 @@ class DeploymentViewSet(TenantScopedViewSet):
         """Deploy in one step: create the name, or point an existing name at this version."""
         from modelanvil.runners import deployments
         from modelanvil.runners.capabilities import model_capabilities
-        from modelanvil.builds import history
+        from modelanvil.builds import history, homes
         from modelanvil.builds.pipeline import maker, unproven_outcome
         self._require_engineer()
         data = request.data if isinstance(request.data, dict) else {}
@@ -126,6 +126,9 @@ class DeploymentViewSet(TenantScopedViewSet):
         if unknown:
             raise serializers.ValidationError('Unsupported deployment fields: ' + ', '.join(sorted(unknown)))
         version = self._chat_version(data.get('model_version'))
+        if getattr(request.auth, 'agent_grant', None) and homes.is_next_version(version):
+            raise serializers.ValidationError({'model_version': 'This is a next version of a model, and a person chooses when it goes live. '
+                                                                'Show them the comparison and ask them to open the model in ModelAnvil.'})
         if (data.get('system_prompt') or '').strip() and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
             raise serializers.ValidationError({'system_prompt': 'This model answers one plain prompt; leave the system prompt empty.'})
         build = maker(version)

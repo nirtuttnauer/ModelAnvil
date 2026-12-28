@@ -20,6 +20,8 @@ Each decision about a build is one event, also when the same request is sent twi
 | Approve the blind test | `model_build.approve_test` |
 | Carry on after a problem | `model_build.resume` |
 | Cancel | `model_build.cancel` |
+| Keep the version that is live instead of a new one | `model_build.keep_current` |
+| Compare a finished version again, after another one went live | `model_build.compare_again` |
 | Put into use, by a person or by the build itself | `deployment.deploy`, with `model_build` |
 
 Every one of them holds `teacher` (which model writes the examples) and `destination`: `this_computer`, or the provider and address that receive the text, and which parts it receives. A build whose owner chose to skip the review has no approval event; its start event says `"review": "skip"`.

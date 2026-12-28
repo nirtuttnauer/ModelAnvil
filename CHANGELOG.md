@@ -6,6 +6,10 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
+
 ### Changed
 
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
@@ -50,6 +54,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- A model can learn from its mistakes. Corrections from the Inbox now belong to the model that gave the answer, and the API builds its next version from them: a plan first shows what is new, what stays and which corrections contradict earlier rows, and nothing starts before those are settled. The new version trains on the earlier rows plus the chosen corrections, and is scored against the version that is live, on the same blind test. It never goes live by itself. When a person chooses it, it must answer a test case first, and the name, keys and settings your apps use stay the same. See [Next versions](docs/engineering/next-versions.md). (385)
 - Model memory is on for everyone. Each time a deployment starts serving another version, ModelAnvil writes down which version it was, when and how it went live, who did it, what it was trained on and its test scores. For a version that learned from the Failure inbox it also keeps up to 12 of those questions and answers, each cut to 200 characters. That text is kept for the project's retention period (30 days unless you change it), counted from the moment the version went live, and is then removed. The other facts stay until the deployment is deleted, up to 100 entries. A deployment that was already live starts with the version it served. The setting `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY` is gone and can be removed. (389)
 - A clean-up service keeps the time limits of reported failures, model memory, measurements, saved answers, app feedback and unfinished uploads. It runs in the desktop app and beside `run_local`, and as the `cleanup` service of the Docker setups. Settings > Privacy and data shows when it last ran and whether that worked. A server with its own setup should run `manage.py run_cleanup --loop` next to the API. A shorter time limit now also applies to failures that are already stored. The first clean-up after this update removes everything that is already past its limit, so raise the limit first to keep measurements and model memory text. Reported failures keep the date they were stored with. (384)
 - The audit history has an event for every decision about a build: start, approve, resume, cancel and put into use, with the teacher and who receives the text. Saved events stay as written; one retention command removes old ones and says so in the history, and `manage.py check_audit_history` checks it. [Audit history](docs/engineering/audit-history.md) says what the history does and does not prove. (390)

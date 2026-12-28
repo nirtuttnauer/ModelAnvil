@@ -17,6 +17,7 @@ import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
+import { built } from './areas/built.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -46,6 +47,7 @@ export const de: Messages = {
   'nav.budgets': 'Budgets', 'desc.budgets': 'Nutzung, Reservierungen und Ausgaberichtlinien.',
   'nav.plugins': 'Plugins', 'desc.plugins': 'Füge Tools, Rezepte, Metriken und Panels aus Plugins hinzu, jedes in seiner eigenen Sandbox.',
   'nav.audit': 'Audit-Log', 'desc.audit': 'Sehen, wer in diesem Workspace was geändert hat.',
+  'nav.model': 'Dein Modell', 'desc.model': 'Wie gut es ist, ob es live ist und was als Nächstes kommt.',
   'nav.resources': 'Ressourcendetails', 'desc.resources': 'Eine exakte Version, ihre Belege und die nächsten Schritte.',
   'nav.runs': 'Laufdetails', 'desc.runs': 'Ein Lauf von Anfang bis Ende: was trainiert wurde, wie es lief und was als Nächstes zu tun ist.',
   'navgroup.context': 'Kontext', 'navgroup.operations': 'Betrieb',
@@ -386,7 +388,7 @@ export const de: Messages = {
   ...column(report, 3),
   ...column(describe, 3), ...column(own, 3),
   ...column(backup, 3),
-  ...column(build, 3),
+  ...column(build, 3), ...column(built, 3),
   ...column(passport, 3),
   ...column(live, 3), ...column(menu, 3),
 };
