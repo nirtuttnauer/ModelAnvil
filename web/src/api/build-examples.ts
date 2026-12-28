@@ -6,7 +6,7 @@ import type { LabelDifference, SpecTask } from './model-spec.ts';
 import type { TrainingColumnMapping } from './training-dataset.ts';
 
 export type ExampleRow = { row: number; input: string; answer: string; copy_of?: number };
-export type ExampleAction = { kind: 'exclude'; rows: number[] } | { kind: 'merge'; labels: string[]; into: string } | { kind: 'add_rows' } | { kind: 'none' };
+export type ExampleAction = { kind: 'exclude'; rows: number[] } | { kind: 'merge'; labels: string[]; into: string } | { kind: 'add_rows' } | { kind: 'replace' };
 export type ExampleCheck = {
   code: string; severity: 'blocking' | 'warning' | 'note'; count: number; rows: number[]; message: string; action: ExampleAction;
   /** Rows to show. Contradictions come in groups, to read side by side. */
