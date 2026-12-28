@@ -6,10 +6,11 @@ has to agree with the list.
 """
 from __future__ import annotations
 
+import os
 import sqlite3
 import tempfile
 from contextlib import closing
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 from modelanvil.ops.workspace_backup import BackupError, create
@@ -25,6 +26,9 @@ def _whole(value) -> bool:
 def _checked_path(path) -> bool:
     from modelanvil.artifacts.storage import LocalArtifactStorage
     if not isinstance(path, str) or '/' not in path or any(ord(character) < 32 for character in path) or len(path) > 1100:
+        return False
+    # On Windows a part such as "D:" points at another drive, and any other colon at a hidden stream of a file.
+    if any(PureWindowsPath(part).drive or (os.name == 'nt' and ':' in part) for part in path.split('/')):
         return False
     tenant, key = path.split('/', 1)
     try:
@@ -59,6 +63,9 @@ def read_checked_manifest(store: Store, backup_id: str) -> dict:
         raise BackupError(f'{DAMAGED}.')
     if any(name not in create.SECRET_FILES for name in manifest['secrets']):
         raise BackupError(f'{DAMAGED}.')
+    if manifest['secrets'] and not store.protected:
+        # ModelAnvil never writes one there. Somebody who knows the key could open every sign-in saved after the restore.
+        raise BackupError('This backup has no password but brings a secret key, so it was changed by someone and was refused.')
     unsafe = next((entry['path'] for entry in files if not _checked_path(entry['path'])), None)
     if unsafe is not None:
         raise BackupError(f'This backup has a file with an unsafe name ({unsafe[:120]!r}), so it was refused.')

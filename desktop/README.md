@@ -200,6 +200,20 @@ MODELANVIL_UPDATER_PUBKEY=<the variable's value> \
   python desktop/scripts/update_signature.py verify --version 0.2.1 ModelAnvil_0.2.1_amd64.deb
 ```
 
+## Backups
+
+**Settings, Back up and restore** makes a full copy of the workspace in a folder the person picks, once or every week, and restores one. The format, what is left out and how a restore stays safe are in [docs/engineering/workspace-backup.md](../docs/engineering/workspace-backup.md).
+
+A backup leaves out training software, downloaded starter models, logs, unfinished uploads, and pairings with other computers and phones. Without a password it also leaves out the secret key, so saved sign-ins have to be set up again after a restore, and anyone who can open the folder can read it.
+
+The web app can't open a folder window and can't send a folder: the endpoint refuses one. It works through files in `<data folder>/backups/`:
+
+- `request.json`, written by the backend: `choose` a folder, or `restart` to switch to a restored workspace. `src/workspace.rs` looks for it twice a second and removes it.
+- `choice.json`, written by the shell: the folder the person picked, for that one request.
+- `state.json`: the folder, the weekly schedule and how the last backup went. For a protected folder it also has the folder's key, encrypted with the installation's secret key, so the weekly backup works without the password. The password itself is never stored.
+
+A restored workspace waits in `<data folder>/restore/`. At the next start the backend moves the current one to `previous-workspaces/` and puts the restored one in place (`modelanvil/desktop_restore.py`).
+
 ## How a release is signed
 
 Building runs thousands of downloaded packages, so no build step can read a
