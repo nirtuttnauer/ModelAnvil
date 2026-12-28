@@ -2,9 +2,11 @@
 import itertools
 import json
 import re
+import tempfile
 from datetime import timedelta
 from unittest.mock import patch
 
+from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -467,6 +469,22 @@ class BuildFlowTests(TestCase):
         self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
         self.assertIn('stronger teacher', build.error)
         self.assertLessEqual(len(build.examples), 108)
+
+    def test_a_second_build_with_the_same_name_gets_its_own_dataset(self):
+        from modelanvil.agent_access import tools
+        from modelanvil.artifacts.models import Dataset
+        with tempfile.TemporaryDirectory() as root, override_settings(MODELANVIL={**settings.MODELANVIL, 'artifact_root': root}), \
+             patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
+             patch.object(tools, 'start_fine_tune', side_effect=[{'run': {'run_id': r}, 'steps': 30} for r in ('r1', 'r2', 'r3')]):
+            builds = [self.run_until(self.start(review='skip')['build_id'], step='train') for _ in range(3)]
+            for build in builds:
+                while not build.training_run:
+                    build = pipeline.advance(build.pk)
+                    self.assertEqual(build.status, 'running', build.error)
+        name = self.spec['name']
+        self.assertEqual(set(Dataset.all_objects.values_list('name', flat=True)),
+                         {f'{name} (teacher examples)', f'{name} (teacher examples 2)', f'{name} (teacher examples 3)'})
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools

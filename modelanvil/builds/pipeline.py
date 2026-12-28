@@ -369,13 +369,22 @@ def step_approve(build, ctx):
         build.status = 'waiting'
 
 
+def dataset_name(build):
+    """A free name for the build's dataset. Dataset names are unique in a workspace, but two builds may share a name."""
+    from modelanvil.artifacts.models import Dataset
+    taken = set(Dataset.all_objects.filter(tenant_id=build.tenant_id, name__startswith=f'{build.name} (teacher examples')
+                .values_list('name', flat=True))
+    names = (f'{build.name} (teacher examples{number})' for number in itertools.chain([''], (f' {n}' for n in itertools.count(2))))
+    return next(name for name in names if name not in taken)
+
+
 def step_train(build, ctx):
     from modelanvil.agent_access import tools
     from modelanvil.agent_access.tools import ToolError
     try:
         if not build.dataset_revision:
             train = [e for e in build.examples if e.get('split') == 'train']
-            uploaded = tools.upload_dataset(ctx, {'name': f'{build.name} (teacher examples)'[:200], 'content': teacher.training_jsonl(train),
+            uploaded = tools.upload_dataset(ctx, {'name': dataset_name(build), 'content': teacher.training_jsonl(train),
                                                   'validation_percent': 10, 'test_percent': 0})
             build.dataset_revision = uploaded['revision']['id']
             _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.')
