@@ -223,7 +223,7 @@ test('builder, reviewer and viewer each get their part of the same waiting blind
     await expect(who.getByRole('button', { name: 'Describe a model' })).toHaveCount(0);
     await who.locator(`a[href="#overview?build=${build.build_id}"]`).click();
   }
-  await expect(viewer.getByText('Your role can look at it but not change it.')).toBeVisible();
+  await expect(viewer.locator('p', { hasText: 'Your role can look at it but not change it.' })).toBeVisible();
   await expect(viewer.getByRole('region', { name: 'Blind test cases' }).getByRole('row')).toHaveCount(31);
   for (const button of Object.values(buttons(viewer))) await expect(button).toHaveCount(0);
   await expect(buttons(reviewer).approve).toBeVisible();
