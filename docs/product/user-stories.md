@@ -138,7 +138,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### WS-07 Celebrate milestones quietly
 **As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
 - A finished run that beat its starting point gets a one-time "smarter" reveal on the run.
-- Home shows a forge record of milestones, including a "giant slayer" milestone when a fine-tuned small model keeps up with a big one.
+- After the first training run, Home shows a forge record of milestones, including a "giant slayer" milestone when a fine-tuned small model keeps up with a big one.
 - Empty states use playful titles ("The anvil is quiet").
 - Settings > Appearance can turn fun touches off (on by default) and sounds on (off by default). Reduced motion stops all animation.
 

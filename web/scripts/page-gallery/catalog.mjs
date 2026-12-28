@@ -5,16 +5,16 @@
 export const areas = [
   { area: 'Start', pages: [
     { key: 'get-started', name: 'Get started', hash: '#get-started' },
-    { key: 'overview', name: 'Overview', story: 'modelanvil-screens--overview', route: '#overview' },
+    { key: 'overview', name: 'Home', story: 'modelanvil-screens--overview', route: '#overview' },
   ] },
   { area: 'Train a small model', pages: [
     { key: 'models-discover', name: 'Models · Discover', story: 'modelanvil-screens--models', route: '#models', steps: [{ role: 'tab', name: /Discover/ }] },
     { key: 'models-mine', name: 'Models · My models', story: 'modelanvil-screens--models', route: '#models', steps: [{ role: 'tab', name: /My models/ }] },
-    { key: 'datasets', name: 'Data Lab', story: 'modelanvil-screens--datasets', route: '#datasets' },
+    { key: 'datasets', name: 'Data', story: 'modelanvil-screens--datasets', route: '#datasets' },
     { key: 'training', name: 'Fine-tune', story: 'modelanvil-screens--training', route: '#training' },
     { key: 'run-detail', name: 'Training run', story: 'modelanvil-screens--run-detail', route: '#runs' },
     { key: 'evaluation', name: 'Evaluate', story: 'modelanvil-screens--evaluation', route: '#evaluation' },
-    { key: 'inbox', name: 'Failure inbox', hash: '#inbox', route: '#inbox' },
+    { key: 'inbox', name: 'Inbox', hash: '#inbox', route: '#inbox' },
     { key: 'releases', name: 'Release gate', story: 'modelanvil-screens--releases', route: '#releases' },
   ] },
   { area: 'Playground', pages: [

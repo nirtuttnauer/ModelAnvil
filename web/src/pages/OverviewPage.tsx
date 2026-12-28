@@ -108,7 +108,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
       {(advanced || showsWork) && <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={advanced ? onNavigate : undefined} />}
       {(advanced || showsResults) && <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={advanced ? onNavigate : undefined} />}
     </div>}
-    {!reviewOnly && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
+    {!reviewOnly && (advanced || training.length > 0) && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
     <PluginPanels token={token} placement="overview" />
     <Disclosure summary={t('overview.team')} variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
     {advanced && <p className="overview-usage">

@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Activity,
   BookOpen,
   CheckCheck,
   CircleDollarSign,
@@ -8,6 +7,7 @@ import {
   Database,
   FileCode,
   Flame,
+  House,
   Inbox as InboxIcon,
   Layers3,
   Library,
@@ -60,7 +60,7 @@ export type Page =
   | 'Resource Detail';
 
 export const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: string }[] = [
-  { name: 'Overview', icon: Activity, endpoint: '/api/v1/health/' },
+  { name: 'Overview', icon: House, endpoint: '/api/v1/health/' },
   { name: 'Get Started', icon: Sparkles, endpoint: '/api/v1/health/' },
   { name: 'Dataset Bank', icon: Library, endpoint: '/api/v1/dataset-bank/sources/' },
   { name: 'Datasets', icon: Database, endpoint: '/api/v1/datasets/' },
