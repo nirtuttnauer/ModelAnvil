@@ -227,6 +227,13 @@ print(json.dumps({"token": decrypt_token(HubCredential.all_objects.get().token_c
         self.assertEqual(run_in(self.target, self.LOOK), before)
 
 
+def altered(path, at):
+    """Change one byte to another one. Protected files are random, so writing a fixed byte could write the same one."""
+    data = bytearray(path.read_bytes())
+    data[at] ^= 0xff
+    path.write_bytes(data)
+
+
 class DamagedBackupTests(RestoreCase):
     def refused(self, reason, password=None):
         """Both the check and the restore say why, and leave nothing behind."""
@@ -250,7 +257,7 @@ class DamagedBackupTests(RestoreCase):
     def test_stored_files(self):
         for password in (None, PASSWORD):
             for name, change in {
-                'altered': lambda path: path.write_bytes(path.read_bytes()[:-9] + b'x' + path.read_bytes()[-8:]),
+                'altered': lambda path: altered(path, -9),
                 'cut short': lambda path: path.write_bytes(path.read_bytes()[:-1000]),
                 'longer': lambda path: path.write_bytes(path.read_bytes() + b'more'),
                 'missing': lambda path: path.unlink(),
@@ -265,7 +272,7 @@ class DamagedBackupTests(RestoreCase):
             for size in (-5000, 5000):
                 with self.subTest(size=size, protected=bool(password)):
                     path = self.fresh(password) / f'{create.DATABASE}{".enc" if password else ""}'
-                    path.write_bytes(path.read_bytes()[:size] if size < 0 else path.read_bytes()[:-1] + b'x')
+                    path.write_bytes(path.read_bytes()[:size]) if size < 0 else altered(path, -1)
                     self.refused('database', password)
 
     def test_a_wrong_password(self):
