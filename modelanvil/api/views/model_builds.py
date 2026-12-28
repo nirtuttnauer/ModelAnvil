@@ -207,6 +207,8 @@ class BuildExamplesEdit(APIView):
         record_audit('dataset.edit', 'dataset_revision', made.revision_id,
                      input_snapshot={'parent_revision': str(revision.revision_id), 'excluded': len(exclude), 'renamed': len(rename)})
         return Response({'source': examples.source_of(made), 'previous': str(revision.revision_id), 'changed': len(exclude) or len(rename)}, status=201)
+
+
 class BlindTestVersions(APIView):
     """GET the approved blind tests of this project, newest first. A new build can use one again with ``test_version``."""
     permission_classes = [permissions.IsAuthenticated, TenantRBAC]

@@ -2,6 +2,9 @@
 
 Reading, checking, splitting, saving and scoring are the real thing. Only what needs a GPU is replaced: the "trained
 model" answers with the label of the training row most like the message, so it knows nothing but the rows it was given.
+
+``e2e_builds.py runserver ...`` runs the API instead. Reading a build moves its quick steps along in the API's own
+process, which has no stand-ins and would ask for the real trainer, so there only the runner above moves builds.
 """
 import os
 from pathlib import Path
@@ -14,8 +17,6 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
 
 
 def main():
-    import django
-    django.setup()
     from django.db import close_old_connections
     from modelanvil.agent_access import tools
     from modelanvil.api.resource_inspection import prepared_manifest
@@ -55,5 +56,14 @@ def main():
             time.sleep(0.5)
 
 
+def serve():
+    from django.core.management import execute_from_command_line
+    from modelanvil.builds import pipeline
+    with patch.object(pipeline, 'advance', return_value=None):
+        execute_from_command_line(sys.argv)
+
+
 if __name__ == '__main__':
-    main()
+    import django
+    django.setup()
+    serve() if len(sys.argv) > 1 else main()
