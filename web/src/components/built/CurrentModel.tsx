@@ -1,30 +1,29 @@
 import { useState } from 'react';
-import { MessageSquare } from 'lucide-react';
-import { Button, LinkButton, Notice, Section, When } from '../ui';
+import { Button, Notice, Section, When } from '../ui';
 import { errorMessage } from '../../api/client';
 import { joinBuiltModel, modelHash, type BuiltModelDetail, type BuiltVersion } from '../../api/built-models';
 import { isActive } from '../../api/model-builds';
-import { handoffHash } from '../../api/resource-routes';
 import { t } from '../../i18n';
+import { TryModel } from './TryModel';
 import { useReviewOnly } from '../access/Access';
 
 /** What apps get when they call this model, in one sentence, and what a newer version means for them. */
-export function CurrentModel({ model, shown }: { model: BuiltModelDetail; shown: BuiltVersion }) {
+export function CurrentModel({ model, shown, token, onAsked }: { model: BuiltModelDetail; shown: BuiltVersion; token: string; onAsked(message: string): void }) {
   const reviewOnly = useReviewOnly();
   const { live, current, latest } = model, liveVersion = live?.version ?? null;
   const sentence = live ? liveVersion ? t('built.current.live', { version: liveVersion, name: live.name }) : t('built.current.other', { name: live.name, model: live.model_name })
     : current ? t('built.current.ready', { version: current.version }) : t(latest && isActive(latest.status) ? 'built.current.first' : 'built.current.none');
   const newer = liveVersion && latest && latest.version > liveVersion && (latest.status === 'failed' ? 'failed' : isActive(latest.status) ? 'active' : null);
   // The open version when it can answer, else the one apps get.
-  const answering = shown.status === 'completed' && shown.model_version_id ? shown : current?.model_version_id ? current : null;
+  const able = (version?: BuiltVersion | null) => version?.model_version_id && version.request ? version : null;
+  const answering = able(shown) ?? able(model.versions.find(version => version.version === current?.version));
   // A version that needs a person, or one proven better that is not live yet, has its own main action below.
   const elsewhere = shown.status === 'waiting' || shown.status === 'failed' || (shown.evaluation?.outcome === 'better' && !shown.live && !live);
   return <Section title={t('built.current')} variant="card">
     <p className="model-current">{sentence} {live?.since && <span className="muted">{(() => { const [before, after] = t('built.current.since', { when: '\u0000' }).split('\u0000'); return <>{before}<When value={live.since} />{after}</>; })()}</span>}</p>
     {newer && <Notice tone={newer === 'failed' ? 'caution' : 'info'} as="p">{t(`built.newer.${newer}`, { version: latest!.version, live: liveVersion! })}
       {latest!.version !== shown.version && <> <a href={modelHash(model.model_id, latest!.version)}>{t('built.open', { version: latest!.version })}</a></>}</Notice>}
-    {answering && !reviewOnly && <div data-ui="actions"><LinkButton variant={elsewhere ? 'secondary' : 'primary'} href={handoffHash('chat', 'model-version', answering.model_version_id!)}>
-      <MessageSquare size={16} aria-hidden="true" />{t('built.try', { version: answering.version })}</LinkButton></div>}
+    {answering && !reviewOnly && <TryModel key={`${answering.build_id} ${answering.live}`} model={model} version={answering} token={token} primary={!elsewhere} onAsked={onAsked} />}
   </Section>;
 }
 

@@ -21,6 +21,21 @@ change in the app. Rolling back moves the name to the previous model.
 - Names are 1–48 lowercase letters, digits and dashes and are unique per project.
   The last 20 changes are kept in `history`.
 
+## On the page of a built model
+
+The page of a model that a build made (`#model/<id>`) has the same three things without a separate form:
+
+- **Try it** sends one message the way the blind test did: the bare message, temperature 0 and room for the longest
+  expected answer. A live version is asked by the name apps call, any other version by its ID. A model that sorts shows
+  its label, and the page says which version answered (from `X-ModelAnvil-Deployment`).
+- **Use it in an app** shows the address, the model name and a Python or curl request with those same settings. Creating
+  a key is a separate step because its secret is shown once. The browser never stores it.
+- **Change the live version** lists the last changes and goes back to the version before after one confirmation. When no
+  earlier version was live under the name, the button is off and says so.
+
+A build that puts its version live also saves those settings as the deployment's defaults, so an app that leaves them out
+gets the tested behaviour. `GET /api/v1/built-models/<id>/` returns them as `versions[].request`.
+
 ## Inbox: bad answers become fixes or tests
 
 Every bad answer a deployed model gives can go to the project's failure inbox

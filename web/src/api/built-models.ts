@@ -10,6 +10,7 @@ export type BuiltVersion = {
   model_version_id: string | null; training_run: string | null; dataset_revision: number | null; test_version: TestUsed | null;
   /** The blind-test result; missing in lists for versions that are neither the current nor the newest one. */ evaluation?: BuildEvaluation | null;
   /** Only on one model's page: the exact examples it learned from, or null when they are gone. */ dataset_version?: { id: string; name: string; version: number } | null;
+  /** Only on one model's page, for a finished version: how its blind test asked it. */ request?: { max_tokens: number; temperature: number } | null;
 };
 /** What apps get. `version` is null when someone pointed the name at a model that is not one of these versions. */
 export type LiveState = { deployment_id: string; name: string; version: number | null; model_version_id: string; model_name: string; since: string | null;

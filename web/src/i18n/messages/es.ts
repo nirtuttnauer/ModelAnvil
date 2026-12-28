@@ -18,6 +18,7 @@ import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -387,7 +388,7 @@ export const es: Messages = {
   ...column(report, 2),
   ...column(describe, 2), ...column(own, 2),
   ...column(backup, 2),
-  ...column(build, 2), ...column(built, 2),
+  ...column(build, 2), ...column(built, 2), ...column(use, 2),
   ...column(passport, 2),
   ...column(live, 2), ...column(menu, 2),
 };
