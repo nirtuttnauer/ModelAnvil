@@ -20,6 +20,10 @@ class BuildToolTests(AgentAccessTestCase):
         cache.clear()  # registration is rate limited per address, and every test here connects
         self._grants = {}
         training_allowance(self.tenant.pk, allow_new=True)
+        # What a build needs from the computer has its own tests (builds/test_needs.py).
+        ready = mock.patch("modelanvil.builds.pipeline.check_start", return_value=[])
+        ready.start()
+        self.addCleanup(ready.stop)
 
     def call(self, name, arguments, scopes=TRAIN):
         if scopes not in self._grants:
@@ -104,17 +108,17 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertNotIn("test_cases", approved)
 
     def test_an_agent_scores_a_second_model_on_the_same_test(self):
-        first = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        first = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         ModelBuild.all_objects.filter(build_id=first["build_id"]).update(
             status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
         version = self.data(self.call("approve_model_build", {"build_id": first["build_id"]}))["test_version"]
         self.assertEqual((version["version"], version["cases"], version["used"]), (1, 1, 0))
-        second = self.data(self.call("start_model_build", {"spec": self.spec(), "test_version": version["id"]}))
+        second = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "test_version": version["id"]}))
         self.assertEqual((second["step"], second["test_version"]["id"]), ("approve", version["id"]))
-        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "test_version": "../x"})["isError"])
+        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "test_version": "../x"})["isError"])
 
     def test_an_agent_passes_on_a_correction_and_then_asks_for_approval(self):
-        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         cases = [{"input": f"message {n}", "expected": "billing", "target": "billing", "author": "teacher"} for n in range(3)]
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(status="waiting", step="approve", test_cases=cases)
         change = lambda **arguments: self.call("change_build_test_case", {"build_id": started["build_id"], **arguments})  # noqa: E731

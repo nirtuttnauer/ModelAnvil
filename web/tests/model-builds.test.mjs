@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { build as texts } from '../src/i18n/messages/areas/build.ts';
-import { approveBuild, buildHash, buildLine, buildProgress, elapsedMinutes, isActive, overnightBuilds, percent, startBuild, deployBuildAnyway } from '../src/api/model-builds.ts';
+import { approveBuild, buildHash, buildLine, buildProgress, buildTimes, elapsedMinutes, isActive, overnightBuilds, percent, startBuild, deployBuildAnyway } from '../src/api/model-builds.ts';
 
 test('progress counts finished and skipped steps', () => {
   const steps = ['done', 'skipped', 'running', 'pending'].map((state, i) => ({ id: String(i), title: '', state, note: '', started_at: null, finished_at: null }));
@@ -15,6 +15,15 @@ test('helpers', () => {
   assert.equal(elapsedMinutes(null, null), null);
   assert.equal(isActive('waiting'), true);
   assert.equal(isActive('completed'), false);
+});
+
+test('working and waiting time are shown apart, and old builds have neither', () => {
+  assert.deepEqual(buildTimes({ worked_seconds: 2531, waited_seconds: 3910 }), { worked: 42 * 60_000, waited: 65 * 60_000 });
+  assert.deepEqual(buildTimes({ worked_seconds: 12, waited_seconds: 40 }), { worked: 12_000, waited: 0 });
+  assert.deepEqual(buildTimes({ worked_seconds: 0, waited_seconds: null }), { worked: 0, waited: 0 });
+  assert.equal(buildTimes({ worked_seconds: null, waited_seconds: null }), null);
+  assert.equal(buildTimes({}), null);
+  for (const key of ['build.worked', 'build.waited']) assert.equal(texts[key].filter(row => row.includes('{time}')).length, 4);
 });
 
 test('starting and approving post to the build endpoints', async () => {

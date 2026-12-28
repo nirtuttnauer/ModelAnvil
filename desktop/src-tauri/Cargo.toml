@@ -20,6 +20,8 @@ serde_json = "1"
 url = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
+# 2.8 reports a click on a notification on every desktop system.
+tauri-plugin-notification = "2.8"
 tokio = { version = "1", features = ["time"] }
 
 [profile.release]

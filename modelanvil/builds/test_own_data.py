@@ -260,6 +260,11 @@ class OwnBuildTests(TestCase):
         self.client = self.client_for(self.project)
         training_allowance(self.tenant.pk, allow_new=True)
         self.items = [(message(n), LABELS[n % 3]) for n in range(200)]
+        # What a build needs from the computer has its own tests (test_needs.py), and one here.
+        self.check_start = pipeline.check_start
+        for name, value in (('check_start', []), ('wait_for_disk', None)):
+            patcher = patch.object(pipeline, name, return_value=value)
+            patcher.start(); self.addCleanup(patcher.stop)
 
     def new_project(self, slug):
         return Project.all_objects.create(tenant_id=self.tenant.pk, team=self.team, name=slug, slug=slug)
@@ -365,13 +370,20 @@ class OwnBuildTests(TestCase):
             self.assertEqual(self.run_build(build_id, self.models(), until='failed').step, 'train')
         self.post(f'model-builds/{build_id}/resume', {})
         self.run_build(build_id, self.models())
-        self.assertRegex(self.trained_on.dataset.name, r'\(training rows \w{6}, 2\)$')
+        self.assertRegex(self.trained_on.dataset.name, r'\(training rows, build \w{8}-\w{8}\) 2$')
 
     def test_no_chat_model_is_needed_when_labels_are_full(self):
         """``pick_teacher`` is the real one and no chat model exists, so asking for a teacher would fail the build."""
         with patch.object(pipeline, 'pick_teacher', side_effect=AssertionError('a teacher was asked for')):
             build = self.start(self.upload()['id'])
+        self.assertEqual((build['teacher_choice']['where'], build['plan']['teacher']), ('nobody', None))
         self.run_build(build['build_id'], self.models())
+
+    def test_rows_that_turn_out_too_few_stop_the_build_when_nobody_was_chosen(self):
+        saved = ModelBuild.all_objects.get(build_id=self.start(self.upload()['id'])['build_id'])
+        saved.result = {'split': {'fill': {'bugs': 2}}}
+        with self.assertRaisesMessage(pipeline.StepError, 'too few rows to train on (bugs: 2 more). Nothing was sent to a teacher model'):
+            pipeline.pick_teacher(None, saved)
 
     def test_the_teacher_fills_only_short_labels_and_sees_no_row(self):
         self.items = [(message(n), LABELS[n % 2]) for n in range(200)] + [(message(300 + n), 'other') for n in range(4)]
@@ -379,7 +391,7 @@ class OwnBuildTests(TestCase):
         known = self.truth()
         models = self.models(teacher=fake_chat())
         models['trained'] = lambda messages, *args: known.get(messages[-1]['content']) or written.sub(r'\1', messages[-1]['content'])
-        started = self.start(self.upload()['id'])
+        started = self.start(self.upload()['id'], teacher_model='this_computer')
         self.assertIn('never your rows', next(step for step in started['plan']['steps'] if step['id'] == 'write')['detail'])
         build = self.run_build(started['build_id'], models)
         split = build.result['split']
@@ -430,9 +442,22 @@ class OwnBuildTests(TestCase):
 
     def test_short_labels_without_a_chat_model_stop_early_with_a_way_on(self):
         self.items = [(message(n), LABELS[n % 2]) for n in range(100)] + [(message(300), 'other')]
-        build = self.run_build(self.start(self.upload()['id'])['build_id'], self.models(), until='failed')
+        build = self.run_build(self.start(self.upload()['id'], teacher_model='this_computer')['build_id'], self.models(), until='failed')
         self.assertEqual(build.step, 'write')
         self.assertIn('other: 7 more', build.error)
+
+    def test_the_check_before_the_start_asks_for_a_teacher_only_when_rows_are_missing(self):
+        body = {'description': 'Sort support tickets for our team', 'review': 'skip'}
+        room = patch.object(pipeline.needs, '_free', return_value=(1, 100 * pipeline.needs.GB))
+        with patch.object(pipeline, 'check_start', self.check_start), room:
+            started = self.post('model-builds', {**body, 'dataset_revision': self.upload()['id']}, 201)
+            build = self.run_build(started['build_id'], self.models())
+            self.assertFalse(pipeline.needs_teacher(build))
+            self.items = [(message(n), LABELS[n % 2]) for n in range(100)] + [(message(300), 'other')]
+            short = {**body, 'dataset_revision': self.upload(name='short')['id']}
+            self.assertIn('Choose who writes the examples', json.dumps(self.post('model-builds', short, 400)))
+            refused = self.post('model-builds', {**short, 'teacher_model': 'this_computer'}, 400)
+        self.assertIn('there is no chat model here', json.dumps(refused))
 
     def test_every_format_and_a_saved_version_start_a_build(self):
         objects = [{'prompt': text, 'response': answer} for text, answer in self.items]
@@ -490,7 +515,7 @@ class OwnBuildTests(TestCase):
 
     def test_different_labels_must_be_settled_first(self):
         revision = self.upload()
-        body = {'spec': spec_for(('billing', 'bugs', 'refunds')), 'dataset_revision': revision['id'], 'review': 'skip'}
+        body = {'spec': spec_for(('billing', 'bugs', 'refunds')), 'dataset_revision': revision['id'], 'review': 'skip', 'teacher_model': 'this_computer'}
         self.assertIn('other (66)', json.dumps(self.post('model-builds', body, 400)))
         planned = self.post('model-specs/draft', {'spec': body['spec'], 'dataset_revision': revision['id']})
         self.assertEqual(planned['examples']['difference']['only_in_description'], ['refunds'])

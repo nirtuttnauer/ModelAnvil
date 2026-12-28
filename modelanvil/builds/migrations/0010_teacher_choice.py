@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("builds", "0006_own_examples"),
+        ("builds", "0009_notices"),
     ]
 
     operations = [
