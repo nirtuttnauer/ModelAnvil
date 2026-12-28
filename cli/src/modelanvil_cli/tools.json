@@ -1685,6 +1685,7 @@
      },
      "deploy": {
       "default": "never",
+      "description": "if_better is refused for the next version of a model that already has one: a person compares it with the live version and chooses.",
       "enum": [
        "never",
        "if_better"
@@ -1698,7 +1699,7 @@
       "type": "string"
      },
      "model": {
-      "description": "Id of the model this is the next version of (model.id of an earlier build), when the person says so. Left out, the build starts a new model, also when the name is the same.",
+      "description": "Id of the model this is the next version of (model.id of an earlier build), when the person says so. It is then compared with the live version. Left out, the build starts a new model, also when the name is the same.",
       "format": "uuid",
       "type": "string"
      },

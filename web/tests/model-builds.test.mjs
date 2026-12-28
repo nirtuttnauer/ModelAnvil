@@ -69,7 +69,7 @@ test('scorecard lines say what happened or what is needed', () => {
     assert.deepEqual(buildLine(made('a', 'completed', 'x', { evaluation, deployment })), { kind: 'verdict', verdict: outcome, trained, base: 4, cases, deployment });
   }
   assert.deepEqual(buildLine(made('a', 'completed', 'x')), { kind: 'finished' });
-  assert.equal(buildHash('a b'), '#training?tab=configure&build=a%20b');
+  assert.equal(buildHash('a b'), '#model?build=a%20b');
 });
 
 test('each outcome has its own sentence, reason and next action in four languages', () => {

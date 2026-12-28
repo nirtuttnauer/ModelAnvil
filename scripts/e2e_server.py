@@ -25,12 +25,15 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 MANAGE = str(ROOT / 'manage.py')
 E2E_BUILDS = str(ROOT / 'scripts' / 'e2e_builds.py')
+E2E_MODELS = str(ROOT / 'scripts' / 'e2e_models.py')
 # Two installed providers so the blind side-by-side comparison has two models.
 PROVIDERS = {'echo': ('E2E echo provider', 'e2e-echo-1', 'Echo'), 'second': ('E2E second provider', 'e2e-second-1', 'Second')}
 
 
 # A workspace of its own for model builds, so a build never shows up on the bootstrap workspace's screens.
 BUILDS_KEY = 'mkv_e2e_builds_owner_key_1234567890'
+# Another one with models that finished builds made (scripts/e2e_models.py).
+MODELS_KEY = 'mkv_e2e_models_owner_key_1234567890'
 
 
 OPENINGS = {
@@ -152,6 +155,7 @@ def main():
         f'ApiKey.objects.create(tenant=t, name="Builds owner", role="owner", secret_hash=hash_api_key("{BUILDS_KEY}")); '
         'training_allowance(t.pk, allow_new=True); '
         'print(json.dumps({"tenant": str(t.pk), "project": str(p.pk)}))'), env=env, capture=True).strip().splitlines()[-1])
+    subprocess.run([sys.executable, E2E_MODELS, MODELS_KEY], cwd=ROOT, env=env, check=True)
     endpoint = f'http://127.0.0.1:{provider.server_port}/v1/chat/completions'
     providers = {slug: {'name': name, 'endpoint': endpoint, 'model': upstream, 'credential_id': 'e2e'} for slug, (name, upstream, _) in PROVIDERS.items()}
     scopes = {key: (scope, providers), f'{builds["tenant"]}:{builds["project"]}': (builds, {'echo': {**providers['echo'], 'name': 'E2E teacher'}})}

@@ -10,6 +10,7 @@ from django.test.utils import CaptureQueriesContext
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from modelanvil.artifacts.models import Dataset, DatasetRevision
 from modelanvil.builds import homes, pipeline
 from modelanvil.builds.models import BuiltModel, ModelBuild
 from modelanvil.builds.test_blind_test import BlindTestCase
@@ -207,6 +208,7 @@ class OldBuildsTests(TransactionTestCase):
         self.deployment('hand-made', by_run)
         self.deployment('mover', other)  # pointed at an imported model by hand
         self.move(self.after)
+        self.move(None)  # the checks below read the records as they are today
         homes.give_homes(apps)  # a second run
         self.assertEqual(BuiltModel.all_objects.count(), len(builds))
         found = {key: ModelBuild.all_objects.select_related('model__deployment').get(pk=build.pk) for key, build in builds.items()}
@@ -367,6 +369,24 @@ class JoinTests(HomesCase):
         self.assertEqual(self.client.post(f'{URL}{model.model_id}/join/', {'model': 'x'}, format='json').status_code, 400)
         self.assertEqual(BuiltModel.all_objects.count(), 4)
 
+    def test_deleting_one_version_leaves_the_others_as_they_were(self):
+        examples = Dataset.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Ticket examples')
+        shared = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=examples, revision_no=1, manifest_digest='0' * 64)
+        (one, _), (two, _), (three, _) = (self.trained(f'run-{n}') for n in (1, 2, 3))
+        first = self.build(output_version=one, dataset_revision=shared.pk, examples=[{'input': 'Hi'}])
+        gone = self.build(model=first.model, output_version=two, dataset_revision=shared.pk, passed=(0, 1))
+        self.build(model=first.model, output_version=three, dataset_revision=shared.pk)
+        self.deploy(one, 'sorter')
+        before = self.open(first.model)
+        gone.delete()
+        after = self.open(first.model)
+        self.assertEqual(after['versions'], [version for version in before['versions'] if version['version'] != 2])
+        self.assertEqual((after['live'], after['current']), (before['live'], before['current']))
+        first.refresh_from_db()
+        self.assertEqual(first.examples, [{'input': 'Hi'}])
+        self.assertEqual(ModelVersion.all_objects.filter(pk__in=(one.pk, three.pk)).count(), 2)
+        self.assertTrue(DatasetRevision.all_objects.filter(pk=shared.pk).exists())
+
     def test_only_an_empty_model_without_a_deployment_is_removed(self):
         version, _ = self.trained('run-1')
         first = self.build(output_version=version)
@@ -415,6 +435,21 @@ class ReadingTests(HomesCase):
         build.result['cases'][0]['input'] = 'SECRET-ANSWER'
         build.save()
         self.assertNotIn('SECRET', str(self.open(build.model)) + str(self.queries()[1]))
+
+    def test_the_page_names_the_exact_examples_a_version_learned_from(self):
+        examples = Dataset.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Ticket examples')
+        used = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=examples, revision_no=3, manifest_digest='0' * 64)
+        one = self.build(dataset_revision=used.pk)
+        self.build(model=one.model, status='failed', dataset_revision=999_999)  # deleted since
+        self.assertEqual([version['dataset_version'] for version in self.open(one.model)['versions']],
+                         [None, {'id': str(used.revision_id), 'name': 'Ticket examples', 'version': 3}])
+
+    def test_the_model_registry_says_which_models_a_build_made(self):
+        made, _ = self.trained('made-by-a-build')
+        self.trained('plain-run')
+        self.build(output_version=made)
+        listed = self.client.get('/api/v1/models/').json()['results']
+        self.assertEqual({model['name']: model['built'] for model in listed}, {'made-by-a-build': True, 'plain-run': False})
 
     def test_records_of_another_project_never_appear(self):
         other = Project.all_objects.create(tenant_id=self.tenant.pk, team=self.project.team, name='Other', slug='other')

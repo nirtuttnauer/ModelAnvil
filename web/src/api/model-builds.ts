@@ -18,7 +18,7 @@ export type BuildCase = { id: string; input: string; expected: string; target: s
 export type TestVersion = { id: string; name: string; model: string; version: number; cases: number; task: string; metric: string; labels: string[]; digest: string;
   approved_by: { name?: string; agent?: string }; approved_at: string | null; /** How many models it has scored. */ used: number; add_fresh_cases: boolean };
 export type BuildSummary = {
-  build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
+  build_id: string; name: string; /** The model this build is a version of. */ model: { id: string; name: string; version: number }; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
   /** Seconds the build worked, and seconds it was asleep, waiting or stopped. Null for builds from before this was counted. */
   worked_seconds?: number | null; waited_seconds?: number | null;
@@ -67,7 +67,7 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; dataset_revision?: string | number; test_version?: string }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; dataset_revision?: string | number; test_version?: string; /** Make the next version of this model instead of a new one. */ model?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
 }
 export function listTestVersions(token: string, signal?: AbortSignal) {
@@ -153,10 +153,13 @@ export function elapsedMinutes(start: string | null, end: string | null, now = D
   return Number.isFinite(from) && Number.isFinite(to) ? Math.max(1, Math.round((to - from) / 60000)) : null;
 }
 
-/** Link that opens a build on Fine-tune > Configure, or for reviewers and viewers, who do not have that page, on Overview. */
-export const buildHash = (id: string, reviewOnly = false) => `${reviewOnly ? '#overview?' : '#training?tab=configure&'}build=${encodeURIComponent(id)}`;
-/** The build an Overview link names, or an empty string. */
-export const overviewBuild = (hash: string) => /^#overview\?/.test(hash) ? new URLSearchParams(hash.split('?')[1]).get('build') ?? '' : '';
+/** Link that opens a build on the page of its model. The page looks the model up and keeps its own address (api/built-models.ts). */
+export const buildHash = (id: string) => `#model?build=${encodeURIComponent(id)}`;
+/** Older links opened a build on Fine-tune or on Overview: the address that opens it now, or null for any other link. */
+export function movedBuildLink(hash: string): string | null {
+  const id = /^#(training|overview)\?/.test(hash) ? new URLSearchParams(hash.slice(hash.indexOf('?') + 1)).get('build') : null;
+  return id ? buildHash(id) : null;
+}
 
 const DAY = 24 * 60 * 60 * 1000;
 const NEEDS_YOU: BuildStatus[] = ['waiting', 'failed'];

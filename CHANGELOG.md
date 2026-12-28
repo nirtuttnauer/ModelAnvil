@@ -6,6 +6,10 @@ Numbers in parentheses are pull requests.
 
 ## [Unreleased]
 
+### Added
+
+- Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
+
 ### Changed
 
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
@@ -50,6 +54,7 @@ Numbers in parentheses are pull requests.
 ### Added
 
 - The audit history also shows changes to who may do what: creating, changing and deleting an API key, inviting someone, accepting or withdrawing an invitation, giving, changing or removing a role in the workspace, a team or a project, and access between projects. Events hold roles and ids, not addresses or key values. (392)
+- A model can learn from its mistakes. Corrections from the Inbox now belong to the model that gave the answer, and the API builds its next version from them: a plan first shows what is new, what stays and which corrections contradict earlier rows, and nothing starts before those are settled. The new version trains on the earlier rows plus the chosen corrections, and is scored against the version that is live, on the same blind test. It never goes live by itself. When a person chooses it, it must answer a test case first, and the name, keys and settings your apps use stay the same. See [Next versions](docs/engineering/next-versions.md). (385)
 - A clean-up service keeps the time limits of reported failures, model memory, measurements, saved answers, app feedback and unfinished uploads. It runs in the desktop app and beside `run_local`, and as the `cleanup` service of the Docker setups. Settings > Privacy and data shows when it last ran and whether that worked. A server with its own setup should run `manage.py run_cleanup --loop` next to the API. A shorter time limit now also applies to failures that are already stored. The first clean-up after this update removes everything that is already past its limit, so raise the limit first to keep measurements and model memory text. Reported failures keep the date they were stored with. (384)
 - The audit history has an event for every decision about a build: start, approve, resume, cancel and put into use, with the teacher and who receives the text. Saved events stay as written; one retention command removes old ones and says so in the history, and `manage.py check_audit_history` checks it. [Audit history](docs/engineering/audit-history.md) says what the history does and does not prove. (390)
 - Every build belongs to one model and has a version number. The API lists your models with each version's score, its test and which one is live, lets you rename a model without changing the name your apps call, and joins two models when you say they are the same. Builds you already have each get their own model and keep their score and deployment. Start a build with `model` to make it the next version; agents can too. (382)

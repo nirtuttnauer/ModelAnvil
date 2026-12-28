@@ -56,6 +56,7 @@ export type Page =
   | 'Plugins'
   | 'Audit'
   | 'Observability'
+  | 'Model Detail'
   | 'Run Detail'
   | 'Resource Detail';
 
@@ -83,7 +84,8 @@ export const pages: { name: Page; icon: React.ElementType; endpoint: string; slu
   { name: 'Plugins', icon: Puzzle, endpoint: '/api/v1/plugins/' },
   { name: 'Audit', icon: Layers3, endpoint: '/api/v1/audit/' },
   { name: 'Observability', icon: ScrollText, endpoint: '/api/v1/observability/logs/' },
-  // Reached only through a run deep link; it renders in no navigation group.
+  // Reached only through links; they render in no navigation group.
+  { name: 'Model Detail', icon: Package, endpoint: '/api/v1/built-models/', slug: 'model' },
   { name: 'Resource Detail', icon: Database, endpoint: '/api/v1/model-versions/', slug: 'resources' },
   { name: 'Run Detail', icon: Workflow, endpoint: '/api/v1/jobs/', slug: 'runs' },
 ];
@@ -172,6 +174,7 @@ export function navigationTarget(
   runRoute: ReturnType<typeof parseRunRoute>,
   resourceRoute: ReturnType<typeof parseResourceRoute>,
 ): Page {
+  if (active === 'Model Detail') return 'Models';
   if (active === 'Resource Detail') return resourceRoute?.kind === 'model-version' ? 'Models' : 'Datasets';
   if (active === 'Run Detail') return runRoute?.kind === 'training' ? 'Training' : runRoute?.kind === 'evaluation' ? 'Evaluation' : 'Workflows';
   return active;

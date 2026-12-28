@@ -78,7 +78,7 @@ def body(build) -> str:
         stopped = next((item['id'] for item in build.steps if item['state'] == 'failed'), build.step)
         return f'Stopped at "{pipeline.TITLES[stopped]}". Open it to see why and carry on.'
     evaluation = pipeline.evaluation_of(build)
-    return FINISHED[evaluation['outcome']] if evaluation else 'Finished. Compare the answers of both models.'
+    return FINISHED[evaluation['outcome']].replace(pipeline.OPPONENTS['base'], pipeline.OPPONENTS[evaluation.get('against', 'base')]) if evaluation else 'Finished. Compare the answers of both models.'
 
 
 def announce(build) -> bool:
@@ -97,7 +97,7 @@ def announce(build) -> bool:
             if available() and enabled():
                 # The address is buildHash in web/src/api/model-builds.ts.
                 _write(folder() / f'build-{build.build_id}-{now.replace(":", "-")}.json',
-                       {'title': build.name, 'body': body(build), 'open': f'#training?tab=configure&build={build.build_id}'})
+                       {'title': build.name, 'body': body(build), 'open': f'#model?build={build.build_id}'})
     except OSError as exc:
         log.warning('the notice for model build %s could not be written: %s', build.build_id, exc)
         return False
