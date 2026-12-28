@@ -397,7 +397,7 @@ class BuildFlowTests(TestCase):
         self.assertIn('because a person chose to', done.json()['steps'][-1]['note'])
         entry = ModelDeployment.all_objects.get(name=build.name).history[-1]
         self.assertEqual((entry['chosen_by'], entry['unproven']), ('person', 'too_few_cases'))
-        self.assertEqual(pipeline.unproven_outcome(version), 'too_few_cases')
+        self.assertEqual(pipeline.unproven_outcome(pipeline.maker(version)), 'too_few_cases')
 
     def test_a_viewer_cannot_use_a_held_back_model(self):
         build, _ = self.held_back()

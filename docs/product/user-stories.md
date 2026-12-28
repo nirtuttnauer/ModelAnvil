@@ -901,6 +901,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Who did it is the person's name, the key with the person who created it, the connected agent with the person who connected it, or the worker. Work nobody asked for at that moment says ModelAnvil and why. Names stay after a key is renamed or removed.
 - Events from before names were kept say "Not recorded" when nobody was stored. Email addresses show only to administrators.
 - Events hold IDs, counts and choices, not the names or text of builds, deployments, datasets or examples.
+- Starting, approving, resuming, cancelling and using a build each leave one event, with the teacher and who receives the text.
+- Events cannot be changed or removed, also after their workspace is deleted. Only a retention command removes old ones, and it leaves an event. `manage.py check_audit_history` checks the history; [Audit history](../engineering/audit-history.md) says what it cannot prove.
 
 ---
 

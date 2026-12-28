@@ -4,11 +4,13 @@ import pickle
 import shutil
 import tempfile
 import traceback
+from contextlib import contextmanager
 from pathlib import Path
 
 from django.conf import settings
 from django.db import connection
 from django.db.models.signals import post_save
+from django.test import TransactionTestCase
 from django.test import runner as django_runner
 from django.test.runner import (
     DiscoverRunner,
@@ -92,6 +94,33 @@ def refuse_unnamed_audit(sender, instance, created, **kwargs):
                              "Use record_audit in code that answers a request.")
 
 
+@contextmanager
+def emptying_allowed():
+    """For tests that empty the whole database: the rules that protect the history would refuse it."""
+    from modelanvil.core.audit_protection import install_rules, missing_rules, remove_rules
+    protected = not missing_rules(connection)  # tests of old migrations run on a database that has none yet
+    if protected:
+        remove_rules(connection)
+    try:
+        yield
+    finally:
+        if protected:
+            install_rules(connection)
+
+
+def _allow_emptying_after_tests():
+    """Tests with real transactions end by emptying every table."""
+    teardown = TransactionTestCase._fixture_teardown
+    if getattr(teardown, 'allows_emptying', False):
+        return
+
+    def _fixture_teardown(self):
+        with emptying_allowed():
+            teardown(self)
+    _fixture_teardown.allows_emptying = True
+    TransactionTestCase._fixture_teardown = _fixture_teardown
+
+
 class Runner(DiscoverRunner):
     parallel_test_suite = PicklableParallelTestSuite
 
@@ -105,6 +134,7 @@ class Runner(DiscoverRunner):
         super().setup_test_environment(**kwargs)
         from modelanvil.core.models import AuditEvent
         post_save.connect(refuse_unnamed_audit, sender=AuditEvent, dispatch_uid="refuse-unnamed-audit")
+        _allow_emptying_after_tests()
         # Tests create many jobs and runs; keep their INFO events off the console.
         # The in-app log buffer still records them.
         for handler in logging.getLogger("modelanvil.events").handlers:
