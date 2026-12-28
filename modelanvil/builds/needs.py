@@ -15,11 +15,8 @@ import errno
 import os
 from pathlib import Path
 import shutil
-import sqlite3
 import sys
 import tempfile
-
-from django.db import OperationalError
 
 from modelanvil.runners import disk_space
 from modelanvil.runners.disk_space import KEEP_FREE
@@ -32,6 +29,7 @@ FACTORS = {'loaded': 2.0, 'overhead': 1 * GB}
 TIGHT = 1.25
 # With less than this free, writes are failing or about to.
 NO_ROOM = 100 * 10**6
+FULL = ('disk is full', 'No space left on device')  # what SQLite and PostgreSQL say
 # Where the disk is short, a build says how to go on. Nothing is lost while it waits.
 FREE_UP = 'Free up space, for example by deleting models you no longer use in Models.'
 # Trained values of the 1.7B model's adapter: 24 layers, rank 16, seven projections (training/hf_runtime.py).
@@ -132,11 +130,10 @@ def is_full(exc):
     refusal or a missing file on a nearly full disk keeps its own reason: waiting for room would hide it."""
     unnamed = False
     while exc is not None:
-        if (isinstance(exc, OSError) and disk_space.is_full(exc)) or 'disk is full' in str(exc):
+        if (isinstance(exc, OSError) and disk_space.is_full(exc)) or any(words in str(exc) for words in FULL):
             return True
-        # Other system errors (a missing file, a lost connection) and database errors (a broken rule) are not about room.
-        unnamed = (unnamed or isinstance(exc, (sqlite3.OperationalError, OperationalError)) or getattr(exc, 'errno', None) == errno.EIO
-                   or getattr(exc, 'status', None) == 500)
+        # Other system and database errors (a missing file, a lost connection, a locked database) are not about room.
+        unnamed = unnamed or 'disk I/O error' in str(exc) or getattr(exc, 'errno', None) == errno.EIO or getattr(exc, 'status', None) == 500
         exc = exc.__cause__ or exc.__context__
     if not unnamed:
         return False
