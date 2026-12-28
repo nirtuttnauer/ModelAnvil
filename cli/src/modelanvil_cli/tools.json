@@ -818,7 +818,7 @@
     "readOnlyHint": true,
     "title": "Check a model build"
    },
-   "description": "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+   "description": "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and cases, where it is served, and in sent what left this computer (never the text; not_recorded is not the same as nothing). Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {

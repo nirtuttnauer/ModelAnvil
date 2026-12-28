@@ -24,7 +24,7 @@ MOST_NAMED = 8
 CONNECTION = ('endpoint', 'upstream_model', 'credential_id')
 
 
-def _provider(target):
+def provider_of(target):
     """``(name, host)`` of the company that receives the text."""
     from modelanvil.runners import opencode
     if target['endpoint'] == opencode.ENDPOINT:
@@ -34,7 +34,7 @@ def _provider(target):
 
 
 def _option(target):
-    provider, host = _provider(target)
+    provider, host = provider_of(target)
     return {'id': target['id'], 'where': OUTSIDE, 'name': target['name'], 'provider': provider, 'host': host,
             'endpoint': target['endpoint'], 'upstream_model': target['model'], 'credential_id': target['credential_id'], 'receives': list(RECEIVES),
             # Free models answer in exchange for what they are sent. For the others nothing has been checked.

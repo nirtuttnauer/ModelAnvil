@@ -26,6 +26,7 @@ class ModelBuild(TenantContextModel):
     deploy_policy = models.CharField(max_length=16, default='if_better')  # 'if_better' or 'never'
     teacher_model = models.CharField(max_length=128, blank=True)
     teacher_choice = models.JSONField(default=dict, blank=True)  # who may write the examples (builds/teachers.py); empty: started before this was saved
+    sent = models.JSONField(default=dict, blank=True)  # calls to connected models, without their text (builds/sent.py); empty: not recorded
     examples = models.JSONField(default=list, blank=True)  # what the model trains on (older builds: the blind test's as well)
     test_examples = models.JSONField(default=list, blank=True)  # everything written for the blind test, kept or not
     test_cases = models.JSONField(default=list, blank=True)

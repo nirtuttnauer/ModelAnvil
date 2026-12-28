@@ -51,6 +51,12 @@ ModelAnvil uses these because its operator or owner set them up. Your data goes 
 
 ModelAnvil has no analytics and no support upload. **Download safe diagnostics** saves a file in your browser with the build identity, the policy in force and job counts by status. It holds no prompt, answer, sample, upload, credential, raw log or free-form error (`modelanvil/api/views/privacy.py`).
 
+## What a build sent, and the check that a local one sends nothing
+
+Every build keeps a record of its calls to connected models: the provider and address, whether the call was for writing or checking examples, how many calls, how many failed or were asked again, which kinds of text they carried, and the first and last time. A call is written down before it is sent, so one that fails or is cut off still counts. The text itself is not in the record. Builds that started before this existed say "not recorded". The build's page shows it as **What left this computer**, and the API as `sent`. Published model files are listed apart, because downloading them sends none of the build's text. ModelAnvil cannot check what a provider does with text after it arrived.
+
+`scripts/local_only_build.py` runs a complete build that stays on this computer, in the same processes a person's build uses, while every outside connection from them is refused and written down. It fails and names the address if anything tried. CI runs it with `--tiny`, a random model on the CPU with stand-in examples. On a computer that can train, `--model-dir` runs the real build and `--result` saves a dated record with the version. It watches Python processes; a program it cannot see into fails the check, except a few that only read hardware details. Code: `modelanvil/builds/sent.py`, `tests/local_only/`.
+
 ## Who can change it
 
 Settings > **Privacy and data** shows the policy in force. Anyone who can view the project can read it and download diagnostics. An administrator can tick connected models, shorten the list of destinations, turn on project offline and change retention. A project can never allow more than the installation does. Policy changes are audited with flags and counts, without credentials or addresses.

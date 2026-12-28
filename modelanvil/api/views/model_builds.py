@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline, teachers
+from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline, sent, teachers
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -42,7 +42,7 @@ def detail(build):
         result['evaluation'] = evaluation
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
-    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'examples': build.examples,
+    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'sent': sent.shown(build), 'examples': build.examples,
             'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
             'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build)}
 
@@ -162,7 +162,7 @@ class ModelBuilds(APIView):
         build = ModelBuild(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                            plan=plan, work={'seconds': {}}, steps=steps, step=steps[0]['id'], review=review,
                            source_revision=revision, source=own['source'] if own else {},
-                           deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, host=request.get_host(),
+                           deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, sent=sent.empty(), host=request.get_host(),
                            created_by=str(getattr(request.user, 'pk', '') or ''))
         if version:
             pipeline.use_version(build, version)
