@@ -34,8 +34,8 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
-- Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (PRNUM)
-- A check that a build on this computer reaches nothing outside it: `scripts/local_only_build.py` runs a complete build with outside connections refused and names any address that was tried. (PRNUM)
+- Every build says what left this computer: which provider received text, how many requests to write and to check examples, how many failed or were asked again, and when, without the text itself. A build on this computer says nothing was sent, and older builds say it was not recorded. Published model files are listed separately. Also in the API and agent tools as `sent`. (#376)
+- A check that a build on this computer reaches nothing outside it: `scripts/local_only_build.py` runs a complete build with outside connections refused and names any address that was tried. (#376)
 - A build checks the computer before it starts and when it is carried on: too little free disk or a teacher that does not answer is refused at once with the reason and the fix, and tight disk space or low memory is a warning. If the disk fills up later, the build waits before training or the blind test and carries on when there is room. (362)
 - The desktop app tells you once when a build finishes, stops or waits for you, with a system notification that opens the build. It never shows your examples or labels, and you can turn it off in Settings. In a browser, the tab's title counts the builds that need you. (362)
 - The computer stays awake while a build is working, on macOS, Windows and Linux with systemd, and may sleep again as soon as the build ends or waits for you. The screen may turn off. The build says whether the computer is kept awake and what closing a laptop's lid does. (362)
