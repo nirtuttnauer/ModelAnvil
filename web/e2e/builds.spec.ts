@@ -138,7 +138,6 @@ test('a second model is scored on the same fixed test', async ({ page }) => {
   const { test_version: version } = await api<{ test_version: { id: string; name: string; version: number } }>(page, 'GET', `/api/v1/model-builds/${first.build_id}/`);
   await api(page, 'POST', `/api/v1/model-builds/${first.build_id}/cancel/`, {});
 
-  await page.locator('.build-progress').getByRole('button', { name: 'Close' }).click();
   await page.goto('/#training?tab=configure&describe=Sort%20support%20tickets%20into%20billing%2C%20access%20and%20technical');
   await page.getByLabel('Blind test', { exact: true }).selectOption(version.id);
   await expect(page.getByText('Use an approved blind test')).toBeVisible();

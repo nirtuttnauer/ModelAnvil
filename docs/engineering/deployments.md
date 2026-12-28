@@ -21,7 +21,7 @@ change in the app. Rolling back moves the name to the previous model.
 - Names are 1–48 lowercase letters, digits and dashes and are unique per project.
   The last 20 changes are kept in `history`.
 
-## Failure inbox: bad answers become fixes or tests
+## Inbox: bad answers become fixes or tests
 
 Every bad answer a deployed model gives can go to the project's failure inbox
 (`/api/v1/failures/`, the **Inbox** page). From there one click turns it into either

@@ -9,6 +9,7 @@ import { parseResourceRoute } from './api/resource-routes';
 import { DraftScope } from './components/shared/Draft';
 import { ScreenBoundary } from './components/shell/ScreenBoundary';
 import { NavigationRail } from './components/shell/NavigationRail';
+import { AdvancedTools, AdvancedToolsNotice, useAdvancedTools } from './components/shell/AdvancedTools';
 import { SettingsMenu } from './components/shell/SettingsMenu';
 import { movedBuildLink } from './api/model-builds';
 import { useBuildsNeedingYou } from './components/shell/BuildNotices';
@@ -38,19 +39,21 @@ import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
 import { parseRunRoute } from './api/runs';
-import { firstRunFinished } from './api/first-run';
 import { LiveCanvas, LiveChanges, LivePresence, useLiveTeam } from './components/shell/LiveTeam';
 import {
+  advancedNavigation,
   currentPage,
+  journeyPages,
   journeySteps,
-  navigationGroups,
+  navigationFor,
   navigationLabel,
   navigationTarget,
   pageDescription,
+  pageKeywords,
   pages,
   pageTitle,
   paletteActions,
-  reviewNavigation,
+  placeInMenu,
   slugFor,
   type Page,
 } from './app/navigation';
@@ -72,28 +75,27 @@ function followMovedLink() {
   if (moved) window.history.replaceState(window.history.state, '', moved);
 }
 followMovedLink();
+const advancedPages = advancedNavigation.flatMap(group => group.names);
+/** A build is everyday work, also while its page lives on an Advanced one. */
+const opensBuild = (hash: string) => /[?&](build|describe)=/.test(hash);
 
 export function App() {
   const locale = useLocale();
   const [active, setActive] = React.useState<Page>(currentPage);
   const [resourceRoute, setResourceRoute] = React.useState(() => parseResourceRoute(window.location.hash));
   const [runRoute, setRunRoute] = React.useState(() => parseRunRoute(window.location.hash));
-  const selectedNavigation = navigationTarget(active, runRoute, resourceRoute);
-  const [advancedNavigation, setAdvancedNavigation] = React.useState(() => selectedNavigation !== 'Get Started' && !navigationGroups[0].names.includes(selectedNavigation));
-  // The advanced groups open for their own pages and close again when the user returns to the workspace group.
-  React.useEffect(() => { setAdvancedNavigation(selectedNavigation !== 'Get Started' && !navigationGroups[0].names.includes(selectedNavigation)); }, [selectedNavigation]);
   const [token, setTokenState] = React.useState<string>(
     () => localStorage.getItem('modelanvil_token') ?? ''
   );
+  const advancedTools = useAdvancedTools(token, advancedPages);
+  const showAdvancedTools = React.useCallback(() => advancedTools.change(true), [advancedTools.change]);
+  // The Advanced group opens for its own pages and closes again when the user returns to everyday work.
+  const onAdvancedPage = advancedPages.includes(navigationTarget(active, runRoute, resourceRoute));
+  const [advancedOpen, setAdvancedOpen] = React.useState(onAdvancedPage);
+  React.useEffect(() => { setAdvancedOpen(onAdvancedPage); }, [onAdvancedPage]);
   const [draftToken, setDraftToken] = React.useState(token);
   const [datasetRefreshKey, setDatasetRefreshKey] = React.useState(0);
   const [refreshKey, setRefreshKey] = React.useState(0);
-  const [, setGuideVersion] = React.useState(0);
-  React.useEffect(() => {
-    const onGuide = () => setGuideVersion(value => value + 1);
-    window.addEventListener('modelanvil:first-run', onGuide);
-    return () => window.removeEventListener('modelanvil:first-run', onGuide);
-  }, []);
   const [apiStatus, setApiStatus] = React.useState('Checking API');
 
   // Organization connection state
@@ -223,9 +225,12 @@ export function App() {
     return () => controller.abort();
   }, [token, refreshKey]);
 
+  // Stays true while the page is open: the page drops a description from the address once it has read it.
+  const [buildLink, setBuildLink] = React.useState(() => opensBuild(window.location.hash) ? currentPage() : null);
   React.useEffect(() => {
     const onHashChange = () => {
       followMovedLink();
+      setBuildLink(value => opensBuild(window.location.hash) ? currentPage() : value === currentPage() ? value : null);
       const request = agentRequestFromHash(window.location.hash);
       if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }
       if (window.location.hash === '#settings/agents') { setConnectTab('agents'); setConnectAgentsOpen(true); }
@@ -390,7 +395,7 @@ export function App() {
     localStorage.removeItem('modelanvil_active_project');
     localStorage.setItem('modelanvil_token', value);
     setTokenState(value); setDraftToken(value);
-    load(newAccount ? 'Get Started' : 'Training'); refresh();
+    load(newAccount ? 'Get Started' : 'Overview'); refresh();
   }
 
   async function signOut() {
@@ -409,18 +414,22 @@ export function App() {
     setAgentRequest(null); load('Overview');
   }} />;
 
-  const reviewOnly = access?.token === token && ['reviewer', 'viewer'].includes(access.role);
-  // The guide stays in the rail until it reaches a first reply or someone hides it.
-  const showGuide = !reviewOnly && (active === 'Get Started' || !firstRunFinished(activeProjectId));
-  const visibleGroups = (reviewOnly ? reviewNavigation : showGuide
-    ? navigationGroups.map((group, index) => index === 0 ? { ...group, names: ['Get Started' as Page, ...group.names] } : group) : navigationGroups)
-    .map(group => ({ ...group, label: t(group.key) }));
-  // A finished guide leaves the rail but stays one search away.
-  const paletteNames = [...visibleGroups.flatMap((group) => group.names), ...(!reviewOnly && !showGuide ? ['Get Started' as Page] : [])];
+  const role = access?.token === token ? access.role : 'engineer';
+  const reviewOnly = ['reviewer', 'viewer'].includes(role);
+  const menu = navigationFor(role);
+  const roleAdvanced = menu.advanced.flatMap((group) => group.names);
+  const shownAdvanced = advancedTools.on ? menu.advanced : [];
+  const visiblePages = [...menu.main, ...shownAdvanced.flatMap((group) => group.names)];
+  const selectedNavigation = placeInMenu(navigationTarget(active, runRoute, resourceRoute), visiblePages);
+  // The guide is offered on Home; from anywhere else it is one search away.
+  const paletteNames = [...visiblePages, ...(reviewOnly ? [] : ['Get Started' as Page])];
+  const searchPage = (name: Page) => ({ name, label: navigationLabel(name), description: pageDescription(name), keywords: pageKeywords[name], icon: pages.find((page) => page.name === name)?.icon });
+  const hiddenPages = advancedTools.on === false ? roleAdvanced : [];
+  const outsideMenu = hiddenPages.includes(active) && buildLink !== active;
   const navigationPages = pages.filter((page) => !page.slug).map((page) => ({ name: page.name, icon: page.icon, label: navigationLabel(page.name) }));
 
   return (
-    <div className={`layout ${navigationOpen ? 'navigation-open' : ''}`}>
+    <AdvancedTools.Provider value={advancedTools}><div className={`layout ${navigationOpen ? 'navigation-open' : ''}`}>
       <a
         className="skip-link"
         href="#workspace-content"
@@ -432,11 +441,12 @@ export function App() {
         {t('shell.skipToContent')}
       </a>
       <NavigationRail
-        groups={visibleGroups}
+        main={menu.main}
+        advanced={shownAdvanced.map((group) => ({ label: t(group.key), names: group.names }))}
         pages={navigationPages}
         selected={selectedNavigation}
-        advancedOpen={advancedNavigation}
-        onAdvancedToggle={setAdvancedNavigation}
+        advancedOpen={advancedOpen}
+        onAdvancedToggle={setAdvancedOpen}
         onNavigate={(name) => load(name as Page)}
       />
       <main>
@@ -453,10 +463,11 @@ export function App() {
           </div>
           <div className="header-actions" id="workspace-actions" inert={navigationOpen || undefined}>
             <WorkspaceSearch active={active} onNavigate={(name) => load(name as Page)} actions={paletteActions(paletteNames, load)}
-              pages={paletteNames.map((name) => ({ name, label: navigationLabel(name), description: pageDescription(name), icon: pages.find((page) => page.name === name)?.icon }))} />
+              pages={paletteNames.map(searchPage)} hidden={hiddenPages.map(searchPage)} onShowHidden={showAdvancedTools} />
             <LivePresence live={live} onNavigate={(view) => { window.location.hash = view; }} />
             {!projectLoading && !organizationLoading && token && <ActiveJobs key={`${token}-${activeProjectId}`} token={token} refreshKey={refreshKey} />}
-            {!organizationLoading && token && <SystemMonitor key={token} token={token} />}
+            {/* The computer's figures take an engineer's role, so wait until the role is known. */}
+            {!organizationLoading && access?.token === token && !reviewOnly && <SystemMonitor key={token} token={token} />}
             <SettingsMenu
               token={token}
               tenantName={tenantName}
@@ -565,10 +576,11 @@ export function App() {
             title={pageTitle(active)}
             description={pageDescription(active)}
             actions={<div id="page-actions" data-ui="actions" />}
-          ><JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visibleGroups.some((group) => group.names.includes(step.page))).map((step) => ({ page: step.page, label: t(step.key), href: `#${slugFor(step.page)}` }))} /></PageHeader>}
+          >{journeyPages.includes(active) && visiblePages.includes(active) && <JourneyNav active={active} onNavigate={(name) => load(name as Page)} steps={journeySteps.filter((step) => visiblePages.includes(step.page)).map((step) => ({ page: step.page, label: t(step.key), href: `#${slugFor(step.page)}` }))} />}</PageHeader>}
+          {outsideMenu && <AdvancedToolsNotice page={pageTitle(active)} onHome={() => load('Overview')} />}
 
           <DraftScope.Provider value={currentOrganization ? { organization: currentOrganization.tenant_id, project: activeProjectId } : null}>
-          <ReviewAccess.Provider value={access?.token === token ? access.role : 'engineer'}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
+          <ReviewAccess.Provider value={role}><ScreenBoundary key={`${token}-${activeProjectId}-${active}`}>
           <PageRouter
             active={active}
             token={token}
@@ -596,7 +608,7 @@ export function App() {
         </div>
         <LiveChanges live={live} />
       </main>
-    </div>
+    </div></AdvancedTools.Provider>
   );
 }
 
