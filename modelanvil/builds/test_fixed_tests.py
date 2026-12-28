@@ -25,7 +25,7 @@ class FixedTests(BlindTestCase):
         return build
 
     def ask(self, version, code=201, spec=None, **extra):
-        response = self.client.post('/api/v1/model-builds/', {'spec': spec or self.spec, 'test_version': str(version), 'accept_differences': [], **extra}, format='json')
+        response = self.client.post('/api/v1/model-builds/', {'spec': spec or self.spec, 'test_version': str(version), 'accept_differences': [], 'teacher_model': 'this_computer', **extra}, format='json')
         self.assertEqual(response.status_code, code, response.content)
         reset_context()
         return ModelBuild.all_objects.get(build_id=response.data['build_id']) if code == 201 else response.json()

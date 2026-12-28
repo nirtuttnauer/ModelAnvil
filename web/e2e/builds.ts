@@ -20,8 +20,8 @@ export const read = (page: Page, id: string) => api<Build>(page, 'GET', `/api/v1
 
 /** Start a sorting build and wait until its blind test needs a person. */
 export async function waitingBuild(page: Page, testCases: 30 | 60 | 100 = 30): Promise<Build> {
-  const { spec } = await api<{ spec: Record<string, unknown> }>(page, 'POST', '/api/v1/model-specs/draft/', { description: 'Sort support tickets into billing, access and technical' });
-  const { build_id } = await api<Build>(page, 'POST', '/api/v1/model-builds/', { spec: { ...spec, examples: 12, test_cases: testCases }, deploy: 'never' });
+  const { spec, teachers } = await api<{ spec: Record<string, unknown>; teachers: { id: string }[] }>(page, 'POST', '/api/v1/model-specs/draft/', { description: 'Sort support tickets into billing, access and technical' });
+  const { build_id } = await api<Build>(page, 'POST', '/api/v1/model-builds/', { spec: { ...spec, examples: 12, test_cases: testCases }, deploy: 'never', teacher_model: teachers.find(item => item.id !== 'this_computer')!.id });
   await expect.poll(async () => { const build = await read(page, build_id); return build.error || build.status; }, { timeout: 60_000 }).toBe('waiting');
   return read(page, build_id);
 }

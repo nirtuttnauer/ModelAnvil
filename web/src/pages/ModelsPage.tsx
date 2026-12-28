@@ -122,7 +122,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>{t('models.more')}</Button>}
         </div>
-        {current && <ModelInspector key={current.model_id} model={current} versions={versions} onClose={() => setSelected(null)} />}
+        {current && <ModelInspector key={current.model_id} model={current} versions={versions} token={token} onClose={() => setSelected(null)} />}
       </div>
     </Section>
     <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />

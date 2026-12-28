@@ -1,6 +1,6 @@
 /** Model builds: one spec carried from teacher-written examples to a scored, deployed model without clicks. */
 import { apiRequest } from './client.ts';
-import type { ModelSpec } from './model-spec.ts';
+import type { ModelSpec, TeacherOption } from './model-spec.ts';
 
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type BuildStepState = 'pending' | 'running' | 'waiting' | 'done' | 'skipped' | 'failed';
@@ -20,21 +20,43 @@ export type TestVersion = { id: string; name: string; model: string; version: nu
 export type BuildSummary = {
   build_id: string; name: string; status: BuildStatus; step: string; steps: BuildStep[]; review: 'me' | 'skip'; deploy_policy: 'if_better' | 'never';
   error: string; created_at: string; started_at: string | null; finished_at: string | null; approved_at: string | null;
+  /** Seconds the build worked, and seconds it was asleep, waiting or stopped. Null for builds from before this was counted. */
+  worked_seconds?: number | null; waited_seconds?: number | null;
   /** The fixed test this build is scored on, once approved. */ test_version?: TestVersion | null;
   /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
+  source?: ExampleSource | null; split?: RowSplit | null;
 };
+/** What happened to every row of the person's examples: `train`, `test` and `dropped` add up to `file_rows`; `teacher` rows come on top.
+ * With `fixed_test` the build is scored on an approved test, so no row is set aside. */
+export type RowSplit = { file_rows: number; train: number; test: number; teacher: number; fixed_test?: boolean; dropped: Partial<Record<DropReason, number>> };
+export type DropReason = 'no_answer' | 'conversation' | 'unknown_label' | 'too_long' | 'contradiction' | 'copy' | 'reserved' | 'removed_before' | 'repeats_test';
+/** The exact dataset version a build was started from. */
+export type ExampleSource = { dataset_id: string; dataset_name: string; revision_id: string; revision_no: number };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
+/** One connected model asked for one purpose. Calls include the failed and repeated ones. */
+export type SentCalls = { provider: string; host: string; model: string; upstream_model: string; purpose: 'writing' | 'checking' | 'testing';
+  kinds: ('description' | 'rules' | 'labels' | 'examples')[]; calls: number; failed: number; retries: number; first_at: string; last_at: string };
+export type SentRecord = { state: 'not_recorded' | 'nothing' | 'sent'; calls: SentCalls[]; downloads: { name: string; revision: string; host: string }[] };
 export type BuildDetail = BuildSummary & {
-  teacher_model: string; test_cases: BuildCase[];
+  teacher_model: string;
+  /** Who the person let write the examples; `not_recorded` for builds from before this was saved, `nobody` when the person's own rows were enough. */
+  teacher_choice?: { where: 'not_recorded' | 'nobody' } | (Omit<TeacherOption, 'id'> & { model: string });
+  /** What the build sent outside this computer, without the text; `not_recorded` for builds from before this was kept. */
+  sent?: SentRecord;
+  test_cases: BuildCase[];
   /** Taken out of the test by a person; each can be put back until the test is approved. */
   removed_cases?: BuildCase[];
   /** Set when no runner has touched a build that needs one (see pipeline.stalled). */
   stalled?: boolean;
+  /** Whether the computer that builds is kept awake (see pipeline.awake_state). Null when nobody knows. */
+  awake?: 'on' | 'unsupported' | 'released' | null;
   /** When the blind test is expected to be ready for a person; null once it is, or in builds that write it later. */
   test_ready_at?: string | null;
   result: { evaluation?: BuildEvaluation;
+    /** What was tight on the computer when the build started or was carried on. */
+    start_warnings?: string[];
     /** Replies and extraction: both models' answers for a person to compare, without a verdict. */
     preview?: { cases: number; reason: string };
     /** How long the trained model's answers took, when the description asked for a speed. */
@@ -45,7 +67,7 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; test_version?: string }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; dataset_revision?: string | number; test_version?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
 }
 export function listTestVersions(token: string, signal?: AbortSignal) {
@@ -113,6 +135,15 @@ export function buildProgress(steps: BuildStep[]): { done: number; total: number
 /** "0.8" -> "80%"; null stays empty. */
 export function percent(value: number | null | undefined): string {
   return typeof value === 'number' && Number.isFinite(value) ? `${Math.round(value * 100)}%` : '';
+}
+
+/** Working and waiting time to show, in whole minutes once they reach one, or null for a build that never counted them. */
+export function buildTimes(build: Pick<BuildSummary, 'worked_seconds' | 'waited_seconds'>): { worked: number; waited: number } | null {
+  if (typeof build.worked_seconds !== 'number') return null;
+  const whole = (seconds: number) => (seconds < 60 ? seconds : Math.round(seconds / 60) * 60) * 1000;
+  // A few seconds between two checks is not a wait worth reading about.
+  const waited = build.waited_seconds ?? 0;
+  return { worked: whole(build.worked_seconds), waited: waited < 60 ? 0 : whole(waited) };
 }
 
 /** Minutes between two timestamps, at least 1, or null when either is missing. */

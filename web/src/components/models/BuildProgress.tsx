@@ -3,13 +3,17 @@ import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, 
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
-  approveBuild, buildProgress, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
+  approveBuild, buildProgress, buildTimes, cancelBuild, elapsedMinutes, isActive, readBuild, resumeBuild, deployBuildAnyway,
   type BuildCase, type BuildDetail, type BuildStepState, type BuildVerdict,
 } from '../../api/model-builds';
+import { BUILDS_CHANGED, markStopSeen } from '../../api/build-notices';
+import { formatDuration } from '../../api/first-run';
 import { getLocale, t, type MessageKey } from '../../i18n';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
+import { SentOutside } from './SentOutside';
+import { RowCounts } from './OwnExamples';
 import './build-progress.css';
 
 const POLL_MS = 4000;
@@ -17,6 +21,12 @@ const ICONS: Record<BuildStepState, ReactNode> = {
   done: <Check size={14} />, skipped: <CircleSlash size={14} />, failed: <TriangleAlert size={14} />,
   running: <LoaderCircle size={14} className="build-spin" />, waiting: <UserRound size={14} />, pending: <CircleDashed size={14} />,
 };
+
+function teacherWords(choice: BuildDetail['teacher_choice']) {
+  if (choice?.where === 'outside') return t('build.choice.was.outside', { model: choice.name, provider: choice.provider ?? '' });
+  if (choice?.where === 'nobody') return t('build.choice.was.nobody');
+  return t(choice?.where === 'this_computer' ? 'build.choice.was.this_computer' : 'build.choice.was.not_recorded');
+}
 
 /** One model build: live steps, the approval of its blind test, and the scorecard when it finishes. */
 export function BuildProgress({ token, buildId, initial, onClose }: { token: string; buildId: string; initial?: BuildDetail | null; onClose?(): void }) {
@@ -44,6 +54,20 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [token, buildId, active]);
 
+  // The browser tab counts builds that need someone; a stop counts as seen once it was on a screen someone could look at.
+  const { status, finished_at: finishedAt } = build ?? {};
+  useEffect(() => {
+    if (!status) return;
+    const looked = () => {
+      if (document.hidden) return;
+      if (status === 'failed') markStopSeen({ build_id: buildId, finished_at: finishedAt ?? null });
+      window.dispatchEvent(new Event(BUILDS_CHANGED));
+    };
+    looked();
+    document.addEventListener('visibilitychange', looked);
+    return () => document.removeEventListener('visibilitychange', looked);
+  }, [buildId, status, finishedAt]);
+
   async function act(action: (token: string, id: string) => Promise<BuildDetail>) {
     setBusy(true); setError('');
     try { changed(await action(token, buildId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -53,7 +77,9 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
 
   if (!build) return <section className="build-progress" aria-busy="true"><p role="status" className="muted">{error || t('build.loading')}</p></section>;
   const progress = buildProgress(build.steps);
-  const minutes = elapsedMinutes(build.started_at || build.created_at, build.finished_at);
+  const times = buildTimes(build);
+  // Builds from before working time was counted only know when they started and ended.
+  const minutes = times ? null : elapsedMinutes(build.started_at || build.created_at, build.finished_at);
   const evaluation = build.result?.evaluation;
   const preview = build.result?.preview, speed = build.result?.speed;
   const waiting = build.status === 'waiting' && build.step === 'approve';
@@ -63,6 +89,8 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <div>
         <h3 id={`build-${build.build_id}`}><span className="mono">{build.name}</span></h3>
         <p className="muted">{[t('build.progress', { done: progress.done, total: progress.total }),
+          times ? t('build.worked', { time: formatDuration(times.worked) }) : '',
+          times?.waited ? t('build.waited', { time: formatDuration(times.waited) }) : '',
           minutes ? t(active ? 'build.elapsed' : 'build.took', { minutes }) : '',
           build.written ? t('build.kept', { kept: build.kept, written: build.written }) : ''].filter(Boolean).join(' · ')}</p>
       </div>
@@ -76,9 +104,12 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.test_ready_at && build.review === 'me' && !build.stalled && <Notice tone="info" as="p">{t('build.testReadyAt', { time: new Date(build.test_ready_at).toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' }) })}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
+    {active && build.result?.start_warnings?.map(warning => <Notice key={warning} tone="caution">{warning}</Notice>)}
+    {active && !build.stalled && build.awake && <p className="build-awake muted" data-awake={build.awake}>{t(`build.awake.${build.awake}` as MessageKey)}</p>}
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && !reviewOnly && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
       <span className="muted">{t('build.resumeHint')}</span></div>}
+    <p className="build-teacher muted">{teacherWords(build.teacher_choice)}</p>
     <ol className="build-steps">
       {build.steps.map(step => <li key={step.id} data-state={step.state}>
         <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>
@@ -86,6 +117,11 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
           {step.note && <p>{step.note}</p>}</div>
       </li>)}
     </ol>
+    {build.source && build.split && <section className="build-rows" aria-labelledby={`rows-${build.build_id}`}>
+      <h4 id={`rows-${build.build_id}`}>{t('own.report')}</h4>
+      <p className="muted" dir="auto">{t('own.version', { name: build.source.dataset_name, version: build.source.revision_no })}</p>
+      <RowCounts split={build.split} />
+    </section>}
     {waiting && !canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
       <h4 id={`approve-${build.build_id}`}>{t('build.casesTitle')}</h4>
       <p className="muted">{t('build.testWaits')}</p>
@@ -127,6 +163,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </section>}
     {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
+    <SentOutside record={build.sent} id={build.build_id} active={active} />
   </section>;
 }
 

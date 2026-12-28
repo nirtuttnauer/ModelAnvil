@@ -30,7 +30,7 @@ Option 3. Approving a blind test saves its cases as an `EvaluationSuiteVersion` 
 - **The build's list stays the working copy.** It can change until approval. Approval saves the version, and the build points at it with `test_version`.
 - **A version never changes.** It has a digest of every question and expected answer, the same digest that a model passport shows. The model refuses to save a change, and the evaluation API refuses to add a version to a blind test.
 - **An edit makes the next version.** Approving a test that nobody changed gives the same version back. A new version starts its own count of models scored.
-- **A build can ask for a version** with `test_version`. The job, the scoring and the labels must match, otherwise the server refuses and says why.
+- **A build can ask for a version** with `test_version`. The job, the scoring and the labels must match, otherwise the server refuses and says why. This also works for a build from the person's own rows: no row is set aside, and rows that repeat a case are left out of training and counted.
 - **Training never sees a fixed test.** A build leaves out examples that repeat a case from any version of its model's tests, and says how many. The model is recognised by its name in the project, or by the version it uses.
 - **Inbox test sets stay as they are.** They collect questions. Cases from them can be added to a blind test, where a person approves them.
 

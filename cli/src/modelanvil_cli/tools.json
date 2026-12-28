@@ -818,7 +818,7 @@
     "readOnlyHint": true,
     "title": "Check a model build"
    },
-   "description": "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and cases, and where it is served. Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
+   "description": "Show one build: each step, the blind-test verdict (better, worse, no_clear_difference or too_few_cases) with its reason and cases, where it is served, and in sent what left this computer (never the text; not_recorded is not the same as nothing). Pass wait_seconds to wait until it finishes or needs someone (status waiting) instead of polling. Builds take minutes to hours.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -1678,12 +1678,23 @@
       "maxItems": 10,
       "type": "array"
      },
+     "dataset_revision": {
+      "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set aside as the blind test when there are enough, or none when test_version names an approved test; a teacher only fills labels with too few rows and never sees a row.",
+      "minimum": 1,
+      "type": "integer"
+     },
      "deploy": {
       "default": "never",
       "enum": [
        "never",
        "if_better"
       ],
+      "type": "string"
+     },
+     "description": {
+      "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples.",
+      "maxLength": 2000,
+      "minLength": 12,
       "type": "string"
      },
      "project_id": {
@@ -1700,23 +1711,21 @@
       "type": "string"
      },
      "spec": {
-      "description": "The spec from describe_model, edited if needed.",
+      "description": "The spec from describe_model, edited if needed. Send this or description.",
       "type": "object"
      },
      "teacher_model": {
-      "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used.",
+      "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends nothing outside. A build does not start without it, and never uses another teacher. Only a build from the person's own examples that needs no written rows can leave it out.",
       "maxLength": 128,
       "type": "string"
      },
      "test_version": {
-      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. Leave out to write a new test.",
+      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. With dataset_revision, rows that repeat its cases are left out of training. Leave out for a new test.",
       "format": "uuid",
       "type": "string"
      }
     },
-    "required": [
-     "spec"
-    ],
+    "required": [],
     "type": "object"
    },
    "name": "start_model_build",
@@ -1804,10 +1813,16 @@
     "readOnlyHint": false,
     "title": "Upload a dataset"
    },
-   "description": "Create a dataset from text you provide and publish a revision with train, validation and test splits. For fine-tuning use purpose 'training' with JSONL lines like {\"messages\":[{\"role\":\"user\",\"content\":\"\u2026\"},{\"role\":\"assistant\",\"content\":\"\u2026\"}]} or {\"prompt\":\"\u2026\",\"response\":\"\u2026\"}, or CSV with prompt and response columns. Up to 4 MiB.",
+   "description": "Create a dataset from text you provide and publish a revision with train, validation and test splits. For fine-tuning use purpose 'training' with JSONL lines like {\"messages\":[{\"role\":\"user\",\"content\":\"\u2026\"},{\"role\":\"assistant\",\"content\":\"\u2026\"}]} or {\"prompt\":\"\u2026\",\"response\":\"\u2026\"}, or CSV with prompt and response columns (or name yours in message_column and answer_column). Up to 4 MiB.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
+     "answer_column": {
+      "description": "CSV column with the answer or label. Default: response.",
+      "maxLength": 128,
+      "minLength": 1,
+      "type": "string"
+     },
      "content": {
       "description": "The file content: JSONL, JSON or CSV text.",
       "minLength": 1,
@@ -1820,6 +1835,12 @@
        "json",
        "csv"
       ],
+      "type": "string"
+     },
+     "message_column": {
+      "description": "CSV column with the message. Default: prompt.",
+      "maxLength": 128,
+      "minLength": 1,
       "type": "string"
      },
      "name": {

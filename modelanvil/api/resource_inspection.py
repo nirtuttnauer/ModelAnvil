@@ -35,8 +35,15 @@ def training_lineage(queryset):
         for run in queryset.select_related('dataset_revision', 'base_model_version', 'output_model_version', 'recovery_parent')]
 
 
+def written_by(version):
+    """Who wrote the rows a trained model learned from, exactly as its passport says it. None for a model not trained here."""
+    from modelanvil.runners.passport import row_sources
+    run = get_accessible_queryset(TrainingRun).select_related('dataset_revision').filter(output_model_version=version).order_by('-created_at').first()
+    return {'recorded': row_sources(run.dataset_revision)} if run and run.dataset_revision else None
+
+
 def model_lineage(version):
-    return {'training_runs': training_lineage(get_accessible_queryset(TrainingRun).filter(output_model_version=version)),
+    return {'written_by': written_by(version), 'training_runs': training_lineage(get_accessible_queryset(TrainingRun).filter(output_model_version=version)),
         'evaluations': [{'run_id': str(run.run_id), 'status': run.status} for run in
             get_accessible_queryset(EvaluationRun).filter(candidate_model_version=version)],
         'releases': [{'release_version_id': str(item.release_version_id), 'revision_no': item.revision_no, 'status': item.status}

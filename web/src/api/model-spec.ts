@@ -1,5 +1,6 @@
 /** Describe a model in words: the spec the server reads from it, and the plan that builds it. Changes nothing. */
 import { apiRequest } from './client.ts';
+import type { ExamplesReport } from './build-examples.ts';
 
 export type SpecTask = 'classification' | 'extraction' | 'guardrail' | 'chat';
 export type SpecDevice = 'phone' | 'browser' | 'laptop' | 'server';
@@ -20,15 +21,19 @@ export type SpecStep = { id: 'test' | 'write' | 'hold_out' | 'approve' | 'train'
 export type SpecRequest =
   | { code: 'model_size'; status: 'met' | 'different'; requested: number; actual: number; text: string }
   | { code: 'device'; status: 'met' | 'different'; requested: SpecDevice; actual: 'this_computer'; text: string }
+  | LabelDifference
   | { code: 'response_time'; status: 'not_measured'; requested: number; actual: null; text: string };
+/** The description and the person's examples name different labels. `actual` identifies this exact difference. */
+export type LabelDifference = { code: 'labels'; status: 'different'; requested: string[]; actual: string; text: string;
+  only_in_examples: { label: string; count: number }[]; only_in_description: string[] };
 export type LanguageEvidence = { language: string; level: 'tested' | 'weak' | 'not_tested'; note: string; message_characters: number | null };
 export type SpecPlan = {
   base_model: { name: string; parameters: number };
   /** Previews show answers side by side: no verdict, and the build never deploys them. */
   support: { level: 'supported' | 'preview'; reason: string };
   comparison: SpecRequest[]; language: LanguageEvidence;
-  /** Who writes the examples. outside: the description and the examples leave this computer. */
-  teacher?: { id: string; name: string; outside: boolean } | null;
+  /** Who writes the examples, or null until someone chose. outside: the description and the examples leave this computer. */
+  teacher?: { id: string; name: string; outside: boolean; provider?: string } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
@@ -37,8 +42,20 @@ export type SpecPlan = {
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
-export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null } };
+/** One answer to "who writes the examples?" (modelanvil/builds/teachers.py). */
+export type TeacherOption = { id: string; where: 'this_computer' | 'outside'; name: string; provider?: string; host?: string;
+  /** What leaves this computer. */ receives: TeacherReceives[];
+  terms?: ModelTerms; /** On the answer "this computer": the terms of each model here, by its id. */ model_terms?: Record<string, ModelTerms> };
+/** What is known about a model's terms (modelanvil/runners/model_terms.py). Unknown never means "no limits". */
+export type ModelTerms = { reviewed: boolean; changed?: boolean; /** The license is only what was recorded when the model was added here. */ declared?: boolean; license: string; license_link: string; link: string; checked_on: string | null;
+  open: TermsAnswer; learns_from_prompts: TermsAnswer; limits_training: TermsAnswer };
+export type TermsAnswer = 'yes' | 'no' | 'unknown';
+export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';
+export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
+  /** What the server found in the person's own examples, when the build starts from them. */ examples?: ExamplesReport | null };
 
+/** `teacher_model` for a build that keeps everything here. */
+export const THIS_COMPUTER = 'this_computer';
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
 export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
 export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };
@@ -52,7 +69,7 @@ export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
 
-export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never'; test_version?: string }, signal?: AbortSignal) {
+export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never'; dataset_revision?: string | number; test_version?: string }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
 }
 

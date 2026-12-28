@@ -64,6 +64,20 @@ or `sudo dnf install ./ModelAnvil-*.x86_64.rpm`.
 - **Lifetime**: closing the window keeps ModelAnvil in the tray so training
   keeps going. Quit from the tray. The backend exits when the shell does, even
   if the shell is killed, because it watches its stdin pipe.
+- **Sleep**: while a model build works, the backend asks the system not to
+  fall asleep (`modelanvil/stay_awake.py`: `caffeinate` on macOS,
+  `SetThreadExecutionState` on Windows, `systemd-inhibit` on Linux). The screen
+  may turn off and no power setting changes. The request ends within seconds of
+  the last working build, and with the process if the app is killed. Closing a
+  laptop's lid still puts it to sleep; the build carries on when it wakes.
+- **Build notifications**: the backend writes one small file per notice in
+  `<data folder>/notices/` when a build finishes, stops or waits for you
+  (`modelanvil/builds/notices.py`). The shell removes the file and shows it
+  (`src-tauri/src/notices.rs`); a click brings the window forward on that
+  build. A notice holds the build's name and how it went, never examples,
+  labels or error text, and it is not sent anywhere. On Windows a click counts
+  only while the notification is on the screen. Turn them off under
+  Settings > Appearance > Build notifications.
 - **Start at login**: tray menu > Start at login. It starts straight to the
   tray.
 - **Links** to other sites open in your default browser. The workspace window
@@ -185,6 +199,20 @@ releases page and run, from this repository:
 MODELANVIL_UPDATER_PUBKEY=<the variable's value> \
   python desktop/scripts/update_signature.py verify --version 0.2.1 ModelAnvil_0.2.1_amd64.deb
 ```
+
+## Backups
+
+**Settings, Back up and restore** makes a full copy of the workspace in a folder the person picks, once or every week, and restores one. The format, what is left out and how a restore stays safe are in [docs/engineering/workspace-backup.md](../docs/engineering/workspace-backup.md).
+
+A backup leaves out training software, downloaded starter models, logs, unfinished uploads, and pairings with other computers and phones. Without a password it also leaves out the secret key, so saved sign-ins have to be set up again after a restore, and anyone who can open the folder can read it.
+
+The web app can't open a folder window and can't send a folder: the endpoint refuses one. It works through files in `<data folder>/backups/`:
+
+- `request.json`, written by the backend: `choose` a folder, or `restart` to switch to a restored workspace. `src/workspace.rs` looks for it twice a second and removes it.
+- `choice.json`, written by the shell: the folder the person picked, for that one request.
+- `state.json`: the folder, the weekly schedule and how the last backup went. For a protected folder it also has the folder's key, encrypted with the installation's secret key, so the weekly backup works without the password. The password itself is never stored.
+
+A restored workspace waits in `<data folder>/restore/`. At the next start the backend moves the current one to `previous-workspaces/` and puts the restored one in place (`modelanvil/desktop_restore.py`).
 
 ## How a release is signed
 

@@ -57,6 +57,8 @@ python3 modelanvil.py restore --directory /private/new-restored-instance \
 
 Restore requires a new directory and creates a distinct Docker project and volumes. It verifies the backup before loading it, rejects unsafe artifact archive paths/links, preserves accounts, artifacts, quotas and model lineage, runs migrations and starts the restored services. It never overwrites a running instance. The restored endpoint has its own CA; explicitly verify/trust its public anchor.
 
+Add `--password` to `backup` or `upgrade` to encrypt the backup. The controller asks for a password of at least 10 characters twice, and `restore` asks for it once. Scripts can pass it on the first line of the input with `--password-stdin`. The password is never written to disk, a log or a process list, and nobody can recover a forgotten one. Encryption runs inside the release's own API image without a network, and the readable database and files are never written to the backup directory. A wrong password, or a part that was changed, cut short or taken from another backup, is refused before anything is created. `backup.json` stays readable: it names the release version and the files. Backups without a password, including those from earlier versions, restore as before.
+
 ```sh
 python3 modelanvil.py upgrade --directory "$HOME/ModelAnvil" \
   --release /path/to/new-verified-release --backup /private/new-upgrade-backup

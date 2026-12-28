@@ -503,7 +503,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
     def execute(self, request, run_id=None):
         from modelanvil.core.tenancy import get_active_project
         from modelanvil.runners.eval_executor import execute_local_character
-        run = self.get_queryset().select_for_update().get(pk=self.get_object().pk)
+        run = self.get_queryset().select_for_update(of=('self',)).get(pk=self.get_object().pk)
         if request.data.get('profile', run.protocol_ref.get('profile')) != run.protocol_ref.get('profile'):
             raise serializers.ValidationError('The requested evaluation profile does not match this prepared run.')
         if 'pool' in request.data or 'budget_policy_id' in request.data or run.job_id:
@@ -554,7 +554,7 @@ class EvaluationRunViewSet(TenantScopedViewSet):
         if not selected.job_id:
             raise serializers.ValidationError('This evaluation has no worker job to cancel.')
         job = Job.all_objects.select_for_update().get(pk=selected.job_id, tenant_id=selected.tenant_id)
-        run = self.get_queryset().select_for_update().get(pk=selected.pk)
+        run = self.get_queryset().select_for_update(of=('self',)).get(pk=selected.pk)
         plan = run.protocol_ref.get('shard_plan') or {}
         if job.status == Job.Status.SUCCEEDED or job.status == Job.Status.FAILED:
             return Response({'detail': 'This evaluation job is already terminal.'}, status=409)

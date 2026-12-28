@@ -16,6 +16,7 @@ from rest_framework.decorators import action
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
 
+from modelanvil.device_admission import DeviceBusy
 from modelanvil.api.views._workspace.common import CompletionInput, _external_inference, selected_project
 from modelanvil.api.views._workspace.comparisons import ComparisonInput, ComparisonSerializer, ComparisonViewSet
 from modelanvil.api.views._workspace.conversations import (
@@ -415,7 +416,7 @@ class InferenceViewSet(TenantScopedViewSet):
     @staticmethod
     def _persist_completion_finish(
         *, request, project, record, replay, version, provider, guard, image_id,
-        options, base, output, final, session, runtime_evidence, status,
+        options, base, output, final, session, runtime_evidence, status, busy=False,
     ):
         from modelanvil.ops.inference_telemetry import record_completion
         from modelanvil.runners import canary, failure_inbox, inference_replay, traffic_capture
@@ -455,7 +456,7 @@ class InferenceViewSet(TenantScopedViewSet):
         if not changed:
             return
         record_completion(
-            record, status, final, provider=provider is not None,
+            record, status, final, provider=provider is not None, busy=busy,
             device=(session.get('fallback') or {}).get('actual_device') or options.get('device'),
         )
         if status == 'completed' and image_id is None:
@@ -510,12 +511,12 @@ class InferenceViewSet(TenantScopedViewSet):
         session = {}
         base = {'id': 'chatcmpl-' + record.request_id.hex, 'created': int(time.time()), 'model': str(options['model'])}
 
-        def record_finish(status, final=None):
+        def record_finish(status, final=None, busy=False):
             self._persist_completion_finish(
                 request=request, project=project, record=record, replay=replay,
                 version=version, provider=provider, guard=guard, image_id=image_id,
                 options=options, base=base, output=output, final=final or measurement,
-                session=session, runtime_evidence=runtime_evidence, status=status,
+                session=session, runtime_evidence=runtime_evidence, status=status, busy=busy,
             )
 
         try:
@@ -540,7 +541,7 @@ class InferenceViewSet(TenantScopedViewSet):
             assert_current()
         except Exception as exc:
             stack.close()
-            record_finish('failed')
+            record_finish('failed', busy=isinstance(exc, DeviceBusy))
             message = str(exc) if isinstance(exc, ValueError) else 'Model could not load or generate; check runtime compatibility and memory.'
             raise serializers.ValidationError(message) from exc
 

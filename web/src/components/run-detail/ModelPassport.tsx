@@ -8,6 +8,7 @@ import {
 } from '../../api/passport';
 import { getLocale, t, tp, type MessageKey } from '../../i18n';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from '../models/BlindTestScores';
+import { WrittenBy } from '../models/WrittenBy';
 import './passport.css';
 
 function number(value: number | null | undefined, digits = 1): string {
@@ -115,6 +116,8 @@ export function ModelPassport({ runId, token }: { runId: string; token: string }
           value={speed ? t(speed.unit === 'tokens_per_second' ? 'passport.tokensPerSecond' : 'passport.examplesPerSecond', { value: number(speed.value) }) : t('passport.noSpeed')}
           detail={speed ? t(speed.kind === 'inference' ? 'passport.servedOn' : 'passport.trainedOn', { device: speed.device }) : undefined} />
       </ul>
+
+      {data && <WrittenBy sources={data.row_sources} id="passport" />}
 
       {tested && <section className="passport-test" aria-labelledby="passport-test-title">
         <h4 id="passport-test-title"><Target size={14} aria-hidden="true" />{t('passport.blindTest')}</h4>

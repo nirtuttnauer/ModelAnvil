@@ -17,6 +17,7 @@ from django.db.models import Max
 
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision, LineageEdge
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
+from modelanvil.data import row_sources
 
 MAX_INPUT_BYTES = 16 * 1024 * 1024
 MAX_ROWS = 10000
@@ -125,6 +126,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
         if source_format != "jsonl" or chunk_characters is not None:
             prepared["recipe_digest"] = hashlib.sha256(json.dumps(prepared["recipe"], sort_keys=True,
                 separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
+        row_sources.settle(prepared["rows"])
         payload = json.dumps(prepared, sort_keys=True, separators=(",", ":"),
                              ensure_ascii=False, allow_nan=False).encode("utf-8")
         if chunk_characters is not None:
@@ -178,6 +180,7 @@ def publish_prepared_dataset(dataset, artifact, *, split_seed="0", validation_pe
         "input_sha256": artifact.sha256,
         "recipe": prepared["recipe"],
         "source_group_count": prepared["source_group_count"],
+        "row_sources": row_sources.published(prepared),
         "split_counts": {key: len(values) for key, values in prepared["split_manifest"].items()},
     }
     if "report" in prepared:

@@ -93,6 +93,20 @@ class OpenCodeKeyTests(TestCase):
     def ask(self, target):
         return self.client.post('/api/v1/inference/chat/completions', {'model': target['id'], 'messages': [{'role': 'user', 'content': 'hello'}], 'max_tokens': 32}, format='json')
 
+    def test_listed_unlisted_and_changed_models(self):
+        """What is offered is what the service says is open or somebody reviewed, and a name alone claims nothing."""
+        said = lambda name, value: {**model(name), 'open_weights': value}  # noqa: E731
+        silent = {key: value for key, value in model('deepseek-v9').items() if key != 'open_weights'}
+        closed = {key: value for key, value in model('gpt-9').items() if key != 'open_weights'}
+        found = {m['id']: m['says_open'] for m in opencode_key.parse('opencode', {'data': [
+            said('kimi-k3', True), said('kimi-k2.6', False), said('new-lab-1', True), said('qwen9-max', False), silent, closed]})}
+        self.assertEqual(found, {'opencode/kimi-k3': True, 'opencode/kimi-k2.6': False, 'opencode/new-lab-1': True, 'opencode/deepseek-v9': None})
+        terms = {name: opencode_key.model_terms.opencode(name, says_open=value) for name, value in found.items()}
+        self.assertEqual({name: (row['reviewed'], row['open']) for name, row in terms.items()}, {
+            'opencode/kimi-k3': (True, 'yes'), 'opencode/kimi-k2.6': (False, 'unknown'), 'opencode/new-lab-1': (False, 'unknown'),
+            'opencode/deepseek-v9': (False, 'unknown')})
+        self.assertTrue(terms['opencode/kimi-k2.6']['changed'])
+
     def test_a_saved_key_is_checked_encrypted_and_never_returned(self):
         saved = self.save(f'  {KEY}\n')
         self.assertEqual(saved.status_code, 201, saved.content)

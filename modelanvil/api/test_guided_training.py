@@ -1,11 +1,13 @@
 import json
 import tempfile
 from datetime import timedelta
+from io import StringIO
 from pathlib import Path
 from unittest.mock import patch
 
 from django.conf import settings
 from django.core.cache import cache
+from django.core.management import call_command
 from django.test import TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -296,3 +298,30 @@ class ManagedAdmissionTests(TestCase):
         self.assertTrue(hf_runtime.capable_worker(worker))
         worker.last_heartbeat_at = timezone.now() - timedelta(seconds=61)
         self.assertFalse(hf_runtime.capable_worker(worker))
+
+    def test_a_cancelled_run_whose_service_died_gives_its_slot_back(self):
+        from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerPool, claim_job, reconcile_expired_leases
+        from modelanvil.runners.management.commands import run_managed_training as service
+        tenant = Tenant.objects.create(name='Stopped', slug='stopped')
+        pool = WorkerPool.all_objects.create(tenant_id=tenant.pk, name='Pool')
+
+        def claimed(name, **capabilities):
+            worker = Worker.all_objects.create(tenant_id=tenant.pk, pool=pool, name=name, slots=1, capabilities=capabilities)
+            job = Job.all_objects.create(tenant_id=tenant.pk, pool=pool, name=name)
+            return worker, job, JobAttempt.all_objects.get(attempt_id=claim_job(worker, job)['attempt_id'])
+        ours = {'managed_local': True, 'training_runtime': hf_runtime.CONTRACT_DIGEST}
+        stopped, running, elsewhere = claimed('stopped', **ours), claimed('running', **ours), claimed('elsewhere')
+        for _, job, attempt in (stopped, elsewhere):
+            Job.all_objects.filter(pk=job.pk).update(desired_action=Job.DesiredAction.CANCEL)
+            JobAttempt.all_objects.filter(pk=attempt.pk).update(lease_expires_at=timezone.now() - timedelta(seconds=1))
+        self.assertEqual(reconcile_expired_leases(), 2)
+        self.assertEqual(Worker.all_objects.get(pk=stopped[0].pk).slots, 0)
+        with tempfile.TemporaryDirectory() as root, override_settings(MODELANVIL={**settings.MODELANVIL, 'artifact_root': root}), \
+             patch.object(service, 'threading'), patch.object(service.signal, 'signal'), patch.object(service, 'close_old_connections'), \
+             patch.object(hf_runtime, 'require_packages'), patch.object(hf_runtime, 'observed_device', return_value={'device': {'id': 'mps:0'}}), \
+             patch.object(service, 'total_memory_bytes', return_value=16 * 1024**3), patch.object(service, 'verified_model_directory'), \
+             patch.object(service, 'execute_one', return_value={}):
+            call_command('run_managed_training', once=True, stdout=StringIO())
+        slots = {worker.name: Worker.all_objects.get(pk=worker.pk).slots for worker, _, _ in (stopped, running, elsewhere)}
+        # A run that is still going keeps its slot, and so does a worker this service doesn't run.
+        self.assertEqual(slots, {'stopped': 1, 'running': 0, 'elsewhere': 0})

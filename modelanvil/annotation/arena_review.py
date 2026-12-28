@@ -9,7 +9,7 @@ from modelanvil.runners.models import ChatComparison, EvaluationSuiteVersion
 
 @transaction.atomic
 def review_comparison(comparison):
-    comparison = ChatComparison.all_objects.select_for_update().select_related('first_request__model_version', 'second_request__model_version').get(pk=comparison.pk)
+    comparison = ChatComparison.all_objects.select_for_update(of=('self',)).select_related('first_request__model_version', 'second_request__model_version').get(pk=comparison.pk)
     if comparison.review_campaign_id:
         campaign = get_accessible_queryset(LabelingCampaign).filter(pk=comparison.review_campaign_id).first()
         if campaign is None: raise ValueError('The review campaign is inaccessible in this project.')
