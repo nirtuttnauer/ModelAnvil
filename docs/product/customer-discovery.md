@@ -1,179 +1,120 @@
-# Private AI customer discovery
+# Five calls about real jobs
 
-23 October 2026 · TASK-43 · Audience: small teams building private AI products
+Last changed: 28 December 2026 · Status: ready to use, no calls held yet
 
-**Decision: revise before selecting a commercial use case.** No interview notes,
-observed customer workflows, or partner commitments were supplied with this work.
-The eight interviews, five observed workflows, named buyer, and five willing
-design partners remain outstanding. The use-case decision stays open. This packet
-prepares the research; it does not establish customer demand or complete TASK-43.
+We want to hear about jobs people already do, before we ask anyone to install ModelAnvil. This page has the invitation, the words that ask for consent, ten questions for a 30-minute call, and what to do with the answers.
 
-The starting candidates are text classification, structured extraction, and
-constrained responses, as recorded in Aftur source `PRD-727037b1`. Select one only
-after observing a customer's existing task. Keep the other candidates available
-if the evidence does not support the first hypothesis.
+The owner of ModelAnvil chooses every person, sends every invitation and holds every call. People and coding agents who read this page do not contact anyone.
 
-## Evidence and completion gates
+## Who to talk to
 
-| Gate | Evidence required | Current state |
-| --- | --- | --- |
-| Team interviews | Eight dated interview records with permission to retain the findings | No records supplied |
-| Observed workflows | Five observed attempts, including failures, current outputs, active effort and runtime | No records supplied |
-| Selected task | Named user and buyer in a restricted record, current alternative, data rights, hardware limits and a declared success measure | Open |
-| Design partners | Five distinct teams explicitly agreeing to a permitted pilot scope | No commitments supplied |
-| Discovery decision | Completed comparison rubric, chosen task and a go or revise rationale grounded in the records | Revise; recruitment and observation are still required |
+Start with people you know, and people they suggest. Look for someone who:
 
-An interview is evidence of an interview, not consent to a pilot. Interest in a
-demo is not a partner commitment. Product tests and the local activation baseline
-are engineering evidence, not customer interviews or willingness to pay. Keep
-TASK-43 open if a required gate remains unmet, even after this packet is merged.
+- is a developer or runs the technical side of a small team
+- has a Mac with Apple silicon
+- sorts texts into groups, or checks them with a yes or no, again and again
+- has about 200 past examples with the right answer, and may use them
 
-## Recruit participants
+Talk to someone who misses one of these if their job is interesting. Write down what is missing.
 
-The founder owns recruitment. Seek teams with a recurring text task, a person
-responsible for its outcome, and permission to discuss its present workflow.
-Include teams for which a prompt change, retrieval, or an existing script may
-already solve the problem. Record that outcome rather than steering every team
-toward training.
+## The invitation
 
-Use these slots to track missing research. Empty cells are unfilled slots, not
-people, completed interviews, or scheduled appointments.
+Change it so it sounds like you, and say why you thought of this person. Send it to one person at a time.
 
-| Slot | Restricted evidence reference | Interview date | Workflow observed | Candidate task | Next action |
-| --- | --- | --- | --- | --- | --- |
-| I01 | — | — | — | — | Identify participant |
-| I02 | — | — | — | — | Identify participant |
-| I03 | — | — | — | — | Identify participant |
-| I04 | — | — | — | — | Identify participant |
-| I05 | — | — | — | — | Identify participant |
-| I06 | — | — | — | — | Identify participant |
-| I07 | — | — | — | — | Identify participant |
-| I08 | — | — | — | — | Identify participant |
+> Hi [name],
+>
+> I'm working on ModelAnvil. It trains a small language model for one job on your own computer, then gives it an honest test of whether it got better.
+>
+> Before I build more, I want to understand how people do this kind of work today. I thought of you because [reason]. Do you have a job where you sort messages, or check them with a yes or no, over and over?
+>
+> If so, could we talk for 30 minutes? I'd like to hear how you do it now and what goes wrong. There is nothing to install or prepare, and please don't send me any private data. If a simple rule already does the job, I want to hear that too.
+>
+> Would [day] or [day] work for you?
 
-Draft invitation for the founder to adapt and send after choosing a recipient:
+In Hebrew:
 
-> We are researching how small teams improve private AI workflows. Would you be
-> willing to walk us through a recent classification, extraction, or constrained
-> response task, including what failed and how you checked the result? A redacted
-> example or screen share is enough; please do not send private data or credentials.
-> We would like about 40 minutes. Participation does not commit you to a pilot.
+> היי [שם],
+>
+> אני עובד/ת על ModelAnvil. הוא מאמן מודל שפה קטן למשימה אחת על המחשב שלכם, ואז בודק ביושר אם הוא באמת השתפר.
+>
+> לפני שאני ממשיך/ה לבנות, חשוב לי להבין איך אנשים עושים עבודה כזאת היום. חשבתי עליך כי [סיבה]. יש אצלך עבודה שבה ממיינים הודעות, או בודקים אותן בכן או לא, שוב ושוב?
+>
+> אם כן, אפשר לדבר 30 דקות? אשמח לשמוע איך זה נעשה היום ומה משתבש. אין מה להתקין או להכין, ובבקשה לא לשלוח לי מידע פרטי. גם אם כלל פשוט כבר פותר את זה, אשמח לשמוע.
+>
+> מתאים לך ב[יום] או ב[יום]?
 
-No outreach is sent by this workflow. Contacting participants requires a separate
-human instruction.
+## The call
 
-## Run the interview and observation
-
-1. **Permission and context, 5 minutes.** Confirm the purpose, what may be noted,
-   who can read it, and whether recording is allowed. Default to notes without
-   recording. Ask the participant to use redacted or synthetic material.
-2. **Recent task, 10 minutes.** Ask for the last occurrence, the person doing the
-   work, frequency, cost of a mistake, current tool or script, manual corrections,
-   and how the team knows the answer is acceptable. Distinguish recollection from
-   something directly observed.
-3. **Observed attempt, 15 minutes.** Have the participant perform the existing
-   workflow. Time setup, active work, waiting and checking separately. Record the
-   task, current alternative, output verdict, error category, recovery and who
-   judged the result. Include failed and abandoned attempts.
-4. **Permissions and deployment, 5 minutes.** Ask who owns the data and labels,
-   whether use for training and evaluation is permitted, which systems data may
-   leave, retention requirements, available hardware, memory, and compute budget.
-   Do not copy the customer's examples into Git or Aftur.
-5. **Buyer and next step, 5 minutes.** Identify the user, budget owner, approval
-   process, timing, current spend and support expectations. Ask whether they want
-   to discuss a bounded pilot. Record their answer without converting it into a
-   commitment or invented price.
-
-For every observation, retain a restricted record containing: interview ID,
-date, consent and permitted use, user role, buyer role, task definition, current
-alternative and version, example count and approximate lengths, hardware limits,
-timings, output verdict, failures, and the participant's own success criterion.
-Mark unknown fields explicitly. Link a permissioned evidence reference in the
-research log; do not include names, emails, recordings or raw examples in Git.
-
-## Compare the three candidates
-
-These are task definitions to investigate, not claims that a runtime is qualified
-for a customer's data. Record the actual labels, schema or response rules with
-the participant before evaluating any model.
-
-| Candidate | Concrete task to observe | Success measure to declare with the customer | Alternatives to compare |
-| --- | --- | --- | --- |
-| Text classification | Map each input to the customer's fixed label set, including an abstain path where needed | Per-label precision and recall, critical error limits, correction effort and latency | Existing rules or classifier, current prompt, then a trained candidate |
-| Structured extraction | Produce the customer's declared fields from an input with explicit missing-field behavior | Schema validity, field accuracy, critical field errors, correction effort and latency | Existing parser or manual entry, current prompt, then a trained candidate |
-| Constrained responses | Produce an answer that follows explicit style, format and allowed-content rules | Rule pass rate plus human task correctness, severe failures, correction effort and latency | Current prompt and templates; retrieval for changing knowledge; then a trained candidate if justified |
-
-Use the same rubric for each candidate. Score only observed evidence: **0** means
-the requirement fails, **1** means mixed or limited evidence, and **2** means
-consistent evidence across observed teams. An unmeasured field is **unknown**,
-not zero. Every score needs an evidence reference and the number of teams behind
-it. Do not total scores until every row is known.
-
-| Dimension | Evidence needed for a score of 2 | Classification | Extraction | Constrained responses |
-| --- | --- | --- | --- | --- |
-| Recurring need | Teams demonstrate a repeated task with a concrete consequence of failure | Unknown | Unknown | Unknown |
-| Existing pain | Observed attempts show measurable correction effort, failures or avoidable cost | Unknown | Unknown | Unknown |
-| Evaluation clarity | Users agree on a reproducible output verdict and severe-error definitions | Unknown | Unknown | Unknown |
-| Data readiness | Owners confirm rights and enough usable examples for the declared protocol | Unknown | Unknown | Unknown |
-| Deployment fit | The declared privacy boundary and hardware fit a measured supported profile | Unknown | Unknown | Unknown |
-| Buying process | A named budget owner describes a plausible decision path and value | Unknown | Unknown | Unknown |
-| Pilot commitment | Teams explicitly agree to a bounded pilot with recorded scope | Unknown | Unknown | Unknown |
-
-Data rights, privacy, hardware fit and an evaluable success criterion are hard
-gates. A high total cannot compensate for a failed or unknown gate. Use scores to
-compare candidates, then record the rationale; they do not automatically select
-a winner. Freeze any task-specific numeric thresholds before running a comparison.
-
-## Confirm pilot scope and the selected task
-
-Keep contact details, named users and named buyers in a founder-controlled,
-access-restricted record outside the repository and Aftur. Use opaque partner IDs
-and permitted aggregate findings here. Share a restricted link only with people
-who are authorized to read it.
-
-| Slot | Restricted commitment reference | Consent date | Permitted task and data use | Hardware and privacy boundary | Pilot status |
-| --- | --- | --- | --- | --- | --- |
-| P01 | — | — | — | — | Unfilled |
-| P02 | — | — | — | — | Unfilled |
-| P03 | — | — | — | — | Unfilled |
-| P04 | — | — | — | — | Unfilled |
-| P05 | — | — | — | — | Unfilled |
-
-A commitment record must state the agreeing team and person, user and buyer,
-consent date, task, permitted data use, environment, duration, success and stop
-criteria, support owner, retention/deletion expectations, and withdrawal route.
-Leave commercial terms open until explicitly discussed; agreement to research
-does not authorize spending, publication or model/data reuse.
-
-When evidence supports a candidate, complete this decision record:
-
-| Field | Value |
+| Part | Minutes |
 | --- | --- |
-| Selected task and intended user | Open |
-| Named user and buyer | Pending; restricted record required |
-| Current alternative and measured pain | Pending observation |
-| Data owner, permissions and allowed processing | Pending confirmation |
-| Hardware, capacity and deployment constraints | Pending measurement |
-| Frozen success metric and severe-error limits | Pending agreement before evaluation |
-| Independent evaluation and protected source groups | Pending task-specific protocol |
-| Five committed partner IDs and scope references | Pending commitments |
-| Founder decision, date and supporting evidence | Revise on 23 October 2026; selection remains open |
+| Hello and consent | 3 |
+| The job, questions 1 to 6 | 15 |
+| The data and the computer, questions 7 to 9 | 6 |
+| What would have to change, question 10 | 3 |
+| Thanks | 1 |
+| Spare | 2 |
+| **Total** | **30** |
 
-## Review the evidence and decide
+If a part runs over, use the spare minutes, then skip question 5 or 10. Never skip consent. Stop at 30 minutes, and offer another call if there is more to say.
 
-At each founder review, count completed interviews, observed workflows and
-distinct committed partners. Check the restricted evidence references, permissions
-and current rubric. Record contrary evidence and missing fields alongside the
-positive findings.
+### Ask for consent first
 
-**Go** requires eight interviews, five observed workflows, one fully specified
-task, five willing design partners with permitted scopes, and a completed rubric
-supporting that choice. **Revise** applies if any gate remains unmet, demand is
-weak, permissions fail, or a simpler alternative already meets the customer's
-needs. State which assumption changes and what observation could resolve it.
+> "Is it all right if I take notes about your job, your data and your computer? I won't record the call, and your name won't be in the notes. I may share totals, such as three people out of five. You can stop at any time, and ask me later to delete the notes."
 
-The current decision is **revise** because participant evidence and commitments
-are outstanding. The founder's next action is to identify participants and gather
-permissioned records using this packet. Once those records exist, update the
-rubric and selected-task record, attach sanitized evidence to TASK-43, and review
-its remaining acceptance criteria. Merging the preparation alone does not pass
-the discovery gate or validate the paid-pilot assumptions in TASK-56.
+Wait for a clear yes and write down that you got it. If the answer is no, you can still talk, but keep no notes and do not count the call as one of the five.
+
+### The ten questions
+
+The job:
+
+1. Which texts do you sort or check again and again?
+2. Tell me about the last time. What came in, and what did you do with it?
+3. How often does it happen, and how long does it take?
+4. What do you use for it today: your own reading, a rule, a script, a prompt?
+5. What goes wrong, and what does a mistake cost you?
+6. How do you know an answer is right, and who decides when people disagree?
+
+The data and the computer:
+
+7. Do you keep past texts with their right answers? About how many?
+8. Whose texts are they, and may you use them to train a model?
+9. Which computer would do this work, and how much memory does it have?
+
+What would have to change:
+
+10. What would have to be better before you changed how you do it?
+
+Ask about what happened, not what they might do. Do not show ModelAnvil or explain it during the questions. If a rule or a prompt already does the job, say so and write it down. That is a useful answer.
+
+End with: "Thank you. If you know someone with a job like this, I'd be glad to talk to them too."
+
+## The notes
+
+Write them on the same day, in a private place outside this repository and outside the ticket tool. Use a number for each person, C1 to C5, and keep the list of who is who somewhere else.
+
+| Write down | Example |
+| --- | --- |
+| Consent, with the date | Yes to notes, 12 January |
+| Job | Sorts incoming messages into five groups |
+| How often, and how long | Every morning, 40 minutes |
+| How it is done today | By hand, with a list of keywords |
+| What goes wrong | Urgent messages found late |
+| Data | About 600 past messages with answers, may be used |
+| Computer | Mac with an M2 and 16 GB of memory |
+| What would have to change | At least as good as the person who does it now |
+| Fits, or what is missing | Fits |
+
+The examples in this table are made up. Never put names, messages or customer data in this repository, in an issue or in a ticket.
+
+## After five calls
+
+A job fits version 1.0 if it sorts texts or answers yes or no, has about 200 past examples that may be used, and can run on a Mac with Apple silicon.
+
+- **Three or more fit:** keep the plan, and say here how many of the five fit.
+- **Fewer than three fit:** write down here which part of the plan is in doubt, and what the calls said about it, without details that could identify anyone.
+
+| Calls held | Jobs that fit | A rule or prompt was enough | Decision |
+| --- | --- | --- | --- |
+| 0 of 5 | Not known yet | Not known yet | None yet |
+
+This page replaces the longer research plan of 23 October 2026 (TASK-43), which asked for eight interviews, five observed workflows and five partners. None of them had started. The old text is in this file's history.
