@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildLine } from '../src/api/model-builds.ts';
+import { buildLine, outcomeKey } from '../src/api/model-builds.ts';
 import { changedCases, liveNeeds, reportHash, reportInHash } from '../src/api/next-versions.ts';
 import { improve } from '../src/i18n/messages/areas/improve.ts';
 
@@ -30,4 +30,11 @@ test('the morning line of a next version compares it with the version before it'
 
 test('every way a row is left out has words', () => {
   for (const reason of ['conversation', 'repeats_test', 'too_long', 'already_there', 'earlier_kept']) assert.equal(improve[`improve.next.reason.${reason}`].length, 4);
+});
+
+test('a list never says "the base model" about a comparison with the live version', () => {
+  assert.equal(outcomeKey({ outcome: 'worse', against: 'live' }), 'improve.line.worse');
+  assert.equal(outcomeKey({ outcome: 'better', against: 'base' }), 'build.verdict.better');
+  assert.equal(outcomeKey({ outcome: 'better' }), 'build.verdict.better');
+  assert.equal(outcomeKey({ outcome: 'no_clear_difference', against: 'live' }), 'build.verdict.no_clear_difference');
 });

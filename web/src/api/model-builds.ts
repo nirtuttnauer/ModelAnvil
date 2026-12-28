@@ -78,6 +78,10 @@ export type BuildDetail = BuildSummary & {
 /** Whether an outcome is about the version this one would replace, and not about the base model. */
 export const isNext = (evaluation: Pick<BuildEvaluation, 'against'>) => !!evaluation.against && evaluation.against !== 'base';
 
+/** The words for an outcome in a list, where only the names of the two sides differ. */
+export const outcomeKey = ({ outcome, against }: Pick<BuildEvaluation, 'outcome' | 'against'>) =>
+  isNext({ against }) && (outcome === 'better' || outcome === 'worse') ? `improve.line.${outcome}` as const : `build.verdict.${outcome}` as const;
+
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
