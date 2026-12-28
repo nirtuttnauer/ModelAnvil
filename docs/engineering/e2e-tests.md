@@ -1,6 +1,6 @@
 # End-to-end browser tests
 
-The Playwright suite in `web/e2e/` drives the built web app against a real API. It covers the journeys a new user takes: sign-up and sign-in, Data Lab upload and publishing, local model import, Playground chat (including a blind side-by-side comparison), tool-call approvals, the guided fine-tune, evaluation suites and settings. `visual.spec.ts` keeps screenshots of the main screens so design changes are deliberate.
+The Playwright suite in `web/e2e/` drives the built web app against a real API. It covers the journeys a new user takes: sign-up and sign-in, Data upload and publishing, local model import, Playground chat (including a blind side-by-side comparison), tool-call approvals, the guided fine-tune, evaluation suites and settings. `visual.spec.ts` keeps screenshots of the main screens so design changes are deliberate.
 
 ## What runs
 
