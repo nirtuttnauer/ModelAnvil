@@ -32,3 +32,5 @@ Each record should contain:
 - [003 Fine-tune decision loop](003-fine-tune-decision-loop.md) — the next product slice is private fine-tune and decide; broader R1 surfaces stay later.
 
 - [004 One home for fixed tests](004-blind-test-versions.md) — approved blind tests are versions of an evaluation suite, compared with the build's own list and the inbox test set.
+
+- [005 One home for each model](005-one-home-for-each-model.md) — a parent record groups a model's builds, numbers its versions, and links its test and main deployment.

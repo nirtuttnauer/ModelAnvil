@@ -6,6 +6,7 @@ from rest_framework.response import Response
 
 from modelanvil.api.views.model_workspace import MAX_CHAT_EXAMPLES, MAX_TEST_CASES, MAX_TEST_SETS, selected_project
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import corrections
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
@@ -17,14 +18,21 @@ from modelanvil.runners.models import ConversationTestSet, FailureReport, ModelD
 class FailureSerializer(serializers.ModelSerializer):
     model_version_id = serializers.UUIDField(source='model_version.model_version_id', read_only=True, allow_null=True)
     completion_id = serializers.SerializerMethodField()
+    answers = serializers.SerializerMethodField(help_text='For a model that sorts: its labels, and the one it gave (null when the reply is none of them). Null for other models.')
 
     def get_completion_id(self, row):
         return f'chatcmpl-{row.request_id.hex}' if row.request_id else None
 
+    def get_answers(self, row):
+        found = self.context['view'].builds_behind
+        if row.pk not in found:
+            found.update({row.pk: None, **corrections.builds_for([row])})
+        return corrections.answers(found[row.pk], row.reply)
+
     class Meta:
         model = FailureReport
         fields = ['failure_id', 'deployment_name', 'model_version_id', 'model_name', 'completion_id', 'verified', 'source',
-                  'reason', 'note', 'messages', 'reply', 'status', 'outcome', 'created_at', 'updated_at', 'expires_at']
+                  'reason', 'note', 'messages', 'reply', 'answers', 'status', 'outcome', 'created_at', 'updated_at', 'expires_at']
         read_only_fields = fields
 
 
@@ -37,6 +45,16 @@ class FailureViewSet(TenantScopedViewSet):
     serializer_class = FailureSerializer
     lookup_field = 'failure_id'
     http_method_names = ['get', 'post', 'head', 'options']
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self.builds_behind = {}  # report pk -> the build that made its model, or None
+
+    def paginate_queryset(self, queryset):
+        rows = super().paginate_queryset(queryset)
+        if rows:
+            self.builds_behind = {**{row.pk: None for row in rows}, **corrections.builds_for(rows)}
+        return rows
 
     def get_queryset(self):
         rows = failure_inbox.current(super().get_queryset().filter(project=selected_project()))

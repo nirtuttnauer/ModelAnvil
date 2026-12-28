@@ -11,7 +11,7 @@ import hashlib
 from django.db.models import Q
 
 from modelanvil.builds import blind_test
-from modelanvil.builds.models import ModelBuild
+from modelanvil.builds.models import BuiltModel, ModelBuild
 
 SCHEMA = 'blind_test_v1'
 FRESH_AFTER = 5  # a test that has scored this many models has steered enough choices to need new cases
@@ -76,6 +76,7 @@ def freeze(build):
             origin={'model': build.name, 'build': str(build.build_id), 'task': build.spec['task'], 'metric': build.spec['metric'], 'labels': build.spec['labels'],
                     'approved_by': build.approved_by, 'approved_at': build.approved_at.isoformat() if build.approved_at else None})
     build.test_version = same
+    BuiltModel.all_objects.filter(pk=build.model_id).update(test_version=same)
     return same
 
 
@@ -93,10 +94,15 @@ def find(project, version_id, spec):
     return version
 
 
-def asked(project, name, version_id):
-    """Every message the fixed tests of the model with this name ask, and those of the test it is scored on, in all their versions."""
+def of_model(project, name, version_id):
+    """The fixed tests of the model with this name and the test it is scored on, in all their versions, that one first."""
     fixed = versions(project).filter(Q(suite__in=_tests_of(project, name)) | Q(suite__versions=version_id)).distinct()
-    return [case['input_prompt'] for version in fixed for case in version.cases]
+    return sorted(fixed, key=lambda version: (version.pk != version_id, -version.revision_no))
+
+
+def asked(project, name, version_id):
+    """Every message those tests ask."""
+    return [case['input_prompt'] for version in of_model(project, name, version_id) for case in version.cases]
 
 
 def kept_apart(build):

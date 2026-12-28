@@ -40,12 +40,16 @@ a training example or a regression test.
   Off by default. When on, replies that come back empty, cut off at the length limit or
   stuck repeating themselves are added automatically. Nothing is stored for other calls.
 - **Fix it** (`POST /api/v1/failures/<id>/train/ {reply}`): the corrected reply is saved as
-  a chat training example. It must differ from the bad one.
+  a chat training example. It must differ from the bad one. For a model that a build made to
+  sort messages, each report carries `answers` (`{labels, given}`), and `reply` must be one of
+  those labels. `given` is null when the reply was none of them.
 - **Test it** (`POST /api/v1/failures/<id>/test/ {test_set_id | new_set_name, kind}`): the
   user turns (the last three) become a case in a regression test set. `kind` is `help` or
   `decline`. A new set takes the deployment's system prompt as its job.
 - **Never both.** A question that is already a test case cannot be trained on, and a
   question that is already a training example cannot become a test, so tests stay fair.
+  The blind test of the build that made the model counts too, in all its versions: a message
+  that repeats a case, in the same or nearly the same words, is refused with the case's number.
 - **Dismiss** (`POST /api/v1/failures/<id>/dismiss/`). `GET /api/v1/failures/summary/` gives
   counts by status, reason and deployment.
 - Reported failures expire after the project's measurement retention period (Privacy

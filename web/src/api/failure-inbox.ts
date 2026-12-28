@@ -12,6 +12,8 @@ export const PICKABLE_REASONS: FailureReason[] = ['wrong', 'unhelpful', 'unsafe'
 export interface Failure {
   failure_id: string; deployment_name: string; model_version_id: string | null; model_name: string; completion_id: string | null;
   verified: boolean; source: FailureSource; reason: FailureReason; note: string; messages: ChatMessage[]; reply: string;
+  /** For a model that sorts: its labels, and the one it gave (null when the reply is none of them). Null for models that write. */
+  answers: { labels: string[]; given: string | null } | null;
   status: FailureStatus; outcome: { example_id?: string; test_set_id?: string; test_set_name?: string; case_id?: string };
   created_at: string; updated_at: string; expires_at: string;
 }

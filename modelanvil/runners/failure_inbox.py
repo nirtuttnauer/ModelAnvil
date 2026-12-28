@@ -13,7 +13,10 @@ Each failure is resolved once, into exactly one place:
 * ``test``: the question becomes a case in a regression test set.
 
 Never both. A question you train on cannot also be a fair test, so the inbox refuses a fix whose
-question is already a test case, and a test whose question is already a training example.
+question is already a test case, and a test whose question is already a training example. The blind test of
+the build that made the model counts too, also when the question only comes close to one of its cases.
+
+A model that sorts into labels is corrected with one of its labels; ``builds.corrections`` knows them.
 Every row expires after the project's measurement retention period. An expired row is hidden at once and removed by
 the clean-up service (``modelanvil.ops.cleanup``).
 """
@@ -265,18 +268,30 @@ def _open(row):
 
 def train(row, *, actor, reply, max_examples):
     """Save the corrected reply as a chat training example."""
+    from modelanvil.builds import corrections
     from modelanvil.runners.models import ChatExample
     _open(row)
+    build = corrections.builds_for([row]).get(row.pk)
+    answers = corrections.answers(build, row.reply)
     if not isinstance(reply, str) or not reply.strip():
         raise InboxError('Write the reply the model should have given.')
     if len(reply) > MAX_REPLY_CHARS:
         raise InboxError(f'Keep the corrected reply under {MAX_REPLY_CHARS:,} characters.')
+    if answers:
+        label = corrections.label_in(reply, answers['labels'])
+        if label is None:
+            raise InboxError(f'"{reply.strip()[:80]}" is not one of this model\'s labels. Pick one of: {", ".join(answers["labels"])}.')
+        if label == answers['given']:
+            raise InboxError(f'The model already answered {label}. Pick the label it should have given.')
+        reply = label
     if reply.strip() == row.reply.strip():
         raise InboxError('Change the reply first. Training on the bad answer would teach the model to repeat it.')
     tests = _test_keys(row.project)
     name = tests.get(question_key(test_turns(row))) or tests.get(question_key(user_turns(row.messages)))
     if name:
         raise InboxError(f'This question is already a test in "{name}". Training on it would make that test meaningless.')
+    if build and (match := corrections.repeats_test(build, user_turns(row.messages))):
+        raise InboxError(corrections.refusal(match))
     with transaction.atomic():
         row = _locked(row)
         if ChatExample.all_objects.filter(project=row.project).count() >= max_examples:
