@@ -63,7 +63,8 @@ def show(build):
                       "examples": [row["input"] for row in build.examples], "asked": len(asked)}))
 
 phase = sys.stdin.read()
-with patch.object(pipeline, "pick_teacher", return_value=("teacher", "")), patch.object(pipeline, "chat_with", return_value=teacher):
+with patch.object(pipeline, "pick_teacher", return_value=("teacher", "")), patch.object(pipeline, "chat_with", return_value=teacher), \
+        patch.object(pipeline, "check_start", return_value=[]):
     if phase == "start":
         training_allowance(tenant, allow_new=True)
         spec = {**model_spec.draft("Sort support tickets into billing, bugs and other")["spec"], "examples": 24, "name": "night-build"}
