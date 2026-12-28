@@ -53,6 +53,8 @@ export interface Passport {
 export interface PassportCheck {
   valid: boolean; digest_matches: boolean; signature_valid: boolean; issued_here: boolean; key_id: string | null; reason: string;
   model?: { name: string; version: number }; issued_at?: string;
+  /** This installation signed with that key until then. */
+  identity_replaced_at?: string;
 }
 
 export function passportPath(runId: string, query: Record<string, string> = {}): string {

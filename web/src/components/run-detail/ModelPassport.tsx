@@ -174,7 +174,9 @@ export function PassportChecker({ token }: { token: string }) {
     <div aria-live="polite">
       {error && <Notice tone="error">{error}</Notice>}
       {result && (result.valid
-        ? <Notice tone={result.issued_here ? 'success' : 'caution'}>{result.issued_here ? t('passport.checkHere', { model }) : t('passport.checkOther', { model, key: result.key_id ?? '' })}</Notice>
+        ? <Notice tone={result.issued_here ? 'success' : 'caution'}>{result.issued_here ? t('passport.checkHere', { model })
+          : result.identity_replaced_at ? t('passport.checkEarlier', { model, when: new Date(result.identity_replaced_at).toLocaleDateString(getLocale(), { dateStyle: 'medium' }) })
+          : t('passport.checkOther', { model, key: result.key_id ?? '' })}</Notice>
         : <Notice tone="error">{t('passport.checkBad', { reason: result.reason })}</Notice>)}
     </div>
   </Disclosure>;
