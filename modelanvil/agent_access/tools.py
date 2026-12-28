@@ -117,9 +117,10 @@ def compact(value: Any) -> Any:
 
 def refused_by_preflight(report: dict) -> ToolError:
     """The refusal with the reason of each check that blocked the run, so a person or an agent knows what to change."""
+    from modelanvil.runners.training.preflight_report import STORAGE_UNKNOWN
     blocking = [c for c in report.get("checks") or [] if c.get("blocking") and c.get("reason")]
     # The storage check cannot run until the inputs are right, so beside another reason it adds nothing.
-    reasons = [str(c["reason"]) for c in blocking if len(blocking) == 1 or not str(c["reason"]).startswith("Storage requirement unknown")]
+    reasons = [str(c["reason"]) for c in blocking if len(blocking) == 1 or c["reason"] != STORAGE_UNKNOWN]
     return ToolError(" ".join(["The preflight check did not approve this run.", *reasons]), compact(report))
 
 

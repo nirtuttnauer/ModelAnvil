@@ -196,6 +196,29 @@ class PlanTests(SimpleTestCase):
             texts = {case['text'][language].strip() for case in data['cases']}
             self.assertEqual(len(texts - {''}), len(data['cases']), language)
 
+    def test_the_recorded_answers_give_the_published_scores(self):
+        from modelanvil.builds.pipeline import scorer_config
+        from modelanvil.core.decision_report import judge
+        from modelanvil.runners.task_metrics import score
+        docs = Path(__file__).resolve().parents[2] / 'docs/engineering'
+        page = (docs / 'language-evidence.md').read_text(encoding='utf-8')
+        cases, recorded = (json.loads((docs / 'language-evidence' / name).read_text(encoding='utf-8')) for name in ('support-sorting.json', 'build-answers.json'))
+        labels = {case['id']: case['label'] for case in cases['cases']}
+        self.assertEqual(recorded['case_ids'], list(labels))
+        config = scorer_config({'metric': 'label', 'labels': cases['labels']})
+        published = lambda row: [cell.strip() for cell in re.search(rf'^\| {re.escape(row)} \|(.*)\|$', page, re.M)[1].split('|')]  # noqa: E731
+        for column, (language, build) in enumerate(recorded['builds'].items()):
+            if 'answers' not in build:
+                self.assertEqual((language, published('40 messages: trained model right')[column]), ('Hebrew', 'Not run'))
+                continue
+            with self.subTest(language=language):
+                right = {side: [score(answer, label, 'label', config)[1] for answer, label in zip(answers, labels.values(), strict=True)]
+                         for side, answers in build['answers'].items()}
+                judged = judge(right['trained'], right['base'])
+                self.assertEqual([str(sum(right['trained'])), str(sum(right['base'])), f'{judged["wins"]} / {judged["losses"]}', judged['outcome'].capitalize()],
+                                 [published(row)[column] for row in ('40 messages: trained model right', '40 messages: base model right',
+                                                                     'Right only with the trained model / only with the base model', 'Shared rule on the 40 messages')])
+
     def test_plan_counts_training_and_blind_cases_apart(self):
         spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
         self.assertEqual((spec['examples'], spec['test_cases']), (48, 30))

@@ -481,12 +481,13 @@ class BuildFlowTests(TestCase):
 
     def test_a_refused_training_run_says_why(self):
         from modelanvil.agent_access import tools
+        from modelanvil.runners.training.preflight_report import STORAGE_UNKNOWN
         data = self.start(review='skip')
         too_long = 'Prepare nonempty samples of 2–128 actual tokenizer tokens; samples are never truncated.'
         report = {'status': 'blocked', 'checks': [
             {'check': 'team', 'blocking': False, 'reason': 'A warning that blocks nothing.'},
             {'check': 'pinned-inputs', 'blocking': True, 'reason': too_long},
-            {'check': 'storage', 'blocking': True, 'reason': 'Storage requirement unknown until inputs resolve.'}]}
+            {'check': 'storage', 'blocking': True, 'reason': STORAGE_UNKNOWN}]}
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
              patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
              patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \

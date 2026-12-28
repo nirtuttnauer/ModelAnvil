@@ -31,7 +31,7 @@ The recorded counts used the vocabulary and merges inside the published SmolLM2-
 
 ## One build in each language
 
-On 27 and 28 December 2026 the same description was built once in each language on the same Mac, with 48 examples each. The finished models then sorted the 40 test messages above, and so did their base model, SmolLM2-1.7B.
+On 27 and 28 December 2026 the same description was built once in each language on the same Mac, with 48 examples each. The finished models (the English one at step 70 of 210, which the app picked as its best, the other two at step 210) then sorted the 40 test messages above, and so did their base model, SmolLM2-1.7B.
 
 **These results are provisional.** No fluent reader has checked the messages, and one build per language says little about the next one.
 
@@ -49,15 +49,17 @@ On 27 and 28 December 2026 the same description was built once in each language 
 | Minutes to build and to score | 12.3 + 0.7 | 17.2 + 0.5 | 14.3 + 0.5 | 12.8 until it stopped |
 | Peak memory of ModelAnvil | 11.55 GB | 10.25 GB | 11.87 GB | 1.0 GB, no training |
 
+Every answer to the 40 messages is in [`build-answers.json`](language-evidence/build-answers.json), and a test counts the scores in this table again from it.
+
 The shared rule calls a model better or worse only with at least 30 cases and a difference that is unlikely to be chance (`modelanvil/core/decision_report.py`).
 
-- **Hebrew** wrote its 48 examples, and training then refused them: 41 were over 128 tokens, 32 of those among the 38 meant for training. The longest was 281. Nothing was shortened or left out to make it pass. An earlier Hebrew build was cancelled when the disk ran low, with 36 examples written, and 33 of those were over the limit too.
+- **Hebrew** wrote its 48 examples, and training then refused them: 41 were over 128 tokens, 32 of those among the 38 meant for training. The longest of those was 281. Nothing was shortened or left out to make it pass. An earlier Hebrew build was cancelled when the disk ran low, with 36 examples written, and 33 of those were over the limit too.
 - **German** was weakest on technical messages, with 5 of 10 right. The other three labels had 8 or 9 of 10.
 - **Spanish** was built twice. The first build wrote its examples but could not start training, because a cancelled run still held the training slot. The results are from the second build, with newly written examples.
 - English ran on commit `3feb6ef1`. The other three ran on the same commit plus the `modelanvil/` files of `6b9facc`, which write fewer temporary model copies to the disk.
 
 ## Still to do
 
-1. A fluent reader checks each language. The answers are saved, so a corrected label only needs the scores to be counted again.
+1. A fluent reader checks each language. A corrected label only needs the scores to be counted again, from the saved answers.
 2. Hebrew needs more room for each example before a build can finish.
 3. The levels above change only when the messages have been checked.

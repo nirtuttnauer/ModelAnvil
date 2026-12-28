@@ -18,6 +18,7 @@ from modelanvil.runners.training.runtime import digest
 
 TOKEN_SALT = 'modelanvil.training-preflight.v1'
 TOKEN_MAX_AGE = 600
+STORAGE_UNKNOWN = 'Storage requirement unknown until inputs resolve.'
 
 
 def classify_reason(message):
@@ -238,7 +239,7 @@ def build_preflight_report(*, recipe_type, tokenizer_version, base_model_version
         except (OSError, AttributeError, ValueError) as exc:
             check('storage', 'capacity', False, f'Storage capacity unknown: {exc}', 'Configure readable shared local storage and check again.')
     else:
-        check('storage', 'capacity', False, 'Storage requirement unknown until inputs resolve.', 'Correct the input checks, then preview again.')
+        check('storage', 'capacity', False, STORAGE_UNKNOWN, 'Correct the input checks, then preview again.')
     blocked = [c['check'] for c in checks if c['blocking']]
     samples = [_sample_preview(s) for s in inputs['samples'][:5]] if inputs else []
     fingerprint = digest({'pins': inputs['pins'], 'recipe': recipe_type, 'project': str(project), 'tenant': str(tenant),
