@@ -11,7 +11,7 @@ import hashlib
 from django.db.models import Q
 
 from modelanvil.builds import blind_test
-from modelanvil.builds.models import ModelBuild
+from modelanvil.builds.models import BuiltModel, ModelBuild
 
 SCHEMA = 'blind_test_v1'
 FRESH_AFTER = 5  # a test that has scored this many models has steered enough choices to need new cases
@@ -76,6 +76,7 @@ def freeze(build):
             origin={'model': build.name, 'build': str(build.build_id), 'task': build.spec['task'], 'metric': build.spec['metric'], 'labels': build.spec['labels'],
                     'approved_by': build.approved_by, 'approved_at': build.approved_at.isoformat() if build.approved_at else None})
     build.test_version = same
+    BuiltModel.all_objects.filter(pk=build.model_id).update(test_version=same)
     return same
 
 
