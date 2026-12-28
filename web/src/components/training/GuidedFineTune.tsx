@@ -1,4 +1,4 @@
-import { Badge, Button, CommandLine, Disclosure, FileInput, KeyValueList, Notice, StatusBadge, TextControl } from '../ui';
+import { Badge, Button, CommandLine, Disclosure, KeyValueList, Notice, StatusBadge, TextControl } from '../ui';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Cpu, FileSpreadsheet, GraduationCap, LoaderCircle } from 'lucide-react';
 import { chatExamplesFile } from '../../api/chat-examples';
@@ -10,8 +10,8 @@ import { useDraft } from '../shared/Draft';
 import type { TrainingConfiguration } from '../../api/training-workspace';
 import { ModelHardwareFit } from '../models/ModelHardwareFit';
 import { DesktopRuntimeSetup } from './DesktopRuntimeSetup';
-import { DatasetValidationWarnings, PreparedDatasetPreview, TrainingSourcePreview, TrainingSampleRows } from './TrainingDatasetPreview';
-import { columnMappingError, fixedMessage, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../../api/training-dataset';
+import { PreparedDatasetPreview, TrainingSampleRows } from './TrainingDatasetPreview';
+import { TrainingFileInput, TrainingFileReview, useTrainingFile } from './TrainingFileStep';
 import { memoryBytes, type HardwareTarget } from '../../api/model-hardware';
 import { STARTER_DATASETS, type StarterDataset } from '../../api/starter-datasets';
 import { t, tp } from '../../i18n';
@@ -33,20 +33,15 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
   const [resumeJson, setResumeJson] = draft.field('resumeJson');
   const [selectedDataset] = draft.field('selectedDataset');
   const [mappingJson, setMappingJson] = draft.field('columnMappingJson');
-  const mapping = readGuidedValue<TrainingColumnMapping>(mappingJson) || { mode: 'auto' as const };
-  const [inspection, setInspection] = useState<TrainingSourceInspection | null>(null);
-  const [validation, setValidation] = useState<TrainingDatasetValidation | null>(null);
-  const [checkingValidation, setCheckingValidation] = useState(false);
-  const [inspectionRetry, setInspectionRetry] = useState(0);
-  const [fixing, setFixing] = useState(false);
-  const [fixed, setFixed] = useState<{ previous: File; message: string; code: FixCode } | null>(null);
-  const keepMapping = useRef('');
-  const mappingProblem = inspection ? columnMappingError(mapping, inspection.columns) : null;
   const [options, setOptions] = useState<GuidedOptions | null>(null); const [retry, setRetry] = useState(0);
-  const [file, setFile] = useState<File | null>(null); const [preview, setPreview] = useState<GuidedPreview | null>(null);
-  const [busy, setBusy] = useState(false); const [progress, setProgress] = useState(''); const [starterId, setStarterId] = useState('');
+  const [preview, setPreview] = useState<GuidedPreview | null>(null);
+  const [working, setBusy] = useState(false); const [progress, setProgress] = useState(''); const [starterId, setStarterId] = useState('');
   const [error, setError] = useState(''); const heading = useRef<HTMLHeadingElement>(null);
   const [chatExamples, setChatExamples] = useState(0);
+  const source = useTrainingFile({ token, mappingJson, setMappingJson, setError,
+    onFileChange: value => { setPreview(null); setResumeJson(''); if (value && !name.trim()) setName(value.name.replace(/\.[^.]+$/, '')); } });
+  const { file, mapping } = source;
+  const busy = working || source.inspecting;
   useEffect(() => { const c = new AbortController();
     apiRequest<unknown[]>('/api/v1/chat-examples/', token, { signal: c.signal }).then(rows => { if (!c.signal.aborted) setChatExamples(rows.length); }).catch(() => undefined);
     return () => c.abort(); }, [token]);
@@ -56,40 +51,14 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
   }
   async function useChatExamples() {
     setError('');
-    try { const value = await chatExamplesFile(token); if (!name.trim()) setName(t('guided.chatDatasetName')); changeFile(value); }
+    try { const value = await chatExamplesFile(token); if (!name.trim()) setName(t('guided.chatDatasetName')); source.change(value); }
     catch (e) { setError(errorMessage(e)); }
   }
-  useEffect(() => { onBusyChange(busy || checkingValidation); }, [busy, checkingValidation, onBusyChange]);
-  useEffect(() => { heading.current?.focus(); }, [stage]);
+  useEffect(() => { onBusyChange(busy || source.checking); }, [busy, source.checking, onBusyChange]);
+  // Moving to another step puts the reader at its heading. Opening the page does not: that would scroll past the description above.
+  const shownStage = useRef(stage);
+  useEffect(() => { if (shownStage.current !== stage) { shownStage.current = stage; heading.current?.focus(); } }, [stage]);
   useEffect(() => { setPreview(null); setResumeJson(''); }, [mappingJson]);
-  useEffect(() => {
-    const controller = new AbortController(); setInspection(null); setPreview(null);
-    if (!file) return () => controller.abort();
-    setBusy(true); setError(''); setProgress(t('guided.inspecting'));
-    const body = new FormData(); body.append('file', file);
-    void apiRequest<TrainingSourceInspection>('/api/v1/fine-tuning/inspect-source/', token, { method: 'POST', body, signal: controller.signal })
-      .then(value => { if (!controller.signal.aborted) { setInspection(value); setMappingJson(keepMapping.current || JSON.stringify(value.recommended_mapping)); keepMapping.current = ''; } })
-      .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); })
-      .finally(() => { if (!controller.signal.aborted) { setBusy(false); setProgress(''); } });
-    return () => controller.abort();
-  }, [file, token, inspectionRetry]);
-  useEffect(() => {
-    const controller = new AbortController();
-    setValidation(null); setCheckingValidation(false);
-    if (!file || !inspection || mappingProblem) return () => controller.abort();
-    if (JSON.stringify(inspection.validation?.mapping) === mappingJson) {
-      setValidation(inspection.validation ?? null); return () => controller.abort();
-    }
-    setCheckingValidation(true);
-    const timer = setTimeout(() => {
-      const body = new FormData(); body.append('file', file); body.append('source_mapping', mappingJson);
-      void apiRequest<TrainingSourceInspection>('/api/v1/fine-tuning/inspect-source/', token, { method: 'POST', body, signal: controller.signal })
-        .then(value => { if (!controller.signal.aborted) { setValidation(value.validation ?? null); setError(''); } })
-        .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); })
-        .finally(() => { if (!controller.signal.aborted) setCheckingValidation(false); });
-    }, 200);
-    return () => { clearTimeout(timer); controller.abort(); };
-  }, [file, inspection, mappingJson, token, retry]);
   useEffect(() => {
     const controller = new AbortController();
     async function load() {
@@ -107,7 +76,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     finally { setBusy(false); setProgress(''); }
   }
   async function inspectFile() {
-    if (!file || !inspection || mappingProblem || checkingValidation || !validation?.can_prepare) return; setBusy(true); setError(''); setPreview(null);
+    if (!file || !source.ready) return; setBusy(true); setError(''); setPreview(null);
     try { const body = new FormData(); body.append('file', file); body.append('source_mapping', JSON.stringify(mapping)); setPreview(await apiRequest<GuidedPreview>('/api/v1/fine-tuning/preview/', token, { method: 'POST', body })); }
     catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
@@ -123,7 +92,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); setProgress(''); }
   }
-  function loadStarter(starter: StarterDataset) { changeFile(new File([starter.csv()], starter.filename, { type: 'text/csv' })); setName(starter.name); setStarterId(starter.id); }
+  function loadStarter(starter: StarterDataset) { source.change(new File([starter.csv()], starter.filename, { type: 'text/csv' })); setName(starter.name); setStarterId(starter.id); }
   // Get started can hand over a sample choice; load it once the examples step opens.
   useEffect(() => {
     if (stage !== 1 || file) return;
@@ -132,24 +101,6 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     const starter = STARTER_DATASETS.find(item => item.id === pending);
     if (starter) loadStarter(starter);
   }, [stage]);
-  async function fixRows(code: FixCode, rows: number[]) {
-    if (!file) return;
-    setFixing(true); setError('');
-    try {
-      const body = new FormData(); body.append('file', file); body.append('rows', JSON.stringify(rows));
-      const result = await apiRequest<{ content: string; media_type: string; removed: number }>('/api/v1/fine-tuning/drop-rows/', token, { method: 'POST', body });
-      const previous = file;
-      keepMapping.current = mappingJson;
-      changeFile(new File([result.content], file.name, { type: result.media_type }));
-      setFixed({ previous, message: fixedMessage(result.removed), code });
-    } catch (e) { setError(errorMessage(e)); } finally { setFixing(false); }
-  }
-  function undoFix() {
-    if (!fixed) return;
-    keepMapping.current = mappingJson;
-    changeFile(fixed.previous);
-  }
-  function changeFile(value: File | null) { setFixed(null); setFile(value); setPreview(null); setError(''); setResumeJson(''); if (value && !name.trim()) setName(value.name.replace(/\.[^.]+$/, '')); }
   const target: HardwareTarget | null = options ? { id: 'managed-local', name: t('guided.thisComputer'),
     hostBytes: memoryBytes(options.compute.memory_bytes), acceleratorBytes: null,
     backend: options.compute.device?.split(':')[0] || '', runtimeContract: options.model.memory_requirements?.training?.runtime_contract || '',
@@ -159,8 +110,8 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     <h2 ref={heading} tabIndex={-1}>{titles()[stage]}</h2>
     {chatExamples > 0 && stage !== 1 && <Notice tone="info" className="guided-chat-examples"><GraduationCap size={16} aria-hidden="true" /><span>{tp('guided.savedReplies', chatExamples)}</span>
       <Button type="button" size="sm" variant="quiet" onClick={() => void downloadChatExamples()}>{t('guided.downloadJsonl')}</Button></Notice>}
-    {error && <Notice tone="error" role="alert">{error}<Button type="button" disabled={busy} onClick={() => { setError(''); if (stage === 1 && file && !inspection) setInspectionRetry(value => value + 1); else setRetry(v => v + 1); }}>{t('common.tryAgain')}</Button></Notice>}
-    {busy && <p role="status" className="guided-progress"><LoaderCircle size={16} aria-hidden="true" /> {progress || t('guided.working')}</p>}
+    {error && <Notice tone="error" role="alert">{error}<Button type="button" disabled={busy} onClick={() => { setError(''); if (stage === 1 && file) source.retry(); else setRetry(v => v + 1); }}>{t('common.tryAgain')}</Button></Notice>}
+    {busy && <p role="status" className="guided-progress"><LoaderCircle size={16} aria-hidden="true" /> {progress || t(source.inspecting ? 'guided.inspecting' : 'guided.working')}</p>}
     {stage === 0 && (options ? <>
       <div className="guided-model">
         <span className="guided-model-glyph" aria-hidden="true"><Cpu size={20} /></span>
@@ -180,7 +131,7 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
       <p className="muted">{t('guided.formats')} <code>messages</code>, <code>prompt</code>/<code>response</code>, <code>text</code>.</p>
       <div className="guided-form">
         <TextControl label={t('guided.datasetName')} value={name} onChange={e => { setName(e.target.value); setResumeJson(''); setError(''); }} maxLength={200} required disabled={busy} />
-        <FileInput label={t('guided.file')} selectedName={file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={inspection ? 'training-dataset-validation' : undefined} aria-invalid={validation && !validation.can_prepare ? true : undefined} onChange={e => { setStarterId(''); changeFile(e.target.files?.[0] ?? null); }} disabled={busy} hint={t('guided.fileHint')} />
+        <TrainingFileInput source={source} label={t('guided.file')} hint={t('guided.fileHint')} disabled={busy} onPick={() => setStarterId('')} />
       </div>
       <section className="guided-starters" aria-labelledby="guided-starters-title">
         <h3 id="guided-starters-title">{t('guided.starters')}</h3>
@@ -188,12 +139,10 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <FileSpreadsheet size={18} aria-hidden="true" /><span><strong>{starter.name}</strong><small>{starter.description}</small>{starterId === starter.id && <small className="guided-starter-next">{t('guided.afterTraining', { text: starter.tryAfter })}</small>}</span>
         </button>)}</div>
       </section>
-      <TeacherDataset token={token} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); changeFile(value); setName(label); }} />
-      {inspection && <TrainingSourcePreview inspection={inspection} mapping={mapping} disabled={busy} onChange={value => { setMappingJson(JSON.stringify(value)); setError(''); }} />}
-      {fixed && <Notice tone="success" className="guided-fixed" role="status"><span>{fixed.message}</span><Button type="button" size="sm" variant="quiet" onClick={undoFix} disabled={busy}>{t('guided.undo')}</Button></Notice>}
-      {inspection && <DatasetValidationWarnings report={validation} checking={checkingValidation} onFix={(code, rows) => void fixRows(code, rows)} fixing={fixing || busy || checkingValidation} />}
+      <TeacherDataset token={token} disabled={busy} preset={teacherPreset} onUse={(value, label) => { setStarterId(''); source.change(value); setName(label); }} />
+      <TrainingFileReview source={source} disabled={busy} />
       <Disclosure summary={t('guided.formatHelp')} variant="quiet"><p className="muted">{t('guided.formatHelpBody')} <code>group_id</code></p><pre>{'{"messages":[{"role":"user","content":"How do I reset my password?"},{"role":"assistant","content":"Open Settings, then choose Reset password."}]}'}</pre><p className="muted">{t('guided.formatHelpChat')}</p></Disclosure>
-      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !file || !name.trim() || !inspection || !!mappingProblem || checkingValidation || !validation?.can_prepare}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>
+      <div className="guided-actions" data-ui="actions"><Button type="button" disabled={busy} onClick={() => setStage(0)}>{t('guided.back')}</Button><Button type="button" onClick={() => void inspectFile()} disabled={busy || !name.trim() || !source.ready}>{t('guided.preview')}</Button>{chatExamples > 0 && <Button type="button" variant="quiet" disabled={busy} onClick={() => void useChatExamples()}><GraduationCap size={16} aria-hidden="true" />{tp('guided.useChatExamples', chatExamples)}</Button>}</div>
       {preview && <div className="guided-preview"><h3>{t('guided.examplesReady', { count: preview.row_count })}</h3><p className="muted">{t('guided.previewSummary', { dropped: preview.dropped_count, objectives: preview.objectives.join(', ') })}</p><SplitCounts splits={preview.split_counts} />{preview.warnings.map(w => <Notice tone="caution" as="p" key={w}>{w}</Notice>)}<TrainingSampleRows rows={preview.sample_rows || preview.examples.map(blocks => ({ blocks }))} caption={t('guided.sampleCaption')} /><div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void publish()} disabled={busy}>{t('guided.useDataset')} <ArrowRight size={16} aria-hidden="true" /></Button></div></div>}
     </>}
     {stage === 2 && <>

@@ -120,7 +120,7 @@ class NoticeTests(TestCase):
 
     def test_builds_from_before_the_upgrade_stay_quiet_until_they_do_something_new(self):
         ended, working = self.build('failed', 'train'), self.build('running')
-        importlib.import_module('modelanvil.builds.migrations.0008_notices').leave_old_builds_alone(apps, None)
+        importlib.import_module('modelanvil.builds.migrations.0009_notices').leave_old_builds_alone(apps, None)
         self.assertEqual(notices.catch_up(), 0)
         working.refresh_from_db()
         self.assertEqual(working.noticed, '')

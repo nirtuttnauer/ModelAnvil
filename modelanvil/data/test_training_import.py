@@ -174,6 +174,16 @@ class TrainingImportTests(TestCase):
         with self.assertRaisesRegex(DatasetPreparationError, 'training source format'):
             prepare_source(raw, source_format='csv', source_mapping={'mode': 'text', 'text_field': 'q'})
 
+    def test_a_labelled_file_maps_itself_and_blank_answers_can_be_removed(self):
+        from modelanvil.data.training_import import drop_source_rows, inspect_training_source
+        raw = b'text,Label\nhello there,greeting\nwhere is it,\nbye now,farewell\n,greeting\n'
+        seen = inspect_training_source(raw)
+        self.assertEqual(seen['recommended_mapping'], {'mode': 'prompt_response', 'prompt_field': 'text', 'response_field': 'label'})
+        self.assertFalse(seen['validation']['can_prepare'])
+        blank = seen['validation']['health']['fixable']['missing_values']
+        self.assertEqual(blank, [2, 4])
+        self.assertTrue(inspect_training_source(drop_source_rows(raw, blank)[0].encode())['validation']['can_prepare'])
+
     def test_inspection_is_bounded_and_automatic_mapping_keeps_existing_recipe(self):
         from modelanvil.data.training_import import inspect_training_source
         records = [{'prompt': f'Question {i}', 'response': 'Answer ' + 'a' * 400} for i in range(8)]

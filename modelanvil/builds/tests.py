@@ -772,14 +772,14 @@ class BuildFlowTests(TestCase):
         with patch.object(tools, 'upload_dataset', side_effect=upload) as uploads:
             for build in builds:
                 build.examples = examples
-            first, second = (pipeline.training_data(build, None) for build in builds)
+            first, second = (pipeline.training_data(build, None, 'teacher examples', teacher.training_jsonl(build.examples)) for build in builds)
             self.assertNotEqual(first, second)
             # Stopped after the upload and before saving: the same dataset is found again.
-            self.assertEqual(pipeline.training_data(builds[0], None), first)
+            self.assertEqual(pipeline.training_data(builds[0], None, 'teacher examples', teacher.training_jsonl(builds[0].examples)), first)
             self.assertEqual(uploads.call_count, 2)
             # Stopped before the data was prepared: the empty dataset is left alone.
             DatasetRevision.all_objects.filter(pk=first[0]).delete()
-            self.assertNotEqual(pipeline.training_data(builds[0], None), first)
+            self.assertNotEqual(pipeline.training_data(builds[0], None, 'teacher examples', teacher.training_jsonl(builds[0].examples)), first)
             self.assertTrue(uploads.call_args.args[1]['name'].endswith(' 2'))
 
     def test_a_claim_from_before_the_clock_was_set_back_does_not_lock_a_build(self):

@@ -25,7 +25,13 @@ export type BuildSummary = {
   /** The fixed test this build is scored on, once approved. */ test_version?: TestVersion | null;
   /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
   spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
+  source?: ExampleSource | null; split?: RowSplit | null;
 };
+/** What happened to every row of the person's examples: `train`, `test` and `dropped` add up to `file_rows`; `teacher` rows come on top. */
+export type RowSplit = { file_rows: number; train: number; test: number; teacher: number; dropped: Partial<Record<DropReason, number>> };
+export type DropReason = 'no_answer' | 'conversation' | 'unknown_label' | 'too_long' | 'contradiction' | 'copy' | 'reserved' | 'removed_before' | 'repeats_test';
+/** The exact dataset version a build was started from. */
+export type ExampleSource = { dataset_id: string; dataset_name: string; revision_id: string; revision_no: number };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 export type BuildDetail = BuildSummary & {
@@ -51,7 +57,7 @@ export type BuildDetail = BuildSummary & {
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
 
-export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; test_version?: string }) {
+export function startBuild(token: string, spec: ModelSpec, options: { review: 'me' | 'skip'; deploy: 'if_better' | 'never'; teacher_model?: string; accept_differences?: string[]; dataset_revision?: string | number; test_version?: string }) {
   return apiRequest<BuildDetail>('/api/v1/model-builds/', token, { method: 'POST', body: JSON.stringify({ spec, ...options }) });
 }
 export function listTestVersions(token: string, signal?: AbortSignal) {

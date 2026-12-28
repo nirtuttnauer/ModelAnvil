@@ -20,7 +20,7 @@ import math
 import re
 import time
 import zlib
-from contextlib import nullcontext
+from contextlib import contextmanager, nullcontext
 from datetime import timedelta
 from statistics import median
 
@@ -30,8 +30,9 @@ from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
-from modelanvil.builds import blind_test, fixed_tests, needs, notices, teacher
+from modelanvil.builds import blind_test, fixed_tests, needs, notices, own_data, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
+from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
 
 log = logging.getLogger(__name__)
 CLAIM = timedelta(minutes=10)
@@ -58,6 +59,8 @@ TEST_SEED = 500_000  # keeps the blind test's plan and samples apart from the tr
 SEEDS_PER_EXAMPLE = 8  # more sampled calls than one example can make, so a resumed run never repeats a seed
 TITLES = {'test': 'Write the blind test', 'write': 'Write training examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
           'evaluate': 'Score against the base model', 'package': 'Package', 'deploy': 'Deploy'}
+
+OWN_TITLES = {'test': 'Set aside a blind test from your examples', 'write': 'Fill labels that are short'}
 
 OUTCOME_WORDS = {BETTER: 'Better than the base model', WORSE: 'Worse than the base model',
                  NO_CLEAR_DIFFERENCE: 'No clear difference', TOO_FEW_CASES: 'Too few cases to tell'}
@@ -89,10 +92,18 @@ def use_version(build, version):
     _next(build, 'test', 'skipped', f'Uses version {version.revision_no} of "{version.suite.name}": {version.cases_count} cases.')
 
 
-def initial_steps(task):
+def initial_steps(task, *, own=False):
+    """A build's steps in order. With the person's own rows the blind test comes out of them, and only gaps are written."""
     from modelanvil.runners.model_spec import is_preview
-    titles = {**TITLES, 'evaluate': 'Answer the blind test side by side'} if is_preview(task) else TITLES
+    titles = {**TITLES, 'evaluate': 'Answer the blind test side by side'} if is_preview(task) else dict(TITLES)
+    if own:
+        titles.update(OWN_TITLES)
     return [{'id': step, 'title': titles[step], 'state': 'pending', 'note': '', 'started_at': None, 'finished_at': None} for step in STEPS]
+
+
+def fill_brief(spec, wanted):
+    """The teacher's brief for the training rows a build from the person's own examples is short of."""
+    return {**brief_for(spec), 'count': sum(wanted.values()), 'test': 0, 'wanted': wanted, 'decline_share': 0.0}
 
 
 def brief_for(spec):
@@ -391,6 +402,10 @@ def pick_teacher(ctx, build):
         # The plan said nothing leaves this computer, so a provider connected since then is not used.
         models = [m for m in models if m.get('owned_by') != 'external-provider']
     if not models:
+        if build.source:
+            short = ', '.join(f'{label}: {n} more' for label, n in ((build.result.get('split') or {}).get('fill') or {}).items() if label != 'help')
+            raise StepError(f'Your examples have too few rows to train on{f" ({short})" if short else ""}, and no chat model is available to write the '
+                            'missing ones. Add rows and start again, or download a model in Models and carry on.')
         raise StepError('No chat model is available to write examples. Download a model in Models first.')
     choice = max(models, key=rank_teacher)
     trained = (build.plan.get('base_model') or {}).get('name') or ''
@@ -401,12 +416,22 @@ def pick_teacher(ctx, build):
     return str(choice['id']), note
 
 
+def needs_teacher(build):
+    """Whether a teacher model still has something to write. A person's own examples may be enough without one."""
+    if not any(item['id'] in ('test', 'write') and item['state'] not in ('done', 'skipped') for item in build.steps):
+        return False
+    if not build.source:
+        return True
+    split = (build.result or {}).get('split')  # known once the rows are divided; before that, go by the plan
+    return bool(split['fill'] if split else build.plan['writing']['examples'])
+
+
 def check_start(build):
     """Refuse (``StepError``) a build that cannot finish on this computer, before it works for hours. Returns what to warn about.
 
     A carried-on build is checked for the steps it still has to do."""
     from modelanvil.agent_access.tools import ToolError, rows
-    writing = any(item['id'] in ('test', 'write') and item['state'] not in ('done', 'skipped') for item in build.steps)
+    writing = needs_teacher(build)
     size, name = 0, ''
     if writing:
         ctx = context_for(build)
@@ -529,6 +554,9 @@ def _check_labels(brief, examples, warning):
 
 def step_test(build, ctx):
     """The blind test, before anything else: only its own cases, so a person can check them minutes after the start."""
+    if build.source:
+        hold_out_own(build)
+        return
     brief = {**brief_for(build.spec), 'count': build.spec['test_cases'], 'test': 0, 'fill': True}
     if not _write(build, ctx, 'test', 'test_examples', brief, seed=TEST_SEED):
         return
@@ -547,7 +575,32 @@ def _another_test_is_due(build):
     return ModelBuild.all_objects.filter(status__in=('queued', 'running'), step='test').exclude(pk=build.pk).exists()
 
 
+def _written(build, state, note):
+    """Close the writing step, which may run ahead while the test still waits for a person."""
+    if build.step == 'write':
+        _next(build, 'write', state, note)
+    else:
+        _mark(build, 'write', state, f'{note} Training starts once the blind test is approved.')
+
+
+def fill_gaps(build, ctx):
+    """The writing step of a build from the person's own rows: only training rows, only for what is short.
+
+    The rows stay here, and so do the test cases: a written message too close to one is thrown away, and the teacher never sees either."""
+    wanted = (build.result.get('split') or {}).get('fill') or {}
+    if not wanted:
+        _written(build, 'skipped', 'Not needed: your own examples are enough to train on, so no teacher model was used.')
+        return
+    rows = [row['input'] for row in own_rows(build)['rows']]
+    if _write(build, ctx, 'write', 'examples', fill_brief(build.spec, wanted), seed=0, pause=lambda: _another_test_is_due(build),
+              taken=lambda: [*rows, *fixed_tests.kept_apart(ModelBuild.all_objects.get(pk=build.pk))]):
+        finish_filling(build, wanted, build.result.get('teacher_warning', ''))
+
+
 def step_write(build, ctx):
+    if build.source:
+        fill_gaps(build, ctx)
+        return
     apart = _tests_first(build)  # older builds write the blind test's examples here too
     brief = brief_for(build.spec)
     if apart:
@@ -568,10 +621,7 @@ def step_write(build, ctx):
         train = teacher.balanced(kept) if brief['mode'] == 'label' else kept
         for example in build.examples:
             example['split'] = 'train' if any(example is t for t in train) else 'dropped'
-    if build.step == 'write':
-        _next(build, 'write', note=note)
-    else:  # written ahead: the test still waits for a person
-        _mark(build, 'write', 'done', f'{note} Training starts once the blind test is approved.')
+    _written(build, 'done', note)
 
 
 def _tests_first(build):
@@ -600,6 +650,94 @@ def test_ready_at(build):
         return now + (now - started) * max(0, planned - kept) / kept
     minutes = (build.plan.get('writing') or {}).get('test_minutes') or [planned / 6, planned / 3]
     return max(now, (started or now) + timedelta(minutes=minutes[1]))
+
+
+def finish_filling(build, wanted, warning):
+    """Close the writing step of a build from the person's own rows, or stop it when a label still has almost nothing to learn from."""
+    kept = {target: sum(e['status'] == 'verified' and e['target'] == target for e in build.examples) for target in wanted}
+    bare = {target: own_data.TRAIN_MINIMUM - n + kept[target] for target, n in wanted.items()}
+    bare = {target: n for target, n in bare.items() if n < (own_data.TRAIN_MINIMUM if target == 'help' else 2)}
+    if bare:
+        counts = ', '.join(f'{target}: {n}' for target, n in bare.items() if target != 'help')
+        raise StepError(f'Too few rows to train on{f" for some labels ({counts})" if counts else ""}, even with what the teacher model wrote. '
+                        f'Add your own rows, or use a stronger teacher model. {warning}'.strip())
+    for example in build.examples:
+        example['split'] = 'train' if example['status'] == 'verified' else 'dropped'
+    build.result = {**build.result, 'split': {**build.result['split'], 'teacher': sum(kept.values())}}
+    _written(build, 'done', f'The teacher model wrote {sum(kept.values())} training rows for what was short. None are in the blind test. {warning}'.strip())
+
+
+@contextmanager
+def acting_for(build):
+    """Read as this build's workspace and project. One runner serves every workspace, and the last build's must not linger.
+
+    Keep it around single reads: views imported inside it would be tied to this one workspace."""
+    before = get_active_tenant(), get_active_project()
+    set_active_tenant(build.tenant_id)
+    set_active_project(build.project_id)
+    try:
+        yield
+    finally:
+        set_active_tenant(before[0])
+        set_active_project(before[1])
+
+
+def own_rows(build):
+    """The rows of the exact dataset version this build was started from, examined for its spec."""
+    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.runners.training.managed import guided_tokenizer
+    revision = build.source_revision
+    if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):
+        raise StepError('The dataset version this build was started from is no longer available.')
+    try:
+        with acting_for(build):
+            prepared = prepared_manifest(revision)
+    except (ValueError, OSError) as exc:
+        raise StepError(f'The examples could not be read. {exc if isinstance(exc, ValueError) else ""}'.strip()) from None
+    return own_data.examine(prepared, build.spec, guided_tokenizer())
+
+
+def hold_out_own(build):
+    """Set the blind test aside from the person's rows. Every case is one of their rows; the teacher's are never in it."""
+    seen = own_rows(build)
+    stop = next((item for item in own_data.checks(seen, build.spec) if item['severity'] == 'blocking'), None)
+    if stop:
+        raise StepError(stop['message'])
+    sorting = build.spec['task'] in own_data.SORTING
+    build.test_cases = blind_test.numbered([{'input': row['input'], 'expected': row['answer'], 'target': row['answer'] if sorting else 'help', 'author': 'person',
+                         'row': row['row']} for row in seen['test']])
+    split = {**seen['split'], 'teacher': 0, 'fill': seen['fill']}
+    build.result = {**build.result, 'split': split, 'split_rows': {side: [row['id'] for row in seen[side]] for side in ('train', 'test')}}
+    dropped = sum(split['dropped'].values())
+    left_out = f' {dropped} left out.' if dropped else ''
+    short = '' if split['test'] >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
+    _next(build, 'test', note=f'{split["test"]} of your {split["file_rows"]} rows set aside for the blind test; {split["train"]} for training.{left_out}{short}')
+
+
+def own_training_rows(build):
+    """``(train, repeated)``: the person's rows chosen for training, without those that repeat a case of any test of this model.
+
+    A person may have corrected or added cases since the split, and an earlier build of this model may have been tested on a row."""
+    chosen = set(build.result['split_rows']['train'])
+    cases = fixed_tests.kept_apart(build)
+    words = [teacher.words_in(case) for case in cases]
+    train, repeated = [], []
+    for row in own_rows(build)['rows']:
+        if row['id'] in chosen:
+            mine = teacher.words_in(row['input'])
+            copy = any(teacher.same_words(row['input'], case) for case in cases) or any(teacher.overlap(mine, other) >= teacher.NEAR_COPY for other in words)
+            (repeated if copy else train).append(row)
+    return train, repeated
+
+
+def link_source(build):
+    """Record that the training dataset was made from the person's dataset version, so passports and lineage can say so."""
+    from modelanvil.artifacts.models import DatasetRevision, LineageEdge
+    made = DatasetRevision.all_objects.filter(pk=build.dataset_revision, tenant_id=build.tenant_id).first()
+    if made and made.manifest_artifact_id and build.source_revision and build.source_revision.manifest_artifact_id:
+        LineageEdge.all_objects.get_or_create(tenant_id=build.tenant_id, parent_artifact=build.source_revision.manifest_artifact,
+                                              child_artifact=made.manifest_artifact, relation='build_training_rows',
+                                              defaults={'detail': {'build_id': str(build.build_id)}})
 
 
 def writing_pace(project_id):
@@ -638,16 +776,15 @@ def step_approve(build, ctx):
         build.status = 'waiting'
 
 
-def training_data(build, ctx):
+def training_data(build, ctx, kind, content):
     """``(revision id, rows)`` of the dataset this build trains on, uploaded once.
 
     Dataset names are unique in a workspace. The name carries the build's id, so building the same thing twice works, and
     a build that was stopped between the upload and saving its result finds its dataset instead of tripping over the name."""
     from modelanvil.agent_access import tools
     from modelanvil.artifacts.models import Dataset, DatasetRevision
-    content = teacher.training_jsonl([e for e in build.examples if e.get('split') == 'train'])
     digest = hashlib.sha256(content.encode()).hexdigest()[:8]
-    ending = f' (teacher examples, build {build.build_id.hex[-8:]}-{digest})'
+    ending = f' ({kind}, build {build.build_id.hex[-8:]}-{digest})'
     names = (f'{build.name}{ending}' + (f' {number}' if number > 1 else '') for number in itertools.count(1))
     for name in names:
         dataset = Dataset.all_objects.filter(tenant_id=build.tenant_id, name=name).first()
@@ -666,12 +803,23 @@ def step_train(build, ctx):
     try:
         if not build.dataset_revision:
             removed = keep_test_apart(build)
+            train = [e for e in build.examples if e.get('split') == 'train']
+            content = teacher.training_jsonl(train)
+            if build.source:
+                rows, repeated = own_training_rows(build)
+                removed += len(repeated)
+                if repeated:
+                    split = build.result['split']
+                    build.result = {**build.result, 'split': {**split, 'train': len(rows), 'dropped': {**split['dropped'], 'repeats_test': len(repeated)}}}
+                build.result = {**build.result, 'split': {**build.result['split'], 'teacher': len(train)}}
+                train, content = [*rows, *train], own_data.training_records(rows, train)
             if removed:
                 build.result = {**build.result, 'kept_out_of_training': removed}
-            left = sum(e.get('split') == 'train' for e in build.examples)
-            if left < 8:
-                raise StepError(f'Only {left} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
-            build.dataset_revision, count = training_data(build, ctx)
+            if len(train) < 8:
+                raise StepError(f'Only {len(train)} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
+            build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source else 'teacher examples', content)
+            if build.source:
+                link_source(build)
             _mark(build, 'train', 'running', f'Dataset ready with {count} examples.'
                   + (f' {removed} that repeated a blind test case were left out.' if removed else ''))
             return

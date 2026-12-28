@@ -8,13 +8,16 @@ import {
   DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
+import { blockingCheck, editExamples, mergedLabels, saveExamples, type ExamplesChange } from '../../api/build-examples';
+import { useTrainingFile } from '../training/TrainingFileStep';
+import { ChooseExamples, ExamplesPanel } from './OwnExamples';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
 
 const OPEN_BUILD = 'modelanvil_open_build';
 
 /** "You asked for a phone" beside "Runs on this computer". */
-function requestWords(item: SpecRequest, model: string): { asked: string; real: string } {
+function requestWords(item: Exclude<SpecRequest, { code: 'labels' }>, model: string): { asked: string; real: string } {
   if (item.code === 'model_size') return { asked: t('describe.sizeOption', { size: formatSize(item.requested) }), real: t('describe.realSize', { model, size: formatSize(item.actual) }) };
   if (item.code === 'device') return { asked: t('describe.askedDevice', { device: t(`describe.device.${item.requested}` as MessageKey) }), real: t('describe.realDevice') };
   return { asked: t('describe.askedSpeed', { ms: item.requested }), real: t('describe.realSpeed') };
@@ -44,6 +47,12 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const [accepted, setAccepted] = useState('');
   const [teachers, setTeachers] = useState<TeacherChoice[]>([]);
   const [teacher, setTeacher] = useState('');
+  // The person's own examples: the dataset version in use, and the versions before each change so it can be undone.
+  const [own, setOwn] = useState<{ id: string | number; before: { id: string | number; labels: string[] }[] } | null>(null);
+  const [saved, setSaved] = useState('');
+  const [mappingJson, setMappingJson] = useState('');
+  const [labelsKept, setLabelsKept] = useState('');
+  const source = useTrainingFile({ token, mappingJson, setMappingJson, setError });
   const [openBuild, setOpenBuild] = useState<{ id: string; initial: BuildDetail | null } | null>(() => {
     const id = localStorage.getItem(OPEN_BUILD); return id ? { id, initial: null } : null;
   });
@@ -79,7 +88,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}), ...(own ? { dataset_revision: own.id } : usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -91,24 +100,56 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     if (!description || description === handedOver.current) return;
     handedOver.current = description;
     setSpec(null); setDraft(null); setText(description);
-    void read(description);
+    setOwn(null);
+    void read(description, null);
   }, [initialText]);
 
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
-  const usedTest = spec ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
+  const usedTest = spec && !own ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
   const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
 
-  async function read(description: string) {
+  async function read(description: string, examples: string | number | null) {
     const id = ++generation.current;
     setBusy('drafting'); setError(''); setApplied(false);
     try {
-      const result = await draftSpec(token, { description, ...choices });
+      const result = await draftSpec(token, { description, ...choices, ...(examples ? { dataset_revision: examples } : {}) });
       if (id !== generation.current) return;
       edited.current = false;
       setDraft(result); setSpec(result.spec); setLabels(result.spec.labels.join(', '));
     } catch (e) { if (id === generation.current) setError(errorMessage(e)); }
     finally { if (id === generation.current) setBusy(''); }
   }
+
+  /** Save the chosen file as a dataset when there is one, then read the description together with it. */
+  async function start(description: string) {
+    let examples = own?.id ?? null;
+    if (!own && source.file) {
+      setBusy('drafting'); setError('');
+      try { examples = await saveExamples(token, source.file, source.mapping); }
+      catch (e) { setError(errorMessage(e)); setBusy(''); return; }
+    } else if (!own && saved) examples = Number(saved);
+    setOwn(own ?? (examples ? { id: examples, before: [] } : null)); setLabelsKept('');
+    await read(description, examples);
+  }
+
+  /** Build from another version of the examples (or none), with the labels that go with it. */
+  function useVersion(next: typeof own, labels?: string[]) {
+    setOwn(next); setLabelsKept('');
+    if (labels) { setLabels(labels.join(', ')); change({ labels }); } else change({});
+  }
+  async function changeExamples(update: ExamplesChange) {
+    if (!own || !spec) return;
+    setBusy('replanning'); setError('');
+    try {
+      const made = await editExamples(token, String(draft?.examples?.source.revision_id ?? own.id), update);
+      useVersion({ id: made.source.revision_id, before: [...own.before, { id: own.id, labels: spec.labels }] }, 'merge' in update ? mergedLabels(spec.labels, update.merge) : undefined);
+    } catch (e) { setError(errorMessage(e)); } finally { setBusy(''); }
+  }
+  function undoExamples() {
+    const last = own?.before.at(-1);
+    if (own && last) useVersion({ id: last.id, before: own.before.slice(0, -1) }, last.labels);
+  }
+  function chooseAgain() { source.change(null); setSaved(''); setOwn(null); if (spec) setText(spec.description); setSpec(null); setDraft(null); setApplied(false); }
 
   // Edits re-plan after a short pause, so the steps, base model and time always match the form.
   useEffect(() => {
@@ -117,13 +158,13 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     const timer = setTimeout(async () => {
       setBusy('replanning'); setError('');
       try {
-        const result = await draftSpec(token, { spec, ...choices });
+        const result = await draftSpec(token, { spec, ...choices, ...(own ? { dataset_revision: own.id } : {}) });
         if (id === generation.current) setDraft(current => current ? { ...result, assumptions: current.assumptions } : result);
       } catch (e) { if (id === generation.current) setError(errorMessage(e)); }
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token, teacher, deploy, usedTest?.id]);
+  }, [spec, token, teacher, deploy, own, usedTest?.id]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);
@@ -135,9 +176,20 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const plan = draft?.plan;
   const preview = plan?.support.level === 'preview';
   const unmet = differences(plan);
-  const asked = (plan?.comparison || []).filter(item => item.status !== 'met');
-  const confirmed = !unmet.length || accepted === differencesKey(plan);
-  const pickTask = (task: SpecTask) => change({ task, metric: TASK_METRIC[task] });
+  const asked = (plan?.comparison || []).filter(item => item.status !== 'met').filter(item => item.code !== 'labels');
+  const examples = own ? draft?.examples ?? null : null;
+  const sorting = spec?.task === 'classification' || spec?.task === 'guardrail';
+  // Labels are settled in the examples panel; the checkbox covers the other differences.
+  const settled = !examples?.difference || labelsKept === examples.difference.actual;
+  const others = unmet.filter(item => item.code !== 'labels');
+  const confirmed = !others.length || accepted === differencesKey(plan);
+  const blocked = blockingCheck(examples);
+  const fileLabels = examples?.labels.map(item => item.label) ?? [];
+  const pickTask = (task: SpecTask) => {
+    const found = own && !spec?.labels.length && (task === 'classification' || task === 'guardrail') && fileLabels.length <= 12 ? fileLabels : null;
+    if (found) setLabels(found.join(', '));
+    change({ task, metric: TASK_METRIC[task], ...(found ? { labels: found } : {}) });
+  };
   const taskLabel = (task: SpecTask) => PREVIEW_TASKS.includes(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
   const mark = (field: SpecField) => guessed.has(field) ? <Badge tone="caution" className="describe-guessed">{t('describe.guessed')}</Badge> : null;
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
@@ -158,22 +210,28 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
         <span className="mono">{item.name}</span><StatusBadge status={item.status} tone={item.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${item.status}` as MessageKey)} />
         {item.verdict && <span className="muted">{t(`build.verdict.${item.verdict}` as MessageKey)}</span>}</button></li>)}</ul>
     </section>}
-    {!spec && <form className="describe-form" onSubmit={event => { event.preventDefault(); void read(text); }}>
+    {!spec && <form className="describe-form" onSubmit={event => { event.preventDefault(); void start(text); }}>
       <MultilineControl label={t('describe.label')} hint={t('describe.hint')} value={text} rows={3} maxLength={2000} dir="auto"
         onChange={event => setText(event.target.value)} disabled={disabled || !!busy} />
       <div className="describe-examples" role="group" aria-label={t('describe.try')}>
         <span className="muted">{t('describe.try')}</span>
         {DESCRIPTION_EXAMPLES.map(key => <button key={key} type="button" className="describe-chip" disabled={disabled || !!busy}
-          onClick={() => { const value = t(`describe.example.${key}` as MessageKey); setText(value); void read(value); }}>{t(`describe.exampleName.${key}` as MessageKey)}</button>)}
+          onClick={() => { const value = t(`describe.example.${key}` as MessageKey); setText(value); if (own || source.file || saved) return; void start(value); }}>{t(`describe.exampleName.${key}` as MessageKey)}</button>)}
       </div>
-      <div data-ui="actions"><Button type="submit" variant="primary" disabled={disabled || !!busy || text.trim().length < 12}>
-        {busy === 'drafting' ? <LoaderCircle size={16} aria-hidden="true" className="describe-spin" /> : <Sparkles size={16} aria-hidden="true" />}{busy === 'drafting' ? t('describe.drafting') : t('describe.draft')}</Button></div>
+      {own ? <Notice tone="info" className="own-changed"><span>{t('own.report')}</span><Button type="button" size="sm" variant="quiet" onClick={chooseAgain}>{t('own.choose')}</Button></Notice>
+        : <ChooseExamples token={token} source={source} saved={saved} onSaved={setSaved} disabled={disabled || !!busy || source.inspecting} />}
+      <div data-ui="actions"><Button type="submit" variant="primary" disabled={disabled || !!busy || text.trim().length < 12 || (!own && !!source.file && !source.ready)}>
+        {busy === 'drafting' ? <LoaderCircle size={16} aria-hidden="true" className="describe-spin" /> : <Sparkles size={16} aria-hidden="true" />}{busy === 'drafting' ? t(source.file && !own ? 'own.saving' : 'describe.drafting') : t('describe.draft')}</Button></div>
     </form>}
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {spec && <>
       <blockquote className="describe-quote" dir="auto">{spec.description}
         <Button type="button" size="sm" variant="quiet" onClick={() => { setText(spec.description); setSpec(null); setDraft(null); setApplied(false); }} disabled={disabled}><PenLine size={14} aria-hidden="true" />{t('describe.edit')}</Button>
       </blockquote>
+      {examples && <ExamplesPanel report={examples} sorting={sorting} disabled={disabled || !!busy} canUndo={!!own?.before.length} labelsKept={settled}
+        onChange={update => void changeExamples(update)} onUndo={undoExamples} onRemove={() => { source.change(null); setSaved(''); useVersion(null); }} onReplace={chooseAgain}
+        onUseFile={fileLabels.length <= 12 ? () => { setLabels(fileLabels.join(', ')); change({ labels: fileLabels }); } : undefined}
+        onUseText={() => setLabelsKept(examples.difference?.actual ?? '')} />}
       {!spec.task ? <section className="describe-ask" aria-labelledby="describe-ask-title">
         <h3 id="describe-ask-title">{t('describe.askTask')}</h3>
         <p className="muted">{t('describe.askTaskHint')}</p>
@@ -196,9 +254,9 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {spec.task !== 'chat' && <TextControl label={label(listField, 'labels')} hint={t('describe.labelsHint')} value={labels} dir="auto" disabled={disabled}
               onChange={event => { setLabels(event.target.value); change({ labels: parseLabels(event.target.value) }); }} />}
             <TextControl label={label('describe.language', 'language')} value={spec.language} maxLength={40} disabled={disabled} onChange={event => change({ language: event.target.value })} />
-            <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
-              options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />
-            <Select label={t('describe.testCount')} hint={t('describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled || !!usedTest} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
+            {!own && <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
+              options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />}
+            <Select label={t('describe.testCount')} hint={t(own ? 'own.testHint' : 'describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled || !!usedTest} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
               options={SPEC_TEST_CASES.map(value => ({ value: String(value), label: String(value) }))} />
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
@@ -211,7 +269,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
             <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
             {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}
-            {plan.language.message_characters ? ` ${t('describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
+            {plan.language.message_characters ? ` ${t(own ? 'own.messageRoom' : 'describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
         {plan && <section className="describe-plan" aria-labelledby="describe-plan-title" aria-live="polite">
           <header>
@@ -219,7 +277,9 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {busy === 'replanning' && <span className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.replanning')}</span>}
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
-            {plan.writing && <span>{(() => { const range = minutesRange(plan.writing.minutes);
+            {examples && <span>{t('own.planRows', { used: examples.split.train + examples.split.test, total: examples.split.file_rows, train: examples.split.train, test: examples.split.test })}</span>}
+            {examples && examples.split.teacher > 0 && <span>{t('own.planTeacher', { count: examples.split.teacher })}</span>}
+            {plan.writing && !own && <span>{(() => { const range = minutesRange(plan.writing.minutes);
               return t(`describe.writing${plan.writing.test ? '' : 'Only'}${range.unit === 'hours' ? 'Hours' : 'Minutes'}` as MessageKey, { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
@@ -231,31 +291,31 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               <div><span className="describe-step-title">{step.title}</span>{!step.automatic && <Badge tone="info">{t('describe.needsYou')}</Badge>}<p>{step.detail}</p></div>
             </li>)}
           </ol>
-          <p className="muted describe-today">{t('describe.today')}</p>
+          {!own && <p className="muted describe-today">{t('describe.today')}</p>}
         </section>}
       </div>
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
         : !openBuild && <div className="describe-launch">
-          <p className="muted">{t(preview ? 'build.startHintPreview' : 'build.startHint')}</p>
+          <p className="muted">{t(preview ? 'build.startHintPreview' : own ? 'own.startHint' : 'build.startHint')}</p>
           {plan && asked.length > 0 && <section className="describe-differences" aria-labelledby="describe-differences-title">
-            <h3 id="describe-differences-title">{t(unmet.length ? 'describe.differencesTitle' : 'describe.notPromisedTitle')}</h3>
+            <h3 id="describe-differences-title">{t(others.length ? 'describe.differencesTitle' : 'describe.notPromisedTitle')}</h3>
             <ul>{asked.map(item => { const words = requestWords(item, plan.base_model.name); return <li key={item.code} data-status={item.status}>
               <span className="muted">{t('describe.youAsked', { asked: words.asked })}</span><strong>{words.real}</strong></li>; })}</ul>
-            {unmet.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
+            {others.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
-          {teachers.length > 1 && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
+          {teachers.length > 1 && !(examples && !examples.split.teacher) && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
             options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
-          {spec && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t('build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
+          {spec && !own && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t('build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
             options={[{ value: '', label: t('build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
-          {review && !usedTest && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
+          {review && !usedTest && !own && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
           <div data-ui="actions">
-            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{t('build.start')}</Button>
-            <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>
+            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : settled ? t('build.start') : t('own.settleFirst')}</Button>
+            {!own && <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
           </div>
         </div>}
       </>}

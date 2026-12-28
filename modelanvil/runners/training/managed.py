@@ -78,6 +78,21 @@ def managed_name(source, project):
     return f'Managed {source["repo_id"].split("/")[-1]} · {project}'
 
 
+def guided_tokenizer():
+    """The tokenizer of the model this computer fine-tunes, or None while its files or the runtime are not here. Never downloads."""
+    source = recommended_source()
+    directory = model_directory(source)
+    names = [name for name in hf_runtime.GUIDED_FILE_HASHES if name not in ('model.safetensors', 'config.json')]
+    try:
+        for name in names:
+            path = directory / name
+            if path.stat().st_size > hf_runtime.LIMITS['aux_bytes'] or hashlib.sha256(path.read_bytes()).hexdigest() != hf_runtime.GUIDED_FILE_HASHES[name]:
+                return None
+        return hf_runtime._tokenizer(directory)
+    except (OSError, ImportError, ValueError):
+        return None
+
+
 def verified_model_directory(*, download=False):
     source = recommended_source()
     directory = model_directory(source)
