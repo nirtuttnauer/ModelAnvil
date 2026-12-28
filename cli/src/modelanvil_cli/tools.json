@@ -1654,7 +1654,8 @@
      }
     },
     "required": [
-     "spec"
+     "spec",
+     "teacher_model"
     ],
     "type": "object"
    },

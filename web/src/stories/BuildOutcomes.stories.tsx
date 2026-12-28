@@ -85,7 +85,7 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
   await expect(sent).toEqual([]);
   await userEvent.click(ask.getByRole('button', { name: 'Use it anyway' }));
   await waitFor(() => expect(sent).toEqual([{ outcome: 'too_few_cases' }]));
-  await expect(canvas.findByText(/A person chose to use it/)).resolves.toBeVisible();
+  await waitFor(async () => expect(await canvas.findByText(/A person chose to use it/)).toBeVisible());
 } };
 
 const ASKED = { provider: 'api.provider.example', host: 'api.provider.example', model: 'Example Writer', upstream_model: 'writer-70b', kinds: ['description', 'rules', 'labels', 'examples'] as SentCalls['kinds'],

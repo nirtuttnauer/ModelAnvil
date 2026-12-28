@@ -259,7 +259,7 @@ def pick_teacher(ctx, build):
     choice = build.teacher_choice or {}
     if choice.get('where') == teachers.OUTSIDE:
         now = next((item for item in teachers.outside(build.tenant_id, build.project_id) if item['id'] == choice['model']), None)
-        if now is None or any(now[key] != choice[key] for key in ('endpoint', 'upstream_model')):
+        if now is None or any(now[key] != choice[key] for key in teachers.CONNECTION):
             changed = 'is not available in this project any more' if now is None else 'now goes to a different address or model'
             raise StepError(f'{choice["name"]}, the teacher chosen for this build, {changed}. Nothing was sent to another model. '
                             'Allow it again under Privacy and data in Settings and carry on, or start a new build with another teacher.')

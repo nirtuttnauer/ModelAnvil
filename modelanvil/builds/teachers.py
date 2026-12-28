@@ -18,6 +18,8 @@ NOT_RECORDED = 'not_recorded'
 RECEIVES = ('description', 'rules', 'labels', 'examples')
 RECEIVES_WORDS = {'description': 'the description', 'rules': 'its rules', 'labels': 'its labels', 'examples': 'every example it writes'}
 MOST_NAMED = 8
+#: What must stay the same for a connected model to be the one that was chosen: address, model and account.
+CONNECTION = ('endpoint', 'upstream_model', 'credential_id')
 
 
 def provider_of(target):
@@ -32,7 +34,7 @@ def provider_of(target):
 def _option(target):
     provider, host = provider_of(target)
     return {'id': target['id'], 'where': OUTSIDE, 'name': target['name'], 'provider': provider, 'host': host,
-            'endpoint': target['endpoint'], 'upstream_model': target['model'], 'receives': list(RECEIVES),
+            'endpoint': target['endpoint'], 'upstream_model': target['model'], 'credential_id': target['credential_id'], 'receives': list(RECEIVES),
             # Free models answer in exchange for what they are sent. For the others nothing has been checked.
             'prompt_use': 'may_learn' if target.get('free') else 'unknown'}
 
@@ -98,6 +100,6 @@ def in_plan(choice):
 
 
 def allowed_target(build):
-    """``(endpoint, model)`` of the one connected model a build may ask, or None when nothing may leave this computer."""
+    """``(endpoint, model, credential id)`` of the one connected model a build may ask, or None when nothing may leave this computer."""
     choice = build.teacher_choice or {}
-    return (choice['endpoint'], choice['upstream_model']) if choice.get('where') == OUTSIDE else None
+    return tuple(choice[key] for key in CONNECTION) if choice.get('where') == OUTSIDE else None
