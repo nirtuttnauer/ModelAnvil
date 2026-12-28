@@ -18,6 +18,7 @@ from django.core.management import call_command
 from django.test import TestCase, TransactionTestCase, override_settings
 from rest_framework.test import APIClient
 
+from modelanvil.core.test_runner import emptying_allowed
 from modelanvil.annotation.campaign_engine import CampaignEngine
 from modelanvil.annotation.models import (
     AnnotationRecord,
@@ -668,7 +669,8 @@ class ApiPublishedSnapshotArchiveTests(TransactionTestCase):
         ]:
             self.assertNotIn(f'"model": "{excluded_model}"', records_text)
 
-        call_command("flush", interactive=False, verbosity=0)
+        with emptying_allowed():
+            call_command("flush", interactive=False, verbosity=0)
         self.assertEqual(Tenant.objects.count(), 0)
         self.assertEqual(CumulativeSnapshot.all_objects.count(), 0)
 

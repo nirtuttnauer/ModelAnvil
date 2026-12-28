@@ -1054,12 +1054,20 @@ def step_deploy(build, ctx):
     except homes.NameTaken as exc:
         _next(build, 'deploy', 'skipped', f'Not deployed: {exc}')
         return
-    try:
-        tools.deploy_model(ctx, {'name': name, 'model_version': build.result['trained_model']})
-    except ToolError as exc:
-        raise StepError(exc.message) from None
+    if not _serving(build, name):  # a runner that stopped right after deploying does not deploy, or say so in the history, twice
+        try:
+            tools.deploy_model(ctx, {'name': name, 'model_version': build.result['trained_model']})
+        except ToolError as exc:
+            raise StepError(exc.message) from None
     build.result = {**build.result, 'deployment': name}
     _next(build, 'deploy', note=f'Serving as "{name}". The previous version stays one click away.')
+
+
+def _serving(build, name):
+    """Whether this name already serves the model it trained."""
+    from modelanvil.runners.models import ModelDeployment
+    served = ModelDeployment.all_objects.filter(tenant_id=build.tenant_id, project_id=build.project_id, name=name).select_related('model_version').first()
+    return served is not None and str(served.model_version.model_version_id) == build.result['trained_model']
 
 
 def build_of(run):
@@ -1067,13 +1075,17 @@ def build_of(run):
     return ModelBuild.all_objects.filter(tenant_id=run.tenant_id, training_run=str(run.run_id)).order_by('-created_at').first()
 
 
-def unproven_outcome(version):
-    """The blind-test outcome of the build that made this model when it was not shown to be better, or ''.
-
-    Deploying such a model is a person's choice, and the deployment history says so."""
+def maker(version):
+    """The build that made this model, or None."""
     from modelanvil.runners.models import TrainingRun
     run = TrainingRun.all_objects.filter(tenant_id=version.tenant_id, output_model_version=version).order_by('-created_at').first()
-    build = build_of(run) if run else None
+    return build_of(run) if run else None
+
+
+def unproven_outcome(build):
+    """The blind-test outcome of a build (or None) when its model was not shown to be better, or ''.
+
+    Deploying such a model is a person's choice, and the deployment history says so."""
     outcome = (evaluation_of(build) or {}).get('outcome') if build else None
     return outcome if outcome and outcome != BETTER else ''
 
