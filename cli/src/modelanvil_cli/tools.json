@@ -1679,7 +1679,7 @@
       "type": "array"
      },
      "dataset_revision": {
-      "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set aside as the blind test when there are enough; a teacher only fills labels with too few rows and never sees a row.",
+      "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set aside as the blind test when there are enough, or none when test_version names an approved test; a teacher only fills labels with too few rows and never sees a row.",
       "minimum": 1,
       "type": "integer"
      },
@@ -1720,7 +1720,7 @@
       "type": "string"
      },
      "test_version": {
-      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. Leave out to write a new test.",
+      "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same questions. Its labels must match the spec. With dataset_revision, rows that repeat its cases are left out of training. Leave out for a new test.",
       "format": "uuid",
       "type": "string"
      }

@@ -36,6 +36,10 @@ def row(n, answer, **extra):
     return {'row': n, 'id': f'id-{n}', 'input': message(n), 'answer': answer, 'group': f'g{n}', 'reserved': False, 'conversation': False, **extra}
 
 
+def teacher_words(text):
+    return tuple(re.findall(r'\w+', text.lower()))
+
+
 def rows(count, labels=LABELS):
     return [row(n, labels[n % len(labels)]) for n in range(1, count + 1)]
 
@@ -461,11 +465,71 @@ class OwnBuildTests(TestCase):
         split = second.result['split']
         self.assertEqual(split['train'] + split['test'] + sum(split['dropped'].values()), 300)
 
-    def test_a_saved_test_and_own_rows_are_not_mixed(self):
-        refused = self.client.post('/api/v1/model-builds/', {'description': 'Sort support tickets', 'dataset_revision': self.upload()['id'],
-                                                            'test_version': str(uuid.uuid4())}, format='json')
-        self.assertEqual(refused.status_code, 400)
-        self.assertIn('sets its blind test aside', refused.content.decode())
+    def approved_test(self):
+        """An approved test made of 30 of the 200 rows, and the build that has it."""
+        first = self.run_build(self.start(self.upload()['id'], review='me')['build_id'], self.models(), until='waiting')
+        self.post(f'model-builds/{first.build_id}/approve', {})
+        first.refresh_from_db()
+        return first
+
+    def test_new_rows_are_scored_on_the_same_test(self):
+        first = self.approved_test()
+        test, asked = {'test_version': str(first.test_version.suite_version_id)}, {case['input'] for case in first.test_cases}
+        self.items += [(message(400 + n), LABELS[n % 3]) for n in range(100)] + [(next(iter(asked)).upper() + '!', self.truth()[next(iter(asked))])]
+        revision = self.upload(name='more')
+        for name in (first.name, 'another-name'):
+            with self.subTest(name=name):
+                spec = {**first.spec, 'name': name}
+                drafted = self.post('model-specs/draft', {'spec': spec, 'dataset_revision': revision['id'], **test})
+                split = drafted['examples']['split']
+                self.assertEqual((split['train'], split['test'], split['teacher'], split['dropped']), (270, 0, 0, {'copy': 1, 'repeats_test': 30}))
+                self.assertIn('30 of your rows match its cases', drafted['plan']['steps'][0]['detail'])
+                self.assertNotIn('small_test', [check['code'] for check in drafted['examples']['checks']])
+                started = self.post('model-builds', {'spec': spec, 'dataset_revision': revision['id'], 'review': 'skip', **test}, 201)
+                build = self.run_build(started['build_id'], self.models())
+                self.assertEqual({case['input'] for case in build.test_cases}, asked)
+                self.assertEqual(build.test_version, first.test_version)
+                self.assertEqual({step['id']: step['state'] for step in build.steps if step['id'] in ('test', 'approve')}, {'test': 'done', 'approve': 'skipped'})
+                self.assertEqual(build.steps[0]['title'], 'Use an approved blind test')
+                self.assertIn('Uses version 1 of', build.steps[0]['note'])
+                learned = {teacher_words(item['blocks'][0]['text']) for item in self.trained_rows()}
+                self.assertEqual(len(learned), 270)
+                self.assertFalse({teacher_words(text) for text in asked} & learned)
+                split = build.result['split']
+                self.assertEqual(split['train'] + split['test'] + sum(split['dropped'].values()), 301)
+                self.assertEqual(build.result['evaluation']['cases'], 30)
+
+    def test_changing_the_reused_test_makes_a_version_and_keeps_the_counts_right(self):
+        first = self.approved_test()
+        started = self.start(self.upload(name='again')['id'], review='me', test_version=str(first.test_version.suite_version_id))
+        build = self.run_build(started['build_id'], self.models(), until='waiting')
+        kept = next(text for text, _ in self.items if text not in {case['input'] for case in build.test_cases})
+        self.post(f'model-builds/{build.build_id}/test-cases', {'input': kept, 'expected': self.truth()[kept]}, 201)
+        self.post(f'model-builds/{build.build_id}/approve', {})
+        build = self.run_build(build.build_id, self.models())
+        self.assertEqual((build.test_version.suite, build.test_version.revision_no), (first.test_version.suite, 2))
+        split = build.result['split']
+        self.assertEqual((split['train'], split['dropped']), (169, {'repeats_test': 31}))
+
+    def test_a_file_that_only_repeats_the_test_cannot_start(self):
+        first = self.approved_test()
+        truth = self.truth()
+        self.items = [(case['input'], truth[case['input']]) for case in first.test_cases]
+        refused = self.post('model-builds', {'spec': first.spec, 'dataset_revision': self.upload(name='same')['id'],
+                                             'test_version': str(first.test_version.suite_version_id)}, 400)
+        self.assertIn('Only 0 rows can be used', str(refused))
+
+    def test_rows_of_a_tested_group_and_reserved_rows_stay_out(self):
+        items = [{**r, 'group': f'g{r["row"] // 2}', 'reserved': r['row'] == 21} for r in rows(40)]
+        train, repeats, unused = own_data.beside_test(items, [message(10)])
+        self.assertEqual(([r['row'] for r in repeats], [r['row'] for r in unused], len(train)), ([10, 11], [20, 21], 36))
+
+    def test_a_case_added_later_keeps_the_whole_group_of_its_row_out_of_training(self):
+        items = [{**r, 'group': f'g{r["row"] // 2}'} for r in rows(40)]
+        build = ModelBuild(result={'split_rows': {'train': [row['id'] for row in items]}})
+        with patch.object(pipeline, 'own_rows', return_value={'rows': items}), patch.object(pipeline.fixed_tests, 'kept_apart', return_value=[message(10)]):
+            train, repeated = pipeline.own_training_rows(build)
+        self.assertEqual(([row['row'] for row in repeated], len(train)), ([10, 11], 38))
 
     def test_short_labels_without_a_chat_model_stop_early_with_a_way_on(self):
         self.items = [(message(n), LABELS[n % 2]) for n in range(100)] + [(message(300), 'other')]
