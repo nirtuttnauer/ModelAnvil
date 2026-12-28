@@ -307,7 +307,11 @@ def decision(build):
         return None
     live, mine = live_model(build.model), build.output_version_id
     number = ModelBuild.all_objects.filter(model=build.model_id, output_version=live).values_list('version', flat=True).first() if live else None
-    return {'live': live is not None and live.pk == mine, 'live_version': number, 'something_live': live is not None,
+    try:
+        name = homes.serving_name(build.model)
+    except homes.NameTaken:
+        name = build.model.app_name  # choosing this version says who has the name
+    return {'name': name, 'live': live is not None and live.pk == mine, 'live_version': number, 'something_live': live is not None,
             # The result is about another version than the one it would replace, so it says nothing about this switch.
             'compare_again': bool(live and live.pk != mine and compared.get('model') != str(live.model_version_id)),
             'kept': (build.result or {}).get('kept'),
@@ -371,7 +375,7 @@ def use(build, *, actor, by):
         raise PlanChanged('Another version went live since this one was compared. Compare them again first.')
     name = homes.serving_name(build.model)
     now = ModelDeployment.all_objects.filter(project=build.project_id, name=name).first()
-    settings = {key: getattr(now, key) for key in ('system_prompt', 'temperature', 'max_tokens')} if now else {}
+    settings = {key: getattr(now, key) for key in ('system_prompt', 'temperature', 'max_tokens')} if now else pipeline.request_settings(build.test_cases)
     item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=build.output_version, actor=actor,
                                  unproven=outcome if outcome != pipeline.BETTER and outcome else '', **settings)
     build.result = {**{key: value for key, value in build.result.items() if key != 'kept'}, 'deployment': name,

@@ -36,6 +36,7 @@ export function loadFailures(token: string, status: FailureStatus | 'resolved', 
   return Promise.all(statuses.map(value => apiRequest<{ results: Failure[] }>(`${PATH}?status=${value}`, token, { signal })))
     .then(pages => pages.flatMap(page => page.results).sort((a, b) => b.updated_at.localeCompare(a.updated_at)));
 }
+export const readFailure = (token: string, id: string, signal?: AbortSignal) => apiRequest<Failure>(`${PATH}${encodeURIComponent(id)}/`, token, { signal });
 export const reportFailure = (token: string, report: FailureReport) =>
   apiRequest<Failure>(PATH, token, { method: 'POST', body: JSON.stringify(report) });
 export const trainOnFix = (token: string, id: string, reply: string) =>

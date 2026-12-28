@@ -1,3 +1,4 @@
+import { outcomeKey } from '../../api/model-builds';
 import { Boxes } from 'lucide-react';
 import { StatusBadge, type Tone } from '../ui';
 import { modelHash, modelStates, type BuiltModel, type ModelState } from '../../api/built-models';
@@ -21,7 +22,7 @@ export function BuiltModelList({ models }: { models: BuiltModel[] }) {
         <span className="models-row-glyph" aria-hidden="true"><Boxes size={18} /></span>
         <div className="models-row-main">
           <h3><a dir="auto" href={modelHash(model.model_id)}>{model.name}</a></h3>
-          <p>{[model.task ? t(`describe.task.${model.task}` as MessageKey) : '', score ? `${t('built.score', { passed: score.trained_passed, cases: score.cases })}, ${t(`build.verdict.${score.outcome}` as MessageKey)}` : t('built.noScore')].filter(Boolean).join(' · ')}</p>
+          <p>{[model.task ? t(`describe.task.${model.task}` as MessageKey) : '', score ? `${t('built.score', { passed: score.trained_passed, cases: score.cases })}, ${t(outcomeKey(score))}` : t('built.noScore')].filter(Boolean).join(' · ')}</p>
         </div>
         <div className="models-row-meta">
           <span>{tp('built.count', model.versions_count)}</span>

@@ -1,5 +1,6 @@
 import { Badge, Section, StatusBadge, When } from '../ui';
 import { modelHash, type BuiltModelDetail, type BuiltVersion } from '../../api/built-models';
+import { outcomeKey } from '../../api/model-builds';
 import { t, type MessageKey } from '../../i18n';
 
 /** Whether a version is live; anything else says how its build stands. */
@@ -18,7 +19,7 @@ export function ModelVersions({ model, shown }: { model: BuiltModelDetail; shown
           <a href={modelHash(model.model_id, version.version)} aria-current={version.version === shown ? 'true' : undefined}>{t('built.version', { version: version.version })}</a>
           <span><VersionBadge version={version} /></span>
           <span className="model-version-score">{evaluation
-            ? <>{t('built.score', { passed: evaluation.trained_passed, cases: evaluation.cases })} <Badge>{t(`build.verdict.${evaluation.outcome}` as MessageKey)}</Badge></>
+            ? <>{t('built.score', { passed: evaluation.trained_passed, cases: evaluation.cases })} <Badge>{t(outcomeKey(evaluation))}</Badge></>
             : <span className="muted">{t('built.noScore')}</span>}</span>
           <small className="muted">{test && <span dir="auto">{t('built.testUsed', { name: test.name, version: test.version })}</span>}<When value={version.finished_at || version.created_at} /></small>
         </li>;

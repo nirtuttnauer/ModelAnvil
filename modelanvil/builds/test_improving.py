@@ -176,7 +176,7 @@ class NextVersionTests(Improving):
         self.assertEqual((self.states(), {row['version'] for row in self.get(f'{self.url}/fixes')['fixes']}), ({'used': 10}, {2}))
         self.assertEqual(self.preview()['base']['version'], 1)  # version 1 is still the live one
         self.assertEqual(self.live(), 1)
-        self.assertEqual(detail['decision'], {'live': False, 'live_version': 1, 'something_live': True, 'compare_again': False, 'kept': None, 'stopped': None})
+        self.assertEqual(detail['decision'], {'name': 'sort-support-tickets-team', 'live': False, 'live_version': 1, 'something_live': True, 'compare_again': False, 'kept': None, 'stopped': None})
 
         kept = self.post(f'model-builds/{build.build_id}/keep', {})
         self.assertEqual((kept['decision']['kept']['version'], self.live()), (1, 1))

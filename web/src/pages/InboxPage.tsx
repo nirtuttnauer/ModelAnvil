@@ -10,7 +10,8 @@ import { TextContent } from '../components/shared/DataInspector';
 import { apiRequest, errorMessage } from '../api/client';
 import { inferenceBaseUrl } from '../api/connect-apps';
 import { listDeployments, type Deployment } from '../api/deployments';
-import { addAsTest, defaultKind, defaultSetName, dismissFailure, fixRate, loadFailures, loadSummary, reportSnippet, setCatchFailures, trainOnFix, type Failure, type FailureStatus, type FailureSummary } from '../api/failure-inbox';
+import { addAsTest, defaultKind, defaultSetName, dismissFailure, fixRate, loadFailures, loadSummary, readFailure, reportSnippet, setCatchFailures, trainOnFix, type Failure, type FailureStatus, type FailureSummary } from '../api/failure-inbox';
+import { reportInHash } from '../api/next-versions';
 import { earlierTurns, lastQuestion } from '../api/traffic-capture';
 import type { TestSet } from '../api/test-sets';
 import { t, tp, type MessageKey } from '../i18n';
@@ -37,6 +38,19 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
   const [busy, setBusy] = useState(''), [notice, setNotice] = useState('');
   const [error, setError] = useState<{ at: string; text: string } | null>(null);  // at: the failure it is about, shown beside it
   const [reload, setReload] = useState(0);
+  // A correction on a model's page leads back to its report here, also after the report was handled.
+  const [only, setOnly] = useState(() => reportInHash(window.location.hash)), [one, setOne] = useState<Failure | null>(null);
+  useEffect(() => {
+    const follow = () => setOnly(reportInHash(window.location.hash));
+    window.addEventListener('hashchange', follow);
+    return () => window.removeEventListener('hashchange', follow);
+  }, []);
+  useEffect(() => {
+    if (!only) { setOne(null); return; }
+    const c = new AbortController();
+    readFailure(token, only, c.signal).then(setOne).catch(e => { if (!c.signal.aborted) { setOnly(''); setError({ at: '', text: errorMessage(e) }); } });
+    return () => c.abort();
+  }, [token, only]);
 
   useEffect(() => {
     const c = new AbortController(); setRows(null);
@@ -47,7 +61,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
     return () => c.abort();
   }, [token, refreshKey, view, reload]);
 
-  const shown = useMemo(() => (rows ?? []).filter(row => !filter || row.deployment_name === filter), [rows, filter]);
+  const shown = useMemo(() => only ? one ? [rows?.find(row => row.failure_id === only) ?? one] : [] : (rows ?? []).filter(row => !filter || row.deployment_name === filter), [rows, filter, only, one]);
   const names = useMemo(() => [...new Set([...deployments.map(d => d.name), ...(summary?.deployments ?? []).map(d => d.name).filter(Boolean)])].sort(), [deployments, summary]);
 
   async function run(id: string, work: () => Promise<string>) {
@@ -56,6 +70,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
   }
   function resolved(row: Failure, status: FailureStatus) {
     setRows(current => (current ?? []).filter(r => r.failure_id !== row.failure_id));
+    setOne(current => current && { ...current, status });
     setDrafts(({ [row.failure_id]: _, ...rest }) => rest);
     setSummary(current => current && { ...current, counts: { ...current.counts, new: Math.max(0, current.counts.new - 1), [status]: current.counts[status] + 1 } });
   }
@@ -103,14 +118,14 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
     {error && !shown.some(row => row.failure_id === error.at) && <Notice tone="error" role="alert">{error.text}</Notice>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
 
-    <div className="inbox-toolbar">
+    {only ? <div className="inbox-toolbar"><h2>{t('improve.one')}</h2><LinkButton size="sm" href="#inbox">{t('improve.allReports')}</LinkButton></div> : <div className="inbox-toolbar">
       <SegmentedControl label={t('inbox.show')} value={view} onChange={value => { setView(value); setDrafts({}); }}
         options={[{ value: 'new', label: <>{t('inbox.view.new')}{counts.new > 0 && <Badge tone="caution">{counts.new}</Badge>}</> }, { value: 'resolved', label: t('inbox.view.resolved') }]} />
       {names.length > 0 && <Select label={t('inbox.deployment')} value={filter} onChange={e => setFilter(e.target.value)}
         options={[{ value: '', label: t('inbox.allDeployments') }, ...names.map(name => ({ value: name, label: name }))]} />}
-    </div>
+    </div>}
 
-    {rows === null ? <p className="muted" role="status">{t('inbox.loading')}</p>
+    {rows === null || only && !one ? <p className="muted" role="status">{t('inbox.loading')}</p>
       : shown.length === 0 ? <EmptyState kind="failures" title={view === 'new' ? t('inbox.empty.title') : t('inbox.emptyResolved.title')}
           description={view === 'new' ? (counts.trained + counts.tested + counts.dismissed ? t('inbox.empty.allDone') : t('inbox.empty.body')) : t('inbox.emptyResolved.body')} />
       : <ol className="inbox-list">{shown.map(row => {

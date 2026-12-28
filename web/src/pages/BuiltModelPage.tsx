@@ -4,6 +4,7 @@ import { ResourceState } from '../components/shared/ResourceState';
 import { useReviewOnly } from '../components/access/Access';
 import { BuildProgress } from '../components/models/BuildProgress';
 import { CurrentModel, SameName } from '../components/built/CurrentModel';
+import { ModelFixes } from '../components/models/ModelFixes';
 import { UseModel } from '../components/built/UseModel';
 import { ModelVersions } from '../components/built/ModelVersions';
 import { VersionDetails } from '../components/built/VersionDetails';
@@ -103,6 +104,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     <CurrentModel model={known} shown={shown} token={token} onAsked={setExample} />
     {shown.status === 'completed' && work}
     {known.live && !reviewOnly && <UseModel model={known} token={token} example={example} onChange={reload} />}
+    {known.versions.some(version => version.status === 'completed') && <ModelFixes token={token} modelId={known.model_id} refreshKey={tick}
+      onStarted={build => { window.location.hash = modelHash(build.model.id, build.model.version); reload(); }} />}
     <ModelVersions model={known} shown={shown.version} />
     <SameName key={known.same_name[0]?.model_id} model={known} token={token} onJoined={next => { setModel(next); window.location.hash = modelHash(next.model_id); }} />
     <VersionDetails key={`details-${shown.build_id}`} version={shown} token={token} />
