@@ -205,7 +205,9 @@ def _create(store: Store, home: Path, source_uri: str, progress, stop) -> dict:
             missing += damaged  # copied again from this computer, which also repairs the older backups that share it
         size = copy.stat().st_size
         total = size + sum(entry['size'] for entry in missing)
-        needed = store.stored_size(size) + sum(store.stored_size(entry['size']) for entry in missing)
+        # A repaired file replaces the damaged one, so repairs need room for one file at a time.
+        needed = (store.stored_size(size) + sum(store.stored_size(entry['size']) for entry in missing if entry['sha256'] in absent)
+                  + max((store.stored_size(entry['size']) for entry in damaged), default=0))
         free = shutil.disk_usage(store.root).free
         if free < needed:
             raise BackupError(f'The backup needs {needed / 1e9:.1f} GB and {store.root} has {free / 1e9:.1f} GB free.')

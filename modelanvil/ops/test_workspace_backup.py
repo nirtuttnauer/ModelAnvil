@@ -179,6 +179,18 @@ class CreateTests(WorkspaceCase):
         long_ago = time.time() - READ_AGAIN_SECONDS - 60
         for path in good:
             os.utime(path, (long_ago, long_ago))
+        everything = {path: path.read_bytes() for path in good}
+        database = self.database.stat().st_size
+        # Room for the database and the largest damaged file is enough, however many are damaged.
+        for path in good:
+            path.write_bytes(good[path][:-1] + bytes([good[path][-1] ^ 1]))
+            os.utime(path, (long_ago, long_ago))
+        tight = type('Usage', (), {'free': database + len(good[bad])})()
+        with patch.object(shutil, 'disk_usage', return_value=tight):
+            self.assertEqual(self.backup()['repaired_files'], len(good))
+        for path, raw in everything.items():
+            path.write_bytes(raw)
+            os.utime(path, (long_ago, long_ago))
         stages = []
         result = self.backup(progress=lambda stage, done, total: stages.append(stage))
         self.assertEqual((result['repaired_files'], result['copied_files'], result['reused_files']), (1, 1, len(good) - 1))
