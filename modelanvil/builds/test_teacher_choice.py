@@ -4,13 +4,14 @@ from unittest.mock import patch
 from django.test import SimpleTestCase, TestCase, override_settings
 from rest_framework.test import APIClient
 
-from modelanvil.builds import pipeline, teachers
+from modelanvil.builds import pipeline, sent, teachers
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
 from modelanvil.core.models import ProjectPrivacyPolicy
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
 from modelanvil.runners import external_inference, model_spec
+from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion
 from modelanvil.runners.training.managed import training_allowance
 
 LISTING = '/api/v1/model-builds/'
@@ -214,3 +215,31 @@ class TeacherChoiceTests(TestCase):
         with patch.dict(pipeline.RUN, {'test': lambda b, ctx: seen.append(external_inference._only.get())}):
             pipeline.advance(build.pk)
         self.assertEqual(seen, [None])
+
+    def test_a_build_on_this_computer_says_nothing_was_sent_and_an_older_one_says_not_recorded(self):
+        build, started = self.start('this_computer')
+        self.assertEqual(started['sent'], {'state': 'nothing', 'calls': [], 'downloads': []})
+        ModelBuild.all_objects.filter(pk=build.pk).update(sent={})
+        build.refresh_from_db()
+        self.assertIsNone(sent.recorder(build))  # counting from the middle would look complete
+        self.assertEqual(self.client.get(f'{LISTING}{build.build_id}/').data['sent']['state'], 'not_recorded')
+
+    def test_a_refused_call_is_not_counted_as_sent(self):
+        build, _ = self.start('this_computer')
+        value = external_inference.resolve(self.target, self.tenant.pk, self.project.pk)
+        with external_inference.only_target(teachers.allowed_target(build), sent.recorder(build)), self.assertRaisesMessage(ValueError, 'Nothing was sent'):
+            with external_inference.session(value, [], max_tokens=1, temperature=0, seed=0, prompt_format='model', device='external'):
+                pass
+        self.assertEqual(sent.shown(build)['state'], 'nothing')
+
+    def test_published_model_files_are_listed_apart_from_calls(self):
+        build, _ = self.start('this_computer')
+        model = Model.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Tiny')
+        tokenizer = TokenizerVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Tiny', vocabulary_size=8)
+        source = {'repo_id': 'example/tiny', 'revision': 'a' * 40}
+        fetched, by_hand = (ModelVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, model=model, tokenizer=tokenizer, revision_no=n,
+                                                            metadata={'source': value}) for n, value in ((1, source), (2, {'local_snapshot_sha256': 'b'})))
+        for version in (fetched, fetched, by_hand):
+            sent.used_model(build, version.model_version_id)
+        self.assertEqual(sent.shown(build), {'state': 'nothing', 'calls': [],
+                                             'downloads': [{'name': 'example/tiny', 'revision': 'a' * 40, 'host': 'huggingface.co'}]})

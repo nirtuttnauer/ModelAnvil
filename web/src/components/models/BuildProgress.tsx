@@ -12,6 +12,7 @@ import { getLocale, t, type MessageKey } from '../../i18n';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
+import { SentOutside } from './SentOutside';
 import { RowCounts } from './OwnExamples';
 import './build-progress.css';
 
@@ -162,6 +163,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     </section>}
     {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
+    <SentOutside record={build.sent} id={build.build_id} active={active} />
   </section>;
 }
 

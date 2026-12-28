@@ -19,6 +19,8 @@ import json
 import random
 import re
 
+from modelanvil.builds import sent
+
 NEAR_COPY = 0.6
 CHARACTER_LIMIT = 420
 
@@ -324,8 +326,9 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
                 answer = cell['target']
             else:
                 answer = clean_message(chat(answer_messages(brief, message, objections, example['answer'] if previous else ''), 128, 0.3))
-            verdicts = [parse_verdict(chat(judge_messages(brief, stance, message, answer), 64, 0.0), stance,
-                                      brief['labels'] if brief['mode'] == 'label' else None) for stance in ('lenient', 'strict')]
+            with sent.purpose(sent.CHECKING):
+                verdicts = [parse_verdict(chat(judge_messages(brief, stance, message, answer), 64, 0.0), stance,
+                                          brief['labels'] if brief['mode'] == 'label' else None) for stance in ('lenient', 'strict')]
             example.update(input=message, answer=answer, verdicts=verdicts, rewritten=attempt > 0)
             if all(v['label'] == expected(brief, cell['target']) for v in verdicts) and len(message) + len(answer) <= CHARACTER_LIMIT:
                 example['status'] = 'verified'

@@ -2,7 +2,7 @@ import type { Meta, StoryObj } from '@storybook/react-vite';
 import { http, HttpResponse } from 'msw';
 import { expect, userEvent, waitFor, within } from 'storybook/test';
 import { BuildProgress } from '../components/models/BuildProgress';
-import type { BuildDetail, BuildVerdict, ScoreRange } from '../api/model-builds';
+import type { BuildDetail, BuildVerdict, ScoreRange, SentCalls } from '../api/model-builds';
 import '../design-system/index.css';
 
 /** Synthetic blind tests, one for each outcome of the shared rule. The counts, ranges and p-values are what the server returns for them. */
@@ -92,6 +92,28 @@ export const TooFewCases: Story = { args: { initial: build('too_few_cases', 'unk
   await waitFor(async () => expect(await canvas.findByText(/A person chose to use it/)).toBeVisible());
 } };
 
+const ASKED = { provider: 'api.provider.example', host: 'api.provider.example', model: 'Example Writer', upstream_model: 'writer-70b', kinds: ['description', 'rules', 'labels', 'examples'] as SentCalls['kinds'],
+  first_at: '2026-12-27T08:00:10Z', last_at: '2026-12-27T08:19:40Z' };
+const BASE_MODEL = { name: 'HuggingFaceTB/SmolLM2-135M-Instruct', revision: '12fd25f77366fa6b3b4b768ec3050bf629380bac', host: 'huggingface.co' };
+export const SentToAProvider: Story = { args: { initial: { ...build('better'), sent: { state: 'sent', downloads: [BASE_MODEL], calls: [
+  { ...ASKED, purpose: 'writing', calls: 96, failed: 3, retries: 2 }, { ...ASKED, purpose: 'checking', calls: 162, failed: 0, retries: 0 }, { ...ASKED, kinds: [], purpose: 'testing', calls: 1, failed: 0, retries: 0 }] } } }, play: async ({ canvas, canvasElement }) => {
+  const box = within(canvas.getByRole('region', { name: 'What left this computer' }));
+  await expect(box.getByText('To write examples: 96 requests, 3 failed, 2 asked again')).toBeVisible();
+  await expect(box.getByText('To check examples: 162 requests')).toBeVisible();
+  await expect(box.getByText('To see that it answers before the start (none of your text): 1 request')).toBeVisible();
+  await expect(box.getByText(/cannot check what api.provider.example does with it/)).toBeVisible();
+  await expect(box.getByText(/Downloading it sends none of this build's text/)).toBeVisible();
+  const section = canvasElement.querySelector('.build-sent')!;
+  await expect(section.scrollWidth).toBeLessThanOrEqual(section.clientWidth + 1);
+} };
+export const NothingSent: Story = { args: { initial: { ...build('better'), sent: { state: 'nothing', calls: [], downloads: [BASE_MODEL] } } }, play: async ({ canvas }) => {
+  await expect(canvas.getByText('Nothing. This build sent no text outside this computer.')).toBeVisible();
+} };
+/** A build from before the record existed must not look like one that sent nothing. */
+export const SentNotRecorded: Story = { args: { initial: build('better') }, play: async ({ canvas }) => {
+  await expect(canvas.getByText(/Not recorded\. This build started before/)).toBeVisible();
+  await expect(canvas.queryByText(/^Nothing/)).toBeNull();
+} };
 /** A build in progress says whether the computer is kept awake, in the words that match what the server reported. */
 const going = (awake: BuildDetail['awake'], extra: Partial<BuildDetail> = {}): BuildDetail => {
   const done = build('better');

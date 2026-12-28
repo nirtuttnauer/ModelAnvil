@@ -195,7 +195,7 @@ class ConnectedTeacherTests(BuildFixture):
 
     def setUp(self):
         super().setUp()
-        owner, self.received, self.failures = self, [], 0
+        owner, self.received, self.failures, self.cut = self, [], 0, 0
 
         class Handler(BaseHTTPRequestHandler):
             def log_message(self, *args):
@@ -212,6 +212,9 @@ class ConnectedTeacherTests(BuildFixture):
                 self.send_response(200); self.send_header('Content-Type', 'text/event-stream'); self.end_headers()
                 for chunk in ({'choices': [{'delta': {'content': text}, 'finish_reason': None}]}, {'choices': [{'delta': {}, 'finish_reason': 'stop'}]},
                               {'choices': [], 'usage': {'prompt_tokens': 5, 'completion_tokens': 2, 'total_tokens': 7}}):
+                    if owner.cut and chunk['choices'] and chunk['choices'][0]['finish_reason']:
+                        owner.cut -= 1
+                        return  # the answer began and the connection ends before it is complete
                     self.wfile.write(('data: ' + json.dumps({**chunk, 'model': 'big-teacher'}) + '\r\n\r\n').encode())
                 self.wfile.write(b'data: [DONE]\r\n\r\n')
         server = ThreadingHTTPServer(('127.0.0.1', 0), Handler)
@@ -255,6 +258,61 @@ class ConnectedTeacherTests(BuildFixture):
         self.assertEqual(build.status, 'failed')
         self.assertIn('External generation failed', build.error)
         self.assertEqual(len(self.received), 4)
+
+    def test_every_call_is_recorded_with_its_failures_and_retries_and_without_text(self):
+        started = self.start()
+        # The test message before the start left this computer too, so it is on record, with none of the build's text.
+        (testing,) = started.sent['calls']
+        self.assertEqual((testing['purpose'], testing['calls'], testing['kinds']), ('testing', len(self.received), []))
+        self.assertNotIn('Sort support tickets', json.dumps(self.received))
+        self.received.clear()
+        self.failures = 2
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            build = pipeline.advance(started.pk)
+        self.assertEqual((build.step, build.error), ('approve', ''))
+        shown = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data['sent']
+        _, writing, checking = shown['calls']
+        self.assertEqual((shown['state'], writing['purpose'], checking['purpose']), ('sent', 'writing', 'checking'))
+        # The provider's own count is the truth here: nothing it received is missing.
+        checks = sum('careful reviewer' in body['messages'][0]['content'] for body in self.received)
+        self.assertEqual((writing['calls'], checking['calls']), (len(self.received) - checks, checks))
+        self.assertGreater(checks, 30)
+        self.assertEqual((writing['failed'], writing['retries'], checking['failed'], checking['retries']), (2, 2, 0, 0))
+        self.assertEqual((writing['host'], writing['model'], writing['upstream_model']), ('127.0.0.1', 'Connected teacher', 'big-teacher'))
+        self.assertEqual(writing['kinds'], ['description', 'rules', 'labels', 'examples'])
+        self.assertLessEqual(writing['first_at'], checking['last_at'])
+        text = json.dumps(shown)
+        for secret in (build.spec['description'], *build.spec['labels'], *(e['input'] for e in build.examples), 'not-a-real-key'):
+            self.assertNotIn(secret, text)
+
+    def test_an_answer_that_breaks_off_counts_as_failed(self):
+        started = self.start()
+        self.cut = 1
+        build = pipeline.advance(started.pk)
+        self.assertEqual((sum(row['calls'] for row in build.sent['calls']), sum(row['failed'] for row in build.sent['calls'])), (len(self.received), 1))
+
+    def test_a_call_cut_short_by_a_stop_is_already_on_record(self):
+        from modelanvil.runners import external_inference
+        build = self.start()
+        self.received.clear()
+        with patch.object(external_inference, '_send', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+            pipeline.advance(build.pk)
+        build.refresh_from_db()
+        self.assertEqual([(row['calls'], row['failed']) for row in build.sent['calls'] if row['purpose'] != 'testing'], [(1, 1)])
+        self.assertEqual(self.received, [])
+
+    def test_carrying_on_keeps_the_record_and_adds_its_own_test_message(self):
+        started = self.start()
+        self.failures = 1000
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            pipeline.advance(started.pk)
+        self.failures = 1
+        with patch.object(pipeline, 'RETRY_SECONDS', (0, 0, 0)):
+            response = self.client.post(f'/api/v1/model-builds/{started.build_id}/resume/', {}, format='json')
+        self.assertEqual(response.status_code, 200, response.content)
+        testing, writing = response.data['sent']['calls']
+        self.assertEqual((testing['calls'], testing['failed'], testing['retries']), (3, 1, 1))
+        self.assertEqual((testing['calls'] + writing['calls'], writing['failed']), (len(self.received), writing['calls']))
 
     def test_a_provider_that_is_down_is_refused_before_the_build_starts(self):
         self.failures = 1000
