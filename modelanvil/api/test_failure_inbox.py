@@ -151,7 +151,8 @@ class FailureInboxApiTests(DeploymentApiTests):
         self.assertEqual(self.viewer.post(f"{PATH}{row['failure_id']}/train/", {'reply': 'x'}, format='json').status_code, 403)
         FailureReport.all_objects.update(expires_at=timezone.now() - timedelta(seconds=1))
         self.assertEqual(self.client.get(PATH).data['results'], [])
-        self.assertEqual(FailureReport.all_objects.count(), 0)
+        self.assertEqual(self.client.get(f'{PATH}summary/').data['counts']['new'], 0)
+        self.assertEqual(FailureReport.all_objects.count(), 1)  # hidden here; the clean-up service removes it and writes it down
 
     def test_oldest_open_failures_are_trimmed_past_the_cap(self):
         self.deploy(self.first)

@@ -95,12 +95,6 @@ def expires_at(project):
     return timezone.now() + timedelta(days=max(1, int(days)))
 
 
-def purge_expired(project) -> int:
-    from modelanvil.runners.models import FailureReport
-    deleted, _ = FailureReport.all_objects.filter(project=project, expires_at__lte=timezone.now()).delete()
-    return deleted
-
-
 def current(rows):
     """Only failures inside their time limit. An expired one is gone for every reader, also before it is removed."""
     return rows.filter(expires_at__gt=timezone.now())

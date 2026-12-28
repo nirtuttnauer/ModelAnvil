@@ -705,12 +705,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
 
-### DP-05 See what each version learned (Experimental)
+### DP-05 See what each version learned
 **As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
-- Flag: `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY`. Where: Inbox, Live deployments.
+- Where: Inbox, Live deployments.
 - A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
 - Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
-- Question and answer text is removed after the project's retention period; counts stay.
+- A deployment that was live before ModelAnvil kept this record starts with the version it served then.
+- Question and answer text is hidden and removed after the project's retention period; counts stay.
 
 ---
 
