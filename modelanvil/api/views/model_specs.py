@@ -3,7 +3,7 @@ from rest_framework import permissions, serializers
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import examples, fixed_tests, own_data, pipeline
+from modelanvil.builds import examples, fixed_tests, own_data, pipeline, teachers
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role
@@ -14,7 +14,8 @@ from modelanvil.runners.training.managed import host_status
 class ModelSpecDraft(APIView):
     """POST ``{"description": "..."}`` to read a paragraph, or ``{"spec": {...}}`` to re-plan an edited spec.
 
-    ``teacher_model``, ``deploy`` and ``test_version`` are optional and mean the same as when a build starts.
+    ``teacher_model``, ``deploy`` and ``test_version`` are optional and mean the same as when a build starts. ``teachers``
+    lists who may write the examples and what each one receives; the plan names a teacher only once one is chosen.
     ``dataset_revision`` plans a build from the person's own rows: the job and labels come from their answers, and
     ``examples`` reports on the rows."""
     # Drafting changes nothing, but it is the first step of a build, so it needs
@@ -43,12 +44,16 @@ class ModelSpecDraft(APIView):
             raise serializers.ValidationError(str(exc)) from None
         own = examples.describe(revision, prepared, drafted['spec']) if revision else None
         compute = host_status()
-        project = get_active_project()
+        tenant, project = get_active_tenant(), get_active_project()
         version = None
         if data.get('test_version') and drafted['spec']['task']:
             from modelanvil.api.views.model_builds import chosen_test, project_or_400
             version = fixed_tests.view(chosen_test(project_or_400(), data['test_version'], drafted['spec']))
+        try:
+            choice = teachers.choose(tenant, project, teacher) if teacher else None
+        except ValueError as exc:
+            raise serializers.ValidationError({'teacher_model': str(exc)}) from None
         plan = model_spec.plan(drafted['spec'], compute, model_spec.guided_base(), pipeline.writing_pace(project),
-                               pipeline.planned_teacher(get_active_tenant(), project, teacher), deploy, own=own, fixed=version)
-        return Response({**drafted, 'plan': plan, 'examples': own,
+                               teachers.in_plan(choice), deploy, own=own, fixed=version)
+        return Response({**drafted, 'plan': plan, 'teachers': teachers.options(tenant, project), 'examples': own,
                          'compute': {'available': compute['available'], 'device': compute['device']}})

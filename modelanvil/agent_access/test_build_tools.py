@@ -42,7 +42,7 @@ class BuildToolTests(AgentAccessTestCase):
         described = self.data(self.call("describe_model", {"description": DESCRIPTION}))
         self.assertEqual(described["spec"]["labels"], ["billing", "access", "technical"])
         self.assertEqual(len(described["plan"]["steps"]), 7)
-        started = self.data(self.call("start_model_build", {"spec": described["spec"]}))
+        started = self.data(self.call("start_model_build", {"spec": described["spec"], "teacher_model": "this_computer"}))
         self.assertEqual((started["status"], started["review"], started["deploy_policy"]), ("queued", "me", "never"))
         build = ModelBuild.all_objects.get(build_id=started["build_id"])
         self.assertEqual(build.project_id, self.project.pk)
@@ -55,12 +55,30 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertEqual(rows, {"model_size": "different", "device": "different", "response_time": "not_measured"})
         self.assertIn("Tell the person each difference", described["next"])
         self.assertIn("300M", described["next"])
-        refused = self.call("start_model_build", {"spec": described["spec"]})
+        refused = self.call("start_model_build", {"spec": described["spec"], "teacher_model": "this_computer"})
         self.assertTrue(refused["isError"])
         self.assertFalse(ModelBuild.all_objects.exists())
         keys = [f"{row['code']}:{row['actual']}" for row in described["plan"]["comparison"] if row["status"] == "different"]
         self.assertIn(json.dumps(keys), described["next"])
-        self.data(self.call("start_model_build", {"spec": described["spec"], "accept_differences": keys}))
+        self.data(self.call("start_model_build", {"spec": described["spec"], "teacher_model": "this_computer", "accept_differences": keys}))
+
+    def test_an_agent_without_a_choice_gets_the_options(self):
+        described = self.data(self.call("describe_model", {"description": DESCRIPTION}))
+        self.assertEqual([item["id"] for item in described["teachers"]], ["this_computer"])
+        self.assertIn('Pass teacher_model "this_computer"', described["next"])
+        far = [{"id": "far", "name": "Far Model", "model": "far-1", "endpoint": "https://api.provider.example/v1/chat/completions", "credential_id": "account"}]
+        with mock.patch("modelanvil.runners.external_inference.catalog", return_value=far):
+            described = self.data(self.call("describe_model", {"description": DESCRIPTION}))
+            self.assertIn("Ask the person who should write the examples", described["next"])
+            self.assertIn("teacher_model", str(self.call("start_model_build", {"spec": described["spec"]})))
+            self.assertFalse(ModelBuild.all_objects.exists())
+            refused = self.call("start_model_build", {"spec": described["spec"], "teacher_model": "anyone"})
+            self.assertTrue(refused["isError"])
+            for words in ("this_computer", "Far Model, outside this computer: api.provider.example receives the description"):
+                self.assertIn(words, str(refused))
+            self.assertFalse(ModelBuild.all_objects.exists())
+            self.data(self.call("start_model_build", {"spec": described["spec"], "teacher_model": "far"}))
+        self.assertEqual(ModelBuild.all_objects.get().teacher_choice["host"], "api.provider.example")
 
     def test_an_unclear_job_is_a_question_for_the_person(self):
         described = self.data(self.call("describe_model", {"description": "Help me with customers"}))
@@ -68,7 +86,7 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertIn("Ask the person", described["next"])
 
     def test_a_finished_preview_returns_answers_without_marks(self):
-        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         case = {"input": "Where is my order?", "expected": "It is on its way.", "target": "help", "base_answer": "Hi", "trained_answer": "On its way"}
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(
             status="completed", step="deploy", result={"preview": {"cases": 1, "reason": "x"}, "cases": [case],
@@ -79,7 +97,7 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertEqual(done["speed"]["median_ms"], 250)
 
     def test_waiting_build_shows_its_blind_test_and_can_be_approved(self):
-        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(
             status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
         seen = self.data(self.call("get_model_build", {"build_id": started["build_id"], "wait_seconds": 30}))
@@ -90,17 +108,17 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertNotIn("test_cases", approved)
 
     def test_an_agent_scores_a_second_model_on_the_same_test(self):
-        first = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        first = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         ModelBuild.all_objects.filter(build_id=first["build_id"]).update(
             status="waiting", step="approve", test_cases=[{"input": "I was charged twice", "expected": "billing", "target": "billing"}])
         version = self.data(self.call("approve_model_build", {"build_id": first["build_id"]}))["test_version"]
         self.assertEqual((version["version"], version["cases"], version["used"]), (1, 1, 0))
-        second = self.data(self.call("start_model_build", {"spec": self.spec(), "test_version": version["id"]}))
+        second = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "test_version": version["id"]}))
         self.assertEqual((second["step"], second["test_version"]["id"]), ("approve", version["id"]))
-        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "test_version": "../x"})["isError"])
+        self.assertTrue(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "test_version": "../x"})["isError"])
 
     def test_an_agent_passes_on_a_correction_and_then_asks_for_approval(self):
-        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         cases = [{"input": f"message {n}", "expected": "billing", "target": "billing", "author": "teacher"} for n in range(3)]
         ModelBuild.all_objects.filter(build_id=started["build_id"]).update(status="waiting", step="approve", test_cases=cases)
         change = lambda **arguments: self.call("change_build_test_case", {"build_id": started["build_id"], **arguments})  # noqa: E731
@@ -121,7 +139,7 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertTrue(change(action="correct", case_id="c2", expected="billing")["isError"])
 
     def finished(self, cases, deployment=""):
-        started = self.data(self.call("start_model_build", {"spec": self.spec()}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer"}))
         right = {side: sum(case[f"{side}_passed"] for case in cases) for side in ("base", "trained")}
         evaluation = {"outcome": "better", "cases": len(cases), "base_passed": right["base"], "trained_passed": right["trained"],
                       "wins": right["trained"], "losses": 0, "base_score": 0.0, "trained_score": 1.0}
@@ -150,11 +168,11 @@ class BuildToolTests(AgentAccessTestCase):
         self.assertEqual(listed[0]["verdict"], "too_few_cases")
 
     def test_deploying_needs_the_deploy_permission(self):
-        refused = self.call("start_model_build", {"spec": self.spec(), "deploy": "if_better"})
+        refused = self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "deploy": "if_better"})
         self.assertTrue(refused["isError"])
         self.assertIn("Export and deploy", refused["content"][0]["text"])
         self.assertFalse(ModelBuild.all_objects.exists())
-        allowed = self.data(self.call("start_model_build", {"spec": self.spec(), "deploy": "if_better"},
+        allowed = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "deploy": "if_better"},
                                       scopes=(*TRAIN, "deploy:write")))
         self.assertEqual(allowed["deploy_policy"], "if_better")
 
@@ -165,7 +183,7 @@ class BuildToolTests(AgentAccessTestCase):
                 self.assertIn("does not allow 'training:write'", str(refused))
 
     def test_cancel_stops_a_build_and_bad_ids_are_refused(self):
-        started = self.data(self.call("start_model_build", {"spec": self.spec(), "review": "skip"}))
+        started = self.data(self.call("start_model_build", {"spec": self.spec(), "teacher_model": "this_computer", "review": "skip"}))
         cancelled = self.data(self.call("cancel_model_build", {"build_id": started["build_id"]}))
         self.assertEqual(cancelled["status"], "cancelled")
         again = self.call("cancel_model_build", {"build_id": started["build_id"]})

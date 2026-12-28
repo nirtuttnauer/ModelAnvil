@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline
+from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline, teachers
 from modelanvil.builds.models import ACTIVE, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -42,7 +42,7 @@ def detail(build):
         result['evaluation'] = evaluation
     if result.get('cases'):
         result['cases'] = blind_test.numbered(result['cases'])
-    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'examples': build.examples,
+    return {**summary(build), 'plan': build.plan, 'teacher_model': build.teacher_model, 'teacher_choice': teachers.recorded(build), 'examples': build.examples,
             'test_cases': blind_test.numbered(build.test_cases), 'removed_cases': build.removed_cases, 'result': result, 'stalled': pipeline.stalled(build),
             'test_ready_at': pipeline.test_ready_at(build), 'awake': pipeline.awake_state(build)}
 
@@ -115,7 +115,7 @@ class ModelBuilds(APIView):
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
         if set(data) - {'spec', 'description', 'review', 'deploy', 'teacher_model', 'accept_differences', 'dataset_revision', 'test_version'} or ('spec' in data) == ('description' in data):
-            raise serializers.ValidationError('Send spec or description, and optionally dataset_revision, review, deploy, teacher_model, test_version and accept_differences.')
+            raise serializers.ValidationError('Send spec or description, and teacher_model, and optionally dataset_revision, review, deploy, test_version and accept_differences.')
         if data.get('dataset_revision') and data.get('test_version'):
             raise serializers.ValidationError({'test_version': model_spec.OWN_TEST_ONLY})
         revision = examples.find_revision(data['dataset_revision']) if data.get('dataset_revision') else None
@@ -137,16 +137,21 @@ class ModelBuilds(APIView):
         review, deploy = data.get('review', 'me'), data.get('deploy', 'if_better')
         if review not in ('me', 'skip') or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('review must be me or skip; deploy must be if_better or never.')
-        teacher = data.get('teacher_model') or ''
-        if not isinstance(teacher, str) or len(teacher) > 128:
+        wanted = data.get('teacher_model') or ''
+        if not isinstance(wanted, str) or len(wanted) > 128:
             raise serializers.ValidationError({'teacher_model': 'Choose a chat model id.'})
         accepted = data.get('accept_differences', [])
         if not isinstance(accepted, list) or not all(isinstance(key, str) for key in accepted):
             raise serializers.ValidationError({'accept_differences': 'Send a list, such as ["device:this_computer"].'})
         project = project_or_400()
         version = chosen_test(project, data.get('test_version'), spec)
-        planned = pipeline.planned_teacher(get_active_tenant(), project.pk, teacher)
-        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), planned, deploy, own=own,
+        # The person's own rows can be enough. Then nobody writes anything, so there is nobody to choose.
+        writes = own is None or bool(own['split']['teacher'])
+        try:
+            choice = teachers.choose(get_active_tenant(), project.pk, wanted) if writes else teachers.nobody()
+        except ValueError as exc:
+            raise serializers.ValidationError({'teacher_model': str(exc)}) from None
+        plan = model_spec.plan(spec, host_status(), model_spec.guided_base(), pipeline.writing_pace(project.pk), teachers.in_plan(choice), deploy, own=own,
                                fixed=fixed_tests.view(version) if version else None)
         needed = model_spec.difference_keys(plan)
         if set(needed) - set(accepted):
@@ -157,7 +162,7 @@ class ModelBuilds(APIView):
         build = ModelBuild(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
                            plan=plan, work={'seconds': {}}, steps=steps, step=steps[0]['id'], review=review,
                            source_revision=revision, source=own['source'] if own else {},
-                           deploy_policy=deploy, teacher_model=planned['id'], host=request.get_host(),
+                           deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, host=request.get_host(),
                            created_by=str(getattr(request.user, 'pk', '') or ''))
         if version:
             pipeline.use_version(build, version)

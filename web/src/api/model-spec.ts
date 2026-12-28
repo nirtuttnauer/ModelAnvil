@@ -32,8 +32,8 @@ export type SpecPlan = {
   /** Previews show answers side by side: no verdict, and the build never deploys them. */
   support: { level: 'supported' | 'preview'; reason: string };
   comparison: SpecRequest[]; language: LanguageEvidence;
-  /** Who writes the examples. outside: the description and the examples leave this computer. */
-  teacher?: { id: string; name: string; outside: boolean } | null;
+  /** Who writes the examples, or null until someone chose. outside: the description and the examples leave this computer. */
+  teacher?: { id: string; name: string; outside: boolean; provider?: string } | null;
   advice: { method: 'full' | 'lora' | 'qlora'; epochs: number; steps: number; learning_rate: number; minutes: [number, number]; backend: string;
     fits: { status: 'fits' | 'tight' | 'too_large' } & Record<string, unknown>; warnings: string[] } | null;
   /** What the teacher writes, and about how long it takes ([low, high] minutes; measured = from this project's earlier builds). */
@@ -42,9 +42,16 @@ export type SpecPlan = {
   steps: SpecStep[]; warnings: string[];
   teacher_brief: { mode: 'assistant' | 'guardrail'; task: string; rules: string; count: number };
 };
-export type SpecDraft = { spec: ModelSpec; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
+/** One answer to "who writes the examples?" (modelanvil/builds/teachers.py). */
+export type TeacherOption = { id: string; where: 'this_computer' | 'outside'; name: string; provider?: string; host?: string;
+  /** What leaves this computer. */ receives: TeacherReceives[];
+  prompt_use?: 'may_learn' | 'unknown' };
+export type TeacherReceives = 'description' | 'rules' | 'labels' | 'examples';
+export type SpecDraft = { spec: ModelSpec; teachers?: TeacherOption[]; assumptions: SpecAssumption[]; plan: SpecPlan | null; compute: { available: boolean; device: string | null };
   /** What the server found in the person's own examples, when the build starts from them. */ examples?: ExamplesReport | null };
 
+/** `teacher_model` for a build that keeps everything here. */
+export const THIS_COMPUTER = 'this_computer';
 export const SPEC_TASKS: SpecTask[] = ['classification', 'extraction', 'guardrail', 'chat'];
 export const PREVIEW_TASKS: SpecTask[] = ['extraction', 'chat'];
 export const TASK_METRIC: Record<SpecTask, SpecMetric> = { classification: 'label', guardrail: 'label', extraction: 'json_match', chat: 'token_f1' };

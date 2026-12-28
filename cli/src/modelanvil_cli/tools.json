@@ -1715,7 +1715,7 @@
       "type": "object"
      },
      "teacher_model": {
-      "description": "Chat model id that writes the examples (see list_chat_models). Optional; the best available one is used.",
+      "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends nothing outside. A build does not start without it, and never uses another teacher. Only a build from the person's own examples that needs no written rows can leave it out.",
       "maxLength": 128,
       "type": "string"
      },
