@@ -301,12 +301,9 @@ class DeploymentViewSet(TenantScopedViewSet):
 
     @action(detail=True, methods=['get'], url_path='memory')
     def memory(self, request, name=None):
-        """Experimental: what each version on this deployment learned and why it went live, newest first."""
+        """What each version on this deployment learned and why it went live, newest first."""
         from modelanvil.runners import model_memory
-        item = self._get(name)
-        if not model_memory.feature_enabled():
-            return Response({'available': False, 'flag': model_memory.FLAG, 'entries': []})
-        return Response(model_memory.summary(item))
+        return Response(model_memory.summary(self._get(name)))
 
     def destroy(self, request, name=None):
         self._require_engineer()
