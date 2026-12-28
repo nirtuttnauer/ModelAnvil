@@ -226,6 +226,8 @@ class StartTests(TestCase):
                            (tools.ToolError('That model is no longer here.', status=404), False),
                            (tools.ToolError('Queueing failed (HTTP 500): Internal error.', status=500), True), (FileNotFoundError(errno.ENOENT, 'No such file'), False),
                            (URLError('unreachable'), False), (ssl.SSLError(1, 'bad certificate'), False), (IntegrityError('UNIQUE constraint failed'), False),
+                           (OperationalError('server closed the connection unexpectedly'), False), (OperationalError('database is locked'), False),
+                           (OperationalError('could not extend file: No space left on device'), True),
                            (KeyError('labels'), False)):
             with self.subTest(exc=repr(exc)):
                 self.assertEqual(needs.is_full(exc), waits)
