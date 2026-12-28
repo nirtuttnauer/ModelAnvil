@@ -12,6 +12,9 @@ from modelanvil.api.views._identity.common import (
     _assign_tenant_role,
     _last_owner_refusal,
     _role_change_refusal,
+    person,
+    record_access,
+    record_role,
     remove_membership,
 )
 from modelanvil.identity.auth import TenantRBAC
@@ -127,6 +130,7 @@ class ApiKeyViewSet(_TenantRBACViewSet):
             return ApiKey.objects.none()
         return ApiKey.objects.filter(tenant_id=tenant).order_by("-created_at")
 
+    @transaction.atomic
     def create(self, request, *args: object, **kwargs: object) -> Response:
         tenant = _active_tenant()
         ser = ApiKeyCreateSerializer(data=request.data)
@@ -160,6 +164,8 @@ class ApiKeyViewSet(_TenantRBACViewSet):
             expires_at=ser.validated_data.get("expires_at"),
             created_by=getattr(request.user, "created_by", None),
         )
+        record_access('create', 'api_key', key, role=key.role, for_project=str(key.project_id) if key.project_id else None,
+                      expires_at=key.expires_at.isoformat() if key.expires_at else None)
         data = ApiKeySerializer(key).data
         data["secret"] = secret  # plaintext, shown exactly once
         return Response(data, status=status.HTTP_201_CREATED)
@@ -178,9 +184,27 @@ class ApiKeyViewSet(_TenantRBACViewSet):
                 )
         return super().update(request, *args, **kwargs)
 
+    @transaction.atomic
+    def perform_update(self, serializer) -> None:
+        fields = ("name", "role", "project_id", "expires_at", "is_active")
+        before = {name: getattr(serializer.instance, name) for name in fields}
+        key = serializer.save()
+        changed = [name for name in fields if getattr(key, name) != before[name]]
+        if changed:
+            facts = {'changed': [name.removesuffix('_id') for name in changed]}
+            if 'role' in changed:
+                facts.update({'from': before['role'], 'to': key.role})
+            if 'is_active' in changed:
+                facts['active'] = key.is_active
+            record_access('update', 'api_key', key, **facts)
+
+    @transaction.atomic
     def perform_destroy(self, instance: ApiKey) -> None:
+        if not instance.is_active:  # deleting it again changes nothing
+            return
         instance.is_active = False
         instance.save(update_fields=["is_active"])
+        record_access('delete', 'api_key', instance, role=instance.role)
 
 
 class MembershipSerializer(serializers.ModelSerializer):
@@ -237,8 +261,9 @@ class MembershipViewSet(_TenantRBACViewSet):
                 )
                 if refusal is not None:
                     return refusal
-                instance.role = requested_role
+                before, instance.role = instance.role, requested_role
                 instance.save()
+                record_role('membership', instance, before, **person(instance))
         return Response(MembershipSerializer(instance).data)
 
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
