@@ -84,6 +84,14 @@ class ChangeCasesTests(BlindTestCase):
         self.patch_case('c2', {'removed': False}, code=400)
         self.assertEqual([(c['id'], c['author']) for c in self.cases()], [('c1', 'teacher'), ('c2', 'teacher'), ('c4', 'person')])
 
+    def test_a_copy_of_an_example_written_while_the_test_waits_is_refused(self):
+        build = self.waiting()
+        written = {key: value for key, value in build.examples[0].items() if key != 'split'}  # splits come when writing ends
+        build.examples = [written, {**written, 'input': 'My parcel arrived with a broken lid', 'status': 'rejected'}]
+        build.save()
+        self.assertIn('copies a training example', self.add_case(written['input'], code=400).content.decode())
+        self.add_case('My parcel arrived with a broken lid')  # a dropped example never trains
+
     def test_copies_of_training_examples_are_refused_with_that_reason(self):
         self.waiting()
         exact = 'I was charged twice for my October invoice, please refund one payment'

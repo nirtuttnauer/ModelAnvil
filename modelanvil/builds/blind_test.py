@@ -62,7 +62,8 @@ def _answer(value, spec):
 
 def _refuse_copies(message, cases, examples):
     """A blind case may not repeat what training saw, in the same or nearly the same words, nor another case."""
-    seen = next((e for e in examples if e.get('split') == 'train' and teacher.is_copy(message, e['input'])), None)
+    # Examples written while the test waits get their split at the end of writing; until then every kept one is for training.
+    seen = next((e for e in examples if e.get('split', 'train' if e.get('status') == 'verified' else '') == 'train' and teacher.is_copy(message, e['input'])), None)
     if seen:
         raise CaseError('This message copies a training example, and a test only counts when training never saw it: '
                         f'"{seen["input"][:200]}" Write about a different situation.')
