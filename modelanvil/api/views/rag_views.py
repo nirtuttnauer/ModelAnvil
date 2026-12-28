@@ -169,7 +169,6 @@ class KnowledgeBaseViewSet(TenantScopedViewSet):
                     current.last_index = None
                 current.save()
         record_audit("update", "knowledge_folder", current.folder_id,
-                     actor_id=getattr(request, "modelanvil_actor_id", None), actor_kind=getattr(request, "modelanvil_actor_kind", "system"),
                      input_snapshot={"knowledge_base_id": str(base.kb_id), "root": current.root, "relative_path": current.relative_path, "watch": current.watch})
         try:
             folder_sync.sync(current)
@@ -202,7 +201,6 @@ class KnowledgeBaseViewSet(TenantScopedViewSet):
         if not deleted:
             raise serializers.ValidationError("This knowledge base has no linked folder.")
         record_audit("delete", "knowledge_folder", base.kb_id,
-                     actor_id=getattr(request, "modelanvil_actor_id", None), actor_kind=getattr(request, "modelanvil_actor_kind", "system"),
                      input_snapshot={"knowledge_base_id": str(base.kb_id)})
         # Documents and indexes stay; only automatic syncing stops.
         return Response({"folder": None})
@@ -215,7 +213,6 @@ class KnowledgeBaseViewSet(TenantScopedViewSet):
         serializer.is_valid(raise_exception=True)
         index = index_documents(base, **serializer.validated_data)
         record_audit("create", "knowledge_index", index.index_id,
-                     actor_id=getattr(request, "modelanvil_actor_id", None), actor_kind=getattr(request, "modelanvil_actor_kind", "system"),
                      input_snapshot={"knowledge_base_id": str(base.kb_id), "manifest_digest": index.manifest_digest, "chunk_count": index.chunks_count})
         return Response(IndexVersionSerializer(index).data, status=status.HTTP_201_CREATED)
 

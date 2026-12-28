@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import uuid
 from contextvars import ContextVar
+from dataclasses import dataclass
 from typing import Optional
 
 from django.http import HttpRequest
@@ -26,6 +27,33 @@ _PROJECT_VAR: ContextVar[Optional[uuid.UUID]] = ContextVar(
 _REQUEST_VAR: ContextVar[Optional[HttpRequest]] = ContextVar(
     "modelanvil_active_request", default=None
 )
+
+
+@dataclass(frozen=True)
+class ActiveActor:
+    """Who is signed in to the current request. ``signed_in`` is a person in the browser, not a key they made for an app."""
+
+    kind: str
+    id: uuid.UUID | int  # a worker credential's id is a number
+    signed_in: bool = False
+
+
+_ACTOR_VAR: ContextVar[Optional[ActiveActor]] = ContextVar("modelanvil_active_actor", default=None)
+
+
+def set_active_actor(actor: Optional[ActiveActor]) -> None:
+    """Name the caller of the current request; audit events use it unless they are given another one."""
+    _ACTOR_VAR.set(actor)
+    request = _REQUEST_VAR.get()
+    if request is not None:
+        request.modelanvil_active_actor = actor
+
+
+def get_active_actor() -> Optional[ActiveActor]:
+    actor = _ACTOR_VAR.get()
+    if actor is not None:
+        return actor
+    return getattr(_REQUEST_VAR.get(), "modelanvil_active_actor", None)
 
 
 def set_active_tenant(tenant_id: Optional[uuid.UUID]) -> None:
@@ -73,12 +101,14 @@ def get_active_request() -> Optional[HttpRequest]:
 def bind_request(request: HttpRequest) -> None:
     """Bind the request into the context so handlers can read it."""
     _REQUEST_VAR.set(request)
+    set_active_actor(None)
     set_active_tenant(getattr(request, "modelanvil_tenant", None))
     set_active_project(getattr(request, "modelanvil_project_id", None))
 
 
 def reset_context() -> None:
-    """Clear tenant + project + request bindings (call at request end)."""
+    """Clear tenant + project + actor + request bindings (call at request end)."""
+    _ACTOR_VAR.set(None)
     _TENANT_VAR.set(None)
     _PROJECT_VAR.set(None)
     _REQUEST_VAR.set(None)

@@ -156,7 +156,6 @@ class ContextRecipeViewSet(TenantScopedViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         record_audit("create", "context_recipe", serializer.instance.recipe_id,
-                     actor_id=getattr(self.request, "modelanvil_actor_id", None), actor_kind=getattr(self.request, "modelanvil_actor_kind", "system"),
                      input_snapshot={"version_count": serializer.instance.versions.count()})
 
     lookup_field = "recipe_id"
@@ -173,7 +172,6 @@ class ContextRecipeVersionViewSet(TenantScopedViewSet):
     def perform_create(self, serializer):
         super().perform_create(serializer)
         record_audit("create", "context_recipe_version", serializer.instance.recipe_version_id,
-                     actor_id=getattr(self.request, "modelanvil_actor_id", None), actor_kind=getattr(self.request, "modelanvil_actor_kind", "system"),
                      input_snapshot={"revision_no": serializer.instance.revision_no, "block_count": serializer.instance.blocks.count()})
 
     lookup_field = "recipe_version_id"

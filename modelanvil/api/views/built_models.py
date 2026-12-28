@@ -147,9 +147,9 @@ class BuiltModelDetail(APIView):
         if not name or len(name) > 80 or not name.isprintable():
             raise serializers.ValidationError({'name': 'Send a name of 1 to 80 characters.'})
         if name != model.name:
-            before, model.name = model.name, name
+            model.name = name
             model.save(update_fields=['name', 'updated_at'])
-            record_audit('built_model.rename', 'built_model', model.model_id, input_snapshot={'from': before, 'to': name})
+            record_audit('built_model.rename', 'built_model', model.model_id)
         return Response(detail(model))
 
 

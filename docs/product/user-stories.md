@@ -892,7 +892,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### OP-06 Audit every action
 **As a** workspace admin, **I want** an audit log **so that** I know who did what.
 - Where: `#audit`.
-- Events show time, action, resource, actor and outcome, with filters and a scoped export; each event opens its resource and input snapshot.
+- Events show time, action, resource, who did it and outcome, with filters and a scoped export; each event opens its resource and input snapshot.
+- Who did it is the person's name, the key with the person who created it, the connected agent with the person who connected it, or the worker. Work nobody asked for at that moment says ModelAnvil and why. Names stay after a key is renamed or removed.
+- Events from before names were kept say "Not recorded" when nobody was stored. Email addresses show only to administrators.
+- Events hold IDs, counts and choices, not the names or text of builds, deployments, datasets or examples.
 
 ---
 
