@@ -75,6 +75,8 @@ class ProjectPrivacy(APIView):
         policy,_=ProjectPrivacyPolicy.all_objects.update_or_create(tenant_id=project.tenant_id, project=project, defaults=form.validated_data)
         from modelanvil.annotation.feedback import shorten_retention
         shorten_retention(project,form.validated_data['measurement_retention_days'])
+        from modelanvil.runners import failure_inbox
+        failure_inbox.shorten_retention(project, form.validated_data['measurement_retention_days'])
         record_audit('update', 'project_privacy', project.pk, input_snapshot={'offline': form.validated_data['offline'],
             'external_target_ids':policy.external_generation_targets,
             'mcp_target_ids':policy.mcp_targets,'code_execution':policy.code_execution,
@@ -94,6 +96,18 @@ class PurgeMeasurements(ProjectPrivacy):
             created_at__lt=timezone.now()-timedelta(days=days)).delete()
         record_audit('delete', 'expired_measurements', project.pk, input_snapshot={'count': count, 'retention_days': days})
         return Response({'deleted_measurements': count, 'retention_days': days})
+
+
+class CleanUp(ProjectPrivacy):
+    """When expired data was last removed, and whether that worked. Counts and times only."""
+    http_method_names = ['get', 'head', 'options']
+
+    def get(self, request):
+        from modelanvil.ops.cleanup import status
+        response = Response({'kinds': status(selected_project().tenant_id)})
+        response['Cache-Control'] = 'no-store'
+        return response
+
 
 class Diagnostics(ProjectPrivacy):
     http_method_names = ['get', 'head', 'options']

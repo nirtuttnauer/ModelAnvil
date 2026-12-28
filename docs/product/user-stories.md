@@ -896,7 +896,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### OP-06 Audit every action
 **As a** workspace admin, **I want** an audit log **so that** I know who did what.
 - Where: `#audit`.
-- Events show time, action, resource, actor and outcome, with filters and a scoped export; each event opens its resource and input snapshot.
+- Events show time, action, resource, who did it and outcome, with filters and a scoped export; each event opens its resource and input snapshot.
+- Who did it is the person's name, the key with the person who created it, the connected agent with the person who connected it, or the worker. Work nobody asked for at that moment says ModelAnvil and why. Names stay after a key is renamed or removed.
+- Events from before names were kept say "Not recorded" when nobody was stored. Email addresses show only to administrators.
+- Events hold IDs, counts and choices, not the names or text of builds, deployments, datasets or examples.
 
 ---
 
@@ -964,7 +967,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: Settings > Workspace settings.
 - A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
 - "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
-- I set interaction measurement retention; expired measurements can be purged.
+- I set how long measurements, reported failures and model memory text are kept. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, without anyone opening a page. The page says when the last clean-up ran and names what it could not remove.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 

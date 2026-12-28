@@ -154,11 +154,11 @@ class DesktopBackup(APIView):
 
     @staticmethod
     def record(request, action, data):
-        """Who did it. A password is never part of the record, only whether there was one."""
+        """What was done. A password is never part of the record, only whether there was one."""
         from modelanvil.core.models import AuditEvent, record_audit
         details = {key: data[key] for key in ('backup_id', 'on', 'name') if key in data}
         person = request.auth.created_by
         record_audit(AuditEvent.Action.UPDATE, 'workspace_backup', actor_id=person.pk if person else request.modelanvil_actor_id,
                      actor_kind='user' if person else request.modelanvil_actor_kind,
-                     input_snapshot={'operation': action, **details, **({'person': person.email} if person else {}),
+                     input_snapshot={'operation': action, **details,
                                      **({'password_protected': bool(data.get('password'))} if action == 'backup' else {})})

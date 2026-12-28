@@ -16,7 +16,6 @@ The active tenant is resolved per-request from the authenticated principal
 
 from __future__ import annotations
 
-import uuid
 
 from typing import Any
 
@@ -119,6 +118,13 @@ class AuditEvent(TenantContextModel):
         choices=[("user", "user"), ("api_key", "api_key"), ("worker", "worker"), ("system", "system")],
         default="system",
     )
+    # Who acted, as it was at that moment. Empty on events from before these columns existed.
+    actor_type = models.CharField(max_length=16, blank=True, default="",
+                                  choices=[(value, value) for value in ("person", "key", "agent", "worker", "system")])
+    actor_name = models.CharField(max_length=200, blank=True, default="")
+    person_id = models.UUIDField(null=True, blank=True)
+    person_name = models.CharField(max_length=200, blank=True, default="")
+    system_reason = models.CharField(max_length=200, blank=True, default="")
     action = models.CharField(max_length=32, choices=Action.choices)
     resource_type = models.CharField(max_length=64)
     resource_id = models.UUIDField(null=True, blank=True)
@@ -135,40 +141,69 @@ class AuditEvent(TenantContextModel):
         return f"{self.action} {self.resource_type}:{self.resource_id} by {self.actor_id}"
 
 
+def _write_audit(actor, action, resource_type, resource_id, *, input_snapshot, result, tenant_id, system_reason=""):
+    from modelanvil.core.tenancy import get_active_project
+    event = AuditEvent(
+        tenant_id=tenant_id or get_active_tenant() or uuid7(),
+        project_id=get_active_project(),
+        actor_id=actor.id,
+        actor_kind=actor.kind,
+        actor_type=actor.type,
+        actor_name=actor.name,
+        person_id=actor.person_id,
+        person_name=actor.person_name,
+        system_reason=system_reason,
+        action=action,
+        resource_type=resource_type,
+        resource_id=resource_id,
+        input_snapshot={**(input_snapshot or {}), **({"actor_reference": actor.reference} if actor.reference else {})},
+        result=result,
+    )
+    event.save()
+    return event
+
+
 def record_audit(
     action: str,
     resource_type: str,
     resource_id: Any = None,
     *,
     actor_id: Any = None,
-    actor_kind: str = "system",
+    actor_kind: str | None = None,
     input_snapshot: dict | None = None,
     result: str = "ok",
     tenant_id: Any = None,
 ) -> AuditEvent:
-    """Write an audit event, inheriting the active tenant/actor context."""
-    if tenant_id is None:
-        tenant_id = get_active_tenant()
-    from modelanvil.core.tenancy import get_active_project
-    snapshot = dict(input_snapshot or {})
-    if actor_id is not None:
-        try: actor_id = uuid.UUID(str(actor_id))
-        except (ValueError, TypeError):
-            snapshot['actor_reference'] = f'{actor_kind}:{actor_id}'
-            actor_id = None
-    event = AuditEvent(
-        tenant_id=tenant_id or uuid7(),
-        project_id=get_active_project(),
-        actor_id=actor_id,
-        actor_kind=actor_kind,
-        action=action,
-        resource_type=resource_type,
-        resource_id=resource_id,
-        input_snapshot=snapshot,
-        result=result,
-    )
-    event.save()
-    return event
+    """Write an audit event for the caller of the active request, or for the actor given.
+
+    Raises :class:`~modelanvil.core.audit_actors.ActorMissing` when neither says who acted: work without a
+    caller uses :func:`record_system_audit`. The history cannot be edited, so the snapshot holds ids, counts and choices. Leave out
+    the names and the text of builds, datasets, deployments and examples: deleting those must not leave them here.
+    """
+    from modelanvil.core.audit_actors import resolve
+    return _write_audit(resolve(actor_id, actor_kind), action, resource_type, resource_id,
+                        input_snapshot=input_snapshot, result=result, tenant_id=tenant_id)
+
+
+def record_system_audit(
+    action: str,
+    resource_type: str,
+    resource_id: Any = None,
+    *,
+    reason: str,
+    input_snapshot: dict | None = None,
+    result: str = "ok",
+    tenant_id: Any = None,
+) -> AuditEvent:
+    """Write an audit event for work nobody asked for at that moment, such as a schedule or a command.
+
+    ``reason`` says in plain words why ModelAnvil did it. It needs no request, tenant or user.
+    """
+    from modelanvil.core.audit_actors import SYSTEM, Actor
+    if not reason.strip():
+        raise ValueError("Say why the system did this.")
+    return _write_audit(Actor("system", None, SYSTEM), action, resource_type, resource_id, input_snapshot=input_snapshot,
+                        result=result, tenant_id=tenant_id, system_reason=reason.strip()[:200])
 
 
 class ProjectPrivacyPolicy(TenantContextModel):
@@ -194,6 +229,28 @@ class ActivationEvent(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('tenant_id', 'project', 'event_id'), name='activation_event_unique')]
+
+
+class CleanupRun(TenantContextModel):
+    """The last clean-up of one kind of expiring data in one workspace. See ``modelanvil.ops.cleanup``.
+
+    Holds times, counts and the type of an error, never text. ``claim`` belongs to the process that is
+    cleaning now and lapses at ``claimed_until``.
+    """
+
+    kind = models.CharField(max_length=24)
+    next_at = models.DateTimeField(default=timezone.now)
+    claim = models.UUIDField(null=True, blank=True)
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    succeeded_at = models.DateTimeField(null=True, blank=True)
+    removed = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('tenant_id', 'kind'), name='cleanup_run_unique')]
 
 
 class ImprovementDecision(TenantContextModel):

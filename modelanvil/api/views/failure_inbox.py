@@ -57,7 +57,7 @@ class FailureViewSet(TenantScopedViewSet):
         return rows
 
     def get_queryset(self):
-        rows = super().get_queryset().filter(project=selected_project())
+        rows = failure_inbox.current(super().get_queryset().filter(project=selected_project()))
         params = getattr(self.request, 'query_params', {})
         status = params.get('status')
         if status in failure_inbox.STATUSES:
@@ -109,7 +109,7 @@ class FailureViewSet(TenantScopedViewSet):
             self._fail(exc)
         if created:
             record_audit('failure.report', 'failure_report', row.failure_id,
-                input_snapshot={'source': row.source, 'reason': row.reason, 'deployment': row.deployment_name, 'verified': row.verified})
+                input_snapshot={'source': row.source, 'reason': row.reason, 'deployment': str(row.deployment.deployment_id) if row.deployment else None, 'verified': row.verified})
         return Response(self.get_serializer(row).data, status=201 if created else 200)
 
     @action(detail=False, methods=['get'])
@@ -151,7 +151,8 @@ class FailureViewSet(TenantScopedViewSet):
                                      new_set_name=data.get('new_set_name', ''), max_cases=MAX_TEST_CASES, max_sets=MAX_TEST_SETS)
         except ValueError as exc:
             self._fail(exc)
-        record_audit('failure.test', 'failure_report', row.failure_id, input_snapshot=row.outcome)
+        record_audit('failure.test', 'failure_report', row.failure_id,
+                     input_snapshot={key: value for key, value in row.outcome.items() if key != 'test_set_name'})
         return Response(self.get_serializer(row).data)
 
     @action(detail=True, methods=['post'])

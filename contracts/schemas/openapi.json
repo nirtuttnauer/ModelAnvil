@@ -11041,34 +11041,119 @@
             "type": "string",
             "format": "uuid"
           },
-          "tenant_id": {
-            "type": "string",
+          "project_id": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "uuid"
           },
           "actor": {
+            "type": "object",
+            "description": "Who acted, as recorded at that moment. recorded is false on events from before names were kept.",
+            "properties": {
+              "recorded": {
+                "type": "boolean"
+              },
+              "type": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "enum": [
+                  "person",
+                  "key",
+                  "agent",
+                  "worker",
+                  "system",
+                  null
+                ]
+              },
+              "name": {
+                "type": "string",
+                "description": "The key's, agent's or worker's name."
+              },
+              "person": {
+                "type": [
+                  "object",
+                  "null"
+                ],
+                "description": "The person who acted, or who created the key or connected the agent. email is present only for administrators.",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "email": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  }
+                }
+              },
+              "reason": {
+                "type": "string",
+                "description": "Why ModelAnvil did it by itself, when type is system."
+              }
+            },
+            "required": [
+              "recorded",
+              "type",
+              "name",
+              "person",
+              "reason"
+            ]
+          },
+          "actor_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "actor_kind": {
             "type": "string"
           },
           "action": {
             "type": "string"
           },
-          "target_type": {
+          "resource_type": {
             "type": "string"
           },
-          "target_id": {
-            "type": "string"
+          "resource_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
           },
-          "timestamp": {
+          "input_snapshot": {
+            "type": "object"
+          },
+          "result": {
+            "type": "string",
+            "enum": [
+              "ok",
+              "denied",
+              "error"
+            ]
+          },
+          "created_at": {
             "type": "string",
             "format": "date-time"
-          },
-          "details": {
-            "type": "object"
           }
         },
         "required": [
           "event_id",
+          "actor",
           "action",
-          "timestamp"
+          "resource_type",
+          "result",
+          "created_at"
         ]
       },
       "AuditEventPage": {

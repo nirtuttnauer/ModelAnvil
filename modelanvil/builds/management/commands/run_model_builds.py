@@ -9,6 +9,7 @@ from django.db import close_old_connections
 
 from modelanvil import stay_awake
 from modelanvil.builds.pipeline import run_due
+from modelanvil.ops import cleanup
 
 
 class Command(BaseCommand):
@@ -33,6 +34,7 @@ class Command(BaseCommand):
         if once:
             self.stdout.write(f'Advanced {run_due()} build(s).')
             return
+        cleanup.start_schedule()  # `run_local` has no other process that is always there
         while True:
             try:
                 worked = run_due()

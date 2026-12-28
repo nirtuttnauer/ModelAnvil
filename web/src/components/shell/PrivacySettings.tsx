@@ -1,13 +1,25 @@
 import { useState } from 'react';
+import { cleanupSummary, type CleanupKind } from '../../api/cleanup';
 import { apiRequest, errorMessage } from '../../api/client';
+import { getLocale, t, type MessageKey } from '../../i18n';
 import { Button, Checkbox, Disclosure, Field, Notice } from '../ui';
 import { OpenCodeKey } from './OpenCodeKey';
 
 interface Target { id: string; name: string; model: string; free?: boolean }
 interface Policy { external_generation_targets?: string[]; installed_generation_targets?: Target[]; offline: boolean; acquisition_origins: string[]; installation_origins: string[]; measurement_retention_days: number }
 
+function CleanupState({ kinds }: { kinds: CleanupKind[] }) {
+  const { tone, key, kinds: named, at } = cleanupSummary(kinds);
+  const text = t(key, { kinds: named.map(kind => t(`cleanup.kind.${kind}` as MessageKey)).join(', '), time: at ? new Date(at).toLocaleString(getLocale(), { dateStyle: 'medium', timeStyle: 'short' }) : '' });
+  return <>
+    <p className="muted">{t('cleanup.schedule')}{tone === 'muted' && ` ${text}`}</p>
+    {tone !== 'muted' && <Notice as="p" tone={tone} role={tone === 'error' ? 'alert' : 'status'}>{text}</Notice>}
+  </>;
+}
+
 export function PrivacySettings({ token }: { token: string }) {
   const [policy, setPolicy] = useState<Policy | null>(null);
+  const [cleanup, setCleanup] = useState<CleanupKind[]>([]);
   const [offline, setOffline] = useState(false);
   const [origins, setOrigins] = useState<string[]>([]);
   const [days, setDays] = useState('30');
@@ -20,6 +32,7 @@ export function PrivacySettings({ token }: { token: string }) {
     setBusy(true); setError('');
     try {
       const value = await apiRequest<Policy>('/api/v1/privacy/', token);
+      setCleanup((await apiRequest<{ kinds: CleanupKind[] }>('/api/v1/privacy/clean-up/', token)).kinds);
       setPolicy(value); setOffline(value.offline); setTargets(value.external_generation_targets ?? []); setOrigins(value.acquisition_origins); setDays(String(value.measurement_retention_days));
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
@@ -58,7 +71,7 @@ export function PrivacySettings({ token }: { token: string }) {
           {installed.map(target => <Checkbox key={target.id} label={target.name} checked={targets.includes(target.id)} disabled={offline} onChange={e => setTargets(current => e.target.checked ? [...current,target.id] : current.filter(id => id !== target.id))} />)}
         </fieldset>}
         <label>Interaction measurement retention (days)<Field type="number" required min="1" max="365" value={days} onChange={e => setDays(e.target.value)} /></label>
-        <p className="muted">Expired measurements can be purged by an administrator.</p>
+        {cleanup.length > 0 && <CleanupState kinds={cleanup} />}
         <Button disabled={busy || !Number.isInteger(Number(days)) || Number(days)<1 || Number(days)>365}>Save privacy settings</Button>
       </fieldset>
     </form>}

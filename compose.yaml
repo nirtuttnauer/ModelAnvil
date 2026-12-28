@@ -130,6 +130,28 @@ services:
     depends_on:
       <<: *when-ready
       api: {condition: service_started}
+  cleanup:
+    build: .
+    command: ["python", "manage.py", "run_cleanup", "--loop"]
+    restart: unless-stopped
+    environment:
+      <<: *own-secrets
+      DJANGO_DEBUG: "1"
+      DJANGO_ALLOWED_HOSTS: localhost,127.0.0.1,api
+      DATABASE_ENGINE: postgresql
+      DATABASE_NAME: modelanvil
+      DATABASE_USER: modelanvil
+      DATABASE_HOST: db
+      DATABASE_PORT: "5432"
+      MODELANVIL_ARTIFACT_BACKEND: s3
+      MODELANVIL_S3_ENDPOINT: http://object-store:8333
+      MODELANVIL_S3_BUCKET: modelanvil
+      MODELANVIL_S3_ACCESS_KEY: ${S3_ACCESS_KEY:-modelanvil}
+      MODELANVIL_S3_SECRET_KEY_FILE: /run/modelanvil/s3_secret_key
+    volumes: [secrets:/run/modelanvil:ro]
+    depends_on:
+      <<: *when-ready
+      api: {condition: service_started}
   web:
     build:
       context: .
