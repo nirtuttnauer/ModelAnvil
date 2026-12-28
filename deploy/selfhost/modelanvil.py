@@ -153,6 +153,11 @@ class Instance:
         if self.state is None:raise InstallError('Initialize an installation directory first.')
         return self.call(['compose','--env-file',str(self.root/'.env'),'-p',self.state['compose_project'],'-f',str(self.root/'release/compose.yaml'),*args],**kwargs)
 
+    def background(self):
+        """The services beside the API in the installed release. Releases before 0.5 have no clean-up service."""
+        known=(self.root/'release/compose.yaml').read_text().splitlines()
+        return [name for name in ('worker','reconciler','cleanup') if '  '+name+':' in known]
+
     def environment(self,manifest,*,host,bind,http_port,https_port,secrets_from=None):
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9.-]{0,252}',host) or '..' in host:raise InstallError('Use an explicit local/LAN hostname without paths or credentials.')
         try:socket.inet_aton(bind)
@@ -229,7 +234,7 @@ class Instance:
             except OSError:pass
 
     def start(self):
-        self.compose('up','-d','--wait','--wait-timeout','120','db','api','worker','reconciler','web')
+        self.compose('up','-d','--wait','--wait-timeout','120','db','api',*self.background(),'web')
         ca=self.root/'ca.crt'
         for _attempt in range(30):
             try:self.compose('cp','web:/data/caddy/pki/authorities/local/root.crt',str(ca),timeout=5);break
@@ -276,7 +281,7 @@ class Instance:
     def backup(self,destination,*,restart=True,password=None):
         if destination.exists():raise InstallError('Use a new backup directory so previous recovery points survive.')
         destination.mkdir(parents=True,mode=0o700)
-        self.compose('stop','web','api','worker','reconciler')
+        self.compose('stop','web','api',*self.background())
         completed=False
         try:
             self.compose('run','--rm','-T','--no-deps','migrate','python','-c',
@@ -346,7 +351,7 @@ class Instance:
         The paired backup was taken with writes stopped, so restoring it also
         undoes any migrations the new release ran before it failed.
         """
-        try:self.compose('stop','web','api','worker','reconciler')
+        try:self.compose('stop','web','api',*self.background())
         except InstallError:pass
         failed=self.root/'release-history'/('failed-'+failed_version+'-'+uuid.uuid4().hex[:8])
         progress=progress if progress is not None else {}

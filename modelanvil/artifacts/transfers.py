@@ -7,6 +7,7 @@ from datetime import timedelta
 from typing import BinaryIO, cast
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 from modelanvil.artifacts.models import Artifact, TransferSession
@@ -276,56 +277,62 @@ def abort_transfer(transfer: TransferSession) -> TransferSession:
     return current
 
 
+TERMINAL_STATES = (
+    TransferSession.State.COMPLETED,
+    TransferSession.State.ABORTED,
+    TransferSession.State.EXPIRED,
+    TransferSession.State.FAILED,
+)
+
+
+def expire_open(now, *, tenant_id=None) -> int:
+    """Close uploads that ran out of time. Their parts are kept from that moment, not from when somebody noticed."""
+    rows = TransferSession.all_objects.filter(state=TransferSession.State.OPEN, expires_at__lte=now)
+    if tenant_id is not None:
+        rows = rows.filter(tenant_id=tenant_id)
+    return rows.update(state=TransferSession.State.EXPIRED, updated_at=F("expires_at"))
+
+
+def purgeable(cutoff):
+    """Uploads that ended before the cutoff and still have parts."""
+    return TransferSession.all_objects.filter(state__in=TERMINAL_STATES, updated_at__lte=cutoff, parts_purged_at__isnull=True)
+
+
+def purge_parts(session_id, *, cutoff, now, backend: StorageBackend) -> int | None:
+    """Remove one ended upload's part objects, preserving its manifest. None when it is not (or no longer) due."""
+    with transaction.atomic():
+        current = purgeable(cutoff).select_for_update().filter(pk=session_id).first()
+        if current is None:
+            return None
+        manifest = current.part_manifest
+        if not isinstance(manifest, dict):
+            raise ValueError(f"Transfer {current.transfer_id} has an invalid part manifest.")
+        prefix = f"{current.staging_prefix}/parts/"
+        keys = []
+        for part_number, part in manifest.items():
+            try:
+                number = int(part_number)
+                object_key = part["object_key"]
+            except (KeyError, TypeError, ValueError) as exc:
+                raise ValueError(f"Transfer {current.transfer_id} has an invalid part entry.") from exc
+            if number < 1 or object_key != f"{prefix}{number:05d}":
+                raise ValueError(f"Transfer {current.transfer_id} part key is outside its staging prefix.")
+            keys.append(object_key)
+        for object_key in keys:
+            backend.delete(current.tenant_id, object_key)
+        # Not save(): updated_at says when the upload ended.
+        TransferSession.all_objects.filter(pk=current.pk).update(parts_purged_at=now)
+        return len(keys)
+
+
 def prune_transfer_parts(*, retention_days: int, backend: StorageBackend) -> dict[str, int]:
     """Purge retained part objects for old terminal sessions, preserving manifests."""
     if retention_days < 1:
         raise ValueError("retention_days must be at least 1")
     now = timezone.now()
     cutoff = now - timedelta(days=retention_days)
-    TransferSession.all_objects.filter(
-        state=TransferSession.State.OPEN,
-        expires_at__lte=now,
-    ).update(state=TransferSession.State.EXPIRED, updated_at=now)
-
-    terminal_states = (
-        TransferSession.State.COMPLETED,
-        TransferSession.State.ABORTED,
-        TransferSession.State.EXPIRED,
-        TransferSession.State.FAILED,
-    )
-    candidate_ids = TransferSession.all_objects.filter(
-        state__in=terminal_states,
-        updated_at__lte=cutoff,
-        parts_purged_at__isnull=True,
-    ).values_list("pk", flat=True)
-    sessions_purged = 0
-    parts_purged = 0
-    for session_id in candidate_ids.iterator():
-        with transaction.atomic():
-            current = TransferSession.all_objects.select_for_update().filter(pk=session_id).first()
-            if (
-                current is None
-                or current.state not in terminal_states
-                or current.updated_at > cutoff
-                or current.parts_purged_at is not None
-            ):
-                continue
-            manifest = current.part_manifest
-            if not isinstance(manifest, dict):
-                raise ValueError(f"Transfer {current.transfer_id} has an invalid part manifest.")
-            prefix = f"{current.staging_prefix}/parts/"
-            for part_number, part in manifest.items():
-                try:
-                    number = int(part_number)
-                    object_key = part["object_key"]
-                except (KeyError, TypeError, ValueError) as exc:
-                    raise ValueError(f"Transfer {current.transfer_id} has an invalid part entry.") from exc
-                expected_key = f"{prefix}{number:05d}"
-                if number < 1 or object_key != expected_key:
-                    raise ValueError(f"Transfer {current.transfer_id} part key is outside its staging prefix.")
-                backend.delete(current.tenant_id, object_key)
-                parts_purged += 1
-            current.parts_purged_at = now
-            current.save(update_fields=("parts_purged_at", "updated_at"))
-            sessions_purged += 1
-    return {"sessions_purged": sessions_purged, "parts_purged": parts_purged}
+    expire_open(now)
+    purged = [purge_parts(session_id, cutoff=cutoff, now=now, backend=backend)
+              for session_id in list(purgeable(cutoff).values_list("pk", flat=True))]
+    done = [parts for parts in purged if parts is not None]
+    return {"sessions_purged": len(done), "parts_purged": sum(done)}

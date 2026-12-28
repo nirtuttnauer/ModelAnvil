@@ -54,12 +54,33 @@ def project_policy(tenant, project):
     return {'offline': offline,
         'acquisition_origins': [v for v in (policy.acquisition_origins if policy else installed) if v in installed],
         'installation_origins': installed,
-        'measurement_retention_days': policy.measurement_retention_days if policy else 30,
+        'measurement_retention_days': policy.measurement_retention_days if policy else DEFAULT_RETENTION_DAYS,
         'external_judges': outside_models, 'external_generation': outside_models,
         'external_generation_targets': allowed, 'installed_generation_targets': providers, 'external_analytics': False,
         'mcp_targets': allowed_mcp, 'installed_mcp_targets': mcp, 'code_execution': bool(policy and policy.code_execution),
         'support_upload': False, 'diagnostic_content_collection': False,
         'product_history_retention': 'Retained until explicitly deleted through the authorized product APIs.'}
+
+
+DEFAULT_RETENTION_DAYS = 30
+
+
+def past_retention(tenant, now, *, field='created_at'):
+    """Rows of a tenant's projects that are older than their own project's retention period, as one filter."""
+    from datetime import timedelta
+
+    from django.db.models import Q
+
+    from modelanvil.core.models import ProjectPrivacyPolicy
+    periods = {}
+    for project, days in ProjectPrivacyPolicy.all_objects.filter(tenant_id=tenant).values_list('project_id', 'measurement_retention_days'):
+        if max(1, days) != DEFAULT_RETENTION_DAYS:
+            periods.setdefault(max(1, days), []).append(project)
+    own = [project for projects in periods.values() for project in projects]
+    past = Q(**{f'{field}__lt': now - timedelta(days=DEFAULT_RETENTION_DAYS)}) & ~Q(project_id__in=own)
+    for days, projects in periods.items():
+        past |= Q(**{f'{field}__lt': now - timedelta(days=days)}, project_id__in=projects)
+    return past
 
 
 def refuse_when_offline(what, tenant=None, project=None):

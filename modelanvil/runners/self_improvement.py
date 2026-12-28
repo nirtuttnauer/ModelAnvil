@@ -140,8 +140,9 @@ def is_due(policy, now=None) -> bool:
 
 def pending_fixes(deployment):
     """Fixes saved from this deployment's failures since its last cycle started."""
+    from modelanvil.runners.failure_inbox import current
     from modelanvil.runners.models import FailureReport
-    rows = FailureReport.all_objects.filter(deployment=deployment, status='trained')
+    rows = current(FailureReport.all_objects.filter(deployment=deployment, status='trained'))
     previous = last_cycle(deployment)
     if previous is not None:
         rows = rows.filter(updated_at__gt=previous.created_at).exclude(failure_id__in=_uuids(previous.failure_ids))
