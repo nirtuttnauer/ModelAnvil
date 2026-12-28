@@ -1,5 +1,7 @@
 # Self-host drills: backup, upgrade and rollback
 
+To back up the desktop app or a local checkout, see [workspace-backup.md](workspace-backup.md).
+
 `scripts/drill_selfhost.py` rehearses a backup, an upgrade and a rollback on an installed self-host instance. It runs only the controller subcommands that already exist (`backup`, `upgrade`, `restore`) in the order set by the ANVIL-026 child in [self-host-package.md](self-host-package.md). It adds no controller subcommand, no Compose service and no image. It builds nothing, pulls nothing and deletes nothing. The package commands it calls are documented in [deploy/selfhost/README.md](../../deploy/selfhost/README.md).
 
 The measured run on 12 November 2026 is in [verification/anvil-025-2026-11-12/report.md](verification/anvil-025-2026-11-12/report.md).
