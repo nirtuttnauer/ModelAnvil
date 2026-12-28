@@ -1,4 +1,4 @@
-"""Every API write refuses a workspace viewer, and reviewers can only add reviews.
+"""Every API write refuses a workspace viewer, and reviewers can only review.
 
 The test walks every registered /api/v1/ route, so a new endpoint that forgets
 its role check fails here instead of quietly letting a read-only teammate write.
@@ -10,8 +10,10 @@ from django.test import TestCase, override_settings
 from django.urls import URLResolver, get_resolver
 from rest_framework.test import APIClient
 
+from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Membership, Project, Team, Tenant, User, generate_api_key
+from modelanvil.runners import model_spec
 
 PLACEHOLDER = '00000000-0000-7000-8000-000000000000'
 # Routes that do not use a workspace role at all: sign-in flows, worker-token
@@ -25,7 +27,10 @@ NOT_ROLE_GATED = {
     # A POST that only checks a passport's signature and stores nothing.
     '/api/v1/passports/verify/',
 }
-REVIEWER_WRITES = {'/api/v1/evaluation-runs/%s/record-decision/' % PLACEHOLDER}
+BUILD = f'/api/v1/model-builds/{PLACEHOLDER}/'
+# Reviewing: a decision on an evaluation, and the blind test of a build that waits for approval.
+REVIEWER_WRITES = {f'/api/v1/evaluation-runs/{PLACEHOLDER}/record-decision/',
+                   f'{BUILD}approve/', f'{BUILD}test-cases/', f'{BUILD}test-cases/{PLACEHOLDER}/'}
 
 
 def api_paths():
@@ -54,6 +59,11 @@ class ReadOnlyRoleTests(TestCase):
         self.tenant = Tenant.objects.create(slug='read-only', name='Read only')
         team = Team.all_objects.create(tenant_id=self.tenant.pk, name='Team', slug='team')
         self.project = Project.all_objects.create(tenant_id=self.tenant.pk, team=team, name='Project', slug='project')
+        # A build waiting for approval, so its routes answer about the role and not with "not found".
+        case = {'id': 'c1', 'input': 'I was charged twice', 'expected': 'billing', 'target': 'billing', 'author': 'teacher'}
+        spec = model_spec.draft('Sort support tickets into billing, bugs and other')['spec']
+        ModelBuild.all_objects.create(tenant_id=self.tenant.pk, project=self.project, build_id=PLACEHOLDER, name='waiting', spec=spec,
+                                      status='waiting', step='approve', test_cases=[case])
 
     def client_for(self, role):
         user = User.objects.create(email=f'{role}@example.invalid', name=role)

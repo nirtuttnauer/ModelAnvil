@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { Button, Section, StatusBadge } from '../ui';
-import { buildHash, buildLine, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { buildHash, buildLine, buildTimes, isActive, listBuilds, overnightBuilds, type BuildSummary } from '../../api/model-builds';
+import { formatDuration } from '../../api/first-run';
+import { useCanReview, useReviewOnly } from '../access/Access';
 import { t, type MessageKey } from '../../i18n';
 
 const REFRESH_MS = 30_000;
@@ -17,6 +19,12 @@ function describe(build: BuildSummary): string {
   }
 }
 
+/** "42 min of work · 1 h 5 min waiting", or nothing for a build that did not count them. */
+function timeLine(build: BuildSummary): string {
+  const times = buildTimes(build);
+  return times ? [t('build.worked', { time: formatDuration(times.worked) }), times.waited ? t('build.waited', { time: formatDuration(times.waited) }) : ''].filter(Boolean).join(' · ') : '';
+}
+
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
 export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
   token: string; refreshKey: number; onNavigate: (page: string) => void;
@@ -25,6 +33,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
 }) {
   const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
   const [tick, setTick] = useState(0);
+  const reviewOnly = useReviewOnly(), canReview = useCanReview();
 
   useEffect(() => {
     const controller = new AbortController();
@@ -45,15 +54,16 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
 
   if (!shown.length) return null;
   return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
-    actions={<Button type="button" variant="quiet" onClick={() => onNavigate('Training')}>{t('build.openAll')}</Button>}>
+    actions={!reviewOnly && <Button type="button" variant="quiet" onClick={() => onNavigate('Training')}>{t('build.openAll')}</Button>}>
     <ul className="work-rows build-scorecard">
       {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
         <span>
           <strong className="mono">{build.name}</strong>
-          <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${build.status}` as MessageKey)} />
+          <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         </span>
-        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
-        <small>{describe(build)}</small>
+        <a href={buildHash(build.build_id, reviewOnly)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
+        <small>{build.status === 'waiting' && !canReview ? t('build.testWaits') : describe(build)}</small>
+        {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}
     </ul>
   </Section>;

@@ -25,7 +25,7 @@ function Target({ rows }: { rows: SentCalls[] }) {
     <p><strong>{t('build.sent.to', { model: rows[0].model, host: rows[0].host })}</strong></p>
     <ul>{rows.map(row => <li key={row.purpose}>{t(`build.sent.${row.purpose}`)}: {[tp('build.sent.requests', row.calls),
       row.failed ? t('build.sent.failed', { count: row.failed }) : '', row.retries ? t('build.sent.retries', { count: row.retries }) : ''].filter(Boolean).join(', ')}</li>)}</ul>
-    <p>{t('build.sent.kinds', { kinds })} {t('build.sent.times', { first: time(first), last: time(last) })}</p>
+    <p>{kinds && `${t('build.sent.kinds', { kinds })} `}{t('build.sent.times', { first: time(first), last: time(last) })}</p>
     <p className="muted">{t('build.sent.limits', { provider: rows[0].provider })}</p>
   </div>;
 }

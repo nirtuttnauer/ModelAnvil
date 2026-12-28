@@ -3,12 +3,13 @@ import itertools
 import json
 import re
 from datetime import timedelta
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
 
+from modelanvil import stay_awake
 from modelanvil.builds import pipeline, teacher
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
@@ -150,6 +151,11 @@ class BuildFlowTests(TestCase):
         self.spec = model_spec.draft('Sort support tickets into billing, bugs and other')['spec']
         self.spec['examples'] = 24
         training_allowance(self.tenant.pk, allow_new=True)
+        # What a build needs from the computer has its own tests (test_needs.py).
+        for name, value in (('check_start', []), ('wait_for_disk', None)):
+            patcher = patch.object(pipeline, name, return_value=value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def test_a_fresh_workspace_is_settled_before_the_teacher_starts(self):
         BudgetPolicy.all_objects.all().delete()
@@ -224,10 +230,16 @@ class BuildFlowTests(TestCase):
             build = self.run_until(data['build_id'], status='waiting')
             self.assertEqual(build.step, 'approve')
             self.assertEqual(len(build.test_cases), 30)
-            self.assertIsNone(pipeline.advance(build.pk))  # waiting on a person is not work
+            self.assertEqual((build.examples, build.approved_at), ([], None))  # a person can decide before the long writing step
+            build = pipeline.advance(build.pk)  # meanwhile the training examples are written
+            self.assertEqual((build.status, build.step, len(build.examples)), ('waiting', 'approve', 24))
+            self.assertIn('once the blind test is approved', pipeline._step(build, 'write')['note'])
+            self.assertIsNone(pipeline.advance(build.pk))  # nothing left to do, and it never trains first
+            chats['teacher'] = None  # approving late needs no more writing
             detail = self.client.get(f'/api/v1/model-builds/{data["build_id"]}/').data
             self.assertEqual((detail['kept'], len(detail['test_cases'])), (54, 30))
-            self.assertEqual(self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/').status_code, 200)
+            approved = self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/')
+            self.assertEqual((approved.status_code, approved.data['step']), (200, 'train'))
             build = self.run_until(data['build_id'], status='completed')
         rows = [json.loads(line) for line in upload.call_args.args[1]['content'].splitlines()]
         self.assertEqual(len(rows), 24)
@@ -332,7 +344,7 @@ class BuildFlowTests(TestCase):
             build = self.run_until(data['build_id'], status='completed')
         deploy.assert_not_called()
         self.assertEqual(build.result['evaluation']['outcome'], 'no_clear_difference')
-        self.assertEqual(build.steps[2]['state'], 'skipped')
+        self.assertEqual(pipeline._step(build, 'approve')['state'], 'skipped')
         self.assertIn('no clear difference', build.steps[-1]['note'])
 
     def test_only_a_better_outcome_deploys_by_itself(self):
@@ -418,15 +430,19 @@ class BuildFlowTests(TestCase):
             with patch.object(pipeline, 'chat_with', return_value=stops_midway), self.assertRaises(KeyboardInterrupt):
                 pipeline.advance(build.pk)
             build.refresh_from_db()
-            saved = [e['input'] for e in build.examples]
+            saved = [e['input'] for e in build.test_examples]
             self.assertEqual(len(saved), 10)  # 1 call to plan, then 3 for each example
             self.assertIsNone(build.claimed_until)  # let go on the way out, so the next runner starts at once
             with patch.object(pipeline, 'chat_with', return_value=chat) as chat_with:
                 build = pipeline.advance(build.pk)
-        self.assertEqual((build.step, len(build.examples)), ('hold_out', 54), build.error)
-        self.assertEqual([e['input'] for e in build.examples[:10]], saved)
-        self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + 10 * pipeline.SEEDS_PER_EXAMPLE)
-        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 18))
+                self.assertEqual((build.step, len(build.test_examples)), ('approve', 30), build.error)
+                self.assertEqual([e['input'] for e in build.test_examples[:10]], saved)
+                self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + pipeline.TEST_SEED + 10 * pipeline.SEEDS_PER_EXAMPLE)
+                build = self.run_until(data['build_id'], step='train')
+        self.assertEqual(sorted(case['expected'] for case in build.test_cases), sorted(['billing', 'bugs', 'other'] * 10))
+        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 8))
+        self.assertEqual([case['input'] for case in build.test_cases[:10]], saved)
+        self.assertFalse({e['input'] for e in build.examples} & {case['input'] for case in build.test_cases})
 
     def test_lopsided_examples_stop_the_build_before_training(self):
         """A weak teacher called almost everything one label; the trained model then gave that answer to everything."""
@@ -437,10 +453,10 @@ class BuildFlowTests(TestCase):
         data = self.start(review='skip')
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=one_track):
             build = self.run_until(data['build_id'], status='failed')
-        self.assertEqual(build.step, 'write')
+        self.assertEqual((build.step, build.examples), ('test', []))  # said within minutes, before the long writing step
         self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
         self.assertIn('stronger teacher', build.error)
-        self.assertLessEqual(len(build.examples), 108)
+        self.assertLessEqual(len(build.test_examples), 90)
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools
@@ -472,6 +488,198 @@ class BuildFlowTests(TestCase):
         ModelBuild.all_objects.filter(build_id=other['build_id']).update(claimed_until=timezone.now() + timedelta(minutes=5))
         self.assertFalse(self.client.get(url).data['stalled'], 'its turn comes after the build being worked on')
 
+    def awake_after(self, build_id, step):
+        """One runner pass where the current step does ``step``: (state while it ran, state after the pass, what the person is told)."""
+        seen = []
+        row = ModelBuild.all_objects.get(build_id=build_id)
+
+        def run(build, ctx):
+            seen.append(stay_awake.builds.state)
+            return step(build)
+        with patch.dict(pipeline.RUN, {pipeline.work_step(row): run}):
+            pipeline.run_due()
+        row.refresh_from_db()
+        return seen, stay_awake.builds.state, pipeline.awake_state(row)
+
+    def test_the_computer_is_kept_awake_only_while_a_build_works(self):
+        holder = stay_awake.StayAwake('test')
+        holder._start = Mock(side_effect=lambda: setattr(holder, '_process', Mock(poll=lambda: None)) or True)
+
+        def refuse(build):
+            raise pipeline.StepError('Not enough examples.')
+
+        def busy(build):
+            raise pipeline.Paused
+
+        def cancel(build):
+            ModelBuild.all_objects.filter(pk=build.pk).update(status='cancelled')
+        with patch.object(stay_awake, 'builds', holder):
+            pipeline.run_due()
+            self.assertEqual(holder.state, '', 'nothing to build, nothing asked')
+            first = self.start()['build_id']
+            self.assertEqual(self.awake_after(first, lambda b: None), (['on'], 'on', 'on'))
+            detail = self.client.get(f'/api/v1/model-builds/{first}/').data
+            self.assertEqual(detail['awake'], 'on')
+            # While the test waits to be approved the training examples are still written, and that is work.
+            rows = ModelBuild.all_objects.filter(build_id=first)
+            rows.update(step='approve')
+            self.assertEqual(self.awake_after(first, lambda b: pipeline.step_approve(b, None)), (['on'], 'on', 'on'))
+            # Then it only waits for a person: let go in the same pass, and stay off in the next one.
+            self.assertEqual(self.awake_after(first, lambda b: pipeline._mark(b, 'write', 'done')), (['on'], 'released', 'released'))
+            self.assertEqual(rows.get().status, 'waiting')
+            self.assertEqual(self.awake_after(first, lambda b: None), ([], 'released', 'released'))
+            # A second build that works holds it again, whatever the first is waiting for.
+            second = self.start()['build_id']
+            self.assertEqual(self.awake_after(second, lambda b: None), (['on'], 'on', 'on'))
+            # A busy computer is a short wait at first; after half an hour it may sleep.
+            self.assertEqual(self.awake_after(second, busy)[1:], ('on', 'on'))
+            with patch.object(pipeline.timezone, 'now', return_value=timezone.now() + timedelta(minutes=29)):
+                self.assertEqual(self.awake_after(second, busy)[1:], ('on', 'on'))
+            with patch.object(pipeline.timezone, 'now', return_value=timezone.now() + timedelta(minutes=31)):
+                self.assertEqual(self.awake_after(second, busy)[1:], ('released', 'released'))
+            self.assertEqual(self.awake_after(second, lambda b: pipeline._mark(b, 'test', 'running', 'Back to work.'))[1:], ('on', 'on'))
+            self.assertEqual(self.awake_after(second, refuse), (['on'], 'released', None))  # failed
+            third = self.start()['build_id']
+            self.assertEqual(self.awake_after(third, cancel), (['on'], 'released', None))
+
+    def test_a_pass_that_breaks_lets_the_computer_sleep(self):
+        self.start()
+        holder = stay_awake.StayAwake('test')
+        holder._start = Mock(return_value=True)
+        with patch.object(stay_awake, 'builds', holder), patch.object(pipeline, 'advance', side_effect=RuntimeError('database is locked')):
+            with self.assertRaises(RuntimeError):
+                pipeline.run_due()
+        self.assertEqual(holder.state, 'released')
+
+    def clock(self):
+        """A clock the test moves: ``wait(seconds, asleep)`` passes time, which the working clock does not see while asleep."""
+        start, passed = timezone.now(), {'wall': 0.0, 'work': 0.0}
+
+        def wait(seconds, asleep=False):
+            passed['wall'] += seconds
+            passed['work'] += 0 if asleep else seconds
+        for target, name, value in ((pipeline.timezone, 'now', lambda: start + timedelta(seconds=passed['wall'])), (pipeline, 'work_clock', lambda: passed['work'])):
+            fake = patch.object(target, name, side_effect=value)
+            fake.start(); self.addCleanup(fake.stop)
+        return wait
+
+    def night(self, wait, interrupt=lambda step: None):
+        """A build of 40 minutes: 10 writing, 25 training (looked at every 5 seconds), 5 scoring. Returns (worked, waited) seconds."""
+        from modelanvil.agent_access import tools
+        started = self.start(review='skip')['build_id']
+        rows = ModelBuild.all_objects.filter(build_id=started)
+
+        def questions(step, count):
+            def run(build, ctx):
+                for done in range(count):
+                    if done == count // 2:
+                        interrupt(step)
+                    pipeline._renew(build)
+                    wait(10)
+                if step == 'write':
+                    build.examples = [{'input': f'Message {n}', 'answer': 'bugs', 'split': 'train'} for n in range(24)]
+                pipeline._next(build, step)
+            return run
+        looks = {'n': 0}
+
+        def look(ctx, args):
+            looks['n'] += 1
+            return {'status': 'completed', 'total_steps': 30} if looks['n'] > 300 else {'status': 'running'}
+        steps = {'test': lambda b, ctx: pipeline._next(b, 'test'), 'write': questions('write', 60), 'evaluate': questions('evaluate', 30)}
+        with patch.dict(pipeline.RUN, steps), patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7}}), \
+             patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r1'}, 'steps': 30}), \
+             patch.object(pipeline, 'trained_models', return_value=('trained', 'base')), patch.object(tools, 'get_training_run', side_effect=look):
+            for _ in range(400):
+                try:
+                    build = pipeline.advance(rows.get().pk)
+                except KeyboardInterrupt:
+                    continue  # the runner starts again
+                if build is None or build.status != 'running':
+                    break
+                if build.step == 'train':
+                    if looks['n'] == 150:
+                        interrupt('train')
+                    wait(5)
+        build = rows.get()
+        self.assertEqual(build.status, 'completed', build.error)
+        return pipeline.times(build)
+
+    def test_a_build_stopped_for_an_hour_reports_the_same_working_time(self):
+        wait = self.clock()
+        plain, waited = self.night(wait)
+        self.assertAlmostEqual(plain, 40 * 60, delta=60)
+        self.assertLess(waited, 60)
+        for where in ('write', 'train', 'evaluate'):
+            for asleep in (True, False):
+                stops = []
+
+                def hour(step, where=where, asleep=asleep, stops=stops):
+                    if step == where and not stops:
+                        stops.append(1)
+                        wait(3600, asleep)
+                        if not asleep and step != 'train':
+                            raise KeyboardInterrupt  # the app was closed for an hour and starts again
+                with self.subTest(where=where, asleep=asleep):
+                    ModelBuild.all_objects.all().delete()
+                    worked, waited = self.night(wait, hour)
+                    again = 300 if where == 'write' else 150  # these stand-in steps start over; the real ones carry on
+                    extra = again if not asleep and where != 'train' else 0
+                    self.assertAlmostEqual(worked - extra, plain, delta=0.05 * plain)
+                    self.assertAlmostEqual(waited, 3600, delta=120)
+
+    def test_waiting_for_a_person_or_a_busy_computer_is_not_work(self):
+        wait = self.clock()
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+
+        def busy(b, ctx):
+            wait(1)
+            raise pipeline.Paused
+        with patch.dict(pipeline.RUN, {'test': busy}), self.assertNoLogs('modelanvil', 'INFO'):
+            for _ in range(100):
+                pipeline.advance(build.pk)
+                wait(5)
+        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: pipeline._next(b, 'test')}), self.assertLogs('modelanvil', 'INFO') as logs:
+            pipeline.advance(build.pk)
+        self.assertEqual([r.levelname for r in logs.records], ['INFO'])  # one line for the whole wait
+        self.assertRegex(logs.output[0], r'waited 59\d s for a busy computer or a full disk \(100 tries\)')
+        ModelBuild.all_objects.filter(pk=build.pk).update(step='approve')
+        pipeline.advance(build.pk)
+        wait(3600)
+        data = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data
+        self.assertEqual(data['status'], 'waiting')
+        self.assertAlmostEqual(data['worked_seconds'], 100, delta=2)  # the tries themselves
+        self.assertAlmostEqual(data['waited_seconds'], 3600 + 500, delta=2)
+
+    def test_a_build_from_before_working_time_was_counted_still_shows(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        ModelBuild.all_objects.filter(pk=build.pk).update(work={}, started_at=timezone.now() - timedelta(hours=2))
+        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: pipeline._next(b, 'test')}):
+            pipeline.advance(build.pk)
+        for data in (self.client.get(f'/api/v1/model-builds/{build.build_id}/').data, self.client.get('/api/v1/model-builds/').data['results'][0]):
+            self.assertEqual((data['worked_seconds'], data['waited_seconds']), (None, None))
+            self.assertTrue(data['started_at'])
+
+    def test_a_build_shows_as_running_during_the_first_slow_call(self):
+        build_id = self.start()['build_id']
+        seen = []
+
+        def slow(ctx, build):
+            row = self.client.get(f'/api/v1/model-builds/{build_id}/').data  # what the browser reads meanwhile
+            seen.append((row['status'], row['steps'][0]['state'], bool(row['started_at'])))
+            return 'teacher', ''
+        with patch.object(pipeline, 'pick_teacher', side_effect=slow), patch.object(pipeline, 'chat_with', return_value=fake_chat()):
+            pipeline.advance(ModelBuild.all_objects.get(build_id=build_id).pk)
+        self.assertEqual(seen, [('running', 'running', True)])
+
+    def test_an_old_answer_about_sleep_is_not_repeated(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        self.assertIsNone(pipeline.awake_state(build))  # no runner has said anything yet
+        for state in ('on', 'unsupported'):
+            build.awake = {'state': state, 'at': timezone.now().isoformat()}
+            self.assertEqual(pipeline.awake_state(build), state)
+        build.awake['at'] = (timezone.now() - pipeline.CLAIM).isoformat()
+        self.assertIsNone(pipeline.awake_state(build))
+
     def test_cancel_and_limits(self):
         data = self.start()
         self.assertEqual(self.client.post(f'/api/v1/model-builds/{data["build_id"]}/cancel/').data['status'], 'cancelled')
@@ -489,7 +697,7 @@ class BuildFlowTests(TestCase):
         def write_then_cancel(b, ctx):
             ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
             raise pipeline.StepError('Only 3 examples passed review.')
-        with patch.dict(pipeline.RUN, {'write': write_then_cancel}):
+        with patch.dict(pipeline.RUN, {'test': write_then_cancel}):
             build = pipeline.advance(build.pk)
         self.assertEqual((build.status, build.error), ('cancelled', ''))
         self.assertEqual(ModelBuild.all_objects.get(pk=build.pk).status, 'cancelled')
@@ -501,7 +709,7 @@ class BuildFlowTests(TestCase):
         def queue_then_cancel(b, ctx):
             b.training_run = '0190a1b2-0000-7000-8000-000000000001'
             ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
-        with patch.dict(pipeline.RUN, {'write': queue_then_cancel}), patch.object(pipeline, 'stop_training') as stop:
+        with patch.dict(pipeline.RUN, {'test': queue_then_cancel}), patch.object(pipeline, 'stop_training') as stop:
             build = pipeline.advance(build.pk)
         self.assertEqual(build.status, 'cancelled')
         self.assertEqual(stop.call_args.args[0].training_run, '0190a1b2-0000-7000-8000-000000000001')
@@ -510,7 +718,7 @@ class BuildFlowTests(TestCase):
         data = self.start(review='skip')
         build = ModelBuild.all_objects.get(build_id=data['build_id'])
         ApiKey.objects.filter(pk=build.agent_key_id).update(expires_at=timezone.now() + timedelta(minutes=5))
-        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: None}):
+        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: None}):
             pipeline.advance(build.pk)
         self.assertGreater(ApiKey.objects.get(pk=build.agent_key_id).expires_at, timezone.now() + timedelta(days=2))
 
@@ -522,6 +730,38 @@ class BuildFlowTests(TestCase):
         self.assertEqual(pipeline.answer_tokens([{'expected': 'billing'}]), 64)
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 300}]), 200)
         self.assertEqual(pipeline.answer_tokens([{'expected': 'x' * 5000}]), 256)
+
+    def test_the_same_model_can_be_built_twice(self):
+        """The dataset's name was taken by the first build, so the second one stopped at training, hours in."""
+        from modelanvil.agent_access import tools
+        from modelanvil.artifacts.models import Dataset, DatasetRevision
+
+        def upload(ctx, args):
+            dataset = Dataset.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name=args['name'])
+            revision = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=dataset, revision_no=1,
+                                                          manifest_digest='x', state='published', row_count=2)
+            return {'revision': {'id': revision.pk, 'row_count': 2}}
+        examples = [{'input': f'case {n}', 'answer': 'bugs', 'target': 'bugs', 'split': 'train', 'status': 'verified'} for n in range(2)]
+        builds = [ModelBuild.all_objects.get(build_id=self.start()['build_id']) for _ in range(2)]
+        with patch.object(tools, 'upload_dataset', side_effect=upload) as uploads:
+            for build in builds:
+                build.examples = examples
+            first, second = (pipeline.training_data(build, None, 'teacher examples', teacher.training_jsonl(build.examples)) for build in builds)
+            self.assertNotEqual(first, second)
+            # Stopped after the upload and before saving: the same dataset is found again.
+            self.assertEqual(pipeline.training_data(builds[0], None, 'teacher examples', teacher.training_jsonl(builds[0].examples)), first)
+            self.assertEqual(uploads.call_count, 2)
+            # Stopped before the data was prepared: the empty dataset is left alone.
+            DatasetRevision.all_objects.filter(pk=first[0]).delete()
+            self.assertNotEqual(pipeline.training_data(builds[0], None, 'teacher examples', teacher.training_jsonl(builds[0].examples)), first)
+            self.assertTrue(uploads.call_args.args[1]['name'].endswith(' 2'))
+
+    def test_a_claim_from_before_the_clock_was_set_back_does_not_lock_a_build(self):
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        now = timezone.now()
+        for claimed_until, taken in ((now + pipeline.CLAIM / 2, False), (now + timedelta(hours=5), True), (now - timedelta(seconds=1), True)):
+            ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=claimed_until)
+            self.assertEqual(pipeline.claim(build.pk) is not None, taken, claimed_until - now)
 
     def test_rejects_bad_requests_and_viewers(self):
         for body in ({'spec': {**self.spec, 'task': 'x'}}, {'spec': self.spec, 'review': 'later'}, {'spec': self.spec, 'extra': 1}):

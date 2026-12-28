@@ -79,6 +79,8 @@ class TeacherChoiceTests(TestCase):
         self.install('https://api.provider.example/v1/chat/completions')
         self.target = external_inference.installed_targets(self.tenant.pk, self.project.pk)[0]['id']
         self.allow(self.target)
+        ready = patch.object(pipeline, 'check_start', return_value=[])  # tested in test_needs.py; here no model answers
+        ready.start(); self.addCleanup(ready.stop)
 
     def install(self, endpoint):
         scope = f'{self.tenant.pk}:{self.project.pk}'
@@ -125,7 +127,7 @@ class TeacherChoiceTests(TestCase):
         self.assertNotIn('not-a-real-key', str(draft))
         chosen = self.client.post('/api/v1/model-specs/draft/', {'spec': self.spec, 'teacher_model': self.target}, format='json').json()['plan']
         self.assertEqual(chosen['teacher'], {'id': self.target, 'name': 'Far Model', 'outside': True, 'provider': 'api.provider.example'})
-        self.assertIn('every example are sent to api.provider.example', chosen['steps'][0]['detail'])
+        self.assertIn('every example it writes are sent to api.provider.example', chosen['steps'][0]['detail'])
 
     def test_the_choice_is_saved_with_its_destination_and_what_is_sent(self):
         build, data = self.start(self.target)
@@ -152,7 +154,7 @@ class TeacherChoiceTests(TestCase):
         build, _ = self.start('this_computer')
         asked = self.advance(build)
         asked.assert_not_called()
-        self.assertEqual((build.status, build.step), ('failed', 'write'))
+        self.assertEqual((build.status, build.step), ('failed', 'test'))
         self.assertIn('This build stays on this computer', build.error)
 
     def test_an_outside_teacher_that_is_removed_stops_the_build_and_comes_back_on_resume(self):
@@ -165,7 +167,7 @@ class TeacherChoiceTests(TestCase):
         saved = build.teacher_choice
         self.assertEqual(self.client.post(f'{LISTING}{build.build_id}/resume/', {}, format='json').status_code, 200)
         self.assertEqual(self.advance(build).call_args.args[1], self.target)
-        self.assertEqual((build.step, build.teacher_choice), ('hold_out', saved), build.error)
+        self.assertEqual((build.step, build.teacher_choice), ('approve', saved), build.error)
 
     def test_a_teacher_that_moved_to_another_address_is_not_asked(self):
         build, _ = self.start(self.target)
@@ -185,9 +187,9 @@ class TeacherChoiceTests(TestCase):
         with self.assertRaises(KeyboardInterrupt):
             self.advance(build, stops_midway)
         build = ModelBuild.all_objects.get(pk=build.pk)
-        self.assertEqual((build.teacher_choice['model'], len(build.examples)), (self.target, 10))
+        self.assertEqual((build.teacher_choice['model'], len(build.test_examples)), (self.target, 10))
         self.assertEqual(self.advance(build).call_args.args[1], self.target)
-        self.assertEqual(build.step, 'hold_out', build.error)
+        self.assertEqual(build.step, 'approve', build.error)
 
     def test_a_step_that_asks_another_model_is_refused_before_anything_is_sent(self):
         value = external_inference.resolve(self.target, self.tenant.pk, self.project.pk)
@@ -210,7 +212,7 @@ class TeacherChoiceTests(TestCase):
     def test_every_step_of_a_build_runs_under_its_choice(self):
         seen = []
         build, _ = self.start('this_computer')
-        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: seen.append(external_inference._only.get())}):
+        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: seen.append(external_inference._only.get())}):
             pipeline.advance(build.pk)
         self.assertEqual(seen, [None])
 

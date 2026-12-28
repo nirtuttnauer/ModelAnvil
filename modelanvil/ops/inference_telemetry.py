@@ -42,7 +42,8 @@ def runtime_label(provider_snapshot: Any) -> str:
     return "external" if provider_snapshot else "local"
 
 
-def record_completion(record, status: str, final: dict, *, provider: bool, device: Any = None) -> None:
+def record_completion(record, status: str, final: dict, *, provider: bool, device: Any = None, busy: bool = False) -> None:
+    """``busy``: the device or model slot was taken, which the caller is told and tries again. Expected, so not an error."""
     usage = final.get("usage") if isinstance(final, dict) else None
     elapsed = final.get("elapsed_seconds") if isinstance(final, dict) else None
     rate = tokens_per_second(usage, elapsed)
@@ -56,7 +57,7 @@ def record_completion(record, status: str, final: dict, *, provider: bool, devic
             count = _usage_int(usage, key)
             if count:
                 telemetry.metrics.inc(metric, {"runtime": runtime}, count)
-        level = logging.ERROR if status == "failed" else logging.WARNING if status == "cancelled" else logging.INFO
+        level = logging.DEBUG if busy else logging.ERROR if status == "failed" else logging.WARNING if status == "cancelled" else logging.INFO
         version = getattr(record, "model_version", None) if record.model_version_id else None
         model = f"{version.model.name} r{version.revision_no}" if version is not None else ("External provider" if provider else None)
         telemetry.emit(

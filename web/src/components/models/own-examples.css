@@ -1,0 +1,31 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .own-choose, .own-panel { display: grid; gap: var(--space-12); padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); min-width: 0; }
+  .own-choose h3, .own-panel h3 { display: flex; align-items: center; gap: var(--space-8); margin: 0; font-size: var(--type-16); }
+  .own-panel h4 { margin: 0; font-size: var(--type-14); }
+  .own-choose > p, .own-panel header p, .own-checks p, .own-differ p { margin: 0; }
+  .own-choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: var(--space-12); align-items: start; }
+  .own-panel > header { display: flex; flex-wrap: wrap; align-items: flex-start; justify-content: space-between; gap: var(--space-8); }
+  .own-split dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: var(--space-12); margin: 0; }
+  .own-split dt { font-size: var(--type-13); color: var(--text-secondary); }
+  .own-split dd { margin: 0; font-size: var(--type-20); font-weight: var(--weight-strong); font-variant-numeric: tabular-nums; }
+  .own-changed { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .own-differ { display: grid; gap: var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-inline-start: 3px solid var(--text-secondary); border-radius: var(--radius-control); }
+  .own-differ dl { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: var(--space-12); margin: 0; }
+  .own-differ dt { font-size: var(--type-13); color: var(--text-secondary); }
+  .own-differ dd { margin: 0; font-weight: var(--weight-strong); overflow-wrap: anywhere; }
+  .own-labels { width: 100%; max-width: 480px; border-collapse: collapse; font-size: var(--type-14); }
+  .own-labels caption { padding-block-end: var(--space-4); font-weight: var(--weight-strong); text-align: start; }
+  .own-labels th, .own-labels td { padding: var(--space-8); border-block-end: 1px solid var(--border); text-align: start; overflow-wrap: anywhere; }
+  .own-labels tbody th { font-weight: inherit; }
+  .own-labels tbody th [data-ui='badge'] { margin-inline-start: var(--space-8); }
+  .own-labels td { font-variant-numeric: tabular-nums; }
+  .own-checks { display: grid; gap: var(--space-12); }
+  .own-checks > ul { display: grid; gap: var(--space-12); margin: 0; padding: 0; list-style: none; }
+  .own-checks [data-ui='actions'] { margin-block-start: var(--space-12); }
+  .own-rows { display: grid; gap: var(--space-8); margin: var(--space-8) 0 0; padding: 0; list-style: none; font-size: var(--type-13); }
+  .own-rows li { display: grid; grid-template-columns: minmax(80px, auto) minmax(0, 1fr) minmax(80px, auto); gap: var(--space-12); overflow-wrap: anywhere; }
+  @media (max-width: 640px) { .own-rows li { grid-template-columns: 1fr; gap: 2px; } }
+  .own-group .own-rows { grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); }
+  .own-group .own-rows li { grid-template-columns: 1fr; gap: var(--space-4); align-content: start; padding: var(--space-8) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); }
+}
