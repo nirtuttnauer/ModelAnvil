@@ -107,3 +107,37 @@ test('the start waits for the labels to be settled, and removing the examples go
   await expect(tooFew.getByRole('button', { name: 'Choose other examples' })).toBeVisible();
   await expect(card.getByRole('button', { name: 'Fix first: Too few rows' })).toBeDisabled();
 });
+
+test('my rows make a test within a minute, and a second model from them is scored on the same test', async ({ page }) => {
+  test.setTimeout(240_000);
+  await signUp(page, { name: 'Test Owner', email: uniqueEmail(), password: 'my-own-rows-123' });
+  await openPage(page, 'training', 'Fine-tune');
+  const card = page.locator('.describe-model');
+  await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+  await card.getByLabel('A file from this computer').setInputFiles({ name: 'team.csv', mimeType: 'text/csv',
+    buffer: Buffer.from(tickets().split('\n').slice(0, 201).join('\n').replace('Ticket,Team', 'message,label')) });
+  await expect(card.getByText('200 rows can be read', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Draft my model' }).click();
+  await expect(card.getByText(/200 of your 200 rows are used: 170 to train on and 30 for the blind test/)).toBeVisible({ timeout: 20_000 });
+  await expect(card.getByLabel('Blind test', { exact: true }), 'no approved test yet').toHaveCount(0);
+
+  // The test waits for its check within a minute, and approving it is the last thing the build asks for.
+  await card.getByRole('button', { name: 'Build it overnight' }).click();
+  const started = Date.now();
+  await expect(card.getByRole('heading', { name: 'Check the blind test' })).toBeVisible({ timeout: 60_000 });
+  test.info().annotations.push({ type: 'test ready after', description: `${((Date.now() - started) / 1000).toFixed(1)} s` });
+  await card.getByRole('button', { name: 'Approve and train' }).click();
+  await expect(card.getByText('Better than the base model')).toBeVisible({ timeout: 120_000 });
+  await card.locator('.build-progress').getByRole('button', { name: 'Close' }).click();
+
+  // The same rows again, scored on the approved test: nothing is set aside, and the tested rows stay out of training.
+  await card.getByLabel('Blind test', { exact: true }).selectOption({ index: 1 });
+  await expect(card.getByText(/170 of your 200 rows are used to train on\. The approved blind test is used/)).toBeVisible();
+  await expect(card.getByText('30 of your rows match its cases', { exact: false })).toBeVisible();
+  await card.getByRole('button', { name: 'Build it overnight' }).click();
+  const rows = card.getByRole('region', { name: 'Your examples' });
+  await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on170', { timeout: 30_000 });
+  await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out30');
+  await expect(rows.locator('[data-count="test"]')).toHaveCount(0);
+  await expect(card.getByText(/Uses version 1 of "Blind test of/)).toBeVisible();
+});

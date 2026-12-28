@@ -27,8 +27,6 @@ class ModelSpecDraft(APIView):
         data = request.data if isinstance(request.data, dict) else None
         if data is None or set(data) - {'description', 'spec', 'teacher_model', 'deploy', 'dataset_revision', 'test_version'} or ('description' in data) == ('spec' in data):
             raise serializers.ValidationError('Send either a description or an edited spec.')
-        if data.get('dataset_revision') and data.get('test_version'):
-            raise serializers.ValidationError({'test_version': model_spec.OWN_TEST_ONLY})
         teacher, deploy = data.get('teacher_model') or '', data.get('deploy', 'if_better')
         if not isinstance(teacher, str) or len(teacher) > 128 or deploy not in ('if_better', 'never'):
             raise serializers.ValidationError('teacher_model must be a chat model id; deploy must be if_better or never.')
@@ -42,13 +40,14 @@ class ModelSpecDraft(APIView):
                 drafted = {'spec': model_spec.validate(data['spec']), 'assumptions': []}
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
-        own = examples.describe(revision, prepared, drafted['spec']) if revision else None
-        compute = host_status()
-        tenant, project = get_active_tenant(), get_active_project()
-        version = None
+        version = asked = None
         if data.get('test_version') and drafted['spec']['task']:
             from modelanvil.api.views.model_builds import chosen_test, project_or_400
-            version = fixed_tests.view(chosen_test(project_or_400(), data['test_version'], drafted['spec']))
+            chosen = chosen_test(project_or_400(), data['test_version'], drafted['spec'])
+            version, asked = fixed_tests.view(chosen), fixed_tests.asked(chosen.project, drafted['spec']['name'], chosen.pk)
+        own = examples.describe(revision, prepared, drafted['spec'], asked) if revision else None
+        compute = host_status()
+        tenant, project = get_active_tenant(), get_active_project()
         try:
             choice = teachers.choose(tenant, project, teacher) if teacher else None
         except ValueError as exc:

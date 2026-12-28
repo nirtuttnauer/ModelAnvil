@@ -13,7 +13,7 @@ import re
 import unicodedata
 from collections import Counter
 
-from modelanvil.builds.teacher import NEAR_COPY, overlap, words_in
+from modelanvil.builds.teacher import NEAR_COPY, overlap, same_words, words_in
 from modelanvil.core.decision_report import DECISIVE_CASES
 from modelanvil.data import row_sources
 from modelanvil.data.dataset_health import DOMINANT_LABEL_SHARE, RARE_LABEL_COUNT
@@ -31,7 +31,7 @@ YES_NO = tuple(frozenset(pair) for pair in (
     ('yes', 'no'), ('true', 'false'), ('allowed', 'violation'), ('allow', 'block'), ('safe', 'unsafe'), ('pass', 'fail'),
     ('כן', 'לא'), ('sí', 'no'), ('si', 'no'), ('ja', 'nein'), ('oui', 'non')))
 # Why a row is left out of a build, in the order the reasons are checked.
-REASONS = ('no_answer', 'conversation', 'unknown_label', 'too_long', 'contradiction', 'copy', 'reserved', 'removed_before')
+REASONS = ('no_answer', 'conversation', 'unknown_label', 'too_long', 'contradiction', 'copy', 'repeats_test', 'reserved', 'removed_before')
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +266,28 @@ def split_rows(rows, wanted=DECISIVE_CASES, seed=SEED, by_label=True):
     return parts['train'], parts['test'], parts['unused']
 
 
+def repeating(rows, cases):
+    """The numbers of the rows that ask the same as one of these test messages, or nearly the same."""
+    words = [words_in(case) for case in cases]
+    found = set()
+    for row in rows:
+        mine = words_in(row['input'])
+        if any(same_words(row['input'], case) for case in cases) or any(overlap(mine, other) >= NEAR_COPY for other in words):
+            found.add(row['row'])
+    return found
+
+
+def beside_test(rows, asked):
+    """``(train, repeats, unused)`` for a build scored on a test it already has: every row is for training, except those
+    the test asks and those of the version's own test split. The rest of such a row's group stays out with it."""
+    repeats, parts = repeating(rows, asked), ([], [], [])
+    tested = {row['group'] for row in rows if row['row'] in repeats}
+    reserved = {row['group'] for row in rows if row['reserved']}
+    for row in rows:
+        parts[1 if row['group'] in tested else 2 if row['group'] in reserved else 0].append(row)
+    return parts
+
+
 def missing_rows(train, spec):
     """How many training rows the teacher should write for each target that is short: ``{}`` when none are."""
     if spec['task'] in SORTING:
@@ -274,14 +296,19 @@ def missing_rows(train, spec):
     return {'help': TRAIN_MINIMUM - len(train)} if len(train) < TRAIN_MINIMUM else {}
 
 
-def examine(prepared, spec, tokenizer=None, seed=SEED):
+def examine(prepared, spec, tokenizer=None, seed=SEED, asked=None):
     """Everything a build needs to know about the person's rows for this spec. Changes nothing.
 
-    ``train`` and ``test`` are rows; ``split`` holds the counts, which add up to the rows in the file."""
+    ``train`` and ``test`` are rows; ``split`` holds the counts, which add up to the rows in the file. ``asked`` are the
+    messages of an approved test the build is scored on; then no row is set aside, and rows that repeat one are left out."""
     rows = rows_of(prepared)
     fits, measured = length_check(tokenizer, spec['language'])
     kept, dropped = usable(rows, spec, fits)
-    train, test, unused = split_rows(kept, spec['test_cases'], seed, spec['task'] in SORTING)
+    if asked is None:
+        train, test, unused = split_rows(kept, spec['test_cases'], seed, spec['task'] in SORTING)
+    else:
+        test = []
+        train, dropped['repeats_test'], unused = beside_test(kept, asked)
     if unused:
         dropped['reserved'] = unused
     removed_before = len(prepared.get('dropped') or [])
@@ -291,7 +318,7 @@ def examine(prepared, spec, tokenizer=None, seed=SEED):
     fill = missing_rows(train, spec) if spec['task'] else {}
     return {'rows': rows, 'train': train, 'test': test, 'dropped': dropped, 'fill': fill, 'length_measured': measured,
             'split': {'file_rows': len(rows) + removed_before, 'train': len(train), 'test': len(test), 'dropped': counts,
-                      'teacher': sum(fill.values()), 'seed': seed}}
+                      'teacher': sum(fill.values()), 'seed': seed, **({'fixed_test': True} if asked is not None else {})}}
 
 
 # ---------------------------------------------------------------------------
@@ -387,7 +414,7 @@ def checks(seen, spec):
         found.append(_check('short_labels', 'warning', f'Too few rows to train on: {named}. A teacher model writes the missing ones, for training only. '
                             'Your own rows would teach it better.', [row for row in kept if not sorting or row['answer'] in seen['fill']],
                             count=len(seen['fill']), action={'kind': 'add_rows'}))
-    if spec['task'] and LEAST_ROWS <= left and len(seen['test']) < DECISIVE_CASES:
+    if spec['task'] and not seen['split'].get('fixed_test') and LEAST_ROWS <= left and len(seen['test']) < DECISIVE_CASES:
         found.append(_check('small_test', 'warning', f'Only {_plural(len(seen["test"]), "row")} can be set aside for the blind test. Under {DECISIVE_CASES} the result will be '
                             '"Too few cases to tell".', seen['test'], count=len(seen['test']), action={'kind': 'add_rows'}))
     counts = Counter(row['answer'] for row in kept)
@@ -414,9 +441,9 @@ def private_details(rows):
     return {'count': len(hits), 'kinds': dict(kinds), 'rows': hits}
 
 
-def view(prepared, spec, tokenizer=None):
+def view(prepared, spec, tokenizer=None, asked=None):
     """What the start screen and agents are told about these examples: the job, labels, split and checks."""
-    seen = examine(prepared, spec, tokenizer)
+    seen = examine(prepared, spec, tokenizer, asked=asked)
     table = label_table(seen['rows'])
     private = private_details(seen['rows'])
     answered = [row for row in seen['rows'] if row['answer']]

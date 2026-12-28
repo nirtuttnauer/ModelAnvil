@@ -35,7 +35,7 @@ export function RowCounts({ split }: { split: RowSplit }) {
   const reasons = Object.entries(split.dropped) as [DropReason, number][];
   const leftOut = reasons.reduce((sum, [, count]) => sum + count, 0);
   return <div className="own-split">
-    <dl>{([['file_rows', split.file_rows], ['train', split.train], ['test', split.test], ['left_out', leftOut], ['teacher', split.teacher]] as const).map(([key, count]) =>
+    <dl>{([['file_rows', split.file_rows], ['train', split.train], ['test', split.test], ['left_out', leftOut], ['teacher', split.teacher]] as const).filter(([key]) => key !== 'test' || !split.fixed_test).map(([key, count]) =>
       <div key={key} data-count={key}><dt>{t(`own.${key}` as MessageKey)}</dt><dd>{count}</dd></div>)}</dl>
     {leftOut > 0 && <Disclosure summary={t('own.why')} variant="quiet"><ul>{reasons.map(([reason, count]) => <li key={reason}>{t(`own.drop.${reason}` as MessageKey)}: {count}</li>)}</ul></Disclosure>}
   </div>;

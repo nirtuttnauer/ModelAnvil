@@ -89,7 +89,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec || !ready) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -114,7 +114,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const needsTeacher = !(own && draft?.examples && !draft.examples.split.teacher);
   const ready = !needsTeacher || !!writer;
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
-  const usedTest = spec && !own ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
+  const usedTest = spec ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
   const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(chosen ? { teacher_model: chosen } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
 
   async function read(description: string, examples: string | number | null) {
@@ -267,7 +267,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             <TextControl label={label('describe.language', 'language')} value={spec.language} maxLength={40} disabled={disabled} onChange={event => change({ language: event.target.value })} />
             {!own && <Select label={t('describe.exampleCount')} value={String(spec.examples)} disabled={disabled} onChange={event => change({ examples: Number(event.target.value) as ModelSpec['examples'] })}
               options={SPEC_EXAMPLES.map(value => ({ value: String(value), label: String(value) }))} />}
-            <Select label={t('describe.testCount')} hint={t(own ? 'own.testHint' : 'describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled || !!usedTest} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
+            <Select label={t('describe.testCount')} hint={t(own && !usedTest ? 'own.testHint' : 'describe.testCountHint')} value={String(spec.test_cases)} disabled={disabled || !!usedTest} onChange={event => change({ test_cases: Number(event.target.value) as ModelSpec['test_cases'] })}
               options={SPEC_TEST_CASES.map(value => ({ value: String(value), label: String(value) }))} />
             <TextControl label={t('describe.latency')} hint={t('describe.latencyHint')} inputMode="numeric" value={spec.latency_ms ?? ''} disabled={disabled}
               onChange={event => { const value = Number(event.target.value.replace(/\D/g, '')); change({ latency_ms: value > 0 ? value : null }); }} />
@@ -288,7 +288,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {busy === 'replanning' && <span className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.replanning')}</span>}
           </header>
           <p className="describe-base"><strong>{t('describe.base', { model: plan.base_model.name })}</strong>
-            {examples && <span>{t('own.planRows', { used: examples.split.train + examples.split.test, total: examples.split.file_rows, train: examples.split.train, test: examples.split.test })}</span>}
+            {examples && <span>{t(examples.split.fixed_test ? 'own.planRowsFixed' : 'own.planRows', { used: examples.split.train + examples.split.test, total: examples.split.file_rows, train: examples.split.train, test: examples.split.test })}</span>}
             {examples && examples.split.teacher > 0 && <span>{t('own.planTeacher', { count: examples.split.teacher })}</span>}
             {plan.writing && !own && <span>{(() => { const range = minutesRange(plan.writing.minutes);
               return t(`describe.writing${plan.writing.test ? '' : 'Only'}${range.unit === 'hours' ? 'Hours' : 'Minutes'}` as MessageKey, { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
@@ -306,7 +306,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       </div>
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
         : !openBuild && <div className="describe-launch">
-          <p className="muted">{t(preview ? 'build.startHintPreview' : own ? 'own.startHint' : 'build.startHint')}</p>
+          <p className="muted">{t(preview ? 'build.startHintPreview' : own ? usedTest ? 'own.startHintFixed' : 'own.startHint' : 'build.startHint')}</p>
           {plan && asked.length > 0 && <section className="describe-differences" aria-labelledby="describe-differences-title">
             <h3 id="describe-differences-title">{t(others.length ? 'describe.differencesTitle' : 'describe.notPromisedTitle')}</h3>
             <ul>{asked.map(item => { const words = requestWords(item, plan.base_model.name); return <li key={item.code} data-status={item.status}>
@@ -315,8 +315,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
           {needsTeacher && <TeacherChoice value={writer} local={local} localTerms={draft?.teachers?.find(item => item.where === 'this_computer')?.model_terms} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />}
-          {spec && !own && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t('build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
-            options={[{ value: '', label: t('build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
+          {spec && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t(own ? 'own.testChoiceHint' : 'build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
+            options={[{ value: '', label: t(own ? 'own.testFromRows' : 'build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
           <div className="describe-options">
             <Checkbox label={t('build.reviewFirst')} checked={review} onChange={event => setReview(event.target.checked)} disabled={disabled || !!busy} />
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
