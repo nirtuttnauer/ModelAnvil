@@ -165,7 +165,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-11 Let a teammate check the blind test
 **As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
-- Where: Home, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- Where: Home, "Overnight builds", "Open" on a build that waits for approval. It opens the page of its model (`#model/<id>?version=<n>`).
 - I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
 - Viewers see the same test without anything to change.
 - The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
@@ -396,7 +396,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The result is one of four, by the same rule everywhere: better than the base model, worse than the base model, no clear difference, or too few cases to tell. Better or worse needs at least 30 cases and a difference too large to be chance.
 - The scorecard says which one, what it means and what to do next. It shows both scores with the range each is likely in, who wrote the test (the teacher, a person, both, or not recorded for older builds), and "How this was tested". A test only the teacher wrote says it measures agreement with the teacher.
 - When a sorting build was held back, "Use it anyway" says why, names the result before I confirm, and the deployment history shows that a person chose it.
-- It also shows where apps can call the model, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
+- It also shows where apps can call the model, and each case with Pass or Miss. Starting a build opens the page of its model (MH-09), and recent builds on the card link to theirs; I can cancel a running build. At most 3 builds run at once.
 - If this computer is busy with a chat or another training run, the build waits and carries on by itself. After a restart it keeps the examples and answers it already has.
 - Builds run in the desktop app and with `manage.py run_local`. If nothing is working on a build, it says so and how to start it.
 - Before it starts, the build checks this computer. With too little free disk it is refused, with how much it needs, how much is free and what to do. A connected teacher must answer one short message, and the files of a teacher on this computer must all be there. When disk space is tight, or memory is low for the teacher, the build starts and says so. Carrying on checks again, for the steps that are left.
@@ -619,6 +619,16 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** to download my trained weights **so that** I can use them anywhere.
 - The run offers "Export your trained model".
 - **Limit:** GGUF conversion and merging adapter weights are not available here.
+
+### MH-09 See one model on one page
+**As a** model builder, **I want** one page for each model I built **so that** I see how good it is, whether my apps use it and what to do next without looking through runs.
+- Where: `#models`, "Models you built", or `#model/<id>?version=<n>`. Older links to a build open the same page.
+- My built models are listed apart from downloaded and other models, and one search looks through both.
+- "Current model" says in a sentence which version is live and the name apps call. A newer version that stopped, waits or is being built never hides the live one.
+- The page opens on the version that needs me, else the live one, else the newest that finished. Each state has one main action: approve the test, carry on, use the model or try it.
+- "Versions" lists every version with its result and the test it was scored on. The address keeps the model and the version, so a reload and Back stay there.
+- "Technical details" links to the training run, the model files, the dataset version, the test's fingerprint and the passport, so I never search by ID.
+- When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
 
 ---
 
@@ -900,6 +910,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Who did it is the person's name, the key with the person who created it, the connected agent with the person who connected it, or the worker. Work nobody asked for at that moment says ModelAnvil and why. Names stay after a key is renamed or removed.
 - Events from before names were kept say "Not recorded" when nobody was stored. Email addresses show only to administrators.
 - Events hold IDs, counts and choices, not the names or text of builds, deployments, datasets or examples.
+- Starting, approving, resuming, cancelling and using a build each leave one event, with the teacher and who receives the text.
+- Events cannot be changed or removed, also after their workspace is deleted. Only a retention command removes old ones, and it leaves an event. `manage.py check_audit_history` checks the history; [Audit history](../engineering/audit-history.md) says what it cannot prove.
 
 ---
 

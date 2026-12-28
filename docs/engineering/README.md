@@ -30,6 +30,7 @@ Both scratch pretraining and fine-tuning remain required for the first complete 
 
 - [Supported capability baseline and local activation measurements](supported-capabilities.md) indexes operation-specific evidence, remaining limits, and the explicit improvement-decision metric.
 
+- [Audit history](audit-history.md) says what an event holds, what protects the history, how to remove old events and what it cannot prove.
 - [Terms of the models that write examples](model-terms.md) is how ModelAnvil checks and shows a teacher's license and limits.
 
 - [Guided local LLM fine-tuning](guided-fine-tuning.md) covers fresh accounts, ordinary training datasets and installation-managed local GPU execution.

@@ -9,7 +9,7 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, homes, notices, own_data, pipeline, sent, teachers
+from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, notices, own_data, pipeline, sent, teachers
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -186,7 +186,10 @@ class ModelBuilds(APIView):
         if warnings := check_start(request, build):
             build.result = {'start_warnings': warnings}
         try:
-            build.save()
+            with transaction.atomic():
+                build.save()
+                history.record('start', build, review=review, deploy=deploy, dataset_revision=str(revision.revision_id) if revision else None,
+                               test_version=str(version.pk) if version else None)
         except homes.HomeError as exc:  # the model was deleted while the computer was checked
             pipeline.revoke_key(build)
             raise serializers.ValidationError({'model': str(exc)}) from None
@@ -328,7 +331,7 @@ class ModelBuildApprove(APIView):
         fixed_tests.freeze(build)
         pipeline.approve(build)
         build.save(update_fields=['approved_at', 'approved_by', 'test_cases', 'test_version', 'status', 'step', 'steps', 'updated_at'])
-        record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases)})
+        history.record('approve_test', build, cases=len(build.test_cases))
         return Response(detail(build))
 
 
@@ -398,6 +401,7 @@ class ModelBuildResume(APIView):
                 self.require_stopped(build)
                 build.result = {**(build.result or {}), 'start_warnings': warnings}
                 pipeline.resume(build, key=key)
+                history.record('resume', build, step=build.step)
         except serializers.ValidationError:
             ApiKey.objects.filter(pk=key.pk).update(is_active=False)
             raise
@@ -429,7 +433,7 @@ class ModelBuildDeploy(APIView):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
-                     input_snapshot={'model_build': str(build.build_id), 'unproven': evaluation['outcome']})
+                     input_snapshot={**history.facts(build), 'model_version': build.result['trained_model'], 'unproven': evaluation['outcome']})
         return Response(detail(build))
 
 
@@ -438,11 +442,13 @@ class ModelBuildCancel(APIView):
     required_role = Role.ENGINEER
 
     def post(self, request, build_id):
-        build = find(build_id)
-        if build.status not in ACTIVE:
-            raise serializers.ValidationError('This build has already finished.')
-        build.status, build.finished_at = 'cancelled', timezone.now()
-        build.save(update_fields=['status', 'finished_at', 'updated_at'])
+        with transaction.atomic():
+            build = ModelBuild.objects.select_for_update().get(pk=find(build_id).pk)  # two clicks cancel it once
+            if build.status not in ACTIVE:
+                raise serializers.ValidationError('This build has already finished.')
+            build.status, build.finished_at = 'cancelled', timezone.now()
+            build.save(update_fields=['status', 'finished_at', 'updated_at'])
+            history.record('cancel', build, step=build.step)
         pipeline.revoke_key(build)
         pipeline.stop_training(build)
         return Response(detail(build))

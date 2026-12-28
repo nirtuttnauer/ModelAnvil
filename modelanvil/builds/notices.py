@@ -97,7 +97,7 @@ def announce(build) -> bool:
             if available() and enabled():
                 # The address is buildHash in web/src/api/model-builds.ts.
                 _write(folder() / f'build-{build.build_id}-{now.replace(":", "-")}.json',
-                       {'title': build.name, 'body': body(build), 'open': f'#training?tab=configure&build={build.build_id}'})
+                       {'title': build.name, 'body': body(build), 'open': f'#model?build={build.build_id}'})
     except OSError as exc:
         log.warning('the notice for model build %s could not be written: %s', build.build_id, exc)
         return False
