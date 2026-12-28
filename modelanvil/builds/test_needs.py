@@ -1,9 +1,11 @@
 """What a build needs from the computer: the estimate, and the checks when it starts, is carried on and before heavy steps."""
 import errno
+import ssl
 from types import SimpleNamespace
 from unittest.mock import patch
+from urllib.error import URLError
 
-from django.db import OperationalError
+from django.db import IntegrityError, OperationalError
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -224,7 +226,8 @@ class StartTests(TestCase):
         for exc, waits in ((OperationalError('disk I/O error'), True), (OSError(errno.EIO, 'Input/output error'), True),
                            (RuntimeError('database or disk is full'), True), (pipeline.StepError('Only 3 examples passed review.'), False),
                            (tools.ToolError('That model is no longer here.', status=404), False),
-                           (tools.ToolError('Queueing failed (HTTP 500): Internal error.', status=500), True), (FileNotFoundError('model.safetensors'), False),
+                           (tools.ToolError('Queueing failed (HTTP 500): Internal error.', status=500), True), (FileNotFoundError(errno.ENOENT, 'No such file'), False),
+                           (URLError('unreachable'), False), (ssl.SSLError(1, 'bad certificate'), False), (IntegrityError('UNIQUE constraint failed'), False),
                            (KeyError('labels'), False)):
             with self.subTest(exc=repr(exc)):
                 self.assertEqual(needs.is_full(exc), waits)
