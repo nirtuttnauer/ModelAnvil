@@ -745,11 +745,12 @@ def hold_out_own(build):
 def own_training_rows(build):
     """``(train, repeated)``: the person's rows chosen for training, without those that repeat a case of any test of this model.
 
-    A person may have corrected or added cases since the split, and an earlier build of this model may have been tested on a row."""
+    The rest of such a row's group stays out with it, as when the test was set aside. A person may have corrected or added cases since the split, and an earlier build of this model may have been tested on a row."""
     chosen = set(build.result['split_rows']['train'])
     rows = [row for row in own_rows(build)['rows'] if row['id'] in chosen]
     repeats = own_data.repeating(rows, fixed_tests.kept_apart(build))
-    return [row for row in rows if row['row'] not in repeats], [row for row in rows if row['row'] in repeats]
+    tested = {row['group'] for row in rows if row['row'] in repeats}
+    return [row for row in rows if row['group'] not in tested], [row for row in rows if row['group'] in tested]
 
 
 def link_source(build):

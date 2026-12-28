@@ -524,6 +524,13 @@ class OwnBuildTests(TestCase):
         train, repeats, unused = own_data.beside_test(items, [message(10)])
         self.assertEqual(([r['row'] for r in repeats], [r['row'] for r in unused], len(train)), ([10, 11], [20, 21], 36))
 
+    def test_a_case_added_later_keeps_the_whole_group_of_its_row_out_of_training(self):
+        items = [{**r, 'group': f'g{r["row"] // 2}'} for r in rows(40)]
+        build = ModelBuild(result={'split_rows': {'train': [row['id'] for row in items]}})
+        with patch.object(pipeline, 'own_rows', return_value={'rows': items}), patch.object(pipeline.fixed_tests, 'kept_apart', return_value=[message(10)]):
+            train, repeated = pipeline.own_training_rows(build)
+        self.assertEqual(([row['row'] for row in repeated], len(train)), ([10, 11], 38))
+
     def test_short_labels_without_a_chat_model_stop_early_with_a_way_on(self):
         self.items = [(message(n), LABELS[n % 2]) for n in range(100)] + [(message(300), 'other')]
         build = self.run_build(self.start(self.upload()['id'], teacher_model='this_computer')['build_id'], self.models(), until='failed')
