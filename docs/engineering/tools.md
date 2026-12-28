@@ -15,7 +15,7 @@ python manage.py run_worker --worker-id WORKER_ID \
 
 Keep the worker running. Its CLI marks it offline when it exits, including `--once`. The import creates a draft model, immutable native tokenizer, single-slot worker pool and a generated-token quota. It does not grant tool permissions or launch a job. Use a host with at least16GiB physical memory; that observation is a profile minimum, not a free-memory reservation. Inference is explicit FP32 CPU with one thread, native tool formatting, thinking disabled and greedy decoding.
 
-An administrator enables specific MCP targets and/or disposable Python in **Overview → Privacy and data**. Each run also explicitly selects its tools, worker pool and quota. The local arithmetic MCP server requires a project grant and works offline.
+An administrator enables specific MCP targets and/or disposable Python in **Settings → Workspace settings → Privacy and data**. Each run also explicitly selects its tools, worker pool and quota. The local arithmetic MCP server requires a project grant and works offline.
 
 ## MCP connections and credentials
 

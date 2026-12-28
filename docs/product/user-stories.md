@@ -25,7 +25,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 1. [First run](#1-first-run)
 2. [Workspace and navigation](#2-workspace-and-navigation)
-3. [Data Lab](#3-data-lab)
+3. [Data](#3-data)
 4. [Fine-tune](#4-fine-tune)
 5. [Run report](#5-run-report)
 6. [Evaluate](#6-evaluate)
@@ -98,22 +98,22 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ## 2. Workspace and navigation
 
 ### WS-01 Know my next step
-**As a** model builder, **I want** the Overview to tell me what to do next **so that** I never wonder where I left off.
-- Where: `#overview`.
-- A next-step card picks one of: start your first run, training in progress, continue after an interrupted run, find out whether your model improved, a comparison ready for a decision, an accepted candidate ready to inspect, or learn from a rejected comparison.
-- A journey strip shows Model, Data, Fine-tune, Evaluate and Release, with the next step named.
-- If the latest run cannot be verified, the Overview says so and asks me to retry before continuing.
+**As a** model builder, **I want** Home to tell me what to do next **so that** I never wonder where I left off.
+- Where: `#overview`, "Home" in the menu.
+- A next-step card names one thing. For a build: check its test, follow it, see why it stopped, or see its result, always on the build's own page. For a run I started myself: training in progress, continue after an interrupted run, find out whether the model improved, or a comparison ready for a decision.
+- Four quick actions are always there: build a model, add examples, try a model, fix mistakes. Every everyday task starts within two choices from Home.
+- If the latest run cannot be verified, Home says so and asks me to retry before continuing.
 
 ### WS-02 See active work and latest results
 **As a** model builder, **I want** to see what is running and what finished **so that** I can follow work without opening every page.
 - Where: `#overview`.
-- Active work lists queued and running training, evaluations and jobs with progress, and lets me open or cancel them.
+- Active work lists queued and running training, evaluations and jobs with progress, and lets me open them.
 - Latest results lists recent comparisons with candidate version, sample count and accepted or review state.
-- Empty states explain what will appear and how to start it.
+- Both appear only when there is something in them. With the Advanced tools shown they are always there, and an empty one explains what will appear.
 
 ### WS-03 Check setup prerequisites
-**As a** model builder, **I want** a checklist of what training needs **so that** I can fix a missing piece before I launch.
-- Where: `#overview`, Setup.
+**As a** model builder who configures training myself, **I want** a checklist of what training needs **so that** I can fix a missing piece before I launch.
+- Where: `#overview`, Setup, with the Advanced tools shown.
 - The checklist covers connection, project, dataset, model, compute and budget, with "N of M ready".
 - Each missing item names the next action; when all pass it offers "Start training".
 
@@ -125,19 +125,20 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### WS-05 Jump anywhere from the keyboard
 **As a** model builder, **I want** a command palette **so that** I can reach any page or common action quickly.
 - ⌘K or Ctrl+K opens "Go to…", with Recent, Actions and Pages groups.
-- Actions include: start a fine-tune, upload a dataset, add a model, chat with a model, compare two models, review a release, switch theme and density.
+- Actions include: build a model, add examples, chat with a model, fix mistakes, switch theme and density. With the Advanced tools shown also: start a fine-tune, compare two models, review a release.
+- A search that matches a hidden Advanced tool names it and offers to turn the Advanced tools on. The search stays open and finds it.
 - No match shows a hint to try a page or action name.
 
 ### WS-06 Reviewer workspace
 **As a** reviewer, **I want** a workspace that shows only what my role allows **so that** I can review without seeing setup and training controls.
 - Reviewers see a "Review workspace" notice; setup and training actions are hidden.
-- The reviewer navigation shows Overview, Annotation, Evaluate and Release gate.
-- Blind tests that wait for approval are on the reviewer's Overview (see WS-11).
+- The reviewer navigation shows Home, Annotation, Evaluate and Release gate.
+- Blind tests that wait for approval are on the reviewer's Home (see WS-11).
 
 ### WS-07 Celebrate milestones quietly
 **As a** model builder, **I want** small moments of delight when something goes well **so that** the work feels rewarding without becoming a game.
 - A finished run that beat its starting point gets a one-time "smarter" reveal on the run.
-- The Overview shows a forge record of milestones, including a "giant slayer" milestone when a fine-tuned small model keeps up with a big one.
+- After the first training run, Home shows a forge record of milestones, including a "giant slayer" milestone when a fine-tuned small model keeps up with a big one.
 - Empty states use playful titles ("The anvil is quiet").
 - Settings > Appearance can turn fun touches off (on by default) and sounds on (off by default). Reduced motion stops all animation.
 
@@ -164,12 +165,25 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### WS-11 Let a teammate check the blind test
 **As a** reviewer, **I want** to correct and approve the blind test of a teammate's build **so that** the person who knows the right answers decides what the model is measured by.
-- Where: Overview, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
+- Where: Home, "Overnight builds", "Open" on a build that waits for approval (`#overview?build=<id>`).
 - I can keep, correct, remove and add cases, then approve. I do not see buttons to start, cancel, carry on or deploy a build, and the server refuses them for my role.
 - Viewers see the same test without anything to change.
 - The build page and the scorecard name who approved the test and when. An approval a person made through a connected agent names both. A build that was started without a check says that nobody checked its test.
 
-## 3. Data Lab
+### WS-12 A short menu
+**As a** model builder, **I want** a menu with only the everyday pages **so that** I find what I need without learning the whole app.
+- The menu is Home, Models, Data, Playground and Inbox, and marks where I am. A page that is not in the menu marks the everyday page about the same thing.
+- Every page keeps its address, so old links open. The map from each page to its place is in `docs/engineering/frontend-workspace.md`.
+- A browser test opens every page address as every role.
+
+### WS-13 Advanced tools when I want them
+**As an** experienced user, **I want** to choose whether the other tools are in my menu **so that** they are close for me and out of the way for others.
+- Where: Settings, Appearance, "Advanced tools": Hidden or Shown. It takes effect at once.
+- The choice is saved with my account and follows me to another browser. With an API key it is saved in that browser.
+- New accounts start with the tools hidden. An account from before this choice keeps them if it already used one: a run of its own, labels, a release, a budget or another Advanced record.
+- A link to a hidden tool opens it and says that it is an Advanced tool, with "Show Advanced tools" and "Back to Home". It never changes my choice.
+
+## 3. Data
 
 ### DL-01 Upload examples in a familiar format
 **As a** model builder, **I want** to upload the examples I already have **so that** I can train without converting files by hand.
@@ -389,13 +403,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - If the disk fills up before training or the blind test, the build waits and says how much room it needs. It carries on by itself when there is room.
 
 ### FT-18 See last night's builds first thing
-**As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
-- Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
+**As a** model builder, **I want** Home to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
+- Where: top of Home, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
 - A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
-- "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on the Overview instead (see WS-11).
+- "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on Home instead (see WS-11).
 
 ### FT-19 Build from my own examples
 **As a** person with answered messages from my work, **I want** to build a model from them **so that** it learns my answers and is tested on them.
@@ -490,7 +504,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### EV-03 Record an accept or reject decision
 **As a** reviewer, **I want** to record a decision with its evidence **so that** promotion is a deliberate, auditable choice.
 - After a complete comparison I can record accept or reject; recording does not deploy the model.
-- The decision appears on the Overview and feeds the Release gate.
+- The decision appears on Home and feeds the Release gate.
 
 ### EV-04 Pin a protected evaluation suite
 **As a** data curator, **I want** to pin held-out cases as a versioned suite **so that** every model is judged on the same test.
@@ -676,14 +690,14 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-04 Try a new version on a little traffic first (Experimental)
 **As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
-- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Failure inbox, Live deployments.
+- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Inbox, Live deployments.
 - The new version answers 5% of requests (1–50%); the same `user` always gets the same side. The card shows bad answers on each side next to each other.
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
 
 ### DP-05 See what each version learned
 **As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
-- Where: Failure inbox, Live deployments.
+- Where: Inbox, Live deployments.
 - A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
 - Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
 - A deployment that was live before ModelAnvil kept this record starts with the version it served then.
@@ -723,7 +737,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### LA-06 Invite teammates with a role
 **As a** workspace admin, **I want** to invite as many teammates as I need, each with a role, **so that** the whole team works in one workspace and only the right people can change things.
-- Where: Overview, Team access. Owners and admins can invite.
+- Where: Home, Team access. Owners and admins can invite.
 - I enter an email, pick a role (viewer, reviewer, engineer, manager or admin) and read what that role can do. I can never grant a role above my own, and nobody is invited as owner.
 - I share a one-time code that expires in 72 hours. If the server has email set up (`MODELANVIL_SEND_INVITE_EMAIL=1`), the code is also emailed.
 - Many invitations can be pending at once. Inviting the same email again replaces its code. Members and pending invitations are listed with their roles.
@@ -779,7 +793,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### PL-03 Use plugin contributions
 **As a** model builder, **I want** plugin features where I work **so that** they feel built in.
 - Tools appear next to MCP tools in the tools chat (need code execution turned on in Workspace settings).
-- Recipes appear under Recipes; metrics in evaluation suites (stored frozen); presets under Fine-tune advanced settings; panels on Overview, Evaluate, Recipes or Fine-tune.
+- Recipes appear under Recipes; metrics in evaluation suites (stored frozen); presets under Fine-tune advanced settings; panels on Home, Evaluate, Recipes or Fine-tune.
 
 ### PL-04 Build my own plugin
 **As a** plugin author, **I want** a starter and a check tool **so that** I can make a plugin quickly.

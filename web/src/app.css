@@ -104,6 +104,7 @@
   .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--success); box-shadow: var(--ring-success); flex-shrink: 0; }
   .status-dot.offline { background: var(--error); }
   .status-dot.checking { background: var(--caution); }
+  .advanced-notice { margin-block-end: var(--space-24); }
   .theme-control { display: grid; gap: var(--space-6); color: var(--text-muted); font-size: var(--type-12); font-weight: var(--weight-medium); }
   .theme-control [data-ui="segmented"] { display: flex; width: 100%; }
   .theme-control [data-ui="segmented"] > button { flex: 1 1 0; gap: var(--space-6); }
