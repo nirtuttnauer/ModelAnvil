@@ -10,8 +10,8 @@ deploy, a canary promotion, a self-improvement promotion or a rollback), one ent
 * **canary**: how the version did on live traffic before it was promoted, next to the version it replaced.
 
 Entries are written at the moment of the change, so they stay true after failure reports expire or runs are cleaned
-up. Question and answer text older than the project's measurement retention period is dropped when entries are
-read; the counts stay. At most 100 entries are kept per deployment.
+up. Question and answer text older than the project's measurement retention period is hidden at once and dropped by
+the clean-up service (``modelanvil.ops.cleanup``); the counts stay. At most 100 entries are kept per deployment.
 """
 from __future__ import annotations
 
@@ -49,10 +49,11 @@ def _last(messages, role) -> str:
 
 
 def _fixes(cycle) -> dict:
+    from modelanvil.runners.failure_inbox import current
     from modelanvil.runners.models import ChatExample, FailureReport
     from modelanvil.runners.self_improvement import _uuids
     ids = _uuids(cycle.failure_ids)
-    rows = list(FailureReport.all_objects.filter(failure_id__in=ids).order_by('created_at', 'pk'))
+    rows = list(current(FailureReport.all_objects.filter(failure_id__in=ids)).order_by('created_at', 'pk'))
     examples = {str(e.example_id): e for e in ChatExample.all_objects.filter(
         example_id__in=_uuids([(r.outcome or {}).get('example_id') for r in rows]))}
     shown = []
@@ -143,32 +144,53 @@ def _remember(deployment, *, version, previous_uuid, how, actor):
     return entry
 
 
-def scrub_expired(deployment) -> int:
-    """Drop question and answer text from entries older than the project's measurement retention; keep counts."""
-    from modelanvil.core.privacy import project_policy
+def expired(tenant, now):
+    """Entries whose question and answer text is past its project's retention period and still stored."""
+    from modelanvil.core.privacy import past_retention
     from modelanvil.runners.models import ModelMemoryEntry
-    days = project_policy(deployment.tenant_id, deployment.project_id)['measurement_retention_days']
-    cutoff = timezone.now() - timedelta(days=max(1, int(days)))
-    scrubbed = 0
-    for entry in ModelMemoryEntry.all_objects.filter(deployment=deployment, created_at__lt=cutoff, learned__has_key='fixes'):
-        if entry.learned.get('fixes'):
-            entry.learned = {**entry.learned, 'fixes': [], 'text_expired': True}
-            entry.save(update_fields=['learned', 'updated_at'])
-            scrubbed += 1
-    return scrubbed
+    return ModelMemoryEntry.all_objects.filter(past_retention(tenant, now), tenant_id=tenant, learned__has_key='fixes').exclude(
+        learned__has_key='text_expired')
 
 
-def as_json(entry) -> dict:
+def scrub(pk, now) -> int:
+    """Drop one entry's question and answer text for good and keep its counts."""
+    from modelanvil.runners.models import ModelMemoryEntry
+    with transaction.atomic():
+        entry = ModelMemoryEntry.all_objects.select_for_update().filter(pk=pk).first()
+        if entry is None or not expired(entry.tenant_id, now).filter(pk=pk).exists():
+            return 0
+        entry.learned = _without_text(entry.learned)
+        entry.save(update_fields=['learned', 'updated_at'])
+        return 1
+
+
+def scrub_expired(deployment) -> int:
+    """Drop expired text from one deployment's entries now, instead of at the next scheduled clean-up."""
+    now = timezone.now()
+    return sum(scrub(pk, now) for pk in list(expired(deployment.tenant_id, now).filter(deployment=deployment).values_list('pk', flat=True)))
+
+
+def _without_text(learned) -> dict:
+    return {**learned, 'fixes': [], 'text_expired': True}
+
+
+def as_json(entry, *, text_until=None) -> dict:
+    """``text_until`` hides text from before that moment, also when it is still stored."""
+    learned = entry.learned
+    if text_until is not None and entry.created_at < text_until and learned.get('fixes'):
+        learned = _without_text(learned)
     return {'entry_id': str(entry.entry_id), 'sequence': entry.sequence, 'how': entry.how,
             'model_version_id': str(entry.version_uuid), 'previous_version_id': str(entry.previous_version_uuid) if entry.previous_version_uuid else None,
             'model_name': entry.model_name, 'revision_no': entry.revision_no, 'actor': entry.actor,
-            'learned': entry.learned, 'scores': entry.scores, 'canary': entry.canary, 'at': entry.created_at.isoformat()}
+            'learned': learned, 'scores': entry.scores, 'canary': entry.canary, 'at': entry.created_at.isoformat()}
 
 
 def summary(deployment) -> dict:
     """The headline: which version is live, how many mistakes self-improvement fixed, and how accuracy moved."""
     from modelanvil.runners.models import ModelMemoryEntry
-    scrub_expired(deployment)
+    from modelanvil.core.privacy import project_policy
+    days = project_policy(deployment.tenant_id, deployment.project_id)['measurement_retention_days']
+    text_until = timezone.now() - timedelta(days=max(1, int(days)))
     entries = list(ModelMemoryEntry.all_objects.filter(deployment=deployment).order_by('-created_at', '-pk'))
     fixed = sum(int(e.learned.get('fix_count') or 0) for e in entries if e.learned.get('source') == 'self_improvement' and e.how != 'rollback')
     scored = [e.scores for e in reversed(entries) if isinstance(e.scores.get('candidate_accuracy'), (int, float))]
@@ -176,4 +198,4 @@ def summary(deployment) -> dict:
             'versions': len({e.version_uuid for e in entries}), 'fixes': fixed,
             'first_accuracy': scored[0].get('baseline_accuracy') if scored else None,
             'latest_accuracy': scored[-1].get('candidate_accuracy') if scored else None,
-            'entries': [as_json(e) for e in entries[:50]]}
+            'entries': [as_json(e, text_until=text_until) for e in entries[:50]]}

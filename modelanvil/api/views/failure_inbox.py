@@ -57,7 +57,7 @@ class FailureViewSet(TenantScopedViewSet):
         return rows
 
     def get_queryset(self):
-        rows = super().get_queryset().filter(project=selected_project())
+        rows = failure_inbox.current(super().get_queryset().filter(project=selected_project()))
         params = getattr(self.request, 'query_params', {})
         status = params.get('status')
         if status in failure_inbox.STATUSES:

@@ -68,7 +68,7 @@ The [23 October CPU arena receipt](verification/task19-cpu-arena-2026-10-23/repo
 
 ## Inference retries, measured cancellation and transport qualification
 
-Keyed responses expose `Idempotency-Replayed` and `Idempotency-Retention: 604800`. The seven-day replay window is logical retention; physical cache deletion is lazy on expired-key reuse or explicit operator cleanup. The replay cache contains generated output, while the measured inference ledger retains digests and counts. Pending keys with ambiguous process interruption remain conflicts; automatic retry/recovery is not claimed. Replays preserve historical metrics and do not create another inference ledger row. Successful output and ledger completion commit atomically.
+Keyed responses expose `Idempotency-Replayed` and `Idempotency-Retention: 604800`. The seven-day replay window is logical retention; expired answers are removed by the [clean-up service](private-data-policy.md#collection-retention-and-deletion), on key reuse, or by hand: The replay cache contains generated output, while the measured inference ledger retains digests and counts. Pending keys with ambiguous process interruption remain conflicts; automatic retry/recovery is not claimed. Replays preserve historical metrics and do not create another inference ledger row. Successful output and ledger completion commit atomically.
 
 ```sh
 python manage.py purge_expired_inference_replays

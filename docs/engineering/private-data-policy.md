@@ -75,9 +75,26 @@ Code: `modelanvil/core/privacy.py`.
 
 ## Collection, retention and deletion
 
-Local interaction measurements contain only fixed event/session/project identities, event kind and approximate active milliseconds. There is no free-form metadata field or external analytics sink. The retention period is 1–365 days, default 30. Expiry makes measurements eligible for explicit administrator/operator deletion; it does not promise a scheduled cleanup process. Code: `modelanvil/annotation/feedback.py`, `modelanvil/annotation/models.py`.
+Local interaction measurements contain only fixed event/session/project identities, event kind and approximate active milliseconds. There is no free-form metadata field or external analytics sink. The retention period is 1–365 days, default 30. 
 
-The project administrator can POST exactly `{"confirm":"delete_expired_measurements"}` to `/api/v1/privacy/purge-measurements/` after reviewing the current period. The operator command below previews all eligible measurements. Adding `--apply` explicitly deletes them:
+A clean-up service keeps every time limit. Data past its limit is hidden at once from lists, details, exports, training and model memory, and removed from the database and the file store within 24 hours of running time:
+
+| Data | Time limit | What is left |
+| --- | --- | --- |
+| Reported failures | The project's retention period, from the report. A shorter period also applies to stored ones, a longer one does not bring time back | Nothing. A fix or test made from one is your own data and stays |
+| Model memory: questions and answers | The project's retention period, from the version going live | The counts, scores and reasons |
+| Interaction measurements | The project's retention period | Nothing |
+| Saved answers for repeated requests (`Idempotency-Key`) | 7 days | Nothing |
+| App feedback with text | Its own period, at most the project's | A receipt without text |
+| Unfinished uploads | 24 hours for the upload, then one day for its parts and for half-written files | The record that there was an upload. A dataset download that was paused for longer fetches its parts again |
+
+The desktop app looks a minute after it starts and then every minute for what is due; each kind runs every 6 hours, and again after 30 minutes when something could not be removed. A computer that was off catches up at its next start. `run_local` does the same in its build runner. The Docker setups have a `cleanup` service. Any other server should keep `manage.py run_cleanup --loop` running beside the API, or run `manage.py run_cleanup` at least every 6 hours. Several may run at once: each run belongs to one process, and every removal checks the limit again.
+
+Settings > Privacy and data shows the last clean-up, and `GET /api/v1/privacy/clean-up/` reports each kind with its state, time, counts and the type of an error, without text. A clean-up that removed something leaves one audit event with a count. Audit events are never removed by it. Older backups keep what they held until you remove the backup.
+
+Code: `modelanvil/ops/cleanup.py`, `modelanvil/runners/failure_inbox.py`, `modelanvil/runners/model_memory.py`, `modelanvil/annotation/feedback.py`, `modelanvil/artifacts/transfers.py`.
+
+The project administrator can also remove expired measurements by hand: POST exactly `{"confirm":"delete_expired_measurements"}` to `/api/v1/privacy/purge-measurements/` after reviewing the current period. The operator command below previews all eligible measurements. Adding `--apply` explicitly deletes them:
 
 ```sh
 .venv/bin/python manage.py purge_expired_measurements
@@ -121,7 +138,7 @@ Code: `modelanvil/runners/external_inference.py`, `modelanvil/api/views/_workspa
 
 ## Optional inference replay cache
 
-`Idempotency-Key` opts a completion into a scoped durable replay cache containing its generated response, original request ID and measured usage. It stores no raw input prompt. Normal inference records continue to retain input/output digests and usage rather than text. Completed retries for seven days return the original output and usage after current access checks, without another generation or ledger charge. Incomplete/failed requests never become successful cached output. The replay window does not promise automatic physical deletion: expired completed bodies are removed on key reuse or by `purge_expired_inference_replays --apply` (preview without the flag). Pending interrupted-key metadata and ordinary product/measurement history have their existing retention. Requests without a key do not opt into output caching. Code: `modelanvil/runners/inference_replay.py`, `modelanvil/core/management/commands/purge_expired_inference_replays.py`.
+`Idempotency-Key` opts a completion into a scoped durable replay cache containing its generated response, original request ID and measured usage. It stores no raw input prompt. Normal inference records continue to retain input/output digests and usage rather than text. Completed retries for seven days return the original output and usage after current access checks, without another generation or ledger charge. Incomplete/failed requests never become successful cached output. Expired completed bodies are removed by the clean-up service, on key reuse, or by `purge_expired_inference_replays --apply` (preview without the flag). Pending interrupted-key metadata and ordinary product/measurement history have their existing retention. Requests without a key do not opt into output caching. Code: `modelanvil/runners/inference_replay.py`, `modelanvil/core/management/commands/purge_expired_inference_replays.py`.
 
 ## Models through OpenCode
 

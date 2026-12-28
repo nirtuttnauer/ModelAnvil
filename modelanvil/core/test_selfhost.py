@@ -117,10 +117,18 @@ class InstallerBoundaryTests(SimpleTestCase):
         self.assertFalse(target.exists())
 
     def test_failed_quiescence_check_restarts_the_original_installation(self):
-        root=self.root/'instance';root.mkdir();instance=self.instance(root)
+        root=self.root/'instance';(root/'release').mkdir(parents=True);(root/'release/compose.yaml').write_text('services:\n');instance=self.instance(root)
         with patch.object(instance,'compose',side_effect=[b'',installer.InstallError('active jobs')]),patch.object(instance,'start') as restart:
             with self.assertRaises(installer.InstallError):instance.backup(self.root/'backup',restart=False)
             restart.assert_called_once()
+
+    def test_only_services_of_the_installed_release_are_started_and_stopped(self):
+        source,_=self.package();root=self.root/'instance';root.mkdir();instance=self.instance(root)
+        installed=root/'release/compose.yaml';installed.parent.mkdir()
+        installed.write_text((Path(__file__).resolve().parents[2]/'deploy/selfhost/compose.yaml').read_text())
+        self.assertEqual(instance.background(),['worker','reconciler','cleanup'])
+        installed.write_text(installed.read_text().replace('  cleanup:\n','  other:\n'))  # as in releases before 0.5
+        self.assertEqual(instance.background(),['worker','reconciler'])
 
     def test_failed_upgrade_rolls_back_release_and_database_then_restarts_the_previous_version(self):
         import shutil

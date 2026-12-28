@@ -73,6 +73,13 @@ services:
     restart: unless-stopped
     depends_on:
       api: {condition: service_healthy}
+  cleanup:
+    <<: *api
+    command: [python, manage.py, run_cleanup, --loop]
+    healthcheck: {disable: true}
+    restart: unless-stopped
+    depends_on:
+      api: {condition: service_healthy}
   live:
     <<: *api
     command: [python, manage.py, live_server, --host, 0.0.0.0, --port, "8001"]
