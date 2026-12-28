@@ -29,6 +29,7 @@ import { SystemMonitor } from './components/operations/SystemMonitor';
 import { startActivation } from './api/activation';
 import { BuildIdentity } from './components/shell/BuildIdentity';
 import { UpdateBanner } from './components/shell/UpdateBanner';
+import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
@@ -356,6 +357,13 @@ export function App() {
     return () => c.abort();
   }, [token, refreshKey]);
 
+  // Backups belong to the desktop app and its owner; servers never ask for them.
+  const [desktopToken, setDesktopToken] = React.useState('');
+  const [backupOpen, setBackupOpen] = React.useState(false);
+  const onDesktop = React.useCallback(() => setDesktopToken(token), [token]);
+  const mayBackUp = access?.token === token && (access.role === 'owner' || access.role === 'admin');
+  const backup = useDesktopBackup(token, !!token && desktopToken === token && mayBackUp, backupOpen);
+
   // Live teamwork: teammates' presence and cursors, and their changes refresh the open page.
   const [liveTick, setLiveTick] = React.useState(0);
   const live = useLiveTeam({
@@ -451,6 +459,7 @@ export function App() {
               onSignOut={() => void signOut()}
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
+              onBackup={backup.status ? () => setBackupOpen(true) : undefined}
               onConnectApps={() => setConnectAppsOpen(true)}
               onShortcuts={() => setShortcutsOpen(true)}
               onConnectAgents={() => setConnectAgentsOpen(true)}
@@ -507,6 +516,10 @@ export function App() {
           {connectAppsOpen && <ConnectApps key={activeProjectId || 'none'} token={token} />}
         </Dialog>
 
+        <Dialog title={t('backup.title')} description={t('backup.description')} size="lg" open={backupOpen} onClose={() => setBackupOpen(false)}>
+          {backupOpen && <BackupPanel backup={backup} />}
+        </Dialog>
+
         <KeyboardShortcuts open={shortcutsOpen} onOpenChange={setShortcutsOpen} />
         <Dialog title={t('settings.connectAgents')} description="Let AI agents use ModelAnvil, and let chat use tools from other MCP servers." size="lg" open={connectAgentsOpen} onClose={() => {
           setConnectAgentsOpen(false); setServerReturn(null);
@@ -528,7 +541,8 @@ export function App() {
         {/* While the phone navigation covers the page, only the rail and its toggle stay reachable. */}
         <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
           <LiveCanvas live={live} />
-          {token && !organizationLoading && <UpdateBanner key={token} token={token} />}
+          {token && !organizationLoading && <UpdateBanner key={token} token={token} onDesktop={onDesktop} />}
+          <BackupNotice backup={backup} onOpen={() => setBackupOpen(true)} />
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}

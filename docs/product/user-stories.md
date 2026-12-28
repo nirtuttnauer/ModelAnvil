@@ -890,6 +890,19 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#infrastructure`, Home computers.
 - **Limit:** experimental (`MODELANVIL_EXPERIMENTAL_HOME_TRAINING` with `MODELANVIL_EXPERIMENTAL_SCALE_TRAINING`); one computer per run; not yet measured between two physical computers.
 
+### DT-07 Back up my workspace and get it back
+**As a** person who builds models on one computer, **I want** a full backup on another disk and a safe restore **so that** nothing I made is lost with the computer.
+- Settings, **Back up and restore**, **Back up now**: the computer's own window asks for a folder once, then models, builds, data and settings are copied there and every file is checked.
+- ModelAnvil can be used meanwhile. A later backup copies only new files.
+- A password encrypts the whole backup. Without one, the screen says that anyone who can open the folder can read it and that saved sign-ins are left out.
+- **Back up every week** waits while a build or training is running, and a missed week runs at the next quiet moment. A backup that failed or is late is shown at the top of the workspace with the reason.
+- After the first finished build there is one reminder. It never returns once dismissed.
+- **Check this backup** reads all of it and says what it holds, or why it can't be restored.
+- **Restore…** names the workspace it will replace and asks first. ModelAnvil builds the restored workspace beside the current one and switches at a restart. The earlier workspace is kept until I remove it, and comes back by itself if the restored one doesn't start.
+- Builds that were running when the backup was made are stopped and can be carried on from their page. The result lists sign-ins to set up again.
+- Only the workspace's owner and administrators can use it, and every action is in the audit log.
+- **Limits:** training software, downloaded starter models, logs and pairings with other computers and phones are not in a backup. A backup on the computer's own disk does not help when the computer is lost, and the screen says so. Servers use [their own backup command](../self-host-install.md).
+
 ### DT-06 Run evaluations on a phone while it charges (Experimental)
 **As a** model builder, **I want** my phone to answer evaluation cases overnight while it charges **so that** a spare device checks my small model without tying up my computer.
 - Infrastructure > Phones > Add a phone shows an address and a one-time code; the phone opens the address in its browser, the code is filled in, and it pairs. Nothing is installed on the phone.

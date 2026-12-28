@@ -3,6 +3,7 @@
 
 mod backend;
 mod updater;
+mod workspace;
 
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -263,6 +264,7 @@ fn main() {
             }
             start_backend(app.handle().clone(), visible);
             updater::start_background_checks(app.handle().clone());
+            workspace::start(app.handle().clone());
             Ok(())
         })
         .on_window_event(|window, event| {

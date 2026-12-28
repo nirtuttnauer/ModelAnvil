@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { Bot, Keyboard, KeyRound, LogOut, Plug, RefreshCw, Settings2 } from 'lucide-react';
+import { ArchiveRestore, Bot, Keyboard, KeyRound, LogOut, Plug, RefreshCw, Settings2 } from 'lucide-react';
 import { Button } from '../ui';
 import { Menu, MenuSection } from '../primitives';
 import { ThemeControl } from './ThemeControl';
@@ -9,10 +9,10 @@ import { LanguageControl } from './LanguageControl';
 type OrganizationOption = { tenant_id: string; name: string };
 
 /** Header settings menu: appearance, organization scope, workspace actions, API status and build identity. */
-export function SettingsMenu({ tenantName, organizations, currentOrganization, organizationDisabled, onSelectOrganization, onRefresh, isSession, connectionBusy, onConnection, onSignOut, apiStatus, onWorkspaceSettings, onConnectApps, onConnectAgents, onShortcuts, about }: {
+export function SettingsMenu({ tenantName, organizations, currentOrganization, organizationDisabled, onSelectOrganization, onRefresh, isSession, connectionBusy, onConnection, onSignOut, apiStatus, onWorkspaceSettings, onConnectApps, onConnectAgents, onBackup, onShortcuts, about }: {
   tenantName: string; organizations: OrganizationOption[]; currentOrganization: OrganizationOption | null; organizationDisabled: boolean;
   onSelectOrganization(id: string): void; onRefresh(): void; isSession: boolean; connectionBusy: boolean; onConnection(): void; onSignOut(): void;
-  apiStatus: string; onWorkspaceSettings(): void; onConnectApps?(): void; onConnectAgents?(): void; onShortcuts?(): void; about: ReactNode;
+  apiStatus: string; onWorkspaceSettings(): void; onConnectApps?(): void; onConnectAgents?(): void; onBackup?(): void; onShortcuts?(): void; about: ReactNode;
 }) {
   const statusText = apiStatus === 'API unavailable' ? t('shell.apiUnavailable') : apiStatus === 'Checking API' ? t('shell.apiChecking') : apiStatus === 'API connected' ? t('shell.apiConnected') : apiStatus;
   const statusClass = apiStatus === 'API unavailable' ? 'offline' : apiStatus === 'Checking API' ? 'checking' : '';
@@ -28,6 +28,7 @@ export function SettingsMenu({ tenantName, organizations, currentOrganization, o
     <MenuSection label={t('settings.workspace')}>
       <Button type="button" variant="quiet" onClick={onRefresh}><RefreshCw size={16} aria-hidden="true" />{t('settings.refresh')}</Button>
       <Button type="button" variant="quiet" onClick={onWorkspaceSettings}><Settings2 size={16} aria-hidden="true" />{t('settings.workspaceSettings')}</Button>
+      {onBackup && <Button type="button" variant="quiet" onClick={onBackup}><ArchiveRestore size={16} aria-hidden="true" />{t('backup.title')}</Button>}
       {onConnectApps && <Button type="button" variant="quiet" onClick={onConnectApps}><Plug size={16} aria-hidden="true" />{t('settings.connectApps')}</Button>}
       {onConnectAgents && <Button type="button" variant="quiet" onClick={onConnectAgents}><Bot size={16} aria-hidden="true" />{t('settings.connectAgents')}</Button>}
       {onShortcuts && <Button type="button" variant="quiet" onClick={onShortcuts}><Keyboard size={16} aria-hidden="true" />{t('settings.shortcuts')}</Button>}
