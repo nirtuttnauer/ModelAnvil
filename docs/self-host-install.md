@@ -166,6 +166,14 @@ python3 ~/modelanvil/release/modelanvil.py backup --directory ~/modelanvil --out
 
 The files are mode 0600. They include the instance secrets and the account data, so keep the directory private. Keep a copy on another machine or disk under your own retention rules. `backup` refuses an existing directory, so it never overwrites an earlier backup.
 
+To encrypt the backup, add `--password`. The controller asks for a new password twice:
+
+```sh
+python3 ~/modelanvil/release/modelanvil.py backup --directory ~/modelanvil --output ~/modelanvil-backups/protected --password
+```
+
+The four files then end in `.sealed`, and only `backup.json` stays readable. `restore` asks for the password, and a wrong one changes nothing. Keep the password somewhere other than the backup: nobody can recover it. `upgrade` takes `--password` too, for the backup it makes. In scripts, use `--password-stdin` and send the password as the first line of the input. To restore an encrypted backup with a release older than this option, run the newer release's `modelanvil.py` and pass the older release with `--release`.
+
 ## Upgrade
 
 An upgrade needs a release with a different version. `upgrade` takes its own backup before it changes anything and keeps the previous release in the instance directory. It cannot be undone in place: going back to old code does not reverse database migrations. Going back is a restore of the upgrade's backup, as [Roll back](#roll-back) describes.
