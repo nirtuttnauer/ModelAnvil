@@ -1,5 +1,5 @@
 import { Button, Field, Notice } from '../ui';
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { authHeaders, apiRequest, errorMessage, setActiveProjectId } from '../../api/client';
 import '../training/guided-training.css';
 import { t, useLocale } from '../../i18n';
@@ -8,6 +8,9 @@ import { LanguageControl } from './LanguageControl';
 export function Welcome({ onConnected }: { onConnected: (token: string, newAccount?: boolean) => void }) {
   useLocale();
   const [mode, setMode] = useState<'signup' | 'signin' | 'join'>('signup');
+  // Someone may choose a form before the server answers; the answer must not take it away while they type.
+  const picked = useRef(false);
+  const pick = (next: typeof mode) => { picked.current = true; setMode(next); setError(''); };
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -24,7 +27,7 @@ export function Welcome({ onConnected }: { onConnected: (token: string, newAccou
       if (!response.ok) throw new Error(t('welcome.cannotConnect'));
       const result = await response.json();
       if (controller.signal.aborted) return;
-      setSignup(result.signup_enabled); setMode(result.signup_enabled ? 'signup' : 'signin'); setReady(true);
+      setSignup(result.signup_enabled); if (!picked.current) setMode(result.signup_enabled ? 'signup' : 'signin'); setReady(true);
       if (result.authenticated) onConnected('session');
     }).catch(e => { if (!controller.signal.aborted) { setError(errorMessage(e)); setReady(true); } });
     return () => controller.abort();
@@ -69,9 +72,9 @@ export function Welcome({ onConnected }: { onConnected: (token: string, newAccou
       <Button variant="primary" disabled={busy || !ready || (mode === 'signup' && signup !== true)}>{busy ? t('welcome.connecting') : mode === 'signup' ? t('welcome.createAccount') : mode === 'join' ? t('welcome.joinAccount') : t('welcome.signIn')}</Button>
     </form>
     {mode === 'join'
-      ? <Button className="welcome-switch" disabled={busy} onClick={() => { setMode(signup ? 'signup' : 'signin'); setError(''); }}>{t('welcome.backToSignIn')}</Button>
-      : <Button className="welcome-switch" disabled={busy} onClick={() => { setMode('join'); setError(''); }}>{t('welcome.haveInvite')}</Button>}
-    {mode !== 'join' && (signup || mode === 'signup') && <Button className="welcome-switch" disabled={busy} onClick={() => { setMode(mode === 'signup' ? 'signin' : 'signup'); setError(''); }}>{mode === 'signup' ? t('welcome.haveAccount') : t('welcome.newAccount')}</Button>}
+      ? <Button className="welcome-switch" disabled={busy} onClick={() => pick(signup ? 'signup' : 'signin')}>{t('welcome.backToSignIn')}</Button>
+      : <Button className="welcome-switch" disabled={busy} onClick={() => pick('join')}>{t('welcome.haveInvite')}</Button>}
+    {mode !== 'join' && (signup || mode === 'signup') && <Button className="welcome-switch" disabled={busy} onClick={() => pick(mode === 'signup' ? 'signin' : 'signup')}>{mode === 'signup' ? t('welcome.haveAccount') : t('welcome.newAccount')}</Button>}
     {signup === false && ready && <p>{t('welcome.signupDisabled')}</p>}
     <details><summary>{t('welcome.apiKeyToggle')}</summary><form onSubmit={connectKey} className="guided-form"><label>{t('welcome.apiKey')}<Field type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} required disabled={busy} /></label><Button disabled={busy || !key.trim()}>{t('welcome.connectWorkspace')}</Button></form></details>
   </section></main>;

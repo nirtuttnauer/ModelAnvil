@@ -222,7 +222,6 @@ export const build = {
   'build.startFailed': ['The build could not start.', 'לא ניתן היה להתחיל את הבנייה.', 'No se pudo iniciar la construcción.', 'Der Build konnte nicht starten.'],
   'build.overnight': ['Overnight builds', 'בניות הלילה', 'Construcciones de esta noche', 'Builds über Nacht'],
   'build.overnightIntro': ['Builds from the last day. The ones that need you come first.', 'בניות מהיממה האחרונה. אלה שצריכות אתכם מופיעות ראשונות.', 'Construcciones del último día. Las que te necesitan aparecen primero.', 'Builds des letzten Tages. Was Sie braucht, steht oben.'],
-  'build.openAll': ['Describe a model', 'תארו מודל', 'Describir un modelo', 'Modell beschreiben'],
   'build.line.approve': ['Needs you: check the blind test so it can train.', 'צריך אתכם: בדקו את המבחן העיוור כדי שהאימון יתחיל.', 'Te necesita: revisa la prueba ciega para que pueda entrenar.', 'Braucht Sie: Blindtest prüfen, damit es trainieren kann.'],
   'build.line.failed': ['Stopped: {error}', 'נעצר: {error}', 'Detenido: {error}', 'Gestoppt: {error}'],
   'build.line.step': ['Step {done} of {total}: {title}', 'שלב {done} מתוך {total}: {title}', 'Paso {done} de {total}: {title}', 'Schritt {done} von {total}: {title}'],

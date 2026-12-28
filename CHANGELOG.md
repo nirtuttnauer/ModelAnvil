@@ -8,10 +8,14 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
-- Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (NNN)
+- Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
 
 ### Changed
 
+- The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
+- Home shows one next step and four everyday actions. A build's next step is on the build's own page. (386)
+- Signing in opens Home instead of Fine-tune. (386)
+- Reviewers and viewers can open Models from their menu. They see the models that are there, without the controls to add one. (386)
 - The audit history names who acted in every event: the person, the key and who created it, the connected agent and who connected it, or the worker. Work ModelAnvil does by itself says why. Events from before this say "Not recorded" when nobody was stored, and email addresses show only to administrators. New events hold the ID of a deployment, not its name. In the API, each event has a new `actor` object. (383)
 - A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (382)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
@@ -25,6 +29,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
+- On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
 - A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
 - Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
 - A chat answer through OpenCode that is stopped for taking too long always says so. (374)
@@ -49,6 +55,7 @@ Numbers in parentheses are pull requests.
 
 - A model can learn from its mistakes. Corrections from the Inbox now belong to the model that gave the answer, and the API builds its next version from them: a plan first shows what is new, what stays and which corrections contradict earlier rows, and nothing starts before those are settled. The new version trains on the earlier rows plus the chosen corrections, and is scored against the version that is live, on the same blind test. It never goes live by itself. When a person chooses it, it must answer a test case first, and the name, keys and settings your apps use stay the same. See [Next versions](docs/engineering/next-versions.md). (385)
 - A clean-up service keeps the time limits of reported failures, model memory, measurements, saved answers, app feedback and unfinished uploads. It runs in the desktop app and beside `run_local`, and as the `cleanup` service of the Docker setups. Settings > Privacy and data shows when it last ran and whether that worked. A server with its own setup should run `manage.py run_cleanup --loop` next to the API. A shorter time limit now also applies to failures that are already stored. The first clean-up after this update removes everything that is already past its limit, so raise the limit first to keep measurements and model memory text. Reported failures keep the date they were stored with. (384)
+- The audit history has an event for every decision about a build: start, approve, resume, cancel and put into use, with the teacher and who receives the text. Saved events stay as written; one retention command removes old ones and says so in the history, and `manage.py check_audit_history` checks it. [Audit history](docs/engineering/audit-history.md) says what the history does and does not prove. (390)
 - Every build belongs to one model and has a version number. The API lists your models with each version's score, its test and which one is live, lets you rename a model without changing the name your apps call, and joins two models when you say they are the same. Builds you already have each get their own model and keep their score and deployment. Start a build with `model` to make it the next version; agents can too. (382)
 - A model's passport, model card and details page say who wrote the rows it learned from: a teacher model, a person, or a file whose writer was not recorded, with counts that match the data. Each teacher is named with its provider, exact model, license and limits, and the page and day they were read. Unknown terms are shown as unknown, and older passports still verify. (377)
 - Each teacher shows its terms before a build starts, with a link: its license, whether it may learn from what you send, and whether its terms limit training another model on its answers. (377)

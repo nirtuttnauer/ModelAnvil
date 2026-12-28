@@ -12,8 +12,8 @@ let page: Page;
 
 const screens: { slug: string; title: string | RegExp; name: string }[] = [
   { slug: 'get-started', title: 'Meet a small model, then make it your own.', name: 'get-started' },
-  { slug: 'overview', title: 'Project overview', name: 'overview' },
-  { slug: 'datasets', title: 'Data Lab', name: 'data-lab' },
+  { slug: 'overview', title: 'Home', name: 'overview' },
+  { slug: 'datasets', title: 'Data', name: 'data-lab' },
   { slug: 'models', title: 'Models', name: 'models' },
   { slug: 'training', title: 'Fine-tune', name: 'fine-tune' },
   { slug: 'evaluation', title: 'Evaluate', name: 'evaluate' },
@@ -71,7 +71,7 @@ test('phone layout', async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/#overview');
   await page.reload();
-  await expect(page.locator('#workspace-content').getByRole('heading', { level: 1, name: 'Project overview' })).toBeVisible();
+  await expect(page.locator('#workspace-content').getByRole('heading', { level: 1, name: 'Home' })).toBeVisible();
   await settle(page);
   await expect(page).toHaveScreenshot('overview-phone.png');
 });

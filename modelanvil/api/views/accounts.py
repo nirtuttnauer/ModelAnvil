@@ -9,6 +9,7 @@ from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError as PasswordError
 from django.core.mail import send_mail
 from django.db import IntegrityError, transaction
+from django.db.models import Q
 from django.middleware.csrf import rotate_token
 from django.utils import timezone
 from django.utils.decorators import method_decorator
@@ -19,6 +20,8 @@ from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
 from rest_framework.views import APIView
 
+from modelanvil.builds.models import ModelBuild
+from modelanvil.core.models import AuditEvent
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import (
@@ -36,6 +39,25 @@ ROLE_SUMMARIES = {
     Role.MANAGER: 'Engineer access plus budgets, releases, sharing between projects and project setup.',
     Role.ADMIN: 'Manager access plus teammates, workers, compute and settings.',
 }
+
+
+#: What only the Advanced pages of the app change. Builds, models, data, chat and the inbox leave other records.
+ADVANCED_RECORDS = (
+    'alignment_run', 'improvement_decision', 'release_version', 'serving_endpoint',
+    'labeling_campaign', 'labeling_batch', 'labeling_cycle', 'annotation_task', 'annotation_review', 'annotation_snapshot',
+    'context_recipe', 'context_recipe_version', 'context_experiment', 'knowledge_index', 'knowledge_folder', 'rag_source',
+    'worker_pool', 'budget_policy', 'plugin', 'compute_allocation',
+)
+
+
+def used_advanced_tools(keys):
+    """Whether these API keys or browser sessions changed something with an Advanced tool, going by the audit log."""
+    events = AuditEvent.all_objects.filter(actor_id__in=keys)
+    # The older first-run guide made the sample labels, and a build trains by itself: neither says anything about the person.
+    if events.filter(resource_type__in=ADVANCED_RECORDS).filter(~Q(input_snapshot__has_key='onboarding_sample')).exists():
+        return True
+    trained = {str(run) for run in events.filter(resource_type='training_run', resource_id__isnull=False).values_list('resource_id', flat=True)}
+    return bool(trained - set(ModelBuild.all_objects.filter(training_run__in=trained).values_list('training_run', flat=True)))
 
 
 def can_invite(role):
@@ -97,7 +119,7 @@ class AccountSignUp(APIView):
         data = serializer.validated_data
         if len(data['password']) < 10:
             raise serializers.ValidationError({'password': 'Use at least 10 characters.'})
-        user = User(email=data['email'].lower(), name=data.get('name') or 'My workspace')
+        user = User(email=data['email'].lower(), name=data.get('name') or 'My workspace', advanced_tools=False)
         try:
             validate_password(data['password'], user)
         except PasswordError as exc:
@@ -324,6 +346,36 @@ class AccountAccess(APIView):
         return response
 
 
+class AccountPreferences(APIView):
+    """How the app looks for this person. It never decides what they may do.
+
+    An API key belongs to a program or to nobody in particular, so the browser keeps the choice for it instead."""
+    permission_classes = [permissions.IsAuthenticated]
+
+    @staticmethod
+    def person(request):
+        return request.auth.created_by if getattr(request, 'modelanvil_cookie_auth', False) else None
+
+    def get(self, request):
+        if getattr(request, 'modelanvil_role', None) is None:
+            raise PermissionDenied('A ModelAnvil API key or browser session is required.')
+        person = self.person(request)
+        chosen = person.advanced_tools if person else None
+        keys = ApiKey.objects.filter(created_by=person).values('pk') if person else [request.auth.pk]
+        response = Response({'saved_in': 'account' if person else 'browser', 'advanced_tools': chosen,
+                             'used_advanced_tools': used_advanced_tools(keys) if chosen is None else None})
+        response['Cache-Control'] = 'no-store'
+        return response
+
+    def patch(self, request):
+        person = self.person(request)
+        if person is None:
+            raise PermissionDenied('Sign in with an account to save this choice. With an API key, the browser keeps it.')
+        person.advanced_tools = serializers.BooleanField().run_validation(request.data.get('advanced_tools'))
+        person.save(update_fields=['advanced_tools'])
+        return self.get(request)
+
+
 @method_decorator(csrf_protect, name='dispatch')
 class AccountInviteAccept(APIView):
     authentication_classes = []
@@ -343,7 +395,7 @@ class AccountInviteAccept(APIView):
             with transaction.atomic():
                 Tenant.objects.select_for_update().get(pk=action.tenant_id)
                 consume_action(action)
-                user = User(email=email, name=name or 'Teammate')
+                user = User(email=email, name=name or 'Teammate', advanced_tools=False)
                 apply_password(user, password)
                 user.save()
                 membership = Membership.objects.create(tenant=action.tenant, user=user, role=action.role)

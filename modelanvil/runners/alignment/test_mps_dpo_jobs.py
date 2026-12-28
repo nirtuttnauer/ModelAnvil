@@ -2,6 +2,7 @@
 from datetime import timedelta
 import io
 import hashlib
+from contextlib import nullcontext
 import json
 import uuid
 from unittest.mock import patch
@@ -115,15 +116,17 @@ class DPOJobControlsTests(TestCase):
             from modelanvil.core.models import AuditEvent
             other = Project.objects.create(tenant_id=self.tenant.pk, team=self.project.team, slug='other-review', name='Other')
             audit = AuditEvent.all_objects.get(tenant_id=self.tenant.pk, action='preferences.register', resource_id=reviewed.artifact_id)
-            AuditEvent.all_objects.filter(pk=audit.pk).update(project_id=other.pk)
-            with self.assertRaisesRegex(ValueError, 'review'): mps_dpo._preferences(reviewed, self.tenant.pk, self.project.pk)
-            AuditEvent.all_objects.filter(pk=audit.pk).update(project_id=self.project.pk)
-
             forged = Artifact.all_objects.create(tenant_id=self.tenant.pk, project=self.project,
                 storage_location_id='local', object_key=f'forged/{uuid.uuid4()}.json', sha256=reviewed.sha256,
                 byte_size=len(raw), media_type='application/json')
             upload_staged_artifact(forged, io.BytesIO(raw), backend=artifact_storage_backend())
             with self.assertRaisesRegex(ValueError, 'review'): mps_dpo._preferences(forged, self.tenant.pk, self.project.pk)
+            # A review recorded in another project does not count here either.
+            for project, accepted in ((other, False), (self.project, True)):
+                AuditEvent.all_objects.create(tenant_id=self.tenant.pk, project_id=project.pk, action=audit.action, resource_type=audit.resource_type,
+                    resource_id=forged.artifact_id, actor_id=audit.actor_id, actor_kind=audit.actor_kind, input_snapshot=audit.input_snapshot)
+                with nullcontext() if accepted else self.assertRaisesRegex(ValueError, 'review'):
+                    mps_dpo._preferences(forged, self.tenant.pk, self.project.pk)
 
     def test_gpu_settings_reject_unknown_algorithms_options_and_unsafe_numbers(self):
         for options in ({}, {'budget_policy_id': 'x', 'learning_rate': .05},
