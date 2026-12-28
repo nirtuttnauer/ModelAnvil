@@ -175,7 +175,8 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, o
         <li>{t('build.how.range')}</li>
         <li>{t('build.how.limits')}</li>
       </ul></Disclosure>
-      {next ? null : build.result.deployment && live === false ? <p className="muted">{t('built.wasLive', { name: build.result.deployment })}</p>
+      {/* A next version has its own choice below, also when it could only be compared with the base model. */}
+      {next || build.decision ? null : build.result.deployment && live === false ? <p className="muted">{t('built.wasLive', { name: build.result.deployment })}</p>
         : build.result.deployment ? (!live || usedAnyway) && <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>
           {/* The page of the model already says which version is live. */}
           {!live && t('build.deployed', { name: build.result.deployment })} {usedAnyway && t('build.usedAnyway', { outcome: t(`build.verdict.${usedAnyway}` as MessageKey) })}</span></Notice>

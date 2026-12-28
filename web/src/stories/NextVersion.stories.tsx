@@ -164,3 +164,31 @@ export const LiveVersionChanged: Story = { ...shown(finished('better', choice({ 
   await expect(canvas.getByRole('button', { name: 'Compare again' })).toBeEnabled();
   await expect(canvas.queryByRole('button', { name: 'Use version 3' })).toBeNull();
 } };
+
+/** Far better than the base model and level with the live version: the result names the version it was compared with, and a person can still switch. */
+export const LevelWithLive: Story = { ...shown((() => {
+  const build = finished('no_clear_difference'), evaluation = { ...build.result.evaluation!, base_passed: 0, base_score: 0, base_range: { lower: 0, upper: 0.09 } };
+  return { ...build, evaluation, result: { ...build.result, evaluation } };
+})()), beforeEach({ msw }) {
+  used.length = 0;
+  msw.use(http.post('/api/v1/model-builds/:id/use/', async ({ request }) => { used.push(await request.json()); return HttpResponse.json(finished('no_clear_difference', choice({ live: true, live_version: 3 }))); }));
+}, play: async ({ canvas }) => {
+  await expect(canvas.getByText('No clear difference from version 2')).toBeVisible();
+  await expect(canvas.queryByText(/Held back/)).toBeNull();
+  await userEvent.click(canvas.getByRole('button', { name: 'Use version 3' }));
+  await expect(canvas.getByText('The blind test does not show that this version is better.')).toBeVisible();
+  await userEvent.click(canvas.getByRole('button', { name: 'Use version 3 anyway' }));
+  await expect(await canvas.findByText(/Version 3 is live as "support-tickets"/)).toBeVisible();
+  await expect(used).toEqual([{ outcome: 'no_clear_difference' }]);
+} };
+
+/** The live version was deleted, so only the base model was left to compare with. There is still one choice, not two. */
+export const OnlyTheBaseModelLeft: Story = { ...shown((() => {
+  const build = finished('no_clear_difference', choice({ live_version: null, something_live: false })), { compared_passed, compared_score, compared_range, against_version, ...rest } = build.result.evaluation!;
+  const evaluation = { ...rest, against: 'base' as const };
+  return { ...build, evaluation, result: { ...build.result, evaluation, cases: [] } };
+})()), play: async ({ canvas }) => {
+  await expect(canvas.queryByText(/Held back/)).toBeNull();
+  await expect(canvas.queryByRole('button', { name: 'Use it anyway' })).toBeNull();
+  await expect(canvas.getByRole('button', { name: 'Use version 3' })).toBeEnabled();
+} };
