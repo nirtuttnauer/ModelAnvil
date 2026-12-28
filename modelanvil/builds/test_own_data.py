@@ -212,6 +212,12 @@ class CheckTests(SimpleTestCase):
         empty = self.found(items=[(message(n), '') for n in range(20)])
         self.assertEqual((list(empty), empty['no_answers']['severity'], empty['no_answers']['count']), (['no_answers'], 'blocking', 20))
 
+    def test_a_conversation_is_left_out(self):
+        manifest = prepared(self.base)
+        manifest['rows'][4]['blocks'] += [{'type': 'text', 'role': 'user', 'text': 'and one more thing'}, {'type': 'text', 'role': 'assistant', 'text': 'bugs'}]
+        found = own_data.checks(own_data.examine(manifest, spec_for()), spec_for())
+        self.assertEqual([(item['code'], item['count'], item['rows']) for item in found], [('conversation', 1, [5])])
+
     def test_contradicting_rows_come_side_by_side(self):
         pair = self.found([(message(900), 'bugs'), (message(900), 'other')])['contradiction']
         self.assertEqual([[shown['answer'] for shown in group] for group in pair['examples']], [['bugs', 'other']])
