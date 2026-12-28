@@ -250,11 +250,30 @@ def similarity(a, b):
     return shared / (len(first) + len(second) - shared)
 
 
-def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=()):
+def same_words(a, b):
+    """The same message once case, spacing and punctuation are ignored."""
+    first, second = re.findall(r'\w+', a.casefold()), re.findall(r'\w+', b.casefold())
+    return first == second if first or second else a.strip() == b.strip()
+
+
+def is_copy(a, b):
+    """Whether one message repeats the other, exactly or nearly."""
+    return same_words(a, b) or similarity(a, b) >= NEAR_COPY
+
+
+def _copied(message, examples, others):
+    """The kept example, or the message kept elsewhere, that this message repeats."""
+    kept = (e['input'] for e in examples if e['status'] == 'verified')
+    return next((other for other in (*kept, *others) if is_copy(message, other)), None)
+
+
+def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), taken=lambda: ()):
     """Return ``{'dimensions', 'examples'}``. Each example: input, answer, target, dimension, value, status, verdicts, rewritten.
 
     ``dimensions`` and ``done`` carry on an interrupted run: the plan is the same for the same seed, so writing
     starts after the examples already there. ``progress(done, examples, dimensions)`` hands over what to save.
+    ``taken()`` returns messages kept elsewhere, such as the blind test's: a near-copy of one is dropped like any other,
+    and the teacher never sees them, because a person may have written them.
     """
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
@@ -270,13 +289,15 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
         if cancelled():
             break
         example = {**cell, 'input': '', 'answer': '', 'status': 'rejected', 'verdicts': [], 'rewritten': False}
-        previous, objections = '', []
+        previous, objections, others = '', [], list(taken())
         for attempt in range(2):
             message = clean_message(chat(generator_messages(brief, cell, objections, previous), 96, 0.9))
-            copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+            copy = _copied(message, examples, others)
             if copy and attempt == 0:
-                message = clean_message(chat(generator_messages(brief, cell, avoid=copy['input']), 96, 0.9))
-                copy = next((e for e in examples if e['status'] == 'verified' and similarity(message, e['input']) >= NEAR_COPY), None)
+                # The teacher is only shown its own message. One kept elsewhere may be a person's words, and the teacher may be an outside service.
+                own = copy if any(e['input'] == copy for e in examples) else ''
+                message = clean_message(chat(generator_messages(brief, cell, avoid=own), 96, 0.9))
+                copy = _copied(message, examples, others)
             if not message or copy:
                 example.update(input=message, status='repeat' if copy else 'failed')
                 break
@@ -327,6 +348,8 @@ def extra_cell(dimensions, brief, examples, seed):
     most as many extra attempts as the plan had. A label that has never once passed in
     twice its share is given up on: this teacher cannot write or recognise it.
     """
+    if brief.get('fill'):
+        return _missing_cell(dimensions, brief, examples, seed)
     if brief['mode'] != 'label' or len(examples) >= 2 * brief['count']:
         return None
     share = max(1, brief['count'] // len(brief['labels']))
@@ -343,6 +366,25 @@ def extra_cell(dimensions, brief, examples, seed):
     rng = random.Random(f'{seed}:{len(examples)}')
     dimension = rng.choice(dimensions)
     return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': label}
+
+
+def _missing_cell(dimensions, brief, examples, seed):
+    """One more try at a target that is short of its exact share, for a blind test, whose size decides what it can show.
+
+    Stops at three times the planned attempts, and gives up on a target that has never passed in twice its share."""
+    if len(examples) >= 3 * brief['count']:
+        return None
+    short = {}
+    for target, share in quotas(brief, brief['count']).items():
+        tried = [e for e in examples if e['target'] == target]
+        kept = sum(e['status'] == 'verified' for e in tried)
+        if kept < share and (kept or len(tried) < 2 * share):
+            short[target] = share - kept
+    if not short:
+        return None
+    rng = random.Random(f'{seed}:{len(examples)}')
+    dimension = rng.choice(dimensions)
+    return {'dimension': dimension['name'], 'value': rng.choice(dimension['values']), 'target': max(short, key=short.get)}
 
 
 def training_floor(brief):

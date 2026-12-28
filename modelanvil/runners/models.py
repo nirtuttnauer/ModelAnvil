@@ -448,6 +448,9 @@ class EvaluationSuiteVersion(TenantContextModel):
     scorer_config = models.JSONField(default=dict, blank=True)
     judge_config = models.JSONField(default=dict, blank=True)
     protected_role = models.CharField(max_length=64, default="protected_eval")
+    # Set on approved blind tests of model builds (modelanvil/builds/fixed_tests.py), whose cases never change again.
+    digest = models.CharField(max_length=71, blank=True, default="")
+    origin = models.JSONField(default=dict, blank=True)  # the model, job and approval the test came from
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=("suite", "revision_no"), name="eval_suite_version_uniq")]
@@ -457,6 +460,9 @@ class EvaluationSuiteVersion(TenantContextModel):
             self.project = self.suite.project
         if isinstance(self.cases, list):
             self.cases_count = len(self.cases)
+        saved = type(self).all_objects.filter(pk=self.pk).exclude(digest="").first() if self.pk else None
+        if saved and any(getattr(saved, name) != getattr(self, name) for name in ("cases", "digest", "origin", "scorer_type", "scorer_config", "suite_id", "revision_no")):
+            raise ValidationError("An approved blind test does not change. Approve the edited test as a new version.")
         super().save(*args, **kwargs)
 
     def __str__(self) -> str:

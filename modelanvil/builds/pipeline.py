@@ -1,4 +1,4 @@
-"""Carry a model build through its steps without clicks: write, hold out, approve, train, evaluate, package, deploy.
+"""Carry a model build through its steps without clicks: blind test, approve, write, train, evaluate, package, deploy.
 
 Each step is an ordinary public API call made in-process on behalf of the person who started the build (the same
 dispatcher the agent tools use), so roles, project limits, budgets, preflight and audit all apply unchanged. The
@@ -6,6 +6,10 @@ build holds its own short-lived API key for that, created when the build starts 
 
 ``advance(build)`` does one unit of work and returns. A runner (``manage.py run_model_builds``) calls it in a loop;
 reading a build also advances the cheap polling steps, so a build moves while someone is watching even without one.
+
+The blind test is written first. While it waits for a person, the runner writes the training examples; it never trains
+before the test is approved. From the moment the test is open it belongs to people, so a runner's saves (``_store``)
+leave the test and its approval alone.
 """
 from __future__ import annotations
 
@@ -24,13 +28,15 @@ from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
-from modelanvil.builds import teacher
+from modelanvil.builds import blind_test, fixed_tests, teacher
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 
 log = logging.getLogger(__name__)
 CLAIM = timedelta(minutes=10)
 KEY_LIFETIME = timedelta(days=3)
-HEAVY = ('write', 'evaluate')
+HEAVY = ('test', 'write', 'evaluate')
+# Fields that people change through the API while a runner may be working on the same build.
+PEOPLES = ('test_cases', 'removed_cases', 'approved_at', 'approved_by', 'test_version_id')
 # A connected provider that times out or rate-limits is asked again after these waits before the build gives up.
 RETRY_SECONDS = (2, 15, 60)
 # An unclaimed build that a runner has not touched for this long has no runner.
@@ -38,8 +44,10 @@ STALLED_AFTER = timedelta(seconds=60)
 # Refusals that say the GPU can't hold or run the model, so the CPU is worth trying. Anything else would fail there too.
 GPU_REFUSED = re.compile(r'could not load or generate|memory|non-finite|\bGPU\b|\bMPS\b|\bCUDA\b|\bdevice\b', re.I)
 ON_CPU = ' The GPU could not run it, so it runs on the CPU, which is slower.'
+PLAN_SEED = 7
+TEST_SEED = 500_000  # keeps the blind test's plan and samples apart from the training examples'
 SEEDS_PER_EXAMPLE = 8  # more sampled calls than one example can make, so a resumed run never repeats a seed
-TITLES = {'write': 'Write examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
+TITLES = {'test': 'Write the blind test', 'write': 'Write training examples', 'hold_out': 'Hold out a blind test', 'approve': 'Approve test cases', 'train': 'Train',
           'evaluate': 'Score against the base model', 'package': 'Package', 'deploy': 'Deploy'}
 
 OUTCOME_WORDS = {BETTER: 'Better than the base model', WORSE: 'Worse than the base model',
@@ -63,6 +71,13 @@ class Paused(Exception):
 def is_busy(exc):
     """Whether a refused call only means the device or the model slot is taken right now (device_admission, inference)."""
     return 'is busy' in f'{exc.message} {exc.details or ""}'
+
+
+def use_version(build, version):
+    """Give a new build a fixed test instead of letting the teacher write one. With review on, a person can still change it,
+    which makes a new version; without, the approval it already has counts."""
+    build.test_version, build.test_cases = version, fixed_tests.cases_of(version)
+    _next(build, 'test', 'skipped', f'Uses version {version.revision_no} of "{version.suite.name}": {version.cases_count} cases.')
 
 
 def initial_steps(task):
@@ -224,11 +239,42 @@ def _mark(build, step_id, state, note=None):
 
 def _next(build, step_id, state='done', note=None):
     _mark(build, step_id, state, note)
-    index = STEPS.index(step_id)
-    if index + 1 < len(STEPS):
-        build.step = STEPS[index + 1]
+    # The build's own order, not STEPS. Steps that were done ahead, while the test waited for approval, are passed over.
+    after = build.steps[[item['id'] for item in build.steps].index(step_id) + 1:]
+    following = next((item['id'] for item in after if item['state'] not in ('done', 'skipped')), None)
+    if following:
+        build.step = following
     else:
         _finish(build, 'completed')
+
+
+def approve(build):
+    """Pass the approval step of a build whose test a person approved."""
+    build.status = 'running'
+    _next(build, 'approve', note='Approved.')
+
+
+def _store(build, fields=None):
+    """Save a runner's work without undoing what people did meanwhile: edits to an open test, its approval, a cancel."""
+    with transaction.atomic():
+        row = ModelBuild.all_objects.select_for_update().only('status', *PEOPLES).filter(pk=build.pk).first()
+        if row is None or (row.status == 'cancelled' and build.status != 'cancelled'):
+            return
+        if row.status == 'waiting' or row.approved_at:
+            approved_now = row.approved_at and not build.approved_at
+            for name in PEOPLES:
+                setattr(build, name, getattr(row, name))
+            if approved_now and build.status == 'waiting' and build.step == 'approve':
+                approve(build)
+        build.save(update_fields=[*fields, 'status', 'step', 'steps', 'updated_at'] if fields else None)
+
+
+def work_step(build):
+    """The step there is work on, or None while nothing can be done before a person approves the test."""
+    if build.status != 'waiting' or build.step != 'approve' or build.approved_at:
+        return build.step
+    write = next((item for item in build.steps if item['id'] == 'write'), None)
+    return 'write' if write and write['state'] not in ('done', 'skipped') else None
 
 
 def _finish(build, status, error=''):
@@ -290,52 +336,131 @@ def pick_teacher(ctx, build):
     return str(choice['id']), note
 
 
-def step_write(build, ctx):
+def _cancelled(build):
+    return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
+
+
+def _write(build, ctx, step, field, brief, *, seed, taken=lambda: (), pause=lambda: False):
+    """Let the teacher write one set of examples into ``build.<field>``, saving after each. Returns whether it is complete.
+
+    Every finished example is saved, so a build that was paused or restarted carries on after the last one."""
     model, warning = pick_teacher(ctx, build)
     build.teacher_model = model
     if warning:
         build.result = {**build.result, 'teacher_warning': warning}
-        build.save(update_fields=['result', 'updated_at'])
-    warning = build.result.get('teacher_warning', '')
     if not build.result.get('dimensions'):
-        _mark(build, 'write', 'running', 'The teacher model is planning how requests vary.')
-    build.save(update_fields=['teacher_model', 'steps', 'updated_at'])
+        _mark(build, step, 'running', 'The teacher model is planning how requests vary.')
+    _store(build, ['teacher_model', 'result'])
+    place, stopped = {'device': gpu_for(ctx, model)}, []
 
     def progress(done, examples, dimensions):
         verified = sum(e['status'] == 'verified' for e in examples)
         planned = brief['count']
-        extra = ' Writing more for the labels that are short.' if done > planned else ''
-        _mark(build, 'write', 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}{ON_CPU if place.get("moved") else ""}')
-        build.examples = examples
+        extra = ' Writing more to replace the ones that were dropped.' if done > planned else ''
+        _mark(build, step, 'running', f'{done} of {max(done, planned)} written, {verified} kept.{extra}{ON_CPU if place.get("moved") else ""}')
+        setattr(build, field, examples)
         build.result = {**build.result, 'dimensions': dimensions}
-        build.save(update_fields=['examples', 'result', 'steps', 'updated_at'])
+        _store(build, [field, 'result'])
 
-    def cancelled():
-        return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
+    def stop():
+        if _cancelled(build) or pause():
+            stopped.append(True)
+        return bool(stopped)
 
-    brief = brief_for(build.spec)
-    place = {'device': gpu_for(ctx, model)}
+    done = getattr(build, field)
     try:
-        # Every finished example is saved, so a build that was paused or restarted carries on after the last one.
-        chat = chat_with(ctx, model, seed=build_seed(build) + SEEDS_PER_EXAMPLE * len(build.examples),
-                         place=place, beat=lambda: _renew(build))
-        written = teacher.write_examples(brief, chat, progress=progress, cancelled=cancelled,
-                                         dimensions=build.result.get('dimensions'), done=build.examples)
+        chat = chat_with(ctx, model, seed=build_seed(build) + seed + SEEDS_PER_EXAMPLE * len(done), place=place, beat=lambda: _renew(build))
+        written = teacher.write_examples(brief, chat, seed=PLAN_SEED + seed, progress=progress, cancelled=stop,
+                                         dimensions=build.result.get('dimensions'), done=done, taken=taken)
     except teacher.TeacherError as exc:
         raise StepError(str(exc)) from None
-    build.examples = written['examples']
-    kept = [e for e in build.examples if e['status'] == 'verified']
-    if len(kept) < 8:
-        raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
-    short = teacher.short_labels(brief, build.examples)
+    setattr(build, field, written['examples'])
+    return not stopped
+
+
+def _check_labels(brief, examples, warning):
+    """Stop before spending time on a lopsided set: training on it teaches one answer to everything."""
+    short = teacher.short_labels(brief, examples)
     if short:
-        # Training on a lopsided set teaches one answer to everything, so stop before spending time on it.
         counts = ', '.join(f'{label}: {count}' for label, count in short.items())
         least = teacher.least_per_label(brief)
         raise StepError(f'Too few examples passed review for some labels ({counts}; at least {least} each are needed). A model trained on '
                         f'these would give the same answer to everything. Connect a stronger teacher model, or describe how the labels differ. {warning}'.strip())
-    note = f'{len(kept)} of {len(build.examples)} examples passed both reviewers.'
-    _next(build, 'write', note=f'{note} {warning}'.strip())
+
+
+def step_test(build, ctx):
+    """The blind test, before anything else: only its own cases, so a person can check them minutes after the start."""
+    brief = {**brief_for(build.spec), 'count': build.spec['test_cases'], 'test': 0, 'fill': True}
+    if not _write(build, ctx, 'test', 'test_examples', brief, seed=TEST_SEED):
+        return
+    warning = build.result.get('teacher_warning', '')
+    _check_labels(brief, build.test_examples, warning)
+    kept = [e for e in build.test_examples if e['status'] == 'verified'][:brief['count']]
+    if not kept:
+        raise StepError('No case for the blind test passed review. Try a stronger teacher model or a clearer description.')
+    build.test_cases = blind_test.numbered([{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in kept])
+    short = '' if len(kept) >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
+    _next(build, 'test', note=f'{len(kept)} cases, from {len(build.test_examples)} written. {warning}'.strip() + short)
+
+
+def _another_test_is_due(build):
+    """Whether a build that started later still needs its test, which a person may be waiting for at the computer."""
+    return ModelBuild.all_objects.filter(status__in=('queued', 'running'), step='test').exclude(pk=build.pk).exists()
+
+
+def step_write(build, ctx):
+    apart = _tests_first(build)  # older builds write the blind test's examples here too
+    brief = brief_for(build.spec)
+    if apart:
+        brief = {**brief, 'count': build.spec['examples'], 'test': 0}
+
+    def taken():
+        return fixed_tests.kept_apart(ModelBuild.all_objects.get(pk=build.pk)) if apart else ()
+
+    if not _write(build, ctx, 'write', 'examples', brief, seed=0, taken=taken, pause=(lambda: _another_test_is_due(build)) if apart else (lambda: False)):
+        return  # cancelled, or another build's test goes first; this one carries on after it
+    warning = build.result.get('teacher_warning', '')
+    kept = [e for e in build.examples if e['status'] == 'verified']
+    if len(kept) < 8:
+        raise StepError(f'Only {len(kept)} examples passed review; at least 8 are needed. Try a stronger teacher model or a clearer description.')
+    _check_labels(brief, build.examples, warning)
+    note = f'{len(kept)} of {len(build.examples)} examples passed both reviewers. {warning}'.strip()
+    if apart:
+        train = teacher.balanced(kept) if brief['mode'] == 'label' else kept
+        for example in build.examples:
+            example['split'] = 'train' if any(example is t for t in train) else 'dropped'
+    if build.step == 'write':
+        _next(build, 'write', note=note)
+    else:  # written ahead: the test still waits for a person
+        _mark(build, 'write', 'done', f'{note} Training starts once the blind test is approved.')
+
+
+def _tests_first(build):
+    return any(item['id'] == 'test' for item in build.steps)
+
+
+def keep_test_apart(build):
+    """Take training examples that repeat a blind case out of training: people may have corrected or added cases since
+    they were written, and a fixed test of an earlier build may score this model again. Returns how many were taken out."""
+    cases, count = fixed_tests.kept_apart(build), 0
+    for example in build.examples:
+        if example.get('split') == 'train' and any(teacher.is_copy(example['input'], case) for case in cases):
+            example['split'], count = 'dropped', count + 1
+    return count
+
+
+def test_ready_at(build):
+    """When the blind test is expected to be ready for a person, while it is being written; None otherwise."""
+    if build.step != 'test' or build.status not in ('queued', 'running') or not _tests_first(build):
+        return None
+    now, planned = timezone.now(), build.spec['test_cases']
+    started = parse_datetime(_step(build, 'test')['started_at'] or '') if _step(build, 'test')['started_at'] else None
+    done = len(build.test_examples)
+    kept = sum(e['status'] == 'verified' for e in build.test_examples)
+    if started and done >= 5 and kept:  # enough to go by this build's own pace, dropped cases included
+        return now + (now - started) * max(0, planned - kept) / kept
+    minutes = (build.plan.get('writing') or {}).get('test_minutes') or [planned / 6, planned / 3]
+    return max(now, (started or now) + timedelta(minutes=minutes[1]))
 
 
 def writing_pace(project_id):
@@ -354,18 +479,18 @@ def step_hold_out(build, ctx):
     train = teacher.balanced(train) if build.spec['task'] in ('classification', 'guardrail') else train
     for example in build.examples:
         example['split'] = 'test' if any(example is t for t in test) else 'train' if any(example is t for t in train) else 'dropped'
-    build.test_cases = [{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in test]
+    build.test_cases = blind_test.numbered([{'input': e['input'], 'expected': e['answer'], 'target': e['target'], 'author': 'teacher'} for e in test])
     short = '' if len(test) >= DECISIVE_CASES else f' Fewer than {DECISIVE_CASES} cases cannot show which model is better.'
     _next(build, 'hold_out', note=f'{len(test)} examples set aside for the blind test; {len(train)} for training.{short}')
 
 
 def step_approve(build, ctx):
     if build.review == 'skip':
-        _next(build, 'approve', 'skipped', 'Review was skipped when the build started.')
+        _next(build, 'approve', 'skipped', 'The test was approved before.' if build.test_version_id else 'Review was skipped when the build started.')
     elif build.approved_at:
-        _next(build, 'approve', note='Approved.')
+        approve(build)
     else:
-        _mark(build, 'approve', 'waiting', f'Check the {min(10, len(build.test_cases))} test cases, then approve.')
+        _mark(build, 'approve', 'waiting', 'Check the blind test cases, then approve.' + (' Training examples are written meanwhile.' if _tests_first(build) else ''))
         build.status = 'waiting'
 
 
@@ -384,11 +509,17 @@ def step_train(build, ctx):
     from modelanvil.agent_access.tools import ToolError
     try:
         if not build.dataset_revision:
+            removed = keep_test_apart(build)
+            if removed:
+                build.result = {**build.result, 'kept_out_of_training': removed}
             train = [e for e in build.examples if e.get('split') == 'train']
+            if len(train) < 8:
+                raise StepError(f'Only {len(train)} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
             uploaded = tools.upload_dataset(ctx, {'name': dataset_name(build), 'content': teacher.training_jsonl(train),
                                                   'validation_percent': 10, 'test_percent': 0})
             build.dataset_revision = uploaded['revision']['id']
-            _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.')
+            _mark(build, 'train', 'running', f'Dataset ready with {uploaded["revision"].get("row_count")} examples.'
+                  + (f' {removed} that repeated a blind test case were left out.' if removed else ''))
             return
         if not build.training_run:
             started = tools.start_fine_tune(ctx, {'dataset_revision': build.dataset_revision})
@@ -629,7 +760,7 @@ def use_anyway(build, *, actor):
     return item
 
 
-RUN = {'write': step_write, 'hold_out': step_hold_out, 'approve': step_approve, 'train': step_train,
+RUN = {'test': step_test, 'write': step_write, 'hold_out': step_hold_out, 'approve': step_approve, 'train': step_train,
        'evaluate': step_evaluate, 'package': step_package, 'deploy': step_deploy}
 
 
@@ -643,7 +774,9 @@ def resume(build, *, user=None, role=None):
     if build.step == 'train':
         build.training_run = ''  # the failed run stays on Fine-tune; the dataset is used again
     build.status, build.error, build.finished_at, build.claimed_until = 'running', '', None, None
-    _step(build, build.step).update(state='pending', note='', started_at=None, finished_at=None)
+    for item in build.steps:
+        if item['id'] == build.step or item['state'] == 'failed':  # examples written ahead can fail while the test waits
+            item.update(state='pending', note='', started_at=None, finished_at=None)
     build.save()
 
 
@@ -654,7 +787,8 @@ def claim(build_pk, *, heavy=True):
         build = ModelBuild.all_objects.select_for_update().filter(pk=build_pk).first()
         if build is None or build.status not in ACTIVE or (build.claimed_until and build.claimed_until > now):
             return None
-        if not heavy and build.step in HEAVY:
+        step = work_step(build)
+        if step is None or (not heavy and step in HEAVY):
             return None
         build.claimed_until = now + CLAIM
         build.save(update_fields=['claimed_until'])
@@ -677,46 +811,43 @@ def advance(build_pk, *, heavy=True):
     build = claim(build_pk, heavy=heavy)
     if build is None:
         return None
-    if build.status == 'waiting' and build.step == 'approve' and not build.approved_at:
-        ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
-        return None
-    def cancelled():
-        return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
+    step = work_step(build)  # not always build.step: training examples are written while the test waits for approval
 
     paused = False
     try:
         build.started_at = build.started_at or timezone.now()
-        build.status = 'running'
+        if step == build.step:
+            build.status = 'running'
         extend_key(build)
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
-        with keep_loaded() if build.step in HEAVY else nullcontext():
-            RUN[build.step](build, context_for(build))
+        with keep_loaded() if step in HEAVY else nullcontext():
+            RUN[step](build, context_for(build))
     except (KeyboardInterrupt, SystemExit):
         # The runner is being stopped. Let go of the build so the next runner need not wait out the claim.
         ModelBuild.all_objects.filter(pk=build.pk).update(claimed_until=None)
         raise
     except Paused:
         paused = True
-        _mark(build, build.step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
+        _mark(build, step, 'running', 'This computer is busy with another model. The build carries on by itself when it is free.')
     except (StepError, ToolError) as exc:
         # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
         # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
-        message = str(exc) if isinstance(exc, StepError) else f'{TITLES[build.step]} failed: {exc.message}'
-        if not cancelled():
-            _mark(build, build.step, 'failed', message)
+        message = str(exc) if isinstance(exc, StepError) else f'{TITLES[step]} failed: {exc.message}'
+        if not _cancelled(build):
+            _mark(build, step, 'failed', message)
             _finish(build, 'failed', message)
     except Exception:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
-        if not cancelled():
+        if not _cancelled(build):
             log.exception('model build %s failed on %s', build.build_id, build.step)
-            message = f'ModelAnvil hit an internal error on the "{TITLES[build.step]}" step.'
-            _mark(build, build.step, 'failed', message)
+            message = f'ModelAnvil hit an internal error on the "{TITLES[step]}" step.'
+            _mark(build, step, 'failed', message)
             _finish(build, 'failed', message)
-    if build.status != 'cancelled' and cancelled():
-        _mark(build, build.step, 'skipped', 'Cancelled.')
+    if build.status != 'cancelled' and _cancelled(build):
+        _mark(build, step, 'skipped', 'Cancelled.')
         _finish(build, 'cancelled')
         stop_training(build)  # the cancel may have come while this step was queueing the training
     build.claimed_until = None
-    build.save()
+    _store(build)
     # A paused build did nothing, so the runner waits its usual interval instead of coming straight back.
     return None if paused else build
 
@@ -724,7 +855,9 @@ def advance(build_pk, *, heavy=True):
 def run_due(*, limit=20, heavy=True):
     """Advance every active build once. Returns how many did work."""
     done = 0
-    for pk in ModelBuild.all_objects.filter(status__in=ACTIVE).order_by('created_at').values_list('pk', flat=True)[:limit]:
+    active = list(ModelBuild.all_objects.filter(status__in=ACTIVE).order_by('created_at').values_list('pk', 'step')[:limit])
+    # Blind tests first: a person may be waiting at the computer for one, and nobody waits for the rest.
+    for pk, _ in sorted(active, key=lambda item: item[1] != 'test'):
         if advance(pk, heavy=heavy) is not None:
             done += 1
     return done
