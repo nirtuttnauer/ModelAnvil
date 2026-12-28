@@ -16,7 +16,7 @@ const MarkdownResponse = lazy(() => import('../shared/MarkdownResponse').then(mo
  * downloading or ready to install, the result of the last update, a newer
  * release for a server install, or a page that is older than its server.
  */
-export function UpdateBanner({ token }: { token: string }) {
+export function UpdateBanner({ token, onDesktop }: { token: string; onDesktop?(): void }) {
   const [status, setStatus] = useState<UpdateStatus | null>(null);
   const [dismissed, setDismissed] = useState<string[]>(() => dismissedVersions());
   const [notesOpen, setNotesOpen] = useState(false);
@@ -30,7 +30,7 @@ export function UpdateBanner({ token }: { token: string }) {
     const controller = new AbortController();
     // Best effort: an older server or an offline install shows nothing.
     apiRequest<UpdateStatus>('/api/v1/updates/?cached=1', token, { signal: controller.signal }, 'organization')
-      .then(value => { if (!controller.signal.aborted) setStatus(value); })
+      .then(value => { if (!controller.signal.aborted) { setStatus(value); if (value.desktop) onDesktop?.(); } })
       .catch(() => undefined);
     return () => controller.abort();
   }, [token, tick]);

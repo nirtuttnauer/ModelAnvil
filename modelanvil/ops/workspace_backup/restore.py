@@ -82,9 +82,13 @@ def _build(store: Store, manifest: dict, keys: dict[str, str], work: Path, deskt
 
     progress('restore', 0, total)
     extract_database(store, manifest, work / 'modelanvil.db', advance, stop)
+    storage = work / 'storage' / 'artifacts'
     for entry in manifest['files']:
+        target = storage.joinpath(*entry['path'].split('/'))
+        if not target.resolve().is_relative_to(storage.resolve()):
+            raise BackupError(f'This backup has a file with an unsafe name ({entry["path"][:120]!r}), so it was refused.')
         blocks, verify = verified_object(store, entry, advance, stop)
-        write_private(work.joinpath('storage', 'artifacts', *entry['path'].split('/')), blocks, verify=verify)
+        write_private(target, blocks, verify=verify)
     for name, location in create.SECRET_FILES.items():
         if name in keys:
             write_private(work / location, [keys[name].encode()])
