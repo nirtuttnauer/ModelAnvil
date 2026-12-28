@@ -25,6 +25,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Pages no longer load with parts missing on a busy computer when the local web server was started by a script other than `manage.py`. It kept only 10 connections waiting and macOS refused the next one; every start now keeps up to 128. (PRNUM)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
 - On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
 - A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
