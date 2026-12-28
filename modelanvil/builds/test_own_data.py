@@ -353,6 +353,20 @@ class OwnBuildTests(TestCase):
         self.assertTrue(LineageEdge.all_objects.filter(relation='build_training_rows').exists())
         self.deploy.assert_called_once()
 
+    def test_a_build_that_stopped_while_its_dataset_was_prepared_can_carry_on(self):
+        build_id = self.start(self.upload()['id'])['build_id']
+        real = tools.Context.ok
+
+        def fails(ctx, method, path, *args, **options):
+            if path.endswith('/prepare/'):
+                raise tools.ToolError('Preparing the dataset failed.')
+            return real(ctx, method, path, *args, **options)
+        with patch.object(tools.Context, 'ok', fails):
+            self.assertEqual(self.run_build(build_id, self.models(), until='failed').step, 'train')
+        self.post(f'model-builds/{build_id}/resume', {})
+        self.run_build(build_id, self.models())
+        self.assertTrue(self.trained_on.dataset.name.endswith('(training rows 2)'))
+
     def test_no_chat_model_is_needed_when_labels_are_full(self):
         """``pick_teacher`` is the real one and no chat model exists, so asking for a teacher would fail the build."""
         with patch.object(pipeline, 'pick_teacher', side_effect=AssertionError('a teacher was asked for')):
