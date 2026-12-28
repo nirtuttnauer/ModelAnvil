@@ -72,6 +72,7 @@ export const workspaceResponses: Record<string, unknown> = {
   '/api/v1/health/': { status: 'ok' },
   '/api/v1/system/resources/': catalogs['/api/v1/system/resources/'],
   '/api/v1/accounts/access/': { role: 'engineer' },
+  '/api/v1/accounts/preferences/': { saved_in: 'account', advanced_tools: true, used_advanced_tools: null },
   '/api/v1/capability-ledger/': { generated_tokens: 32 },
   '/api/v1/tenants/': catalogs['/api/v1/tenants/'].results,
   '/api/v1/teams/': catalogs['/api/v1/teams/'].results,

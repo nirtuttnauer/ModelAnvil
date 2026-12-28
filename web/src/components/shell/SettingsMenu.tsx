@@ -4,6 +4,7 @@ import { Button } from '../ui';
 import { Menu, MenuSection } from '../primitives';
 import { ThemeControl } from './ThemeControl';
 import { BuildNotices } from './BuildNotices';
+import { AdvancedToolsSwitch } from './AdvancedTools';
 import { t } from '../../i18n';
 import { LanguageControl } from './LanguageControl';
 
@@ -18,7 +19,7 @@ export function SettingsMenu({ token, tenantName, organizations, currentOrganiza
   const statusText = apiStatus === 'API unavailable' ? t('shell.apiUnavailable') : apiStatus === 'Checking API' ? t('shell.apiChecking') : apiStatus === 'API connected' ? t('shell.apiConnected') : apiStatus;
   const statusClass = apiStatus === 'API unavailable' ? 'offline' : apiStatus === 'Checking API' ? 'checking' : '';
   return <Menu label={t('settings.label')} icon={<Settings2 size={18} aria-hidden="true" />} className="settings-menu">
-    <MenuSection label={t('settings.appearance')}><ThemeControl /><LanguageControl /><BuildNotices token={token} /></MenuSection>
+    <MenuSection label={t('settings.appearance')}><ThemeControl /><LanguageControl /><AdvancedToolsSwitch /><BuildNotices token={token} /></MenuSection>
     <MenuSection label={t('settings.organization')}>
       <select aria-label={t('settings.organization')} value={currentOrganization?.tenant_id || ''} disabled={organizationDisabled} onChange={event => onSelectOrganization(event.target.value)}>
         {!currentOrganization && <option value="" disabled>{tenantName}</option>}

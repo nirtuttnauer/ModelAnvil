@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { matchScore, rankCommands } from '../src/components/shell/command-palette.ts';
+import { hiddenMatches, matchScore, rankCommands } from '../src/components/shell/command-palette.ts';
 
 const command = (group, label, extra = {}) => ({ id: `${group}:${label}`, group, label, run() {}, ...extra });
 
@@ -33,4 +33,12 @@ test('keywords find a page by its internal name', () => {
 test('descriptions match whole words or substrings, never scattered letters', () => {
   const ranked = rankCommands([command('Pages', 'Recipes', { description: 'Compose data recipes, preview them and publish runs.' }), command('Pages', 'Fine-tune')], 'tune');
   assert.deepEqual(ranked.map(item => item.label), ['Fine-tune']);
+});
+
+test('a search names hidden pages by real words only', () => {
+  const hidden = [{ label: 'Evaluate', keywords: 'Evaluation benchmark' }, { label: 'Release gate', description: 'Accept or reject a version.' }, { label: 'Budgets' }];
+  assert.deepEqual(hiddenMatches(hidden, 'evaluate'), ['Evaluate']);
+  assert.deepEqual(hiddenMatches(hidden, 'accept'), ['Release gate']);
+  assert.deepEqual(hiddenMatches(hidden, 'bdg'), [], 'letters in order are not a word');
+  assert.deepEqual(hiddenMatches(hidden, ' '), []);
 });

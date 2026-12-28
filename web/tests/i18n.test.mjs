@@ -44,9 +44,9 @@ test('placeholders and plurals follow the active language', () => {
   setLocale('he');
   assert.equal(tp('overview.running', 1), 'השוואה אחת רצה');
   assert.equal(tp('overview.running', 4), '4 השוואות רצות');
-  assert.equal(t('nav.overview'), 'סקירה');
+  assert.equal(t('nav.overview'), 'בית');
   setLocale('en');
-  assert.equal(t('nav.overview'), 'Overview');
+  assert.equal(t('nav.overview'), 'Home');
 });
 
 test('the shell reads page names from the catalog, not hard-coded text', () => {

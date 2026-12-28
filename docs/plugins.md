@@ -212,7 +212,7 @@ regenerates the JSON Schema from the validator; a test fails when they drift.
 | --- | --- |
 | `text-toolkit` | Tools `count_words` and `find_pattern`; recipe *Clean support notes* |
 | `qa-metrics` | Metrics *Lenient match*, *Token F1*, *Keyword coverage*, *JSON fields*; panel *Metric playground* on Evaluate |
-| `prompt-workbench` | Panel *Context budget* on Overview; recipe *Instruction pairs from notes* |
+| `prompt-workbench` | Panel *Context budget* on Home; recipe *Instruction pairs from notes* |
 | `dataset-hygiene` | Tools `find_pii` (emails, phones, Luhn-checked cards, IPs, IBANs, with a redacted copy) and `find_duplicates`; recipe *Strip email boilerplate* |
 | `calculator` | Tools `calculate` (safe arithmetic, no eval) and `convert_units` |
 | `answer-style` | Metrics *Concise*, *One-liner*, *Mentions every term*, *Strict match*, *Has required JSON keys* |
