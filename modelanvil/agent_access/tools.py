@@ -838,7 +838,7 @@ BUILD_VERDICT = {
 
 def _build_view(data: dict) -> dict:
     """The parts of a build an agent acts on; the full example list stays in the app."""
-    keys = ("build_id", "name", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
+    keys = ("build_id", "name", "model", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
             "written", "kept", "source", "split", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
     view = {key: data.get(key) for key in keys}
     view["steps"] = [{"id": step.get("id"), "state": step.get("state"), "note": step.get("note")} for step in data.get("steps") or []]
@@ -913,7 +913,7 @@ def describe_model(ctx, args):
 @tool("start_model_build", "Build a model from a spec", TRAINING,
       "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, "
       "the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, "
-      "which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, "
+      "which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps only when the blind test shows it is better than its base model, "
       "and needs the deploy permission. Follow it with get_model_build.",
       {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed. Send this or description."},
        "description": {"type": "string", "minLength": 12, "maxLength": 2000,
@@ -930,6 +930,8 @@ def describe_model(ctx, args):
        "test_version": {**UUID, "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same "
                                               "questions. Its labels must match the spec. With dataset_revision, rows that repeat its cases are left out of training. "
                                               "Leave out for a new test."},
+       "model": {**UUID, "description": "Id of the model this is the next version of (model.id of an earlier build), when the person says so. "
+                                       "Left out, the build starts a new model, also when the name is the same."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends "
                                         "nothing outside. A build does not start without it, and never uses another teacher. Only a build from the person's own examples that needs no written rows can leave it out."}},
@@ -947,6 +949,8 @@ def start_model_build(ctx, args):
         body["teacher_model"] = args["teacher_model"]
     if args.get("test_version"):
         body["test_version"] = uid(args["test_version"], "test_version")
+    if args.get("model"):
+        body["model"] = uid(args["model"], "model")
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
 
 
@@ -956,7 +960,7 @@ def start_model_build(ctx, args):
 def list_model_builds(ctx, args):
     items = rows(ctx.ok("GET", "/model-builds/", "Listing builds"))
     limit = args.get("limit", 20)
-    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at", "test_version")}
+    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "model", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at", "test_version")}
                        for item in items[:limit]], "more_available": len(items) > limit}
 
 
