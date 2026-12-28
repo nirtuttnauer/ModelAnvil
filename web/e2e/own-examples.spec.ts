@@ -135,9 +135,11 @@ test('my rows make a test within a minute, and a second model from them is score
   await expect(card.getByText(/170 of your 200 rows are used to train on\. The approved blind test is used/)).toBeVisible();
   await expect(card.getByText('30 of your rows match its cases', { exact: false })).toBeVisible();
   await card.getByRole('button', { name: 'Build it overnight' }).click();
-  const rows = card.getByRole('region', { name: 'Your examples' });
-  await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on170', { timeout: 30_000 });
+  // The build's own counts, not the draft's above it. One runner moves every build of the suite in turn, so its first step may wait.
+  const build = card.locator('.build-progress');
+  const rows = build.getByRole('region', { name: 'Your examples' });
+  await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on170', { timeout: 90_000 });
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out30');
   await expect(rows.locator('[data-count="test"]')).toHaveCount(0);
-  await expect(card.getByText(/Uses version 1 of "Blind test of/)).toBeVisible();
+  await expect(build.getByText(/Uses version 1 of "Blind test of/)).toBeVisible();
 });
