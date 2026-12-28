@@ -7,6 +7,7 @@ from pathlib import Path
 from unittest.mock import patch
 
 from django.apps import apps
+from django.db import DatabaseError
 from django.test import SimpleTestCase, TestCase, override_settings
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -106,6 +107,13 @@ class NoticeTests(TestCase):
     def test_a_notice_that_cannot_be_written_is_tried_again_and_never_stops_the_build(self):
         build = self.build('completed', 'deploy')
         with patch.object(notices, '_write', side_effect=OSError('disk full')), self.assertLogs('modelanvil.builds.notices', 'WARNING'):
+            self.assertFalse(notices.announce(build))
+        self.assertEqual(notices.catch_up(), 1)
+        self.assertEqual(len(self.waiting()), 1)
+
+    def test_a_notice_that_breaks_never_breaks_the_build(self):
+        build = self.build('waiting', 'approve')
+        with patch.object(notices, 'body', side_effect=DatabaseError('connection lost')), self.assertLogs('modelanvil.builds.notices', 'ERROR'):
             self.assertFalse(notices.announce(build))
         self.assertEqual(notices.catch_up(), 1)
         self.assertEqual(len(self.waiting()), 1)

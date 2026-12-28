@@ -1,7 +1,9 @@
 """What a build needs from the computer: the estimate, and the checks when it starts, is carried on and before heavy steps."""
+import errno
 from types import SimpleNamespace
 from unittest.mock import patch
 
+from django.db import OperationalError
 from django.test import SimpleTestCase, TestCase
 from django.utils import timezone
 from rest_framework.test import APIClient
@@ -216,6 +218,29 @@ class StartTests(TestCase):
                 build.refresh_from_db()
                 self.assertNotIn('Waiting for disk', pipeline._step(build, step)['note'])
                 self.assertEqual(train.call_count if step == 'train' else bool(chat.call_count), 1)
+
+    def test_on_a_nearly_full_disk_only_a_failed_write_waits_for_room(self):
+        self.free = 0
+        for exc, waits in ((OperationalError('disk I/O error'), True), (OSError(errno.EIO, 'Input/output error'), True),
+                           (RuntimeError('database or disk is full'), True), (pipeline.StepError('Only 3 examples passed review.'), False),
+                           (tools.ToolError('That model is no longer here.', status=404), False),
+                           (tools.ToolError('Queueing failed (HTTP 500): Internal error.', status=500), True), (FileNotFoundError('model.safetensors'), False),
+                           (KeyError('labels'), False)):
+            with self.subTest(exc=repr(exc)):
+                self.assertEqual(needs.is_full(exc), waits)
+
+    def test_a_cancel_on_a_full_disk_is_a_cancel(self):
+        build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])
+        ModelBuild.all_objects.filter(pk=build.pk).update(status='running', step='train', training_run='r1')
+
+        def cancelled_meanwhile(b, ctx):
+            ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
+            raise OperationalError('database or disk is full')
+        with patch.dict(pipeline.RUN, {'train': cancelled_meanwhile}), patch.object(pipeline, 'stop_training') as stop:
+            pipeline.advance(build.pk)
+        build.refresh_from_db()
+        self.assertEqual((build.status, pipeline._step(build, 'train')['state']), ('cancelled', 'skipped'))
+        stop.assert_called_once()
 
 
 class TeacherFilesTests(SimpleTestCase):

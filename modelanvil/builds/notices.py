@@ -84,12 +84,12 @@ def body(build) -> str:
 def announce(build) -> bool:
     """Write the notice for what a build just did, once. Returns whether there was something new to say."""
     now = key(build)
-    if not now and build.noticed == BEFORE:  # an old build was carried on or approved: what it does next is news
-        ModelBuild.all_objects.filter(pk=build.pk).update(noticed='')
-        build.noticed = ''
-    if not now or build.noticed in (now, BEFORE):
-        return False
     try:
+        if not now and build.noticed == BEFORE:  # an old build was carried on or approved: what it does next is news
+            ModelBuild.all_objects.filter(pk=build.pk).update(noticed='')
+            build.noticed = ''
+        if not now or build.noticed in (now, BEFORE):
+            return False
         with transaction.atomic():
             # The file is written before the change is final: a stop in between repeats the same file instead of losing it.
             if not ModelBuild.all_objects.filter(pk=build.pk, noticed=build.noticed).update(noticed=now):
@@ -100,6 +100,9 @@ def announce(build) -> bool:
                        {'title': build.name, 'body': body(build), 'open': f'#training?tab=configure&build={build.build_id}'})
     except OSError as exc:
         log.warning('the notice for model build %s could not be written: %s', build.build_id, exc)
+        return False
+    except Exception:  # noqa: BLE001 - the build's own work is saved by now, and the next pass tries the notice again
+        log.exception('the notice for model build %s failed', build.build_id)
         return False
     build.noticed = now
     return True

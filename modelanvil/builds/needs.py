@@ -14,8 +14,11 @@ from dataclasses import dataclass
 import os
 from pathlib import Path
 import shutil
+import sqlite3
 import sys
 import tempfile
+
+from django.db import DatabaseError
 
 from modelanvil.runners import disk_space
 from modelanvil.runners.disk_space import KEEP_FREE
@@ -28,6 +31,8 @@ FACTORS = {'loaded': 2.0, 'overhead': 1 * GB}
 TIGHT = 1.25
 # With less than this free, writes are failing or about to.
 NO_ROOM = 100 * 10**6
+# Failures with a cause of their own, however little room there is.
+NOT_ABOUT_ROOM = (ConnectionError, TimeoutError, FileNotFoundError, PermissionError)
 # Where the disk is short, a build says how to go on. Nothing is lost while it waits.
 FREE_UP = 'Free up space, for example by deleting models you no longer use in Models.'
 # Trained values of the 1.7B model's adapter: 24 layers, rank 16, seven projections (training/hf_runtime.py).
@@ -122,11 +127,19 @@ def shortage(need):
 
 
 def is_full(exc):
-    """Whether a step failed because nothing more can be written: the error says so, or there is no room left at all."""
+    """Whether a step failed because nothing more can be written.
+
+    The error says so, or a write or the server itself broke without a reason while there is no room left at all. A
+    refusal or a missing file on a nearly full disk keeps its own reason: waiting for room would hide it."""
+    unnamed = False
     while exc is not None:
         if (isinstance(exc, OSError) and disk_space.is_full(exc)) or 'disk is full' in str(exc):
             return True
+        broke = isinstance(exc, (OSError, sqlite3.Error, DatabaseError)) and not isinstance(exc, NOT_ABOUT_ROOM)
+        unnamed = unnamed or broke or getattr(exc, 'status', None) == 500
         exc = exc.__cause__ or exc.__context__
+    if not unnamed:
+        return False
     from modelanvil.artifacts.storage import artifact_storage_backend
     folders = (getattr(artifact_storage_backend(), 'root', None), tempfile.gettempdir())
     return any(_free(folder)[1] < NO_ROOM for folder in folders if folder)

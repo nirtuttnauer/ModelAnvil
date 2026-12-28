@@ -25,9 +25,9 @@ MAX_DATASET_BYTES = 4 * 1024 * 1024
 class ToolError(Exception):
     """A failure the agent can act on; reported as an isError tool result."""
 
-    def __init__(self, message: str, details: Any = None):
+    def __init__(self, message: str, details: Any = None, status: int | None = None):
         super().__init__(message)
-        self.message, self.details = message, details
+        self.message, self.details, self.status = message, details, status  # status: what the server answered, if it did
 
 
 @dataclass(frozen=True)
@@ -75,7 +75,7 @@ class Context:
     def ok(self, method: str, path: str, step: str, **kwargs) -> Any:
         result = self.call(method, path, **kwargs)
         if not result.ok:
-            raise ToolError(f"{step} failed (HTTP {result.status}): {error_message(result.data)}", result.data)
+            raise ToolError(f"{step} failed (HTTP {result.status}): {error_message(result.data)}", result.data, result.status)
         return result.data
 
 
