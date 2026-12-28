@@ -212,6 +212,22 @@ class CheckTests(SimpleTestCase):
         empty = self.found(items=[(message(n), '') for n in range(20)])
         self.assertEqual((list(empty), empty['no_answers']['severity'], empty['no_answers']['count']), (['no_answers'], 'blocking', 20))
 
+    def test_problems_of_the_whole_file_show_rows_too(self):
+        def rows(code, items, labels=LABELS):
+            item = self.found(items=items, spec=spec_for(labels))[code]
+            self.assertIn(item['action']['kind'], ('add_rows', 'replace'))
+            return [(shown['row'], shown['answer']) for shown in item['examples']]
+        few = [(message(n), LABELS[n % 2]) for n in range(150)] + [(message(500), 'other')]
+        self.assertEqual(rows('short_labels', few), [(151, 'other')])
+        self.assertEqual(rows('too_few_rows', self.base[:4])[0][0], 1)
+        self.assertEqual(rows('too_few_rows', [(message(n), 'spam') for n in range(4)])[0], (1, 'spam'))  # none can be used, so the file's own rows
+        self.assertTrue(rows('small_test', self.base[:30]))
+        self.assertEqual({answer for _, answer in rows('one_sided', [(message(n), 'bugs' if n % 10 else 'other') for n in range(200)], ('bugs', 'other'))}, {'bugs'})
+        many = [(message(n), f'label {chr(97 + n % 13)}') for n in range(130)] + [(message(131), 'seldom')]
+        self.assertEqual(rows('too_many_labels', many, ())[0], (131, 'seldom'))
+        self.assertTrue(rows('long_labels', [*self.base, (message(904), 'a very long label ' * 10)], ()))
+        self.assertTrue(rows('no_answers', [(message(n), '') for n in range(20)]))
+
     def test_a_conversation_is_left_out(self):
         manifest = prepared(self.base)
         manifest['rows'][4]['blocks'] += [{'type': 'text', 'role': 'user', 'text': 'and one more thing'}, {'type': 'text', 'role': 'assistant', 'text': 'bugs'}]
