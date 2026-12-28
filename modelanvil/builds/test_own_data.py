@@ -365,7 +365,7 @@ class OwnBuildTests(TestCase):
             self.assertEqual(self.run_build(build_id, self.models(), until='failed').step, 'train')
         self.post(f'model-builds/{build_id}/resume', {})
         self.run_build(build_id, self.models())
-        self.assertTrue(self.trained_on.dataset.name.endswith('(training rows 2)'))
+        self.assertRegex(self.trained_on.dataset.name, r'\(training rows \w{6}, 2\)$')
 
     def test_no_chat_model_is_needed_when_labels_are_full(self):
         """``pick_teacher`` is the real one and no chat model exists, so asking for a teacher would fail the build."""

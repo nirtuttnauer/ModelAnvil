@@ -622,13 +622,13 @@ def step_approve(build, ctx):
         build.status = 'waiting'
 
 
-def dataset_name(build):
-    """A free name for the build's dataset. Dataset names are unique in a workspace, but two builds may share a name, and a
-    build that stopped while its dataset was being prepared has already used one."""
+def dataset_name(build, kind='teacher examples'):
+    """A free name for the build's dataset. Dataset names are unique in a workspace, but two builds may share a name, so
+    the name ends with part of the build's id. A build that uploads again after a failure gets a number as well."""
     from modelanvil.artifacts.models import Dataset
-    title = f'{build.name} ({"training rows" if build.source else "teacher examples"}'
+    title = f'{build.name} ({kind} {str(build.build_id)[-6:]}'
     taken = set(Dataset.all_objects.filter(tenant_id=build.tenant_id, name__startswith=title).values_list('name', flat=True))
-    names = (f'{title}{number})' for number in itertools.chain([''], (f' {n}' for n in itertools.count(2))))
+    names = (f'{title}{number})' for number in itertools.chain([''], (f', {n}' for n in itertools.count(2))))
     return next(name for name in names if name not in taken)
 
 
@@ -652,7 +652,8 @@ def step_train(build, ctx):
                 build.result = {**build.result, 'kept_out_of_training': removed}
             if len(train) < 8:
                 raise StepError(f'Only {len(train)} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
-            uploaded = tools.upload_dataset(ctx, {'name': dataset_name(build), 'content': content, 'validation_percent': 10, 'test_percent': 0})
+            title = dataset_name(build, 'training rows' if build.source else 'teacher examples')
+            uploaded = tools.upload_dataset(ctx, {'name': title, 'content': content, 'validation_percent': 10, 'test_percent': 0})
             build.dataset_revision = uploaded['revision']['id']
             if build.source:
                 link_source(build)
