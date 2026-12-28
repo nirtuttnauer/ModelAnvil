@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PREVIEW_TASKS, SPEC_TASKS, describeHash, differences, differencesKey, draftSpec, formatSize, guessedFields, minutesRange, parseLabels } from '../src/api/model-spec.ts';
+import { describeHash, differences, differencesKey, draftSpec, formatSize, guessedFields, minutesRange, parseLabels } from '../src/api/model-spec.ts';
 
 test('sizes read the way people write them', () => {
   assert.equal(formatSize(135e6), '135M');
@@ -46,10 +46,6 @@ test('only unmet requests need a confirmation, and accepting them does not accep
   assert.equal(differencesKey({ comparison: [speed, met] }), '');
   assert.notEqual(differencesKey({ comparison: [size] }), differencesKey({ comparison: [{ ...size, actual: 1.71e9 }] }));
   assert.deepEqual(differences(null), []);
-});
-
-test('replies and extraction are the only previews', () => {
-  assert.deepEqual(SPEC_TASKS.filter(task => PREVIEW_TASKS.includes(task)), ['extraction', 'chat']);
 });
 
 test('a short time never reads as the same number twice', () => {

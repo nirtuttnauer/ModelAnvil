@@ -2,6 +2,7 @@
 import json
 import re
 from pathlib import Path
+from unittest.mock import patch
 
 from django.conf import settings
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -164,7 +165,6 @@ class PlanTests(SimpleTestCase):
                 self.assertEqual('no score or verdict' in steps['evaluate']['detail'], level == 'preview')
 
     def test_one_setting_makes_extraction_supported(self):
-        from unittest.mock import patch
         with patch.object(model_spec, 'SUPPORTED_JOBS', (*model_spec.SUPPORTED_JOBS, 'extraction')):
             plan, _ = self.rows('Extract the invoice number, date and total from emails', SMALL)
         self.assertEqual(plan['support'], {'level': 'supported', 'reason': ''})
@@ -195,6 +195,29 @@ class PlanTests(SimpleTestCase):
         for language in data['checked_by']:
             texts = {case['text'][language].strip() for case in data['cases']}
             self.assertEqual(len(texts - {''}), len(data['cases']), language)
+
+    def test_the_recorded_answers_give_the_published_scores(self):
+        from modelanvil.builds.pipeline import scorer_config
+        from modelanvil.core.decision_report import judge
+        from modelanvil.runners.task_metrics import score
+        docs = Path(__file__).resolve().parents[2] / 'docs/engineering'
+        page = (docs / 'language-evidence.md').read_text(encoding='utf-8')
+        cases, recorded = (json.loads((docs / 'language-evidence' / name).read_text(encoding='utf-8')) for name in ('support-sorting.json', 'build-answers.json'))
+        labels = {case['id']: case['label'] for case in cases['cases']}
+        self.assertEqual(recorded['case_ids'], list(labels))
+        config = scorer_config({'metric': 'label', 'labels': cases['labels']})
+        published = lambda row: [cell.strip() for cell in re.search(rf'^\| {re.escape(row)} \|(.*)\|$', page, re.M)[1].split('|')]  # noqa: E731
+        for column, (language, build) in enumerate(recorded['builds'].items()):
+            if 'answers' not in build:
+                self.assertEqual((language, published('40 messages: trained model right')[column]), ('Hebrew', 'Not run'))
+                continue
+            with self.subTest(language=language):
+                right = {side: [score(answer, label, 'label', config)[1] for answer, label in zip(answers, labels.values(), strict=True)]
+                         for side, answers in build['answers'].items()}
+                judged = judge(right['trained'], right['base'])
+                self.assertEqual([str(sum(right['trained'])), str(sum(right['base'])), f'{judged["wins"]} / {judged["losses"]}', judged['outcome'].capitalize()],
+                                 [published(row)[column] for row in ('40 messages: trained model right', '40 messages: base model right',
+                                                                     'Right only with the trained model / only with the base model', 'Shared rule on the 40 messages')])
 
     def test_plan_counts_training_and_blind_cases_apart(self):
         spec = model_spec.draft('Sort tickets into billing, bugs and other')['spec']
@@ -263,6 +286,9 @@ class ExampleTests(SimpleTestCase):
     def test_every_language_with_evidence_has_its_words_in_the_app(self):
         for language in model_spec.LANGUAGE_EVIDENCE:
             self.assertIn(f"'describe.evidenceNote.{language}'", self.messages)
+        screen = (Path(__file__).resolve().parents[2] / 'web/src/components/models/DescribeModel.tsx').read_text()
+        listed = screen.split('RECORDED_LANGUAGES = new Set([')[1].split(']')[0]
+        self.assertEqual({name.strip(" '") for name in listed.split(',')}, set(model_spec.LANGUAGE_EVIDENCE))
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
@@ -290,6 +316,12 @@ class DraftApiTests(TestCase):
         response = self.client.post('/api/v1/model-specs/draft/', {'spec': edited}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
         self.assertIn('urgent, normal, spam', response.data['plan']['teacher_brief']['rules'])
+
+    def test_the_app_marks_previews_from_the_one_setting(self):
+        jobs = lambda: self.client.post('/api/v1/model-specs/draft/', {'description': 'Help me with customers'}, format='json').data['preview_jobs']  # noqa: E731
+        self.assertEqual(jobs(), ['extraction', 'chat'])
+        with patch.object(model_spec, 'SUPPORTED_JOBS', (*model_spec.SUPPORTED_JOBS, 'extraction')):
+            self.assertEqual(jobs(), ['chat'])
 
     def test_an_unclear_job_is_asked_not_planned(self):
         response = self.client.post('/api/v1/model-specs/draft/', {'description': 'Help me with customers'}, format='json')

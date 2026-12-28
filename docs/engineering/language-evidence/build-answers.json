@@ -1,0 +1,64 @@
+{
+ "version": 1,
+ "about": "The exact answers behind the table in ../language-evidence.md. Each model answered the messages of support-sorting.json once, in the order of case_ids.",
+ "base_model": "SmolLM2-1.7B-Instruct",
+ "case_ids": ["billing-01", "billing-02", "billing-03", "billing-04", "billing-05", "billing-06", "billing-07", "billing-08", "billing-09", "billing-10", "delivery-01", "delivery-02", "delivery-03", "delivery-04", "delivery-05", "delivery-06", "delivery-07", "delivery-08", "delivery-09", "delivery-10", "technical-01", "technical-02", "technical-03", "technical-04", "technical-05", "technical-06", "technical-07", "technical-08", "technical-09", "technical-10", "account-01", "account-02", "account-03", "account-04", "account-05", "account-06", "account-07", "account-08", "account-09", "account-10"],
+ "builds": {
+  "English": {
+   "commit": "3feb6ef1513b4457b144001df39ae7a78ee55d9d",
+   "plus_modelanvil_files_of": null,
+   "examples_over_128_tokens": 0,
+   "longest_training_example_tokens": 73,
+   "steps": 210,
+   "scored_checkpoint_step": 70,
+   "peak_memory_gb": 11.55,
+   "build_minutes": 12.3,
+   "scoring_minutes": 0.7,
+   "answers": {
+    "trained": ["billing", "billing", "billing", "billing", "delivery", "billing", "billing", "billing", "billing", "billing", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "technical", "technical", "technical", "technical", "delivery", "technical", "technical", "battery", "technical", "technical", "account", "account", "account", "account", "account", "account", "account", "account", "account", "account"],
+    "base": ["technical", "technical", "billing", "billing", "billing", "instalment", "technical", "billing", "technical", "technical", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "technical", "technical", "billing", "technical", "technical", "technical", "billing", "billing", "billing", "technical", "technical", "billing", "billing", "billing", "Technical", "technical", "billing", "technical", "billing", "technical"]
+   }
+  },
+  "Spanish": {
+   "commit": "3feb6ef1513b4457b144001df39ae7a78ee55d9d",
+   "plus_modelanvil_files_of": "6b9facc15a5d76253091090f751cb3fbba36aa9e",
+   "examples_over_128_tokens": 0,
+   "longest_training_example_tokens": 109,
+   "steps": 210,
+   "scored_checkpoint_step": 210,
+   "peak_memory_gb": 10.25,
+   "build_minutes": 17.2,
+   "scoring_minutes": 0.5,
+   "answers": {
+    "trained": ["billing", "billing", "billing", "billing", "billing", "payment", "billing", "billing", "billing", "billing", "delivery", "tracking", "delivery", "delivery", "light", "delivery", "delivery", "delivery", "delivery", "delivery", "technical", "technical", "technical", "technical", "delivery", "technical", "technical", "battery", "technical", "technical", "account", "account", "account", "account", "account", "technical", "technical", "account", "account", "account"],
+    "base": ["technical", "technical", "billing", "billing", "technical", "payment_terms", "billing", "billing", "technical", "transferencia", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "billing", "technical", "billing", "technical", "billing", "billing", "billing", "technical", "technical", "technical", "billing", "technical", "technical", "technical", "technical", "technical", "technical", "account", "technical", "billing", "billing", "account", "technical"]
+   }
+  },
+  "German": {
+   "commit": "3feb6ef1513b4457b144001df39ae7a78ee55d9d",
+   "plus_modelanvil_files_of": "6b9facc15a5d76253091090f751cb3fbba36aa9e",
+   "examples_over_128_tokens": 0,
+   "longest_training_example_tokens": 116,
+   "steps": 210,
+   "scored_checkpoint_step": 210,
+   "peak_memory_gb": 11.87,
+   "build_minutes": 14.3,
+   "scoring_minutes": 0.5,
+   "answers": {
+    "trained": ["billing", "billing", "billing", "billing", "shoes", "billing", "payment", "billing", "billing", "billing", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "delivery", "technical", "delivery", "camera", "search", "technical", "technical", "delivery", "sound", "technical", "billing", "technical", "technical", "account", "account", "account", "account", "account", "technical", "account", "account", "account", "account"],
+    "base": ["technical", "technical", "billing", "technical", "technical", "billing", "technical", "technical", "billing", "technical", "technical", "billing", "technical", "billing", "billing", "billing", "label: technical", "billing", "label: technical", "billing", "technical", "technical", "technical", "technical", "technical", "technical", "billing", "technical", "label: technical", "technical", "technical", "technical", "technical", "technical", "technical", "technical", "billing", "technical", "account", "technical"]
+   }
+  },
+  "Hebrew": {
+   "commit": "3feb6ef1513b4457b144001df39ae7a78ee55d9d",
+   "plus_modelanvil_files_of": "6b9facc15a5d76253091090f751cb3fbba36aa9e",
+   "examples_over_128_tokens": 41,
+   "longest_training_example_tokens": 281,
+   "steps": null,
+   "scored_checkpoint_step": null,
+   "peak_memory_gb": 1.0,
+   "build_minutes": 12.8,
+   "scoring_minutes": null
+  }
+ }
+}

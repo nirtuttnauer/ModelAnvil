@@ -292,6 +292,8 @@ class BuildFlowTests(TestCase):
                 self.assertNotRegex(' '.join(step['note'] for step in build.steps[4:]), r'%|passed|better|worse')
                 detail = self.client.get(f'/api/v1/model-builds/{build.build_id}/').data
                 self.assertEqual((detail['verdict'], detail['evaluation'], detail['deployment']), (None, None, None))
+                for body in ({}, {'outcome': 'better'}, {'outcome': None}):
+                    self.assertEqual(self.client.post(f'/api/v1/model-builds/{build.build_id}/deploy/', body, format='json').status_code, 400)
 
     def test_a_requested_speed_is_timed_and_never_fails_the_model(self):
         chats = {'teacher': fake_chat(), 'trained': fake_chat(), 'base': fake_chat(trained=False)}
@@ -476,6 +478,25 @@ class BuildFlowTests(TestCase):
             build = pipeline.advance(build.pk)
         self.assertEqual(build.training_run, 'r1')
         upload.assert_called_once()
+
+    def test_a_refused_training_run_says_why(self):
+        from modelanvil.agent_access import tools
+        from modelanvil.runners.training.preflight_report import STORAGE_UNKNOWN
+        data = self.start(review='skip')
+        too_long = 'Prepare nonempty samples of 2–128 actual tokenizer tokens; samples are never truncated.'
+        report = {'status': 'blocked', 'checks': [
+            {'check': 'team', 'blocking': False, 'reason': 'A warning that blocks nothing.'},
+            {'check': 'pinned-inputs', 'blocking': True, 'reason': too_long},
+            {'check': 'storage', 'blocking': True, 'reason': STORAGE_UNKNOWN}]}
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
+             patch.object(tools, 'start_fine_tune', side_effect=tools.refused_by_preflight(report)):
+            build = self.run_until(data['build_id'], step='train')
+            while build.status == 'running':
+                build = pipeline.advance(build.pk)
+        self.assertEqual(build.status, 'failed')
+        self.assertEqual(build.error, f'The preflight check did not approve this run. {too_long}')
 
     def test_a_build_nobody_is_running_says_so(self):
         data = self.start()

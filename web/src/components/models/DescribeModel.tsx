@@ -6,7 +6,7 @@ import { TeacherChoice } from './TeacherChoice';
 import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  DESCRIPTION_EXAMPLES, acceptedDifferences, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { blockingCheck, editExamples, mergedLabels, saveExamples, type ExamplesChange } from '../../api/build-examples';
@@ -15,6 +15,8 @@ import { ChooseExamples, ExamplesPanel } from './OwnExamples';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
 
+/** Languages with a recorded build, each with its own describe.evidenceNote text. */
+const RECORDED_LANGUAGES = new Set(['English', 'Spanish', 'German', 'Hebrew']);
 const OPEN_BUILD = 'modelanvil_open_build';
 
 /** "You asked for a phone" beside "Runs on this computer". */
@@ -201,7 +203,8 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     if (found) setLabels(found.join(', '));
     change({ task, metric: TASK_METRIC[task], ...(found ? { labels: found } : {}) });
   };
-  const taskLabel = (task: SpecTask) => PREVIEW_TASKS.includes(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
+  const previewJob = (task: SpecTask) => !!draft?.preview_jobs?.includes(task);
+  const taskLabel = (task: SpecTask) => previewJob(task) ? t('describe.taskPreview', { task: t(`describe.task.${task}` as MessageKey) }) : t(`describe.task.${task}` as MessageKey);
   const mark = (field: SpecField) => guessed.has(field) ? <Badge tone="caution" className="describe-guessed">{t('describe.guessed')}</Badge> : null;
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
   const listField = spec?.task === 'extraction' ? 'describe.fields' : 'describe.labels';
@@ -248,7 +251,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
         <p className="muted">{t('describe.askTaskHint')}</p>
         <div className="describe-ask-choices">
           {SPEC_TASKS.map(task => <button key={task} type="button" className="describe-ask-choice" disabled={disabled} onClick={() => pickTask(task)}>
-            <span className="describe-step-title">{t(`describe.task.${task}` as MessageKey)}</span>{PREVIEW_TASKS.includes(task) && <Badge tone="caution">{t('describe.preview')}</Badge>}
+            <span className="describe-step-title">{t(`describe.task.${task}` as MessageKey)}</span>{previewJob(task) && <Badge tone="caution">{t('describe.preview')}</Badge>}
             <span className="muted">{t(`describe.askTask.${task}` as MessageKey)}</span></button>)}
         </div>
       </section> : <>
@@ -279,7 +282,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </dl>}
           {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
             <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
-            {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}
+            {t(`describe.evidenceNote.${RECORDED_LANGUAGES.has(plan.language.language) ? plan.language.language : 'not_tested'}` as MessageKey)}
             {plan.language.message_characters ? ` ${t(own ? 'own.messageRoom' : 'describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
         {plan && <section className="describe-plan" aria-labelledby="describe-plan-title" aria-live="polite">
