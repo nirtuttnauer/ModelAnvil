@@ -1,0 +1,57 @@
+import type { Rows } from './column.ts';
+
+/** The history of a model on its own page: what each version learned and scored, and every change of the live one. [English, Hebrew, Spanish, German] */
+export const timeline = {
+  'timeline.title': ['What changed', 'מה השתנה', 'Qué ha cambiado', 'Was sich geändert hat'],
+  'timeline.intro': ['Newest first: what each version learned, how it scored, and who changed what your apps get.', 'מהחדש לישן: מה כל גרסה למדה, איך הצליחה במבחן, ומי שינה את מה שהאפליקציות מקבלות.', 'Lo más reciente primero: qué aprendió cada versión, qué resultado tuvo y quién cambió lo que reciben tus apps.', 'Das Neueste zuerst: was jede Version gelernt hat, wie sie abschnitt und wer geändert hat, was Ihre Apps bekommen.'],
+  'timeline.earlier.one': ['Show 1 earlier change', 'הצגת שינוי מוקדם אחד', 'Mostrar 1 cambio anterior', '1 frühere Änderung zeigen'],
+  'timeline.earlier.two': ['Show 2 earlier changes', 'הצגת שני שינויים מוקדמים', 'Mostrar 2 cambios anteriores', '2 frühere Änderungen zeigen'],
+  'timeline.earlier.other': ['Show {count} earlier changes', 'הצגת {count} שינויים מוקדמים', 'Mostrar {count} cambios anteriores', '{count} frühere Änderungen zeigen'],
+
+  'timeline.created': ['This model was started', 'העבודה על המודל התחילה', 'Se empezó este modelo', 'Dieses Modell wurde begonnen'],
+  'timeline.made': ['{version} was finished', '{version} הסתיימה', '{version} se terminó', '{version} wurde fertig'],
+  'timeline.live.deploy': ['{version} went live', '{version} הפכה לפעילה', '{version} entró en uso', '{version} ging live'],
+  'timeline.live.rollback': ['Went back to {version}', 'חזרה אל {version}', 'Se volvió a {version}', 'Zurück zu {version}'],
+  'timeline.live.start': ['{version} was already live when this history began', '{version} כבר הייתה פעילה כשההיסטוריה הזו התחילה', '{version} ya estaba en uso cuando empezó este historial', '{version} war schon live, als dieser Verlauf begann'],
+  'timeline.other': ['Another model ({name})', 'מודל אחר ({name})', 'Otro modelo ({name})', 'Ein anderes Modell ({name})'],
+  'timeline.otherUnnamed': ['Another model', 'מודל אחר', 'Otro modelo', 'Ein anderes Modell'],
+
+  'timeline.by': ['By {who}.', 'על ידי {who}.', 'Por {who}.', 'Durch {who}.'],
+  'timeline.by.first': ['By {who}. Nothing was live before it.', 'על ידי {who}. לפניה שום גרסה לא הייתה פעילה.', 'Por {who}. Antes no había nada en uso.', 'Durch {who}. Davor war nichts live.'],
+  'timeline.by.from': ['By {who}. Before that, apps got: {old}.', 'על ידי {who}. לפני כן האפליקציות קיבלו: {old}.', 'Por {who}. Antes, las apps recibían: {old}.', 'Durch {who}. Davor bekamen Apps: {old}.'],
+  'timeline.by.start': ['By {who}. What was live before it was not recorded.', 'על ידי {who}. לא נרשם מה היה פעיל לפניה.', 'Por {who}. No consta qué estaba en uso antes.', 'Durch {who}. Was davor live war, wurde nicht aufgezeichnet.'],
+  'timeline.who.agent': ['{name} through {agent}', '{name} דרך {agent}', '{name} a través de {agent}', '{name} über {agent}'],
+  'timeline.who.key': ['the key "{name}"', 'המפתח "{name}"', 'la clave "{name}"', 'den Schlüssel „{name}“'],
+  'timeline.who.unnamed': ['a person without a name in their profile', 'אדם בלי שם בפרופיל', 'una persona sin nombre en su perfil', 'eine Person ohne Namen im Profil'],
+  'timeline.who.automatic': ['ModelAnvil itself', 'ModelAnvil עצמו', 'el propio ModelAnvil', 'ModelAnvil selbst'],
+  'timeline.who.unknown': ['someone who is no longer known here', 'מישהו שכבר לא מוכר כאן', 'alguien que ya no consta aquí', 'jemanden, der hier nicht mehr bekannt ist'],
+
+  'timeline.why.chosen': ['Why: chosen by hand. No other reason was recorded.', 'למה: בחירה ידנית. לא נרשמה סיבה אחרת.', 'Por qué: se eligió a mano. No consta otro motivo.', 'Warum: von Hand gewählt. Ein anderer Grund wurde nicht aufgezeichnet.'],
+  'timeline.why.passed': ['Why: it did better on its test than the model it started from.', 'למה: היא הצליחה במבחן שלה יותר מהמודל שממנו התחילה.', 'Por qué: obtuvo mejor resultado en su prueba que el modelo del que partió.', 'Warum: Sie schnitt in ihrem Test besser ab als das Modell, von dem sie ausging.'],
+  'timeline.why.unproven': ['Why: a person chose it, although its test did not show that it is better than the model it started from.', 'למה: אדם בחר בה, אף שהמבחן שלה לא הראה שהיא טובה יותר מהמודל שממנו התחילה.', 'Por qué: la eligió una persona, aunque su prueba no mostró que fuera mejor que el modelo del que partió.', 'Warum: Eine Person hat sie gewählt, obwohl ihr Test nicht zeigte, dass sie besser ist als das Modell, von dem sie ausging.'],
+  'timeline.why.compared.better': ['Why: it did better than version {against} on the same questions.', 'למה: היא הצליחה יותר מגרסה {against} באותן שאלות.', 'Por qué: obtuvo mejor resultado que la versión {against} con las mismas preguntas.', 'Warum: Sie schnitt bei denselben Fragen besser ab als Version {against}.'],
+  'timeline.why.compared.worse': ['Why: a person chose it, although it did worse than version {against} on the same questions.', 'למה: אדם בחר בה, אף שהצליחה פחות מגרסה {against} באותן שאלות.', 'Por qué: la eligió una persona, aunque obtuvo peor resultado que la versión {against} con las mismas preguntas.', 'Warum: Eine Person hat sie gewählt, obwohl sie bei denselben Fragen schlechter abschnitt als Version {against}.'],
+  'timeline.why.compared.unclear': ['Why: a person chose it. The test showed no clear difference from version {against}.', 'למה: אדם בחר בה. המבחן לא הראה הבדל ברור מגרסה {against}.', 'Por qué: la eligió una persona. La prueba no mostró una diferencia clara con la versión {against}.', 'Warum: Eine Person hat sie gewählt. Der Test zeigte keinen klaren Unterschied zu Version {against}.'],
+  'timeline.why.rollback': ['Why: chosen by hand, to undo the change before it.', 'למה: בחירה ידנית, כדי לבטל את השינוי שלפני כן.', 'Por qué: se eligió a mano, para deshacer el cambio anterior.', 'Warum: von Hand gewählt, um die Änderung davor rückgängig zu machen.'],
+  'timeline.why.trial': ['Why: it answered part of the traffic first, and then all of it.', 'למה: היא ענתה קודם על חלק מהתעבורה, ואחר כך על כולה.', 'Por qué: primero respondió a una parte del tráfico y después a todo.', 'Warum: Sie beantwortete zuerst einen Teil der Anfragen und dann alle.'],
+  'timeline.why.improved': ['Why: it learned from answers that people reported and corrected.', 'למה: היא למדה מתשובות שאנשים דיווחו עליהן ותיקנו.', 'Por qué: aprendió de respuestas que se señalaron y corrigieron.', 'Warum: Sie lernte aus Antworten, die gemeldet und korrigiert wurden.'],
+  'timeline.why.start': ['Why: not recorded.', 'למה: לא נרשם.', 'Por qué: no consta.', 'Warum: nicht aufgezeichnet.'],
+
+  'timeline.examples.one': ['Learned from 1 example.', 'למדה מדוגמה אחת.', 'Aprendió de 1 ejemplo.', 'Hat aus 1 Beispiel gelernt.'],
+  'timeline.examples.two': ['Learned from 2 examples.', 'למדה משתי דוגמאות.', 'Aprendió de 2 ejemplos.', 'Hat aus 2 Beispielen gelernt.'],
+  'timeline.examples.other': ['Learned from {count} examples.', 'למדה מ-{count} דוגמאות.', 'Aprendió de {count} ejemplos.', 'Hat aus {count} Beispielen gelernt.'],
+  'timeline.added.one': ['1 more than the version before.', 'אחת יותר מהגרסה הקודמת.', '1 más que la versión anterior.', '1 mehr als die Version davor.'],
+  'timeline.added.two': ['2 more than the version before.', 'שתיים יותר מהגרסה הקודמת.', '2 más que la versión anterior.', '2 mehr als die Version davor.'],
+  'timeline.added.other': ['{count} more than the version before.', '{count} יותר מהגרסה הקודמת.', '{count} más que la versión anterior.', '{count} mehr als die Version davor.'],
+  'timeline.corrections.one': ['1 correction was used.', 'נעשה שימוש בתיקון אחד.', 'Se usó 1 corrección.', '1 Korrektur wurde verwendet.'],
+  'timeline.corrections.two': ['2 corrections were used.', 'נעשה שימוש בשני תיקונים.', 'Se usaron 2 correcciones.', '2 Korrekturen wurden verwendet.'],
+  'timeline.corrections.other': ['{count} corrections were used.', 'נעשה שימוש ב-{count} תיקונים.', 'Se usaron {count} correcciones.', '{count} Korrekturen wurden verwendet.'],
+
+  'timeline.score': ['Test: {passed} of {cases} right.', 'מבחן: {passed} מתוך {cases} נכונות.', 'Prueba: {passed} de {cases} correctas.', 'Test: {passed} von {cases} richtig.'],
+  'timeline.score.test': ['Test "{name}", version {version}: {passed} of {cases} right.', 'מבחן "{name}", גרסה {version}: {passed} מתוך {cases} נכונות.', 'Prueba "{name}", versión {version}: {passed} de {cases} correctas.', 'Test „{name}“, Version {version}: {passed} von {cases} richtig.'],
+  'timeline.score.same': ['On the same questions, version {version} got {passed} right.', 'באותן שאלות, גרסה {version} ענתה נכון על {passed}.', 'Con las mismas preguntas, la versión {version} acertó {passed}.', 'Bei denselben Fragen hatte Version {version} {passed} richtig.'],
+  'timeline.score.none': ['It has no test result.', 'אין לה תוצאת מבחן.', 'No tiene resultado de prueba.', 'Sie hat kein Testergebnis.'],
+  'timeline.score.protected': ['Test: {after} right. The model it started from got {base} on the same questions.', 'מבחן: {after} נכונות. המודל שממנו התחילה קיבל {base} באותן שאלות.', 'Prueba: {after} correctas. El modelo del que partió obtuvo {base} con las mismas preguntas.', 'Test: {after} richtig. Das Modell, von dem sie ausging, kam bei denselben Fragen auf {base}.'],
+  'timeline.break.yes': ['The test changed here. Scores above and below this line answer different questions, so they cannot be compared.', 'כאן המבחן התחלף. התוצאות מעל הקו ומתחתיו הן על שאלות שונות, ולכן אי אפשר להשוות ביניהן.', 'Aquí cambió la prueba. Los resultados de encima y de debajo responden a preguntas distintas, así que no se pueden comparar.', 'Hier wechselte der Test. Die Ergebnisse darüber und darunter beantworten verschiedene Fragen und sind nicht vergleichbar.'],
+  'timeline.break.unknown': ['Which questions were asked is not known on both sides of this line, so the scores cannot be compared.', 'לא ידוע אילו שאלות נשאלו משני צדי הקו הזה, ולכן אי אפשר להשוות בין התוצאות.', 'No se sabe qué preguntas se hicieron a ambos lados de esta línea, así que los resultados no se pueden comparar.', 'Welche Fragen gestellt wurden, ist nicht auf beiden Seiten dieser Linie bekannt. Die Ergebnisse sind daher nicht vergleichbar.'],
+} satisfies Rows;

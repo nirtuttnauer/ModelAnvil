@@ -19,6 +19,7 @@ import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { timeline } from './areas/timeline.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
@@ -389,7 +390,7 @@ export const he: Messages = {
   ...column(report, 1),
   ...column(describe, 1), ...column(own, 1), ...column(improve, 1),
   ...column(backup, 1),
-  ...column(build, 1), ...column(built, 1), ...column(use, 1),
+  ...column(build, 1), ...column(built, 1), ...column(timeline, 1), ...column(use, 1),
   ...column(passport, 1),
   ...column(live, 1), ...column(menu, 1),
 };

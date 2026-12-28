@@ -644,6 +644,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
 
 ---
+- "What changed" tells the model's history, newest first: what each version learned (in counts), its score, and who changed the live version, from which one and why. When a reason or a person was not recorded, it says so. An earlier score appears beside a new one only when both answered the same frozen test; a changed test is a marked line. A new model shows when it was started.
 
 ## 9. Playground
 

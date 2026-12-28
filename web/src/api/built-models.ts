@@ -21,7 +21,18 @@ export type BuiltModel = {
   /** The live version, or else the newest finished one. */ current: BuiltVersion | null; latest: BuiltVersion | null;
   /** Models with the same name and job, which a person may have meant as versions of this one. */ same_name: { model_id: string; name: string; created_at: string }[];
 };
-export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[] };
+/** Who made a change. `name` is empty for a person who has not set one; the whole value is null when nobody was recorded. */
+export type Who = { kind: 'person' | 'key' | 'automatic'; name: string; agent: string } | null;
+/** One of this model's versions by its number, or another model by its name. */ export type Which = { version: number | null; name: string | null };
+export type Outcome = BuildEvaluation['outcome'];
+export type TimelineEntry = { at: string } & (
+  | { kind: 'created'; who: Who }
+  | { kind: 'made'; version: number; examples: number | null; examples_added: number; corrections: number; test: { name: string; version: number } | null; score: { passed: number; cases: number } | null;
+      /** An earlier version's score, only when both answered the same frozen test. */ compared: { version: number; passed: number } | null; test_changed: 'yes' | 'unknown' | null }
+  | { kind: 'live'; how: 'deploy' | 'rollback' | 'canary' | 'start'; who: Who; from: Which | null;
+      why: { code: 'chosen' | 'passed' | 'unproven' | 'compared' | 'rollback' | 'trial' | 'improved' | 'start'; outcome?: Outcome | null; against?: number | null };
+      /** Only for a version that was made from corrected answers, in counts. */ learned?: { examples: number | null; corrections: number; scores: { after: number; base: number; cases: number | null } | null } } & Which);
+export type BuiltModelDetail = BuiltModel & { description: string; labels: string[]; versions: BuiltVersion[]; /** Newest first. The last one always says when the model was started. */ timeline: TimelineEntry[] };
 
 const path = (id: string) => `/api/v1/built-models/${encodeURIComponent(id)}/`;
 export function listBuiltModels(token: string, signal?: AbortSignal) {
