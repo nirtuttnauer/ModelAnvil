@@ -170,6 +170,8 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
     </ol>
 
     <footer className="first-run-footer">
+      {/* Labeling needs no model, so it is open from the first step. */}
+      {!loading && step !== 'build' && <Button type="button" variant="quiet" size="sm" onClick={() => onNavigate('Annotation')}>{t('ann.openLabeling')}</Button>}
       {step === 'build' ? <Button type="button" variant="quiet" size="sm" onClick={() => onNavigate('Overview')}>{t('start.close')}</Button>
         : dismissed ? <Button type="button" variant="quiet" size="sm" onClick={() => hide(false)}>{t('start.showAgain')}</Button>
         : <Button type="button" variant="quiet" size="sm" onClick={() => { hide(true); onNavigate('Overview'); }}><X size={14} aria-hidden="true" /> {t('start.skip')}</Button>}

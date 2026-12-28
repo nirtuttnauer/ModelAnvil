@@ -48,7 +48,7 @@
   .first-run-content > .first-run-return { color: var(--text); }
   .first-run-return svg { flex: none; }
 
-  .first-run-footer { display: flex; justify-content: flex-end; }
+  .first-run-footer { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: var(--space-8); }
 
   @media (max-width: 640px) {
     .first-run-hero { padding: var(--space-16); }
