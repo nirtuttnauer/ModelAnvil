@@ -367,6 +367,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The scorecard names the test version and how many models it has scored. From five on, it asks me to add fresh cases. A new version starts its own count.
 - The teacher is the strongest chat model available (a connected provider first, then the largest local one); the step says so when it had to use the model being trained. Messages must be a user's own words: ones that describe themselves or name their label are rewritten.
 - If a build stops on a problem, "Carry on from here" continues at that step with the examples already written.
+- The build shows how long it worked and, apart from that, how long it waited: asleep, stopped, busy with something else or waiting for me. A build stopped for an hour shows the same working time as one that was not. Builds from before this was counted show the time from start to finish.
+- While a build works, the computer is kept awake (the screen may turn off), and the build says so and what closing a laptop's lid does: the computer sleeps, and the build carries on when it wakes. Where the computer cannot be kept awake, it says that instead. A build that waits for me, or for a busy computer for over half an hour, lets the computer sleep.
 - When more than one chat model is available I can choose the teacher myself. With OpenCode on this computer, its open models (DeepSeek, Qwen, Kimi and others, and the free ones) are there once an administrator allows them under "Privacy and data" in Settings.
 - Every label ends up in both training and the blind test. A label that few examples pass review for gets more attempts; if it is still too short, the build stops before training and says which labels and how many.
 - It trains, then scores my model and its base model on the blind test. The base model is told the job (for sorting: the labels, answer with the label only); mine gets the bare message. A sorting answer counts only when it is the label. It deploys under the model's name by itself only when the result is "Better than the base model" and I left "Deploy if it beats the base model" on.
@@ -378,12 +380,16 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It also shows where apps can call the model, and each case with Pass or Miss. Recent builds are listed on the card; I can cancel a running build. At most 3 builds run at once.
 - If this computer is busy with a chat or another training run, the build waits and carries on by itself. After a restart it keeps the examples and answers it already has.
 - Builds run in the desktop app and with `manage.py run_local`. If nothing is working on a build, it says so and how to start it.
+- Before it starts, the build checks this computer. With too little free disk it is refused, with how much it needs, how much is free and what to do. A connected teacher must answer one short message, and the files of a teacher on this computer must all be there. When disk space is tight, or memory is low for the teacher, the build starts and says so. Carrying on checks again, for the steps that are left.
+- If the disk fills up before training or the blind test, the build waits and says how much room it needs. It carries on by itself when there is room.
 
 ### FT-18 See last night's builds first thing
 **As a** model builder, **I want** the Overview to open with what my builds did overnight **so that** I know in one glance what worked and what needs me.
 - Where: top of Overview, "Overnight builds". It only appears when a build is running or ended in the last day (cancelled builds are left out).
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step.
+- The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
+- In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on the Overview instead (see WS-11).
 
 ### FT-19 Build from my own examples
