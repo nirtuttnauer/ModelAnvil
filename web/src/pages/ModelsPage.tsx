@@ -19,6 +19,8 @@ import { useModelImports } from '../components/models/useModelImports';
 import { RegisterTokenizerModal, RegisterModelVersionModal } from '../components/models/PrerequisiteModals';
 import type { Model, ModelVersion } from '../api/models';
 import './styles/models.css';
+import { useReviewOnly } from '../components/access/Access';
+import { BUILD_MODEL_HASH } from '../api/model-spec';
 import { useFunTitle } from '../components/delight/useFun';
 import { t, tp } from '../i18n';
 
@@ -56,7 +58,9 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
     getExchange(token, controller.signal).then(state => setExchangeOn(state.enabled)).catch(() => setExchangeOn(false));
     return () => controller.abort();
   }, [token]);
-  const TABS: ModelsTab[] = exchangeOn ? ['discover', 'library', 'organization'] : ['discover', 'library'];
+  // Finding and adding models takes an engineer; a reviewer or viewer looks at the ones that are here.
+  const reviewOnly = useReviewOnly();
+  const TABS: ModelsTab[] = [...(reviewOnly ? [] : ['discover' as const]), 'library', ...(exchangeOn ? ['organization' as const] : [])];
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError(null);
@@ -96,7 +100,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   const ready = !!token.trim();
   const count = loading || error ? null : filtered.length === others.length ? tp('models.count', others.length) : t('models.countOf', { shown: filtered.length, total: others.length });
 
-  const tab: ModelsTab = (chosenTab === 'organization' && !exchangeOn ? null : chosenTab) || (!loading && !error && !models.length && !built.results.length ? 'discover' : 'library');
+  const tab: ModelsTab = (chosenTab && TABS.includes(chosenTab) ? chosenTab : null) || (!reviewOnly && !loading && !error && !models.length && !built.results.length ? 'discover' : 'library');
   const tabBar = <TabList label={t('nav.models')}>
     {TABS.map((item, index) => <Tab key={item} ref={element => { tabRefs.current[index] = element; }} id={`models-tab-${item}`} aria-controls={`models-panel-${item}`}
       aria-selected={tab === item} tabIndex={tab === item ? 0 : -1} onClick={() => selectTab(item)}
@@ -115,7 +119,8 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
       {tab === 'organization' && <OrganizationModels token={token} onChanged={() => { setReloads(count => count + 1); void load(); }} />}
     </div>}
     <div id="models-panel-library" role="tabpanel" aria-labelledby="models-tab-library" hidden={tab !== 'library'} className="models-library">
-    <Toolbar label={t('models.search')} actions={<Button type="button" variant="primary" disabled={!ready} onClick={() => setAdding(true)}>{t('models.add')}</Button>}>
+    <Toolbar label={t('models.search')} actions={reviewOnly ? undefined : <><Button type="button" disabled={!ready} onClick={() => setAdding(true)}>{t('models.add')}</Button>
+      <LinkButton variant="primary" href={BUILD_MODEL_HASH}>{t('action.build')}</LinkButton></>}>
       <Field className="models-search" aria-label={t('models.search')} placeholder={t('models.search')} value={query} onChange={event => setQuery(event.target.value)} />
     </Toolbar>
     {built.results.length > 0 && <Section title={t('built.title')} description={t('built.intro')}>
@@ -129,14 +134,14 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
         <div className="models-main">
           {count && <p className="muted models-count">{count}</p>}
           {!loading && !error && !filtered.length && <EmptyState kind={others.length ? 'search' : 'models'} title={others.length ? t('models.noMatch') : funTitle(t('models.empty'), 'fun.empty.models')} description={others.length ? t('models.noMatchHint') : t('models.emptyHint')}
-            action={others.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>{t('models.clearSearch')}</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">{t('models.setupRecommended')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>{t('models.addA')}</Button></>} />}
+            action={others.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>{t('models.clearSearch')}</Button> : reviewOnly ? undefined : <><LinkButton variant="primary" size="sm" href="#get-started">{t('models.setupRecommended')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>{t('models.addA')}</Button></>} />}
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>{t('models.more')}</Button>}
         </div>
         {current && <ModelInspector key={current.model_id} model={current} versions={versions} token={token} onClose={() => setSelected(null)} />}
       </div>
     </Section>
-    <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />
+    {!reviewOnly && <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />}
     </div>
     <ModelImports imports={imports.imports} storage={imports.storage} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} onClearPartials={imports.clearPartials} />
     {notice && tab === 'discover' && <Notice tone="success" role="status">{notice}</Notice>}

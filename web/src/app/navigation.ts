@@ -1,6 +1,5 @@
 import React from 'react';
 import {
-  Activity,
   BookOpen,
   CheckCheck,
   CircleDollarSign,
@@ -8,6 +7,7 @@ import {
   Database,
   FileCode,
   Flame,
+  House,
   Inbox as InboxIcon,
   Layers3,
   Library,
@@ -28,6 +28,7 @@ import {
   Workflow,
 } from 'lucide-react';
 import { t, type MessageKey } from '../i18n';
+import { BUILD_MODEL_HASH } from '../api/model-spec';
 import type { parseResourceRoute } from '../api/resource-routes';
 import type { parseRunRoute } from '../api/runs';
 
@@ -60,7 +61,7 @@ export type Page =
   | 'Resource Detail';
 
 export const pages: { name: Page; icon: React.ElementType; endpoint: string; slug?: string }[] = [
-  { name: 'Overview', icon: Activity, endpoint: '/api/v1/health/' },
+  { name: 'Overview', icon: House, endpoint: '/api/v1/health/' },
   { name: 'Get Started', icon: Sparkles, endpoint: '/api/v1/health/' },
   { name: 'Dataset Bank', icon: Library, endpoint: '/api/v1/dataset-bank/sources/' },
   { name: 'Datasets', icon: Database, endpoint: '/api/v1/datasets/' },
@@ -108,15 +109,25 @@ export function pageDescription(name: Page): string {
   return t(`desc.${slugFor(name)}` as MessageKey);
 }
 
-export const navigationGroups: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Datasets', 'Models', 'Training', 'Evaluation', 'Inbox', 'Releases', 'Audit', 'Chat'] },
-  { label: 'Data', key: 'navgroup.data', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
-  { label: 'Develop', key: 'navgroup.develop', names: ['Audio', 'Specialists', 'Alignment'] },
-  { label: 'Context', key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
-  { label: 'Operations', key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Plugins'] },
+/** Everyday work: always in the menu, without a heading. */
+export const mainNavigation: Page[] = ['Overview', 'Models', 'Datasets', 'Chat', 'Inbox'];
+
+/** Every other page. In the menu, search and Home only for people who chose to see the Advanced tools. */
+export const advancedNavigation: { key: MessageKey; names: Page[] }[] = [
+  { key: 'navgroup.train', names: ['Training', 'Evaluation', 'Releases', 'Alignment', 'Audio', 'Specialists'] },
+  { key: 'navgroup.dataTools', names: ['Annotation', 'Dataset Bank', 'Recipes'] },
+  { key: 'navgroup.context', names: ['RAG', 'Context Lab'] },
+  { key: 'navgroup.operations', names: ['Workflows', 'Observability', 'Infrastructure', 'Budgets', 'Audit', 'Plugins'] },
 ];
 
-/** The main small-model journey, in order. Each page shows it under its title with a link to the next step. */
+/** The menu for a role. Reviewers and viewers get only pages they can use: approving labels is a reviewer's everyday work. */
+export function navigationFor(role: string): { main: Page[]; advanced: { key: MessageKey; names: Page[] }[] } {
+  if (role === 'reviewer') return { main: ['Overview', 'Models', 'Annotation'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }] };
+  if (role === 'viewer') return { main: ['Overview', 'Models'], advanced: [{ key: 'navgroup.train', names: ['Evaluation', 'Releases'] }, { key: 'navgroup.dataTools', names: ['Annotation'] }] };
+  return { main: mainNavigation, advanced: advancedNavigation };
+}
+
+/** The Advanced path for one model, in order. Its own pages show it under their title. */
 export const journeySteps: { page: Page; key: MessageKey }[] = [
   { page: 'Models', key: 'journey.model' },
   { page: 'Datasets', key: 'journey.data' },
@@ -124,20 +135,25 @@ export const journeySteps: { page: Page; key: MessageKey }[] = [
   { page: 'Evaluation', key: 'journey.evaluate' },
   { page: 'Releases', key: 'journey.release' },
 ];
+export const journeyPages: Page[] = ['Training', 'Evaluation', 'Releases'];
 
-export const reviewNavigation: { label: string; key: MessageKey; names: Page[] }[] = [
-  { label: 'Workspace', key: 'navgroup.workspace', names: ['Overview', 'Annotation', 'Evaluation', 'Releases'] },
-];
+/** Words people search for that are not in a page's name or description. */
+export const pageKeywords: Partial<Record<Page, string>> = {
+  Training: 'train fine-tune sft lora adapter', Evaluation: 'evaluate benchmark score accuracy compare', Releases: 'release deploy ship gate approve',
+  Annotation: 'label labels', Chat: 'chat prompt', Inbox: 'failures failure wrong mistakes', Datasets: 'data lab datasets import jsonl csv', Overview: 'overview project',
+  RAG: 'retrieval documents knowledge', Observability: 'logs metrics', Infrastructure: 'workers compute gpu', Workflows: 'jobs queue', Audit: 'history who changed',
+};
 
-/** Command palette actions: the common next steps of the model journey, plus display settings. Only pages this person can open appear. */
+/** Command palette actions: everyday tasks first, then the Advanced ones, plus display settings. Only pages this person can open appear. */
 export function paletteActions(visible: Page[], go: (page: Page) => void) {
   const dark = document.documentElement.dataset.theme === 'dark';
   const comfortable = document.documentElement.dataset.density === 'comfortable';
-  const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page }[] = [
+  const journey: { id: string; label: string; description: string; keywords: string; icon: React.ElementType; page: Page; hash?: string }[] = [
+    { id: 'action:build', label: t('action.build'), description: t('action.build.desc'), keywords: 'create new train describe', icon: Sparkles, page: 'Get Started', hash: BUILD_MODEL_HASH },
+    { id: 'action:dataset', label: t('action.examples'), description: t('action.examples.desc'), keywords: 'import upload dataset data jsonl csv', icon: Database, page: 'Datasets' },
+    { id: 'action:chat', label: t('action.chat'), description: t('action.chat.desc'), keywords: 'playground prompt test reply try', icon: MessageSquare, page: 'Chat' },
+    { id: 'action:fix', label: t('action.fix'), description: t('action.fix.desc'), keywords: 'inbox wrong failures improve', icon: InboxIcon, page: 'Inbox' },
     { id: 'action:fine-tune', label: t('action.fineTune'), description: t('action.fineTune.desc'), keywords: 'train sft lora adapter', icon: Flame, page: 'Training' },
-    { id: 'action:dataset', label: t('action.dataset'), description: t('action.dataset.desc'), keywords: 'import data jsonl csv examples', icon: Database, page: 'Datasets' },
-    { id: 'action:model', label: t('action.model'), description: t('action.model.desc'), keywords: 'download import register weights', icon: Package, page: 'Models' },
-    { id: 'action:chat', label: t('action.chat'), description: t('action.chat.desc'), keywords: 'playground prompt test reply', icon: MessageSquare, page: 'Chat' },
     { id: 'action:evaluate', label: t('action.evaluate'), description: t('action.evaluate.desc'), keywords: 'evaluate benchmark score accuracy', icon: CheckCheck, page: 'Evaluation' },
     { id: 'action:release', label: t('action.release'), description: t('action.release.desc'), keywords: 'deploy ship gate approve', icon: Rocket, page: 'Releases' },
   ];
@@ -146,7 +162,7 @@ export function paletteActions(visible: Page[], go: (page: Page) => void) {
     window.dispatchEvent(new CustomEvent(event, { detail: value }));
   };
   return [
-    ...journey.filter((item) => visible.includes(item.page)).map(({ page, ...item }) => ({ ...item, run: () => go(page) })),
+    ...journey.filter((item) => visible.includes(item.page)).map(({ page, hash, ...item }) => ({ ...item, run: () => { if (hash) window.location.hash = hash; else go(page); } })),
     { id: 'action:theme', label: t(dark ? 'action.themeLight' : 'action.themeDark'), description: t('action.theme.desc'), keywords: 'appearance mode dark light', icon: dark ? Sun : Moon, run: () => set('modelanvil_theme', dark ? 'light' : 'dark', 'modelanvil:theme') },
     { id: 'action:density', label: t(comfortable ? 'action.densityCompact' : 'action.densityComfortable'), description: t('action.density.desc'), keywords: 'spacing compact comfortable rows', icon: Rows3, run: () => set('modelanvil_density', comfortable ? 'compact' : 'comfortable', 'modelanvil:density') },
   ];
@@ -162,6 +178,14 @@ export function navigationTarget(
   if (active === 'Resource Detail') return resourceRoute?.kind === 'model-version' ? 'Models' : 'Datasets';
   if (active === 'Run Detail') return runRoute?.kind === 'training' ? 'Training' : runRoute?.kind === 'evaluation' ? 'Evaluation' : 'Workflows';
   return active;
+}
+
+/** The menu item that stands for a page. A page outside the menu belongs to the everyday page about the same thing, or to none. */
+export function placeInMenu(target: Page, visible: Page[]): Page | null {
+  if (visible.includes(target)) return target;
+  const home: Partial<Record<Page, Page>> = { 'Get Started': 'Overview', Training: 'Models', Evaluation: 'Models', Releases: 'Models', Annotation: 'Datasets', 'Dataset Bank': 'Datasets', Recipes: 'Datasets' };
+  const place = home[target];
+  return place && visible.includes(place) ? place : null;
 }
 
 export function currentPage(): Page {

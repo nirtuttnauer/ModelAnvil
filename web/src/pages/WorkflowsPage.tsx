@@ -94,6 +94,8 @@ export function WorkflowsPage({ token, refreshKey = 0 }: { token: string; refres
   }, [selected, token]);
 
   useEffect(() => {
+    // Someone may have moved on while this page was still loading: never pull them back.
+    if (!/^#workflows(\?|$)/.test(window.location.hash)) return;
     const params = new URLSearchParams();
     if (query) params.set('q', query);
     if (status !== 'all') params.set('status', status);

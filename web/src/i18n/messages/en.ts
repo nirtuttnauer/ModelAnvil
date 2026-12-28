@@ -20,6 +20,7 @@ import { built } from './areas/built.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
+import { menu } from './areas/menu.ts';
 import { training } from './areas/training.ts';
 /** English source catalog. Every key lives here; other languages are typed against it. */
 export const en = {
@@ -27,9 +28,9 @@ export const en = {
   'language.label': 'Language',
 
   // Pages: rail label, page title (h1) and description
-  'nav.overview': 'Overview', 'title.overview': 'Project overview', 'desc.overview': 'Your next step, active work and latest results.',
+  'nav.overview': 'Home', 'title.overview': 'Home', 'desc.overview': 'Your next step and what is happening now.',
   'nav.dataset-bank': 'Dataset Bank', 'desc.dataset-bank': 'Find source data and check its license and readiness.',
-  'nav.datasets': 'Data Lab', 'desc.datasets': 'Prepare local datasets and publish versions for training.',
+  'nav.datasets': 'Data', 'desc.datasets': 'Your files and examples, ready for training.',
   'nav.annotation': 'Annotation', 'desc.annotation': 'Review samples and build approved label snapshots.',
   'nav.models': 'Models', 'desc.models': 'Model versions and what they can do.',
   'nav.chat': 'Playground', 'desc.chat': 'Try a local model revision before you release it.',
@@ -50,8 +51,7 @@ export const en = {
   'nav.model': 'Your model', 'desc.model': 'How good it is, whether it is live and what to do next.',
   'nav.resources': 'Resource details', 'desc.resources': 'One exact version, its evidence and next actions.',
   'nav.runs': 'Run details', 'desc.runs': 'One run end to end: what was trained, how it went and what to try next.',
-  'navgroup.workspace': 'Workspace', 'navgroup.data': 'Data', 'navgroup.develop': 'Develop', 'navgroup.context': 'Context', 'navgroup.operations': 'Operations',
-  'nav.more': 'More',
+  'navgroup.context': 'Context', 'navgroup.operations': 'Operations',
   'nav.workspaceNavigation': 'Workspace navigation',
   'nav.mainNavigation': 'Main navigation',
   'nav.brandHome': 'ModelAnvil overview',
@@ -169,10 +169,6 @@ export const en = {
   'palette.close': 'close',
   'action.fineTune': 'Start a fine-tune',
   'action.fineTune.desc': 'Pick a model, add examples and review the plan.',
-  'action.dataset': 'Upload a dataset',
-  'action.dataset.desc': 'Prepare JSONL, JSON or CSV examples for training.',
-  'action.model': 'Add a model',
-  'action.model.desc': 'Import a pretrained model or register local files.',
   'action.chat': 'Chat with a model',
   'action.chat.desc': 'Try a model revision before you release it.',
   'action.evaluate': 'Compare two models',
@@ -261,7 +257,7 @@ export const en = {
   'overview.journey': 'Fine-tuning journey',
   'overview.unverified': 'Your latest run could not be verified. Retry the unavailable data below before continuing.',
   'overview.newRun': 'New training run',
-  'overview.quickActions': 'Quick actions', 'overview.action.train': 'Train a model', 'overview.action.data': 'Add examples', 'overview.action.evaluate': 'Compare versions', 'overview.action.chat': 'Try it in Playground',
+  'overview.quickActions': 'Quick actions',
   'overview.activeWork': 'Active work',
   'overview.allJobs': 'All jobs',
   'overview.noActiveWork': 'No active work',
@@ -281,7 +277,7 @@ export const en = {
   'stage.Prepare': 'Prepare', 'stage.Train': 'Train', 'stage.Compare': 'Compare', 'stage.Decide': 'Decide', 'stage.Export': 'Export',
 
   // Next step (api/improvement.ts)
-  'next.first.title': 'Start your first training run', 'next.first.description': 'Choose a model, add your examples and train on this computer.', 'next.first.label': 'Start training',
+  'next.first.title': 'Build your first model', 'next.first.description': 'Say what it should do. You get a plan before anything starts.', 'next.first.label': 'Build a model',
   'next.running.title': 'Your training is in progress', 'next.running.description': 'Follow progress and saved checkpoints. You can leave and return to this run.', 'next.running.label': 'View training progress',
   'next.interrupted.title': 'Continue after an interrupted run', 'next.interrupted.description': 'Inspect the saved progress and available recovery actions before starting again.', 'next.interrupted.label': 'Review recovery options',
   'next.continue.title': 'Continue your training run', 'next.continue.description': 'Inspect this run’s trained model and evidence to choose the next step.', 'next.continue.label': 'Open training run',
@@ -404,7 +400,7 @@ export const en = {
   ...column(backup, 0),
   ...column(build, 0), ...column(built, 0), ...column(use, 0),
   ...column(passport, 0),
-  ...column(live, 0),
+  ...column(live, 0), ...column(menu, 0),
 } as const;
 
 export type MessageKey = keyof typeof en;

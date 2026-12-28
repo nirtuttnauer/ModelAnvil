@@ -1,7 +1,7 @@
 import { mkdirSync, writeFileSync } from 'node:fs';
-import type { Browser, Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { api, projectId, read, waitingBuild } from './builds';
-import { expect, projectSwitcher, signUp, test, unique, uniqueEmail } from './fixtures';
+import { expect, join, projectSwitcher, signUp, test, unique, uniqueEmail } from './fixtures';
 
 /**
  * Every role signs in as a real person and tries every kind of action.
@@ -79,23 +79,6 @@ async function openTeam(page: Page) {
   await expect(summary).toBeVisible();
   const open = await summary.evaluate(el => (el.parentElement as HTMLDetailsElement).open);
   if (!open) await summary.click();
-}
-
-async function join(browser: Browser, email: string, code: string, role: Role): Promise<Page> {
-  const page = await (await browser.newContext()).newPage();
-  await page.goto('/');
-  // The welcome screen settles once the server status arrives; keep asking for the join form until it shows.
-  await expect(async () => {
-    await page.getByRole('button', { name: 'Have an invitation code? Join your team' }).click({ timeout: 2_000 });
-    await expect(page.getByRole('heading', { name: 'Join your team' })).toBeVisible({ timeout: 1_000 });
-  }).toPass();
-  await page.getByLabel('Your name').fill(`Test ${role}`);
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Invitation code').fill(code);
-  await page.getByLabel('Password').fill(`${role}-password-123`);
-  await page.getByRole('button', { name: 'Join workspace' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
-  return page;
 }
 
 test('each role can do exactly what it allows, through real sign-ins', async ({ page, browser }) => {
@@ -220,7 +203,7 @@ test('builder, reviewer and viewer each get their part of the same waiting blind
   for (const who of [reviewer, viewer]) {
     await who.goto('/#overview');
     await expect(who.getByText(/^(Review|View-only) workspace:/)).toBeVisible();
-    await expect(who.getByRole('button', { name: 'Describe a model' })).toHaveCount(0);
+    await expect(who.getByRole('button', { name: 'Build a model' })).toHaveCount(0);
     await who.locator(`a[href="#model?build=${build.build_id}"]`).click();
   }
   // The Overview says the same about every waiting build, so look inside the opened one.

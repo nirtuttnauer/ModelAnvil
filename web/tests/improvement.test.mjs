@@ -30,3 +30,17 @@ test('evaluation routes retain exact identities and refuse malformed handoffs', 
   assert.equal(evaluationSelection(`#evaluation?training_run=${id}&suite_version=${id}`).suiteVersion, id);
   assert.deepEqual(evaluationSelection('#evaluation?training_run=../../secrets&run=invalid'), { trainingRun: '', evaluationRun: '', suiteVersion: '' });
 });
+
+test('a build leads to its own page, never to an Advanced one', () => {
+  const build = { build_id: 'b1', name: 'Sorter', status: 'completed', created_at: '2026-10-28T11:00:00Z', training_run: id };
+  const next = (status, runs = [training]) => nextExperimentAction(runs, [], [{ ...build, status }]);
+  for (const [status, label] of [['waiting', 'Check the test'], ['running', 'Follow the build'], ['queued', 'Follow the build'], ['failed', 'See what happened'], ['completed', 'See the result']]) {
+    assert.equal(next(status).label, label);
+    assert.match(next(status).href, /build=b1/);
+    assert.match(next(status).title, /Sorter/);
+  }
+  assert.equal(next('cancelled').build, undefined);
+  // A run of the person's own that is newer than the build keeps its own next step.
+  assert.equal(next('completed', [{ ...training, run_id: 'own' }]).href, evaluationHash('own'));
+  assert.equal(next('completed', [{ ...training, run_id: 'own', created_at: '2026-10-01T00:00:00Z' }]).build, 'b1');
+});

@@ -26,10 +26,10 @@ function timeLine(build: BuildSummary): string {
 }
 
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
-export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
+export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
   token: string; refreshKey: number; onNavigate: (page: string) => void;
-  /** How many builds the scorecard shows, once the list has loaded. Not called when it fails to load. */
-  onShown?(count: number): void;
+  /** Every build of the project, once the list has loaded. Not called when it fails to load. */
+  onBuilds?(builds: BuildSummary[]): void;
 }) {
   const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
   const [tick, setTick] = useState(0);
@@ -44,7 +44,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
   }, [token, refreshKey, tick]);
 
   const shown = overnightBuilds(builds || []);
-  useEffect(() => { if (builds) onShown?.(shown.length); }, [builds, shown.length, onShown]);
+  useEffect(() => { if (builds) onBuilds?.(builds); }, [builds, onBuilds]);
   const moving = shown.some(build => isActive(build.status));
   useEffect(() => {
     if (!moving) return;
@@ -54,7 +54,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
 
   if (!shown.length) return null;
   return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
-    actions={!reviewOnly && <Button type="button" variant="quiet" onClick={() => onNavigate('Training')}>{t('build.openAll')}</Button>}>
+    actions={!reviewOnly && <Button type="button" variant="quiet" onClick={() => onNavigate('Models')}>{t('home.allModels')}</Button>}>
     <ul className="work-rows build-scorecard">
       {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
         <span>

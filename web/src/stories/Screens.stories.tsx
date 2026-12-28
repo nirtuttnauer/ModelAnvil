@@ -50,7 +50,7 @@ const meta = {
 export default meta;
 type Story = StoryObj<typeof meta>;
 const apiPaths: Record<string, string> = { Overview: 'training-runs', 'Dataset Bank': 'dataset-bank/sources', Datasets: 'datasets', Annotation: 'labeling-campaigns', Models: 'models', Training: 'fine-tuning/options', Alignment: 'alignment-runs', Evaluation: 'evaluation-runs', Workflows: 'jobs', RAG: 'index-versions', 'Context Lab': 'context-recipe-versions', Releases: 'release-versions', Infrastructure: 'worker-inventory', Budgets: 'usage-events/summary', Audit: 'audit', Observability: 'observability/logs', 'Run Detail': 'run-details/training/30000000-0000-4000-8000-000000000001' };
-const headings: Record<string, string> = { Overview: 'Project overview', RAG: 'Retrieval workbench', Datasets: 'Data Lab', Training: 'Fine-tune', Evaluation: 'Evaluate', Releases: 'Release gate', Audit: 'Audit log', Chat: 'Playground', Observability: 'Logs & metrics' };
+const headings: Record<string, string> = { Overview: 'Home', RAG: 'Retrieval workbench', Datasets: 'Data', Training: 'Fine-tune', Evaluation: 'Evaluate', Releases: 'Release gate', Audit: 'Audit log', Chat: 'Playground', Observability: 'Logs & metrics' };
 const route = (name: string, hash?: string) => ({ demoHeading: headings[name] ?? name, demoApiPath: `/api/v1/${apiPaths[name]}/`, demoRoute: hash ?? `#${name.toLowerCase().replaceAll(' ', '-')}` });
 export const Overview: Story = { name: '01 · Overview', parameters: route('Overview') };
 export const OverviewNewWorkspace: Story = {

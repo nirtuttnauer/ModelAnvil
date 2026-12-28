@@ -65,6 +65,8 @@ export const SPEC_TEST_CASES = [30, 60, 100] as const;
 export const DESCRIPTION_EXAMPLES = ['tickets', 'reviews', 'refund'] as const;
 
 /** Where a description written elsewhere is drafted: the Describe card on Training reads it from the address, drafts it once and drops it. */
+/** Where a new model starts: one sentence about its job. */
+export const BUILD_MODEL_HASH = '#training?describe=';
 export function describeHash(description: string): string {
   return `#training?describe=${encodeURIComponent(description.trim())}`;
 }
