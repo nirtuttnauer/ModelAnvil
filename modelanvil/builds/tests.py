@@ -249,7 +249,7 @@ class BuildFlowTests(TestCase):
         self.assertEqual(build.result['evaluation']['outcome'], 'better')
         self.assertEqual((build.result['evaluation']['trained_passed'], build.result['evaluation']['base_passed']), (30, 0))
         deploy.assert_called_once()
-        self.assertEqual(deploy.call_args.args[1], {'name': self.spec['name'], 'model_version': 'trained'})
+        self.assertEqual(deploy.call_args.args[1], {'name': self.spec['name'], 'model_version': 'trained', 'temperature': 0.0, 'max_tokens': 64})
         self.assertEqual([s['state'] for s in build.steps], ['done', 'done', 'done', 'done', 'done', 'skipped', 'done'])
         self.assertFalse(ApiKey.objects.get(pk=build.agent_key_id).is_active)
 
@@ -397,7 +397,7 @@ class BuildFlowTests(TestCase):
         self.assertIn('because a person chose to', done.json()['steps'][-1]['note'])
         entry = ModelDeployment.all_objects.get(name=build.name).history[-1]
         self.assertEqual((entry['chosen_by'], entry['unproven']), ('person', 'too_few_cases'))
-        self.assertEqual(pipeline.unproven_outcome(version), 'too_few_cases')
+        self.assertEqual(pipeline.unproven_outcome(pipeline.maker(version)), 'too_few_cases')
 
     def test_a_viewer_cannot_use_a_held_back_model(self):
         build, _ = self.held_back()

@@ -1,5 +1,6 @@
 """Named model deployment, canary, and self-improvement endpoints."""
 from django.core.exceptions import ValidationError as DjangoValidationError
+from django.db import transaction
 from rest_framework import serializers
 from rest_framework.decorators import action
 from rest_framework.response import Response
@@ -130,7 +131,8 @@ class DeploymentViewSet(TenantScopedViewSet):
         """Deploy in one step: create the name, or point an existing name at this version."""
         from modelanvil.runners import deployments
         from modelanvil.runners.capabilities import model_capabilities
-        from modelanvil.builds.pipeline import unproven_outcome
+        from modelanvil.builds import history
+        from modelanvil.builds.pipeline import maker, unproven_outcome
         self._require_engineer()
         data = request.data if isinstance(request.data, dict) else {}
         unknown = set(data) - {'name', 'model_version', 'system_prompt', 'temperature', 'max_tokens'}
@@ -139,20 +141,22 @@ class DeploymentViewSet(TenantScopedViewSet):
         version = self._chat_version(data.get('model_version'))
         if (data.get('system_prompt') or '').strip() and model_capabilities(version)['chat'].get('format') == 'cpu-reference':
             raise serializers.ValidationError({'system_prompt': 'This model answers one plain prompt; leave the system prompt empty.'})
+        build = maker(version)
         try:
-            item, created = deployments.deploy(
-                tenant=get_active_tenant(), project=selected_project(), name=data.get('name'),
-                version=version, actor=request.user.pk, system_prompt=data.get('system_prompt', ''),
-                temperature=data.get('temperature'), max_tokens=data.get('max_tokens'),
-                unproven=unproven_outcome(version),
-            )
+            with transaction.atomic():
+                item, created = deployments.deploy(
+                    tenant=get_active_tenant(), project=selected_project(), name=data.get('name'),
+                    version=version, actor=request.user.pk, system_prompt=data.get('system_prompt', ''),
+                    temperature=data.get('temperature'), max_tokens=data.get('max_tokens'),
+                    unproven=unproven_outcome(build),
+                )
+                record_audit(
+                    'deployment.deploy', 'model_deployment', item.deployment_id,
+                    input_snapshot={'model_version': str(version.model_version_id), 'created': created,
+                                    'unproven': item.history[-1].get('unproven'), **(history.facts(build) if build else {})},
+                )
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
-        record_audit(
-            'deployment.deploy', 'model_deployment', item.deployment_id,
-            input_snapshot={'model_version': str(version.model_version_id), 'created': created,
-                            'unproven': item.history[-1].get('unproven')},
-        )
         return Response(_deployment_json(item), status=201 if created else 200)
 
     @action(detail=True, methods=['post'], url_path='rollback')
