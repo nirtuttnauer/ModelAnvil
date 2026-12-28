@@ -1,4 +1,4 @@
-"""Experimental canary rollouts and model memory on named deployments."""
+"""Experimental canary rollouts, and model memory, on named deployments."""
 import contextlib
 import uuid
 from datetime import timedelta
@@ -16,7 +16,6 @@ from modelanvil.runners.models import (DeploymentCanary, FailureReport, Improvem
                                        ModelVersion, SelfImprovementPolicy, TrainingRun)
 
 CANARY = override_settings(MODELANVIL_EXPERIMENTAL_CANARY=True)
-MEMORY = override_settings(MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=True)
 PATH = '/api/v1/deployments/support-bot/canary/'
 MEMORY_PATH = '/api/v1/deployments/support-bot/memory/'
 GOOD = 'Your order ships on Monday and arrives within three days.'
@@ -380,13 +379,8 @@ class SelfImprovementCanaryAndMemoryTests(CanaryBase):
         cycle.refresh_from_db()
         self.assertEqual(cycle.status, 'promoted')
 
-    def test_memory_is_off_by_default(self):
-        self.run_cycle(FakeDriver(self.second))
-        self.assertFalse(ModelMemoryEntry.all_objects.exists())
-        self.assertEqual(self.client.get(MEMORY_PATH).data, {'available': False, 'flag': model_memory.FLAG, 'entries': []})
-
     def test_memory_records_what_a_promoted_version_learned(self):
-        with MEMORY, CANARY:
+        with CANARY:
             cycle = self.run_cycle(FakeDriver(self.second))
             row = DeploymentCanary.all_objects.get(canary_id=cycle.canary_id)
             DeploymentCanary.all_objects.filter(pk=row.pk).update(canary_requests=25, canary_bad=1, stable_requests=480, stable_bad=12,
@@ -394,10 +388,10 @@ class SelfImprovementCanaryAndMemoryTests(CanaryBase):
             canary.watch()
             self.assertEqual(si.advance(cycle, FakeDriver(self.second)).status, 'promoted')
             state = self.client.get(MEMORY_PATH).data
-        self.assertEqual((state['available'], state['live_sequence'], state['versions'], state['fixes']), (True, 1, 1, 2))  # the first deploy happened before memory was on
+        self.assertEqual((state['live_sequence'], state['versions'], state['fixes']), (2, 2, 2))
         self.assertEqual((state['first_accuracy'], state['latest_accuracy']), (0.81, 0.93))
         entry = state['entries'][0]
-        self.assertEqual((entry['sequence'], entry['how'], entry['model_version_id']), (1, 'canary', self.second))
+        self.assertEqual((entry['sequence'], entry['how'], entry['model_version_id']), (2, 'canary', self.second))
         self.assertEqual(entry['previous_version_id'], self.first)
         learned = entry['learned']
         self.assertEqual((learned['source'], learned['fix_count'], learned['reasons']), ('self_improvement', 2, {'wrong': 1, 'too_long': 1}))
@@ -407,28 +401,25 @@ class SelfImprovementCanaryAndMemoryTests(CanaryBase):
         self.assertEqual((entry['canary']['requests'], entry['canary']['bad'], entry['canary']['live_bad'], entry['canary']['percent']), (25, 1, 12, 5))
 
     def test_memory_for_hand_deploys_rollbacks_retention_and_cap(self):
-        with MEMORY:
-            self.deploy(self.second)
-            self.assertEqual(self.client.post('/api/v1/deployments/support-bot/rollback/', format='json').status_code, 200)
-            entries = self.client.get(MEMORY_PATH).data['entries']
-        self.assertEqual([(e['sequence'], e['how'], e['learned']['source']) for e in entries], [(2, 'rollback', 'rollback'), (1, 'deploy', 'none')])
+        self.deploy(self.second)
+        self.assertEqual(self.client.post('/api/v1/deployments/support-bot/rollback/', format='json').status_code, 200)
+        entries = self.client.get(MEMORY_PATH).data['entries']
+        self.assertEqual([(e['sequence'], e['how'], e['learned']['source']) for e in entries], [(1, 'rollback', 'rollback'), (2, 'deploy', 'none'), (1, 'deploy', 'none')])
         self.assertEqual(entries[1]['previous_version_id'], self.first)
-        with MEMORY:
-            self.run_cycle(FakeDriver(self.second))  # promoted directly (no canary)
-            entry = ModelMemoryEntry.all_objects.order_by('-created_at', '-pk').first()
-        self.assertEqual((entry.how, entry.learned['source'], entry.sequence), ('deploy', 'self_improvement', 1))
+        self.run_cycle(FakeDriver(self.second))  # promoted directly (no canary)
+        entry = ModelMemoryEntry.all_objects.order_by('-created_at', '-pk').first()
+        self.assertEqual((entry.how, entry.learned['source'], entry.sequence), ('deploy', 'self_improvement', 2))
         ModelMemoryEntry.all_objects.filter(pk=entry.pk).update(created_at=timezone.now() - timedelta(days=400))
-        with MEMORY:
-            state = self.client.get(MEMORY_PATH).data
+        state = self.client.get(MEMORY_PATH).data
         old = next(e for e in state['entries'] if e['entry_id'] == str(entry.entry_id))
         self.assertEqual((old['learned']['fixes'], old['learned']['text_expired'], old['learned']['fix_count']), ([], True, 2))
         self.assertEqual(state['fixes'], 2)
-        with MEMORY, mock.patch.object(model_memory, 'MAX_ENTRIES', 2):
+        with mock.patch.object(model_memory, 'MAX_ENTRIES', 2):
             self.deploy(self.first)
         self.assertEqual(ModelMemoryEntry.all_objects.count(), 2)
 
     def test_a_memory_failure_never_breaks_a_deploy(self):
-        with MEMORY, mock.patch.object(model_memory, '_remember', side_effect=RuntimeError('disk full')), self.assertLogs(model_memory.logger, 'ERROR'):
+        with mock.patch.object(model_memory, '_remember', side_effect=RuntimeError('disk full')), self.assertLogs(model_memory.logger, 'ERROR'):
             self.assertEqual(self.deploy(self.second).status_code, 200)
         self.deployment.refresh_from_db()
         self.assertEqual(str(self.deployment.model_version.model_version_id), self.second)

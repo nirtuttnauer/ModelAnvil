@@ -11,6 +11,7 @@ import { ScreenBoundary } from './components/shell/ScreenBoundary';
 import { NavigationRail } from './components/shell/NavigationRail';
 import { AdvancedTools, AdvancedToolsNotice, useAdvancedTools } from './components/shell/AdvancedTools';
 import { SettingsMenu } from './components/shell/SettingsMenu';
+import { movedBuildLink } from './api/model-builds';
 import { useBuildsNeedingYou } from './components/shell/BuildNotices';
 import { titleWithCount } from './api/build-notices';
 import { ConnectApps } from './components/access/ConnectApps';
@@ -70,6 +71,12 @@ interface OrganizationConnection {
   token: string;
 }
 
+/** Older build links open the page of the model. Replaced, not added, so Back does not return to the old address. */
+function followMovedLink() {
+  const moved = movedBuildLink(window.location.hash);
+  if (moved) window.history.replaceState(window.history.state, '', moved);
+}
+followMovedLink();
 const advancedPages = advancedNavigation.flatMap(group => group.names);
 /** A build is everyday work, also while its page lives on an Advanced one. */
 const opensBuild = (hash: string) => /[?&](build|describe)=/.test(hash);
@@ -232,6 +239,7 @@ export function App() {
   const [buildLink, setBuildLink] = React.useState(() => opensBuild(window.location.hash) ? currentPage() : null);
   React.useEffect(() => {
     const onHashChange = () => {
+      followMovedLink();
       setBuildLink(value => opensBuild(window.location.hash) ? currentPage() : value === currentPage() ? value : null);
       const request = agentRequestFromHash(window.location.hash);
       if (request) { try { sessionStorage.setItem(PENDING_KEY, request); } catch { /* storage blocked */ } setAgentRequest(request); }

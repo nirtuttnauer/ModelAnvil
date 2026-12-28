@@ -5,6 +5,7 @@
   .build-head h3 { margin: 0; font-size: var(--type-16); }
   .build-head p { margin: var(--space-4) 0 0; font-size: var(--type-13); }
   .build-head-actions { display: flex; align-items: center; gap: var(--space-8); }
+  .build-made { display: grid; gap: var(--space-12); }
   .build-steps { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
   .build-steps li { display: grid; grid-template-columns: 24px 1fr; gap: var(--space-12); align-items: start; }
   .build-steps li p { margin: 2px 0 0; font-size: var(--type-13); color: var(--text-secondary); }

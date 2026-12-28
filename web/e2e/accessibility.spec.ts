@@ -61,7 +61,7 @@ test('Hebrew lays out right to left without WCAG violations', async ({ devPage: 
   await openPage(page, 'chat', 'מגרש משחקים');
   expect(await axeViolations(page)).toEqual([]);
   // Pages translated later keep the same guarantees.
-  await openPage(page, 'get-started', 'הכירו מודל קטן, ואז הפכו אותו לשלכם.');
+  await openPage(page, 'get-started', 'בנו את המודל הראשון שלכם');
   expect(await axeViolations(page)).toEqual([]);
   await openPage(page, 'plugins', 'תוספים');
   await expect(page.getByRole('heading', { level: 2, name: 'תוספים מצורפים' })).toBeVisible();

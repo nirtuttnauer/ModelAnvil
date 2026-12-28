@@ -51,6 +51,32 @@ under Advanced. A viewer's is Home and Models, with Evaluate, Release gate and
 Annotation under Advanced. `web/src/app/navigation.ts` is the one list, and
 `web/e2e/navigation.spec.ts` opens every address as every role.
 
+### The guide to a first model
+
+`#get-started` is the one guide, and Home shows its current step as the one main
+action until a build has started. Both read `useGuide`
+(`web/src/components/overview/useGuide.ts`), which asks the server for the
+computer, the chat models and the builds, so a refresh, a restart or another
+browser shows the same step. This browser keeps one thing: that someone hid the
+guide on Home. `guideState` in `web/src/api/first-run.ts` holds the rules.
+
+| State | Known from | Main action | Another way |
+|---|---|---|---|
+| No runtime | training is not available here | start the service (web) or install training (app) | write the plan meanwhile, or skip |
+| No model | no chat model here and none connected | set up the recommended model | go on without it with your own examples, another model, or skip |
+| No build | nothing was built yet | choose an example, a file or a description, then start the build | skip |
+| Waiting | a build needs its test checked | check the test | build another model, or close |
+| Running | a build is queued or running | follow the build; the guide says when to come back | build another model, chat, or close |
+| Stopped | the only builds failed | see what happened | build another model, or close |
+| Finished | a build is done | see the result | build another model, or close |
+
+The guide ends when a build has started. Cancelled builds do not count. With
+several builds, one that waits for a person comes first, then one that runs, a
+finished one and a stopped one. `#get-started?new=1` opens the start of another
+build whatever was built before, and every "Build a model" button leads there.
+The three ways to start share one form (`DescribeModel` with `onStarted`), one
+plan and one start button. A chat with a model is offered but never required.
+
 ### Advanced tools
 
 `GET` and `PATCH /api/v1/accounts/preferences/` keep the choice on the account.

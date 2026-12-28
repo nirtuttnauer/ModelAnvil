@@ -251,6 +251,17 @@ class ScheduleTests(Workspace, TestCase):
         self.clean()
         event = AuditEvent.all_objects.get(resource_type='expired_data')
         self.assertEqual((event.tenant_id, event.actor_kind, event.input_snapshot), (self.tenant.pk, 'system', {'kind': 'failures', 'count': 2}))
+        shown = self.client.get('/api/v1/audit/').json()['results']  # the project's page, as it opens
+        self.assertEqual([item['resource_type'] for item in shown if item['action'] == 'delete'], ['expired_data'])
+
+    def test_opening_the_inbox_removes_nothing_by_itself(self):
+        row, _ = self.failure()
+        self.now = START + timedelta(days=31)
+        self.assertEqual(self.client.get('/api/v1/failures/').json()['results'], [])
+        self.assertTrue(FailureReport.all_objects.filter(pk=row.pk).exists())  # the clean-up service does, and writes it down
+        self.clean()
+        self.assertFalse(FailureReport.all_objects.exists())
+        self.assertTrue(AuditEvent.all_objects.filter(resource_type='expired_data').exists())
 
     def test_the_command_and_the_background_thread_do_the_same_work(self):
         self.failure()

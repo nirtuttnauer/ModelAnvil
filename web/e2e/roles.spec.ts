@@ -196,7 +196,7 @@ test('builder, reviewer and viewer each get their part of the same waiting blind
   });
 
   // The builder has the test and the build around it.
-  await engineer.goto(`/#training?tab=configure&build=${build.build_id}`);
+  await engineer.goto(`/#model?build=${build.build_id}`);
   for (const button of Object.values(buttons(engineer))) await expect(button).toBeVisible();
 
   // Reviewer and viewer start from the waiting build on their Overview.
@@ -204,7 +204,7 @@ test('builder, reviewer and viewer each get their part of the same waiting blind
     await who.goto('/#overview');
     await expect(who.getByText(/^(Review|View-only) workspace:/)).toBeVisible();
     await expect(who.getByRole('button', { name: 'Build a model' })).toHaveCount(0);
-    await who.locator(`a[href="#overview?build=${build.build_id}"]`).click();
+    await who.locator(`a[href="#model?build=${build.build_id}"]`).click();
   }
   // The Overview says the same about every waiting build, so look inside the opened one.
   await expect(viewer.locator('.build-approve').getByText('Your role can look at it but not change it.')).toBeVisible();
