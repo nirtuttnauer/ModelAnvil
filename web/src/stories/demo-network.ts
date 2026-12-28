@@ -110,6 +110,8 @@ export function demoHandlers(state: DemoState = 'populated') {
     // A new project's failure inbox: nothing reported yet.
     if (request.method === 'GET' && path === '/api/v1/failures/summary/') return respond({ counts: { new: 0, trained: 0, tested: 0, dismissed: 0 }, reasons: {}, deployments: [], last_7_days: 0, limit: 2000 });
     if (request.method === 'GET' && path === '/api/v1/failures/') return respond({ results: [] });
+    // Notices on the computer itself are offered only by the desktop app.
+    if (request.method === 'GET' && path === '/api/v1/build-notices/') return respond({ available: false, enabled: false });
     if (request.method === 'GET' && path === '/api/v1/deployments/') return respond({ results: [] });
     // The web app answers like a server install: desktop workers exist only in the desktop app.
     if (request.method === 'GET' && path === '/api/v1/desktop/workers/') return respond({ detail: 'Not found.' }, 404);

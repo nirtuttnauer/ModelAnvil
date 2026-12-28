@@ -18,6 +18,7 @@ import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -237,7 +238,6 @@ export const de: Messages = {
   'welcome.haveInvite': 'Hast du einen Einladungscode? Tritt deinem Team bei',
   'welcome.backToSignIn': 'Zurück zur Anmeldung',
 
-  'getStarted.link': 'Brauchst du zuerst ein Modell auf diesem Computer?',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',
   'overview.viewOnly': 'Nur-Lesen-Workspace: Mit deiner Rolle siehst du alle Projekte, Datensätze, Läufe und Modelle. Änderungen sind ausgeblendet.',
   'overview.team': 'Teamzugriff',
@@ -388,7 +388,7 @@ export const de: Messages = {
   ...column(report, 3),
   ...column(describe, 3), ...column(own, 3),
   ...column(backup, 3),
-  ...column(build, 3), ...column(built, 3),
+  ...column(build, 3), ...column(built, 3), ...column(use, 3),
   ...column(passport, 3),
   ...column(live, 3), ...column(menu, 3),
 };

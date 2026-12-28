@@ -6,6 +6,11 @@
   .describe-head p { margin: var(--space-4) 0 0; }
   .describe-icon { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: var(--radius-control); background: var(--surface-subtle); border: 1px solid var(--border); color: var(--text-secondary); }
   .describe-form { display: grid; gap: var(--space-12); }
+  .describe-guide { margin-block-end: 0; }
+  .describe-ways { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: var(--space-12); margin: 0; padding: 0; border: 0; }
+  .describe-ways legend { padding: 0; margin-block-end: var(--space-8); font-weight: var(--weight-strong); }
+  .describe-ways > label { padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); background: var(--surface); cursor: pointer; }
+  .describe-ways > label:has(input:checked) { border-color: var(--text-secondary); }
   .describe-examples { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
   .describe-chip { padding: var(--space-4) var(--space-12); border: 1px solid var(--border); border-radius: var(--radius-pill); background: var(--surface); color: var(--text); font: inherit; font-size: var(--type-13); cursor: pointer; }
   .describe-chip:hover:not(:disabled) { border-color: var(--primary-border); background: var(--primary-surface); }

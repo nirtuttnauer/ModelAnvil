@@ -111,9 +111,12 @@ def detail(model):
     spec = ModelBuild.all_objects.values_list('spec', flat=True).get(pk=newest.pk) if newest else {}
     datasets = {revision.pk: {'id': str(revision.revision_id), 'name': revision.dataset.name, 'version': revision.revision_no} for revision in
                 DatasetRevision.all_objects.filter(pk__in={b.dataset_revision for b in builds}, tenant_id=model.tenant_id).select_related('dataset')}
+    cases = dict(ModelBuild.all_objects.filter(pk__in=[b.pk for b in builds if b.status == 'completed']).values_list('pk', 'test_cases'))
     return {**model_view(model, builds=builds, live=live, scores=scores, same_name=same_name(model, namesakes())),
             'description': spec.get('description', ''), 'labels': spec.get('labels') or [],
-            'versions': [{**version_view(build, live, scores), 'dataset_version': datasets.get(build.dataset_revision)} for build in builds]}
+            'versions': [{**version_view(build, live, scores), 'dataset_version': datasets.get(build.dataset_revision),
+                          # How its blind test asked it, so the page and apps can ask the same way.
+                          'request': pipeline.request_settings(cases[build.pk]) if build.pk in cases else None} for build in builds]}
 
 
 class BuiltModels(APIView):

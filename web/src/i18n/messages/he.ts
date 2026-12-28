@@ -18,6 +18,7 @@ import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { menu } from './areas/menu.ts';
@@ -237,7 +238,6 @@ export const he: Messages = {
   'welcome.haveInvite': 'יש לכם קוד הזמנה? הצטרפו לצוות',
   'welcome.backToSignIn': 'חזרה להתחברות',
 
-  'getStarted.link': 'צריכים קודם מודל על המחשב הזה?',
   'overview.reviewOnly': 'סביבת סקירה: התפקיד שלכם מאפשר לבדוק ראיות ולהגיש סקירות. פעולות הגדרה ואימון מוסתרות.',
   'overview.viewOnly': 'סביבת צפייה בלבד: התפקיד שלכם מאפשר לראות כל פרויקט, מערך נתונים, הרצה ומודל. פעולות שינוי מוסתרות.',
   'overview.team': 'גישת צוות',
@@ -388,7 +388,7 @@ export const he: Messages = {
   ...column(report, 1),
   ...column(describe, 1), ...column(own, 1),
   ...column(backup, 1),
-  ...column(build, 1), ...column(built, 1),
+  ...column(build, 1), ...column(built, 1), ...column(use, 1),
   ...column(passport, 1),
   ...column(live, 1), ...column(menu, 1),
 };
