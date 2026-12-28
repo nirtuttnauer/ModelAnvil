@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The audit history names who acted in every event: the person, the key and who created it, the connected agent and who connected it, or the worker. Work ModelAnvil does by itself says why. Events from before this say "Not recorded" when nobody was stored, and email addresses show only to administrators. New events hold the ID of a deployment, not its name. In the API, each event has a new `actor` object. (383)
 - A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (382)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
 - Every build asks who writes its examples: a model on this computer, or one outside it, with the provider, what it receives and whether it may learn from it. The choice is saved with the build, and a restart or a missing model never swaps it. Before, a build used a connected model by itself when one was allowed. Starting a build through the API or an agent now needs `teacher_model`: `this_computer`, or an id from the plan's `teachers`. (364)

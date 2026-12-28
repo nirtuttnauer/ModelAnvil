@@ -328,7 +328,7 @@ class ModelBuildApprove(APIView):
         fixed_tests.freeze(build)
         pipeline.approve(build)
         build.save(update_fields=['approved_at', 'approved_by', 'test_cases', 'test_version', 'status', 'step', 'steps', 'updated_at'])
-        record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases), 'agent': build.approved_by['agent']})
+        record_audit('model_build.approve_test', 'model_build', build.build_id, input_snapshot={'cases': len(build.test_cases)})
         return Response(detail(build))
 
 
@@ -429,7 +429,7 @@ class ModelBuildDeploy(APIView):
         except ValueError as exc:
             raise serializers.ValidationError(str(exc)) from None
         record_audit('deployment.deploy', 'model_deployment', item.deployment_id,
-                     input_snapshot={'name': item.name, 'model_build': str(build.build_id), 'unproven': evaluation['outcome']})
+                     input_snapshot={'model_build': str(build.build_id), 'unproven': evaluation['outcome']})
         return Response(detail(build))
 
 

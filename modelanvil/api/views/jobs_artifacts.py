@@ -242,7 +242,7 @@ class JobViewSet(ScopedViewSet):
         record_audit("create", "job", job.job_id, tenant_id=job.tenant_id,
             actor_id=getattr(self.request, "modelanvil_actor_id", None),
             actor_kind=getattr(self.request, "modelanvil_actor_kind", "principal"),
-            input_snapshot={"name": job.name, "pool": job.pool_id, "status": job.status})
+            input_snapshot={"pool": job.pool_id, "status": job.status})
 
     def perform_update(self, serializer):
         pool = serializer.validated_data.get("pool", serializer.instance.pool)
