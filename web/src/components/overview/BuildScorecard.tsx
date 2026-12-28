@@ -62,7 +62,7 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onShown }: {
           <strong className="mono">{build.name}</strong>
           <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         </span>
-        <a href={buildHash(build.build_id, reviewOnly)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
+        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: build.name })}>{t('build.open')}</a>
         <small>{build.status === 'waiting' && !canReview ? t('build.testWaits') : describe(build)}</small>
         {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}

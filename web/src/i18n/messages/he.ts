@@ -18,6 +18,7 @@ import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
+import { built } from './areas/built.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
 import { training } from './areas/training.ts';
@@ -46,6 +47,7 @@ export const he: Messages = {
   'nav.budgets': 'תקציבים', 'desc.budgets': 'שימוש, הקצאות ומדיניות הוצאות.',
   'nav.plugins': 'תוספים', 'desc.plugins': 'הוסיפו כלים, מתכונים, מדדים ולוחות מתוספים, כל אחד בסביבה מבודדת משלו.',
   'nav.audit': 'יומן ביקורת', 'desc.audit': 'ראו מי שינה מה בסביבת העבודה הזו.',
+  'nav.model': 'המודל שלכם', 'desc.model': 'כמה הוא טוב, אם הוא פעיל ומה הצעד הבא.',
   'nav.resources': 'פרטי משאב', 'desc.resources': 'גרסה מדויקת אחת, הראיות שלה והפעולות הבאות.',
   'nav.runs': 'פרטי הרצה', 'desc.runs': 'הרצה אחת מקצה לקצה: מה אומן, איך זה הלך ומה לנסות הלאה.',
   'navgroup.workspace': 'סביבת עבודה', 'navgroup.data': 'נתונים', 'navgroup.develop': 'פיתוח', 'navgroup.context': 'הקשר', 'navgroup.operations': 'תפעול',
@@ -391,7 +393,7 @@ export const he: Messages = {
   ...column(report, 1),
   ...column(describe, 1), ...column(own, 1), ...column(improve, 1),
   ...column(backup, 1),
-  ...column(build, 1),
+  ...column(build, 1), ...column(built, 1),
   ...column(passport, 1),
   ...column(live, 1),
 };

@@ -1,6 +1,6 @@
-import { useEffect, useId, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ArrowUpRight, GraduationCap, X } from 'lucide-react';
-import { Badge, Button, Checkbox, Disclosure, LinkButton, Notice } from '../ui';
+import { Badge, Button, Checkbox, Disclosure, LinkButton, Notice, Section } from '../ui';
 import { errorMessage } from '../../api/client';
 import { assignFixes, chooseFix, readFixes, removeFix, reportHash, type FixState, type ModelFix, type ModelFixes as Fixes, type RefusedExample } from '../../api/next-versions';
 import type { BuildDetail } from '../../api/model-builds';
@@ -14,7 +14,7 @@ type Giving = { which: { examples: string[] } | { from: string }; count: number 
 
 /** The corrections of one model, and the way to its next version. ``onStarted`` gets the build of that version. */
 export function ModelFixes({ token, modelId, refreshKey, onStarted }: { token: string; modelId: string; refreshKey?: unknown; onStarted(build: BuildDetail): void }) {
-  const id = useId(), reviewOnly = useReviewOnly();
+  const reviewOnly = useReviewOnly();
   const [data, setData] = useState<Fixes | null>(null);
   const [error, setError] = useState(''), [busy, setBusy] = useState(false), [planning, setPlanning] = useState(false);
 
@@ -30,8 +30,7 @@ export function ModelFixes({ token, modelId, refreshKey, onStarted }: { token: s
   }
 
   const building = data?.fixes.find(fix => fix.state === 'building')?.version;
-  return <section className="next-version" aria-labelledby={id}>
-    <header><h3 id={id}>{t('improve.title')}</h3><p className="muted">{t('improve.intro')}</p></header>
+  return <Section title={t('improve.title')} description={t('improve.intro')}><div className="next-version">
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {!data ? !error && <p className="muted" role="status">{t('improve.loading')}</p> : <>
       {data.fixes.length === 0 ? <div className="next-empty"><p>{t('improve.empty')}</p><LinkButton size="sm" href="#inbox">{t('improve.openInbox')}</LinkButton></div> : <>
@@ -45,7 +44,7 @@ export function ModelFixes({ token, modelId, refreshKey, onStarted }: { token: s
           : <div data-ui="actions"><Button type="button" variant={data.counts.chosen ? 'primary' : 'secondary'} onClick={() => setPlanning(true)}><GraduationCap size={16} aria-hidden="true" />{t('improve.plan')}</Button>
             <span className="muted">{t('improve.planHint')}</span></div>)}
     </>}
-  </section>;
+  </div></Section>;
 }
 
 function FixRow({ fix, disabled, onChoose, onRemove }: { fix: ModelFix; disabled: boolean; onChoose(chosen: boolean): void; onRemove(): void }) {

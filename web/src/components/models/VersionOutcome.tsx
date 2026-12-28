@@ -50,7 +50,7 @@ export function VersionDecision({ build, busy, error, readOnly, act }: {
   build: BuildDetail; busy: boolean; error: string; readOnly?: boolean; act(action: (token: string, id: string) => Promise<BuildDetail>): void;
 }) {
   const id = useId(), [asking, setAsking] = useState(false), [agreed, setAgreed] = useState(false);
-  const choice = build.decision, version = build.model?.version ?? 0;
+  const choice = build.decision, version = build.model.version;
   if (!choice) return null;
   const outcome = build.result.evaluation?.outcome ?? 'not_scored', needs = liveNeeds(outcome), used = build.result.used;
   if (choice.live) return <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('improve.live', { version, name: choice.name })}{used?.by.name ? ` ${t('improve.chosenBy', { person: used.by.name })}` : ''}</span></Notice>;

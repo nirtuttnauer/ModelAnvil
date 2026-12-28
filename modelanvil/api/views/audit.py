@@ -8,17 +8,64 @@ from django.db.models import Max, Q
 from django.utils import timezone
 from datetime import datetime, time, timedelta, timezone as utc
 from rest_framework.permissions import IsAuthenticated
+from modelanvil.core.audit_actors import AGENT, KEY, PERSON, WORKER, WORKER_KINDS, person_fields
 from modelanvil.core.models import AuditEvent
 from modelanvil.core.tenancy import get_active_tenant, get_active_project
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Role
+from modelanvil.identity.models import ApiKey, Role, User, role_at_least
+
+
+def known_actors(events, *, with_email):
+    """What the database still knows about the people and keys behind these events, in two queries for a whole page."""
+    unnamed = {event.actor_id for event in events if event.actor_id and not event.actor_type}
+    keys = {key.pk: key for key in ApiKey.objects.filter(pk__in=unnamed, tenant_id__in={event.tenant_id for event in events})
+            .select_related('created_by', 'agent_grant__client')} if unnamed else {}
+    people = unnamed - keys.keys()
+    if with_email:
+        people |= {event.person_id for event in events if event.person_id}
+    return keys, User.objects.in_bulk(people) if people else {}
+
+
+class AuditEventListSerializer(serializers.ListSerializer):
+    def to_representation(self, data):
+        events = list(data)
+        self.child.known = known_actors(events, with_email=self.child.with_email)
+        return super().to_representation(events)
 
 
 class AuditEventSerializer(serializers.ModelSerializer):
+    """``actor`` says who acted. An address appears only for administrators, who see it in Team access already."""
+    actor = serializers.SerializerMethodField()
+    known = None
+
     class Meta:
         model = AuditEvent
-        fields = ("event_id", "project_id", "actor_id", "actor_kind", "action", "resource_type", "resource_id", "input_snapshot", "result", "created_at")
+        list_serializer_class = AuditEventListSerializer
+        fields = ("event_id", "project_id", "actor", "actor_id", "actor_kind", "action", "resource_type", "resource_id", "input_snapshot", "result", "created_at")
         read_only_fields = fields
+
+    @property
+    def with_email(self):
+        return role_at_least(getattr(self.context.get('request'), 'modelanvil_role', None), Role.ADMIN)
+
+    def get_actor(self, event) -> dict:
+        keys, users = self.known or known_actors([event], with_email=self.with_email)
+        kind, name, person_id, person_name = event.actor_type, event.actor_name, event.person_id, event.person_name
+        if not kind and event.actor_id:
+            # Written before events carried names: say what the recorded id still stands for, and guess nothing.
+            key = keys.get(event.actor_id)
+            person = key.created_by if key else users.get(event.actor_id)
+            grant = getattr(key, 'agent_grant', None)
+            kind = AGENT if grant else KEY if key or event.actor_kind == 'api_key' else PERSON
+            name = grant.client.name if grant else key.name if key else ''
+            person_id, person_name = (person.pk, person_fields(person)['person_name']) if person else (None, '')
+        elif not kind and event.input_snapshot.get('actor_reference'):
+            kind, name = WORKER if event.actor_kind in WORKER_KINDS else event.actor_kind, str(event.input_snapshot['actor_reference'])
+        person = {'id': str(person_id), 'name': person_name} if person_id else None
+        if person and self.with_email:
+            user = users.get(person_id)
+            person['email'] = user.email if user else None
+        return {'recorded': bool(kind), 'type': kind or None, 'name': name, 'person': person, 'reason': event.system_reason}
 
 
 class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
@@ -45,8 +92,10 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
             if getattr(request.user, 'project_id', None) and filters['project'] != request.user.project_id:
                 raise PermissionDenied('Project audit is outside this key scope.')
             qs = qs.filter(project_id=filters['project'])
-        for name, field in [('actor','actor_id'), ('action','action'), ('outcome','result'), ('resource_type','resource_type'), ('resource','resource_id')]:
+        for name, field in [('action','action'), ('outcome','result'), ('resource_type','resource_type'), ('resource','resource_id')]:
             if filters.get(name): qs = qs.filter(**{field: filters[name]})
+        if filters.get('actor'):  # a person's own id finds what they did in the browser, with a key and through an agent
+            qs = qs.filter(Q(actor_id=filters['actor']) | Q(person_id=filters['actor']))
         if filters.get('date_from'): qs = qs.filter(created_at__gte=datetime.combine(filters['date_from'], time.min, utc.utc))
         if filters.get('date_to'): qs = qs.filter(created_at__lt=datetime.combine(filters['date_to']+timedelta(days=1), time.min, utc.utc))
         if filters.get('q'): qs = qs.filter(Q(action__icontains=filters['q']) | Q(resource_type__icontains=filters['q']))

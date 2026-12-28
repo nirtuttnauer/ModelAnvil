@@ -49,9 +49,9 @@ export function NextVersionPlan({ token, modelId, revision, onClose, onStarted }
     <div data-ui="actions"><Button type="button" variant="quiet" onClick={onClose}>{t('common.cancel')}</Button></div></div>;
   const time = plan.minutes && minutesRange([plan.minutes.low, plan.minutes.high]);
   return <section className="next-plan" aria-labelledby={id} aria-busy={busy}>
-    <h4 id={id}>{t('improve.next.title', { version: plan.version })}</h4>
+    <h3 id={id}>{t('improve.next.title', { version: plan.version })}</h3>
     <div className="next-halves">
-      <section aria-labelledby={`${id}-new`}><h5 id={`${id}-new`}>{t('improve.next.new')}</h5>
+      <section aria-labelledby={`${id}-new`}><h4 id={`${id}-new`}>{t('improve.next.new')}</h4>
         {plan.added.length ? <Disclosure variant="quiet" summary={tp('improve.next.fixes', plan.added.length)}><ul className="next-rows" tabIndex={0}>{plan.added.map(row => <Row key={row.id} message={row.message} answer={row.answer} />)}</ul></Disclosure>
           : <p>{t('improve.next.noFixes')}</p>}
         <Rows rows={plan.replaced} summary="improve.next.replaced" />
@@ -59,7 +59,7 @@ export function NextVersionPlan({ token, modelId, revision, onClose, onStarted }
         <Select label={t('improve.next.more')} hint={t('improve.next.moreHint')} value={String(more)} disabled={busy} onChange={e => setMore(Number(e.target.value))}
           options={plan.more_rows_choices.map(count => ({ value: String(count), label: count || t('improve.next.moreNone') }))} />
       </section>
-      <section aria-labelledby={`${id}-same`}><h5 id={`${id}-same`}>{t('improve.next.same')}</h5>
+      <section aria-labelledby={`${id}-same`}><h4 id={`${id}-same`}>{t('improve.next.same')}</h4>
         <KeyValueList items={[
           ...(plan.job.labels.length ? [{ key: 'job', label: t('improve.next.job'), value: <span dir="auto">{plan.job.labels.join(', ')}</span> }] : []),
           { key: 'rows', label: t('improve.next.rows'), value: t('improve.next.rowsKept', { kept: plan.rows.kept, before: plan.rows.before, version: plan.base.version }) },
@@ -71,7 +71,7 @@ export function NextVersionPlan({ token, modelId, revision, onClose, onStarted }
     {more > 0 && <TeacherChoice value={teacher || THIS_COMPUTER} local={local} localTerms={plan.teachers.find(item => item.where === 'this_computer')?.model_terms}
       outside={plan.teachers.filter(item => item.where === 'outside')} disabled={busy} onChange={setTeacher} />}
     {plan.conflicts.length > 0 && <section className="next-conflicts" aria-labelledby={`${id}-conflicts`}>
-      <h5 id={`${id}-conflicts`}>{tp('improve.next.conflicts', plan.conflicts.length)}</h5><p className="muted">{t('improve.next.conflictsHint')}</p>
+      <h4 id={`${id}-conflicts`}>{tp('improve.next.conflicts', plan.conflicts.length)}</h4><p className="muted">{t('improve.next.conflictsHint')}</p>
       {plan.conflicts.map(item => <Settle key={item.fix} item={item} value={settled[item.fix] ?? item.choice} disabled={busy} onChange={value => setSettled(current => ({ ...current, [item.fix]: value }))} />)}
     </section>}
     {plan.few_fixes && !more && <Notice tone="caution">{t('improve.next.few')}</Notice>}

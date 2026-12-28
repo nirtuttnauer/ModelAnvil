@@ -300,18 +300,6 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     else { setSelectedDataset(String(value.id)); setGuidedStage(base ? 2 : 0); }
     setModelName(''); setPreset('recommended'); setAdvanced(false); setPreflight(null);
   });
-  // A build link (#training?tab=configure&build=<id>, e.g. from the Overview scorecard) opens that build on the Describe card.
-  const [buildRequest, setBuildRequest] = useState<{ id: string; key: number } | null>(null);
-  useEffect(() => {
-    const query = new URLSearchParams(routeHash.split('?')[1]);
-    const id = query.get('build');
-    if (!id) return;
-    setAdvanced(false);
-    setBuildRequest({ id, key: Date.now() });
-    query.delete('build');
-    window.history.replaceState(null, '', `#training?${query}`);
-    setRouteHash(window.location.hash);
-  }, [routeHash]);
   // A description from the Overview hero (#training?describe=<text>) is drafted on the Describe card, then dropped from the address.
   const [describeText, setDescribeText] = useState('');
   useEffect(() => {
@@ -369,7 +357,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
       <div className={`training-config-layout${showSummary ? '' : ' training-config-guided'}`}>
         <div className="training-config-fields">
           <div hidden={advanced || mode !== 'worker'}>
-            <DescribeModel token={token} disabled={locked || setupBusy} openRequest={buildRequest} initialText={describeText} onApply={brief => setTeacherPreset({ ...brief, key: Date.now() })} />
+            <DescribeModel token={token} disabled={locked || setupBusy} initialText={describeText} onApply={brief => setTeacherPreset({ ...brief, key: Date.now() })} />
             <GuidedFineTune token={token} draft={draft} modelLabel={modelLabel} datasetLabel={datasetLabel} datasetRevisionId={registeredRevision?.revision_id || revision?.revision_id}
             onModelPrepared={prepareModel} onDatasetPrepared={prepareDataset} onBusyChange={setSetupBusy} teacherPreset={teacherPreset} /></div>
           <form id="training-launch" onSubmit={create}>

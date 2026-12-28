@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from modelanvil.core.tenancy import reset_context, set_active_tenant, set_active_project
 from modelanvil.core.privacy import project_policy
-from modelanvil.core.models import record_audit
+from modelanvil.core.models import record_system_audit
 from modelanvil.identity.models import Project
 from modelanvil.runners.models import TrainingRun
 from modelanvil.runners.training.cpu_exports import open_export, FORMATS
@@ -53,8 +53,8 @@ class Command(BaseCommand):
                     if result.returncode or len(result.stdout) > 16384:
                         raise ValueError('Private Hub publication returned no verified receipt; retry the identical archive to reconcile an unknown outcome.')
                     receipt = json.loads(result.stdout)
-            record_audit('training.hub_export', 'artifact', record.artifact_id, actor_id='local-operator',
-                         actor_kind='system', input_snapshot=receipt)
+            record_system_audit('training.hub_export', 'artifact', record.artifact_id, reason="Run by the computer's operator from the command line",
+                                input_snapshot=receipt)
             self.stdout.write(json.dumps(receipt, sort_keys=True))
         except (ValueError, OSError, subprocess.TimeoutExpired, Project.DoesNotExist, TrainingRun.DoesNotExist):
             raise CommandError('Private Hub publication refused or unconfirmed. Verify the installed target and exact archive authorization; retry the same identity after a transport interruption.') from None

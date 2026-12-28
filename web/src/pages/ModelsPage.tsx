@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Button, Dialog, Field, LinkButton, Notice, Section, Tab, TabList } from '../components/ui';
+import { Button, Dialog, Field, LinkButton, Notice, Section, Tab, TabList, Toolbar } from '../components/ui';
 import { apiPage, errorMessage, nextPagePath } from '../api/client';
 import { allResources } from '../api/resources';
 import { ResourceState } from '../components/shared/ResourceState';
@@ -9,6 +9,8 @@ import { ModelHub } from '../components/models/ModelHub';
 import { OrganizationModels } from '../components/models/OrganizationModels';
 import { getExchange } from '../api/passport';
 import type { ModelPreset } from '../api/model-hub';
+import { BuiltModelList, builtModelText } from '../components/built/BuiltModelList';
+import { listBuiltModels, type BuiltModel } from '../api/built-models';
 import { ModelList } from '../components/models/ModelList';
 import { ModelInspector } from '../components/models/ModelInspector';
 import { ModelImports } from '../components/models/ModelImports';
@@ -33,6 +35,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   const funTitle = useFunTitle();
   const [models, setModels] = useState<Model[]>([]);
   const [versions, setVersions] = useState<ModelVersion[]>([]);
+  const [built, setBuilt] = useState<{ results: BuiltModel[]; more_available: boolean }>({ results: [], more_available: false });
   const [next, setNext] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -57,10 +60,11 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
 
   const load = useCallback(async (signal?: AbortSignal) => {
     setLoading(true); setError(null);
-    const [page, list] = await Promise.allSettled([apiPage<Model>(endpoint, token, signal), allResources<ModelVersion>('/api/v1/model-versions/', token, signal)]);
+    const [page, list, own] = await Promise.allSettled([apiPage<Model>(endpoint, token, signal), allResources<ModelVersion>('/api/v1/model-versions/', token, signal), listBuiltModels(token, signal)]);
     if (signal?.aborted) return;
     if (page.status === 'fulfilled') { setModels(page.value.results); setNext(page.value.next || null); }
     else { setModels([]); setError(errorMessage(page.reason)); }
+    setBuilt(own.status === 'fulfilled' ? own.value : { results: [], more_available: false });
     setVersions(list.status === 'fulfilled' ? list.value : []);
     setLoading(false);
   }, [token]);
@@ -84,19 +88,22 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   }
 
   const needle = query.trim().toLowerCase();
-  const filtered = models.filter(model => !needle || `${model.name} ${model.description} ${model.intended_tasks.join(' ')}`.toLowerCase().includes(needle));
+  // What a build made is under the model it is a version of, not once more under its technical name.
+  const others = models.filter(model => !model.built);
+  const shownBuilt = built.results.filter(model => !needle || builtModelText(model).includes(needle));
+  const filtered = others.filter(model => !needle || `${model.name} ${model.description} ${model.intended_tasks.join(' ')}`.toLowerCase().includes(needle));
   const current = models.find(model => model.model_id === selected) || null;
   const ready = !!token.trim();
-  const count = loading || error ? null : filtered.length === models.length ? tp('models.count', models.length) : t('models.countOf', { shown: filtered.length, total: models.length });
+  const count = loading || error ? null : filtered.length === others.length ? tp('models.count', others.length) : t('models.countOf', { shown: filtered.length, total: others.length });
 
-  const tab: ModelsTab = (chosenTab === 'organization' && !exchangeOn ? null : chosenTab) || (!loading && !error && !models.length ? 'discover' : 'library');
+  const tab: ModelsTab = (chosenTab === 'organization' && !exchangeOn ? null : chosenTab) || (!loading && !error && !models.length && !built.results.length ? 'discover' : 'library');
   const tabBar = <TabList label={t('nav.models')}>
     {TABS.map((item, index) => <Tab key={item} ref={element => { tabRefs.current[index] = element; }} id={`models-tab-${item}`} aria-controls={`models-panel-${item}`}
       aria-selected={tab === item} tabIndex={tab === item ? 0 : -1} onClick={() => selectTab(item)}
       onKeyDown={event => {
         const next = event.key === 'ArrowRight' || event.key === 'ArrowLeft' ? (index + 1) % TABS.length : event.key === 'Home' ? 0 : event.key === 'End' ? TABS.length - 1 : null;
         if (next !== null) { event.preventDefault(); selectTab(TABS[next]); tabRefs.current[next]?.focus(); }
-      }}>{tabLabel(item)}{item === 'library' && models.length > 0 && <span className="models-tab-count">{models.length}</span>}</Tab>)}
+      }}>{tabLabel(item)}{item === 'library' && others.length + built.results.length > 0 && <span className="models-tab-count">{others.length + built.results.length}</span>}</Tab>)}
   </TabList>;
 
   return <div className="models-page">
@@ -108,17 +115,21 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
       {tab === 'organization' && <OrganizationModels token={token} onChanged={() => { setReloads(count => count + 1); void load(); }} />}
     </div>}
     <div id="models-panel-library" role="tabpanel" aria-labelledby="models-tab-library" hidden={tab !== 'library'} className="models-library">
-    <Section title={t('models.registered')} actions={<>
+    <Toolbar label={t('models.search')} actions={<Button type="button" variant="primary" disabled={!ready} onClick={() => setAdding(true)}>{t('models.add')}</Button>}>
       <Field className="models-search" aria-label={t('models.search')} placeholder={t('models.search')} value={query} onChange={event => setQuery(event.target.value)} />
-      <Button type="button" variant="primary" disabled={!ready} onClick={() => setAdding(true)}>{t('models.add')}</Button>
-    </>}>
+    </Toolbar>
+    {built.results.length > 0 && <Section title={t('built.title')} description={t('built.intro')}>
+      {shownBuilt.length ? <BuiltModelList models={shownBuilt} /> : <p className="muted">{t('built.none')}</p>}
+      {built.more_available && <p className="muted">{t('built.more', { count: built.results.length })}</p>}
+    </Section>}
+    <Section title={t(built.results.length ? 'built.others' : 'models.registered')} description={built.results.length ? t('built.othersIntro') : undefined}>
       {notice && <Notice tone="success" role="status">{notice}</Notice>}
       <ResourceState loading={loading && !models.length} error={error} onRetry={() => void load()} />
       <div className={current ? 'models-split models-split-open' : 'models-split'}>
         <div className="models-main">
           {count && <p className="muted models-count">{count}</p>}
-          {!loading && !error && !filtered.length && <EmptyState kind={models.length ? 'search' : 'models'} title={models.length ? t('models.noMatch') : funTitle(t('models.empty'), 'fun.empty.models')} description={models.length ? t('models.noMatchHint') : t('models.emptyHint')}
-            action={models.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>{t('models.clearSearch')}</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">{t('models.setupRecommended')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>{t('models.addA')}</Button></>} />}
+          {!loading && !error && !filtered.length && <EmptyState kind={others.length ? 'search' : 'models'} title={others.length ? t('models.noMatch') : funTitle(t('models.empty'), 'fun.empty.models')} description={others.length ? t('models.noMatchHint') : t('models.emptyHint')}
+            action={others.length ? <Button type="button" variant="quiet" size="sm" onClick={() => setQuery('')}>{t('models.clearSearch')}</Button> : <><LinkButton variant="primary" size="sm" href="#get-started">{t('models.setupRecommended')}</LinkButton><Button type="button" variant="quiet" size="sm" disabled={!ready} onClick={() => setAdding(true)}>{t('models.addA')}</Button></>} />}
           <ModelList models={filtered} versions={versions} selected={selected} onSelect={id => setSelected(value => value === id ? null : id)} />
           {next && <Button type="button" disabled={loading} onClick={() => void more()}>{t('models.more')}</Button>}
         </div>

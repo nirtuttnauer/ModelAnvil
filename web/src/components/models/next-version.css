@@ -1,10 +1,9 @@
 @layer tokens, base, primitives, shell, pages;
 @layer pages {
   .next-version, .next-plan, .next-conflicts, .next-decision, .next-old, .next-learned { display: grid; gap: var(--space-12); min-inline-size: 0; }
-  .next-version { padding: var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
-  .next-version :is(h3, h4, h5, p), .next-decision :is(h4, p), .next-learned p { margin: 0; }
-  .next-version h3, .next-version h4, .next-decision h4 { font-size: var(--type-16); }
-  .next-version h5 { font-size: var(--type-14); }
+  .next-version :is(h3, h4, p), .next-decision :is(h4, p), .next-learned p { margin: 0; }
+  .next-version h3, .next-decision h4 { font-size: var(--type-16); }
+  .next-version h4 { font-size: var(--type-14); }
   .next-empty { display: grid; gap: var(--space-12); justify-items: start; }
   .next-counts { display: flex; flex-wrap: wrap; gap: var(--space-4) var(--space-16); margin: 0; padding: 0; list-style: none; }
   .next-fixes { display: grid; max-block-size: 360px; margin: 0; padding: 0; overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-control); list-style: none; }

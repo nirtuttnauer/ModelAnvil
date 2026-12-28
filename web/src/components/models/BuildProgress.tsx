@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, UserRound, X } from 'lucide-react';
+import { Check, CircleDashed, CircleSlash, LoaderCircle, Rocket, TriangleAlert, UserRound } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, StatusBadge } from '../ui';
 import { errorMessage } from '../../api/client';
 import {
@@ -29,8 +29,14 @@ function teacherWords(choice: BuildDetail['teacher_choice']) {
   return t(choice?.where === 'this_computer' ? 'build.choice.was.this_computer' : 'build.choice.was.not_recorded');
 }
 
-/** One model build: live steps, the approval of its blind test, and the scorecard when it finishes. */
-export function BuildProgress({ token, buildId, initial, onClose }: { token: string; buildId: string; initial?: BuildDetail | null; onClose?(): void }) {
+/** One version of a model: the approval of its blind test while it waits, its steps while it is built, and its results when it finishes. */
+export function BuildProgress({ token, buildId, initial, title, appName, live, onChange }: {
+  token: string; buildId: string; initial?: BuildDetail | null;
+  /** The heading, instead of the build's own name. */ title?: string;
+  /** The name apps call, when it is not the build's own name. */ appName?: string;
+  /** Whether apps get this version now. Without it the build's own record of going live is all that is shown. */ live?: boolean;
+  /** Called when the build moves to another status or step, or a person changed it here. */ onChange?(build: BuildDetail): void;
+}) {
   const [build, setBuild] = useState<BuildDetail | null>(initial ?? null);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -69,6 +75,15 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     return () => document.removeEventListener('visibilitychange', looked);
   }, [buildId, status, finishedAt]);
 
+  const tell = useRef(onChange); tell.current = onChange;
+  const known = useRef('');
+  useEffect(() => {
+    if (!build) return;
+    const now = `${build.status} ${build.step} ${build.deployment ?? ''}`;
+    if (known.current && known.current !== now) tell.current?.(build);
+    known.current = now;
+  }, [build]);
+
   async function act(action: (token: string, id: string) => Promise<BuildDetail>) {
     setBusy(true); setError('');
     try { changed(await action(token, buildId)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
@@ -84,12 +99,24 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
   const evaluation = build.result?.evaluation;
   const next = !!evaluation && isNext(evaluation);
   const preview = build.result?.preview, speed = build.result?.speed;
+  const usedAnyway = build.result?.used_anyway !== 'better' ? build.result?.used_anyway : null;
   const waiting = build.status === 'waiting' && build.step === 'approve';
+
+  const made = <>
+    <p className="build-teacher muted">{teacherWords(build.teacher_choice)}</p>
+    <ol className="build-steps">
+      {build.steps.map(step => <li key={step.id} data-state={step.state}>
+        <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>
+        <div><span className="build-step-title">{step.title}</span><span className="visually-hidden">: {t(`build.state.${step.state}` as MessageKey)}</span>
+          {step.note && <p>{step.note}</p>}</div>
+      </li>)}
+    </ol>
+  </>;
 
   return <section className="build-progress" aria-labelledby={`build-${build.build_id}`} aria-busy={active}>
     <header className="build-head">
       <div>
-        <h3 id={`build-${build.build_id}`}><span className="mono">{build.name}</span></h3>
+        <h3 id={`build-${build.build_id}`} tabIndex={-1}>{title ?? <span className="mono">{build.name}</span>}</h3>
         <p className="muted">{[t('build.progress', { done: progress.done, total: progress.total }),
           times ? t('build.worked', { time: formatDuration(times.worked) }) : '',
           times?.waited ? t('build.waited', { time: formatDuration(times.waited) }) : '',
@@ -99,10 +126,22 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <div className="build-head-actions">
         <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         {active && !reviewOnly && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void act(cancelBuild)}>{t('build.cancel')}</Button>}
-        {!active && onClose && <Button type="button" size="sm" variant="quiet" onClick={onClose} aria-label={t('common.close')}><X size={16} aria-hidden="true" /></Button>}
       </div>
     </header>
-    <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />
+    {/* What needs a person comes before the steps that led to it. */}
+    {waiting && !canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
+      <h4 id={`approve-${build.build_id}`}>{t('build.casesTitle')}</h4>
+      <p className="muted">{t('build.testWaits')}</p>
+      <CaseTable cases={build.test_cases} />
+    </section>}
+    {waiting && canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
+      <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
+      <p className="muted">{t('build.approveIntro')}</p>
+      <BlindTestReview token={token} build={build} onChange={changed} onUnsaved={setUnsaved} />
+      <div data-ui="actions"><Button type="button" variant="primary" disabled={busy || unsaved || !build.test_cases.length} onClick={() => void act(approveBuild)}><Check size={16} aria-hidden="true" />{t('build.approve')}</Button>
+        {unsaved && <span role="status">{t('blind.finishFirst')}</span>}</div>
+    </section>}
+    {build.status !== 'completed' && <progress max={progress.total} value={progress.done} aria-label={t('build.progress', { done: progress.done, total: progress.total })} />}
     {error && build.status !== 'completed' && <Notice tone="error" role="alert">{error}</Notice>}
     {active && build.test_ready_at && build.review === 'me' && !build.stalled && <Notice tone="info" as="p">{t('build.testReadyAt', { time: new Date(build.test_ready_at).toLocaleTimeString(getLocale(), { hour: 'numeric', minute: '2-digit' }) })}</Notice>}
     {active && build.stalled && <Notice tone="caution" role="status">{t('build.stalled')}</Notice>}
@@ -111,35 +150,16 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
     {build.status === 'failed' && build.error && <Notice tone="error">{build.error}</Notice>}
     {build.status === 'failed' && !reviewOnly && <div data-ui="actions"><Button type="button" variant="primary" disabled={busy} onClick={() => void act(resumeBuild)}>{t('build.resume')}</Button>
       <span className="muted">{t('build.resumeHint')}</span></div>}
-    <p className="build-teacher muted">{teacherWords(build.teacher_choice)}</p>
-    <ol className="build-steps">
-      {build.steps.map(step => <li key={step.id} data-state={step.state}>
-        <span className="build-step-icon" aria-hidden="true">{ICONS[step.state]}</span>
-        <div><span className="build-step-title">{step.title}</span><span className="visually-hidden">: {t(`build.state.${step.state}` as MessageKey)}</span>
-          {step.note && <p>{step.note}</p>}</div>
-      </li>)}
-    </ol>
+    {build.status !== 'completed' && made}
     {build.source && build.split && <section className="build-rows" aria-labelledby={`rows-${build.build_id}`}>
       <h4 id={`rows-${build.build_id}`}>{t('own.report')}</h4>
       <p className="muted" dir="auto">{t('own.version', { name: build.source.dataset_name, version: build.source.revision_no })}</p>
       <RowCounts split={build.split} />
     </section>}
-    {waiting && !canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
-      <h4 id={`approve-${build.build_id}`}>{t('build.casesTitle')}</h4>
-      <p className="muted">{t('build.testWaits')}</p>
-      <CaseTable cases={build.test_cases} />
-    </section>}
     {!evaluation && build.approved_at && <Approval build={build} />}
-    {waiting && canReview && <section className="build-approve" aria-labelledby={`approve-${build.build_id}`}>
-      <h4 id={`approve-${build.build_id}`}>{t('build.approveTitle')}</h4>
-      <p className="muted">{t('build.approveIntro')}</p>
-      <BlindTestReview token={token} build={build} onChange={changed} onUnsaved={setUnsaved} />
-      <div data-ui="actions"><Button type="button" variant="primary" disabled={busy || unsaved || !build.test_cases.length} onClick={() => void act(approveBuild)}><Check size={16} aria-hidden="true" />{t('build.approve')}</Button>
-        {unsaved && <span role="status">{t('blind.finishFirst')}</span>}</div>
-    </section>}
     {evaluation && <section className="build-scorecard" aria-labelledby={`score-${build.build_id}`} data-verdict={evaluation.outcome}>
       <h4 id={`score-${build.build_id}`}>{t('build.scorecard')}</h4>
-      {next ? <VersionScores evaluation={evaluation} version={build.model?.version ?? 0} cases={build.result.cases ?? []} /> : <>
+      {next ? <VersionScores evaluation={evaluation} version={build.model.version} cases={build.result.cases ?? []} /> : <>
         <BlindTestOutcome outcome={evaluation.outcome} next />
         <BlindTestScores cases={evaluation.cases} model={{ passed: evaluation.trained_passed, score: evaluation.trained_score, range: evaluation.trained_range ?? null }}
           base={{ passed: evaluation.base_passed, score: evaluation.base_score, range: evaluation.base_range ?? null }} />
@@ -151,13 +171,15 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <Disclosure summary={t('build.how')} variant="quiet"><ul className="build-how">
         <li>{t(next ? 'improve.how.blind' : 'build.how.blind', { cases: evaluation.cases })}</li>
         <li>{t(next ? 'improve.how.instructions' : 'build.how.instructions')}</li>
-        <li>{next ? t('improve.how.pairs', { version: build.model?.version ?? 0, other: comparedWith(evaluation), wins: evaluation.wins, losses: evaluation.losses }) : t('build.how.pairs', { wins: evaluation.wins, losses: evaluation.losses })}</li>
+        <li>{next ? t('improve.how.pairs', { version: build.model.version, other: comparedWith(evaluation), wins: evaluation.wins, losses: evaluation.losses }) : t('build.how.pairs', { wins: evaluation.wins, losses: evaluation.losses })}</li>
         <li>{t('build.how.range')}</li>
         <li>{t('build.how.limits')}</li>
       </ul></Disclosure>
-      {next ? null : build.result.deployment ? <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>{t('build.deployed', { name: build.result.deployment })}
-        {build.result.used_anyway && build.result.used_anyway !== 'better' && <> {t('build.usedAnyway', { outcome: t(`build.verdict.${build.result.used_anyway}` as MessageKey) })}</>}</span></Notice>
-        : build.status === 'completed' && !reviewOnly && <UseAnyway name={build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
+      {next ? null : build.result.deployment && live === false ? <p className="muted">{t('built.wasLive', { name: build.result.deployment })}</p>
+        : build.result.deployment ? (!live || usedAnyway) && <Notice tone="success" className="build-deployed"><Rocket size={16} aria-hidden="true" /><span>
+          {/* The page of the model already says which version is live. */}
+          {!live && t('build.deployed', { name: build.result.deployment })} {usedAnyway && t('build.usedAnyway', { outcome: t(`build.verdict.${usedAnyway}` as MessageKey) })}</span></Notice>
+        : build.status === 'completed' && !reviewOnly && <UseAnyway name={appName ?? build.name} outcome={evaluation.outcome} busy={busy} error={error} onUse={() => void act((key, id) => deployBuildAnyway(key, id, evaluation.outcome))} />}
       {!!build.result.cases?.length && (next ? <Disclosure summary={t('build.casesTitle')} variant="quiet"><CaseTable cases={build.result.cases} answers /></Disclosure> : <CaseTable cases={build.result.cases} answers />)}
     </section>}
     {preview && <section className="build-scorecard" aria-labelledby={`preview-${build.build_id}`}>
@@ -169,6 +191,7 @@ export function BuildProgress({ token, buildId, initial, onClose }: { token: str
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
     {build.result?.learned && <LearnedFixes learned={build.result.learned} />}
     {build.decision && <VersionDecision build={build} busy={busy} error={error} readOnly={reviewOnly} act={action => void act(action)} />}
+    {build.status === 'completed' && <Disclosure summary={t('built.made')} variant="quiet"><div className="build-made">{made}</div></Disclosure>}
     <SentOutside record={build.sent} id={build.build_id} active={active} />
   </section>;
 }
@@ -189,7 +212,7 @@ function UseAnyway({ name, outcome, busy, error, onUse }: { name: string; outcom
   const proven = outcome === 'better';
   return <div className="build-anyway">
     <p>{t(`build.held.${outcome}` as MessageKey)}</p>
-    {!asking ? <Button type="button" disabled={busy} onClick={() => setAsking(true)}>{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
+    {!asking ? <Button type="button" variant={proven ? 'primary' : undefined} disabled={busy} onClick={() => setAsking(true)}>{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
       : <div className="build-anyway-ask" role="group" aria-label={t(proven ? 'build.use' : 'build.useAnyway')}>
         <p role="status"><strong>{t('build.useOutcome', { outcome: t(`build.verdict.${outcome}` as MessageKey) })}</strong> {t('build.useConfirm', { name })}</p>
         <div data-ui="actions"><Button type="button" variant="primary" autoFocus disabled={busy} onClick={onUse}><Rocket size={16} aria-hidden="true" />{t(proven ? 'build.use' : 'build.useAnyway')}</Button>
