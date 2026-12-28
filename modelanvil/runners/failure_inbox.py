@@ -14,7 +14,8 @@ Each failure is resolved once, into exactly one place:
 
 Never both. A question you train on cannot also be a fair test, so the inbox refuses a fix whose
 question is already a test case, and a test whose question is already a training example.
-Unresolved rows expire after the project's measurement retention period.
+Every row expires after the project's measurement retention period. An expired row is hidden at once and removed by
+the clean-up service (``modelanvil.ops.cleanup``).
 """
 from __future__ import annotations
 
@@ -24,6 +25,7 @@ import re
 from datetime import timedelta
 
 from django.db import transaction
+from django.db.models import F
 from django.utils import timezone
 
 logger = logging.getLogger(__name__)
@@ -94,6 +96,28 @@ def purge_expired(project) -> int:
     from modelanvil.runners.models import FailureReport
     deleted, _ = FailureReport.all_objects.filter(project=project, expires_at__lte=timezone.now()).delete()
     return deleted
+
+
+def current(rows):
+    """Only failures inside their time limit. An expired one is gone for every reader, also before it is removed."""
+    return rows.filter(expires_at__gt=timezone.now())
+
+
+def shorten_retention(project, days):
+    """A shorter period also applies to failures that are already stored; a longer one never brings time back."""
+    from modelanvil.runners.models import FailureReport
+    limit = F('created_at') + timedelta(days=max(1, int(days)))
+    FailureReport.all_objects.filter(project=project, expires_at__gt=limit).update(expires_at=limit)
+
+
+def _locked(row):
+    """The failure, locked for a decision about it."""
+    from modelanvil.runners.models import FailureReport
+    found = current(FailureReport.all_objects.select_for_update().filter(pk=row.pk)).first()
+    if found is None:
+        raise InboxError('This failure passed its time limit and is no longer available.')
+    _open(found)
+    return found
 
 
 def _trim(project):
@@ -171,7 +195,7 @@ def report(*, project, actor, source, messages, reply, reason='wrong', note='', 
             model_version = served.model_version  # a canary may have served another version than the live one
     with transaction.atomic():
         if request_id is not None:
-            existing = FailureReport.all_objects.filter(project=project, request_id=request_id).first()
+            existing = current(FailureReport.all_objects.filter(project=project, request_id=request_id)).first()
             if existing is not None:
                 return existing, False
         row = FailureReport.all_objects.create(
@@ -241,7 +265,7 @@ def _open(row):
 
 def train(row, *, actor, reply, max_examples):
     """Save the corrected reply as a chat training example."""
-    from modelanvil.runners.models import ChatExample, FailureReport
+    from modelanvil.runners.models import ChatExample
     _open(row)
     if not isinstance(reply, str) or not reply.strip():
         raise InboxError('Write the reply the model should have given.')
@@ -254,8 +278,7 @@ def train(row, *, actor, reply, max_examples):
     if name:
         raise InboxError(f'This question is already a test in "{name}". Training on it would make that test meaningless.')
     with transaction.atomic():
-        row = FailureReport.all_objects.select_for_update().get(pk=row.pk)
-        _open(row)
+        row = _locked(row)
         if ChatExample.all_objects.filter(project=row.project).count() >= max_examples:
             raise InboxError(f'A project keeps at most {max_examples:,} saved examples. Download and remove some first.')
         example = ChatExample.all_objects.create(
@@ -270,7 +293,7 @@ def train(row, *, actor, reply, max_examples):
 
 def test(row, *, actor, kind='help', test_set=None, new_set_name='', max_cases, max_sets):
     """Add the question to a regression test set, creating one for the deployment when asked."""
-    from modelanvil.runners.models import ConversationTestSet, FailureReport
+    from modelanvil.runners.models import ConversationTestSet
     _open(row)
     if kind not in ('help', 'decline'):
         raise InboxError('Kind is help (it should have answered well) or decline (it should have said no).')
@@ -279,8 +302,7 @@ def test(row, *, actor, kind='help', test_set=None, new_set_name='', max_cases, 
     if question_key(turns) in trained or question_key(user_turns(row.messages)) in trained:
         raise InboxError('This question is already a training example. Testing on it would not show whether the model learned.')
     with transaction.atomic():
-        row = FailureReport.all_objects.select_for_update().get(pk=row.pk)
-        _open(row)
+        row = _locked(row)
         if test_set is None:
             name = (new_set_name or '').strip()[:80]
             if not name:
@@ -327,7 +349,7 @@ def summary(project) -> dict:
     """Counts for the inbox header and each deployment."""
     from django.db.models import Count
     from modelanvil.runners.models import FailureReport
-    rows = FailureReport.all_objects.filter(project=project)
+    rows = current(FailureReport.all_objects.filter(project=project))
     status = {r['status']: r['n'] for r in rows.values('status').annotate(n=Count('pk'))}
     reasons = {r['reason']: r['n'] for r in rows.filter(status='new').values('reason').annotate(n=Count('pk'))}
     deployments = {}

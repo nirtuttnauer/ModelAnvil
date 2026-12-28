@@ -196,6 +196,28 @@ class ActivationEvent(TenantContextModel):
         constraints = [models.UniqueConstraint(fields=('tenant_id', 'project', 'event_id'), name='activation_event_unique')]
 
 
+class CleanupRun(TenantContextModel):
+    """The last clean-up of one kind of expiring data in one workspace. See ``modelanvil.ops.cleanup``.
+
+    Holds times, counts and the type of an error, never text. ``claim`` belongs to the process that is
+    cleaning now and lapses at ``claimed_until``.
+    """
+
+    kind = models.CharField(max_length=24)
+    next_at = models.DateTimeField(default=timezone.now)
+    claim = models.UUIDField(null=True, blank=True)
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    started_at = models.DateTimeField(null=True, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    succeeded_at = models.DateTimeField(null=True, blank=True)
+    removed = models.PositiveIntegerField(default=0)
+    failed = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=80, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('tenant_id', 'kind'), name='cleanup_run_unique')]
+
+
 class ImprovementDecision(TenantContextModel):
     """An explicit decision about one verified candidate/baseline comparison."""
 

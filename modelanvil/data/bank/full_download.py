@@ -246,7 +246,9 @@ def _download_full_file(source, snapshot, file, detail, plan, verified, total, b
     if transfer.state in (TransferSession.State.OPEN, TransferSession.State.EXPIRED):
         transfer.state = TransferSession.State.OPEN
         transfer.expires_at = timezone.now() + timedelta(days=1)
-        transfer.save(update_fields=["state", "expires_at", "updated_at"])
+        # Parts removed while the download was paused are fetched again, and have to be removed again later.
+        transfer.parts_purged_at = None
+        transfer.save(update_fields=["state", "expires_at", "parts_purged_at", "updated_at"])
     else:
         raise UpstreamError("Full-download transfer session is closed.")
 

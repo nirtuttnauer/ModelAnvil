@@ -48,7 +48,7 @@ a training example or a regression test.
   question that is already a training example cannot become a test, so tests stay fair.
 - **Dismiss** (`POST /api/v1/failures/<id>/dismiss/`). `GET /api/v1/failures/summary/` gives
   counts by status, reason and deployment.
-- Unresolved rows expire after the project's measurement retention period (Privacy
+- Reported failures expire after the project's measurement retention period (Privacy
   settings). At most 2,000 open failures are kept; the oldest go first.
 
 ## Self-improvement (experimental)
@@ -111,5 +111,5 @@ Off unless `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY=1`. Every time a deployment sta
 `GET /api/v1/deployments/<name>/memory/` returns the entries newest first with a headline: the live version number
 (distinct versions served; a rollback reuses the number), inbox fixes learned in total, and accuracy from the first
 base model to the latest version. Entries are written at the moment of the change, so they stay true after failure
-reports expire. Question and answer text older than the project's measurement retention period is removed when the
-entries are read; counts stay. At most 100 entries per deployment are kept, and they go with the deployment.
+reports expire. Question and answer text older than the project's measurement retention period is hidden at once and
+removed by the [clean-up service](private-data-policy.md#collection-retention-and-deletion); counts stay. At most 100 entries per deployment are kept, and they go with the deployment.
