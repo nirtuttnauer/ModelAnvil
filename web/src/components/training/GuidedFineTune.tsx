@@ -93,14 +93,6 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
     finally { setBusy(false); setProgress(''); }
   }
   function loadStarter(starter: StarterDataset) { source.change(new File([starter.csv()], starter.filename, { type: 'text/csv' })); setName(starter.name); setStarterId(starter.id); }
-  // Get started can hand over a sample choice; load it once the examples step opens.
-  useEffect(() => {
-    if (stage !== 1 || file) return;
-    let pending: string | null = null;
-    try { pending = sessionStorage.getItem('modelanvil_starter_dataset'); sessionStorage.removeItem('modelanvil_starter_dataset'); } catch { /* storage blocked */ }
-    const starter = STARTER_DATASETS.find(item => item.id === pending);
-    if (starter) loadStarter(starter);
-  }, [stage]);
   const target: HardwareTarget | null = options ? { id: 'managed-local', name: t('guided.thisComputer'),
     hostBytes: memoryBytes(options.compute.memory_bytes), acceleratorBytes: null,
     backend: options.compute.device?.split(':')[0] || '', runtimeContract: options.model.memory_requirements?.training?.runtime_contract || '',

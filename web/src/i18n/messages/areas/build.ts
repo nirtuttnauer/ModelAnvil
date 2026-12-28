@@ -123,8 +123,6 @@ export const build = {
   'build.approvedThrough': ['Test approved by {name} through the agent {agent}, {when}.', 'המבחן אושר על ידי {name} דרך הסוכן {agent}, {when}.', 'Prueba aprobada por {name} a través del agente {agent}, {when}.', 'Test freigegeben von {name} über den Agenten {agent}, {when}.'],
   'build.approvedAt': ['Test approved {when}.', 'המבחן אושר {when}.', 'Prueba aprobada {when}.', 'Test freigegeben {when}.'],
   'build.notApproved': ['Nobody checked this test before training.', 'אף אחד לא בדק את המבחן הזה לפני האימון.', 'Nadie revisó esta prueba antes del entrenamiento.', 'Niemand hat diesen Test vor dem Training geprüft.'],
-  'build.onOverview': ['Model build', 'בניית מודל', 'Construcción del modelo', 'Modell-Build'],
-  'build.backToOverview': ['Back to Home', 'חזרה לדף הבית', 'Volver a Inicio', 'Zurück zur Startseite'],
   'build.stayMinutes': ['Stay for about {count} minutes, then you can leave.', 'הישארו בערך {count} דקות, ואז אפשר ללכת.', 'Quédate unos {count} minutos y luego puedes irte.', 'Bleiben Sie etwa {count} Minuten, dann können Sie gehen.'],
   'build.stayHours': ['Stay for about {count} hours, then you can leave.', 'הישארו בערך {count} שעות, ואז אפשר ללכת.', 'Quédate unas {count} horas y luego puedes irte.', 'Bleiben Sie etwa {count} Stunden, dann können Sie gehen.'],
   'build.stayWhy': ['The blind test is written first. Once you approve it, nothing else needs you.', 'המבחן העיוור נכתב ראשון. אחרי שתאשרו אותו, שום דבר אחר לא צריך אתכם.', 'La prueba ciega se escribe primero. Cuando la apruebes, nada más te necesita.', 'Der Blindtest wird zuerst geschrieben. Nach Ihrer Freigabe werden Sie nicht mehr gebraucht.'],

@@ -20,8 +20,7 @@ import { useResourceHandoff } from '../components/shared/ResourceHandoff';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { Plus, Download, FileText, Pencil, Trash2, SlidersHorizontal, MoreHorizontal } from 'lucide-react';
-import { apiRequest, errorMessage, getActiveProjectId } from '../api/client';
-import { retireFirstRun } from '../api/first-run';
+import { apiRequest, errorMessage } from '../api/client';
 import { ChatMessage, LocalModel, streamCompletion, versionModels } from '../api/inference';
 import { t, useLocale } from '../i18n';
 import './styles/chat-page.css';
@@ -204,7 +203,6 @@ export function ChatPage({ token = '', refreshKey = 0 }: { token?: string; refre
       const primary = completed.find(answer => answer.model === model)!;
       const next = [...history, { role: 'assistant' as const, content: primary.text || '[Empty completion]' }];
       setMessages(next);
-      if (primary.text?.trim()) retireFirstRun(getActiveProjectId());
       const saved = await apiRequest<Conversation>(conversation ? `/api/v1/chat-conversations/${conversation.conversation_id}/` : '/api/v1/chat-conversations/', token,
         { method: conversation ? 'PATCH' : 'POST', signal: c.signal, body: JSON.stringify({ title: questionText(history.find(m => m.role === 'user')?.content || '').slice(0, 180) || 'Conversation',
           messages: next, configuration, ...(conversation ? { revision_no: conversation.revision_no } : {}) }) });

@@ -1,16 +1,14 @@
 import { useEffect, useState } from 'react';
-import { History, KeyRound, Radio, Rocket, Undo2 } from 'lucide-react';
+import { Radio, Rocket } from 'lucide-react';
 import { errorMessage, getActiveProjectId } from '../../api/client';
-import { createAppKey, inferenceBaseUrl, type CreatedKey } from '../../api/connect-apps';
-import { deployIntent, deployModel, deploymentSnippet, historyLabel, listDeployments, nameProblem, rollbackDeployment, suggestedName, type Deployment } from '../../api/deployments';
-import { CopyResponseButton } from '../shared/MarkdownResponse';
+import { deployIntent, deployModel, historyLabel, listDeployments, nameProblem, suggestedName, type Deployment } from '../../api/deployments';
+import { ConnectDetails } from './ConnectDetails';
+import { LiveChanges } from './LiveChanges';
 import { CanaryCard } from './LiveDeployments';
 import { CANARY_DEFAULTS, canaryAvailable, startCanary } from '../../api/canary';
 import { t } from '../../i18n';
-import { Button, CommandLine, Disclosure, MultilineControl, Notice, SegmentedControl, Select, StatusBadge, TextControl } from '../ui';
+import { Button, Disclosure, MultilineControl, Notice, Select, StatusBadge, TextControl } from '../ui';
 import './deploy-model.css';
-
-type Snippet = 'curl' | 'python';
 
 /** One step from a trained model to an API name apps can call; redeploys and rollbacks swap the model behind it. */
 export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = false }: { token: string; modelVersionId: string; modelLabel: string; plainPrompt?: boolean }) {
@@ -18,7 +16,6 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
   const [name, setName] = useState(''), [touched, setTouched] = useState(false);
   const [systemPrompt, setSystemPrompt] = useState(''), [maxTokens, setMaxTokens] = useState('');
   const [busy, setBusy] = useState(false), [error, setError] = useState('');
-  const [key, setKey] = useState<CreatedKey | null>(null), [snippet, setSnippet] = useState<Snippet>('python');
   const project = getActiveProjectId();
   useEffect(() => {
     const controller = new AbortController();
@@ -48,18 +45,8 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
       replace({ ...target, canary: state.running });
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  async function rollback(target: Deployment) {
-    setBusy(true); setError('');
-    try { replace(await rollbackDeployment(token, target.name)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-  }
-  async function createKey() {
-    if (!project) return;
-    setBusy(true); setError('');
-    try { setKey(await createAppKey(token, project, `deployment ${name}`)); } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-  }
-  const baseUrl = inferenceBaseUrl(window.location.origin);
   const shown = live || (existing?.model_version_id === modelVersionId ? existing : undefined);
-  const code = shown ? deploymentSnippet(snippet, baseUrl, shown, key?.secret) : '';
+  const before = shown?.history.find(entry => entry.model_version_id !== shown.model_version_id);
   return <section className="deploy-model" aria-labelledby="deploy-model-title">
     <div className="deploy-model-head">
       <span className="deploy-model-icon" aria-hidden="true"><Rocket size={18} /></span>
@@ -93,25 +80,8 @@ export function DeployModel({ token, modelVersionId, modelLabel, plainPrompt = f
     </Disclosure>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {shown && <div className="deploy-model-live">
-      <dl className="deploy-model-facts">
-        <div><dt>Base URL</dt><dd><CommandLine className="deploy-model-value" command={baseUrl} label="Base URL" /></dd></div>
-        <div><dt>Model</dt><dd><CommandLine className="deploy-model-value" command={shown.name} label="Model" /></dd></div>
-        <div><dt>API key</dt><dd>{key
-          ? <><CommandLine className="deploy-model-value" command={key.secret} label="API key" /><small>Shown once. It can chat with this project's models only.</small></>
-          : <Button type="button" size="sm" disabled={busy || !project} onClick={() => void createKey()}><KeyRound size={15} aria-hidden="true" />Create a key for this project</Button>}</dd></div>
-      </dl>
-      <div className="deploy-model-snippet">
-        <div className="deploy-model-snippet-head">
-          <SegmentedControl<Snippet> label="Example" value={snippet} onChange={setSnippet} options={[{ value: 'python', label: 'Python' }, { value: 'curl', label: 'curl' }]} />
-          <CopyResponseButton text={code} label="Copy code" />
-        </div>
-        <pre><code>{code}</code></pre>
-      </div>
-      <div className="deploy-model-history">
-        <h4><History size={15} aria-hidden="true" />Recent changes</h4>
-        <ol>{shown.history.slice(0, 3).map(entry => <li key={entry.at + entry.action}><span>{historyLabel(entry)}</span><time dateTime={entry.at}>{new Date(entry.at).toLocaleString()}</time></li>)}</ol>
-        {shown.can_roll_back && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void rollback(shown)}><Undo2 size={15} aria-hidden="true" />Roll back to the previous model</Button>}
-      </div>
+      <ConnectDetails key={shown.name} token={token} name={shown.name} modelName={shown.model_name} />
+      <LiveChanges token={token} deployment={shown} previous={before ? `${before.model_name} v${before.revision_no}` : ''} label={historyLabel} onChange={replace} />
     </div>}
   </section>;
 }
