@@ -482,9 +482,10 @@ class BuildFlowTests(TestCase):
                 while not build.training_run:
                     build = pipeline.advance(build.pk)
                     self.assertEqual(build.status, 'running', build.error)
-        name = self.spec['name']
-        self.assertEqual(set(Dataset.all_objects.values_list('name', flat=True)),
-                         {f'{name} (teacher examples)', f'{name} (teacher examples 2)', f'{name} (teacher examples 3)'})
+        title = f'{self.spec["name"]} (teacher examples '
+        self.assertEqual(set(Dataset.all_objects.values_list('name', flat=True)), {f'{title}{str(b.build_id)[-6:]})' for b in builds})
+        # Uploading again after a failure part way must not run into the build's own first dataset.
+        self.assertEqual(pipeline.dataset_name(builds[0]), f'{title}{str(builds[0].build_id)[-6:]}, 2)')
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools
