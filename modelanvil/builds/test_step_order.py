@@ -144,6 +144,32 @@ class StepOrderTests(BlindTestCase):
         self.assertEqual((build.status, build.step), ('waiting', 'approve'))
         self.assertEqual(len(pipeline.advance(build.pk).examples), 24)
 
+    def test_the_test_stays_apart_when_the_runner_stops_and_starts_again(self):
+        chat, stopped_in = fake_chat(), []
+
+        def stopped_twice(messages, max_tokens, temperature):
+            build = ModelBuild.all_objects.get()
+            for field, written in (('test_examples', build.test_examples), ('examples', build.examples)):
+                if len(written) == 5 and field not in stopped_in:
+                    stopped_in.append(field)
+                    raise KeyboardInterrupt
+            return chat(messages, max_tokens, temperature)
+        self.teacher(stopped_twice)
+        build = ModelBuild.all_objects.get(build_id=self.start()['build_id'])
+        stopped_at = []
+        while self.reload(build).examples == [] or not all(s['state'] == 'done' for s in self.reload(build).steps if s['id'] == 'write'):
+            try:
+                pipeline.advance(build.pk)
+            except KeyboardInterrupt:
+                before = self.reload(build)
+                stopped_at.append((len(before.test_examples), len(before.test_cases), len(before.examples)))
+        build = self.reload(build)
+        self.assertEqual(len(stopped_at), 2)
+        self.assertTrue(0 < stopped_at[0][0] < 30 and stopped_at[0][1:] == (0, 0), stopped_at)
+        self.assertTrue(stopped_at[1][1] == 30 and 0 < stopped_at[1][2] < 24, stopped_at)
+        self.assertEqual((build.status, len(build.test_cases), len(build.examples)), ('waiting', 30, 24))
+        self.assertFalse({case['input'] for case in build.test_cases} & {e['input'] for e in build.examples if e.get('split') == 'train'})
+
     def test_cancelling_while_examples_are_written_ahead(self):
         self.teacher()
         build = self.open_test()
