@@ -61,8 +61,8 @@ test('teammates see each other live: presence, cursors, clicks, editing and chan
   try {
     const viewer = await join(secondBrowser, 'Vera Viewer', email, code);
 
-    await openPage(owner, 'datasets', 'Data Lab');
-    await openPage(viewer, 'datasets', 'Data Lab');
+    await openPage(owner, 'datasets', 'Data');
+    await openPage(viewer, 'datasets', 'Data');
 
     // Presence: each header shows the other person, on this page, with their role.
     await expect(presence(owner)).toHaveAttribute('aria-label', 'Teammates here now: 1');

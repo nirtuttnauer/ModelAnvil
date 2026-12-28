@@ -7,6 +7,8 @@ export interface PaletteCommand {
   keywords?: string;
   icon?: unknown;
   group: 'Recent' | 'Actions' | 'Pages';
+  /** Leaves the palette open, for a command that changes what it finds. */
+  keepOpen?: boolean;
   run(): void;
 }
 
@@ -45,4 +47,11 @@ export function rankCommands(commands: PaletteCommand[], query: string): Palette
     .filter(item => item.score > 0)
     .sort((a, b) => typed ? b.score - a.score : groupOrder.indexOf(a.command.group) - groupOrder.indexOf(b.command.group))
     .map(item => item.command);
+}
+
+/** Labels of the commands a search would find if they were in the menu. Only real word matches count, so a typo never points somewhere hidden. */
+export function hiddenMatches(hidden: Pick<PaletteCommand, 'label' | 'description' | 'keywords'>[], query: string): string[] {
+  if (query.trim().length < 2) return [];
+  return hidden.map(item => ({ label: item.label, score: Math.max(matchScore(query, item.label, false), matchScore(query, `${item.description ?? ''} ${item.keywords ?? ''}`, false) * 0.6) }))
+    .filter(item => item.score > 0).sort((a, b) => b.score - a.score).map(item => item.label);
 }

@@ -61,12 +61,15 @@ test('a build from my own file: labels, checks, fixes, split and scorecard', asy
   await card.getByRole('button', { name: 'Build it overnight' }).click();
 
   // Every row is accounted for, and the score comes from the person's own rows.
-  const rows = card.getByRole('region', { name: 'Your examples' });
+  // The start opens the page of the new model, which shows the build while it runs.
+  await expect(page).toHaveURL(/#model\//);
+  const build = page.locator('.build-progress');
+  const rows = build.getByRole('region', { name: 'Your examples' });
   await expect(rows.locator('[data-count="test"]')).toHaveText('Blind test30', { timeout: 30_000 });
   await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on172');
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out2');
   await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
-  const score = card.getByRole('region', { name: 'Scorecard' });
+  const score = build.getByRole('region', { name: 'Scorecard' });
   await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 100_000 });
   await expect(score.getByText('The score measures agreement with their answers.', { exact: false })).toBeVisible();
 });
@@ -124,19 +127,22 @@ test('my rows make a test within a minute, and a second model from them is score
   // The test waits for its check within a minute, and approving it is the last thing the build asks for.
   await card.getByRole('button', { name: 'Build it overnight' }).click();
   const started = Date.now();
-  await expect(card.getByRole('heading', { name: 'Check the blind test' })).toBeVisible({ timeout: 60_000 });
+  const build = page.locator('.build-progress');
+  await expect(build.getByRole('heading', { name: 'Check the blind test' })).toBeVisible({ timeout: 60_000 });
   test.info().annotations.push({ type: 'test ready after', description: `${((Date.now() - started) / 1000).toFixed(1)} s` });
-  await card.getByRole('button', { name: 'Approve and train' }).click();
-  await expect(card.getByText('Better than the base model')).toBeVisible({ timeout: 120_000 });
-  await card.locator('.build-progress').getByRole('button', { name: 'Close' }).click();
+  await build.getByRole('button', { name: 'Approve and train' }).click();
+  await expect(build.getByText('Better than the base model', { exact: true })).toBeVisible({ timeout: 120_000 });
 
   // The same rows again, scored on the approved test: nothing is set aside, and the tested rows stay out of training.
+  await openPage(page, 'training', 'Fine-tune');
+  await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+  await card.getByLabel('Or a saved dataset').selectOption({ label: 'team' });
+  await card.getByRole('button', { name: 'Draft my model' }).click();
   await card.getByLabel('Blind test', { exact: true }).selectOption({ index: 1 });
   await expect(card.getByText(/170 of your 200 rows are used to train on\. The approved blind test is used/)).toBeVisible();
   await expect(card.getByText('30 of your rows match its cases', { exact: false })).toBeVisible();
   await card.getByRole('button', { name: 'Build it overnight' }).click();
-  // The build's own counts, not the draft's above it. One runner moves every build of the suite in turn, so its first step may wait.
-  const build = card.locator('.build-progress');
+  // One runner moves every build of the suite in turn, so its first step may wait.
   const rows = build.getByRole('region', { name: 'Your examples' });
   await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on170', { timeout: 90_000 });
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out30');

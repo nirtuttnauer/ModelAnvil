@@ -36,7 +36,7 @@ The page of a model that a build made (`#model/<id>`) has the same three things 
 A build that puts its version live also saves those settings as the deployment's defaults, so an app that leaves them out
 gets the tested behaviour. `GET /api/v1/built-models/<id>/` returns them as `versions[].request`.
 
-## Failure inbox: bad answers become fixes or tests
+## Inbox: bad answers become fixes or tests
 
 Every bad answer a deployed model gives can go to the project's failure inbox
 (`/api/v1/failures/`, the **Inbox** page). From there one click turns it into either

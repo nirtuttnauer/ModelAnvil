@@ -3,7 +3,7 @@ import { expect, fixture, openPage, signUp, test, uniqueEmail } from './fixtures
 test.describe('Data Lab', () => {
   test.beforeEach(async ({ page }) => {
     await signUp(page, { name: 'Data Tester', email: uniqueEmail(), password: 'prepare-my-data-1' });
-    await openPage(page, 'datasets', 'Data Lab');
+    await openPage(page, 'datasets', 'Data');
   });
 
   test('upload, preview and publish a chat dataset', async ({ page }) => {

@@ -1,4 +1,4 @@
-import { test as base, expect, type Page, type Route } from '@playwright/test';
+import { test as base, expect, type Browser, type Page, type Route } from '@playwright/test';
 
 /** The `bootstrap_dev` workspace key. The e2e API is a throwaway local server. */
 export const DEV_KEY = 'mkv_dev_master_key_for_local_testing_12345';
@@ -39,6 +39,24 @@ export async function signUp(page: Page, account: { name: string; email: string;
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   // Project-scoped requests need the active project, which loads after the organization.
   await expect(projectSwitcher(page)).toContainText('My first fine-tune');
+}
+
+/** Accept an invitation in a browser of its own, through the Join screen. */
+export async function join(browser: Browser, email: string, code: string, role: string): Promise<Page> {
+  const page = await (await browser.newContext()).newPage();
+  await page.goto('/');
+  // The welcome screen settles once the server status arrives; keep asking for the join form until it shows.
+  await expect(async () => {
+    await page.getByRole('button', { name: 'Have an invitation code? Join your team' }).click({ timeout: 2_000 });
+    await expect(page.getByRole('heading', { name: 'Join your team' })).toBeVisible({ timeout: 1_000 });
+  }).toPass();
+  await page.getByLabel('Your name').fill(`Test ${role}`);
+  await page.getByLabel('Email').fill(email);
+  await page.getByLabel('Invitation code').fill(code);
+  await page.getByLabel('Password').fill(`${role}-password-123`);
+  await page.getByRole('button', { name: 'Join workspace' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
+  return page;
 }
 
 /** The top-bar project switcher button; its text names the active project. */

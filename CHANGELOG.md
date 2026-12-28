@@ -13,6 +13,10 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
+- Home shows one next step and four everyday actions. A build's next step is on the build's own page. (386)
+- Signing in opens Home instead of Fine-tune. (386)
+- Reviewers and viewers can open Models from their menu. They see the models that are there, without the controls to add one. (386)
 - The audit history names who acted in every event: the person, the key and who created it, the connected agent and who connected it, or the worker. Work ModelAnvil does by itself says why. Events from before this say "Not recorded" when nobody was stored, and email addresses show only to administrators. New events hold the ID of a deployment, not its name. In the API, each event has a new `actor` object. (383)
 - A second build with the same name no longer replaces the model your apps use. It starts a new model with its own name for apps, such as `support-sorter-2`, unless you say it is the next version. (382)
 - OpenCode's models are no longer called open because of their name. Only models on a reviewed list with a link and a date are, and every other one is shown as unknown. (377)
@@ -26,6 +30,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
+- On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
 - A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
 - Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
 - A chat answer through OpenCode that is stopped for taking too long always says so. (374)

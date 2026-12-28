@@ -21,15 +21,16 @@ import { built } from './areas/built.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
+import { menu } from './areas/menu.ts';
 import { training } from './areas/training.ts';
 
 /** Español (neutral). */
 export const es: Messages = {
   'language.label': 'Idioma',
 
-  'nav.overview': 'Resumen', 'title.overview': 'Resumen del proyecto', 'desc.overview': 'Tu siguiente paso, el trabajo activo y los últimos resultados.',
+  'nav.overview': 'Inicio', 'title.overview': 'Inicio', 'desc.overview': 'Tu siguiente paso y lo que está pasando ahora.',
   'nav.dataset-bank': 'Banco de datos', 'desc.dataset-bank': 'Encuentra datos de origen y comprueba su licencia y si están listos.',
-  'nav.datasets': 'Laboratorio de datos', 'desc.datasets': 'Prepara conjuntos de datos locales y publica versiones para entrenar.',
+  'nav.datasets': 'Datos', 'desc.datasets': 'Tus archivos y ejemplos, listos para entrenar.',
   'nav.annotation': 'Anotación', 'desc.annotation': 'Revisa muestras y crea instantáneas de etiquetas aprobadas.',
   'nav.models': 'Modelos', 'desc.models': 'Versiones de modelos y lo que pueden hacer.',
   'nav.chat': 'Playground', 'desc.chat': 'Prueba una revisión local del modelo antes de publicarla.',
@@ -50,8 +51,7 @@ export const es: Messages = {
   'nav.model': 'Tu modelo', 'desc.model': 'Qué tan bueno es, si está en uso y qué hacer después.',
   'nav.resources': 'Detalles del recurso', 'desc.resources': 'Una versión exacta, su evidencia y las siguientes acciones.',
   'nav.runs': 'Detalles de la ejecución', 'desc.runs': 'Una ejecución de principio a fin: qué se entrenó, cómo fue y qué probar después.',
-  'navgroup.workspace': 'Espacio de trabajo', 'navgroup.data': 'Datos', 'navgroup.develop': 'Desarrollo', 'navgroup.context': 'Contexto', 'navgroup.operations': 'Operaciones',
-  'nav.more': 'Más',
+  'navgroup.context': 'Contexto', 'navgroup.operations': 'Operaciones',
   'nav.workspaceNavigation': 'Navegación del espacio de trabajo',
   'nav.mainNavigation': 'Navegación principal',
   'nav.brandHome': 'Resumen de ModelAnvil',
@@ -166,10 +166,6 @@ export const es: Messages = {
   'palette.close': 'cerrar',
   'action.fineTune': 'Iniciar un ajuste fino',
   'action.fineTune.desc': 'Elige un modelo, añade ejemplos y revisa el plan.',
-  'action.dataset': 'Subir un conjunto de datos',
-  'action.dataset.desc': 'Prepara ejemplos JSONL, JSON o CSV para el entrenamiento.',
-  'action.model': 'Añadir un modelo',
-  'action.model.desc': 'Importa un modelo preentrenado o registra archivos locales.',
   'action.chat': 'Chatear con un modelo',
   'action.chat.desc': 'Prueba una versión del modelo antes de publicarla.',
   'action.evaluate': 'Comparar dos modelos',
@@ -255,7 +251,7 @@ export const es: Messages = {
   'overview.journey': 'Recorrido del ajuste fino',
   'overview.unverified': 'No se pudo verificar tu última ejecución. Vuelve a cargar los datos no disponibles de abajo antes de continuar.',
   'overview.newRun': 'Nueva ejecución de entrenamiento',
-  'overview.quickActions': 'Acciones rápidas', 'overview.action.train': 'Entrenar un modelo', 'overview.action.data': 'Añadir ejemplos', 'overview.action.evaluate': 'Comparar versiones', 'overview.action.chat': 'Probar en el Playground',
+  'overview.quickActions': 'Acciones rápidas',
   'overview.activeWork': 'Trabajo activo',
   'overview.allJobs': 'Todos los trabajos',
   'overview.noActiveWork': 'No hay trabajo activo',
@@ -274,7 +270,7 @@ export const es: Messages = {
   'overview.progress': 'Progreso',
   'stage.Prepare': 'Preparar', 'stage.Train': 'Entrenar', 'stage.Compare': 'Comparar', 'stage.Decide': 'Decidir', 'stage.Export': 'Exportar',
 
-  'next.first.title': 'Inicia tu primera ejecución de entrenamiento', 'next.first.description': 'Elige un modelo, añade tus ejemplos y entrena en este equipo.', 'next.first.label': 'Empezar a entrenar',
+  'next.first.title': 'Crea tu primer modelo', 'next.first.description': 'Di qué debe hacer. Recibes un plan antes de que empiece nada.', 'next.first.label': 'Crear un modelo',
   'next.running.title': 'Tu entrenamiento está en curso', 'next.running.description': 'Sigue el progreso y los puntos de control guardados. Puedes salir y volver a esta ejecución.', 'next.running.label': 'Ver el progreso del entrenamiento',
   'next.interrupted.title': 'Continúa tras una ejecución interrumpida', 'next.interrupted.description': 'Revisa el progreso guardado y las opciones de recuperación antes de empezar de nuevo.', 'next.interrupted.label': 'Revisar opciones de recuperación',
   'next.continue.title': 'Continúa tu ejecución de entrenamiento', 'next.continue.description': 'Revisa el modelo entrenado y la evidencia de esta ejecución para elegir el siguiente paso.', 'next.continue.label': 'Abrir la ejecución',
@@ -395,5 +391,5 @@ export const es: Messages = {
   ...column(backup, 2),
   ...column(build, 2), ...column(built, 2), ...column(use, 2),
   ...column(passport, 2),
-  ...column(live, 2),
+  ...column(live, 2), ...column(menu, 2),
 };
