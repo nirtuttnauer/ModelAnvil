@@ -143,6 +143,9 @@ def create_in_store(open_store: Callable[[], Store], *, home: Path | None = None
     except OSError as error:
         raise BackupError(f'The backup stopped: {error.strerror or type(error).__name__}'
                           f'{f" ({error.filename})" if error.filename else ""}.') from error
+    except sqlite3.Error as error:
+        # A full disk or a locked database while copying it is reported by SQLite, not as an OSError.
+        raise BackupError(f'The database could not be copied or read: {error}.') from error
 
 
 def _remove_stale_work(home: Path) -> None:
