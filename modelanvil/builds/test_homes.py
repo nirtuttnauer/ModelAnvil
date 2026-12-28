@@ -207,6 +207,7 @@ class OldBuildsTests(TransactionTestCase):
         self.deployment('hand-made', by_run)
         self.deployment('mover', other)  # pointed at an imported model by hand
         self.move(self.after)
+        self.move(None)  # the checks below read the records as they are today
         homes.give_homes(apps)  # a second run
         self.assertEqual(BuiltModel.all_objects.count(), len(builds))
         found = {key: ModelBuild.all_objects.select_related('model__deployment').get(pk=build.pk) for key, build in builds.items()}
