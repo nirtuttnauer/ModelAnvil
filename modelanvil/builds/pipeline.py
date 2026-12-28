@@ -907,14 +907,16 @@ def advance(build_pk, *, heavy=True):
         paused = True
         _pause(build, str(pause) or 'This computer is busy with another model. The build carries on by itself when it is free.')
     except Exception as exc:  # noqa: BLE001 - a crashed step fails the build with a readable reason, never leaves it stuck
-        if needs.is_full(exc):
+        # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
+        # It is handled below, also on a full disk: reloading the build would hide the cancel from that check.
+        stopped = cancelled()
+        if not stopped and needs.is_full(exc):
             # Whatever the failure says, there was no room for it. Trying again when there is loses nothing.
             # Back to what was last saved: the step may have marked itself done before the write that failed.
             paused = True
             build.refresh_from_db()
             _pause(build, f'Waiting for disk space: the disk is full. {needs.FREE_UP} The build then carries on by itself.')
-        # Cancelling revokes the key, so the step in flight usually fails next; that is the cancel, not a failure.
-        elif not cancelled():
+        elif not stopped:
             # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
             if isinstance(exc, (StepError, ToolError)):
                 message = str(exc) if isinstance(exc, StepError) else f'{TITLES[build.step]} failed: {said(exc)}'
