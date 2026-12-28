@@ -9,8 +9,7 @@ import type { Attempt, RunDetail } from '../api/run-detail';
 import { useDraft, DraftIndicator } from '../components/shared/Draft';
 import { DataInspector } from '../components/shared/DataInspector';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { apiPage, apiRequest, errorMessage, getActiveProjectId, nextPagePath, type ApiPage } from '../api/client';
-import { retireFirstRun } from '../api/first-run';
+import { apiPage, apiRequest, errorMessage, nextPagePath, type ApiPage } from '../api/client';
 import { attemptsPath, detailPath, runHash, sourceHash, type RunKind } from '../api/runs';
 import { ResourceState } from '../components/shared/ResourceState';
 import { statusLabel } from '../api/status';
@@ -84,7 +83,6 @@ export function RunDetailPage({
         if (signal?.aborted) return;
         hasDetail.current = true;
         setDetail(next);
-        if (kind === 'training' && next.observed.state === 'completed') retireFirstRun(getActiveProjectId());
         setError(null);
         setConnectionError(null);
         setUpdatedAt(Date.now());

@@ -1,6 +1,6 @@
 /** Model builds: one spec carried from teacher-written examples to a scored, deployed model without clicks. */
 import { apiRequest } from './client.ts';
-import type { ModelSpec, TeacherOption } from './model-spec.ts';
+import type { ModelSpec, SpecPlan, TeacherOption } from './model-spec.ts';
 
 export type BuildStatus = 'queued' | 'running' | 'waiting' | 'completed' | 'failed' | 'cancelled';
 export type BuildStepState = 'pending' | 'running' | 'waiting' | 'done' | 'skipped' | 'failed';
@@ -48,6 +48,7 @@ export type SentCalls = { provider: string; host: string; model: string; upstrea
 export type SentRecord = { state: 'not_recorded' | 'nothing' | 'sent'; calls: SentCalls[]; downloads: { name: string; revision: string; host: string }[] };
 export type BuildDetail = BuildSummary & {
   /** Set once a next version is finished; a person chooses whether it goes live. */ decision?: VersionChoice | null;
+  /** The plan as it was when the build started. */ plan?: Partial<SpecPlan>;
   teacher_model: string;
   /** Who the person let write the examples; `not_recorded` for builds from before this was saved, `nobody` when the person's own rows were enough. */
   teacher_choice?: { where: 'not_recorded' | 'nobody' } | (Omit<TeacherOption, 'id'> & { model: string });

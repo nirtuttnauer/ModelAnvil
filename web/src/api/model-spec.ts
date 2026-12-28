@@ -64,12 +64,8 @@ export const SPEC_TEST_CASES = [30, 60, 100] as const;
 /** Example descriptions offered as chips wherever a model can be described (keys of describe.example.*). */
 export const DESCRIPTION_EXAMPLES = ['tickets', 'reviews', 'refund'] as const;
 
-/** Where a description written elsewhere is drafted: the Describe card on Training reads it from the address, drafts it once and drops it. */
-/** Where a new model starts: one sentence about its job. */
-export const BUILD_MODEL_HASH = '#training?describe=';
-export function describeHash(description: string): string {
-  return `#training?describe=${encodeURIComponent(description.trim())}`;
-}
+/** Where a new model starts: the guide, open at its start whatever was built before. */
+export const BUILD_MODEL_HASH = '#get-started?new=1';
 
 export function draftSpec(token: string, body: ({ description: string } | { spec: ModelSpec }) & { teacher_model?: string; deploy?: 'if_better' | 'never'; dataset_revision?: string | number; test_version?: string }, signal?: AbortSignal) {
   return apiRequest<SpecDraft>('/api/v1/model-specs/draft/', token, { method: 'POST', body: JSON.stringify(body), signal });
