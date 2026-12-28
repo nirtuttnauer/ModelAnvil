@@ -93,10 +93,15 @@ def find(project, version_id, spec):
     return version
 
 
-def asked(project, name, version_id):
-    """Every message the fixed tests of the model with this name ask, and those of the test it is scored on, in all their versions."""
+def of_model(project, name, version_id):
+    """The fixed tests of the model with this name and the test it is scored on, in all their versions, that one first."""
     fixed = versions(project).filter(Q(suite__in=_tests_of(project, name)) | Q(suite__versions=version_id)).distinct()
-    return [case['input_prompt'] for version in fixed for case in version.cases]
+    return sorted(fixed, key=lambda version: (version.pk != version_id, -version.revision_no))
+
+
+def asked(project, name, version_id):
+    """Every message those tests ask."""
+    return [case['input_prompt'] for version in of_model(project, name, version_id) for case in version.cases]
 
 
 def kept_apart(build):
