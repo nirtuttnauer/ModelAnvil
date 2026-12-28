@@ -162,7 +162,7 @@ class ModelVersionViewSet(TenantScopedViewSet):
 
     def paginate_queryset(self, queryset):
         rows = super().paginate_queryset(queryset)
-        names.fill(rows or [])
+        names.fill([row for row in rows or [] if isinstance(row, ModelVersion)])  # actions page through other records
         return rows
 
     @action(detail=True, methods=['get'], url_path='lineage')
@@ -461,7 +461,8 @@ class EvaluationRunViewSet(TenantScopedViewSet):
 
     def paginate_queryset(self, queryset):
         rows = super().paginate_queryset(queryset)
-        names.fill([version for run in rows or [] for version in (run.candidate_model_version, run.baseline_model_version)])
+        names.fill([version for run in rows or [] if isinstance(run, EvaluationRun)
+                    for version in (run.candidate_model_version, run.baseline_model_version)])
         return rows
 
     def get_queryset(self):
