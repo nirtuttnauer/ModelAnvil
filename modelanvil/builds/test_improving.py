@@ -186,7 +186,9 @@ class NextVersionTests(Improving):
         self.assertIn('chosen by', used['steps'][-1]['note'])
         entry = ModelDeployment.all_objects.get().history[-1]
         self.assertEqual((entry['chosen_by'], entry['unproven']), ('person', 'no_clear_difference'))
-        self.assertTrue(AuditEvent.all_objects.filter(action='deployment.deploy').exists())
+        event = AuditEvent.all_objects.filter(action='deployment.deploy').latest('pk')
+        self.assertEqual((event.actor_type, event.input_snapshot['version'], event.input_snapshot['instead_of']), ('key', 2, 1))
+        self.assertEqual(event.input_snapshot['destination'], {'where': 'this_computer'})
         self.use(build, {'outcome': 'no_clear_difference'}, 400)  # once
 
         more = self.preview()  # version 3 starts from version 2 and learns nothing twice
