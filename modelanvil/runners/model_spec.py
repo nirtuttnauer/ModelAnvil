@@ -38,9 +38,17 @@ MAX_LABELS = 12
 
 # What is recorded about building in each language. 'tested' needs at least 30 checked cases measured against English;
 # 'weak' means there is some evidence but not enough, or poor results; any language not listed is 'not_tested'.
+_ENGLISH_CHECKS = ('The checks that catch messages which describe themselves or give their label away read English only; '
+                   'here the two reviewers are the only check.')
 LANGUAGE_EVIDENCE = {
-    'English': ('weak', 'Three builds in English are recorded. Two did better than their base model, on 9 test cases each, '
+    'English': ('weak', 'Four builds in English are recorded. Three did better than their base model, on 9 test cases each, '
                         'and one did worse, on 4. That is too few to call it tested.'),
+    'Spanish': ('not_tested', 'One build in Spanish is recorded. It got 33 of 40 messages right and its base model 12, but no fluent '
+                              f'reader has checked those messages. {_ENGLISH_CHECKS}'),
+    'German': ('not_tested', 'One build in German is recorded. It got 31 of 40 messages right and its base model 12, but no fluent '
+                             f'reader has checked those messages. {_ENGLISH_CHECKS}'),
+    'Hebrew': ('not_tested', 'One build in Hebrew is recorded. It stopped before training, because 41 of its 48 examples were too long. '
+                             f'{_ENGLISH_CHECKS}'),
 }
 # About how many characters of one message fit in a training example, from docs/engineering/language-evidence.md.
 # Training refuses a longer example instead of cutting it, so one long message stops the build.
@@ -297,8 +305,7 @@ def language_evidence(language):
     known = {name.lower(): name for name in (*MESSAGE_ROOM, *LANGUAGE_EVIDENCE)}
     name = known.get(language.strip().lower(), language.strip())
     level, note = LANGUAGE_EVIDENCE.get(name) or (
-        'not_tested', f'No build in {name} has been recorded, so nobody knows how well it works. The checks that catch '
-                      'messages which describe themselves or give their label away read English only; here the two reviewers are the only check.')
+        'not_tested', f'No build in {name} has been recorded, so nobody knows how well it works. {_ENGLISH_CHECKS}')
     room = MESSAGE_ROOM.get(name)
     if room:
         note += f' Messages of up to about {room} characters fit in training; a longer one stops the build.'

@@ -477,6 +477,24 @@ class BuildFlowTests(TestCase):
         self.assertEqual(build.training_run, 'r1')
         upload.assert_called_once()
 
+    def test_a_refused_training_run_says_why(self):
+        from modelanvil.agent_access import tools
+        data = self.start(review='skip')
+        too_long = 'Prepare nonempty samples of 2–128 actual tokenizer tokens; samples are never truncated.'
+        report = {'status': 'blocked', 'checks': [
+            {'check': 'team', 'blocking': False, 'reason': 'A warning that blocks nothing.'},
+            {'check': 'pinned-inputs', 'blocking': True, 'reason': too_long},
+            {'check': 'storage', 'blocking': True, 'reason': 'Storage requirement unknown until inputs resolve.'}]}
+        with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), \
+             patch.object(pipeline, 'chat_with', return_value=fake_chat()), \
+             patch.object(tools, 'upload_dataset', return_value={'revision': {'id': 7, 'row_count': 19}}), \
+             patch.object(tools, 'start_fine_tune', side_effect=tools.refused_by_preflight(report)):
+            build = self.run_until(data['build_id'], step='train')
+            while build.status == 'running':
+                build = pipeline.advance(build.pk)
+        self.assertEqual(build.status, 'failed')
+        self.assertEqual(build.error, f'The preflight check did not approve this run. {too_long}')
+
     def test_a_build_nobody_is_running_says_so(self):
         data = self.start()
         url = f'/api/v1/model-builds/{data["build_id"]}/'

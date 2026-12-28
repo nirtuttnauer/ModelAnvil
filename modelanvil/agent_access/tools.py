@@ -115,6 +115,14 @@ def compact(value: Any) -> Any:
     return value
 
 
+def refused_by_preflight(report: dict) -> ToolError:
+    """The refusal with the reason of each check that blocked the run, so a person or an agent knows what to change."""
+    blocking = [c for c in report.get("checks") or [] if c.get("blocking") and c.get("reason")]
+    # The storage check cannot run until the inputs are right, so beside another reason it adds nothing.
+    reasons = [str(c["reason"]) for c in blocking if len(blocking) == 1 or not str(c["reason"]).startswith("Storage requirement unknown")]
+    return ToolError(" ".join(["The preflight check did not approve this run.", *reasons]), compact(report))
+
+
 def rows(data: Any) -> list:
     if isinstance(data, dict):
         for key in ("results", "data"):
@@ -511,7 +519,7 @@ def start_fine_tune(ctx, args):
     payload = {**inputs, "dataset_revision": args["dataset_revision"], "total_steps": steps, "initialization_seed": args.get("seed", inputs.get("initialization_seed", 0))}
     report = ctx.ok("POST", "/training-runs/preflight/", "Running the preflight check", body=payload)
     if report.get("status") != "approved" or not report.get("preflight_token"):
-        raise ToolError("The preflight check did not approve this run.", compact(report))
+        raise refused_by_preflight(report)
     key = "mcp-train:" + hashlib.sha256(json.dumps(payload, sort_keys=True).encode()).hexdigest()
     run = ctx.ok("POST", "/training-runs/", "Starting training", body={**payload, "preflight_token": report["preflight_token"]},
                  headers={"Idempotency-Key": key})
@@ -531,7 +539,7 @@ def start_training_run(ctx, args):
     if payload.get("execution_mode", "worker") == "worker":
         report = ctx.ok("POST", "/training-runs/preflight/", "Running the preflight check", body=payload)
         if report.get("status") != "approved" or not report.get("preflight_token"):
-            raise ToolError("The preflight check did not approve this run.", compact(report))
+            raise refused_by_preflight(report)
         payload["preflight_token"] = report["preflight_token"]
     key = "mcp-train:" + hashlib.sha256(json.dumps(args["configuration"], sort_keys=True, default=str).encode()).hexdigest()
     return compact(ctx.ok("POST", "/training-runs/", "Starting training", body=payload, headers={"Idempotency-Key": key}))

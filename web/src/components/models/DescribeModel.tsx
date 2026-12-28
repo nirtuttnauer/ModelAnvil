@@ -15,6 +15,8 @@ import { ChooseExamples, ExamplesPanel } from './OwnExamples';
 import { t, type MessageKey } from '../../i18n';
 import './describe-model.css';
 
+/** Languages with a recorded build, each with its own describe.evidenceNote text. */
+const RECORDED_LANGUAGES = new Set(['English', 'Spanish', 'German', 'Hebrew']);
 const OPEN_BUILD = 'modelanvil_open_build';
 
 /** "You asked for a phone" beside "Runs on this computer". */
@@ -279,7 +281,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </dl>}
           {plan && <Notice tone={plan.language.level === 'not_tested' ? 'caution' : 'info'} as="p" className="describe-language">
             <strong>{t(`describe.evidence.${plan.language.level}` as MessageKey, { language: plan.language.language })}</strong>{' '}
-            {t(plan.language.level === 'not_tested' ? 'describe.evidenceNote.not_tested' : `describe.evidenceNote.${plan.language.language}` as MessageKey)}
+            {t(`describe.evidenceNote.${RECORDED_LANGUAGES.has(plan.language.language) ? plan.language.language : 'not_tested'}` as MessageKey)}
             {plan.language.message_characters ? ` ${t(own ? 'own.messageRoom' : 'describe.messageRoom', { count: plan.language.message_characters })}` : ''}</Notice>}
         </section>
         {plan && <section className="describe-plan" aria-labelledby="describe-plan-title" aria-live="polite">

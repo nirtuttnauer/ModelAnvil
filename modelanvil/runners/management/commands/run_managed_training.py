@@ -53,7 +53,8 @@ def free_stopped_workers():
 
     ``reconcile_expired_leases`` keeps such a slot until the worker is known to have stopped. Only one service runs per
     installation and it works on one job at a time, so between jobs a managed worker without a running attempt is idle.
-    A trainer process that outlived its service still holds the device lease, which refuses a second training beside it.
+    On macOS and Linux, a trainer process that outlived its service still holds the device lease, which refuses a second
+    training beside it.
     Managed workers are always created with one slot."""
     idle = managed_workers().filter(slots__lt=1).exclude(
         pk__in=JobAttempt.all_objects.filter(status=JobAttempt.Status.RUNNING, worker__isnull=False).values('worker_id'))

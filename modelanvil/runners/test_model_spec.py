@@ -263,6 +263,9 @@ class ExampleTests(SimpleTestCase):
     def test_every_language_with_evidence_has_its_words_in_the_app(self):
         for language in model_spec.LANGUAGE_EVIDENCE:
             self.assertIn(f"'describe.evidenceNote.{language}'", self.messages)
+        screen = (Path(__file__).resolve().parents[2] / 'web/src/components/models/DescribeModel.tsx').read_text()
+        listed = screen.split('RECORDED_LANGUAGES = new Set([')[1].split(']')[0]
+        self.assertEqual({name.strip(" '") for name in listed.split(',')}, set(model_spec.LANGUAGE_EVIDENCE))
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
