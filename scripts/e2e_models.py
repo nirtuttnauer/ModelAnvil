@@ -70,7 +70,7 @@ def main(secret):
     from modelanvil.identity.models import ApiKey, Project, Team, Tenant, hash_api_key
     from modelanvil.runners import deployments
     from modelanvil.runners.local_execution import initialize_character_base
-    from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion, TrainingRun
+    from modelanvil.runners.models import EvaluationRun, FailureReport, Model, ModelVersion, TokenizerVersion, TrainingRun
 
     tenant = Tenant.objects.create(slug='e2e-models', name='Models workspace')
     set_active_tenant(tenant.pk)
@@ -135,6 +135,13 @@ def main(secret):
     build('message-tone', 3, model=tone.model, status='waiting', description='Tell calm messages from angry ones')
     build('refund-check', 12, scores=(21, 19), description='Check whether a message asks for a refund')
     build('refund-check', 5, scores=(28, 16), description='Check whether a message asks for a refund')
+    # Reported from an app and compared with its base model, so every page that shows a model shows this one.
+    helper = build('desk-helper', 40, scores=(25, 18))
+    serve(helper)
+    EvaluationRun.all_objects.create(**ids, suite_version=helper.test_version, candidate_model_version=helper.output_version, baseline_model_version=base, status='completed')
+    FailureReport.all_objects.create(**ids, deployment=helper.model.deployment, deployment_name='desk-helper', model_version=helper.output_version,
+                                     model_name=helper.output_version.model.name, source='app', reason='wrong', reply='billing', expires_at=now + timedelta(days=20),
+                                     messages=[{'role': 'user', 'content': 'The page stays white after I sign in'}])
     build('first-try', 8, status='failed', error='Not enough free disk space: 4 GB is free and training needs 10 GB.')
 
 

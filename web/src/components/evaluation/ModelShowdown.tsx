@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useRef, useState } from 'react';
 import { Gauge, GraduationCap } from 'lucide-react';
 import { Badge, Button, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, RecordTable, Section, Select, Stat, StatRow, TextControl } from '../ui';
@@ -44,7 +45,7 @@ export function ModelShowdown({ token }: { token: string }) {
   useEffect(() => () => controller.current?.abort(), []);
 
   const list = parseQuestions(questions);
-  const name = (id: string) => models.find(m => m.id === id)?.name ?? 'model';
+  const name = (id: string) => { const found = models.find(m => m.id === id); return found ? shownModel(found) : 'model'; };
   const smallSummary = summarizeSide(rows, 'small'), bigSummary = summarizeSide(rows, 'big');
   const price = { input: Math.max(0, Number(prices.input) || 0), output: Math.max(0, Number(prices.output) || 0) };
   const bigCost = costPerRequest(bigSummary, price);
@@ -52,7 +53,7 @@ export function ModelShowdown({ token }: { token: string }) {
   const done = rows.some(r => r.status === 'done');
   const speedup = ratio(smallSummary.totalSeconds, bigSummary.totalSeconds, true) ?? ratio(smallSummary.tokensPerSecond, bigSummary.tokensPerSecond, false);
   const win = !running && done ? showdownWin(speedup, quality.kept, quality.graded) : null;
-  const smallName = models.find(m => m.id === small)?.name ?? t('showdown.yourSmall'), bigName = models.find(m => m.id === big)?.name ?? t('showdown.theBig');
+  const smallName = small && models.length ? name(small) : t('showdown.yourSmall'), bigName = big && models.length ? name(big) : t('showdown.theBig');
   useEffect(() => { if (win) saveSmallWin({ small: smallName, big: bigName, source: 'showdown' }); }, [!!win, smallName, bigName]);
   const misses = running ? [] : missedRows(rows);
   const unsaved = misses.filter(r => saved[r.id] !== 'saved' && saved[r.id] !== 'saving');
@@ -133,7 +134,7 @@ export function ModelShowdown({ token }: { token: string }) {
     }
   }
 
-  const options = models.map(m => ({ value: m.id, label: m.name }));
+  const options = models.map(m => ({ value: m.id, label: shownModel(m) }));
   return <Section title={t('showdown.title')} description={t('showdown.description')}>
     <Disclosure summary={<span className="showdown-summary"><Gauge size={16} aria-hidden="true" />{done ? t('showdown.settings') : t('showdown.setup')}</span>} variant="card" open={!done || undefined}>
       <div className="showdown-form">

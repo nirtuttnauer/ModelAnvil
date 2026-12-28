@@ -21,6 +21,7 @@ from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modelanvil.builds import names
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import Role, get_accessible_queryset, role_at_least
@@ -104,9 +105,12 @@ class InferenceMetricsView(APIView):
         truncated = len(rows) > inference_telemetry.ROW_LIMIT
         rows = rows[: inference_telemetry.ROW_LIMIT]
         ids = {row["model_version_id"] for row in rows if row["model_version_id"]}
-        names = {str(pk): f"{name} r{revision}" for pk, name, revision in
-                 ModelVersion.objects.filter(pk__in=ids).values_list("pk", "model__name", "revision_no")}
-        payload = inference_telemetry.summarize(rows, window=window, now=now, model_names=names)
+        versions = {str(version.pk): version for version in ModelVersion.objects.filter(pk__in=ids).select_related("model")}
+        names.fill(versions.values())
+        payload = inference_telemetry.summarize(rows, window=window, now=now, model_names={
+            pk: f"{version.model.name} r{version.revision_no}" for pk, version in versions.items()})
+        for row in payload["by_model"]:
+            row["built_version"] = names.built(versions.get(row["model_version"]))
         payload["truncated"] = truncated
         return Response(payload)
 

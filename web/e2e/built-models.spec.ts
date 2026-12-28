@@ -151,3 +151,43 @@ test('without an earlier version, going back is off and says why', async ({ page
   await expect(back).toBeDisabled();
   await expect(back).toHaveAccessibleDescription('No earlier version was live under this name.');
 });
+
+test('one name everywhere, and a rename changes the words but not what apps call', async ({ page }) => {
+  const { model_id: id } = await builtModel(page, 'desk-helper');
+  const shown = async (name: string) => {
+    await page.goto('/#chat');
+    await expect(page.getByRole('option', { name, exact: true }).first()).toBeAttached();
+    await expect(page.getByRole('option', { name: /gpu-sft|SmolLM2 fine-tune/ })).toHaveCount(0);
+    await page.goto('/#evaluation');
+    await expect(page.getByText(name).first()).toBeAttached();
+    await expect(page.getByText(/gpu-sft|SmolLM2 fine-tune/)).toHaveCount(0);
+    await page.goto('/#inbox');
+    await expect(page.getByText(`desk-helper · ${name}`).first()).toBeVisible();
+    await expect(page.getByText(/gpu-sft|SmolLM2 fine-tune/)).toHaveCount(0);
+  };
+  await shown('desk-helper, version 1');
+
+  await page.goto(`/#model/${id}`);
+  await badge(page).getByRole('button', { name: 'Rename' }).click();
+  const field = page.getByLabel('Name of the model');
+  await expect(field).toBeFocused();
+  await expect(page.getByText('Apps keep calling "desk-helper"', { exact: false })).toBeVisible();
+  await field.fill('Help desk sorter');
+  await page.getByRole('button', { name: 'Save name' }).click();
+  await expect(page.getByRole('heading', { name: 'Help desk sorter', exact: true })).toBeVisible();
+  await expect(badge(page).getByText('desk-helper', { exact: true })).toBeVisible();
+  await shown('Help desk sorter, version 1');
+
+  // An app that was connected before the rename asks the same way and still gets its answer.
+  const headers: Record<string, string> = { Authorization: `Bearer ${MODELS_KEY}` };
+  headers['X-Project-ID'] = (await (await page.request.get('/api/v1/projects/', { headers })).json()).results[0].id;
+  const answer = await page.request.post('/api/v1/inference/chat/completions', { headers, data: { model: 'desk-helper', messages: [{ role: 'user', content: 'I was charged twice' }] } });
+  expect(answer.status()).toBe(200);
+  expect((await answer.json()).choices[0].message.content).toBe('billing');
+});
+
+test('Home says which version of a model each build is', async ({ page }) => {
+  await page.goto('/#overview');
+  await expect(page.getByRole('link', { name: 'Open message-tone, version 3' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open message-tone, version 2' })).toBeVisible();
+});

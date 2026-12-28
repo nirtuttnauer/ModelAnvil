@@ -1,3 +1,4 @@
+import { shownModel } from '../api/model-names';
 import { Button, Disclosure, Notice, Select, Tab, TabList } from '../components/ui';
 import { EmptyState } from '../components/shared/Feedback';
 import { GuidedFineTune } from '../components/training/GuidedFineTune';
@@ -126,7 +127,7 @@ export function TrainingPage({ token = '', refreshKey = 0 }: { token?: string; r
     scaleSettings: scaleModel ? scaleSettings || '{}' : '' };
   const steps = trainingStepCount(configuration, revision);
   const plan = guidedPlan(revision, recipe === 'lora_adapter');
-  const modelLabel = modelName || selectedModel?.model_name || '';
+  const modelLabel = modelName || (selectedModel ? shownModel(selectedModel) : '');
   const datasetLabel = registeredRevision?.dataset_name || (revision?.dataset_name ?? '');
   const canReview = !!tokenizer && (recipe === 'scratch_pretraining' || !!base) && Number.isInteger(steps) && steps > 0 && steps <= (scaleModel ? SCALE_MAX_STEPS : 3000) &&
     (mode === 'simulation' || !!selectedDataset && !!selectedPool && !!selectedPolicy && !!runner);

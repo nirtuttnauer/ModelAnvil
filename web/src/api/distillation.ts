@@ -1,7 +1,8 @@
+import type { BuiltVersionName } from './model-names.ts';
 /** Learning from a bigger teacher model while fine-tuning a small one (experimental). */
 import { t } from '../i18n/index.ts';
 export type DistillationRole = 'teacher' | 'student' | null;
-export interface DistillationModel { id: number; model_name: string; revision_no: number; capabilities?: { distillation?: DistillationRole } }
+export interface DistillationModel { id: number; model_name: string; built_version?: BuiltVersionName | null; revision_no: number; capabilities?: { distillation?: DistillationRole } }
 export interface DistillationSettings { teacher: string; temperature: string; alpha: string; recipe: string; mode: string }
 
 export const DISTILLATION_RECIPES = ['full_sft', 'lora_adapter'];

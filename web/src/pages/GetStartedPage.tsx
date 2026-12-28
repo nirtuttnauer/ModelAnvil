@@ -1,3 +1,4 @@
+import { shownModel } from '../api/model-names';
 import { useCallback, useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { ArrowRight, ArrowUp, Check, Cpu, Flame, LoaderCircle, MessageSquare, Package, Sparkles, Timer, X } from 'lucide-react';
 import { Badge, Button, CommandLine, LinkButton, MultilineField, Notice, Select } from '../components/ui';
@@ -170,7 +171,7 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
       <Step step="model" open={open('model')} done={done('model') || hasModel} icon={<Package size={16} />} title={t('start.model')}
         summary={hasModel ? <span className="first-run-facts">
           <Badge tone="success">{t('start.ready')}</Badge>
-          <span><small>{t('start.modelLabel')}</small>{available.length === 1 ? available[0].name : tp('start.modelCount', available.length)}</span>
+          <span><small>{t('start.modelLabel')}</small>{available.length === 1 ? shownModel(available[0]) : tp('start.modelCount', available.length)}</span>
           {record.modelAt && <span><small>{t('start.readyAfter')}</small>{formatDuration(record.modelAt - record.startedAt)}</span>}
         </span> : undefined}>
         {options && <div className="first-run-model">
@@ -199,15 +200,15 @@ export function GetStartedPage({ token, refreshKey = 0, onNavigate }: { token: s
           <div className="first-run-bubble" data-role="assistant" dir="auto" aria-busy={reply.status === 'waiting' || reply.status === 'streaming'}>
             {reply.status === 'waiting' ? <span className="first-run-typing" aria-label={t('start.loadingModel')}>{t('start.thinking')}<span>.</span><span>.</span><span>.</span></span> : reply.text}
             {reply.status === 'failed' && <Notice tone="error" role="alert">{reply.error}</Notice>}
-            {reply.status === 'done' && <small className="first-run-meta">{selectedModel?.name}{reply.firstTokenMs !== undefined && t('start.metaFirstWord', { n: (reply.firstTokenMs / 1000).toFixed(1) })}{reply.usage && t('start.metaTokens', { n: String(reply.usage.completion_tokens) })}{reply.totalMs && reply.usage ? t('start.metaRate', { n: (reply.usage.completion_tokens / (reply.totalMs / 1000)).toFixed(1) }) : ''}</small>}
+            {reply.status === 'done' && <small className="first-run-meta">{selectedModel && shownModel(selectedModel)}{reply.firstTokenMs !== undefined && t('start.metaFirstWord', { n: (reply.firstTokenMs / 1000).toFixed(1) })}{reply.usage && t('start.metaTokens', { n: String(reply.usage.completion_tokens) })}{reply.totalMs && reply.usage ? t('start.metaRate', { n: (reply.usage.completion_tokens / (reply.totalMs / 1000)).toFixed(1) }) : ''}</small>}
           </div>
         </div>}
-        {available.length > 1 && <Select label={t('start.modelLabel')} value={selected} onChange={e => setSelected(e.target.value)} options={available.map(m => ({ value: m.id, label: m.name }))} />}
+        {available.length > 1 && <Select label={t('start.modelLabel')} value={selected} onChange={e => setSelected(e.target.value)} options={available.map(m => ({ value: m.id, label: shownModel(m) }))} />}
         {!asked && <div className="first-run-suggestions" role="group" aria-label={t('start.suggested')}>
           {STARTER_PROMPTS.map(text => <Button key={text} type="button" variant="secondary" size="sm" disabled={!selectedModel || reply.status === 'waiting' || reply.status === 'streaming'} onClick={() => void send(undefined, text)}><span dir="auto">{text}</span></Button>)}
         </div>}
         <form className="first-run-composer" onSubmit={send}>
-          <MultilineField aria-label={t('start.message')} placeholder={selectedModel ? t('start.messageModel', { name: selectedModel.name }) : t('start.messageYourModel')} rows={2} value={prompt}
+          <MultilineField aria-label={t('start.message')} placeholder={selectedModel ? t('start.messageModel', { name: shownModel(selectedModel) }) : t('start.messageYourModel')} rows={2} value={prompt}
             onChange={e => setPrompt(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); void send(); } }} />
           <Button type="submit" variant="primary" icon aria-label={t('start.send')} disabled={!prompt.trim() || !selectedModel || reply.status === 'waiting' || reply.status === 'streaming'}><ArrowUp size={16} aria-hidden="true" /></Button>
         </form>

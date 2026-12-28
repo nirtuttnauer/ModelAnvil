@@ -13,6 +13,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (NNN)
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
 - Home shows one next step and four everyday actions. A build's next step is on the build's own page. (386)
 - Signing in opens Home instead of Fine-tune. (386)

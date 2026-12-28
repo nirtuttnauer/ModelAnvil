@@ -1,4 +1,4 @@
-import { modelDisplayName } from '../../api/chat-input';
+import { shownModel } from '../../api/model-names';
 import type { LocalModel } from '../../api/inference';
 import { t } from '../../i18n';
 import { SavedConversations } from '../../components/chat/SavedConversations';
@@ -29,7 +29,7 @@ export function ChatOptionsPanel({ id, systemId, templateId, conversations, conv
     <Disclosure summary={t('chat.generationSettings')} variant="quiet">
       <div data-ui="field-grid" className="chat-settings-grid">
         {!baseComparison && <Select label="Compare with" value={settings.compare} disabled={busy} onChange={event => onChange.compare(event.target.value)}>
-          <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{modelDisplayName(m.name)}</option>)}
+          <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{shownModel(m)}</option>)}
         </Select>}
         <Select label="Device" value={settings.device} disabled={busy} onChange={event => onChange.device(event.target.value)} options={deviceOptions(devices)} />
         {settings.compare && <Select label="Comparison device" value={settings.compareDevice} disabled={busy} onChange={event => onChange.compareDevice(event.target.value)} options={deviceOptions(comparisonDevices)} />}

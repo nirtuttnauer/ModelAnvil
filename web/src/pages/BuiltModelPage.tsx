@@ -7,6 +7,7 @@ import { CurrentModel, SameName } from '../components/built/CurrentModel';
 import { UseModel } from '../components/built/UseModel';
 import { ModelVersions } from '../components/built/ModelVersions';
 import { VersionDetails } from '../components/built/VersionDetails';
+import { RenameModel } from '../components/built/RenameModel';
 import { ModelStates } from '../components/built/BuiltModelList';
 import { errorMessage } from '../api/client';
 import { modelHash, parseModelRoute, readBuiltModel, startingVersion, type BuiltModelDetail } from '../api/built-models';
@@ -89,6 +90,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
       <div>
         <h2 dir="auto">{known.name}</h2>
         <ModelStates model={known} />
+        {!reviewOnly && <RenameModel key={known.model_id} model={known} token={token} onRenamed={next => { setModel(next); setTick(value => value + 1); }} />}
         <LinkButton variant="quiet" size="sm" href={reviewOnly ? '#overview' : '#models'}>{t(reviewOnly ? 'built.backOverview' : 'built.back')}</LinkButton>
       </div>
       {known.description && <p><bdi>{known.description}</bdi></p>}

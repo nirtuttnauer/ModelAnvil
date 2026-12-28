@@ -628,6 +628,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - The page opens on the version that needs me, else the live one, else the newest that finished. Each state has one main action: approve the test, carry on, use the model or try it.
 - "Versions" lists every version with its result and the test it was scored on. The address keeps the model and the version, so a reload and Back stay there.
 - "Technical details" links to the training run, the model files, the dataset version, the test's fingerprint and the passport, so I never search by ID.
+- Everywhere else the model appears as its name and version, such as "support-sorter, version 2": Home, Playground, Evaluate, Inbox, comparisons, passports and connected agents. If two models share a name, the date is shown too. A model from a plain training run keeps its technical name.
+- "Rename" changes that name everywhere. It says before I save that apps keep calling the old one, so a connected app keeps working.
 - When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
 
 ---

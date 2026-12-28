@@ -1,3 +1,4 @@
+import { pickedModel } from '../../api/model-names';
 import { Select, TextControl, Disclosure } from '../ui';
 import { Identifier } from '../shared/Identifier';
 import { ModelHardwareFit } from '../models/ModelHardwareFit';
@@ -49,7 +50,7 @@ export function AdvancedTrainingForm({ draft, tokenizers, models, datasetRevisio
       {tokenizers.map(tok => <option key={tok.tokenizer_id} value={tok.id}>{tok.name} · r{tok.revision_no}{tok.vocabulary_size ? ` (${t('train.form.vocab', { size: tok.vocabulary_size })})` : ''}</option>)}
     </Select>
     {recipe !== 'scratch_pretraining' && <ResourcePicker label={t('train.form.baseModel')} loading={loading} disabled={busy} required value={base} onChange={value => { setBase(value); setModelName(''); }}
-      options={models.map(m => ({ value: String(m.id), id: m.model_version_id, name: m.model_name, revision: m.revision_no, state: m.state,
+      options={models.map(m => ({ value: String(m.id), id: m.model_version_id, ...pickedModel(m), state: m.state,
         href: resourceHash('model-version', m.model_version_id), description: m.capabilities?.train.reason,
         unavailable: worker && (!m.capabilities?.train.eligible || !m.capabilities.train.recipes.includes(recipe)) ? m.capabilities?.train.reason || t('train.form.unsupportedMethod') : undefined }))} />}
     {base && worker && <div className="training-full"><ModelHardwareFit memory={selectedModel?.capabilities?.memory_requirements}

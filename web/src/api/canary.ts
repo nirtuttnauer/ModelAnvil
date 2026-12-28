@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import { apiRequest } from './client.ts';
 import type { Deployment } from './deployments.ts';
 
@@ -7,7 +8,7 @@ export type CanaryStatus = 'running' | 'promoted' | 'rolled_back' | 'stopped' | 
 export interface ArmCounts { requests: number; bad: number }
 export interface Canary {
   canary_id: string; status: CanaryStatus; reason: string; percent: number; min_requests: number; minutes: number;
-  candidate_version_id: string | null; candidate_label: string; stable: ArmCounts; canary: ArmCounts;
+  candidate_version_id: string | null; candidate_label: string; built_version?: BuiltVersionName | null; stable: ArmCounts; canary: ArmCounts;
   pending: 'promote' | 'rollback' | 'stop' | null; started_by: string; finished_by: string;
   created_at: string; decide_after: string; finished_at: string | null;
 }
@@ -44,7 +45,7 @@ export type MemoryHow = 'deploy' | 'canary' | 'rollback';
 export interface MemoryFix { reason: string; question: string; bad: string; fixed: string }
 export interface MemoryEntry {
   entry_id: string; sequence: number; how: MemoryHow; model_version_id: string; previous_version_id: string | null;
-  model_name: string; revision_no: number; actor: string; at: string;
+  model_name: string; built_version?: BuiltVersionName | null; revision_no: number; actor: string; at: string;
   learned: {
     source?: 'self_improvement' | 'training_run' | 'rollback' | 'none';
     fix_count?: number; reasons?: Record<string, number>; fixes?: MemoryFix[]; text_expired?: boolean; example_count?: number;

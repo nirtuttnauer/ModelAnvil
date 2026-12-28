@@ -41,7 +41,6 @@ export const rollout = {
   'memory.accuracy': ['accuracy {before} → {after}', 'דיוק {before} ← {after}', 'precisión {before} → {after}', 'Genauigkeit {before} → {after}'],
   'memory.empty': ['Nothing recorded yet. The next time this deployment serves another version, it is written down here.', 'עדיין לא נרשם דבר. בפעם הבאה שהפריסה תגיש גרסה אחרת, זה יירשם כאן.', 'Aún no hay nada registrado. La próxima vez que este despliegue sirva otra versión, se anotará aquí.', 'Noch nichts aufgezeichnet. Wenn diese Bereitstellung das nächste Mal eine andere Version liefert, steht es hier.'],
   'memory.version': ['Version {sequence}', 'גרסה {sequence}', 'Versión {sequence}', 'Version {sequence}'],
-  'memory.model': ['{model} v{revision}', '{model} v{revision}', '{model} v{revision}', '{model} v{revision}'],
   'memory.replaced': ['replaced version {sequence}', 'החליפה את גרסה {sequence}', 'reemplazó a la versión {sequence}', 'ersetzte Version {sequence}'],
   'memory.how.deploy': ['Deployed', 'נפרסה', 'Desplegada', 'Bereitgestellt'],
   'memory.how.self': ['Went live on its own', 'עלתה לאוויר בעצמה', 'Se publicó sola', 'Selbst live gegangen'],
