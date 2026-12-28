@@ -188,6 +188,8 @@ test('one name everywhere, and a rename changes the words but not what apps call
 
 test('Home says which version of a model each build is', async ({ page }) => {
   await page.goto('/#overview');
-  await expect(page.getByRole('link', { name: 'Open message-tone, version 3' })).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Open message-tone, version 2' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open build message-tone, version 3' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Open build message-tone, version 2' })).toBeVisible();
+  // Two models share this name, so each says when it was made.
+  await expect(page.getByRole('link', { name: /Open build refund-check, version 1, made / })).toHaveCount(2);
 });

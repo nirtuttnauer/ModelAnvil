@@ -59,10 +59,10 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     <ul className="work-rows build-scorecard">
       {shown.map(build => <li key={build.build_id} data-needs-you={build.status === 'waiting' || build.status === 'failed' ? '' : undefined}>
         <span>
-          <strong dir="auto">{shownBuild(build)}</strong>
+          <strong dir="auto">{shownBuild(build, builds || [])}</strong>
           <StatusBadge status={build.status} tone={build.status === 'waiting' ? 'caution' : undefined} label={t(build.status === 'waiting' && !canReview ? 'build.waitsForApproval' : `build.status.${build.status}` as MessageKey)} />
         </span>
-        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: shownBuild(build) })}>{t('build.open')}</a>
+        <a href={buildHash(build.build_id)} aria-label={t('build.openNamed', { name: shownBuild(build, builds || []) })}>{t('build.open')}</a>
         <small>{build.status === 'waiting' && !canReview ? t('build.testWaits') : describe(build)}</small>
         {timeLine(build) && <small>{timeLine(build)}</small>}
       </li>)}

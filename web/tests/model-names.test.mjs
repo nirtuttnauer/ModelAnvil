@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join, relative } from 'node:path';
-import { pickedModel, shownModel, shownRevision } from '../src/api/model-names.ts';
+import { pickedModel, shownBuild, shownModel, shownRevision } from '../src/api/model-names.ts';
 import { deployIntent, historyLabel } from '../src/api/deployments.ts';
 
 const TECHNICAL = 'smollm2-gpu-sft-a83fc687-c592-44bf-a7ff-dc114baa4773';
@@ -48,4 +48,11 @@ test('no screen shows a model by its technical name directly', () => {
     });
   });
   assert.deepEqual(found.filter(line => !ALLOWED.some(rule => rule.test(line))).map(line => line.slice(0, 200)), []);
+});
+
+test('two models with one name say when each build started, and versions of one model do not', () => {
+  const build = (id, version, name = 'refund-check') => ({ name: 'x', created_at: '2026-12-27T10:00:00Z', model: { id, name, version } });
+  const one = build('a', 1), next = build('a', 2), other = build('b', 1, 'Refund-Check');
+  assert.equal(shownBuild(one, [one, next]), 'refund-check, version 1');
+  assert.match(shownBuild(one, [one, next, other]), /^refund-check, version 1, made .*2026/);
 });

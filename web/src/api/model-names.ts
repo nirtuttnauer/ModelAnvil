@@ -25,7 +25,13 @@ export function pickedModel(model: NamedModel): { name: string; revision?: numbe
   return { name: shownModel(model), revision: model.built_version ? undefined : model.revision_no };
 }
 
-/** A build, by the model it is a version of: several builds of one model carry the same name. */
-export function shownBuild(build: { name: string; model?: { name: string; version: number } }): string {
-  return build.model ? t('model.versionOf', { name: build.model.name, version: build.model.version }) : build.name;
+type NamedBuild = { name: string; created_at?: string; model?: { id?: string; name: string; version: number } };
+
+/** A build, by the model it is a version of: several builds of one model carry the same name.
+ *  `among` are the project's other builds: when a second model has the same name, the time tells the two apart. */
+export function shownBuild(build: NamedBuild, among: NamedBuild[] = []): string {
+  const model = build.model;
+  if (!model) return build.name;
+  const twin = among.some(other => other.model && other.model.id !== model.id && other.model.name.toLowerCase() === model.name.toLowerCase());
+  return shownModel({ built_version: { name: model.name, version: model.version, made_at: twin && build.created_at || null } });
 }
