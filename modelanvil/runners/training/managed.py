@@ -70,10 +70,18 @@ def recommended_source():
     return hf_runtime.LARGE_GUIDED_SOURCE if host and host.device.startswith('mps:') and host.memory_bytes >= 32 * 1024**3 else hf_runtime.GUIDED_SOURCE
 
 
+def model_directory(source):
+    return Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
+
+
+def managed_name(source, project):
+    return f'Managed {source["repo_id"].split("/")[-1]} · {project}'
+
+
 def guided_tokenizer():
     """The tokenizer of the model this computer fine-tunes, or None while its files or the runtime are not here. Never downloads."""
     source = recommended_source()
-    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
+    directory = model_directory(source)
     names = [name for name in hf_runtime.GUIDED_FILE_HASHES if name not in ('model.safetensors', 'config.json')]
     try:
         for name in names:
@@ -87,7 +95,7 @@ def guided_tokenizer():
 
 def verified_model_directory(*, download=False):
     source = recommended_source()
-    directory = Path(settings.MODELANVIL_LOCAL_MODEL_DIR or (settings.MODELANVIL_HOME / 'data' / source['repo_id'].split('/')[-1].lower()))
+    directory = model_directory(source)
     hashes = hf_runtime.LARGE_GUIDED_FILE_HASHES if source == hf_runtime.LARGE_GUIDED_SOURCE else hf_runtime.GUIDED_FILE_HASHES
     for name, expected in hashes.items():
         path = directory / name
@@ -187,7 +195,7 @@ def prepare_resources(tenant, project, *, allow_new_allowance=True):
     observed = hf_runtime.observed_device(host.device)
     if not hasattr(artifact_storage_backend(), 'root'):
         raise ValueError('Managed local training requires local artifact storage.')
-    name = f'Managed {source["repo_id"].split("/")[-1]} · {project}'
+    name = managed_name(source, project)
     files = None
     if not Project.all_objects.filter(pk=project, tenant_id=tenant).exists():
         raise Project.DoesNotExist('Project not found.')

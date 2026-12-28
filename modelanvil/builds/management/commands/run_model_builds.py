@@ -7,6 +7,7 @@ import time
 from django.core.management.base import BaseCommand
 from django.db import close_old_connections
 
+from modelanvil import stay_awake
 from modelanvil.builds.pipeline import run_due
 
 
@@ -25,6 +26,8 @@ class Command(BaseCommand):
             self.run(once, interval)
         except KeyboardInterrupt:
             self.stdout.write('Model build runner stopped. Unfinished builds carry on when it starts again.')
+        finally:
+            stay_awake.builds.release()
 
     def run(self, once, interval):
         if once:
