@@ -235,7 +235,6 @@ export const de: Messages = {
   'welcome.haveInvite': 'Hast du einen Einladungscode? Tritt deinem Team bei',
   'welcome.backToSignIn': 'Zurück zur Anmeldung',
 
-  'getStarted.link': 'Brauchst du zuerst ein Modell auf diesem Computer?',
   'overview.reviewOnly': 'Review-Workspace: Mit deiner Rolle kannst du Belege prüfen und Reviews abgeben. Einrichtungs- und Trainingsaktionen sind ausgeblendet.',
   'overview.viewOnly': 'Nur-Lesen-Workspace: Mit deiner Rolle siehst du alle Projekte, Datensätze, Läufe und Modelle. Änderungen sind ausgeblendet.',
   'overview.team': 'Teamzugriff',

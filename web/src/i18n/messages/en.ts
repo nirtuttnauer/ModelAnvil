@@ -241,7 +241,6 @@ export const en = {
   'welcome.backToSignIn': 'Back to sign in',
 
   // Overview
-  'getStarted.link': 'Need a model on this computer first?',
   'overview.reviewOnly': 'Review workspace: your role lets you inspect evidence and submit reviews. Setup and training actions are hidden.',
   'overview.viewOnly': 'View-only workspace: your role lets you look at every project, dataset, run and model. Changes are hidden.',
   'overview.team': 'Team access',

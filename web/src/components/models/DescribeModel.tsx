@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
-import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Select, StatusBadge, TextControl } from '../ui';
+import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Radio, Select, StatusBadge, TextControl } from '../ui';
 import { BuildProgress } from './BuildProgress';
 import { TeacherChoice } from './TeacherChoice';
 import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
@@ -18,6 +18,9 @@ import './describe-model.css';
 /** Languages with a recorded build, each with its own describe.evidenceNote text. */
 const RECORDED_LANGUAGES = new Set(['English', 'Spanish', 'German', 'Hebrew']);
 const OPEN_BUILD = 'modelanvil_open_build';
+/** The three ways into a build. All lead to the same plan and the same start button. */
+const START_WAYS = ['example', 'file', 'describe'] as const;
+type StartWay = typeof START_WAYS[number];
 
 /** "You asked for a phone" beside "Runs on this computer". */
 function requestWords(item: Exclude<SpecRequest, { code: 'labels' }>, model: string): { asked: string; real: string } {
@@ -27,8 +30,12 @@ function requestWords(item: Exclude<SpecRequest, { code: 'labels' }>, model: str
 }
 
 /** Describe it, get a model: a paragraph becomes an editable spec and the plan that builds it. Changes nothing until applied. */
-export function DescribeModel({ token, disabled, onApply, openRequest, initialText }: {
-  token: string; disabled?: boolean; onApply(brief: SpecPlan['teacher_brief'], spec: ModelSpec): void;
+export function DescribeModel({ token, disabled, onApply, onStarted, openRequest, initialText }: {
+  token: string; disabled?: boolean;
+  /** Hand the plan to the step-by-step training beside this form. Without it, that way is not offered. */
+  onApply?(brief: SpecPlan['teacher_brief'], spec: ModelSpec): void;
+  /** Used by the first-run guide: asks how to start, and hands over the build instead of following it here. */
+  onStarted?(build: BuildDetail): void;
   /** Open this build (a new key re-opens the same one), e.g. from a link on Overview. */
   openRequest?: { id: string; key: number } | null;
   /** A description written elsewhere (the Overview hero): fills the box and drafts it once. */
@@ -56,7 +63,9 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const [mappingJson, setMappingJson] = useState('');
   const [labelsKept, setLabelsKept] = useState('');
   const source = useTrainingFile({ token, mappingJson, setMappingJson, setError });
+  const [way, setWay] = useState<StartWay>('example');
   const [openBuild, setOpenBuild] = useState<{ id: string; initial: BuildDetail | null } | null>(() => {
+    if (onStarted) return null;
     const id = localStorage.getItem(OPEN_BUILD); return id ? { id, initial: null } : null;
   });
   const [recent, setRecent] = useState<BuildSummary[]>([]);
@@ -91,7 +100,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   async function build() {
     if (!spec || !ready) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) }); if (onStarted) onStarted(started); else show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -164,6 +173,11 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   }
   function chooseAgain() { source.change(null); setSaved(''); setOwn(null); if (spec) setText(spec.description); setSpec(null); setDraft(null); setApplied(false); }
 
+  function startWith(next: StartWay) {
+    setWay(next); setError('');
+    if (next !== 'file') { source.change(null); setSaved(''); setOwn(null); }
+  }
+
   // Edits re-plan after a short pause, so the steps, base model and time always match the form.
   useEffect(() => {
     if (!spec || !edited.current) return;
@@ -209,33 +223,38 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const label = (key: MessageKey, field: SpecField) => <span className="describe-label">{t(key)}{mark(field)}</span>;
   const listField = spec?.task === 'extraction' ? 'describe.fields' : 'describe.labels';
 
-  return <Card ref={card} tone="accent" padded className="describe-model" aria-labelledby="describe-model-title" aria-busy={!!busy}>
-    <header className="describe-head">
-      <span className="describe-icon" aria-hidden="true"><Wand2 size={18} /></span>
-      <div>
-        <h2 id="describe-model-title">{t('describe.title')}</h2>
-        <p className="muted">{t('describe.intro')}</p>
-      </div>
-    </header>
+  const chooseExamples = own ? <Notice tone="info" className="own-changed"><span>{t('own.report')}</span><Button type="button" size="sm" variant="quiet" onClick={chooseAgain}>{t('own.choose')}</Button></Notice>
+    : <ChooseExamples token={token} source={source} saved={saved} onSaved={setSaved} disabled={disabled || !!busy || source.inspecting} />;
+  const content = <>
     {openBuild && <BuildProgress key={openBuild.id} token={token} buildId={openBuild.id} initial={openBuild.initial} onClose={() => show(null)} />}
-    {!spec && !openBuild && recent.length > 0 && <section className="describe-recent" aria-labelledby="describe-recent-title">
+    {!onStarted && !spec && !openBuild && recent.length > 0 && <section className="describe-recent" aria-labelledby="describe-recent-title">
       <h3 id="describe-recent-title">{t('build.recent')}</h3>
       <ul>{recent.map(item => <li key={item.build_id}><button type="button" className="describe-recent-item" onClick={() => show(item.build_id)}>
         <span className="mono">{item.name}</span><StatusBadge status={item.status} tone={item.status === 'waiting' ? 'caution' : undefined} label={t(`build.status.${item.status}` as MessageKey)} />
         {item.verdict && <span className="muted">{t(`build.verdict.${item.verdict}` as MessageKey)}</span>}</button></li>)}</ul>
     </section>}
     {!spec && <form className="describe-form" onSubmit={event => { event.preventDefault(); void start(text); }}>
-      <MultilineControl label={t('describe.label')} hint={t('describe.hint')} value={text} rows={3} maxLength={2000} dir="auto"
+      {onStarted && <fieldset className="describe-ways" disabled={disabled || !!busy}>
+        <legend>{t('start.ways')}</legend>
+        {START_WAYS.map(value => <Radio key={value} name="start-way" checked={way === value} onChange={() => startWith(value)} label={t(`start.way.${value}`)} hint={t(`start.way.${value}.hint`)} />)}
+      </fieldset>}
+      {onStarted && way === 'example' && <div className="describe-ask-choices" role="group" aria-label={t('start.way.example')}>
+        {DESCRIPTION_EXAMPLES.map(key => <button key={key} type="button" className="describe-ask-choice" disabled={disabled || !!busy}
+          onClick={() => { const value = t(`describe.example.${key}` as MessageKey); setText(value); void start(value); }}>
+          <span className="describe-step-title">{t(`describe.exampleName.${key}` as MessageKey)}</span><span className="muted">{t(`describe.example.${key}` as MessageKey)}</span></button>)}
+      </div>}
+      {onStarted && way === 'file' && chooseExamples}
+      {(!onStarted || way !== 'example') && <><MultilineControl label={t('describe.label')} hint={t('describe.hint')} value={text} rows={3} maxLength={2000} dir="auto"
         onChange={event => setText(event.target.value)} disabled={disabled || !!busy} />
-      <div className="describe-examples" role="group" aria-label={t('describe.try')}>
+      {!onStarted && <div className="describe-examples" role="group" aria-label={t('describe.try')}>
         <span className="muted">{t('describe.try')}</span>
         {DESCRIPTION_EXAMPLES.map(key => <button key={key} type="button" className="describe-chip" disabled={disabled || !!busy}
           onClick={() => { const value = t(`describe.example.${key}` as MessageKey); setText(value); if (own || source.file || saved) return; void start(value); }}>{t(`describe.exampleName.${key}` as MessageKey)}</button>)}
-      </div>
-      {own ? <Notice tone="info" className="own-changed"><span>{t('own.report')}</span><Button type="button" size="sm" variant="quiet" onClick={chooseAgain}>{t('own.choose')}</Button></Notice>
-        : <ChooseExamples token={token} source={source} saved={saved} onSaved={setSaved} disabled={disabled || !!busy || source.inspecting} />}
-      <div data-ui="actions"><Button type="submit" variant="primary" disabled={disabled || !!busy || text.trim().length < 12 || (!own && !!source.file && !source.ready)}>
-        {busy === 'drafting' ? <LoaderCircle size={16} aria-hidden="true" className="describe-spin" /> : <Sparkles size={16} aria-hidden="true" />}{busy === 'drafting' ? t(source.file && !own ? 'own.saving' : 'describe.drafting') : t('describe.draft')}</Button></div>
+      </div>}
+      {!onStarted && chooseExamples}
+      <div data-ui="actions"><Button type="submit" variant="primary" disabled={disabled || !!busy || text.trim().length < 12 || (!!onStarted && way === 'file' && !own && !source.file && !saved) || (!own && !!source.file && !source.ready)}>
+        {busy === 'drafting' ? <LoaderCircle size={16} aria-hidden="true" className="describe-spin" /> : <Sparkles size={16} aria-hidden="true" />}{busy === 'drafting' ? t(source.file && !own ? 'own.saving' : 'describe.drafting') : t('describe.draft')}</Button></div></>}
+      {onStarted && way === 'example' && busy === 'drafting' && <p className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.drafting')}</p>}
     </form>}
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {spec && <>
@@ -304,7 +323,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               <div><span className="describe-step-title">{step.title}</span>{!step.automatic && <Badge tone="info">{t('describe.needsYou')}</Badge>}<p>{step.detail}</p></div>
             </li>)}
           </ol>
-          {!own && <p className="muted describe-today">{t('describe.today')}</p>}
+          {!own && onApply && <p className="muted describe-today">{t('describe.today')}</p>}
         </section>}
       </div>
       {applied ? <Notice tone="success" role="status" className="describe-applied"><Check size={16} aria-hidden="true" />{t('describe.applied')}</Notice>
@@ -327,11 +346,23 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           {review && !usedTest && !own && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
           <div data-ui="actions">
             <Button type="button" variant="primary" size="lg" aria-describedby={ready ? undefined : 'describe-needs-teacher'} disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled || !ready} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : settled ? t('build.start') : t('own.settleFirst')}</Button>
-            {!own && <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
+            {!own && onApply && <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
           </div>
           {plan && !ready && <p id="describe-needs-teacher" className="muted">{t('build.choice.needed')}</p>}
         </div>}
       </>}
     </>}
+  </>;
+  // The guide gives this form its own heading and frame.
+  if (onStarted) return <div className="describe-model describe-guide" aria-busy={!!busy}>{content}</div>;
+  return <Card ref={card} tone="accent" padded className="describe-model" aria-labelledby="describe-model-title" aria-busy={!!busy}>
+    <header className="describe-head">
+      <span className="describe-icon" aria-hidden="true"><Wand2 size={18} /></span>
+      <div>
+        <h2 id="describe-model-title">{t('describe.title')}</h2>
+        <p className="muted">{t('describe.intro')}</p>
+      </div>
+    </header>
+    {content}
   </Card>;
 }
