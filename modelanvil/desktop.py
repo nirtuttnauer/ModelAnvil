@@ -568,7 +568,11 @@ def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
     server = create_server(application, host='127.0.0.1', port=port, threads=threads,
                            send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
     desktop_restore.started(data_dir)
-    print(READY_PREFIX + json.dumps({'url': f'http://127.0.0.1:{port}/', 'token': token, 'data_dir': str(data_dir)}), flush=True)
+    from modelanvil.identity import browser_keys
+
+    ticket = browser_keys.new_ticket(token)
+    address = f'http://127.0.0.1:{port}/'
+    print(READY_PREFIX + json.dumps({'url': address, 'sign_in': f'{address}api/v1/desktop/sign-in/?ticket={ticket}', 'token': token, 'data_dir': str(data_dir)}), flush=True)
     server.run()
 
 

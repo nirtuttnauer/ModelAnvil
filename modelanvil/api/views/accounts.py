@@ -15,6 +15,7 @@ from django.utils import timezone
 from django.utils.decorators import method_decorator
 from django.views.decorators.csrf import csrf_protect, ensure_csrf_cookie
 from rest_framework import permissions, serializers
+from rest_framework.authentication import get_authorization_header
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.throttling import ScopedRateThrottle
@@ -23,12 +24,14 @@ from rest_framework.views import APIView
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.models import AuditEvent, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
+from modelanvil.identity import browser_keys
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import (
     AccountAction, ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key, hash_api_key, role_at_least,
 )
 
 COOKIE = 'modelanvil_session'
+SESSION_NAME = 'Browser session'
 
 #: Roles an invitation can grant, lowest first. Owner access is never handed out by invitation.
 INVITABLE_ROLES = (Role.VIEWER, Role.REVIEWER, Role.ENGINEER, Role.MANAGER, Role.ADMIN)
@@ -77,13 +80,37 @@ class AccountInput(serializers.Serializer):
 def browser_session(request, user, membership):
     secret, hashed = generate_api_key()
     ApiKey.objects.create(tenant=membership.tenant, role=membership.role, created_by=user,
-                          name='Browser session', secret_hash=hashed, expires_at=timezone.now() + timedelta(hours=24))
+                          name=SESSION_NAME, secret_hash=hashed, expires_at=timezone.now() + timedelta(hours=24))
     rotate_token(request)
     response = Response({'token': 'session', 'name': user.name, 'organization': str(membership.tenant_id), 'role': membership.role})
     response.set_cookie(COOKIE, secret, max_age=86400, httponly=True, secure=not settings.DEBUG,
                         samesite='Lax', path='/api/v1/')
+    if browser_keys.entries(request):
+        browser_keys.save(request, response, [])
     response['Cache-Control'] = 'no-store'
     return response
+
+
+def key_token(key):
+    """What the web app remembers about a connected key. It names the workspace and opens nothing."""
+    return f'key:{key.tenant_id}'
+
+
+class BrowserKey(APIView):
+    """Connect this browser with an API key. It arrives once, in the ``Authorization`` header, and stays in a cookie that page
+    scripts cannot read."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        header = get_authorization_header(request).decode('latin-1').split()
+        if len(header) != 2 or not header[1].startswith('mkv_') or not isinstance(request.auth, ApiKey):
+            raise serializers.ValidationError('Send the API key to connect in the Authorization header.')
+        rotate_token(request)
+        response = Response({'token': key_token(request.auth)})
+        browser_keys.save(request, response, browser_keys.with_key(request, header[1], request.auth.tenant_id))
+        response['Cache-Control'] = 'no-store'
+        return response
 
 
 @method_decorator(ensure_csrf_cookie, name='dispatch')
@@ -100,6 +127,12 @@ class AccountStatus(APIView):
         response = Response({'signup_enabled': settings.MODELANVIL_SELF_SERVICE_ACCOUNTS, 'authenticated': authenticated,
             'role': membership.role if membership else None, 'can_invite': bool(membership and can_invite(membership.role)),
             'email': key.created_by.email if membership else None})
+        # What a page that remembers nothing should use. Keys that no longer work leave the browser here.
+        found = browser_keys.entries(request)
+        working = {entry: key for entry in found if (key := browser_keys.usable(entry))}
+        response.data['token'] = next((key_token(key) for key in working.values()), 'session' if authenticated else None)
+        if len(working) < len(found):
+            browser_keys.save(request, response, list(working))
         response['Cache-Control'] = 'no-store'
         return response
 
@@ -410,11 +443,19 @@ class AccountInviteAccept(APIView):
         return browser_session(request, user, membership)
 
 
+@method_decorator(csrf_protect, name='dispatch')
 class AccountSignOut(APIView):
+    """End the account's session and forget the keys connected in this browser. The keys themselves keep working elsewhere.
+
+    Not behind authentication: somebody whose key was removed must still be able to leave."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
     def post(self, request):
-        if getattr(request, 'modelanvil_cookie_auth', False):
-            request.auth.is_active = False
-            request.auth.save(update_fields=['is_active'])
+        if secret := request.COOKIES.get(COOKIE, ''):
+            ApiKey.objects.filter(secret_hash=hash_api_key(secret), name=SESSION_NAME).update(is_active=False)
         response = Response(status=204)
         response.delete_cookie(COOKIE, path='/api/v1/', samesite='Lax')
+        browser_keys.save(request, response, [])
         return response
