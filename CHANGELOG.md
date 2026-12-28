@@ -16,6 +16,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (366)
+- A training file with blank answers can be used after one click that removes those rows, and a file with a message column beside a label column is mapped by itself. (366)
 - Restoring a workspace archive no longer refuses a good archive because a stored time fell in the first thousandth of a second. The larger the workspace, the more likely this was. Archives you already have restore too. (360)
 - Cancelling a build now also stops its training. Before, the training job kept running, and carried on after a restart, for a model nobody would use. (358)
 - Opening a page that lists models, previewing a training run or exporting a model no longer writes a full temporary copy of each trained model to the disk just to check it. With a 1.7B model that was about 3.4 GB each time. Lists check that the files are there; every load still checks all their bytes. (347)
@@ -24,6 +26,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Build from your own examples: choose a CSV, JSON or JSONL file or a saved dataset beside the description, and the build reads the job and labels from your answers, sets real rows aside for the blind test before anything else, and trains on the rest. A teacher model writes only training rows for labels that have too few, and is never shown a row. Before the start, a check lists rows that are too long, near-copies, contradicting, unanswered or likely to hold private details, with one next step each; a fix makes a new dataset version, so it can be undone. The build page counts every row: trained on, tested on, written by a teacher, or left out and why. (366)
 - Back up your whole workspace into one folder with `python manage.py backup_workspace <folder>`: the database, trained models and every other stored file, each checked while it is copied. It works while ModelAnvil is in use, and a later backup copies only new files. With `--password` everything is encrypted and saved sign-ins are included; without one the secret key is left out and the backup says which sign-ins to set up again. For installations on SQLite. (363)
 - Restore a backup with `python manage.py restore_workspace <folder> --into <new folder>`. It builds a new workspace beside the one in use, which is never changed. A damaged, cut-short or altered backup is refused with the reason, and `check_workspace_backup` checks one without restoring it. Jobs that were running are stopped in the restored copy, and a stopped build can be carried on. (369)
 - An approved blind test is saved as a fixed version that nobody can change, and a later build can be scored on the same questions. Approving an edited test makes the next version. A build leaves out training examples that repeat a case from any earlier test of the same model and says how many, and the scorecard names the test version, how many models it has scored, and when to add fresh cases. (365)

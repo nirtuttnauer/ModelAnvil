@@ -24,6 +24,7 @@ import time
 
 ROOT = Path(__file__).resolve().parents[1]
 MANAGE = str(ROOT / 'manage.py')
+E2E_BUILDS = str(ROOT / 'scripts' / 'e2e_builds.py')
 # Two installed providers so the blind side-by-side comparison has two models.
 PROVIDERS = {'echo': ('E2E echo provider', 'e2e-echo-1', 'Echo'), 'second': ('E2E second provider', 'e2e-second-1', 'Second')}
 
@@ -164,24 +165,23 @@ def main():
             f'ProjectPrivacyPolicy.all_objects.update_or_create(tenant_id="{place["tenant"]}", project_id="{place["project"]}", '
             'defaults={"external_generation_targets": targets})'), env=env)
 
-    server = subprocess.Popen([sys.executable, MANAGE, 'runserver', f'127.0.0.1:{options.port}', '--noreload'], cwd=ROOT, env=env)
+    server = subprocess.Popen([sys.executable, E2E_BUILDS, 'runserver', f'127.0.0.1:{options.port}', '--noreload'], cwd=ROOT, env=env)
     # The live channel (presence, cursors, change events) shares the same database.
     live = subprocess.Popen([sys.executable, MANAGE, 'live_server', '--port', str(options.live_port or options.port + 2)], cwd=ROOT, env=env)
-
-    # Carries model builds up to training, which needs a GPU.
-    runner = subprocess.Popen([sys.executable, MANAGE, 'run_model_builds', '--interval', '1'], cwd=ROOT, env=env)
+    # Model builds run for real except for the models and the trainer.
+    builds = subprocess.Popen([sys.executable, E2E_BUILDS], cwd=ROOT, env=env)
 
     def stop(signum, frame):
+        builds.terminate()
         live.terminate()
-        runner.terminate()
         server.terminate()
     signal.signal(signal.SIGTERM, stop)
     signal.signal(signal.SIGINT, stop)
     try:
         code = server.wait()
     finally:
+        builds.terminate()
         live.terminate()
-        runner.terminate()
         provider.shutdown()
         if not options.state_dir:
             shutil.rmtree(state, ignore_errors=True)
