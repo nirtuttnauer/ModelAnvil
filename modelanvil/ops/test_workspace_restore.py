@@ -68,7 +68,7 @@ with patch.object(pipeline, "pick_teacher", return_value=("teacher", "")), patch
     if phase == "start":
         training_allowance(tenant, allow_new=True)
         spec = {**model_spec.draft("Sort support tickets into billing, bugs and other")["spec"], "examples": 24, "name": "night-build"}
-        made = api.post("/api/v1/model-builds/", {"spec": spec, "review": "skip"})
+        made = api.post("/api/v1/model-builds/", {"spec": spec, "review": "skip", "teacher_model": "this_computer"})
         build = ModelBuild.all_objects.get(build_id=made["build_id"])
         try:
             for _ in range(6):  # the test is written first, then the training examples

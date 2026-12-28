@@ -15,7 +15,7 @@ from modelanvil.builds import needs, pipeline
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
-from modelanvil.runners import model_spec
+from modelanvil.runners import external_inference, model_spec
 from modelanvil.runners.disk_space import KEEP_FREE
 from modelanvil.runners.training.managed import training_allowance
 
@@ -112,7 +112,7 @@ class StartTests(TestCase):
             self.addCleanup(patcher.stop)
 
     def start(self, **extra):
-        return self.client.post('/api/v1/model-builds/', {'spec': self.spec, **extra}, format='json')
+        return self.client.post('/api/v1/model-builds/', {'spec': self.spec, 'teacher_model': 'this_computer', **extra}, format='json')
 
     def refused(self, *words, **extra):
         response = self.start(**extra)
@@ -146,25 +146,31 @@ class StartTests(TestCase):
             self.assertIn(words, warning)
 
     def test_no_teacher_or_one_that_is_gone_is_refused(self):
-        self.refused('not available in this project', teacher_model='gone')
+        self.refused('is not a teacher in this project', teacher_model='gone')
         with patch.object(needs, 'teacher_files', side_effect=ValueError('Model artifact bytes are unavailable.')):
             self.refused('Big Local 3B cannot be used')
         self.models = []
-        self.refused('No chat model is available')
+        self.refused('there is no chat model here to write the examples')
 
     def test_a_connected_teacher_must_answer_one_message(self):
         self.models = [{'id': 'far', 'name': 'Far Model', 'owned_by': 'external-provider'}]
         self.memory = 1 * GB  # says nothing about a teacher that runs elsewhere
-        # A connected teacher is named in the plan; this one is only known to the model list.
-        planned = patch.object(pipeline, 'planned_teacher', return_value={'id': 'far', 'name': 'Far Model', 'outside': True})
-        with planned, patch.object(needs.sys, 'platform', 'linux'):
+        far = {'id': 'far', 'name': 'Far Model', 'model': 'far-1', 'endpoint': 'https://api.provider.example/v1/chat/completions', 'credential_id': 'key'}
+        allowed = []
+        def answer(*args):
+            allowed.append(external_inference._only.get())
+            return {}
+        with patch.object(external_inference, 'catalog', return_value=[far]), patch.object(needs.sys, 'platform', 'linux'):
             with patch.object(tools, '_chat', side_effect=tools.ToolError('External generation failed')) as chat:
-                self.refused('Far Model did not answer a test message', 'choose another teacher')
+                self.refused('Far Model did not answer a test message', 'choose another teacher', teacher_model='far')
                 self.assertEqual(chat.call_count, 2)
             with patch.object(tools, '_chat', side_effect=[tools.ToolError('External generation failed'), {}]):
-                self.assertEqual(self.start().status_code, 201)
+                self.assertEqual(self.start(teacher_model='far').status_code, 201)
+            with patch.object(tools, '_chat', side_effect=answer):
+                self.assertEqual(self.start(teacher_model='far').status_code, 201)
+            self.assertEqual(allowed, [(far['endpoint'], 'far-1', 'key')])  # nothing else can be reached by the test message
             with patch.object(tools, '_chat', side_effect=tools.ToolError('The model is busy')) as chat:
-                response = self.start()
+                response = self.start(teacher_model='far')
         self.assertEqual((response.status_code, chat.call_count), (201, 1))
         self.assertNotIn('start_warnings', response.json()['result'])
 
@@ -173,10 +179,10 @@ class StartTests(TestCase):
         from modelanvil.agent_access.dispatch import Dispatcher
         ctx = tools.Context(dispatcher=Dispatcher(pipeline._Outer('localhost'), agent_key_id=self.key.pk, project_id=self.project.pk), project_id=str(self.project.pk))
         with self.assertRaises(tools.ToolError) as refusal:
-            tools.start_model_build(ctx, {'spec': self.spec})
+            tools.start_model_build(ctx, {'spec': self.spec, 'teacher_model': 'this_computer'})
         self.assertIn('needs about 10.1 GB of free disk space and 3.0 GB is free', refusal.exception.message)
         self.free, self.memory = 11 * GB, 64 * GB
-        self.assertIn('Disk space is tight', tools.start_model_build(ctx, {'spec': self.spec})['warnings'][0])
+        self.assertIn('Disk space is tight', tools.start_model_build(ctx, {'spec': self.spec, 'teacher_model': 'this_computer'})['warnings'][0])
 
     def test_carrying_on_checks_the_steps_that_are_left(self):
         build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])

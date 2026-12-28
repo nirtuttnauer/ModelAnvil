@@ -143,6 +143,7 @@ test('a second model is scored on the same fixed test', async ({ page }) => {
   await page.getByLabel('Blind test', { exact: true }).selectOption(version.id);
   await expect(page.getByText('Use an approved blind test')).toBeVisible();
   await expect(page.getByText(/^Stay for about/)).toHaveCount(0);
+  await page.getByRole('radio', { name: 'A model outside this computer: E2E teacher' }).check();
   const started = page.waitForResponse(response => response.url().endsWith('/api/v1/model-builds/') && response.request().method() === 'POST');
   await page.getByRole('button', { name: 'Build it overnight' }).click();
   const second = await (await started).json() as { build_id: string };

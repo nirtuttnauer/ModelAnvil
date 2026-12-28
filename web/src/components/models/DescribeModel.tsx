@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowRight, Check, LoaderCircle, Moon, PenLine, Sparkles, UserRound, Wand2 } from 'lucide-react';
 import { Badge, Button, Card, Checkbox, MultilineControl, Notice, Select, StatusBadge, TextControl } from '../ui';
 import { BuildProgress } from './BuildProgress';
-import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice, type TestVersion } from '../../api/model-builds';
+import { TeacherChoice } from './TeacherChoice';
+import { fittingTests, listTestVersions, listBuilds, listTeachers, startBuild, type BuildDetail, type BuildSummary, type TeacherChoice as LocalModel, type TestVersion } from '../../api/model-builds';
 import { errorMessage } from '../../api/client';
 import {
-  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, differences, differencesKey, draftSpec, formatSize, guessedFields,
+  DESCRIPTION_EXAMPLES, acceptedDifferences, PREVIEW_TASKS, SPEC_EXAMPLES, SPEC_TASKS, SPEC_TEST_CASES, TASK_METRIC, THIS_COMPUTER, differences, differencesKey, draftSpec, formatSize, guessedFields,
   minutesRange, stayTime, parseLabels, type ModelSpec, type SpecDraft, type SpecField, type SpecPlan, type SpecRequest, type SpecTask,
 } from '../../api/model-spec';
 import { blockingCheck, editExamples, mergedLabels, saveExamples, type ExamplesChange } from '../../api/build-examples';
@@ -45,7 +46,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   const [testVersion, setTestVersion] = useState('');
   const [deploy, setDeploy] = useState(true);
   const [accepted, setAccepted] = useState('');
-  const [teachers, setTeachers] = useState<TeacherChoice[]>([]);
+  const [local, setLocal] = useState<LocalModel[] | null>(null);
   const [teacher, setTeacher] = useState('');
   // The person's own examples: the dataset version in use, and the versions before each change so it can be undone.
   const [own, setOwn] = useState<{ id: string | number; before: { id: string | number; labels: string[] }[] } | null>(null);
@@ -68,7 +69,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   useEffect(() => {
     if (!hasSpec) return;
     const controller = new AbortController();
-    listTeachers(token, controller.signal).then(rows => { if (!controller.signal.aborted) setTeachers(rows); }).catch(() => undefined);
+    listTeachers(token, controller.signal).then(rows => { if (!controller.signal.aborted) setLocal(rows.filter(row => row.owned_by !== 'external-provider')); }).catch(() => undefined);
     listTestVersions(token, controller.signal).then(rows => { if (!controller.signal.aborted) setTests(rows); }).catch(() => undefined);
     return () => controller.abort();
   }, [token, hasSpec, openBuild?.id]);
@@ -86,9 +87,9 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
   }, [openRequest?.key]);
 
   async function build() {
-    if (!spec) return;
+    if (!spec || !ready) return;
     setBusy('drafting'); setError('');
-    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(teacher ? { teacher_model: teacher } : {}), ...(own ? { dataset_revision: own.id } : usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
+    try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : usedTest ? { test_version: usedTest.id } : {}) }); show(started.build_id, started); }
     catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
     finally { setBusy(''); }
   }
@@ -104,15 +105,25 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
     void read(description, null);
   }, [initialText]);
 
+  const outside = (draft?.teachers || []).filter(item => item.where === 'outside');
+  // With nobody outside to ask, this computer is the only answer. Otherwise the person has to pick.
+  // A pick that is no longer offered counts as no pick, so the form never shows one teacher and sends another.
+  const chosen = teacher === THIS_COMPUTER || outside.some(item => item.id === teacher) || local?.some(model => model.id === teacher) ? teacher : '';
+  const writer = chosen || (draft && !outside.length ? THIS_COMPUTER : '');
+  // The person's own rows can be enough. Then nobody writes anything, so there is nothing to ask.
+  const needsTeacher = !(own && draft?.examples && !draft.examples.split.teacher);
+  const ready = !needsTeacher || !!writer;
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
   const usedTest = spec && !own ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
-  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(teacher ? { teacher_model: teacher } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
+  const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(chosen ? { teacher_model: chosen } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
 
   async function read(description: string, examples: string | number | null) {
     const id = ++generation.current;
     setBusy('drafting'); setError(''); setApplied(false);
+    // Every new description asks again who writes its examples.
+    setTeacher('');
     try {
-      const result = await draftSpec(token, { description, ...choices, ...(examples ? { dataset_revision: examples } : {}) });
+      const result = await draftSpec(token, { description, deploy: choices.deploy, ...(examples ? { dataset_revision: examples } : {}) });
       if (id !== generation.current) return;
       edited.current = false;
       setDraft(result); setSpec(result.spec); setLabels(result.spec.labels.join(', '));
@@ -164,7 +175,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
       finally { if (id === generation.current) setBusy(''); }
     }, 350);
     return () => clearTimeout(timer);
-  }, [spec, token, teacher, deploy, own, usedTest?.id]);
+  }, [spec, token, chosen, deploy, own, usedTest?.id]);
 
   function change(next: Partial<ModelSpec>) {
     edited.current = true; setApplied(false);
@@ -283,7 +294,6 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
               return t(`describe.writing${plan.writing.test ? '' : 'Only'}${range.unit === 'hours' ? 'Hours' : 'Minutes'}` as MessageKey, { training: plan.writing.training, test: plan.writing.test, low: range.low, high: range.high }); })()}</span>}
             {plan.advice && <span className="muted">{(() => { const range = minutesRange(plan.advice.minutes); return t(range.unit === 'hours' ? 'describe.timeHours' : 'describe.timeMinutes', { low: range.low, high: range.high }); })()}</span>}</p>
           {preview && <Notice tone="caution" as="p"><strong>{t('describe.previewTitle')}</strong>{' '}{t(`describe.previewReason.${spec.task}` as MessageKey)}</Notice>}
-          {plan.teacher?.outside && <Notice tone="caution" as="p"><strong>{t('describe.outsideTitle', { model: plan.teacher.name })}</strong>{' '}{t('describe.outsideNote')}{teachers.length > 1 ? ` ${t('describe.outsideChoice')}` : ''}</Notice>}
           {plan.warnings.map(warning => <Notice tone="caution" as="p" key={warning}>{warning}</Notice>)}
           <ol className="describe-steps">
             {plan.steps.map((step, index) => <li key={step.id} data-human={!step.automatic || undefined}>
@@ -304,8 +314,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {others.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
-          {teachers.length > 1 && !(examples && !examples.split.teacher) && <Select label={t('build.teacher')} hint={t('build.teacherHint')} value={teacher} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTeacher(event.target.value); }}
-            options={[{ value: '', label: t('build.teacherAuto') }, ...teachers.map(model => ({ value: model.id, label: model.name }))]} />}
+          {needsTeacher && <TeacherChoice value={writer} local={local} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />}
           {spec && !own && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t('build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
             options={[{ value: '', label: t('build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
           <div className="describe-options">
@@ -314,9 +323,10 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
           </div>
           {review && !usedTest && !own && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
           <div data-ui="actions">
-            <Button type="button" variant="primary" size="lg" disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : settled ? t('build.start') : t('own.settleFirst')}</Button>
+            <Button type="button" variant="primary" size="lg" aria-describedby={ready ? undefined : 'describe-needs-teacher'} disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled || !ready} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : settled ? t('build.start') : t('own.settleFirst')}</Button>
             {!own && <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
           </div>
+          {plan && !ready && <p id="describe-needs-teacher" className="muted">{t('build.choice.needed')}</p>}
         </div>}
       </>}
     </>}
