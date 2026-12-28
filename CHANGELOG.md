@@ -13,9 +13,9 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (NNN)
-- Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (NNN)
-- The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (NNN)
+- Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
+- Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
+- The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
 - Home shows the guide's current step until a build has started, in place of its own description form. The step is read from the server, so another browser does not start you over. (391)
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
@@ -35,9 +35,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (NNN)
-- The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (NNN)
-- "Build a model" is centered in its button on a phone. (NNN)
+- Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
+- The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
+- "Build a model" is centered in its button on a phone. (400)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
 - On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
