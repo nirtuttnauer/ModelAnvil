@@ -137,7 +137,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             raise serializers.ValidationError(str(exc)) from None
         record_audit(
             'deployment.deploy', 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'model_version': str(version.model_version_id), 'created': created,
+            input_snapshot={'model_version': str(version.model_version_id), 'created': created,
                             'unproven': item.history[-1].get('unproven')},
         )
         return Response(_deployment_json(item), status=201 if created else 200)
@@ -157,7 +157,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             raise serializers.ValidationError(str(exc)) from None
         record_audit(
             'deployment.rollback', 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'model_version': str(item.model_version.model_version_id)},
+            input_snapshot={'model_version': str(item.model_version.model_version_id)},
         )
         return Response(_deployment_json(self._get(name)))
 
@@ -173,7 +173,7 @@ class DeploymentViewSet(TenantScopedViewSet):
         item.save(update_fields=['catch_failures', 'updated_at'])
         record_audit(
             'deployment.catch_failures', 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'enabled': item.catch_failures},
+            input_snapshot={'enabled': item.catch_failures},
         )
         return Response(_deployment_json(item))
 
@@ -198,7 +198,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             record_audit(
                 'deployment.self_improvement', 'model_deployment', item.deployment_id,
                 input_snapshot={
-                    'name': item.name, 'enabled': policy.enabled, 'cadence': policy.cadence,
+                    'enabled': policy.enabled, 'cadence': policy.cadence,
                     'hour_utc': policy.hour_utc, 'min_fixes': policy.min_fixes,
                 },
             )
@@ -225,7 +225,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             si._finish(cycle, 'failed', str(exc))
         record_audit(
             'deployment.self_improvement_run', 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'cycle_id': str(cycle.cycle_id)},
+            input_snapshot={'cycle_id': str(cycle.cycle_id)},
         )
         return Response(_self_improvement_json(item), status=201)
 
@@ -256,7 +256,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             record_audit(
                 'deployment.canary_start', 'model_deployment', item.deployment_id,
                 input_snapshot={
-                    'name': item.name, 'model_version': str(version.model_version_id),
+                    'model_version': str(version.model_version_id),
                     'percent': row.percent, 'min_requests': row.min_requests, 'minutes': row.minutes,
                 },
             )
@@ -285,7 +285,7 @@ class DeploymentViewSet(TenantScopedViewSet):
             raise serializers.ValidationError(str(exc)) from None
         record_audit(
             event, 'model_deployment', item.deployment_id,
-            input_snapshot={'name': item.name, 'canary_id': str(row.canary_id), 'status': row.status},
+            input_snapshot={'canary_id': str(row.canary_id), 'status': row.status},
         )
         return Response({'canary': canary.as_json(row), 'deployment': _deployment_json(self._get(name))})
 
@@ -308,6 +308,6 @@ class DeploymentViewSet(TenantScopedViewSet):
     def destroy(self, request, name=None):
         self._require_engineer()
         item = self._get(name)
-        record_audit('deployment.remove', 'model_deployment', item.deployment_id, input_snapshot={'name': item.name})
+        record_audit('deployment.remove', 'model_deployment', item.deployment_id)
         item.delete()
         return Response(status=204)

@@ -7709,6 +7709,7 @@ export const recorded = {
    "results": [
     {
      "action": "training.launch",
+     "actor": { "recorded": true, "type": "key", "name": "Local development key", "person": null, "reason": "" },
      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
      "actor_kind": "api_key",
      "created_at": "2026-12-11T05:12:36.122487Z",
@@ -7726,6 +7727,7 @@ export const recorded = {
     },
     {
      "action": "training.launch",
+     "actor": { "recorded": true, "type": "key", "name": "Local development key", "person": null, "reason": "" },
      "actor_id": "01a26384-57fd-7cc2-943e-85187856ece9",
      "actor_kind": "api_key",
      "created_at": "2026-12-11T05:12:29.698312Z",

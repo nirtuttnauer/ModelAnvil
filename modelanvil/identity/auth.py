@@ -18,7 +18,7 @@ from rest_framework import authentication, exceptions, permissions
 from rest_framework.request import Request
 from django.utils import timezone
 
-from modelanvil.core.tenancy import set_active_project, set_active_tenant
+from modelanvil.core.tenancy import ActiveActor, set_active_actor, set_active_project, set_active_tenant
 from modelanvil.identity.models import ApiKey, Role, Tenant, grant_denied, grant_role_for, hash_api_key, role_at_least
 
 
@@ -118,6 +118,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
         request.modelanvil_project_id = project_id  # type: ignore[attr-defined]
         request.modelanvil_actor_id = key.id  # type: ignore[attr-defined]
         request.modelanvil_actor_kind = "api_key"  # type: ignore[attr-defined]
+        set_active_actor(ActiveActor("api_key", key.id, signed_in=bool(cookie)))
         request.modelanvil_role = key.role  # type: ignore[attr-defined]
 
         touch_last_used(key)
@@ -159,6 +160,7 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
         request.modelanvil_project_id = None  # type: ignore[attr-defined]
         request.modelanvil_actor_id = credential.id  # type: ignore[attr-defined]
         request.modelanvil_actor_kind = "worker_credential"  # type: ignore[attr-defined]
+        set_active_actor(ActiveActor("worker", credential.id))
         request.modelanvil_role = Role.WORKER  # type: ignore[attr-defined]
         request.modelanvil_worker_id = credential.worker_id  # type: ignore[attr-defined]
 
