@@ -12,10 +12,11 @@ class RunserverQueueTests(SimpleTestCase):
     def queue_of(self, *command):
         """The listen queue a fresh process asks for when it starts the web server with ``command``."""
         # Stands in for the operating system: says how long a queue was asked for and stops before serving.
-        code = ('import runpy, socket, sys\n'
+        code = ('import os, runpy, socket, sys\n'
                 'def listen(self, size=None):\n    print("queue", size, flush=True)\n    raise SystemExit(0)\n'
                 'socket.socket.listen = listen\n'
                 'sys.argv = sys.argv[1:]\n'
+                'sys.path.insert(0, os.path.dirname(sys.argv[0]))\n'  # as "python script.py" does
                 'runpy.run_path(sys.argv[0], run_name="__main__")\n')
         with tempfile.TemporaryDirectory() as home:
             env = {**os.environ, 'MODELANVIL_HOME': home, 'DJANGO_DEBUG': '1', 'DATABASE_ENGINE': 'sqlite', 'DATABASE_NAME': 'empty.db'}
