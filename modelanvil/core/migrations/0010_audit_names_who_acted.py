@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("core", "0008_mcp_tool_permissions"),
+        ("core", "0009_cleanup_run"),
     ]
 
     operations = [

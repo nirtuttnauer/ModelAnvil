@@ -232,8 +232,9 @@ def clean(tenant, kind: Kind, *, pause: float = 0.0) -> bool:
         logger.error('Clean-up of %s left %d item(s) behind (%s). It tries again in %d minutes.',
                      kind.name, failed, error, RETRY.total_seconds() // 60)
     if removed:
-        from modelanvil.core.models import record_audit
-        record_audit('delete', 'expired_data', tenant_id=tenant, input_snapshot={'kind': kind.name, 'count': removed})
+        from modelanvil.core.models import record_system_audit
+        record_system_audit('delete', 'expired_data', reason='The clean-up service removed data past its time limit', tenant_id=tenant,
+                            input_snapshot={'kind': kind.name, 'count': removed})
     return True
 
 
