@@ -1,27 +1,8 @@
 import { expect, openPage, signUp, test, uniqueEmail } from './fixtures';
+import { tickets } from './tickets';
 
 // Reading, checking, splitting and scoring use the real API. Only the models and the trainer are
 // stand-ins (scripts/e2e_builds.py), so this journey needs no GPU.
-const TOPICS = {
-  billing: ['invoice shows a wrong amount', 'card was charged twice', 'refund has not arrived', 'receipt is missing'],
-  bugs: ['app crashes on start', 'export button does nothing', 'screen stays blank', 'search returns an error'],
-  other: ['please update my address', 'which plan includes training', 'thanks for the quick help', 'when does the office open'],
-};
-const PRODUCTS = ['Aster', 'Birch', 'Cedar', 'Dahlia', 'Elm', 'Fern', 'Ginkgo', 'Hazel', 'Iris', 'Juniper'];
-const CITIES = ['Haifa', 'Lisbon', 'Oslo', 'Lima', 'Kyoto', 'Quito', 'Turin'];
-
-/** 200 labelled messages, no two alike, plus two labels spelled differently and one pair that contradicts itself. */
-function tickets(): string {
-  const labels = Object.keys(TOPICS) as (keyof typeof TOPICS)[];
-  const rows = Array.from({ length: 200 }, (_, n) => {
-    const label = labels[n % 3];
-    return [`${PRODUCTS[n % 10]} ${CITIES[n % 7]} order ${1000 + n} ticket ${5000 + 7 * n}: ${TOPICS[label][n % 4]}`, label];
-  });
-  rows.push(['Delivery came to the wrong door in Porto', 'Billing'], ['Two discounts missing from order 77', 'Billing']);
-  rows.push(['Password reset mail never comes', 'bugs'], ['Password reset mail never comes', 'other']);
-  return ['Ticket,Team', ...rows.map(row => row.join(','))].join('\n');
-}
-
 test('a build from my own file: labels, checks, fixes, split and scorecard', async ({ page }) => {
   // The build saves after every answer, and all tests share one SQLite file, so it slows down beside tests that write a lot.
   test.setTimeout(180_000);
@@ -61,12 +42,15 @@ test('a build from my own file: labels, checks, fixes, split and scorecard', asy
   await card.getByRole('button', { name: 'Build it overnight' }).click();
 
   // Every row is accounted for, and the score comes from the person's own rows.
-  const rows = card.getByRole('region', { name: 'Your examples' });
+  // The start opens the page of the new model, which shows the build while it runs.
+  await expect(page).toHaveURL(/#model\//);
+  const build = page.locator('.build-progress');
+  const rows = build.getByRole('region', { name: 'Your examples' });
   await expect(rows.locator('[data-count="test"]')).toHaveText('Blind test30', { timeout: 30_000 });
   await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on172');
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out2');
   await expect(rows.locator('[data-count="teacher"]')).toHaveText('Added by a teacher model0');
-  const score = card.getByRole('region', { name: 'Scorecard' });
+  const score = build.getByRole('region', { name: 'Scorecard' });
   await expect(score.getByText('Better than the base model')).toBeVisible({ timeout: 100_000 });
   await expect(score.getByText('The score measures agreement with their answers.', { exact: false })).toBeVisible();
 });
@@ -124,19 +108,22 @@ test('my rows make a test within a minute, and a second model from them is score
   // The test waits for its check within a minute, and approving it is the last thing the build asks for.
   await card.getByRole('button', { name: 'Build it overnight' }).click();
   const started = Date.now();
-  await expect(card.getByRole('heading', { name: 'Check the blind test' })).toBeVisible({ timeout: 60_000 });
+  const build = page.locator('.build-progress');
+  await expect(build.getByRole('heading', { name: 'Check the blind test' })).toBeVisible({ timeout: 60_000 });
   test.info().annotations.push({ type: 'test ready after', description: `${((Date.now() - started) / 1000).toFixed(1)} s` });
-  await card.getByRole('button', { name: 'Approve and train' }).click();
-  await expect(card.getByText('Better than the base model')).toBeVisible({ timeout: 120_000 });
-  await card.locator('.build-progress').getByRole('button', { name: 'Close' }).click();
+  await build.getByRole('button', { name: 'Approve and train' }).click();
+  await expect(build.getByText('Better than the base model', { exact: true })).toBeVisible({ timeout: 120_000 });
 
   // The same rows again, scored on the approved test: nothing is set aside, and the tested rows stay out of training.
+  await openPage(page, 'training', 'Fine-tune');
+  await card.getByLabel('What should your model do?').fill('Sort support tickets for our team');
+  await card.getByLabel('Or a saved dataset').selectOption({ label: 'team' });
+  await card.getByRole('button', { name: 'Draft my model' }).click();
   await card.getByLabel('Blind test', { exact: true }).selectOption({ index: 1 });
   await expect(card.getByText(/170 of your 200 rows are used to train on\. The approved blind test is used/)).toBeVisible();
   await expect(card.getByText('30 of your rows match its cases', { exact: false })).toBeVisible();
   await card.getByRole('button', { name: 'Build it overnight' }).click();
-  // The build's own counts, not the draft's above it. One runner moves every build of the suite in turn, so its first step may wait.
-  const build = card.locator('.build-progress');
+  // One runner moves every build of the suite in turn, so its first step may wait.
   const rows = build.getByRole('region', { name: 'Your examples' });
   await expect(rows.locator('[data-count="train"]')).toHaveText('Trained on170', { timeout: 90_000 });
   await expect(rows.locator('[data-count="left_out"]')).toHaveText('Left out30');

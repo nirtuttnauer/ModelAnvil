@@ -23,6 +23,7 @@ class CorrectionTests(BlindTestCase):
         super().setUp()
         self.build, self.version = self.held_back()
         self.build.test_cases = [{'id': f'c{n}', 'input': f'question {n} about topic{n}', 'expected': 'bugs', 'target': 'bugs', 'author': 'teacher'} for n in range(1, 4)]
+        self.build.output_version = self.version
         fixed_tests.freeze(self.build)
         self.build.save()
         self.deployment = ModelDeployment.all_objects.create(tenant_id=self.build.tenant_id, project=self.build.project, name='sorter', model_version=self.version)

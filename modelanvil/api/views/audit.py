@@ -89,7 +89,7 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
         if scope == 'tenant' and getattr(request.user, 'project_id', None):
             raise PermissionDenied('This key can investigate its project audit only.')
         if scope == 'project' and project:
-            shown = Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest'])
+            shown = Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest','expired_data'])
             if role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN) and not getattr(request.user, 'project_id', None):
                 shown |= Q(project_id__isnull=True, resource_type__in=ACCESS)  # changed outside any project; administrators see it here too
             qs = qs.filter(shown)
