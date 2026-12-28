@@ -16,6 +16,7 @@ import { report } from './areas/report.ts';
 import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
 import { own } from './areas/own.ts';
+import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
 import { use } from './areas/use.ts';
@@ -386,7 +387,7 @@ export const he: Messages = {
   ...column(data, 1),
   ...column(runs, 1),
   ...column(report, 1),
-  ...column(describe, 1), ...column(own, 1),
+  ...column(describe, 1), ...column(own, 1), ...column(improve, 1),
   ...column(backup, 1),
   ...column(build, 1), ...column(built, 1), ...column(use, 1),
   ...column(passport, 1),

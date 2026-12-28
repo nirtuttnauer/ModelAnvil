@@ -14,8 +14,9 @@ function describe(build: BuildSummary): string {
     case 'approve': return t('build.line.approve');
     case 'failed': return t('build.line.failed', { error: line.error || t('build.status.failed') });
     case 'step': return t('build.line.step', { done: line.done, total: line.total, title: line.title });
-    case 'verdict': return [t(`build.verdict.${line.verdict}` as MessageKey), t('build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
-      line.deployment ? t('build.line.serving', { name: line.deployment }) : t('build.line.notDeployed')].join(' · ');
+    case 'verdict': return [t(line.next && (line.verdict === 'better' || line.verdict === 'worse') ? `improve.line.${line.verdict}` : `build.verdict.${line.verdict}` as MessageKey),
+      t(line.next ? 'improve.line.score' : 'build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
+      line.deployment ? t('build.line.serving', { name: line.deployment }) : t(line.next ? 'improve.line.yours' : 'build.line.notDeployed')].join(' · ');
     default: return t('build.line.finished');
   }
 }
