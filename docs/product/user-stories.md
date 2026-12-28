@@ -410,6 +410,17 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - "Build without them" goes back to a build from the description alone.
 - **Limit:** a message and its answer must fit in 128 tokens, about 410 characters in English and less in other languages. Longer rows are left out and listed.
 
+### FT-20 Build the next version from corrections
+**As a** person whose model is in use, **I want** to turn its mistakes into a better version **so that** I improve it without starting over.
+- Where: the model's page, "Learn from mistakes". It lists the model's corrections: in the next version, left out for now, in a build, or already learned from, each with a link to its report. Examples saved before corrections belonged to a model can be given to it, after I confirm.
+- "Plan the next version" shows what is new, what stays the same (job, labels, earlier rows, blind test, base model) and how long it takes. Nothing starts yet.
+- A correction that contradicts an earlier row waits for me: my correction, the earlier answer, or both when the messages differ. Rows that repeat a blind test case are left out and listed.
+- With fewer than ten corrections I am told that the result may not change. I can ask a teacher model for extra rows; otherwise none is used.
+- The new version trains from the original base model. If the build fails or I cancel it, its corrections are free again.
+- The scorecard compares it with the version that was live, on the same blind test, and opens the cases that became wrong beside those that are now right. How many corrections it learned is shown apart, because those are training examples.
+- It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
+- Before the switch the new version must load and answer a test case. If it can't, nothing changes. My app keeps the same name, key and settings, and I can roll back (DP-01).
+
 ## 5. Run report
 
 ### RR-01 Get a plain-language verdict
@@ -670,9 +681,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - I copy the base URL, create a project API key (shown once, chat only, revocable) and copy code samples.
 - Deployment names are listed first by the models endpoint.
 
-### DP-03 Learn from deployed traffic
-**As an** app developer, **I want** my app's traffic to feed the next fine-tune **so that** the model keeps improving.
-- See DL-09.
+### DP-03 Learn from the mistakes my app sees
+**As an** app developer, **I want** wrong answers from my app to reach the model that gave them **so that** its next version gets them right.
+- My app reports a wrong answer with the completion id, or a person marks it in Chat. It shows up in the Inbox beside the message and the answer.
+- For a model that sorts, I pick the right label from its own labels. For a model that writes, I write the right answer.
+- The correction belongs to the model that gave the answer and is listed on that model's page. A correction that repeats a blind test case is refused, with the case named.
+- Nothing is trained until I ask for it (see FT-20). Retraining at night without a person is a separate, experimental feature (`MODELANVIL_EXPERIMENTAL_SELF_TRAINING`), off by default.
+- Recording ordinary traffic as examples is DL-09.
 
 ### DP-04 Try a new version on a little traffic first (Experimental)
 **As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
