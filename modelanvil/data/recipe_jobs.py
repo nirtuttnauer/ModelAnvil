@@ -160,7 +160,7 @@ def live_run(context):
             or job.claimed_by_id!=attempt.worker_id or not attempt.lease_expires_at or attempt.lease_expires_at<=timezone.now()
             or job.pool.result_egress!='envelope'):
         raise ValueError('Recipe execution cancelled, fenced out or forbidden by egress policy.')
-    return RecipeRun.all_objects.select_for_update().select_related('project','model_version__tokenizer','recipe','dataset').get(job=job,tenant_id=job.tenant_id)
+    return RecipeRun.all_objects.select_for_update(of=('self',)).select_related('project','model_version__tokenizer','recipe','dataset').get(job=job,tenant_id=job.tenant_id)
 
 
 @transaction.atomic
@@ -292,7 +292,7 @@ def recipe_executor(descriptor,context):
 
 
 def finalize_job(job,status):
-    run=RecipeRun.all_objects.select_for_update().select_related('dataset').get(job=job,tenant_id=job.tenant_id)
+    run=RecipeRun.all_objects.select_for_update(of=('self',)).select_related('dataset').get(job=job,tenant_id=job.tenant_id)
     if status=='succeeded':
         if job.pool.result_egress!='envelope':raise ValueError('Recipe publication is forbidden by egress policy.')
         if run.model_version:
