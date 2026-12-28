@@ -14,6 +14,10 @@ from modelanvil.core.tenancy import get_active_tenant, get_active_project
 from modelanvil.identity.auth import TenantRBAC
 from modelanvil.identity.models import ApiKey, Role, User, role_at_least
 
+#: Workspace-wide events that only administrators see beside a project's own: who may do what, and the installation's keys.
+ACCESS = ('api_key', 'membership', 'team_membership', 'project_membership', 'project_grant', 'invitation',
+          'installation_key', 'passport_identity', 'audit_history')
+
 
 def known_actors(events, *, with_email):
     """What the database still knows about the people and keys behind these events, in two queries for a whole page."""
@@ -85,7 +89,10 @@ class AuditEventViewSet(viewsets.ReadOnlyModelViewSet):
         if scope == 'tenant' and getattr(request.user, 'project_id', None):
             raise PermissionDenied('This key can investigate its project audit only.')
         if scope == 'project' and project:
-            qs = qs.filter(Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest','expired_data']))
+            shown = Q(project_id=project) | Q(project_id__isnull=True, resource_type__in=['budget_policy','worker_pool','worker','runner_manifest','expired_data'])
+            if role_at_least(getattr(request, 'modelanvil_role', None), Role.ADMIN) and not getattr(request.user, 'project_id', None):
+                shown |= Q(project_id__isnull=True, resource_type__in=ACCESS)  # changed outside any project; administrators see it here too
+            qs = qs.filter(shown)
         if filters.get('project'):
             if scope == 'project' and project and filters['project'] != project:
                 raise PermissionDenied('Select the project in the workspace or use an authorized tenant-wide audit scope.')
