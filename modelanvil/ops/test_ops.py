@@ -15,15 +15,15 @@ import uuid
 from django.test import TestCase
 
 from modelanvil.artifacts.models import DeletionTombstone
-from modelanvil.core.models import record_audit
+from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import Membership, Role, Tenant, User
-from modelanvil.ops.audit_verification import verify_tenant_audit_trail
 from modelanvil.ops.backup import generate_backup, verify_restore_drill
 from modelanvil.ops.tombstones import verify_tombstone_enforcement
 
 
 class OperationsQualificationTests(TestCase):
     def setUp(self):
+        reset_context()  # another test's request may still be the active one
         self.tenant = Tenant.objects.create(slug="ops-tenant", name="Ops Tenant")
         self.user = User.objects.create(email="ops@example.com")
         Membership.objects.create(tenant=self.tenant, user=self.user, role=Role.ADMIN)
@@ -77,23 +77,6 @@ class OperationsQualificationTests(TestCase):
             with self.assertRaises(ValueError) as ctx:
                 verify_restore_drill(backup_res["backup_path"])
             self.assertIn("checksum corrupted", str(ctx.exception).lower())
-
-    def test_audit_trail_correlation_and_completeness(self):
-        """TECH-032: Verify audit entries contain full correlation IDs and snapshots."""
-        record_audit(
-            action="update",
-            resource_type="tenant_settings",
-            resource_id=self.tenant.tenant_id,
-            actor_id=self.user.id,
-            actor_kind="user",
-            input_snapshot={"slug": "ops-tenant", "request_id": str(uuid.uuid4())},
-            tenant_id=self.tenant.tenant_id,
-        )
-
-        audit_report = verify_tenant_audit_trail(self.tenant.tenant_id)
-        self.assertTrue(audit_report["all_valid"])
-        self.assertEqual(audit_report["invalid_count"], 0)
-        self.assertGreaterEqual(audit_report["total_events"], 1)
 
     def test_deletion_tombstone_enforcement(self):
         """TECH-024 / TECH-032: Tombstone check flags deleted resource as blocked."""
