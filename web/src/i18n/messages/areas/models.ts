@@ -126,7 +126,7 @@ export const models = {
   'hub.weights.mlx': ['MLX weights', 'משקלי MLX', 'Pesos MLX', 'MLX-Gewichte'],
   'hub.weights.mlxDetail': ['Apple silicon weights', 'משקלים ל-Apple silicon', 'Pesos para Apple silicon', 'Gewichte für Apple Silicon'],
   'hub.weights.original': ['Original weights. Needed for fine-tuning', 'משקלים מקוריים. נדרשים לכוונון', 'Pesos originales. Necesarios para el ajuste fino', 'Originalgewichte. Für das Feintuning nötig'],
-  'hub.datasetLink': ['That is a dataset link. Add datasets from Data Lab.', 'זה קישור למערך נתונים. הוסיפו מערכי נתונים מ-Data Lab.', 'Es un enlace a un conjunto de datos. Añade conjuntos de datos desde Data Lab.', 'Das ist ein Datensatz-Link. Füge Datensätze im Data Lab hinzu.'],
+  'hub.datasetLink': ['That is a dataset link. Add datasets on the Data page.', 'זה קישור למערך נתונים. הוסיפו מערכי נתונים בעמוד הנתונים.', 'Es un enlace a un conjunto de datos. Añade conjuntos de datos en la página Datos.', 'Das ist ein Datensatz-Link. Füge Datensätze auf der Seite Daten hinzu.'],
   'hub.spaceLink': ['That is a Space, not a model. Paste a model link instead.', 'זה Space, לא מודל. הדביקו קישור למודל במקום.', 'Es un Space, no un modelo. Pega un enlace a un modelo.', 'Das ist ein Space, kein Modell. Füge stattdessen einen Modell-Link ein.'],
   'hub.eyebrow': ['Model hub', 'מאגר מודלים', 'Centro de modelos', 'Modell-Hub'],
   'hub.title': ['Find a model that runs on your machine', 'מצאו מודל שרץ על המחשב שלכם', 'Encuentra un modelo que funcione en tu equipo', 'Finde ein Modell, das auf deinem Rechner läuft'],

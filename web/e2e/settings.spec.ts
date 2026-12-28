@@ -3,7 +3,7 @@ import { expect, openPage, openSettingsMenu, projectSwitcher, signUp, test, uniq
 test.describe('settings', () => {
   test.beforeEach(async ({ page }) => {
     await signUp(page, { name: 'Settings Tester', email: uniqueEmail(), password: 'tune-the-knobs-1' });
-    await openPage(page, 'overview', 'Project overview');
+    await openPage(page, 'overview', 'Home');
   });
 
   test('theme and density persist across reloads', async ({ page }) => {

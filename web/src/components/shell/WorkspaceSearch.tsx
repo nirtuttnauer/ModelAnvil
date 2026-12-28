@@ -1,19 +1,23 @@
 import { Button } from '../ui';
 import { useEffect, useId, useMemo, useRef, useState, type ElementType } from 'react';
-import { CornerDownLeft, History, Search, Zap } from 'lucide-react';
-import { rankCommands, readRecentPages, rememberPage, type PaletteCommand } from './command-palette';
+import { CornerDownLeft, History, Search, SlidersHorizontal, Zap } from 'lucide-react';
+import { hiddenMatches, rankCommands, readRecentPages, rememberPage, type PaletteCommand } from './command-palette';
 import { t } from '../../i18n';
 
 export type { PaletteCommand };
 
+type SearchPage = { name: string; label: string; description?: string; keywords?: string; icon?: ElementType };
 const groupKeys = { Recent: 'palette.group.recent', Actions: 'palette.group.actions', Pages: 'palette.group.pages' } as const;
 
 /**
  * The command palette (⌘K / Ctrl K): jump to any page, run common actions and reopen recent pages.
  * A combobox with a listbox of results, so arrow keys, Home/End, Enter and Escape all work from the field.
  */
-export function WorkspaceSearch({ pages, actions = [], active, onNavigate }: {
-  pages: { name: string; label: string; description?: string; icon?: ElementType }[];
+export function WorkspaceSearch({ pages, hidden = [], actions = [], active, onNavigate, onShowHidden }: {
+  pages: SearchPage[];
+  /** Advanced pages outside this person's menu. A search that finds one offers to show them all. */
+  hidden?: SearchPage[];
+  onShowHidden?(): void;
   actions?: Omit<PaletteCommand, 'group'>[];
   active?: string;
   onNavigate: (page: string) => void;
@@ -38,19 +42,24 @@ export function WorkspaceSearch({ pages, actions = [], active, onNavigate }: {
 
   const commands = useMemo<PaletteCommand[]>(() => {
     const go = (name: string) => () => onNavigate(name);
-    const pageCommands = pages.map(page => ({ id: `page:${page.name}`, label: page.label, description: page.description, keywords: page.name, icon: page.icon, group: 'Pages' as const, run: go(page.name) }));
-    const recentCommands = recent.filter(name => name !== active).map(name => pageCommands.find(page => page.keywords === name)).filter((page): page is typeof pageCommands[number] => !!page)
-      .map(page => ({ ...page, id: `recent:${page.keywords}`, group: 'Recent' as const }));
+    const pageCommands = pages.map(page => ({ id: `page:${page.name}`, label: page.label, description: page.description, keywords: `${page.name} ${page.keywords ?? ''}`, icon: page.icon, group: 'Pages' as const, run: go(page.name) }));
+    const recentCommands = recent.filter(name => name !== active).map(name => pageCommands.find(page => page.id === `page:${name}`)).filter((page): page is typeof pageCommands[number] => !!page)
+      .map(page => ({ ...page, id: page.id.replace('page:', 'recent:'), group: 'Recent' as const }));
     return [...recentCommands, ...actions.map(action => ({ ...action, group: 'Actions' as const })), ...pageCommands];
   }, [pages, actions, recent, active, onNavigate]);
-  const results = useMemo(() => rankCommands(commands, query), [commands, query]);
+  const results = useMemo<PaletteCommand[]>(() => {
+    const found = rankCommands(commands, query);
+    const names = onShowHidden ? hiddenMatches(hidden, query) : [];
+    if (!names.length || !onShowHidden) return found;
+    return [...found, { id: 'action:advanced', label: t('advanced.find'), description: t('advanced.findDetail', { names: names.slice(0, 3).join(', ') }), icon: SlidersHorizontal, group: 'Actions', keepOpen: true, run: onShowHidden }];
+  }, [commands, query, hidden, onShowHidden]);
   const current = Math.min(cursor, Math.max(results.length - 1, 0));
 
   useEffect(() => { list.current?.querySelector(`[data-index="${current}"]`)?.scrollIntoView({ block: 'nearest' }); }, [current]);
 
   function run(command: PaletteCommand | undefined) {
     if (!command) return;
-    dialog.current?.close();
+    if (command.keepOpen) { setCursor(0); input.current?.focus(); } else dialog.current?.close();
     command.run();
   }
   function keydown(e: React.KeyboardEvent<HTMLInputElement>) {

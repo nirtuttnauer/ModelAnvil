@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Button, Disclosure, Section } from '../components/ui';
-import { CheckCheck, Database, Flame, MessageSquare } from 'lucide-react';
+import { Database, Inbox, MessageSquare, Sparkles } from 'lucide-react';
 import { TeamAccess } from '../components/access/TeamAccess';
 import { useCanReview, useReviewOnly } from '../components/access/Access';
 import { apiPage, apiRequest, errorMessage } from '../api/client';
@@ -11,7 +11,9 @@ import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
 import { BuildScorecard } from '../components/overview/BuildScorecard';
 import { BuildProgress } from '../components/models/BuildProgress';
-import { overviewBuild } from '../api/model-builds';
+import { overnightBuilds, overviewBuild, type BuildSummary } from '../api/model-builds';
+import { BUILD_MODEL_HASH } from '../api/model-spec';
+import { useShowsAdvanced } from '../components/shell/AdvancedTools';
 import { DescribeHero } from '../components/overview/DescribeHero';
 import { loadActiveJobs, type ActiveJob } from '../api/active-jobs';
 import type { UsageSummaryResponse } from './BudgetsPage';
@@ -33,6 +35,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const [usage, setUsage] = useState<UsageSummaryResponse | null>(null);
   const [loading, setLoading] = useState({ training: true, evaluations: true, jobs: true, usage: true });
   const [errors, setErrors] = useState<{ training: string | null; evaluations: string | null; jobs: string | null; usage: string | null }>({ training: null, evaluations: null, jobs: null, usage: null });
+  const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
   const [retry, setRetry] = useState(0);
 
   const run = useCallback(<T,>(key: keyof typeof loading, request: (signal: AbortSignal) => Promise<T>, apply: (value: T) => void, signal: AbortSignal) => {
@@ -51,19 +54,21 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     return () => controller.abort();
   }, [token, refreshKey, retry, run]);
 
-  const nextAction = nextExperimentAction(training, evaluations);
+  const nextAction = nextExperimentAction(training, evaluations, builds || []);
+  const advanced = useShowsAdvanced();
   const reviewOnly = useReviewOnly();
   const canReview = useCanReview();
+  const showsWork = jobs.length > 0 || !!errors.jobs;
+  const showsResults = evaluations.some(item => ['completed', 'pending', 'running'].includes(item.status)) || !!errors.evaluations;
   const [teamOpen, setTeamOpen] = useState(false);
-  // One hero leads the page. Builds shown on the scorecard (null until they load) decide between the three.
-  const [buildsShown, setBuildsShown] = useState<number | null>(null);
-  const newWorkspace = !loading.training && !errors.training && training.length === 0 && buildsShown === 0;
-  const hero = newWorkspace ? 'describe' : buildsShown ? 'builds' : 'next';
+  // One hero leads the page: describe a first model, last night's builds, or the next step.
+  const newWorkspace = !loading.training && !errors.training && training.length === 0 && builds?.length === 0;
+  const hero = newWorkspace ? 'describe' : overnightBuilds(builds || []).length ? 'builds' : 'next';
   const quickActions = [
-    { page: 'Training', label: t('overview.action.train'), icon: Flame },
-    { page: 'Datasets', label: t('overview.action.data'), icon: Database },
-    { page: 'Evaluation', label: t('overview.action.evaluate'), icon: CheckCheck },
-    { page: 'Chat', label: t('overview.action.chat'), icon: MessageSquare },
+    { label: t('action.build'), icon: Sparkles, run: () => { window.location.hash = BUILD_MODEL_HASH; } },
+    { label: t('action.examples'), icon: Database, run: () => onNavigate('Datasets') },
+    { label: t('home.tryIt'), icon: MessageSquare, run: () => onNavigate('Chat') },
+    { label: t('action.fix'), icon: Inbox, run: () => onNavigate('Inbox') },
   ];
   // #overview?build=<id> shows that build here: reviewers and viewers check a blind test without the Fine-tune page.
   const [openBuild, setOpenBuild] = useState(() => overviewBuild(window.location.hash));
@@ -77,16 +82,16 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   </div>;
   return <div className="overview-page">
     {!reviewOnly && <nav className="overview-quick-actions" aria-label={t('overview.quickActions')}>
-      {quickActions.map(({ page, label, icon: Icon }) => <Button key={page} type="button" variant="quiet" size="sm" className="overview-quick-action" onClick={() => onNavigate(page)}><Icon size={15} aria-hidden="true" />{label}</Button>)}
+      {quickActions.map(({ label, icon: Icon, run: go }) => <Button key={label} type="button" variant="quiet" size="sm" className="overview-quick-action" onClick={go}><Icon size={15} aria-hidden="true" />{label}</Button>)}
     </nav>}
     {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
-    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onShown={setBuildsShown} />
+    <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onBuilds={setBuilds} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     {/* A new workspace starts by describing the model it wants; otherwise the scorecard or the next step leads. */}
     {hero === 'describe' && <DescribeHero />}
     {hero === 'next' && <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />}
     <GetStartedCard onNavigate={onNavigate} />
-    <OnboardingChecklist
+    {advanced && <OnboardingChecklist
       compact
       token={token}
       refreshKey={refreshKey}
@@ -96,20 +101,21 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
       onCreateProject={onCreateProject || (() => {})}
       onProjectCreated={onProjectCreated}
       onPrerequisiteAdded={onPrerequisiteAdded}
-    />
+    />}
     </>}
-    <div className="overview-columns">
-      <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={onNavigate} />
-      <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={onNavigate} />
-    </div>
-    {!reviewOnly && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
+    {/* Without the Advanced tools these two show only what is there, with no empty boxes to explain. */}
+    {(advanced || showsWork || showsResults) && <div className="overview-columns">
+      {(advanced || showsWork) && <ActiveWorkList jobs={jobs} loading={loading.jobs} error={errors.jobs} onRetry={() => setRetry(value => value + 1)} onNavigate={advanced ? onNavigate : undefined} />}
+      {(advanced || showsResults) && <LatestResults evaluations={evaluations} loading={loading.evaluations} error={errors.evaluations} onNavigate={advanced ? onNavigate : undefined} />}
+    </div>}
+    {!reviewOnly && (advanced || training.length > 0) && <ForgeRecord runs={training as MilestoneRun[]} evaluations={evaluations} project={activeProject?.id} loading={loading.training || loading.evaluations || !!errors.training} />}
     <PluginPanels token={token} placement="overview" />
     <Disclosure summary={t('overview.team')} variant="card" open={teamOpen} onToggle={event => setTeamOpen(event.currentTarget.open)}>{teamOpen && <TeamAccess token={token} refreshKey={refreshKey} />}</Disclosure>
-    <p className="overview-usage">
+    {advanced && <p className="overview-usage">
       {errors.usage ? errors.usage : loading.usage ? t('overview.loadingUsage') : usage
         ? `${tp('overview.reservations', usage.active_reservations_count)} · ${tp('overview.policies', usage.total_policies)}`
         : t('overview.usageUnavailable')}
       <Button type="button" variant="quiet" size="sm" onClick={() => onNavigate('Budgets')}>{t('nav.budgets')}</Button>
-    </p>
+    </p>}
   </div>;
 }

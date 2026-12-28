@@ -1,4 +1,6 @@
 import { runHash } from './runs.ts';
+import { buildHash, isActive, type BuildSummary } from './model-builds.ts';
+import { BUILD_MODEL_HASH } from './model-spec.ts';
 import { t } from '../i18n/index.ts';
 
 export interface ImprovementTraining {
@@ -30,14 +32,26 @@ export function evaluationSelection(hash: string): { trainingRun: string; evalua
   return { trainingRun: identifier('training_run'), evaluationRun: identifier('run'), suiteVersion: identifier('suite_version') };
 }
 
-export interface ExperimentAction { title: string; description: string; label: string; href: string; stage: string }
+export interface ExperimentAction { title: string; description: string; label: string; href: string; stage: string; /** Set when the step is about a build. */ build?: string }
 const newest = <T extends { created_at?: string }>(items: T[]) => [...items].sort((a, b) =>
   (Date.parse(b.created_at || '') || 0) - (Date.parse(a.created_at || '') || 0));
 
+type BuildRecord = Pick<BuildSummary, 'build_id' | 'name' | 'status' | 'created_at' | 'training_run'>;
+
+/** A build checks and compares by itself, so its next step is on its own page and never an Advanced one. */
+function nextBuildAction(build: BuildRecord): ExperimentAction {
+  const state = build.status === 'waiting' ? 'waiting' : isActive(build.status) ? 'running' : build.status === 'completed' ? 'done' : 'failed';
+  return { title: t(`home.build.${state}.title`, { name: build.name }), description: t(`home.build.${state}.description`), label: t(`home.build.${state}.label`),
+    href: buildHash(build.build_id), stage: { waiting: 'Prepare', running: 'Train', failed: 'Train', done: 'Decide' }[state], build: build.build_id };
+}
+
 /** Resume the latest experiment using persisted records, never training loss. */
-export function nextExperimentAction(training: ImprovementTraining[], evaluations: ImprovementEvaluation[]): ExperimentAction {
-  const run = newest(training)[0];
-  if (!run) return { title: t('next.first.title'), description: t('next.first.description'), label: t('next.first.label'), href: '#training', stage: 'Prepare' };
+export function nextExperimentAction(training: ImprovementTraining[], evaluations: ImprovementEvaluation[], builds: BuildRecord[] = []): ExperimentAction {
+  const made = new Set(builds.map(item => item.training_run).filter(Boolean));
+  const run = newest(training.filter(item => !made.has(item.run_id)))[0];
+  const build = newest(builds.filter(item => item.status !== 'cancelled'))[0];
+  if (build && (!run || Date.parse(build.created_at) >= (Date.parse(run.created_at || '') || 0))) return nextBuildAction(build);
+  if (!run) return { title: t('next.first.title'), description: t('next.first.description'), label: t('next.first.label'), href: BUILD_MODEL_HASH, stage: 'Prepare' };
   if (['pending', 'running'].includes(run.status)) return { title: t('next.running.title'), description: t('next.running.description'), label: t('next.running.label'), href: runHash('training', run.run_id, '#overview'), stage: 'Train' };
   if (['failed', 'cancelled'].includes(run.status)) return { title: t('next.interrupted.title'), description: t('next.interrupted.description'), label: t('next.interrupted.label'), href: runHash('training', run.run_id, '#overview'), stage: 'Train' };
   if (run.status !== 'completed' || !run.output_model_version || !run.base_model_version) return { title: t('next.continue.title'), description: t('next.continue.description'), label: t('next.continue.label'), href: runHash('training', run.run_id, '#overview'), stage: 'Train' };

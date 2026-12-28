@@ -27,7 +27,7 @@ async function setPreferences(page: Page, preferences: { theme?: 'light' | 'dark
 }
 
 const screens: [slug: string, title: string][] = [
-  ['overview', 'Project overview'], ['chat', 'Playground'], ['training', 'Fine-tune'], ['datasets', 'Data Lab'],
+  ['overview', 'Home'], ['chat', 'Playground'], ['training', 'Fine-tune'], ['datasets', 'Data'],
   ['models', 'Models'], ['evaluation', 'Evaluate'], ['releases', 'Release gate'], ['observability', 'Logs & metrics'],
 ];
 
@@ -53,7 +53,7 @@ test('sign-in has no WCAG violations', async ({ page }) => {
 
 test('Hebrew lays out right to left without WCAG violations', async ({ devPage: page }) => {
   await setPreferences(page, { locale: 'he' });
-  await openPage(page, 'overview', 'סקירת הפרויקט');
+  await openPage(page, 'overview', 'בית');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expect(page.locator('html')).toHaveAttribute('lang', 'he');
   await expect(page.getByRole('navigation', { name: 'ניווט ראשי' }).getByRole('button', { name: 'מגרש משחקים' })).toBeVisible();
@@ -91,7 +91,7 @@ test('sending a chat message keeps focus in the message box and reads the reply 
 });
 
 test('"?" opens the keyboard shortcuts and Escape returns focus', async ({ devPage: page }) => {
-  await openPage(page, 'overview', 'Project overview');
+  await openPage(page, 'overview', 'Home');
   await page.locator('body').press('?');
   const dialog = page.getByRole('dialog', { name: 'Keyboard shortcuts' });
   await expect(dialog).toBeVisible();
@@ -102,7 +102,7 @@ test('"?" opens the keyboard shortcuts and Escape returns focus', async ({ devPa
 
 test('the phone navigation keeps Tab inside the open menu', async ({ devPage: page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
-  await openPage(page, 'overview', 'Project overview');
+  await openPage(page, 'overview', 'Home');
   await page.getByRole('button', { name: /toggle navigation/ }).click();
   await expect(page.locator('#workspace-content')).toHaveAttribute('inert', '');
   for (let step = 0; step < 15; step += 1) {
@@ -119,7 +119,7 @@ test('the phone navigation keeps Tab inside the open menu', async ({ devPage: pa
 });
 
 test('page changes are announced', async ({ devPage: page }) => {
-  await openPage(page, 'overview', 'Project overview');
+  await openPage(page, 'overview', 'Home');
   await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Models' }).click();
   await expect(page.locator('[data-announcer="polite"]')).toHaveText('Models page');
 });
