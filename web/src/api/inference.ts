@@ -58,3 +58,19 @@ export async function streamCompletion(token: string, body: Record<string, unkno
   if (!requestId) throw new Error('Inference stream returned no request identity.');
   return requestId.slice('chatcmpl-'.length);
 }
+
+/** One question, one whole answer. `servedBy` is the model version that answered, also when `model` is a name apps call. */
+export async function askOnce(token: string, body: { model: string; message: string; max_tokens: number; temperature: number }, signal?: AbortSignal,
+  fetchImpl: typeof fetch = fetch): Promise<{ text: string; servedBy: string }> {
+  const headers = authHeaders(token); headers.set('Content-Type', 'application/json');
+  const project = getActiveProjectId();
+  if (project) headers.set('X-Project-ID', project);
+  const { message, ...settings } = body;
+  const response = await fetchImpl(apiPath('/api/v1/inference/chat/completions'), { method: 'POST', headers, signal, redirect: 'error',
+    body: JSON.stringify({ ...settings, messages: [{ role: 'user', content: message }] }) });
+  const value = await response.json().catch(() => null);
+  if (!response.ok) throw new ApiRequestError(value?.error?.details?.map((d: { message: string }) => d.message).join(' ') || value?.error?.message || `Generation failed (${response.status}).`, response.status);
+  const text = value?.choices?.[0]?.message?.content;
+  if (typeof text !== 'string') throw new Error('The model returned no answer.');
+  return { text, servedBy: /; model=([0-9a-f-]{36})/.exec(response.headers.get('X-ModelAnvil-Deployment') || '')?.[1] ?? body.model };
+}

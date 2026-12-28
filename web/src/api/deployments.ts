@@ -1,5 +1,5 @@
 import { apiRequest } from './client.ts';
-import { connectionSnippet, type ConnectApp } from './connect-apps.ts';
+import { connectionSnippet, type ConnectApp, type SampleRequest } from './connect-apps.ts';
 
 /** A stable model name apps call on the chat API; redeploying points it at a newer version. */
 export interface DeploymentHistory { model_version_id: string; model_name: string; revision_no: number; action: 'deploy' | 'settings' | 'rollback' | 'canary'; actor: string; at: string;
@@ -32,6 +32,9 @@ export function suggestedName(label: string): string {
 export function listDeployments(token: string, signal?: AbortSignal) {
   return apiRequest<{ results: Deployment[] }>('/api/v1/deployments/', token, { signal }).then(value => value.results);
 }
+export function readDeployment(token: string, name: string, signal?: AbortSignal) {
+  return apiRequest<Deployment>(`/api/v1/deployments/${encodeURIComponent(name)}/`, token, { signal });
+}
 export function deployModel(token: string, input: DeployInput) {
   const body: Record<string, unknown> = { name: input.name, model_version: input.model_version };
   if (input.system_prompt?.trim()) body.system_prompt = input.system_prompt.trim();
@@ -53,8 +56,8 @@ export function deployIntent(existing: Deployment | undefined, modelVersionId: s
   return { label: `Replace v${existing.revision_no}`, detail: `${existing.name} serves ${existing.model_name} v${existing.revision_no} now. Apps switch to this model on their next request, and you can roll back.` };
 }
 
-export function deploymentSnippet(app: Extract<ConnectApp, 'curl' | 'python'>, baseUrl: string, deployment: Pick<Deployment, 'name' | 'model_name'>, key?: string) {
-  return connectionSnippet(app, { baseUrl, model: { id: deployment.name, name: deployment.model_name }, key });
+export function deploymentSnippet(app: Extract<ConnectApp, 'curl' | 'python'>, baseUrl: string, deployment: Pick<Deployment, 'name' | 'model_name'>, key?: string, request?: SampleRequest) {
+  return connectionSnippet(app, { baseUrl, model: { id: deployment.name, name: deployment.model_name }, key, request });
 }
 
 const UNPROVEN = { worse: 'the blind test found it worse than the base model', no_clear_difference: 'the blind test found no clear difference', too_few_cases: 'the blind test had too few cases to tell' };

@@ -693,9 +693,12 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-01 Deploy under a stable name
 **As an** app developer, **I want** to give a model a name my app calls **so that** I can swap models without changing my app.
-- Where: run detail, "Use it from your apps".
+- Where: the page of a built model (MH-09), "Use it in an app", or for any other run its details, "Use it from your apps".
 - I set a deployment name, optional system prompt and reply length; deploying a newer model under the same name changes what answers.
-- "Roll back to the previous model" returns to the earlier model; the last 20 changes are kept.
+- On a built model's page I type a message and get one answer, asked the same way as the blind test; a sorting model shows just its label, and the page names the version that answered.
+- From the list of models it takes at most three clicks and one copy to get a working request in Python or curl. The key is made in its own step, shown once and never kept in the browser.
+- "Change the live version" goes back to the version before after I confirm; the last 20 changes are kept. When there is no earlier version, the button is off and says why.
+- The page says who can reach the address: in the desktop app only this computer, and only while ModelAnvil is open; on a server, every computer that can reach it while it runs.
 - Responses carry `X-ModelAnvil-Deployment` so logs show which model answered.
 - A built model keeps its name for apps when I rename it, and another model with the same name gets a name of its own, so nothing takes over my apps by accident.
 
@@ -720,12 +723,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
 
-### DP-05 See what each version learned (Experimental)
+### DP-05 See what each version learned
 **As a** model owner, **I want** a record of every version my deployment served **so that** I can explain why version 14 beats version 13.
-- Flag: `MODELANVIL_EXPERIMENTAL_MODEL_MEMORY`. Where: Inbox, Live deployments.
+- Where: Inbox, Live deployments.
 - A headline gives the live version number, mistakes fixed in total and accuracy from the first base model to now.
 - Each version lists how it went live, the fixes it learned from (with the questions, bad answers and corrected ones), its test scores and how it did on live traffic.
-- Question and answer text is removed after the project's retention period; counts stay.
+- A deployment that was live before ModelAnvil kept this record starts with the version it served then.
+- Question and answer text is hidden and removed after the project's retention period; counts stay.
 
 ---
 

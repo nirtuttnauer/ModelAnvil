@@ -249,7 +249,7 @@ class BuildFlowTests(TestCase):
         self.assertEqual(build.result['evaluation']['outcome'], 'better')
         self.assertEqual((build.result['evaluation']['trained_passed'], build.result['evaluation']['base_passed']), (30, 0))
         deploy.assert_called_once()
-        self.assertEqual(deploy.call_args.args[1], {'name': self.spec['name'], 'model_version': 'trained'})
+        self.assertEqual(deploy.call_args.args[1], {'name': self.spec['name'], 'model_version': 'trained', 'temperature': 0.0, 'max_tokens': 64})
         self.assertEqual([s['state'] for s in build.steps], ['done', 'done', 'done', 'done', 'done', 'skipped', 'done'])
         self.assertFalse(ApiKey.objects.get(pk=build.agent_key_id).is_active)
 

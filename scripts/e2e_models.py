@@ -1,6 +1,7 @@
 """Models that builds made, for the Playwright suite: live, held back, waiting for a person, and one that stopped.
 
-They are made straight in the database, because training needs a GPU. Scores are worked out from their cases by the same
+They are made straight in the database, because training needs a GPU. Their files are real but untrained, so in the API
+``answering()`` stands in for the answers: the label of the message below that is most like the question. Scores are worked out from their cases by the same
 rule as in a real build. Run it as ``e2e_models.py <api key>`` against the e2e server's database (scripts/e2e_server.py).
 """
 from datetime import timedelta
@@ -11,6 +12,7 @@ import sys
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
 
+TRAINED = 'smollm2-gpu-sft-'  # what training names its models
 LABELS = ('billing', 'access', 'technical')
 MESSAGES = {
     'billing': ('I was charged twice this month', 'The invoice shows the wrong company name', 'My refund still has not arrived', 'Why did the price go up',
@@ -32,6 +34,33 @@ def cases_with(trained, base):
             for n, (label, text) in enumerate(rows, 1)]
 
 
+def answering():
+    """Patches for the API: the models below answer with a label. Every other model still runs as it is."""
+    from contextlib import contextmanager
+    from unittest.mock import patch
+    from modelanvil.api.views import model_workspace
+    from modelanvil.builds import teacher
+    load, run = model_workspace.local_session, model_workspace.generate
+
+    @contextmanager
+    def session(version, **options):
+        if version.model.name.startswith(TRAINED):
+            yield {'format': 'cpu-reference', 'device': 'cpu', 'sorts': True}
+        else:
+            with load(version, **options) as loaded:
+                yield loaded
+
+    def generate(session, messages, **options):
+        if not session.get('sorts'):
+            yield from run(session, messages, **options)
+            return
+        asked = messages[-1]['content']
+        yield {'text': max(LABELS, key=lambda label: max(teacher.similarity(text, asked) for text in MESSAGES[label]))}
+        yield {'finish_reason': 'stop', 'usage': {'prompt_tokens': 8, 'completion_tokens': 1, 'total_tokens': 9}, 'elapsed_seconds': 0.1}
+
+    return patch.multiple(model_workspace, local_session=session, generate=generate)
+
+
 def main(secret):
     from django.utils import timezone
     from modelanvil.artifacts.models import Dataset, DatasetRevision
@@ -40,6 +69,7 @@ def main(secret):
     from modelanvil.core.tenancy import set_active_tenant
     from modelanvil.identity.models import ApiKey, Project, Team, Tenant, hash_api_key
     from modelanvil.runners import deployments
+    from modelanvil.runners.local_execution import initialize_character_base
     from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion, TrainingRun
 
     tenant = Tenant.objects.create(slug='e2e-models', name='Models workspace')
@@ -74,7 +104,8 @@ def main(secret):
         if status != 'waiting':
             values |= {'approved_at': at, 'approved_by': {'name': 'Dana'}, 'finished_at': at + timedelta(minutes=42)}
         if status == 'completed':
-            trained = registered(f'smollm2-gpu-sft-{ModelBuild.all_objects.count() + 1:04d}')
+            number = ModelBuild.all_objects.count() + 1
+            trained = initialize_character_base(tenant=tenant.pk, project=project.pk, name=f'{TRAINED}{number:04d}', seed=number)[2]
             revision = DatasetRevision.all_objects.create(**ids, dataset=examples, revision_no=DatasetRevision.all_objects.filter(dataset=examples).count() + 1,
                                                           manifest_digest='0' * 64, row_count=96, state='published', published_at=at)
             run = TrainingRun.all_objects.create(**ids, recipe_type='full_sft', status='completed', tokenizer_version=tokenizer, base_model_version=base,
@@ -91,7 +122,7 @@ def main(secret):
         return made
 
     def serve(made):
-        deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana')
+        deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana', **pipeline.request_settings(made.test_cases))
         made.result['deployment'] = made.model.app_name
         made.save()
 

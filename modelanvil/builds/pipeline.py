@@ -1007,6 +1007,12 @@ def answer_tokens(cases):
     return min(256, max(64, 2 * math.ceil(longest / 3)))  # 256 is the most a chat call accepts
 
 
+def request_settings(cases):
+    """How the blind test asked the trained model: the bare message, no variation, room for the longest answer.
+    The model's page and the code people copy into their apps ask the same way, so an answer there is the answer that was scored."""
+    return {'temperature': 0.0, 'max_tokens': answer_tokens(cases)}
+
+
 def build_seed(build):
     return zlib.crc32(str(build.build_id).encode())
 
@@ -1150,7 +1156,7 @@ def step_deploy(build, ctx):
         return
     if not _serving(build, name):  # a runner that stopped right after deploying does not deploy, or say so in the history, twice
         try:
-            tools.deploy_model(ctx, {'name': name, 'model_version': build.result['trained_model']})
+            tools.deploy_model(ctx, {'name': name, 'model_version': build.result['trained_model'], **request_settings(build.test_cases)})
         except ToolError as exc:
             raise StepError(exc.message) from None
     build.result = {**build.result, 'deployment': name}
@@ -1199,7 +1205,7 @@ def use_anyway(build, *, actor):
         raise ValueError(f'This model cannot answer chat requests yet: {chat["reason"]}')
     name = homes.serving_name(build.model)
     item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=version, actor=actor,
-                                 unproven=outcome if outcome != BETTER else '')
+                                 unproven=outcome if outcome != BETTER else '', **request_settings(build.test_cases))
     build.result = {**build.result, 'deployment': name, 'used_anyway': outcome}
     _mark(build, 'deploy', 'done', f'Serving as "{name}" because a person chose to. Blind test: {OUTCOME_WORDS[outcome].lower()}.')
     build.save(update_fields=['result', 'steps', 'updated_at'])

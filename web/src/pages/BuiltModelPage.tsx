@@ -5,6 +5,7 @@ import { useReviewOnly } from '../components/access/Access';
 import { BuildProgress } from '../components/models/BuildProgress';
 import { CurrentModel, SameName } from '../components/built/CurrentModel';
 import { ModelFixes } from '../components/models/ModelFixes';
+import { UseModel } from '../components/built/UseModel';
 import { ModelVersions } from '../components/built/ModelVersions';
 import { VersionDetails } from '../components/built/VersionDetails';
 import { ModelStates } from '../components/built/BuiltModelList';
@@ -21,6 +22,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
   const [route, setRoute] = useState(() => parseModelRoute(window.location.hash));
   const [model, setModel] = useState<BuiltModelDetail | null>(null);
   const [error, setError] = useState(''), [tick, setTick] = useState(0);
+  const [example, setExample] = useState('');
   const reviewOnly = useReviewOnly();
   const reload = useCallback(() => setTick(value => value + 1), []);
 
@@ -52,6 +54,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
       .catch(e => { if (!controller.signal.aborted) setError(errorMessage(e)); });
     return () => controller.abort();
   }, [token, id, refreshKey, tick]);
+
+  useEffect(() => setExample(''), [id]);
 
   const known = model?.model_id === id ? model : null;
   const moving = !!known?.versions.some(version => isActive(version.status));
@@ -95,8 +99,9 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     {asked !== null && asked !== shown.version && <Notice tone="caution" as="p">{t('built.noVersion', { version: asked, shown: shown.version })}</Notice>}
     {/* A version that is being built, waits or stopped comes first: it is what a person can act on. */}
     {shown.status !== 'completed' && work}
-    <CurrentModel model={known} shown={shown} />
+    <CurrentModel model={known} shown={shown} token={token} onAsked={setExample} />
     {shown.status === 'completed' && work}
+    {known.live && !reviewOnly && <UseModel model={known} token={token} example={example} onChange={reload} />}
     {known.versions.some(version => version.status === 'completed') && <ModelFixes token={token} modelId={known.model_id} refreshKey={tick}
       onStarted={build => { window.location.hash = modelHash(build.model.id, build.model.version); reload(); }} />}
     <ModelVersions model={known} shown={shown.version} />

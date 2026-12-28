@@ -8,7 +8,7 @@ import { structuredResponse } from '../../api/response-content';
 import { DataInspector, TextContent } from './DataInspector';
 import './markdown-response.css';
 
-export function CopyResponseButton({ text, label = 'Copy response' }: { text: string; label?: string }) {
+export function CopyResponseButton({ text, label = 'Copy response', copied = label === 'Copy code' ? 'Code copied.' : 'Response copied.' }: { text: string; label?: string; copied?: string }) {
   const [result, setResult] = useState<{ text: string; status: 'copying' | 'copied' | 'failed' } | null>(null);
   const status = result?.text === text ? result.status : null;
   async function copy() {
@@ -26,7 +26,7 @@ export function CopyResponseButton({ text, label = 'Copy response' }: { text: st
       {status === 'copied' ? <Check size={15} aria-hidden="true" /> : <Copy size={15} aria-hidden="true" />}
       {label}
     </Button>
-    <span role="status">{status === 'copied' ? `${label === 'Copy code' ? 'Code' : 'Response'} copied.` : status === 'failed' ? 'Copy unavailable. Select the text to copy it.' : ''}</span>
+    <span role="status">{status === 'copied' ? copied : status === 'failed' ? 'Copy unavailable. Select the text to copy it.' : ''}</span>
   </div>;
 }
 

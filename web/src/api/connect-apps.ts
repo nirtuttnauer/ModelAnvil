@@ -24,6 +24,11 @@ export function loadConnectModels(token: string, signal?: AbortSignal) {
   return apiRequest<{ data: ConnectModel[] }>('/api/v1/inference/models/', token, { signal }).then(value => value.data);
 }
 
+/** An address on this computer answers nobody else, and only while ModelAnvil is open. Any other one is a server's. */
+export function onlyThisComputer(origin: string): boolean {
+  return /^(localhost|127(\.\d+){3}|\[::1\])$/i.test(new URL(origin).hostname);
+}
+
 /** A project-scoped engineer key, so the app can chat with this project's models and nothing in other projects. */
 export function createAppKey(token: string, project: string, app: string, now = new Date()) {
   return apiRequest<CreatedKey>('/api/v1/api-keys/', token, { method: 'POST', body: JSON.stringify({
@@ -32,14 +37,19 @@ export function createAppKey(token: string, project: string, app: string, now = 
 
 const quote = (value: string) => `'${value.replaceAll("'", "'\\''")}'`;
 
-export function connectionSnippet(app: ConnectApp, { baseUrl, model, key }: { baseUrl: string; model: ConnectModel; key?: string }): string {
+/** One request in a code sample: what to ask, and the settings to ask it with. */
+export interface SampleRequest { example?: string; max_tokens?: number; temperature?: number }
+
+export function connectionSnippet(app: ConnectApp, { baseUrl, model, key, request = {} }: { baseUrl: string; model: ConnectModel; key?: string; request?: SampleRequest }): string {
   const secret = key || KEY_PLACEHOLDER, context = model.context_limit || 2048, output = Math.min(model.max_tokens || MAX_OUTPUT_TOKENS, MAX_OUTPUT_TOKENS);
+  const message = { role: 'user', content: request.example || 'Say hello.' }, tokens = request.max_tokens ?? 64;
+  const settings = request.temperature === undefined ? {} : { temperature: request.temperature };
   switch (app) {
     case 'curl': return [
       `curl ${quote(`${baseUrl}/chat/completions`)} \\`,
       `  -H ${quote(`Authorization: Bearer ${secret}`)} \\`,
       `  -H 'Content-Type: application/json' \\`,
-      `  -d ${quote(JSON.stringify({ model: model.id, messages: [{ role: 'user', content: 'Say hello.' }], max_tokens: 64 }))}`,
+      `  -d ${quote(JSON.stringify({ model: model.id, messages: [message], max_tokens: tokens, ...settings }))}`,
     ].join('\n');
     case 'python': return [
       'from openai import OpenAI',
@@ -47,8 +57,9 @@ export function connectionSnippet(app: ConnectApp, { baseUrl, model, key }: { ba
       `client = OpenAI(base_url=${JSON.stringify(baseUrl)}, api_key=${JSON.stringify(secret)})`,
       'reply = client.chat.completions.create(',
       `    model=${JSON.stringify(model.id)},  # ${model.name.replaceAll('\n', ' ')}`,
-      '    messages=[{"role": "user", "content": "Say hello."}],',
-      '    max_tokens=64,',
+      `    messages=[{"role": "user", "content": ${JSON.stringify(message.content)}}],`,
+      `    max_tokens=${tokens},`,
+      ...(request.temperature === undefined ? [] : [`    temperature=${request.temperature},`]),
       ')',
       'print(reply.choices[0].message.content)',
     ].join('\n');

@@ -1,7 +1,7 @@
 import { apiRequest } from './client.ts';
 import type { Deployment } from './deployments.ts';
 
-// Experimental: canary rollouts and model memory on named deployments.
+// Canary rollouts (experimental) and model memory on named deployments.
 
 export type CanaryStatus = 'running' | 'promoted' | 'rolled_back' | 'stopped' | 'cancelled';
 export interface ArmCounts { requests: number; bad: number }
@@ -40,7 +40,7 @@ export function canaryProgress(c: Pick<Canary, 'canary' | 'min_requests'>): { se
   return { seen: Math.min(c.canary.requests, c.min_requests), needed: c.min_requests };
 }
 
-export type MemoryHow = 'deploy' | 'canary' | 'rollback';
+export type MemoryHow = 'start' | 'deploy' | 'canary' | 'rollback';
 export interface MemoryFix { reason: string; question: string; bad: string; fixed: string }
 export interface MemoryEntry {
   entry_id: string; sequence: number; how: MemoryHow; model_version_id: string; previous_version_id: string | null;
@@ -54,7 +54,7 @@ export interface MemoryEntry {
   canary: { percent?: number; minutes?: number; requests?: number; bad?: number; live_requests?: number; live_bad?: number };
 }
 export interface ModelMemory {
-  available: boolean; flag: string; live_sequence?: number | null; versions?: number; fixes?: number;
+  live_sequence?: number | null; versions?: number; fixes?: number;
   first_accuracy?: number | null; latest_accuracy?: number | null; entries: MemoryEntry[];
 }
 export const loadMemory = (token: string, name: string, signal?: AbortSignal) =>

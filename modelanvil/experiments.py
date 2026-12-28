@@ -49,10 +49,6 @@ _ALL = (
                'It is faster, no workspace ever gets another one\'s model or prompt cache, and memory is given back when '
                'training or another model needs it.',
                date(2027, 3, 31)),
-    Experiment('MODEL_MEMORY', 'Model memory',
-               'A record of what each live version of a deployment learned and why it went live.',
-               'Expired questions and answers are removed on schedule without anyone opening the page.',
-               date(2027, 3, 31), 'deployments.md'),
     Experiment('SCALE_TRAINING', 'Train imported models of any size',
                'Fine-tune any imported Hugging Face language model with mixed precision, LoRA or QLoRA, and several GPUs.',
                'Complete recorded builds on an Apple GPU and on an NVIDIA GPU, each with a memory estimate that held.',
