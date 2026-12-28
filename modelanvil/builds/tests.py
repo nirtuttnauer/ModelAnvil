@@ -224,10 +224,16 @@ class BuildFlowTests(TestCase):
             build = self.run_until(data['build_id'], status='waiting')
             self.assertEqual(build.step, 'approve')
             self.assertEqual(len(build.test_cases), 30)
-            self.assertIsNone(pipeline.advance(build.pk))  # waiting on a person is not work
+            self.assertEqual((build.examples, build.approved_at), ([], None))  # a person can decide before the long writing step
+            build = pipeline.advance(build.pk)  # meanwhile the training examples are written
+            self.assertEqual((build.status, build.step, len(build.examples)), ('waiting', 'approve', 24))
+            self.assertIn('once the blind test is approved', pipeline._step(build, 'write')['note'])
+            self.assertIsNone(pipeline.advance(build.pk))  # nothing left to do, and it never trains first
+            chats['teacher'] = None  # approving late needs no more writing
             detail = self.client.get(f'/api/v1/model-builds/{data["build_id"]}/').data
             self.assertEqual((detail['kept'], len(detail['test_cases'])), (54, 30))
-            self.assertEqual(self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/').status_code, 200)
+            approved = self.client.post(f'/api/v1/model-builds/{data["build_id"]}/approve/')
+            self.assertEqual((approved.status_code, approved.data['step']), (200, 'train'))
             build = self.run_until(data['build_id'], status='completed')
         rows = [json.loads(line) for line in upload.call_args.args[1]['content'].splitlines()]
         self.assertEqual(len(rows), 24)
@@ -332,7 +338,7 @@ class BuildFlowTests(TestCase):
             build = self.run_until(data['build_id'], status='completed')
         deploy.assert_not_called()
         self.assertEqual(build.result['evaluation']['outcome'], 'no_clear_difference')
-        self.assertEqual(build.steps[2]['state'], 'skipped')
+        self.assertEqual(pipeline._step(build, 'approve')['state'], 'skipped')
         self.assertIn('no clear difference', build.steps[-1]['note'])
 
     def test_only_a_better_outcome_deploys_by_itself(self):
@@ -418,15 +424,19 @@ class BuildFlowTests(TestCase):
             with patch.object(pipeline, 'chat_with', return_value=stops_midway), self.assertRaises(KeyboardInterrupt):
                 pipeline.advance(build.pk)
             build.refresh_from_db()
-            saved = [e['input'] for e in build.examples]
+            saved = [e['input'] for e in build.test_examples]
             self.assertEqual(len(saved), 10)  # 1 call to plan, then 3 for each example
             self.assertIsNone(build.claimed_until)  # let go on the way out, so the next runner starts at once
             with patch.object(pipeline, 'chat_with', return_value=chat) as chat_with:
                 build = pipeline.advance(build.pk)
-        self.assertEqual((build.step, len(build.examples)), ('hold_out', 54), build.error)
-        self.assertEqual([e['input'] for e in build.examples[:10]], saved)
-        self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + 10 * pipeline.SEEDS_PER_EXAMPLE)
-        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 18))
+                self.assertEqual((build.step, len(build.test_examples)), ('approve', 30), build.error)
+                self.assertEqual([e['input'] for e in build.test_examples[:10]], saved)
+                self.assertEqual(chat_with.call_args.kwargs['seed'], pipeline.build_seed(build) + pipeline.TEST_SEED + 10 * pipeline.SEEDS_PER_EXAMPLE)
+                build = self.run_until(data['build_id'], step='train')
+        self.assertEqual(sorted(case['expected'] for case in build.test_cases), sorted(['billing', 'bugs', 'other'] * 10))
+        self.assertEqual(sorted(e['target'] for e in build.examples), sorted(['billing', 'bugs', 'other'] * 8))
+        self.assertEqual([case['input'] for case in build.test_cases[:10]], saved)
+        self.assertFalse({e['input'] for e in build.examples} & {case['input'] for case in build.test_cases})
 
     def test_lopsided_examples_stop_the_build_before_training(self):
         """A weak teacher called almost everything one label; the trained model then gave that answer to everything."""
@@ -437,10 +447,10 @@ class BuildFlowTests(TestCase):
         data = self.start(review='skip')
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=one_track):
             build = self.run_until(data['build_id'], status='failed')
-        self.assertEqual(build.step, 'write')
+        self.assertEqual((build.step, build.examples), ('test', []))  # said within minutes, before the long writing step
         self.assertIn('billing: 0, other: 0; at least 4 each', build.error)
         self.assertIn('stronger teacher', build.error)
-        self.assertLessEqual(len(build.examples), 108)
+        self.assertLessEqual(len(build.test_examples), 90)
 
     def test_training_waits_for_a_busy_computer(self):
         from modelanvil.agent_access import tools
@@ -489,7 +499,7 @@ class BuildFlowTests(TestCase):
         def write_then_cancel(b, ctx):
             ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
             raise pipeline.StepError('Only 3 examples passed review.')
-        with patch.dict(pipeline.RUN, {'write': write_then_cancel}):
+        with patch.dict(pipeline.RUN, {'test': write_then_cancel}):
             build = pipeline.advance(build.pk)
         self.assertEqual((build.status, build.error), ('cancelled', ''))
         self.assertEqual(ModelBuild.all_objects.get(pk=build.pk).status, 'cancelled')
@@ -501,7 +511,7 @@ class BuildFlowTests(TestCase):
         def queue_then_cancel(b, ctx):
             b.training_run = '0190a1b2-0000-7000-8000-000000000001'
             ModelBuild.all_objects.filter(pk=b.pk).update(status='cancelled')
-        with patch.dict(pipeline.RUN, {'write': queue_then_cancel}), patch.object(pipeline, 'stop_training') as stop:
+        with patch.dict(pipeline.RUN, {'test': queue_then_cancel}), patch.object(pipeline, 'stop_training') as stop:
             build = pipeline.advance(build.pk)
         self.assertEqual(build.status, 'cancelled')
         self.assertEqual(stop.call_args.args[0].training_run, '0190a1b2-0000-7000-8000-000000000001')
@@ -510,7 +520,7 @@ class BuildFlowTests(TestCase):
         data = self.start(review='skip')
         build = ModelBuild.all_objects.get(build_id=data['build_id'])
         ApiKey.objects.filter(pk=build.agent_key_id).update(expires_at=timezone.now() + timedelta(minutes=5))
-        with patch.dict(pipeline.RUN, {'write': lambda b, ctx: None}):
+        with patch.dict(pipeline.RUN, {'test': lambda b, ctx: None}):
             pipeline.advance(build.pk)
         self.assertGreater(ApiKey.objects.get(pk=build.agent_key_id).expires_at, timezone.now() + timedelta(days=2))
 

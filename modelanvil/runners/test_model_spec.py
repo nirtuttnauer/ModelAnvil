@@ -112,7 +112,7 @@ class PlanTests(SimpleTestCase):
         plan = model_spec.plan(spec, {'device': 'cpu', 'memory_bytes': 16 * 1024**3}, SMALL)
         self.assertEqual(plan['base_model']['name'], 'SmolLM2-135M-Instruct')
         self.assertEqual(plan['advice']['backend'], 'cpu')
-        self.assertEqual([s['id'] for s in plan['steps']], ['write', 'hold_out', 'approve', 'train', 'evaluate', 'package', 'deploy'])
+        self.assertEqual([s['id'] for s in plan['steps']], ['test', 'approve', 'write', 'train', 'evaluate', 'package', 'deploy'])
         self.assertEqual([s['id'] for s in plan['steps'] if not s['automatic']], ['approve'])
         brief = plan['teacher_brief']
         self.assertEqual(brief['mode'], 'assistant')
@@ -201,8 +201,11 @@ class PlanTests(SimpleTestCase):
         self.assertEqual((spec['examples'], spec['test_cases']), (48, 30))
         plan = model_spec.plan(spec, {}, SMALL)
         self.assertEqual({k: plan['writing'][k] for k in ('examples', 'training', 'test')}, {'examples': 78, 'training': 48, 'test': 30})
-        write = next(step for step in plan['steps'] if step['id'] == 'write')['detail']
-        self.assertIn('78 varied English examples: 48 to train on and 30 for the blind test', write)
+        details = {step['id']: step['detail'] for step in plan['steps']}
+        self.assertIn('writes 30 English test cases first', details['test'])
+        self.assertIn('This takes about 5 to 10 minutes', details['test'])
+        self.assertIn('writes 48 varied examples to train on', details['write'])
+        self.assertEqual(plan['writing']['test_minutes'], [5.0, 10.0])
         fewer = model_spec.plan({**spec, 'examples': 24}, {}, SMALL)['writing']['minutes']
         self.assertLess(fewer[1], plan['writing']['minutes'][1])
         with self.assertRaises(ValueError):

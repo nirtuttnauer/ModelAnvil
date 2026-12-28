@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 import uuid
 from dataclasses import dataclass, field
@@ -298,12 +299,14 @@ def get_dataset_revision(ctx, args):
 @tool("upload_dataset", "Upload a dataset", DATASETS,
       "Create a dataset from text you provide and publish a revision with train, validation and test splits. "
       "For fine-tuning use purpose 'training' with JSONL lines like {\"messages\":[{\"role\":\"user\",\"content\":\"…\"},{\"role\":\"assistant\",\"content\":\"…\"}]} "
-      "or {\"prompt\":\"…\",\"response\":\"…\"}, or CSV with prompt and response columns. Up to 4 MiB.",
+      "or {\"prompt\":\"…\",\"response\":\"…\"}, or CSV with prompt and response columns (or name yours in message_column and answer_column). Up to 4 MiB.",
       {"name": {"type": "string", "minLength": 1, "maxLength": 200},
        "content": {"type": "string", "minLength": 1, "description": "The file content: JSONL, JSON or CSV text."},
        "format": {"type": "string", "enum": ["jsonl", "json", "csv"], "default": "jsonl"},
        "purpose": {"type": "string", "enum": ["training", "general"], "default": "training",
                    "description": "training validates chat or prompt/response examples for fine-tuning."},
+       "message_column": {"type": "string", "minLength": 1, "maxLength": 128, "description": "CSV column with the message. Default: prompt."},
+       "answer_column": {"type": "string", "minLength": 1, "maxLength": 128, "description": "CSV column with the answer or label. Default: response."},
        "validation_percent": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10},
        "test_percent": {"type": "integer", "minimum": 0, "maximum": 50, "default": 10}},
       required=("name", "content"))
@@ -313,7 +316,9 @@ def upload_dataset(ctx, args):
         raise ToolError("Dataset content is over 4 MiB. Split it or upload it in the app.")
     fmt = args.get("format", "jsonl")
     sha = hashlib.sha256(raw).hexdigest()
-    media = {"jsonl": "application/x-ndjson", "json": "application/json", "csv": "text/csv"}[fmt]
+    training = args.get("purpose", "training") == "training"
+    # The training importer reads all three formats itself, under one media type.
+    media = "application/x-ndjson" if training else {"jsonl": "application/x-ndjson", "json": "application/json", "csv": "text/csv"}[fmt]
     artifact = ctx.ok("POST", "/artifacts/", "Registering the file", body={
         "storage_location_id": "local", "object_key": f"inputs/{uuid.uuid4()}.{fmt}", "sha256": sha, "byte_size": len(raw), "media_type": media})
     if artifact.get("state") != "committed":
@@ -322,10 +327,11 @@ def upload_dataset(ctx, args):
                      headers={"Idempotency-Key": f"mcp-dataset:{artifact['artifact_id']}"})
     preparation = {"input_artifact_id": artifact["artifact_id"], "split_seed": "0",
                    "validation_percent": args.get("validation_percent", 10), "test_percent": args.get("test_percent", 10)}
-    if args.get("purpose", "training") == "training":
+    if training:
         preparation.update(source_format="training", dedup={"exact": True, "near": False})
         if fmt == "csv":
-            preparation["source_mapping"] = {"prompt": "prompt", "response": "response"}
+            columns = {"prompt_field": args.get("message_column", "prompt"), "response_field": args.get("answer_column", "response")}
+            preparation["source_mapping"] = {"mode": "prompt_response", **{key: name.strip().lower() for key, name in columns.items()}}
     elif fmt != "jsonl":
         preparation["source_format"] = fmt
     revision = ctx.ok("POST", f"/datasets/{dataset['dataset_id']}/prepare/", "Preparing the dataset", body=preparation,
@@ -335,7 +341,7 @@ def upload_dataset(ctx, args):
                                                    "manifest_digest", "published_at")}
     summary.update({key: metadata[key] for key in ("split_counts", "dropped_count", "warnings", "quality") if key in metadata})
     return {"dataset_id": dataset["dataset_id"], "revision": summary,
-            "next": "Train on it with start_fine_tune(dataset_revision=revision.id). get_dataset_revision shows sample rows."}
+            "next": "Train on it with start_fine_tune(dataset_revision=revision.id), or build, test and score a model from it with start_model_build(dataset_revision=revision.id). get_dataset_revision shows sample rows."}
 
 
 @tool("mix_datasets", "Mix datasets", DATASETS,
@@ -824,9 +830,11 @@ BUILD_VERDICT = {
 def _build_view(data: dict) -> dict:
     """The parts of a build an agent acts on; the full example list stays in the app."""
     keys = ("build_id", "name", "status", "step", "review", "deploy_policy", "error", "verdict", "deployment",
-            "written", "kept", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
+            "written", "kept", "source", "split", "training_run", "dataset_revision", "created_at", "started_at", "finished_at")
     view = {key: data.get(key) for key in keys}
     view["steps"] = [{"id": step.get("id"), "state": step.get("state"), "note": step.get("note")} for step in data.get("steps") or []]
+    if test := data.get("test_version"):
+        view["test_version"] = {key: test.get(key) for key in ("id", "name", "version", "cases", "used", "add_fresh_cases")}
     result = data.get("result") or {}
     if result.get("evaluation"):
         view["evaluation"] = result["evaluation"]
@@ -840,10 +848,15 @@ def _build_view(data: dict) -> dict:
                          for case in (result.get("cases") or [])[:CASES_SHOWN]]
     if result.get("speed"):
         view["speed"] = result["speed"]
+    if data.get("test_ready_at"):
+        view["test_ready_at"] = data["test_ready_at"]
+        if data.get("review") == "me":
+            view["next"] = ("The blind test is written first. Tell the person about when it is ready (test_ready_at): it needs their approval, "
+                            "and after that nothing else does.")
     if data.get("status") == "waiting" and data.get("step") == "approve":
-        view["test_cases"] = [{"input": case.get("input"), "expected": case.get("expected")} for case in data.get("test_cases") or []]
-        view["next"] = ("Show the person these blind test cases. When they agree, call approve_model_build; "
-                        "to change them, cancel_model_build and start again.")
+        view["test_cases"] = [{key: case.get(key) for key in ("id", "input", "expected")} for case in data.get("test_cases") or []]
+        view["next"] = ("Show the person all of these blind test cases. Pass on each correction they give with change_build_test_case. "
+                        "When they agree, call approve_model_build.")
     elif data.get("status") == "completed":
         view["next"] = (f"Deployed as \"{data['deployment']}\": apps call POST /api/v1/inference/chat/completions with "
                         f"\"model\": \"{data['deployment']}\"." if data.get("deployment") else
@@ -883,27 +896,40 @@ def describe_model(ctx, args):
 
 
 @tool("start_model_build", "Build a model from a spec", TRAINING,
-      "Start a build that runs in the background: a teacher model writes and reviews examples, a blind test is held out, "
-      "the model trains, and it is scored against its base model. review 'me' (default) waits for someone to approve the blind "
-      "test; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, "
+      "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, "
+      "the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, "
+      "which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, "
       "and needs the deploy permission. Follow it with get_model_build.",
-      {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed."},
+      {"spec": {"type": "object", "description": "The spec from describe_model, edited if needed. Send this or description."},
+       "description": {"type": "string", "minLength": 12, "maxLength": 2000,
+                       "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples."},
+       "dataset_revision": {"type": "integer", "minimum": 1,
+                            "description": "Build from the person's own examples: revision.id from upload_dataset or list_datasets. At least 30 rows are set "
+                                           "aside as the blind test when there are enough; a teacher only fills labels with too few rows and never sees a row."},
        "review": {"type": "string", "enum": ["me", "skip"], "default": "me"},
        "deploy": {"type": "string", "enum": ["never", "if_better"], "default": "never"},
        "accept_differences": {"type": "array", "items": {"type": "string", "maxLength": 128}, "maxItems": 10,
                               "description": "Only after the person agreed: each 'different' row of the plan's comparison as code:actual, "
                                              "as describe_model's next line gives them."},
+       "test_version": {**UUID, "description": "Id of an approved blind test (test_version.id of an earlier build) to score this model on the same "
+                                              "questions. Its labels must match the spec. Leave out to write a new test."},
        "teacher_model": {"type": "string", "maxLength": 128,
                          "description": "Who writes the examples, as the person chose: an id from describe_model's teachers. \"this_computer\" sends "
-                                        "nothing outside. A build does not start without it, and never uses another teacher."}},
-      required=("spec", "teacher_model"))
+                                        "nothing outside. A build does not start without it, and never uses another teacher. Only a build from the person's own examples that needs no written rows can leave it out."}},
+      required=())
 def start_model_build(ctx, args):
+    if ("spec" in args) == ("description" in args):
+        raise ToolError("Send either spec or description.")
     deploy = args.get("deploy", "never")
     if deploy == "if_better" and ctx.scopes and DEPLOY not in ctx.scopes:
         raise ToolError("Deploying needs the 'Export and deploy' permission on this connection. "
                         "Start the build with deploy 'never', or reconnect and grant it.", {"required_scope": DEPLOY})
-    body = {"spec": args["spec"], "review": args.get("review", "me"), "deploy": deploy,
-            "accept_differences": list(args.get("accept_differences") or []), "teacher_model": args["teacher_model"]}
+    body = {**{key: args[key] for key in ("spec", "description", "dataset_revision") if key in args}, "review": args.get("review", "me"), "deploy": deploy,
+            "accept_differences": list(args.get("accept_differences") or [])}
+    if args.get("teacher_model"):
+        body["teacher_model"] = args["teacher_model"]
+    if args.get("test_version"):
+        body["test_version"] = uid(args["test_version"], "test_version")
     return _build_view(ctx.ok("POST", "/model-builds/", "Starting the build", body=body))
 
 
@@ -913,7 +939,7 @@ def start_model_build(ctx, args):
 def list_model_builds(ctx, args):
     items = rows(ctx.ok("GET", "/model-builds/", "Listing builds"))
     limit = args.get("limit", 20)
-    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at")}
+    return {"builds": [{key: item.get(key) for key in ("build_id", "name", "status", "step", "verdict", "deployment", "error", "created_at", "finished_at", "test_version")}
                        for item in items[:limit]], "more_available": len(items) > limit}
 
 
@@ -938,6 +964,33 @@ def get_model_build(ctx, args):
       {"build_id": UUID}, required=("build_id",))
 def approve_model_build(ctx, args):
     return _build_view(ctx.ok("POST", f"/model-builds/{uid(args['build_id'], 'build_id')}/approve/", "Approving"))
+
+
+@tool("change_build_test_case", "Correct a build's blind test", TRAINING,
+      "Pass on a person's correction to the blind test of a build that is waiting for review: change a case's message or expected "
+      "answer, remove a case, put a removed one back, or add one the person gave you. Only make changes the person asked for; the test "
+      "is theirs. A message that copies a training example is refused. Afterwards call approve_model_build once the person agrees.",
+      {"build_id": UUID,
+       "action": {"type": "string", "enum": ["correct", "remove", "put_back", "add"]},
+       "case_id": {"type": "string", "maxLength": 12, "description": "The case's id from get_model_build, such as c4. Not used by add."},
+       "input": {"type": "string", "maxLength": 2000, "description": "The message. Needed to add; optional when correcting."},
+       "expected": {"type": "string", "maxLength": 2000, "description": "The right answer; for a sorting job, one of its labels. Needed to add."}},
+      required=("build_id", "action"))
+def change_build_test_case(ctx, args):
+    path = f"/model-builds/{uid(args['build_id'], 'build_id')}/test-cases/"
+    action, fields = args["action"], {key: args[key] for key in ("input", "expected") if key in args}
+    if action == "add":
+        if len(fields) != 2:
+            raise ToolError("Send input and expected for the new case.")
+        return _build_view(ctx.ok("POST", path, "Adding the case", body=fields))
+    if not re.fullmatch(r"c\d+", args.get("case_id") or ""):
+        raise ToolError("Send the case_id shown by get_model_build, such as c4.")
+    path += f"{args['case_id']}/"
+    if action == "remove":
+        return _build_view(ctx.ok("DELETE", path, "Removing the case"))
+    if action == "correct" and not fields:
+        raise ToolError("Send the corrected input, expected or both.")
+    return _build_view(ctx.ok("PATCH", path, "Correcting the case", body=fields if action == "correct" else {"removed": False}))
 
 
 @tool("cancel_model_build", "Cancel a model build", TRAINING,

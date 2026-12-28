@@ -1,0 +1,31 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .blind-review { display: grid; gap: var(--space-12); min-inline-size: 0; }
+  .blind-review p { margin: 0; }
+  .blind-review-bar { display: grid; gap: var(--space-8); }
+  .blind-review-bar progress { inline-size: 100%; }
+  .blind-review-filters { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
+  .blind-review-keys { font-size: var(--type-13); }
+  .blind-case-list { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; max-block-size: min(70vh, 640px); overflow-y: auto; border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .blind-case-list:empty { display: none; }
+  .blind-case { display: grid; grid-template-columns: 28px minmax(0, 1fr) auto; gap: var(--space-8) var(--space-12); align-items: start; padding: var(--space-12); border-block-end: 1px solid var(--border); }
+  .blind-case:last-child { border-block-end: 0; }
+  .blind-case:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .blind-case[data-editing] { display: block; background: var(--surface-subtle); }
+  .blind-review > .blind-case { border: 1px solid var(--border); border-radius: var(--radius-control); }
+  .blind-case-number { display: inline-grid; place-items: center; block-size: 24px; min-inline-size: 24px; border-radius: var(--radius-pill); font-size: var(--type-13); font-variant-numeric: tabular-nums; color: var(--text-secondary); background: var(--surface-subtle); }
+  .blind-case[data-checked] .blind-case-number { color: var(--success); background: var(--success-surface); }
+  .blind-case-text { display: grid; gap: var(--space-4); min-inline-size: 0; overflow-wrap: anywhere; }
+  .blind-case-expected { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-4) var(--space-8); font-size: var(--type-13); }
+  .blind-case-original { font-size: var(--type-13); }
+  .blind-case-error { font-size: var(--type-13); color: var(--error); }
+  .blind-case-actions { display: flex; flex-wrap: wrap; gap: var(--space-4); }
+  .blind-case-editor { display: grid; gap: var(--space-12); }
+  .blind-case-editor-title { display: flex; align-items: center; gap: var(--space-8); }
+  .blind-removed { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+  .blind-removed li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); overflow-wrap: anywhere; }
+  @media (max-width: 640px) {
+    .blind-case { grid-template-columns: 28px minmax(0, 1fr); }
+    .blind-case-actions { grid-column: 2; }
+  }
+}

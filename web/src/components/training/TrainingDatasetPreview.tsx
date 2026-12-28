@@ -4,8 +4,9 @@ import { apiRequest, errorMessage } from '../../api/client';
 import { columnMappingError, healthFix, healthVerdict, labelShares, lengthSummary, mappingFields, type DatasetHealth, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSampleRow, type TrainingSourceInspection } from '../../api/training-dataset';
 import './training-dataset-preview.css';
 
-export function TrainingSourcePreview({ inspection, mapping, onChange, disabled }: {
+export function TrainingSourcePreview({ inspection, mapping, onChange, disabled, brief }: {
   inspection: TrainingSourceInspection; mapping: TrainingColumnMapping; onChange: (value: TrainingColumnMapping) => void; disabled: boolean;
+  /** Leave out how each kind of record trains, for a page that explains its own next step. */ brief?: boolean;
 }) {
   const problem = columnMappingError(mapping, inspection.columns);
   const fields = mappingFields(mapping.mode);
@@ -20,7 +21,7 @@ export function TrainingSourcePreview({ inspection, mapping, onChange, disabled 
     </div>
     {fields.some(field => !field.required) && <details className="training-mapping-options"><summary>Optional context and grouping</summary><div className="training-column-mapping">{fields.filter(field => !field.required).map(fieldControl)}</div></details>}
     {problem && <p className="error-text" role="status">{problem}</p>}
-    <p className="muted">{mapping.mode === 'text' ? 'Plain text trains on all text tokens.' : 'Records with chat roles train on assistant responses and mask user and system tokens. Plain-text records train on all text tokens.'} Review the validated training examples below before publication.</p>
+    {!brief && <p className="muted">{mapping.mode === 'text' ? 'Plain text trains on all text tokens.' : 'Records with chat roles train on assistant responses and mask user and system tokens. Plain-text records train on all text tokens.'} Review the validated training examples below before publication.</p>}
   </section>;
 }
 
@@ -40,7 +41,7 @@ export function DatasetValidationWarnings({ report, checking, onFix, fixing = fa
         <strong>{issue.severity === 'error' ? 'Fix required' : 'Warning'} · {issue.count} {issue.count === 1 ? 'row' : 'rows'}</strong><p>{issue.message}</p>
         {issue.rows.length > 0 && <p>Source {issue.rows.length === 1 ? 'row' : 'rows'}: {issue.rows.join(', ')}{issue.count > issue.rows.length ? ` (first ${issue.rows.length} shown)` : ''}.</p>}
         {issue.examples && <ul>{issue.examples.map(example => <li key={example.row}>Row {example.row}: {example.message || `same training content as row ${example.duplicate_of}`}</li>)}</ul>}
-        {(() => { const fix = onFix && healthFix(report.health, issue.code); return fix && <div data-ui="actions"><Button type="button" size="sm" disabled={fixing} onClick={() => onFix!(fix.code, fix.rows)}>{fix.label}</Button></div>; })()}
+        {(() => { const fix = onFix && (issue.code !== 'missing_values' || issue.severity === 'error') && healthFix(report.health, issue.code); return fix && <div data-ui="actions"><Button type="button" size="sm" disabled={fixing} onClick={() => onFix!(fix.code, fix.rows)}>{fix.label}</Button></div>; })()}
       </Notice>)}
       {report.health && <DatasetHealthSummary health={report.health} />}
       <p className="muted">Row numbers count data records, excluding the CSV header. Every row is checked; issue examples show up to five rows. Model token limits are checked when you preview the dataset.</p>

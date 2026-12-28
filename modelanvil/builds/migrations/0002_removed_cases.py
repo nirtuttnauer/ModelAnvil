@@ -12,7 +12,7 @@ class Migration(migrations.Migration):
     operations = [
         migrations.AddField(
             model_name="modelbuild",
-            name="teacher_choice",
-            field=models.JSONField(blank=True, default=dict),
+            name="removed_cases",
+            field=models.JSONField(blank=True, default=list),
         ),
     ]
