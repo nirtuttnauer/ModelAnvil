@@ -18,7 +18,7 @@ from typing import Callable
 
 from modelanvil.ops.workspace_backup import BackupCancelled, BackupError
 from modelanvil.ops.workspace_backup.store import (
-    PARTIAL, SHA256, STALE_PARTIAL_SECONDS, Hashed, Store, new_backup_id, read_blocks, write_private,
+    PARTIAL, SHA256, STALE_PARTIAL_SECONDS, Hashed, Store, new_backup_id, private_folder, read_blocks, write_private,
 )
 
 FORMAT, VERSION = 'modelanvil.workspace-backup', 1
@@ -102,6 +102,22 @@ def copy_database(source_uri: str, target: Path) -> None:
         source.backup(copy)
 
 
+def _refuse_own_storage(folder: Path) -> None:
+    from django.conf import settings
+    if Path(folder).resolve().is_relative_to(Path(settings.MODELANVIL['artifact_root']).expanduser().resolve()):
+        raise BackupError('Choose a folder outside ModelAnvil\'s own storage.')
+
+
+def _room_for_the_copy(source_uri: str, home: Path) -> None:
+    """The database is copied to this computer's own disk first, so that disk needs room too."""
+    with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as connection:
+        needed = connection.execute('PRAGMA page_count').fetchone()[0] * connection.execute('PRAGMA page_size').fetchone()[0]
+    free = shutil.disk_usage(home).free
+    if free < needed:
+        raise BackupError(f'The backup first copies the database on this computer. That needs {needed / 1e9:.1f} GB, '
+                          f'and the disk with {home} has {free / 1e9:.1f} GB free.')
+
+
 def _still_committed(source_uri: str, entry: dict) -> bool:
     tenant, key = entry['path'].split('/', 1)
     with closing(sqlite3.connect(source_uri, uri=True, timeout=30)) as connection:
@@ -117,6 +133,7 @@ def create_backup(folder: Path, *, password: str | None = None, home: Path | Non
                   progress: Callable[[str, int, int], None] = lambda stage, done, total: None,
                   stop: Callable[[], bool] = lambda: False) -> dict:
     """Back up this installation's workspace. Returns what the new backup holds."""
+    _refuse_own_storage(folder)  # before anything is written there
     return create_in_store(lambda: Store.open_or_create(folder, password), home=home, progress=progress, stop=stop)
 
 
@@ -127,9 +144,7 @@ def create_in_store(open_store: Callable[[], Store], *, home: Path | None = None
     home = Path(home or settings.MODELANVIL_HOME)
     source_uri = database_source()
     store = open_store()
-    artifacts = Path(settings.MODELANVIL['artifact_root']).expanduser().resolve()
-    if store.root.resolve().is_relative_to(artifacts):
-        raise BackupError('Choose a folder outside ModelAnvil\'s own storage.')
+    _refuse_own_storage(store.root)
     try:
         store.remove_stale_partials()
         _remove_stale_work(home)
@@ -169,12 +184,25 @@ def _create(store: Store, home: Path, source_uri: str, progress, stop) -> dict:
     with tempfile.TemporaryDirectory(prefix=WORK, dir=home) as work:
         copy = Path(work) / DATABASE
         progress('database', 0, 0)
+        _room_for_the_copy(source_uri, home)
         copy_database(source_uri, copy)
         with closing(sqlite3.connect(copy)) as connection:
             details = describe_database(connection)
             files = committed_files(connection)
         contents = {entry['sha256']: entry for entry in files}
-        missing = [entry for entry in contents.values() if not store.has_object(entry['sha256'], entry['size'])]
+        missing, damaged = [entry for entry in contents.values() if not store.has_object(entry['sha256'], entry['size'])], []
+        absent = {entry['sha256'] for entry in missing}
+        due = [entry for entry in contents.values() if entry['sha256'] not in absent and store.due_again(entry['sha256'])]
+        if due:
+            read, all_due = 0, sum(entry['size'] for entry in due)
+
+            def read_back(count: int) -> None:
+                nonlocal read
+                read += count
+                progress('check', read, all_due)
+
+            damaged = [entry for entry in due if not store.still_good(entry['sha256'], entry['size'], stop, read_back)]
+            missing += damaged  # copied again from this computer, which also repairs the older backups that share it
         size = copy.stat().st_size
         total = size + sum(entry['size'] for entry in missing)
         needed = store.stored_size(size) + sum(store.stored_size(entry['size']) for entry in missing)
@@ -200,7 +228,7 @@ def _create(store: Store, home: Path, source_uri: str, progress, stop) -> dict:
             with closing(stream):
                 blocks = Hashed(read_blocks(stream, stop), advance)
                 store.add_object(entry['sha256'], entry['size'], blocks, entry['path'])
-        directory.mkdir(parents=True, mode=0o700)
+        private_folder(directory)
         try:
             with copy.open('rb') as stream:
                 database = Hashed(read_blocks(stream, stop), advance)
@@ -230,7 +258,7 @@ def _create(store: Store, home: Path, source_uri: str, progress, stop) -> dict:
             raise
     progress('done', total, total)
     return {**summarize(manifest), 'folder': str(store.root), 'copied_bytes': total, 'reused_files': len(contents) - len(missing),
-            'copied_files': len(missing), 'seconds': round(time.time() - started, 1)}
+            'copied_files': len(missing), 'repaired_files': len(damaged), 'seconds': round(time.time() - started, 1)}
 
 
 def _write_secrets(store: Store, directory: Path, home: Path, secret_key: str) -> list[str]:

@@ -10,6 +10,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import tracemalloc
 from contextlib import closing
 from functools import lru_cache
@@ -20,7 +21,7 @@ from django.conf import settings
 from django.test import SimpleTestCase, override_settings
 
 from modelanvil.ops.workspace_backup import BackupCancelled, BackupError, WrongPassword, create, crypto
-from modelanvil.ops.workspace_backup.store import PARTIAL, Store
+from modelanvil.ops.workspace_backup.store import PARTIAL, READ_AGAIN_SECONDS, Store
 from scripts import upgrade_sample
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -168,6 +169,30 @@ class CreateTests(WorkspaceCase):
         self.assertEqual((second['copied_files'], second['reused_files']), (0, first['copied_files']))
         self.assertEqual(Store.open(self.folder).list(), sorted((first['backup_id'], second['backup_id']), reverse=True))
 
+    def test_a_file_that_went_bad_in_the_folder_is_found_after_a_month_and_repaired(self):
+        self.backup()
+        store = Store.open(self.folder)
+        good = {path: path.read_bytes() for path in (self.folder / 'objects').rglob('*') if path.is_file()}
+        bad = max(good, key=lambda path: len(good[path]))
+        bad.write_bytes(good[bad][:-1] + bytes([good[bad][-1] ^ 1]))  # the same size
+        self.assertEqual(self.backup()['repaired_files'], 0)  # not read again yet
+        long_ago = time.time() - READ_AGAIN_SECONDS - 60
+        for path in good:
+            os.utime(path, (long_ago, long_ago))
+        stages = []
+        result = self.backup(progress=lambda stage, done, total: stages.append(stage))
+        self.assertEqual((result['repaired_files'], result['copied_files'], result['reused_files']), (1, 1, len(good) - 1))
+        self.assertIn('check', stages)
+        self.assertEqual({path: path.read_bytes() for path in good}, good)
+        self.assertFalse(any(store.due_again(path.name) for path in good))
+
+    def test_only_the_owner_can_open_the_folders(self):
+        self.addCleanup(os.umask, os.umask(0o022))
+        self.folder = self.root / 'new' / 'backups'
+        self.backup()
+        for path in [self.folder.parent, self.folder, *self.folder.rglob('*')]:
+            self.assertEqual(path.stat().st_mode & 0o077, 0, path)
+
     def test_stopping_leaves_no_half_backup_and_keeps_finished_files(self):
         total = self.backup()['copied_files']
         shutil.rmtree(self.folder)
@@ -240,8 +265,19 @@ class CreateTests(WorkspaceCase):
             self.backup()
         with self.assertRaisesMessage(BackupError, 'outside'):
             create.create_backup(self.artifacts / 'backups', home=self.home)
-        with patch.object(shutil, 'disk_usage', return_value=type('Usage', (), {'free': 1000})()), self.assertRaisesMessage(BackupError, 'free'):
-            create.create_backup(self.root / 'full', home=self.home)
+        self.assertFalse((self.artifacts / 'backups').exists())  # refused before anything was written
+
+    def test_a_full_disk_or_a_locked_database_gives_a_reason(self):
+        real = shutil.disk_usage
+        for full, message in ((self.home, 'first copies the database on this computer'), (self.root / 'full', 'The backup needs')):
+            def usage(path, full=full):
+                return type('Usage', (), {'free': 1000})() if Path(path) == full else real(path)
+            with patch.object(shutil, 'disk_usage', side_effect=usage), self.assertRaisesMessage(BackupError, message):
+                create.create_backup(self.root / 'full', home=self.home)
+        for problem in ('database or disk is full', 'database is locked'):
+            with patch.object(create, 'copy_database', side_effect=sqlite3.OperationalError(problem)), self.assertRaisesMessage(BackupError, problem):
+                self.backup()
+        self.assertFalse(list(self.home.glob('.backup-*')))
 
     def test_the_command_backs_up_and_its_exit_codes_say_what_happened(self):
         environment = {**os.environ, 'MODELANVIL_HOME': str(self.home), 'LOG_LEVEL': 'ERROR'}

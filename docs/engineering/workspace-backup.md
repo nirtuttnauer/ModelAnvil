@@ -13,6 +13,8 @@ python manage.py backup_workspace /path/to/folder --password      # asks for a p
 
 `--password-stdin` reads the password from standard input, for scripts. A password is never an argument, because other programs on the computer can read those. `--json` prints the result as JSON.
 
+There is no command yet that checks or restores a backup. Until there is, a backup is a second copy, not a tested way back, and the command says so.
+
 Use the same folder every time. A later backup copies the database again and only the stored files that are new.
 
 | Exit code | Meaning |
@@ -61,7 +63,9 @@ The database is copied with SQLite's own backup call, which gives one consistent
 
 Each stored file is hashed while it is copied and compared with the hash that was recorded when it was saved. If they differ, the backup stops and names the file, and the changed file does not get into the folder. A file that a person deleted during the backup makes it take a newer copy of the database.
 
-A file that is already in the folder with the right size is not read again. Checking the backup reads and hashes everything in it.
+A file that is already in the folder with the right size is used again without reading it, for a month. After that the next backup reads it back and compares its hash, because a disk or a synchronised folder can damage a file without changing its size. A damaged file is copied again from this computer, which also repairs the older backups that share it. The file's modification time says when it was last read or written.
+
+The computer's own disk needs room for one copy of the database while the backup runs. That and the room in the backup folder are checked first.
 
 ## What a backup leaves out
 

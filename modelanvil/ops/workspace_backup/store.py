@@ -28,6 +28,7 @@ MARKER = 'modelanvil-backups.json'
 PARTIAL = '.partial-'
 BLOCK = 1024 * 1024
 STALE_PARTIAL_SECONDS = 24 * 60 * 60
+READ_AGAIN_SECONDS = 30 * 24 * 60 * 60
 MANIFEST_LIMIT = 256 * 1024 * 1024
 BACKUP_ID = re.compile(r'^\d{8}T\d{6}Z-[0-9a-f]{8}$')
 SHA256 = re.compile(r'^[0-9a-f]{64}$')
@@ -62,9 +63,19 @@ class Hashed:
         return self.digest.hexdigest()
 
 
+def private_folder(path: Path) -> None:
+    """Create a folder, and every missing one above it, that only its owner can open. Existing folders keep their mode."""
+    missing = []
+    while not path.exists():
+        missing.append(path)
+        path = path.parent
+    for folder in reversed(missing):
+        folder.mkdir(mode=0o700, exist_ok=True)
+
+
 def write_private(path: Path, blocks: Iterable[bytes], *, verify: Callable[[], None] = lambda: None) -> None:
     """Write a new file only its owner can read. It gets its name after ``verify`` accepted what was written."""
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+    private_folder(path.parent)
     temporary = path.with_name(f'{PARTIAL}{secrets.token_hex(8)}')
     try:
         with os.fdopen(os.open(temporary, os.O_WRONLY | os.O_CREAT | os.O_EXCL | getattr(os, 'O_BINARY', 0), 0o600), 'wb') as file:
@@ -139,7 +150,7 @@ class Store:
             raise BackupError(f'{root} already holds other files. Choose an empty or new folder for backups.')
         master, encryption = crypto.wrap_new_key(password) if password else (None, None)
         try:
-            root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            private_folder(root)
             marker = {'format': STORE_FORMAT, 'version': STORE_VERSION, 'created_at': int(time.time()), 'encryption': encryption}
             write_private(root / MARKER, [json.dumps(marker, indent=2).encode()])
         except OSError as error:
@@ -178,6 +189,28 @@ class Store:
             return self.object_path(sha256).stat().st_size == self.stored_size(size)
         except OSError:
             return False
+
+    def due_again(self, sha256: str, now: float | None = None) -> bool:
+        """Whether a stored file was last read or written more than a month ago. Its modification time says when."""
+        return self.object_path(sha256).stat().st_mtime < (now or time.time()) - READ_AGAIN_SECONDS
+
+    def still_good(self, sha256: str, size: int, stop: Callable[[], bool], progress: Callable[[int], None]) -> bool:
+        """Read a stored file back. Disks and synchronised folders can damage a file without changing its size."""
+        content = Hashed(self.read_object(sha256, 'A stored file', stop), progress)
+        try:
+            for _ in content:
+                pass
+        except BackupCancelled:
+            raise
+        except BackupError:
+            return False
+        if content.sha256 != sha256 or content.size != size:
+            return False
+        try:
+            os.utime(self.object_path(sha256))
+        except OSError:
+            pass  # a drive that refuses this is only read more often
+        return True
 
     def add_object(self, sha256: str, size: int, blocks: Iterable[bytes], name: str) -> None:
         """Copy one stored file, refusing it when its bytes are not the ones that were recorded."""
