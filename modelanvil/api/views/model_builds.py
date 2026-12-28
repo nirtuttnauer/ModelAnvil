@@ -9,8 +9,8 @@ from rest_framework.exceptions import NotFound
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
-from modelanvil.builds import blind_test, examples, fixed_tests, notices, own_data, pipeline, sent, teachers
-from modelanvil.builds.models import ACTIVE, ModelBuild
+from modelanvil.builds import blind_test, examples, fixed_tests, homes, notices, own_data, pipeline, sent, teachers
+from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
@@ -24,6 +24,7 @@ SUMMARY = ('build_id', 'name', 'status', 'step', 'steps', 'review', 'deploy_poli
 
 def summary(build):
     data = {key: getattr(build, key) for key in SUMMARY}
+    data['model'] = {'id': str(build.model.model_id), 'name': build.model.name, 'version': build.version}
     written = [*(build.examples or []), *(build.test_examples or [])]
     evaluation = pipeline.evaluation_of(build)
     if evaluation:
@@ -66,6 +67,21 @@ def chosen_test(project, version_id, spec):
         raise serializers.ValidationError({'test_version': 'Send the id of a test version.'}) from None
 
 
+def next_version_of(project, model_id, spec):
+    """The model a build becomes the next version of, or None when it starts a new one. A shared name alone is never enough."""
+    if model_id in (None, ''):
+        return None
+    try:
+        model = BuiltModel.all_objects.filter(tenant_id=project.tenant_id, project=project, model_id=uuid.UUID(str(model_id))).first()
+    except ValueError:
+        model = None
+    if model is None:
+        raise serializers.ValidationError({'model': 'This model is not in this project.'})
+    if model.task != spec['task']:
+        raise serializers.ValidationError({'model': f'This model does another kind of job ({model.task}). Choose the same job, or start a new model.'})
+    return model
+
+
 def check_can_train(request, project):
     """A build trains hours after it starts, with a key that may not set up the allowance, so what it needs is settled now."""
     if ModelBuild.objects.filter(project=project, status__in=ACTIVE).count() >= 3:
@@ -92,7 +108,7 @@ def check_start(request, build):
 
 def find(build_id):
     try:
-        build = ModelBuild.objects.filter(build_id=build_id, project_id=get_active_project()).first()
+        build = ModelBuild.objects.select_related('model').filter(build_id=build_id, project_id=get_active_project()).first()
     except (ValueError, TypeError):
         build = None
     if build is None:
@@ -109,13 +125,13 @@ class ModelBuilds(APIView):
         return super().get_permissions()
 
     def get(self, request):
-        builds = ModelBuild.objects.filter(project_id=get_active_project()).select_related('test_version__suite')[:50]
+        builds = ModelBuild.objects.filter(project_id=get_active_project()).select_related('model', 'test_version__suite')[:50]
         return Response({'results': [summary(build) for build in builds]})
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
-        if set(data) - {'spec', 'description', 'review', 'deploy', 'teacher_model', 'accept_differences', 'dataset_revision', 'test_version'} or ('spec' in data) == ('description' in data):
-            raise serializers.ValidationError('Send spec or description, and teacher_model, and optionally dataset_revision, review, deploy, test_version and accept_differences.')
+        if set(data) - {'spec', 'description', 'review', 'deploy', 'teacher_model', 'accept_differences', 'dataset_revision', 'test_version', 'model'} or ('spec' in data) == ('description' in data):
+            raise serializers.ValidationError('Send spec or description, and teacher_model, and optionally dataset_revision, review, deploy, test_version, model and accept_differences.')
         revision = examples.find_revision(data['dataset_revision']) if data.get('dataset_revision') else None
         prepared = examples.read(revision) if revision else None
         try:
@@ -130,6 +146,9 @@ class ModelBuilds(APIView):
         if spec['task'] is None:
             raise serializers.ValidationError({'spec': ' '.join(['Choose the job first: classification, guardrail, extraction or chat.', *asked])})
         project = project_or_400()
+        model = next_version_of(project, data.get('model'), spec)
+        if model:
+            spec['name'] = homes.build_name(model)
         version = chosen_test(project, data.get('test_version'), spec)
         own = examples.describe(revision, prepared, spec, fixed_tests.asked(project, spec['name'], version.pk) if version else None) if revision else None
         if stop := next((item for item in own['checks'] if item['severity'] == 'blocking'), None) if own else None:
@@ -157,7 +176,7 @@ class ModelBuilds(APIView):
                                                + f' Send accept_differences {json.dumps(needed)} once the person agrees, or change the spec.'})
         check_can_train(request, project)
         steps = pipeline.initial_steps(spec['task'], own=bool(own))
-        build = ModelBuild(tenant_id=get_active_tenant(), project=project, name=spec['name'], spec=spec,
+        build = ModelBuild(tenant_id=get_active_tenant(), project=project, model=model, name=spec['name'], spec=spec,
                            plan=plan, work={'seconds': {}}, steps=steps, step=steps[0]['id'], review=review,
                            source_revision=revision, source=own['source'] if own else {},
                            deploy_policy=deploy, teacher_model=choice['model'], teacher_choice=choice, sent=sent.empty(), host=request.get_host(),
@@ -166,7 +185,11 @@ class ModelBuilds(APIView):
             pipeline.use_version(build, version)
         if warnings := check_start(request, build):
             build.result = {'start_warnings': warnings}
-        build.save()
+        try:
+            build.save()
+        except homes.HomeError as exc:  # the model was deleted while the computer was checked
+            pipeline.revoke_key(build)
+            raise serializers.ValidationError({'model': str(exc)}) from None
         return Response(detail(build), status=201)
 
 

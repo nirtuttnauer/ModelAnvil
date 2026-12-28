@@ -15,6 +15,7 @@ from typing import Any
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil.builds import homes
 from modelanvil.runners import model_memory
 
 NAME = re.compile(r'^[a-z0-9](?:[a-z0-9-]{0,46}[a-z0-9])?$')
@@ -70,6 +71,7 @@ def deploy(*, tenant, project, name, version, actor, system_prompt='', temperatu
             created = ModelDeployment.all_objects.create(tenant_id=tenant, project=project, name=name, model_version=version,
                 created_by=str(actor or ''), history=[_entry(version, actor, 'deploy', unproven)], **settings)
             model_memory.remember(created, version=version, previous_uuid=None, how=action, actor=actor)
+            homes.link_deployment(created)
             return created, True
         changed = current.model_version_id != version.pk
         action = action if changed else 'settings'
@@ -84,6 +86,7 @@ def deploy(*, tenant, project, name, version, actor, system_prompt='', temperatu
         current.save()
         if changed:
             model_memory.remember(current, version=version, previous_uuid=previous, how=action, actor=actor)
+            homes.link_deployment(current)
         return current, False
 
 

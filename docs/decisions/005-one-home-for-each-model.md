@@ -27,7 +27,7 @@ Option 3: `BuiltModel` in `modelanvil/builds/models.py`. It belongs to one proje
 | Test in use | `BuiltModel.test_version` | The fixed test (decision 004) approved or chosen last. Each version keeps the test it was scored on. |
 | Main deployment | `BuiltModel.deployment` | At most one, and one deployment belongs to at most one model. Which version is live is read from it, never stored twice. |
 | Name for people | `BuiltModel.name` | Can change, and two models may share one. |
-| Name for apps | `BuiltModel.app_name` | Chosen once, unique in the project, never changes. |
+| Name for apps | `BuiltModel.app_name` | Chosen when the model starts and unique in the project. A model first deployed by hand under another name takes that one. A rename never changes it. |
 
 ### Which model a build belongs to
 

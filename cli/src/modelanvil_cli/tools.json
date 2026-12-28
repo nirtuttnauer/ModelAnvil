@@ -1665,7 +1665,7 @@
     "readOnlyHint": false,
     "title": "Build a model from a spec"
    },
-   "description": "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the spec's name only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
+   "description": "Start a build that runs in the background: a teacher model writes a blind test, then training examples, reviewing each one, the model trains, and it is scored against its base model. review 'me' (default) asks someone to approve the blind test, which is ready first, and never trains before that; 'skip' goes straight on. deploy 'if_better' serves it under the model's name for apps only when the blind test shows it is better than its base model, and needs the deploy permission. Follow it with get_model_build.",
    "inputSchema": {
     "additionalProperties": false,
     "properties": {
@@ -1695,6 +1695,11 @@
       "description": "What the model should do, in place of a spec. With dataset_revision the job and labels come from the examples.",
       "maxLength": 2000,
       "minLength": 12,
+      "type": "string"
+     },
+     "model": {
+      "description": "Id of the model this is the next version of (model.id of an earlier build), when the person says so. Left out, the build starts a new model, also when the name is the same.",
+      "format": "uuid",
       "type": "string"
      },
      "project_id": {

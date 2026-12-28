@@ -30,7 +30,7 @@ from django.utils.dateparse import parse_datetime
 
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
-from modelanvil.builds import blind_test, fixed_tests, needs, notices, own_data, sent, teacher, teachers
+from modelanvil.builds import blind_test, fixed_tests, homes, needs, notices, own_data, sent, teacher, teachers
 from modelanvil.data import row_sources
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
@@ -865,6 +865,7 @@ def step_train(build, ctx):
     if status == 'completed':
         trained, base = trained_models(build)
         sent.used_model(build, base)
+        build.output_version = homes.trained_version(build.tenant_id, trained)
         build.result = {**build.result, 'trained_model': trained, 'base_model': base,
                         'training_loss': run.get('latest_loss'), 'training_steps': run.get('total_steps')}
         _next(build, 'train', note=f'Finished {run.get("total_steps")} steps.')
@@ -1049,11 +1050,16 @@ def step_deploy(build, ctx):
         _next(build, 'deploy', 'skipped', HELD_BACK.get(outcome, HELD_BACK[NO_CLEAR_DIFFERENCE]))
         return
     try:
-        tools.deploy_model(ctx, {'name': build.name, 'model_version': build.result['trained_model']})
+        name = homes.serving_name(build.model)
+    except homes.NameTaken as exc:
+        _next(build, 'deploy', 'skipped', f'Not deployed: {exc}')
+        return
+    try:
+        tools.deploy_model(ctx, {'name': name, 'model_version': build.result['trained_model']})
     except ToolError as exc:
         raise StepError(exc.message) from None
-    build.result = {**build.result, 'deployment': build.name}
-    _next(build, 'deploy', note=f'Serving as "{build.name}". The previous version stays one click away.')
+    build.result = {**build.result, 'deployment': name}
+    _next(build, 'deploy', note=f'Serving as "{name}". The previous version stays one click away.')
 
 
 def build_of(run):
@@ -1085,10 +1091,11 @@ def use_anyway(build, *, actor):
     chat = model_capabilities(version)['chat']
     if not chat['eligible']:
         raise ValueError(f'This model cannot answer chat requests yet: {chat["reason"]}')
-    item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=build.name, version=version, actor=actor,
+    name = homes.serving_name(build.model)
+    item, _ = deployments.deploy(tenant=build.tenant_id, project=build.project, name=name, version=version, actor=actor,
                                  unproven=outcome if outcome != BETTER else '')
-    build.result = {**build.result, 'deployment': build.name, 'used_anyway': outcome}
-    _mark(build, 'deploy', 'done', f'Serving as "{build.name}" because a person chose to. Blind test: {OUTCOME_WORDS[outcome].lower()}.')
+    build.result = {**build.result, 'deployment': name, 'used_anyway': outcome}
+    _mark(build, 'deploy', 'done', f'Serving as "{name}" because a person chose to. Blind test: {OUTCOME_WORDS[outcome].lower()}.')
     build.save(update_fields=['result', 'steps', 'updated_at'])
     return item
 
