@@ -8,8 +8,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (390)
-- Home shows the guide's current step until a build has started, in place of its own description form. The step is read from the server, so another browser does not start you over. (390)
+- Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
+- Home shows the guide's current step until a build has started, in place of its own description form. The step is read from the server, so another browser does not start you over. (391)
 - The menu has five pages: Home, Models, Data, Playground and Inbox. Everything else is under Advanced, which you turn on in Settings; if you already used one of those tools, they stay in your menu. Every old address still opens. (386)
 - Home shows one next step and four everyday actions. A build's next step is on the build's own page. (386)
 - Signing in opens Home instead of Fine-tune. (386)
