@@ -11,6 +11,7 @@ from pathlib import Path
 import sys
 import time
 from unittest.mock import patch
+import uuid
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
@@ -27,7 +28,7 @@ def main():
 
     def train(ctx, args):
         revision = DatasetRevision.all_objects.get(pk=args['dataset_revision'])
-        run = f'e2e-{revision.pk}'
+        run = str(uuid.uuid5(uuid.NAMESPACE_OID, f'e2e-{revision.pk}'))  # like a real run's id, so a cancel can look it up
         with pipeline.acting_for(revision):
             prepared = prepared_manifest(revision)
         trained_on[run] = [(row['input'], row['answer']) for row in own_data.rows_of(prepared)]

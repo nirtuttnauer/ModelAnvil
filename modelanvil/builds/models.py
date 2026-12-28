@@ -58,6 +58,8 @@ class ModelBuild(TenantContextModel):
     test_version = models.ForeignKey('runners.EvaluationSuiteVersion', on_delete=models.RESTRICT, null=True, blank=True, related_name='model_builds')
     dataset_revision = models.PositiveIntegerField(null=True, blank=True)
     training_run = models.CharField(max_length=64, blank=True)
+    # The version this one's training rows started from, for a next version. Its live opponent is in ``result['compared']``.
+    previous = models.ForeignKey('self', on_delete=models.SET_NULL, null=True, blank=True, related_name='+')
     result = models.JSONField(default=dict, blank=True)
     error = models.TextField(blank=True)
     host = models.CharField(max_length=255, default='localhost')
@@ -90,3 +92,17 @@ class ModelBuild(TenantContextModel):
         with transaction.atomic():
             homes.place(self)
             super().save(*args, **kwargs)
+
+
+class ModelFix(TenantContextModel):
+    """A corrected answer that belongs to one model, for its next version to learn.
+
+    Which version learned it is not stored here: builds say so (``result['fixes']``), so a build that fails or is
+    cancelled gives its fixes back by itself (builds/fixes.py)."""
+    model = models.ForeignKey(BuiltModel, on_delete=models.CASCADE, related_name='fixes')
+    example = models.OneToOneField('runners.ChatExample', on_delete=models.CASCADE, related_name='model_fix')
+    report_id = models.UUIDField(null=True, blank=True)  # the Inbox item it came from, which expires before the fix does
+    chosen = models.BooleanField(default=True)  # whether the next version should learn it
+
+    class Meta:
+        ordering = ('created_at', 'pk')
