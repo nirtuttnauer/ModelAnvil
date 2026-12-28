@@ -81,6 +81,19 @@ class FixedTests(BlindTestCase):
         self.assertEqual(first.test_version.cases[0]['expected_output'], 'bugs')
         self.assertEqual(EvaluationSuite.all_objects.count(), 1)
 
+    def test_a_new_test_never_joins_another_models_suite(self):
+        borrowed = self.approve().test_version
+        build = self.ask(borrowed.suite_version_id, spec={**self.spec, 'name': 'model-b'})
+        self.assertEqual(build.test_version, borrowed)
+        own = self.waiting()
+        ModelBuild.all_objects.filter(pk=own.pk).update(name='model-b')
+        self.patch_case('c1', {'input': 'model-b asks something of its own'})
+        self.client.post(f'{self.url}approve/')
+        own.refresh_from_db()
+        self.assertEqual((own.test_version.suite.name, own.test_version.revision_no), ('Blind test of model-b', 1))
+        self.assertEqual(borrowed.suite.versions.count(), 1)
+        self.assertIn('question 1 about topic1', fixed_tests.kept_apart(own))  # the borrowed test still stays out of its training
+
     def test_without_a_check_the_earlier_approval_counts(self):
         version = self.approve().test_version
         with patch.object(pipeline, 'pick_teacher', return_value=('teacher', '')), patch.object(pipeline, 'chat_with', return_value=fake_chat()):
