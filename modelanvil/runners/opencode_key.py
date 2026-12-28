@@ -15,7 +15,7 @@ from django.conf import settings
 from django.utils import timezone
 
 from modelanvil.core.installation_secrets import sealing_material
-from modelanvil.runners import opencode
+from modelanvil.runners import model_terms, opencode
 
 log = logging.getLogger(__name__)
 BASE = 'https://opencode.ai/inference'
@@ -117,19 +117,22 @@ def status(tenant, project):
 
 
 def parse(provider, listed):
-    """The open chat models in OpenCode's public list that a key can use."""
+    """The chat models in OpenCode's public list that a key can use: those it says have open weights, and those on the reviewed list.
+
+    ``says_open`` keeps what the list said, so a reviewed model whose answer changed is shown as changed instead of vanishing."""
     found = []
     for row in listed.get('data') or [] if isinstance(listed, dict) else []:
         if not isinstance(row, dict) or not isinstance(row.get('id'), str) or not 1 <= len(row['id']) <= 80:
             continue
         name, api, cost = row['id'], row.get('api') or {}, (row.get('cost') or {}).get('text') or {}
         prices = [(cost.get(side) or {}).get('price') for side in ('input', 'output')]
-        open_weights = row['open_weights'] if isinstance(row.get('open_weights'), bool) else opencode.is_open(name)
-        if row.get('type') != 'chat' or 'chat-completions' not in api or not open_weights or name.endswith('-free') or not any(prices):
+        says_open = row['open_weights'] if isinstance(row.get('open_weights'), bool) else None
+        offered = says_open or name in model_terms.REVIEWED or (says_open is None and opencode.is_offered(name))
+        if row.get('type') != 'chat' or 'chat-completions' not in api or not offered or name.endswith('-free') or not any(prices):
             continue
         reasoning = (row.get('capabilities') or {}).get('reasoning') or {}
         efforts = reasoning.get('effort') if isinstance(reasoning.get('effort'), list) else []
-        found.append({'id': f'{provider}/{name}', 'name': f"{str(row.get('name') or name)[:120]} ({PLANS[provider][1]})", 'free': False,
+        found.append({'id': f'{provider}/{name}', 'name': f"{str(row.get('name') or name)[:120]} ({PLANS[provider][1]})", 'free': False, 'says_open': says_open,
                       'thinks': bool(reasoning.get('supported')),
                       # Thinking costs time and money that short answers don't need.
                       'effort': next((e for e in ('none', 'minimal', 'low') if e in efforts), '')})

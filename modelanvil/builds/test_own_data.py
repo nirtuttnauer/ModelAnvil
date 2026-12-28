@@ -20,6 +20,7 @@ from modelanvil.builds import own_data, pipeline, teacher
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.tests import fake_chat
 from modelanvil.core.tenancy import reset_context, set_active_project, set_active_tenant
+from modelanvil.data import row_sources
 from modelanvil.identity.models import ApiKey, Project, Role, Team, Tenant, generate_api_key
 from modelanvil.runners import model_spec
 from modelanvil.runners.training.managed import training_allowance
@@ -379,7 +380,8 @@ class OwnBuildTests(TestCase):
         learned = {item['blocks'][0]['text'] for item in rows}
         self.assertEqual((len(tested), len(learned)), (30, 170))
         self.assertFalse(tested & learned, 'a held-out row reached training')
-        self.assertEqual(Counter(item['metadata']['written_by'] for item in rows), {'person': 170})
+        self.assertEqual(Counter(item['metadata']['row_source']['by'] for item in rows), {'uploaded': 170})
+        self.assertEqual(self.trained_on.metadata['row_sources']['teachers'], [])
         detail = self.client.get(f'/api/v1/model-builds/{build.build_id}/').json()
         self.assertEqual((detail['verdict'], detail['evaluation']['test_author'], detail['evaluation']['cases']), ('better', 'person', 30))
         self.assertEqual({key: detail['split'][key] for key in ('file_rows', 'train', 'test', 'teacher', 'dropped')},
@@ -388,6 +390,25 @@ class OwnBuildTests(TestCase):
         self.assertEqual([step['state'] for step in detail['steps']][:3], ['done', 'skipped', 'skipped'])
         self.assertTrue(LineageEdge.all_objects.filter(relation='build_training_rows').exists())
         self.deploy.assert_called_once()
+
+    def test_rows_keep_who_wrote_them_through_a_fix_and_a_build(self):
+        """A dataset an earlier teacher wrote is not passed off as the person's own when a second build trains on it."""
+        lines = [{'messages': [{'role': 'user', 'content': text}, {'role': 'assistant', 'content': label}], **({'written_by': 'teacher'} if n < 100 else {})}
+                 for n, (text, label) in enumerate(self.items)]
+        with row_sources.declared({'id': 'far/x', 'name': 'Far Model', 'terms': {'license': 'MIT'}}):
+            revision = self.upload(''.join(json.dumps(line) + '\n' for line in lines), 'jsonl')
+        fixed = self.post('model-builds/examples/edit', {'dataset_revision': revision['revision_id'], 'merge': {'labels': ['bugs'], 'into': 'other'}}, 201)
+        made = DatasetRevision.all_objects.get(revision_id=fixed['source']['revision_id']).metadata['row_sources']
+        self.assertEqual((made['rows']['corrected'], made['rows']['teacher'], made['rows']['uploaded']), (67, 67, 66))
+        self.items = [(text, 'other' if label == 'bugs' else label) for text, label in self.items]
+        self.run_build(self.start(fixed['source']['revision_id'])['build_id'], self.models())
+        found = self.trained_on.metadata['row_sources']
+        self.assertEqual(sum(found['rows'].values()), self.trained_on.row_count)
+        self.assertTrue(all(found['rows'][kind] for kind in ('corrected', 'teacher', 'uploaded')), found)
+        self.assertEqual([(t['name'], t['terms'], t['rows'], t['corrected'] > 0) for t in found['teachers']], [('Far Model', {'license': 'MIT'}, found['rows']['teacher'], True)])
+        # A version from before this was recorded says so, instead of calling its rows uploaded.
+        DatasetRevision.all_objects.filter(revision_id=fixed['source']['revision_id']).update(metadata={})
+        self.assertEqual(own_data.training_records([{'input': 'a', 'answer': 'b', 'group': 'g', 'mark': None}], [], False).count('not_recorded'), 1)
 
     def test_a_build_that_stopped_while_its_dataset_was_prepared_can_carry_on(self):
         build_id = self.start(self.upload()['id'])['build_id']
@@ -427,10 +448,11 @@ class OwnBuildTests(TestCase):
         build = self.run_build(started['build_id'], models)
         split = build.result['split']
         rows = self.trained_rows()
-        by_author = Counter(item['metadata']['written_by'] for item in rows)
-        self.assertEqual((by_author['person'], by_author['teacher']), (split['train'], split['teacher']))
+        by_author = Counter(item['metadata']['row_source']['by'] for item in rows)
+        self.assertEqual((by_author['uploaded'], by_author['teacher']), (split['train'], split['teacher']))
         self.assertGreater(split['teacher'], 0)
-        self.assertEqual({item['blocks'][1]['text'] for item in rows if item['metadata']['written_by'] == 'teacher'}, {'other'})
+        self.assertEqual({item['blocks'][1]['text'] for item in rows if item['metadata']['row_source']['by'] == 'teacher'}, {'other'})
+        self.assertEqual([teacher['rows'] for teacher in self.trained_on.metadata['row_sources']['teachers']], [split['teacher']])
         self.assertEqual({case['author'] for case in build.test_cases}, {'person'})
         self.assertTrue({case['input'] for case in build.test_cases} <= set(known))
         self.assertEqual(split['train'] + split['test'] + sum(split['dropped'].values()) + split['teacher'], len(self.items) + split['teacher'])

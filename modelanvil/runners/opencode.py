@@ -1,4 +1,4 @@
-"""Open models through the OpenCode program installed on this computer, on its owner's own sign-in.
+"""Models through the OpenCode program installed on this computer, on its owner's own sign-in.
 
 ModelAnvil never reads OpenCode's credentials: it starts the unmodified program for each question, with every tool
 denied, and reads the answer it prints. That also reaches the free models, which only OpenCode itself may call.
@@ -20,11 +20,15 @@ import time
 
 from django.conf import settings
 
+from modelanvil.runners import model_terms
+
 log = logging.getLogger(__name__)
 #: An app started from the desktop has none of the places OpenCode installs to on its PATH.
 _PLACES = ('~/.opencode/bin', '~/.local/bin', '/opt/homebrew/bin', '/usr/local/bin', '~/.npm-global/bin', '~/.volta/bin', '~/.bun/bin')
-#: Openly released families. The closed ones OpenCode also sells don't allow training another model on their answers.
-_OPEN = re.compile(r'^(deepseek|qwen|kimi|glm|minimax|mimo|hy\d|nemotron|mistral|ministral|devstral|longcat|step|gpt-oss|gemma|llama)')
+#: Model families worth offering out of the hundreds OpenCode sells. A name says nothing about terms: those are in model_terms.py.
+_FAMILIES = re.compile(r'^(deepseek|qwen|kimi|glm|minimax|mimo|hy\d|nemotron|mistral|ministral|devstral|longcat|step|gpt-oss|gemma|llama)')
+#: The name shown for it, in place of its web address.
+PROVIDER = 'OpenCode'
 #: Stands where a hosted provider has its address.
 ENDPOINT = 'opencode'
 #: Models that think at length unless told otherwise. OpenCode 2 lists no details, so the ones checked by hand stand here.
@@ -119,8 +123,9 @@ def _program():
     return (executable, _version_of(executable, os.stat(executable).st_mtime_ns)) if executable else (None, 0)
 
 
-def is_open(name):
-    return bool(_OPEN.match(name))
+def is_offered(name):
+    """Whether a paid model belongs on the list. It may still be one whose terms nobody has read, and is then shown as unknown."""
+    return name in model_terms.REVIEWED or bool(_FAMILIES.match(name))
 
 
 def _offered(model, name, *, free, variant):
@@ -141,7 +146,7 @@ def parse_ids(text):
     """OpenCode 2's ``opencode models`` prints only ids, one a line."""
     found = []
     for provider, name in re.findall(r'^\s*(opencode[\w.-]*)/([\w.:-]+)\s*$', text, re.M):
-        if _is_free(name) or _OPEN.match(name):
+        if _is_free(name) or is_offered(name):
             found.append(_offered(f'{provider}/{name}', name, free=_is_free(name), variant=_LESS_THINKING.get(name, '')))
     return _ordered(found)
 
@@ -158,7 +163,7 @@ def parse_models(text):
         cost = details.get('cost') or {}
         free = cost.get('input') == 0 and cost.get('output') == 0 and _is_free(name)
         output = (details.get('capabilities') or {}).get('output') or {}
-        if not provider.startswith('opencode') or not (free or _OPEN.match(name)) or output.get('text') is False or details.get('status') == 'deprecated':
+        if not provider.startswith('opencode') or not (free or is_offered(name)) or output.get('text') is False or details.get('status') == 'deprecated':
             continue
         # Thinking costs time and money that short answers don't need.
         variant = next((v for v in ('none', 'minimal', 'low') if v in (details.get('variants') or {})), '')
@@ -181,7 +186,7 @@ _listed = Listing(lambda: _read_list(), 'opencode-models')
 
 
 def models():
-    """The open models the installed OpenCode has for its owner."""
+    """The models the installed OpenCode has for its owner that a build may be offered."""
     return _listed.get() if enabled() else []
 
 

@@ -15,6 +15,7 @@ from collections import Counter
 
 from modelanvil.builds.teacher import NEAR_COPY, overlap, same_words, words_in
 from modelanvil.core.decision_report import DECISIVE_CASES
+from modelanvil.data import row_sources
 from modelanvil.data.dataset_health import DOMINANT_LABEL_SHARE, RARE_LABEL_COUNT
 from modelanvil.data.detection import privacy_flags
 from modelanvil.runners.model_spec import MAX_LABELS, MESSAGE_ROOM, TEST_COUNTS
@@ -49,10 +50,10 @@ def label_key(label):
 
 
 def rows_of(prepared):
-    """The rows of a prepared dataset version as ``{'row', 'id', 'input', 'answer', 'group', 'reserved', 'conversation'}``.
+    """The rows of a prepared dataset version as ``{'row', 'id', 'input', 'answer', 'group', 'reserved', 'conversation', 'mark'}``.
 
     ``row`` is the number in the person's file when it is known. ``reserved`` rows are in the version's own test split,
-    so they may be tested on but never trained on."""
+    so they may be tested on but never trained on. ``mark`` says who wrote the row, when that is recorded."""
     reserved = set((prepared.get('split_manifest') or {}).get('test') or [])
     numbers = [re.fullmatch(r'example/(\d+)', (row.get('provenance') or {}).get('source_record_key') or '') for row in prepared['rows']]
     numbers = [int(match.group(1)) if match else None for match in numbers]
@@ -65,7 +66,8 @@ def rows_of(prepared):
         answers = [clean(b.get('text')) for b in blocks if b.get('role') == 'assistant']
         rows.append({'row': number, 'id': row['sample_id'], 'input': asked[-1] if asked else clean(blocks[0].get('text')) if blocks else '',
                      'answer': answers[-1] if answers else '', 'group': row.get('source_group_id') or row['sample_id'],
-                     'reserved': row['sample_id'] in reserved, 'conversation': len(asked) > 1 or len(answers) > 1})
+                     'reserved': row['sample_id'] in reserved, 'conversation': len(asked) > 1 or len(answers) > 1,
+                     'mark': (row.get('metadata') or {}).get(row_sources.MARK)})
     return rows
 
 
@@ -484,10 +486,11 @@ def fit_spec(drafted, prepared):
     return {'spec': model_spec.validate(spec), 'assumptions': assumptions}
 
 
-def training_records(train, written):
-    """The training file of a build: the person's rows and the teacher's, each marked with who wrote it."""
-    def record(message, answer, author, **extra):
-        return {'messages': [{'role': 'user', 'content': message}, {'role': 'assistant', 'content': answer}], 'written_by': author, **extra}
-    lines = [record(row['input'], row['answer'], 'person', group_id=row['group']) for row in train]
-    lines += [record(e['input'], e['answer'], 'teacher') for e in written]
+def training_records(train, written, recorded=True):
+    """The training file of a build: the person's rows, which keep what their dataset version says about who wrote them, and the
+    teacher's. ``recorded`` is whether that version says so at all."""
+    def record(message, answer, **extra):
+        return {'messages': [{'role': 'user', 'content': message}, {'role': 'assistant', 'content': answer}], **extra}
+    lines = [record(row['input'], row['answer'], group_id=row['group'], **row_sources.carried(row['mark'], recorded)) for row in train]
+    lines += [record(e['input'], e['answer'], written_by=row_sources.TEACHER) for e in written]
     return ''.join(json.dumps(line, ensure_ascii=False) + '\n' for line in lines)

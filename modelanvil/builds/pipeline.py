@@ -31,6 +31,7 @@ from django.utils.dateparse import parse_datetime
 from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
 from modelanvil.builds import blind_test, fixed_tests, needs, notices, own_data, sent, teacher, teachers
+from modelanvil.data import row_sources
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
 
@@ -835,12 +836,14 @@ def step_train(build, ctx):
                     split = build.result['split']
                     build.result = {**build.result, 'split': {**split, 'train': len(rows), 'dropped': {**split['dropped'], 'repeats_test': split['dropped'].get('repeats_test', 0) + len(repeated)}}}
                 build.result = {**build.result, 'split': {**build.result['split'], 'teacher': len(train)}}
-                train, content = [*rows, *train], own_data.training_records(rows, train)
+                train, content = [*rows, *train], own_data.training_records(rows, train, bool((build.source_revision.metadata or {}).get('row_sources')))
             if removed:
                 build.result = {**build.result, 'kept_out_of_training': removed}
             if len(train) < 8:
                 raise StepError(f'Only {len(train)} training examples are left after taking out {removed} that repeat a blind test case; at least 8 are needed.')
-            build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source else 'teacher examples', content)
+            earlier = ((build.source_revision.metadata or {}).get('row_sources') or {}).get('teachers', []) if build.source_revision else []
+            with row_sources.declared(teachers.writer(build), *earlier):
+                build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source else 'teacher examples', content)
             if build.source:
                 link_source(build)
             _mark(build, 'train', 'running', f'Dataset ready with {count} examples.'

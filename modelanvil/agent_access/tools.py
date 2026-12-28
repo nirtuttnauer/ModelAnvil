@@ -893,7 +893,7 @@ def describe_model(ctx, args):
                      "agree, pass spec to start_model_build with accept_differences " + json.dumps(keys) + ". " if unmet else
                      "Check the assumptions and the language note with the person, then pass spec to start_model_build. ")
                     + ("Ask the person who should write the examples: a model on this computer, which sends nothing outside, or one of the others in "
-                       "teachers. For those, name the provider, what it receives and what is known about whether it learns from it, and say it may charge. Pass "
+                       "teachers. For those, name the provider, what it receives and what its terms say: whether it learns from that, and whether they limit training other models on its answers. Unknown means nobody checked, so say so and give the link. Say it may charge. Pass "
                        "the id they pick as teacher_model." if len(choices) > 1 else
                        "Pass teacher_model \"this_computer\": a model on this computer writes the examples and nothing is sent outside.")}
 

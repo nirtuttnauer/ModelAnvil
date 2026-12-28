@@ -15,6 +15,7 @@ from django.utils import timezone
 
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision, LineageEdge
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
+from modelanvil.data import row_sources
 
 ALGORITHM = 'modelanvil.dataset-edit.v1'
 NAMESPACE = uuid.UUID('9b1d7c0e-3a52-4c1e-8f0a-6c2f4f0d7a10')
@@ -30,6 +31,7 @@ def _renamed(row, answer):
     row['sample_id'] = str(uuid.uuid5(NAMESPACE, f'{old}:{answer}'))
     row['provenance'] = {**row['provenance'], 'content_sha256': hashlib.sha256(content.encode()).hexdigest(),
                          'parent_sample_refs': [*row['provenance'].get('parent_sample_refs', []), old], 'transformation_revision_ref': ALGORITHM}
+    row_sources.corrected(row)
     return row
 
 
@@ -74,6 +76,7 @@ def publish_edit(revision, prepared):
             state=DatasetRevision.State.PUBLISHED, published_at=manifest.committed_at or timezone.now(),
             metadata={'preparation_kind': ALGORITHM, 'parent_revision_id': str(revision.revision_id), 'recipe': prepared['recipe'],
                       'source_group_count': prepared['source_group_count'],
+                      'row_sources': row_sources.inherited(prepared, [revision], lambda row: str(revision.revision_id)),
                       'split_counts': {name: len(ids) for name, ids in prepared['split_manifest'].items()}})
         dataset.current_revision = new
         dataset.save(update_fields=['current_revision', 'updated_at'])

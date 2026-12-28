@@ -314,7 +314,7 @@ export function DescribeModel({ token, disabled, onApply, openRequest, initialTe
             {others.length > 0 && <Checkbox label={t('describe.acceptDifferences')} checked={confirmed} disabled={disabled || !!busy}
               onChange={event => setAccepted(event.target.checked ? differencesKey(plan) : '')} />}
           </section>}
-          {needsTeacher && <TeacherChoice value={writer} local={local} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />}
+          {needsTeacher && <TeacherChoice value={writer} local={local} localTerms={draft?.teachers?.find(item => item.where === 'this_computer')?.model_terms} outside={outside} disabled={disabled} onChange={value => { edited.current = true; setTeacher(value); }} />}
           {spec && fittingTests(tests, spec).length > 0 && <Select label={t('build.test')} hint={t(own ? 'own.testChoiceHint' : 'build.testHint')} value={usedTest?.id ?? ''} disabled={disabled || !!busy} onChange={event => { edited.current = true; setTestVersion(event.target.value); }}
             options={[{ value: '', label: t(own ? 'own.testFromRows' : 'build.testNew') }, ...fittingTests(tests, spec).map(test => ({ value: test.id, label: t('build.testOption', { name: test.model, version: test.version, cases: test.cases, count: test.used }) }))]} />}
           <div className="describe-options">

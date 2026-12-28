@@ -62,7 +62,7 @@ class LocalTeacherTests(SimpleTestCase):
 
 
 @override_settings(ALLOWED_HOSTS=['testserver'])
-class TeacherChoiceTests(TestCase):
+class ChoiceFixture(TestCase):
     """With real installed providers; nothing here opens a connection."""
 
     def setUp(self):
@@ -107,6 +107,8 @@ class TeacherChoiceTests(TestCase):
         build.refresh_from_db()
         return asked
 
+
+class TeacherChoiceTests(ChoiceFixture):
     def test_a_start_without_a_choice_is_refused_with_the_options(self):
         for body in ({}, {'teacher_model': ''}):
             refused = self.post(**body)
@@ -122,8 +124,10 @@ class TeacherChoiceTests(TestCase):
         self.assertIsNone(draft['plan']['teacher'])
         self.assertNotIn('Far Model', str(draft['plan']))
         far = draft['teachers'][1]
-        self.assertEqual((far['provider'], far['host'], far['receives'], far['prompt_use']),
-                         ('api.provider.example', 'api.provider.example', ['description', 'rules', 'labels', 'examples'], 'unknown'))
+        self.assertEqual((far['provider'], far['host'], far['receives']),
+                         ('api.provider.example', 'api.provider.example', ['description', 'rules', 'labels', 'examples']))
+        self.assertEqual((far['terms']['reviewed'], far['terms']['learns_from_prompts'], far['terms']['limits_training']), (False, 'unknown', 'unknown'))
+        self.assertEqual(draft['teachers'][0]['model_terms'], {})
         self.assertNotIn('not-a-real-key', str(draft))
         chosen = self.client.post('/api/v1/model-specs/draft/', {'spec': self.spec, 'teacher_model': self.target}, format='json').json()['plan']
         self.assertEqual(chosen['teacher'], {'id': self.target, 'name': 'Far Model', 'outside': True, 'provider': 'api.provider.example'})

@@ -30,6 +30,8 @@ Both scratch pretraining and fine-tuning remain required for the first complete 
 
 - [Supported capability baseline and local activation measurements](supported-capabilities.md) indexes operation-specific evidence, remaining limits, and the explicit improvement-decision metric.
 
+- [Terms of the models that write examples](model-terms.md) is how ModelAnvil checks and shows a teacher's license and limits.
+
 - [Guided local LLM fine-tuning](guided-fine-tuning.md) covers fresh accounts, ordinary training datasets and installation-managed local GPU execution.
 
 - [Canonical sample JSON Schema](schemas/sample-envelope.schema.json) describes the shared interchange envelope. Task-specific schemas refine its content and annotations.
