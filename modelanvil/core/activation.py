@@ -5,6 +5,7 @@ from django.db import transaction
 from django.utils import timezone
 
 from modelanvil.core.models import ActivationEvent, ImprovementDecision, record_audit
+from modelanvil.core.privacy import past_retention
 from modelanvil.identity.models import check_resource_access
 from modelanvil.runners.models import EvaluationRun, ModelImport, TrainingRun
 from modelanvil.runners.training.runtime import digest
@@ -114,7 +115,7 @@ def activation_report(tenant, project=None, week=None):
     decisions = ImprovementDecision.all_objects.filter(tenant_id=tenant).select_related(
         'project', 'evaluation__candidate_model_version', 'evaluation__baseline_model_version', 'evaluation__suite_version',
         'evaluation__job', 'training__job')
-    events = ActivationEvent.all_objects.filter(tenant_id=tenant)
+    events = ActivationEvent.all_objects.filter(tenant_id=tenant).exclude(past_retention(tenant, timezone.now()))
     imports = ModelImport.all_objects.filter(tenant_id=tenant).select_related('job')
     if project:
         decisions = decisions.filter(project=project)

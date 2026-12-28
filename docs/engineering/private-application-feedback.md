@@ -47,7 +47,7 @@ Expiry immediately redacts receipt identifying fields and hides its campaign, ta
 
 Administrators can delete one receipt or erase expired feedback in the UI/API. Erasure clears its owned task content, original/corrected review text, rubric and snapshot items; tombstones its published input and prepared manifest; and physically deletes those local/storage objects after the database commit. Historical dataset identities and hashes remain immutable and unavailable for further training. The original application/model records and unrelated campaigns are retained.
 
-Storage failure leaves an explicit `cleanup_pending` receipt. Reads remain refused. Expired-feedback cleanup retries pending physical deletion, including already deleted receipts; successful retry clears the flag. Do not rely on UI visits to run physical retention. Configure the operator to run this command periodically, for example hourly, in the same environment/database/storage as the API:
+Storage failure leaves an explicit `cleanup_pending` receipt. Reads remain refused. Expired-feedback cleanup retries pending physical deletion, including already deleted receipts; successful retry clears the flag. The [clean-up service](private-data-policy.md#collection-retention-and-deletion) does this on a schedule, in the desktop app and in the Docker setups. An operator can also run it by hand, in the same environment, database and storage as the API:
 
 ```sh
 python manage.py purge_application_feedback

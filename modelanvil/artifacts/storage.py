@@ -116,6 +116,18 @@ class LocalArtifactStorage:
         path = self._path(tenant_id, object_key, create_parent=False)
         path.unlink(missing_ok=True)
 
+    def abandoned(self, tenant_id: object, *, before: float) -> list[str]:
+        """Keys of half-written files a stopped process left behind, last touched before that time."""
+        root = self.root / self._tenant_id(tenant_id)
+        found = []
+        for path in root.rglob(".upload-*"):
+            try:
+                if path.is_file() and not path.is_symlink() and path.stat().st_mtime < before:
+                    found.append(path.relative_to(root).as_posix())
+            except FileNotFoundError:
+                continue  # finished in the meantime
+        return found
+
 
 class S3ArtifactStorage:
     """S3-compatible immutable object store with verified streaming uploads."""

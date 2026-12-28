@@ -553,6 +553,9 @@ def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
     from modelanvil import desktop_backups
 
     desktop_backups.start_schedule()
+    from modelanvil.ops import cleanup
+
+    cleanup.start_schedule()
     start_home_training(data_dir)
     start_phone_link(data_dir)
 
