@@ -39,7 +39,7 @@ const newest = <T extends { created_at?: string }>(items: T[]) => [...items].sor
 type BuildRecord = Pick<BuildSummary, 'build_id' | 'name' | 'status' | 'created_at' | 'training_run'>;
 
 /** A build checks and compares by itself, so its next step is on its own page and never an Advanced one. */
-function nextBuildAction(build: BuildRecord): ExperimentAction {
+export function nextBuildAction(build: BuildRecord): ExperimentAction {
   const state = build.status === 'waiting' ? 'waiting' : isActive(build.status) ? 'running' : build.status === 'completed' ? 'done' : 'failed';
   return { title: t(`home.build.${state}.title`, { name: build.name }), description: t(`home.build.${state}.description`), label: t(`home.build.${state}.label`),
     href: buildHash(build.build_id), stage: { waiting: 'Prepare', running: 'Train', failed: 'Train', done: 'Decide' }[state], build: build.build_id };

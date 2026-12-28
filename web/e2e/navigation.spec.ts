@@ -111,7 +111,7 @@ test('everyday tasks start within two choices from Home', async ({ page }) => {
   const from = async (choices: () => Promise<void>) => { await openPage(page, 'overview', 'Home'); await choices(); };
 
   await from(() => quick.getByRole('button', { name: 'Build a model' }).click());
-  await expect(content.getByLabel('What should your model do?')).toBeVisible();
+  await expect(content.getByRole('radio', { name: 'A description' })).toBeVisible();
   await from(() => quick.getByRole('button', { name: 'Add examples' }).click());
   await expect(content.getByRole('heading', { level: 1, name: 'Data' })).toBeVisible();
   await from(() => quick.getByRole('button', { name: 'Try a model' }).click());

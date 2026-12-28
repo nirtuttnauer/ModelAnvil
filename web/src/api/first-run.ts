@@ -1,43 +1,50 @@
 import type { LocalModel } from './inference.ts';
 import type { DesktopRuntime } from './guided-training.ts';
+import type { BuildDetail, BuildStatus, BuildSummary } from './model-builds.ts';
 import { t } from '../i18n/index.ts';
 
-/** First-run milestones, kept on this device only. Times are epoch milliseconds. */
-export interface FirstRunRecord {
-  startedAt: number;
-  computerAt?: number;
-  modelAt?: number;
-  replyAt?: number;
-  fineTuneAt?: number;
-  dismissed?: boolean;
+/** The guide's steps, in order. It ends when a build has started. */
+export type GuideStep = 'computer' | 'model' | 'start' | 'build';
+export const GUIDE_STEPS: readonly GuideStep[] = ['computer', 'model', 'start', 'build'];
+/** Where someone is on the way to a first model. Each state has one main action (docs/engineering/frontend-workspace.md). */
+export type GuideState = 'no_runtime' | 'no_model' | 'no_build' | 'waiting' | 'running' | 'stopped' | 'finished';
+const STEP_OF: Record<GuideState, GuideStep> = { no_runtime: 'computer', no_model: 'model', no_build: 'start', waiting: 'build', running: 'build', stopped: 'build', finished: 'build' };
+
+/** The build the guide is about: one that needs a person, then one still going, then a finished one, then a stopped one. */
+export function guideBuild<B extends Pick<BuildSummary, 'status' | 'created_at'>>(builds: B[]): B | null {
+  const rank: BuildStatus[] = ['waiting', 'running', 'queued', 'completed', 'failed'];
+  return builds.filter(build => build.status !== 'cancelled')
+    .sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status) || Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
 }
 
-export type FirstRunStep = 'computer' | 'model' | 'chat' | 'tune';
-export const FIRST_RUN_STEPS: readonly FirstRunStep[] = ['computer', 'model', 'chat', 'tune'];
-type Milestone = 'computerAt' | 'modelAt' | 'replyAt' | 'fineTuneAt';
-
-export function firstRunKey(project: string | null): string {
-  return `modelanvil_first_run_${project || 'workspace'}`;
+/**
+ * Read from the server's own records, so a refresh, a restart or another browser shows the same step.
+ * With `again`, someone asked for a new model, so the start is open whatever was built before.
+ */
+export function guideState(found: { computerReady: boolean; canWrite: boolean; builds: Pick<BuildSummary, 'status' | 'created_at'>[]; again?: boolean }): { step: GuideStep; state: GuideState } {
+  const at = (state: GuideState) => ({ step: STEP_OF[state], state });
+  if (found.again) return at('no_build');
+  const build = guideBuild(found.builds);
+  if (build) return at(build.status === 'waiting' ? 'waiting' : build.status === 'failed' ? 'stopped' : build.status === 'completed' ? 'finished' : 'running');
+  if (!found.computerReady) return at('no_runtime');
+  return at(found.canWrite ? 'no_build' : 'no_model');
 }
 
-export function readFirstRun(raw: string | null, now: number): FirstRunRecord {
-  try {
-    const value = raw ? JSON.parse(raw) : null;
-    if (value && typeof value === 'object' && Number.isFinite(value.startedAt) && value.startedAt > 0) {
-      const record: FirstRunRecord = { startedAt: value.startedAt };
-      for (const key of ['computerAt', 'modelAt', 'replyAt', 'fineTuneAt'] as const) {
-        if (Number.isFinite(value[key]) && value[key] >= value.startedAt) record[key] = value[key];
-      }
-      if (value.dismissed === true) record.dismissed = true;
-      return record;
-    }
-  } catch { /* A damaged record restarts the clock rather than blocking setup. */ }
-  return { startedAt: now };
+/** When a build started now should have its result, or null when the plan gave no times or that moment has passed. */
+export function resultReadyAt(build: Pick<BuildDetail, 'created_at' | 'plan'>, now = Date.now()): number | null {
+  const writing = build.plan?.writing?.minutes[1] ?? 0, training = build.plan?.advice?.minutes[1];
+  if (!training) return null;
+  const at = Date.parse(build.created_at) + (writing + training) * 60_000;
+  return Number.isFinite(at) && at > now ? at : null;
 }
 
-/** The first time a milestone is reached wins; later visits never move it. */
-export function markFirstRun(record: FirstRunRecord, milestone: Milestone, now: number): FirstRunRecord {
-  return record[milestone] ? record : { ...record, [milestone]: Math.max(now, record.startedAt) };
+/** The one thing kept on this device: that this person hid the guide on Home. */
+const dismissKey = (project: string | null) => `modelanvil_first_run_${project || 'workspace'}`;
+export function guideDismissed(project: string | null, storage: Pick<Storage, 'getItem'> = localStorage): boolean {
+  try { return JSON.parse(storage.getItem(dismissKey(project)) ?? 'null')?.dismissed === true; } catch { return false; }
+}
+export function dismissGuide(project: string | null, dismissed: boolean, storage: Pick<Storage, 'setItem' | 'removeItem'> = localStorage): void {
+  try { if (dismissed) storage.setItem(dismissKey(project), JSON.stringify({ dismissed: true })); else storage.removeItem(dismissKey(project)); } catch { /* storage full or blocked */ }
 }
 
 /** Chat-ready models: eligible for text chat on at least one device. */
@@ -45,17 +52,12 @@ export function chatModels(models: LocalModel[]): LocalModel[] {
   return models.filter(model => !model.deployment && (model.devices?.length ?? 0) > 0 && (model.modalities ?? ['text']).includes('text'));
 }
 
-/** The step to show open: the first one whose prerequisite is missing. Fine-tuning is optional. */
-export function currentStep(state: { computerReady: boolean; hasModel: boolean; replied: boolean }): FirstRunStep {
-  if (!state.computerReady && !state.hasModel) return 'computer';
-  if (!state.hasModel) return 'model';
-  if (!state.replied) return 'chat';
-  return 'tune';
+/** Whether some model here can write examples: a chat model on this computer, or a connected one. */
+export function hasWriter(models: LocalModel[]): boolean {
+  return chatModels(models).length > 0 || models.some(model => model.owned_by === 'external-provider');
 }
 
-export function stepIndex(step: FirstRunStep): number {
-  return FIRST_RUN_STEPS.indexOf(step);
-}
+export const stepIndex = (step: GuideStep) => GUIDE_STEPS.indexOf(step);
 
 /** "48 s", "2 min 41 s", "1 h 5 min", with no-break spaces so a number never wraps away from its unit. */
 export function formatDuration(milliseconds: number): string {
@@ -66,14 +68,6 @@ export function formatDuration(milliseconds: number): string {
   if (minutes < 60) return seconds % 60 ? `${minutes}\u00a0${min}\u00a0${seconds % 60}\u00a0${s}` : `${minutes}\u00a0${min}`;
   const hours = Math.floor(minutes / 60);
   return minutes % 60 ? `${hours}\u00a0${h}\u00a0${minutes % 60}\u00a0${min}` : `${hours}\u00a0${h}`;
-}
-
-/** A running clock for the header: "0:42", "12:05", "1:02:09". */
-export function formatClock(milliseconds: number): string {
-  const total = Math.max(0, Math.floor(milliseconds / 1000));
-  const h = Math.floor(total / 3600), m = Math.floor(total / 60) % 60, s = total % 60;
-  const pad = (n: number) => String(n).padStart(2, '0');
-  return h ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
 /** Whether the desktop app may offer its training install here: only where a complete build is recorded, or a tester turned it on. */
@@ -102,39 +96,4 @@ export function memoryLabel(bytes: number | null | undefined): string {
 export function parameterLabel(parameters: number): string {
   if (parameters >= 1e9) return t('start.paramsB', { n: (parameters / 1e9).toFixed(parameters % 1e9 ? 1 : 0) });
   return t('start.paramsM', { n: String(Math.round(parameters / 1e6)) });
-}
-
-/** Short prompts that a small instruction model answers well. */
-export const STARTER_PROMPTS: readonly string[] = [
-  'Explain fine-tuning to a new teammate in two sentences.',
-  'Write a friendly one-line welcome message for our app.',
-  'Give me three names for a coffee shop run by robots.',
-];
-
-/** Prefer a device that has passed a load test, then a GPU, then the first listed. */
-export function preferredDevice(model: LocalModel): string {
-  const devices = model.devices ?? ['cpu'];
-  const tested = model.load_tested_devices ?? [];
-  return devices.find(d => tested.includes(d) && d !== 'cpu') ?? devices.find(d => tested.includes(d))
-    ?? devices.find(d => d !== 'cpu') ?? devices[0] ?? 'cpu';
-}
-
-/** True once the guide reached a first reply or was hidden; the shell and Overview stop offering it then. */
-export function firstRunFinished(project: string | null, storage: Pick<Storage, 'getItem'> = localStorage): boolean {
-  try {
-    const record = readFirstRun(storage.getItem(firstRunKey(project)), Date.now());
-    return Boolean(record.replyAt || record.dismissed);
-  } catch { return false; }
-}
-
-/** Retires the guide once the project shows its first reply or a finished training run elsewhere. Returns true when it changed. */
-export function retireFirstRun(project: string | null, storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): boolean {
-  try {
-    const key = firstRunKey(project);
-    const record = readFirstRun(storage.getItem(key), Date.now());
-    if (record.replyAt || record.dismissed) return false;
-    storage.setItem(key, JSON.stringify({ ...record, dismissed: true }));
-    if (typeof window !== 'undefined') window.dispatchEvent(new Event('modelanvil:first-run'));
-    return true;
-  } catch { return false; }
 }

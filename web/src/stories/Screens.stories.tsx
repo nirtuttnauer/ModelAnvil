@@ -58,17 +58,11 @@ export const OverviewNewWorkspace: Story = {
   parameters: { ...route('Overview'), demoState: 'empty' },
   play: async ({ canvasElement, parameters }) => {
     const canvas = within(canvasElement);
-    // No training runs and no build in the last day: describing the model is the one hero, with one primary button.
-    const hero = await canvas.findByRole('region', { name: 'Describe the model you want' });
+    // Nothing was trained or built: the guide's current step is the one hero, with one primary button.
+    const hero = await canvas.findByRole('region', { name: /First, check this computer|get a model|Say what your model should do/ });
     await expect(hero.querySelectorAll('[data-variant="primary"]')).toHaveLength(1);
     await expect(canvasElement.querySelector('.next-step')).toBeNull();
-    const draft = within(hero).getByRole('button', { name: 'Draft a plan' });
-    await expect(draft).toBeDisabled();
-    await userEvent.type(within(hero).getByLabelText('What should your model do?'), 'Sort support tickets by urgency');
-    // Training drops the text from the address once it has it, so read the hash the button navigated to.
-    const navigated = new Promise<string>(resolve => window.addEventListener('hashchange', event => resolve(new URL(event.newURL).hash), { once: true }));
-    await userEvent.click(draft);
-    await expect(navigated).resolves.toBe('#training?describe=Sort%20support%20tickets%20by%20urgency');
+    await expect(hero.querySelector('[data-variant="primary"]')).toHaveAttribute('href', '#get-started');
     canvasElement.dataset.demoVerified = 'passed';
     canvasElement.dataset.demoRoute = parameters.demoRoute;
   },
@@ -80,7 +74,7 @@ export const Models: Story = { name: '05 · Models', parameters: route('Models')
 export const Training: Story = { name: '06 · Training', parameters: route('Training') };
 const specDrafts: unknown[] = [];
 export const TrainingDescribed: Story = {
-  name: '06b · Training, described on Overview',
+  name: '06b · Training, described in a link',
   parameters: route('Training', '#training?describe=classify%20tickets'),
   beforeEach({ msw }) {
     specDrafts.length = 0;
