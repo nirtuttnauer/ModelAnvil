@@ -155,7 +155,7 @@ SAFE_MODEL_FIELDS: dict[str, frozenset[str]] = {
     "runners.evaluationsuiteversion": _fields(
         "suite_version_id", "project", "suite", "revision_no", "cases",
         "cases_count", "schema_id", "scorer_type", "scorer_config",
-        "judge_config", "protected_role",
+        "judge_config", "protected_role", "digest", "origin",
     ),
     "runners.evaluationrun": _fields(
         "run_id", "project", "suite_version", "candidate_model_version",

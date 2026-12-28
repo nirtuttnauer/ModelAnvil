@@ -16,7 +16,7 @@ export const ROLE_GUIDE: RoleOption[] = [
   { id: 'admin', summary: 'Manager access plus teammates, workers, compute and settings.' },
   { id: 'manager', summary: 'Engineer access plus budgets, releases, sharing between projects and project setup.' },
   { id: 'engineer', summary: 'Can import data and models, train, evaluate and deploy.' },
-  { id: 'reviewer', summary: 'Can look at everything and record accept or reject decisions.' },
+  { id: 'reviewer', summary: 'Can look at everything and record accept or reject decisions, and check and approve blind tests.' },
   { id: 'viewer', summary: 'Can look at every project, dataset, run and model, but cannot change anything.' },
 ];
 
@@ -77,7 +77,7 @@ export function TeamAccess({ token, refreshKey }: { token: string; refreshKey: n
   }
   if (!access && status && !status.can_invite && status.role) return <TeamRoster token={token} status={status} refreshKey={refreshKey} />;
   if (!access) return error ? <Notice tone="error" role="alert"><span>{error}</span><Button type="button" onClick={() => setRetry(v => v + 1)}>Retry team access</Button></Notice> : null;
-  const roles = access.roles?.length ? access.roles : [{ id: 'reviewer', summary: 'Can look at everything and record accept or reject decisions.' }];
+  const roles = access.roles?.length ? access.roles : [{ id: 'reviewer', summary: 'Can look at everything and record accept or reject decisions, and check and approve blind tests.' }];
   const chosen = roles.find(r => r.id === role) ?? roles[0];
   const pending = access.invitations.filter(i => i.status === 'pending');
   const full = !!access.member_limit && (access.seats_used ?? 0) >= access.member_limit;

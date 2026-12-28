@@ -12,6 +12,7 @@ from django.utils import timezone
 from rest_framework.test import APIClient
 
 from modelanvil.core.logging import JsonFormatter
+from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, generate_api_key
 from modelanvil.jobs.models import Job, JobAttempt, Worker, WorkerPool
 from modelanvil.ops import inference_telemetry, telemetry
@@ -21,6 +22,7 @@ from modelanvil.runners.models import InferenceRequest, Model, ModelVersion, Tok
 class BufferIsolationMixin:
     def setUp(self):
         super().setUp()
+        reset_context()  # an event takes the project in use, which an earlier test may have left behind
         telemetry.buffer.clear()
         telemetry.metrics.reset()
 
