@@ -14,6 +14,9 @@ new version's section with today's date.
 Every release needs a written summary, docs/releases/<version>.md, for people who
 download the app: which file to take, how to open it, what is new, known limits.
 `bump`, `notes` and `tag-check` stop when it is missing.
+
+Every release is also tested against workspaces of the versions before it. `bump` and `tag-check` stop when
+testdata/releases/ has no sample of one of them; scripts/upgrade_sample.py makes it.
 """
 from __future__ import annotations
 
@@ -29,6 +32,7 @@ ROOT = Path(__file__).resolve().parents[1]
 VERSION_FILE = ROOT / 'VERSION'
 CHANGELOG = ROOT / 'CHANGELOG.md'
 SUMMARIES = ROOT / 'docs' / 'releases'
+SAMPLES = ROOT / 'testdata' / 'releases'
 SEMVER = re.compile(r'^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?$')
 TAG = re.compile(r'^(?:desktop-)?v(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?)$')
 REPO_URL = 'https://github.com/nirtuttnauer/ModelAnvil'
@@ -144,6 +148,23 @@ def release_summary(version: str, folder: Path | None = None) -> str:
     return text
 
 
+def previous_releases(version: str, text: str | None = None) -> list[str]:
+    """Published versions before this one, newest first. Upgrades are supported from 0.2.0 on."""
+    text = CHANGELOG.read_text(encoding='utf-8') if text is None else text
+    listed = [name for name in re.findall(r'^## \[([^\]]+)\]', text, re.M) if SEMVER.match(name)]
+    earlier = listed[listed.index(version) + 1:] if version in listed else listed
+    return [name for name in earlier if tuple(int(part) for part in SEMVER.match(name).groups()[:3]) >= (0, 2, 0)]
+
+
+def check_upgrade_samples(version: str, folder: Path | None = None) -> None:
+    """Fail unless people on every earlier version are covered by the upgrade tests."""
+    for previous in previous_releases(version):
+        for database in ('sqlite', 'postgresql'):
+            if not all(((folder or SAMPLES) / previous / database / name).is_file() for name in ('manifest.json', 'sample.tar.xz')):
+                raise VersionError(f'There is no {database} sample of version {previous}, so nobody has tested upgrading from it. Make it with '
+                                   f'scripts/upgrade_sample.py as CONTRIBUTING.md describes, and merge it before releasing {version}.')
+
+
 def release_notes(version: str) -> str:
     """The release page: the written summary, then every change from the changelog."""
     return f'{release_summary(version)}\n\n## Every change\n\n{changelog_notes(version)}'
@@ -187,6 +208,7 @@ def command_bump(args) -> int:
         raise VersionError(f'Already at {version}.')
     if version != current:
         release_summary(version)
+        check_upgrade_samples(version)
     today = args.date or datetime.date.today().isoformat()
     if not args.no_changelog and version != current:
         CHANGELOG.write_text(release_changelog(CHANGELOG.read_text(encoding='utf-8'), current, version, today), encoding='utf-8')
@@ -234,6 +256,7 @@ def check_tag(tag: str) -> str:
     if problems:
         raise VersionError('; '.join(problems))
     release_notes(version)
+    check_upgrade_samples(version)
     return version
 
 
