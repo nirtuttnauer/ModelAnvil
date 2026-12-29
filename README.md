@@ -20,7 +20,7 @@ It is for a person or a small team with a narrow job, such as sorting support me
 2. **Train.** ModelAnvil picks a small open model that fits your computer and trains it there.
 3. **Read the test.** The trained model and its base model answer the same questions, side by side. You decide whether to keep it.
 
-No examples yet? Describe the job in a sentence, and a teacher model writes the examples, some of which become a blind test. A build puts a model to work only when it clearly beats its base model on that test. This path arrives with version 0.3; until then, [run it from source](docs/engineering/developer-guide.md).
+No examples yet? Describe the job in a sentence, and a teacher model writes the examples, some of which become a blind test. A build puts a model to work without asking only when you chose that before the start, and only when it clearly beats its base model on that test. This path arrives with version 0.3; until then, [run it from source](docs/engineering/developer-guide.md).
 
 ### A real result
 
