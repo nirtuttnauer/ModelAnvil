@@ -39,7 +39,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (PRNUM)
+- Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (409)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
 - The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
