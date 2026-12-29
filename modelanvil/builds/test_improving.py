@@ -12,7 +12,7 @@ from modelanvil.builds.test_own_data import LABELS, message
 from modelanvil.builds.tests import scored
 from modelanvil.core.models import AuditEvent
 from modelanvil.identity.models import ApiKey, Role
-from modelanvil.runners.models import ChatExample, Model, ModelDeployment, ModelVersion, TokenizerVersion
+from modelanvil.runners.models import ChatExample, DeploymentCanary, Model, ModelDeployment, ModelVersion, TokenizerVersion
 
 PATH = '/api/v1/deployments/'
 CAN_CHAT = patch('modelanvil.runners.capabilities.model_capabilities', return_value={'chat': {'eligible': True, 'reason': ''}})
@@ -181,12 +181,22 @@ class NextVersionTests(Improving):
         self.assertEqual(detail['decision'], {'name': 'sort-support-tickets-team', 'live': False, 'live_version': 1, 'something_live': True, 'compare_again': False, 'kept': None, 'stopped': None})
 
         self.assertEqual(self.get(self.url)['waiting_version'], 2)  # the model page says so before anything else
+        self.assertEqual(self.standings(), {1: ('live', self.first.name), 2: ('waiting', None)})  # and so does Home
+        deployment = ModelDeployment.all_objects.get()  # a trial, or another name, answers apps too
+        trial = DeploymentCanary.all_objects.create(tenant_id=self.tenant.pk, project=self.project, deployment=deployment, candidate_version=build.output_version, percent=10)
+        self.assertEqual(self.standings()[2], ('trying', None, 10))
+        DeploymentCanary.all_objects.filter(pk=trial.pk).update(status='rolled_back')
+        other = ModelDeployment.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='by-hand', model_version=build.output_version)
+        self.assertEqual(self.standings(), {1: ('live', self.first.name), 2: ('live', 'by-hand')})
+        other.delete()
         kept = self.post(f'model-builds/{build.build_id}/keep', {})
+        self.assertEqual(self.standings(), {1: ('live', self.first.name), 2: ('kept_other', None)})
         self.assertIsNone(self.get(self.url)['waiting_version'])
         self.assertEqual((kept['decision']['kept']['version'], self.live()), (1, 1))
         self.use(build, {'outcome': 'better'}, 400)
         used = self.use(build, {'outcome': 'no_clear_difference'})
         self.assertEqual((self.live(), used['decision']['live'], used['decision']['kept'], used['deployment']), (2, True, None, self.first.name))
+        self.assertEqual(self.standings(), {1: ('was_live', None), 2: ('live', self.first.name)})  # only one version is live
         self.assertIn('chosen by', used['steps'][-1]['note'])
         entry = ModelDeployment.all_objects.get().history[-1]
         self.assertEqual((entry['chosen_by'], entry['unproven']), ('person', 'no_clear_difference'))
@@ -198,6 +208,9 @@ class NextVersionTests(Improving):
         more = self.preview()  # version 3 starts from version 2 and learns nothing twice
         self.assertEqual((more['base']['version'], more['rows']['before'], more['fixes'], more['ready']), (2, 180, 0, False))
         self.begin(more, code=400)
+
+    def standings(self):
+        return {row['model']['version']: tuple(row['standing'].values()) for row in self.get('model-builds')['results']}
 
     def live(self):
         return self.get(self.url)['live']['version']

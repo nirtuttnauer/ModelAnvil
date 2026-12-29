@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
+import { t } from '../../i18n';
 
 export function useResourceHandoff(token: string, receive: (kind: 'model-version' | 'dataset-revision', value: { id: number; tokenizer?: number; model_version_id?: string; revision_id?: string; chat_template?: string; capabilities?: { train?: { eligible: boolean }; chat?: { eligible: boolean }; evaluate?: { eligible: boolean } } }) => void) {
   const callback = useRef(receive); callback.current = receive;
@@ -13,7 +14,7 @@ export function useResourceHandoff(token: string, receive: (kind: 'model-version
         const id = query.get(parameter); if (!id) continue;
         void apiRequest<Parameters<typeof receive>[1]>(`/api/v1/${path}/${encodeURIComponent(id)}/`, token, { signal: request.signal })
           .then(value => { if (!request.signal.aborted) callback.current(kind, value); })
-          .catch(e => { if (!request.signal.aborted) setError(`Selected resource is unavailable: ${errorMessage(e)}`); });
+          .catch(e => { if (!request.signal.aborted) setError(t('handoff.unavailable', { error: errorMessage(e) })); });
       }
     }
     load(); window.addEventListener('hashchange', load);

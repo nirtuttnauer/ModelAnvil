@@ -422,7 +422,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is live and under which name. A running one says its step. Both say how long the build worked and how long it waited.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and where it stands now: live and under which name, being tried on a part of the requests, waiting for my choice, live earlier, or not live. Only the version my apps get now is called live. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on Home instead (see WS-11).
 
 ### FT-19 Build from my own examples
@@ -695,6 +695,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### PG-05 Save conversations and presets
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
 - Conversations are saved, renamed, exported and deleted. Deleting one also deletes its comparisons and its pictures; a comparison that is part of a review stays, and the page says so.
+- If this installation cannot open pictures yet, adding one or saving a chat that has one says what to install.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
 - I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 - I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the failure inbox.
@@ -1076,7 +1077,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** non-English speaker, **I want** the interface in my language **so that** I can work comfortably.
 - English, Hebrew, Spanish and German cover every screen; the language choice is remembered.
 - Hebrew uses a full right-to-left layout.
-- **Limit:** text from the server and from models stays in its original language.
+- Status names, recommended models and what the check of a file of examples found follow the chosen language too.
+- **Limit:** error messages from the server and text from models stay in their original language.
 
 ### AX-05 Phone-friendly layout
 **As a** model builder on a phone, **I want** a usable small-screen layout **so that** I can check runs on the go.

@@ -1,3 +1,4 @@
+import { t, tp } from '../../i18n';
 import { useCallback, useEffect, useState } from 'react';
 import { apiRequest, errorMessage } from '../../api/client';
 import { allResources } from '../../api/resources';
@@ -45,7 +46,7 @@ export function useModelImports(token: string, refreshKey = 0) {
     try {
       const result = await apiRequest<{ removed_files: number; removed_bytes: number }>('/api/v1/model-imports/clear-partials/', token, { method: 'POST', body: '{}' });
       await reload();
-      return result.removed_files ? `Freed ${(result.removed_bytes / 1e9).toFixed(1)} GB from ${result.removed_files} partial ${result.removed_files === 1 ? 'download' : 'downloads'}.` : 'No partial downloads to clear.';
+      return result.removed_files ? tp('models.partials.freed', result.removed_files, { size: (result.removed_bytes / 1e9).toFixed(1) }) : t('models.partials.none');
     } catch (e) { setError(errorMessage(e)); return ''; } finally { setBusy(false); }
   }
   return { imports, storage, error, busy, reload, change, clearPartials };

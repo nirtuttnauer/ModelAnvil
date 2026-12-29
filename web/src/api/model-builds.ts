@@ -29,7 +29,7 @@ export type BuildSummary = {
   worked_seconds?: number | null; waited_seconds?: number | null;
   /** The fixed test this build is scored on, once approved. */ test_version?: TestVersion | null;
   /** Who approved the blind test, and the connected agent they did it through. Empty when nobody did, or for older builds. */ approved_by?: { name?: string; agent?: string };
-  spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; deployment: string | null; training_run: string; dataset_revision: number | null;
+  spec: ModelSpec; written: number; kept: number; verdict: BuildVerdict | null; evaluation: BuildEvaluation | null; /** The name it once went live under. Another version may be live there now: see ``standing``. */ deployment: string | null; /** Only in lists, for finished builds. */ standing?: BuildStanding | null; training_run: string; dataset_revision: number | null;
   source?: ExampleSource | null; split?: RowSplit | null;
   /** It is being deleted right now. */ deleting?: boolean;
 };
@@ -195,10 +195,13 @@ export function overnightBuilds(builds: BuildSummary[], now = Date.now()): Build
   return recent.sort((a, b) => rank(a) - rank(b) || time(b) - time(a));
 }
 
+/** Where a finished version stands now. ``name`` is what apps call, when it is live; ``percent`` the part of the requests it answers in a trial. */
+export type BuildStanding = { state: 'live' | 'trying' | 'waiting' | 'kept_other' | 'was_live' | 'not_live'; name: string | null; percent?: number };
+
 /** What the scorecard row says under a build's name. */
 export type BuildLine =
   | { kind: 'approve' } | { kind: 'failed'; error: string } | { kind: 'step'; done: number; total: number; title: string }
-  | { kind: 'verdict'; verdict: BuildVerdict; trained: number; base: number; cases: number; deployment: string | null; /** A next version, scored against the one it would replace. */ next: boolean }
+  | { kind: 'verdict'; verdict: BuildVerdict; trained: number; base: number; cases: number; standing: BuildStanding; /** A next version, scored against the one it would replace. */ next: boolean }
   | { kind: 'finished' };
 
 export function buildLine(build: BuildSummary): BuildLine {
@@ -209,7 +212,7 @@ export function buildLine(build: BuildSummary): BuildLine {
     return { kind: 'step', done, total, title: build.steps.find(step => step.id === build.step)?.title || build.step };
   }
   const evaluation = build.evaluation;
-  if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.compared_passed ?? evaluation.base_passed, cases: evaluation.cases, deployment: build.deployment, next: isNext(evaluation) };
+  if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.compared_passed ?? evaluation.base_passed, cases: evaluation.cases, standing: build.standing ?? { state: 'not_live', name: null }, next: isNext(evaluation) };
   return { kind: 'finished' };
 }
 

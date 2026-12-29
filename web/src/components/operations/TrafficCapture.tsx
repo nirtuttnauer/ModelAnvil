@@ -1,3 +1,4 @@
+import { t, tp } from '../../i18n';
 import { shownModel } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { GraduationCap, Radio } from 'lucide-react';
@@ -32,7 +33,7 @@ export function TrafficCapture({ token }: { token: string }) {
   }
   const save = () => run('save', async () => {
     const value = await saveSettings(token, draft); setSettings(value);
-    setNotice(value.enabled ? 'Recording is on. New replies from the selected models appear below.' : 'Recording is off.');
+    setNotice(value.enabled ? t('traffic.nowOn') : t('traffic.nowOff'));
   });
   const decide = (row: CapturedExchange, keep: boolean) => run(row.exchange_id, async () => {
     if (keep) await keepExchange(token, row.exchange_id, edits[row.exchange_id]); else await dismissExchange(token, row.exchange_id);
@@ -41,70 +42,71 @@ export function TrafficCapture({ token }: { token: string }) {
   });
   const keepAll = () => run('all', async () => {
     for (const row of rows) await keepExchange(token, row.exchange_id, edits[row.exchange_id]);
-    setNotice(`Kept ${rows.length} ${rows.length === 1 ? 'reply' : 'replies'} as training examples.`); setRefresh(n => n + 1);
+    setNotice(tp('traffic.keptAll', rows.length)); setRefresh(n => n + 1);
   });
   const clear = () => run('clear', async () => {
-    const { deleted } = await clearExchanges(token); setNotice(`Deleted ${deleted} recorded ${deleted === 1 ? 'reply' : 'replies'}.`); setRefresh(n => n + 1);
+    const { deleted } = await clearExchanges(token); setNotice(tp('traffic.deleted', deleted)); setRefresh(n => n + 1);
   });
 
+  const [headerBefore, headerAfter] = t('traffic.header', { header: '|' }).split('|');
   const baseUrl = inferenceBaseUrl(window.location.origin);
   const changed = settings && (draft.enabled !== settings.enabled || draft.model_ids.join() !== settings.model_ids.join());
   const recordedModel = models.find(m => draft.model_ids.includes(m.id)) ?? models[0];
   const nameOf = (row: CapturedExchange) => { const found = models.find(m => m.id === row.model_ref); return found && !found.deployment ? shownModel(found) : shownModel(row); };
   const kept = settings?.counts.kept ?? 0;
 
-  return <Section title="Learn from your app's traffic" description="Send your app's requests through ModelAnvil to the model you use today. Its replies are recorded here, and the good ones become training examples for your small model.">
-    <Disclosure summary={<span className="capture-summary"><Radio size={16} aria-hidden="true" />{settings?.enabled ? <>Recording<Badge tone="success">On</Badge></> : 'Set up recording'}</span>} variant="card" open={!settings?.enabled || undefined}>
-      <Checkbox label="Record replies from the selected models" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} disabled={!!busy} />
+  return <Section title={t('traffic.title')} description={t('traffic.body')}>
+    <Disclosure summary={<span className="capture-summary"><Radio size={16} aria-hidden="true" />{settings?.enabled ? <>{t('traffic.recording')}<Badge tone="success">{t('traffic.on')}</Badge></> : t('traffic.setUp')}</span>} variant="card" open={!settings?.enabled || undefined}>
+      <Checkbox label={t('traffic.enable')} checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} disabled={!!busy} />
       <fieldset className="capture-models" disabled={!!busy}>
-        <legend>Models to record</legend>
+        <legend>{t('traffic.models')}</legend>
         {models.length ? models.map(m => <Checkbox key={m.id} label={m.deployment ? m.name : shownModel(m)} checked={draft.model_ids.includes(m.id)} onChange={() => setDraft(d => ({ ...d, model_ids: toggle(d.model_ids, m.id) }))} />)
-          : <p className="muted">No chat models yet. Connect a provider or download a model first.</p>}
-        <small className="muted">Usually the hosted model your app calls today. Requests sent with the header <code>X-ModelAnvil-Capture: off</code> are never recorded.</small>
+          : <p className="muted">{t('traffic.noModels')}</p>}
+        <small className="muted">{headerBefore}<code>X-ModelAnvil-Capture: off</code>{headerAfter}</small>
       </fieldset>
-      <div data-ui="actions"><Button type="button" variant="primary" onClick={() => void save()} disabled={!!busy || !changed || (draft.enabled && !draft.model_ids.length)}>{busy === 'save' ? 'Saving…' : 'Save'}</Button></div>
+      <div data-ui="actions"><Button type="button" variant="primary" onClick={() => void save()} disabled={!!busy || !changed || (draft.enabled && !draft.model_ids.length)}>{busy === 'save' ? t('traffic.saving') : t('traffic.save')}</Button></div>
       {recordedModel && <div className="capture-connect">
-        <p>Point your app at this base URL, with a project API key from Connect apps in the settings menu:</p>
-        <CommandLine command={baseUrl} label="Base URL" />
+        <p>{t('traffic.point')}</p>
+        <CommandLine command={baseUrl} label={t('traffic.baseUrl')} />
         <pre><code>{captureSnippet(baseUrl, recordedModel.id)}</code></pre>
       </div>}
-      <p className="muted">The text of recorded requests and replies is stored in this project. Up to {settings?.limit.toLocaleString('en-US') ?? '2,000'} unreviewed replies are kept, oldest removed first.</p>
+      <p className="muted">{t('traffic.storage', { limit: settings?.limit.toLocaleString('en-US') ?? '2,000' })}</p>
     </Disclosure>
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
     {settings && <StatRow>
-      <Stat label="To review" value={settings.counts.new} tone={settings.counts.new ? 'caution' : 'neutral'} />
-      <Stat label="Kept as training examples" value={kept} tone={kept ? 'success' : 'neutral'} hint={kept ? 'Ready to train the next version' : undefined} />
-      <Stat label="Dismissed" value={settings.counts.dismissed} />
+      <Stat label={t('traffic.toReview')} value={settings.counts.new} tone={settings.counts.new ? 'caution' : 'neutral'} />
+      <Stat label={t('traffic.kept')} value={kept} tone={kept ? 'success' : 'neutral'} hint={kept ? t('traffic.keptHint') : undefined} />
+      <Stat label={t('traffic.dismissed')} value={settings.counts.dismissed} />
     </StatRow>}
     {rows.length > 0 && <section className="capture-review" aria-labelledby="capture-review-title">
-      <header><h3 id="capture-review-title">Recorded replies</h3>
+      <header><h3 id="capture-review-title">{t('traffic.replies')}</h3>
         <div data-ui="actions">
-          {kept > 0 && <LinkButton href="#training" size="sm" variant="quiet"><GraduationCap size={16} aria-hidden="true" />Train on {kept} kept</LinkButton>}
-          <Button type="button" size="sm" onClick={() => void keepAll()} disabled={!!busy}>Keep all {rows.length}</Button>
-          <Button type="button" size="sm" variant="quiet" onClick={() => void clear()} disabled={!!busy}>Delete unreviewed</Button>
+          {kept > 0 && <LinkButton href="#training" size="sm" variant="quiet"><GraduationCap size={16} aria-hidden="true" />{t('traffic.train', { count: kept })}</LinkButton>}
+          <Button type="button" size="sm" onClick={() => void keepAll()} disabled={!!busy}>{t('traffic.keepAll', { count: rows.length })}</Button>
+          <Button type="button" size="sm" variant="quiet" onClick={() => void clear()} disabled={!!busy}>{t('traffic.deleteAll')}</Button>
         </div></header>
       <ol className="capture-list">{rows.map(row => {
         const editing = row.exchange_id in edits;
         return <li key={row.exchange_id} className="capture-item">
-          <div className="capture-meta"><Badge tone="info">{nameOf(row) || 'Model'}</Badge>
-            {hasSystemPrompt(row.messages) && <small className="muted">With system prompt</small>}
+          <div className="capture-meta"><Badge tone="info">{nameOf(row) || t('traffic.model')}</Badge>
+            {hasSystemPrompt(row.messages) && <small className="muted">{t('traffic.withSystem')}</small>}
             {row.elapsed_seconds != null && <small className="muted">{row.elapsed_seconds.toFixed(1)} s</small>}
             <small className="muted">{new Date(row.created_at).toLocaleString()}</small></div>
-          {earlierTurns(row.messages).length > 0 && <Disclosure summary={`${earlierTurns(row.messages).length} earlier ${earlierTurns(row.messages).length === 1 ? 'turn' : 'turns'}`} variant="quiet">
-            <div className="capture-turns">{earlierTurns(row.messages).map((m, i) => <p key={i} data-role={m.role}><strong>{m.role === 'user' ? 'User' : 'Assistant'}</strong>{m.content}</p>)}</div>
+          {earlierTurns(row.messages).length > 0 && <Disclosure summary={tp('traffic.earlier', earlierTurns(row.messages).length)} variant="quiet">
+            <div className="capture-turns">{earlierTurns(row.messages).map((m, i) => <p key={i} data-role={m.role}><strong>{m.role === 'user' ? t('traffic.user') : t('chat.assistant')}</strong>{m.content}</p>)}</div>
           </Disclosure>}
-          <p className="capture-question"><strong>User</strong>{lastQuestion(row.messages)}</p>
-          {editing ? <MultilineControl label="Reply to train on" rows={3} value={edits[row.exchange_id]} onChange={e => setEdits(v => ({ ...v, [row.exchange_id]: e.target.value }))} disabled={!!busy} />
-            : <p className="capture-reply"><strong>Reply</strong>{row.reply}</p>}
+          <p className="capture-question"><strong>{t('traffic.user')}</strong>{lastQuestion(row.messages)}</p>
+          {editing ? <MultilineControl label={t('traffic.replyToTrain')} rows={3} value={edits[row.exchange_id]} onChange={e => setEdits(v => ({ ...v, [row.exchange_id]: e.target.value }))} disabled={!!busy} />
+            : <p className="capture-reply"><strong>{t('traffic.reply')}</strong>{row.reply}</p>}
           <div data-ui="actions">
-            <Button type="button" size="sm" variant="primary" onClick={() => void decide(row, true)} disabled={!!busy || (editing && !edits[row.exchange_id].trim())}>{editing ? 'Keep edited reply' : 'Keep'}</Button>
-            {!editing && <Button type="button" size="sm" onClick={() => setEdits(v => ({ ...v, [row.exchange_id]: row.reply }))} disabled={!!busy}>Edit</Button>}
-            <Button type="button" size="sm" variant="quiet" onClick={() => void decide(row, false)} disabled={!!busy}>Dismiss</Button>
+            <Button type="button" size="sm" variant="primary" onClick={() => void decide(row, true)} disabled={!!busy || (editing && !edits[row.exchange_id].trim())}>{editing ? t('traffic.keepEdited') : t('traffic.keep')}</Button>
+            {!editing && <Button type="button" size="sm" onClick={() => setEdits(v => ({ ...v, [row.exchange_id]: row.reply }))} disabled={!!busy}>{t('traffic.edit')}</Button>}
+            <Button type="button" size="sm" variant="quiet" onClick={() => void decide(row, false)} disabled={!!busy}>{t('traffic.dismiss')}</Button>
           </div>
         </li>;
       })}</ol>
     </section>}
-    {settings?.enabled && !rows.length && <p className="muted">No new replies yet. They appear here as your app sends requests.</p>}
+    {settings?.enabled && !rows.length && <p className="muted">{t('traffic.empty')}</p>}
   </Section>;
 }

@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import type { BuiltVersionName } from './model-names.ts';
 import type { ModelCapabilities } from './resources';
 
@@ -30,8 +31,8 @@ export function parseTasks(text: string): string[] {
 }
 
 export function formatParameters(count?: number | null): string {
-  if (count == null) return 'Not reported';
-  if (count >= 1e9) return `${(count / 1e9).toFixed(count % 1e9 ? 1 : 0)}B parameters`;
-  if (count >= 1e6) return `${(count / 1e6).toFixed(count % 1e6 ? 1 : 0)}M parameters`;
-  return `${count.toLocaleString()} parameters`;
+  if (count == null) return t('common.notReported');
+  if (count >= 1e9) return t('models.parameterCount', { count: `${(count / 1e9).toFixed(count % 1e9 ? 1 : 0)}B` });
+  if (count >= 1e6) return t('models.parameterCount', { count: `${(count / 1e6).toFixed(count % 1e6 ? 1 : 0)}M` });
+  return t('models.parameterCount', { count: count.toLocaleString() });
 }

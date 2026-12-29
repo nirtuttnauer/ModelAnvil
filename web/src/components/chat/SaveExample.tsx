@@ -3,7 +3,7 @@ import { GraduationCap } from 'lucide-react';
 import { Button, Dialog, MultilineControl } from '../ui';
 import { TextContent } from '../shared/DataInspector';
 import { apiRequest, errorMessage } from '../../api/client';
-import { t } from '../../i18n';
+import { t, tp } from '../../i18n';
 import type { ChatMessage } from '../../api/inference';
 
 export interface ExampleDraft { history: ChatMessage[]; reply: string; conversationId?: string; modelName?: string }
@@ -26,12 +26,12 @@ export function SaveExampleDialog({ token, draft, onClose, onSaved }: { token: s
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
   return <Dialog title={t('chat.keep.title')} description={t('chat.keep.hint')} open={!!draft} onClose={onClose} size="lg"
-    footer={<><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !reply.trim()}><GraduationCap size={16} aria-hidden="true" />{busy ? 'Saving…' : 'Save example'}</Button></>}>
+    footer={<><Button type="button" disabled={busy} onClick={onClose}>{t('chat.cancel')}</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !reply.trim()}><GraduationCap size={16} aria-hidden="true" />{busy ? t('play.keep.saving') : t('play.keep.save')}</Button></>}>
     <form id={formId} data-ui="form" onSubmit={save} className="chat-example-form">
-      <div className="chat-example-question"><strong>Prompt</strong><TextContent text={question.length > 600 ? `${question.slice(0, 600)}…` : question} />
-        {draft && draft.history.length > 1 && <small className="muted">Includes {draft.history.length - 1} earlier {draft.history.length === 2 ? 'message' : 'messages'} as context.</small>}</div>
-      <MultilineControl label="Ideal reply" rows={8} maxLength={16000} value={reply} onChange={event => setReply(event.target.value)} />
-      {reply !== draft?.reply && <p className="muted">Edited from the model's reply.</p>}
+      <div className="chat-example-question"><strong>{t('play.keep.question')}</strong><TextContent text={question.length > 600 ? `${question.slice(0, 600)}…` : question} />
+        {draft && draft.history.length > 1 && <small className="muted">{tp('play.keep.history', draft.history.length - 1)}</small>}</div>
+      <MultilineControl label={t('play.keep.ideal')} rows={8} maxLength={16000} value={reply} onChange={event => setReply(event.target.value)} />
+      {reply !== draft?.reply && <p className="muted">{t('play.keep.edited')}</p>}
       {error && <p className="error-text" role="alert">{error}</p>}
     </form>
   </Dialog>;

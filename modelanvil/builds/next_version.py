@@ -320,8 +320,44 @@ def decision(build):
 
 def waits_for_choice(build):
     """Whether a person still has to say if this finished next version goes live. One that was live before was already chosen."""
-    found = decision(build)
-    return bool(found and not found['live'] and not found['kept'] and not build.result.get('used'))
+    result = build.result or {}
+    if not result.get('compared') or build.status != 'completed' or not build.output_version_id or result.get('kept') or result.get('used'):
+        return False
+    live = live_model(build.model)
+    return live is None or live.pk != build.output_version_id
+
+
+def standings(builds):
+    """{build pk: where each finished version stands now}, for a list of builds, newest first, that holds every later version of its models.
+
+    ``result['deployment']`` only says that a version once went live, so what answers apps now is read from the deployments
+    and from the trials that run on a part of their requests, as in ``homes.is_live``."""
+    from modelanvil.runners.models import DeploymentCanary, ModelDeployment
+    newest, found = {}, {}
+    made = {build.output_version_id for build in builds if build.output_version_id}
+    names = dict(ModelDeployment.all_objects.filter(model_version__in=made).order_by('-name').values_list('model_version', 'name'))
+    trials = dict(DeploymentCanary.all_objects.filter(candidate_version__in=made, status='running').order_by('pk').values_list('candidate_version', 'percent'))
+    for build in builds:
+        if build.status != 'completed':
+            continue
+        newest[build.model_id] = max(newest.get(build.model_id, 0), build.version)
+    for build in builds:
+        if build.status != 'completed':
+            continue
+        live, result = live_model(build.model), build.result or {}
+        if live and live.pk == build.output_version_id:
+            found[build.pk] = {'state': 'live', 'name': build.model.deployment.name}
+        elif build.output_version_id in names:  # under a name that is not this model's own
+            found[build.pk] = {'state': 'live', 'name': names[build.output_version_id]}
+        elif build.output_version_id in trials:
+            found[build.pk] = {'state': 'trying', 'name': None, 'percent': trials[build.output_version_id]}
+        elif build.version == newest[build.model_id] and waits_for_choice(build):
+            found[build.pk] = {'state': 'waiting', 'name': None}
+        elif result.get('deployment'):
+            found[build.pk] = {'state': 'was_live', 'name': None}
+        else:
+            found[build.pk] = {'state': 'kept_other' if result.get('kept') else 'not_live', 'name': None}
+    return found
 
 
 def compare_again(build):

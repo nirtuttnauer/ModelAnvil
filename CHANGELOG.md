@@ -42,6 +42,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- The Playground, learning from an app's traffic, the team page, the check of a file of examples and the recommended models are now in all four languages. Many of their texts were left in English. (411)
+- Adding a picture, or saving a chat that has one, on an installation without the picture component now says what to install. It used to end in a server error. (411)
+- Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (409)
 - Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. If its workspace was disconnected in another tab, it moves to a connected one and says so. (408)
 - Right after a switch to another workspace, pages wait for its project instead of asking for data without one. (408)
 - `change_secrets_key` says when a connection was saved under an old example secret and which command makes it work again. (408)

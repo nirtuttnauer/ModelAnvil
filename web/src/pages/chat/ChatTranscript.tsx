@@ -11,6 +11,7 @@ import { SaveExampleButton } from '../../components/chat/SaveExample';
 import { SpeedStats } from '../../components/chat/SpeedStats';
 import { VersionSwitcher } from '../../components/chat/VersionSwitcher';
 import { Button, Disclosure, MultilineField } from '../../components/ui';
+import { usageText } from './format';
 import type { Answer, Conversation, ReplyRating } from './types';
 
 /** The conversation transcript, including inline editing and version switching. */
@@ -33,7 +34,7 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
       return <article key={index} className={`chat-message chat-${message.role}`} data-editing={isEditing || undefined}>
       <header className="chat-message-author">{message.role === 'user' ? <User size={17} aria-hidden="true" /> : <Bot size={17} aria-hidden="true" />}<strong>{message.role === 'user' ? t('chat.you') : message.role === 'assistant' ? t('chat.assistant') : t('chat.system')}</strong>
         <span className="chat-message-tools">
-          {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} label={message.role === 'user' ? 'message' : 'response'}
+          {variants.count > 1 && <VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} of={message.role === 'user' ? 'message' : 'response'}
             onChange={position => void onSwitchVersion(variants.targets[position])} />}
           {message.role === 'assistant' && <SaveExampleButton disabled={locked} onClick={() => onSaveExample(index, message.content)} />}
           {message.role === 'assistant' && rate(index, message.content)}
@@ -50,12 +51,12 @@ export function ChatTranscript({ messages, answers, branches, branchSlot, editin
     {singleAnswer && <article className="chat-message chat-assistant" aria-label={t('chat.assistantResponse')}>
       <header className="chat-message-author"><Bot size={17} aria-hidden="true" /><strong>{t('chat.assistant')}</strong><span>{selectedModelName || singleAnswer.model}</span>
         {!busy && messages.at(-1)?.role === 'assistant' && (() => { const variants = variantsAt({ messages, branches, slot: branchSlot }, messages.length - 1);
-          return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} label="response" onChange={position => void onSwitchVersion(variants.targets[position])} /></span> : null; })()}
+          return variants.count > 1 ? <span className="chat-message-tools"><VersionSwitcher position={variants.position} count={variants.count} disabled={locked || !conversationReady} of="response" onChange={position => void onSwitchVersion(variants.targets[position])} /></span> : null; })()}
         {singleAnswer.status === 'completed' && singleAnswer.text && messages.at(-1)?.role === 'assistant' && <span className="chat-message-tools"><SaveExampleButton disabled={locked} onClick={() => onSaveExample(messages.length - 1, singleAnswer.text)} />{rate(messages.length - 1, singleAnswer.text)}</span>}</header>
       <ChatResponseContent copyable={!!singleAnswer.text} text={singleAnswer.text || (singleAnswer.status === 'completed' ? t('chat.noText') : singleAnswer.status === 'failed' || singleAnswer.status === 'stopped' ? t('chat.noResponse') : t('chat.thinking'))} />
       <span className="chat-reply-status" aria-hidden="true">{singleAnswer.status === 'generating' || singleAnswer.status === 'pending' ? t('chat.generating') : singleAnswer.status === 'failed' ? t('chat.failed') : singleAnswer.status === 'stopped' ? t('chat.stopped') : ''}</span>
       <SpeedStats timing={singleAnswer.timing} completionTokens={singleAnswer.usage?.completion_tokens} totalSeconds={singleAnswer.seconds} live={singleAnswer.status === 'generating'} />
-      {singleAnswer.seconds > 0 && <Disclosure summary={t('chat.responseDetails')} variant="quiet"><p className="muted">{singleAnswer.seconds.toFixed(2)} seconds including model load{singleAnswer.usage ? ` · ${singleAnswer.usage.prompt_tokens} input / ${singleAnswer.usage.completion_tokens} output tokens` : ''}</p></Disclosure>}
+      {singleAnswer.seconds > 0 && <Disclosure summary={t('chat.responseDetails')} variant="quiet"><p className="muted">{t('play.seconds', { seconds: singleAnswer.seconds.toFixed(2) })}{singleAnswer.usage ? ` · ${usageText(singleAnswer.usage)}` : ''}</p></Disclosure>}
     </article>}
   </div>;
 }
