@@ -256,7 +256,7 @@ def run_steps(directory: Path, steps: int) -> int:
     from modelanvil.identity.models import Project, Tenant
     from modelanvil.jobs.executor import execute_claim
     from modelanvil.jobs.models import JobAttempt, Worker, claim_job
-    from modelanvil.runners.models import TrainingRun
+    from modelanvil.runners.models import TrainingInsight, TrainingRun
     from modelanvil.runners.training.executor import training_worker_executor
 
     if type(steps) is not int or not 1 <= steps <= MAX_STEPS:
@@ -311,6 +311,12 @@ def run_steps(directory: Path, steps: int) -> int:
             f"training did not finish {steps} CPU steps: outcome={outcome} status={run.status} step={run.current_step} error={detail}"
         )
     print(f"completed {run.current_step} SmolLM2-135M CPU LoRA steps", flush=True)
+    rows = TrainingInsight.all_objects.filter(training_run=run)
+    measured = rows.filter(kind="start").first()
+    kinds = list(rows.order_by("step").values_list("kind", "step"))
+    if measured is None or measured.payload["landscape"] == "failed" or not {"layers", "trend"} <= {kind for kind, _ in kinds}:
+        raise RuntimeError(f"The run did not measure what happens inside the model: {kinds}")
+    print(f"measured inside the model: landscape {measured.payload['landscape']}, rows {kinds}", flush=True)
     from modelanvil.runners.training.hf_runtime import FILE_HASHES, LIMITS
 
     verify_snapshot(directory, FILE_HASHES, LIMITS)

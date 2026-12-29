@@ -357,6 +357,9 @@ MODELANVIL = {
         os.environ.get("MODELANVIL_WORKER_CREDENTIAL_SECONDS", str(30 * 24 * 60 * 60))
     ),
     "max_attempts_default": int(os.environ.get("MODELANVIL_MAX_ATTEMPTS", "3")),
+    # Share of a training run's time that may go into measuring what the model does inside; 0 turns it off.
+    # Runs of a few minutes may use up to three times this share, a minute at most.
+    "training_inside_share": float(os.environ.get("MODELANVIL_TRAINING_INSIDE_SHARE", "0.05")),
     # Outbox flush batch size.
     "outbox_batch_size": int(os.environ.get("MODELANVIL_OUTBOX_BATCH", "100")),
 }

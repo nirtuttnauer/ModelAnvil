@@ -36,6 +36,7 @@ import { picks } from './areas/picks.ts';
 import { register } from './areas/register.ts';
 import { steps } from './areas/steps.ts';
 import { training } from './areas/training.ts';
+import { inside } from './areas/inside.ts';
 
 /** עברית. Product names (ModelAnvil, RAG, API) stay in Latin script. */
 export const he: Messages = {
@@ -389,6 +390,7 @@ export const he: Messages = {
   'fun.empty.logs': 'שקט ביומנים',
   'fun.empty.trainingRun': 'עדיין אין כלום על הסדן',
   ...column(training, 1),
+  ...column(inside, 1),
   ...column(workbench, 1),
   ...column(observe, 1),
   ...column(plugins, 1),
