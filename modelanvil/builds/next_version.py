@@ -15,7 +15,7 @@ from django.utils import timezone
 
 from modelanvil.builds import corrections, fixed_tests, fixes, homes, own_data, pipeline, sent, teachers
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
-from modelanvil.builds.teacher import is_copy, same_words
+from modelanvil.data.copies import Copies, same_words
 
 # What a person can answer when a correction contradicts an earlier row.
 CORRECTION, EARLIER, BOTH = 'correction', 'earlier', 'both'
@@ -33,6 +33,7 @@ def combine(rows, fixes, *, version, tested, settled, fits, sorting):
     already taught the same; and ``conflicts``, of which every one without a ``choice`` must be settled before training.
     """
     repeats = own_data.repeating(rows, tested)
+    known = Copies([*tested, *(row['input'] for row in rows), *(fix['input'] for fix in fixes)])
     groups = {row['group'] for row in rows if row['row'] in repeats}
     kept, left_out, replaced, conflicts, included = [], [], [], [], []
     for row in rows:
@@ -43,12 +44,12 @@ def combine(rows, fixes, *, version, tested, settled, fits, sorting):
             kept.append(item)
     for fix in fixes:
         item = {'input': fix['input'], 'answer': fix['answer'], 'group': f'fix:{fix["id"]}', 'mark': {'by': 'corrected'}, 'source': {'kind': 'fix', 'id': fix['id']}}
-        reason = ('conversation' if fix['turns'] > 1 else 'repeats_test' if any(is_copy(fix['input'], case) for case in tested)
+        reason = ('conversation' if fix['turns'] > 1 else 'repeats_test' if any(known.repeats(fix['input'], case) for case in tested)
                   else '' if fits(item) else 'too_long')
         if reason:
             left_out.append({**item, 'reason': reason})
             continue
-        near = [row for row in kept if is_copy(row['input'], fix['input'])]
+        near = [row for row in kept if known.repeats(row['input'], fix['input'])]
         same = [row for row in near if same_words(row['input'], fix['input'])]
         if any(row['answer'] == fix['answer'] for row in same):
             left_out.append({**item, 'reason': 'already_there'})
