@@ -73,6 +73,33 @@ Every redirect is checked against the effective policy, and credentials are stri
 
 Code: `modelanvil/core/privacy.py`.
 
+## What is stored, and how it is deleted
+
+Every place that holds words of a person, an app or a model, and every name or address, belongs to one kind below. The first column is the name the API uses. Settings > Privacy and data shows the same list with the number of items and the last clean-up. The code list is `modelanvil/ops/stored_text.py`, and `modelanvil/ops/test_stored_text.py` fails when a table gets a text column that is not on it.
+
+| Kind | What it is for | Where | How long | How it is deleted |
+| --- | --- | --- | --- | --- |
+| `builds` | A described model: its description, examples, blind test, answers and result | Database, and files for what it trained on | Until deleted. An administrator can add a limit for builds nobody uses, 30 to 365 days | "Delete this build" on the build's page, or that limit after a notice of seven days |
+| `datasets` | Files people uploaded, prepared versions, their sources and recipe runs | Database and files | Until deleted | Through the API, or with the project |
+| `conversations` | Chats, comparisons, ratings and presets | Database | Until deleted | "Delete" in Chat, or with the project |
+| `examples` | Replies saved or corrected as training examples | Database | Until deleted | Through the API, or with the project |
+| `captured` | Requests and replies of apps, recorded only while somebody turned that on for a model | Database | The newest 2,000 that nobody kept | Through the API, or with the project |
+| `failures` | Answers somebody marked as bad | Database | The project's period | The clean-up service |
+| `model_memory` | Questions and answers a live version learned from | Database | The project's period; counts and scores stay | The clean-up service |
+| `feedback` | Feedback apps sent with text, and its labeling files | Database and files | Its own period, at most the project's | "Delete" on the event, or the clean-up service. A receipt without text stays |
+| `measurements` | Fixed events and milliseconds, no text | Database | The project's period | The clean-up service |
+| `replays` | Answers kept in case an app repeats a request | Database | 7 days | The clean-up service |
+| `uploads` | Parts of files that were not uploaded completely | Files | 24 hours, then one day | The clean-up service |
+| `knowledge` | Documents, their search index, questions, answers and research | Database and files | Until deleted | With the project |
+| `tests` | Test questions, expected answers, a model's answers and scores | Database | Until deleted | With the build or the project |
+| `labels` | Labeling tasks, guidelines and decisions | Database | Until deleted | With the project |
+| `models` | Names, settings, metrics and logs of models, training, deployments and releases | Database and files | Until deleted | With the build or the project |
+| `work` | Instructions and results of background jobs, and requests answered by a model without their text | Database and files | Until deleted | With the build or the project |
+| `people` | Names, email addresses, keys (hashed or encrypted), project goals, connected apps and computers | Database | Until an administrator removes them | On the page of the person, key, app or computer |
+| `history` | Who did what and when, with ids, names of actors and counts | Database | Always. Only a retention command of the operator removes old events, see [Audit history](audit-history.md) | Not by the app |
+
+Local log files under `logs/` in the data folder hold times, states and types of errors. Backups hold a copy of everything above and stay until you delete them.
+
 ## Collection, retention and deletion
 
 Local interaction measurements contain only fixed event/session/project identities, event kind and approximate active milliseconds. There is no free-form metadata field or external analytics sink. The retention period is 1–365 days, default 30. 
@@ -90,7 +117,11 @@ A clean-up service keeps every time limit. Data past its limit is hidden at once
 
 The desktop app looks a minute after it starts and then every minute for what is due; each kind runs every 6 hours, and again after 30 minutes when something could not be removed. A computer that was off catches up at its next start. `run_local` does the same in its build runner. The Docker setups have a `cleanup` service. Any other server should keep `manage.py run_cleanup --loop` running beside the API, or run `manage.py run_cleanup` at least every 6 hours. Several may run at once: each run belongs to one process, and every removal checks the limit again.
 
-Settings > Privacy and data shows the last clean-up, and `GET /api/v1/privacy/clean-up/` reports each kind with its state, time, counts and the type of an error, without text. A clean-up that removed something leaves one audit event with a count. Audit events are never removed by it. Older backups keep what they held until you remove the backup.
+`GET /api/v1/privacy/kept/` returns the list with its limits, counts and last clean-up. With `?period_days=7` it also says how many items of each kind a shorter period would remove, and the screen shows that before you can save. `PATCH` changes a limit: `period_days`, `unused_build_days` (or `null` for none), and `agreed`, the number of items you were told about; when more than that would go, nothing is saved and the new count comes back. Only an administrator can change a limit, and only an administrator sees counts that belong to the whole workspace.
+
+**Unused builds** stay until somebody deletes them, unless an administrator sets a limit. A build is unused when it is not working, nothing was done with it, and its model answered nothing for that long. A model that is live, on trial, or that a deployment can go back to is never removed, and neither is one another training still needs. Home shows the builds that are due within a week, with **Keep** beside each. The seven days start when an administrator had that notice on screen, so an app nobody opened removes nothing. Changing the limit announces everything again. The removal itself is the one described under "Deleting a build", without the person's own dataset. Code: `modelanvil/builds/unused.py`.
+
+`GET /api/v1/privacy/clean-up/` reports each kind with its state, time, counts and the type of an error, without text. A clean-up that removed something leaves one audit event with a count. Audit events are never removed by it. Older backups keep what they held until you remove the backup.
 
 Code: `modelanvil/ops/cleanup.py`, `modelanvil/runners/failure_inbox.py`, `modelanvil/runners/model_memory.py`, `modelanvil/annotation/feedback.py`, `modelanvil/artifacts/transfers.py`.
 

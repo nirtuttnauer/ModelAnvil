@@ -149,7 +149,8 @@ class LimitTests(Workspace, TestCase):
     def test_each_kind_goes_just_after_its_limit_and_not_just_before(self):
         makers = {'failures': self.failure, 'model_memory': self.memory, 'measurements': self.measurement, 'replays': self.replay,
                   'feedback': self.feedback, 'uploads': self.upload, 'partial_files': self.partial_file}
-        self.assertEqual(set(makers), set(KINDS), 'a new kind needs its limit tested here')
+        elsewhere = {'unused_builds'}  # modelanvil/builds/test_unused.py
+        self.assertEqual(set(makers), set(KINDS) - elsewhere, 'a new kind needs its limit tested here')
         for name, make in makers.items():
             with self.subTest(kind=name):
                 self.now = START
