@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import tempfile
 import textwrap
 import threading
@@ -250,6 +251,39 @@ class HelperServiceTests(SimpleTestCase):
         client.remove(job)
         with self.assertRaises(home_client.HelperError):
             client.events(job)
+
+    def test_unpairing_removes_the_files_only_that_computer_used(self):
+        laptop, _ = self.pair('Laptop')
+        tablet, _ = self.pair('Tablet')
+        work = self.root / 'w'
+        work.mkdir()
+        (work / 'shared.jsonl').write_text('both\n')
+        (work / 'own.jsonl').write_text('laptop\n')
+        files, _ = laptop.upload_tree(work, ['shared.jsonl', 'own.jsonl'])
+        self.assertEqual(tablet.upload_tree(work, ['shared.jsonl'])[1], 0, 'the file is there already')
+        laptop.start({'mode': 'train', 'model_dir': '.', 'train_path': 'own.jsonl', 'output_dir': 'out', 'total_steps': 200, 'checkpoint_every': 1000, 'sleep': 0.05}, files)
+        cache, jobs = self.home / 'home-helper' / 'files', self.home / 'home-helper' / 'jobs'
+        old = cache / ('e' * 64)  # from before the helper wrote down who used a file
+        old.write_text('old')
+        laptop.unpair()
+        self.assertEqual({path.name for path in cache.iterdir()}, {files['shared.jsonl'], old.name})
+        self.assertEqual(list(jobs.iterdir()), [], 'its running job and work folder are gone too')
+        tablet.unpair()
+        self.assertEqual(list(cache.iterdir()), [])
+
+    def test_old_files_are_removed_while_the_helper_runs(self):
+        helper = home_helper.Helper(self.root / 'other', probe=fake_probe(), lease=None, trainer_dir=fake_trainer_dir(self.root))
+        old, new = helper.files / ('a' * 64), helper.files / ('b' * 64)
+        for path in (old, new):
+            path.write_text('x')
+            helper.use_file(path.name, 'laptop')
+        past = time.time() - (home_helper.CACHE_DAYS + 1) * 86400
+        os.utime(old, (past, past))
+        helper.watchdog()
+        self.assertTrue(old.exists(), 'it looks once an hour')
+        helper._cache_checked -= home_helper.CACHE_CHECK_SECONDS + 1
+        helper.watchdog()
+        self.assertEqual(([path.name for path in helper.files.iterdir()], list(helper._users())), ([new.name], [new.name]))
 
     def test_a_job_refuses_files_it_was_not_given_and_other_computers_jobs(self):
         client, _ = self.pair('Laptop')

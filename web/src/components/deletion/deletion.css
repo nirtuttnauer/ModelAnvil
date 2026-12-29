@@ -1,0 +1,11 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .deletion { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-16); overflow-wrap: anywhere; }
+  .deletion section, .deletion ul { display: grid; gap: var(--space-8); }
+  .deletion h3 { margin: 0; font-size: var(--type-14); font-weight: var(--weight-strong); }
+  .deletion p, .deletion ul { margin: 0; }
+  .deletion p > button { display: flex; margin-block-start: var(--space-8); }
+  .deletion button { white-space: normal; text-align: start; }
+  .deletion ul { padding-inline-start: var(--space-20); }
+  .deletion li small { display: block; color: var(--text-secondary); }
+}

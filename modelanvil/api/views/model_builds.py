@@ -10,6 +10,7 @@ from rest_framework.response import Response
 from rest_framework.views import APIView
 
 from modelanvil.builds import blind_test, examples, fixed_tests, history, homes, next_version, notices, own_data, pipeline, removal, sent, teachers
+from modelanvil.api.views.removals import progress
 from modelanvil.builds.models import ACTIVE, BuiltModel, ModelBuild
 from modelanvil.core.models import Deletion, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
@@ -521,7 +522,3 @@ class ModelBuildDeletion(APIView):
     @staticmethod
     def begun(build_id):
         return Deletion.objects.filter(kind=removal.KIND, target=build_id, project_id=get_active_project()).first()
-
-
-def progress(found):
-    return {'state': found.state, 'files_left': len(found.files), 'error': bool(found.error), 'summary': found.summary}

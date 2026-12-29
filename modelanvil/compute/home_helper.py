@@ -48,6 +48,7 @@ from modelanvil.compute import home_protocol as protocol
 EVENT_PREFIX = '@@modelanvil '
 MAX_UPLOAD_BYTES = 64 * 1024**3
 MAX_JSON_BYTES = 4 * 1024**2
+CACHE_CHECK_SECONDS = 3600  # a helper can stay on for months, so old files are looked for while it runs
 IDLE_JOB_SECONDS = 15 * 60  # stop a job nobody has asked about for this long
 CACHE_DAYS = 14
 OBSERVE_SECONDS = 60
@@ -308,6 +309,34 @@ class Helper:
             with contextlib.suppress(OSError):
                 if path.stat().st_atime < cutoff and path.stat().st_mtime < cutoff:
                     path.unlink()
+        self._cache_checked = time.monotonic()
+        self._save_users({sha: users for sha, users in self._users().items() if self._file_path(sha).is_file()})
+
+    def _users(self) -> dict[str, list[str]]:
+        """Which paired computers sent or asked for each file. Two can share one, because files are named by what is in them."""
+        try:
+            return json.loads((self.root / 'file-users.json').read_text())
+        except (FileNotFoundError, ValueError):
+            return {}
+
+    def _save_users(self, users):
+        _write_private(self.root / 'file-users.json', json.dumps(users).encode())
+
+    def use_file(self, sha: str, client_id: str):
+        with self.lock:
+            users = self._users()
+            if client_id not in users.get(sha, ()):
+                self._save_users({**users, sha: [*users.get(sha, ()), client_id]})
+
+    def _forget_files(self, client_id: str):
+        """Remove the files only this computer used. One from before users were written down goes with the last computer."""
+        paired = {row['client_id'] for row in self._paired()}
+        users = {sha: [name for name in names if name in paired and name != client_id] for sha, names in self._users().items()}
+        for path in self.files.iterdir():
+            if not (users[path.name] if path.name in users else paired):
+                with contextlib.suppress(OSError):
+                    path.unlink()
+        self._save_users({sha: names for sha, names in users.items() if names})
 
     # ------------------------------------------------------------------ pairing and auth
 
@@ -350,6 +379,7 @@ class Helper:
             if self.job and self.job.client_id == client_id:
                 self.job.remove()
                 self.job = None
+            self._forget_files(client_id)
             self.write_state()
 
     # ------------------------------------------------------------------ status
@@ -513,6 +543,8 @@ class Helper:
                 self.rotate_code()
             if self.job and not self.job.done and time.monotonic() - self.job.touched > IDLE_JOB_SECONDS:
                 self.job.stop()  # the computer that started it is gone
+            if time.monotonic() - self._cache_checked > CACHE_CHECK_SECONDS:
+                self._clean_cache()
             if time.time() >= self.code_expires:
                 self.rotate_code()
             elif time.monotonic() - self._state_written > 5:
@@ -571,12 +603,15 @@ class Handler(BaseHTTPRequestHandler):
         if len(parts) == 2 and parts[0] == 'files':
             if method == 'HEAD':
                 exists = helper.has_file(parts[1])
+                if exists:
+                    helper.use_file(parts[1], client['client_id'])
                 self.send_response(HTTPStatus.OK if exists else HTTPStatus.NOT_FOUND)
                 self.send_header('Content-Length', '0')
                 self.end_headers()
                 return None
             if method == 'PUT':
                 helper.store_file(parts[1], self.rfile, int(self.headers.get('Content-Length') or -1))
+                helper.use_file(parts[1], client['client_id'])
                 return self._send(HTTPStatus.CREATED, {'stored': parts[1]})
         if method == 'POST' and parts == ['jobs']:
             return self._send(HTTPStatus.CREATED, helper.start_job(client, self._json()))

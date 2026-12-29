@@ -27,14 +27,6 @@
   .build-speed { margin: 0; font-size: var(--type-14); }
   .build-teacher { margin: 0; font-size: var(--type-13); }
   .build-delete { padding-top: var(--space-12); border-top: 1px solid var(--border); }
-  .delete-build { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-16); overflow-wrap: anywhere; }
-  .delete-build section, .delete-build ul { display: grid; gap: var(--space-8); }
-  .delete-build h3 { margin: 0; font-size: var(--type-14); font-weight: var(--weight-strong); }
-  .delete-build p, .delete-build ul { margin: 0; }
-  .delete-build p > button { display: flex; margin-block-start: var(--space-8); }
-  .delete-build button { white-space: normal; text-align: start; }
-  .delete-build ul { padding-inline-start: var(--space-20); }
-  .delete-build li small { display: block; color: var(--text-secondary); }
   .build-sent { display: grid; gap: var(--space-8); padding-top: var(--space-12); border-top: 1px solid var(--border); font-size: var(--type-13); overflow-wrap: anywhere; }
   .build-sent h4, .build-sent h5, .build-sent p { margin: 0; }
   .build-sent h4 { font-size: var(--type-16); }

@@ -46,7 +46,7 @@ PARTS = {'artifacts.DatasetRevision': ('dataset',), 'artifacts.TransferSession':
          'runners.EvaluationCaseResult': ('run',), 'runners.EvaluationMetric': ('run',), 'core.ImprovementDecision': ('evaluation', 'training'),
          'runners.InferenceRequest': ('model_version',), 'runners.ChatComparison': ('first_request', 'second_request'),
          'runners.ExchangeListing': ('model_version',), 'runners.ScoreCheck': ('listing',), 'runners.EvaluationSuiteVersion': (),
-         'agent_access.AgentGrant': ()}
+         'agent_access.AgentGrant': (), 'runners.ChatReplyRating': ('conversation',)}
 
 # Records that say what happened or belong to the person's own use of something. They may name what was deleted and stay
 # as they are; none of them needs it to keep working. ``when`` narrows this down to the rows that are finished.
@@ -65,12 +65,54 @@ CAME_FROM = {'builds.ModelBuild': (Q(status__in=('completed', 'cancelled')), ('p
 # Saved answers to repeated requests and messages between services: copies, removed when they name what is deleted.
 COPIES = ('core.IdempotencyKey', 'jobs.OutboxEvent')
 
-# The order that satisfies every protected relation: what points at something goes before it.
-ORDER = ('builds.ModelBuild', 'artifacts.LineageEdge', 'artifacts.WorkerArtifactGrant', 'artifacts.TransferSession', 'core.ImprovementDecision',
-         'runners.ScoreCheck', 'runners.ExchangeListing', 'runners.ChatComparison', 'runners.InferenceRequest', 'runners.EvaluationCaseResult',
-         'runners.EvaluationMetric', 'runners.EvaluationRun', 'annotation.ApplicationFeedback', 'runners.TrainingCheckpoint', 'runners.TrainingRun',
-         'runners.ModelVersion', 'runners.Model', 'runners.EvaluationSuiteVersion', 'runners.EvaluationSuite', 'artifacts.DatasetRevision',
-         'artifacts.Dataset', 'jobs.JobAttempt', 'jobs.Job', 'artifacts.Artifact', 'identity.ApiKey')
+# Columns that hold the number of a dataset version without a relation.
+NUMBERED = {'builds.ModelBuild': 'dataset_revision', 'runners.ImprovementCycle': 'dataset_revision'}
+
+# These two protect each other, so they let go before either is deleted.
+LET_GO = {'runners.TrainingRun': ('recovery_parent', 'recovery_checkpoint')}
+
+
+@lru_cache(maxsize=None)
+def order() -> tuple[str, ...]:
+    """Every table, with what points at something before it, so that no protected relation is in the way."""
+    points: dict[str, set] = {}
+    for table in apps.get_models():
+        points[table._meta.label] = {item.related_model._meta.label for item in table._meta.concrete_fields
+                                     if item.is_relation and item.remote_field.on_delete is not models.SET_NULL
+                                     and item.name not in LET_GO.get(table._meta.label, ())} - {table._meta.label}
+    found: list[str] = []
+    while points:
+        free = sorted(set(points) - set().union(*points.values()))
+        if not free:
+            raise RuntimeError(f'These tables protect each other: {sorted(points)}.')
+        found += free
+        for label in free:
+            del points[label]
+    return tuple(found)
+
+
+def delete_rows(gone: dict[str, set]) -> Counter:
+    """Delete these records of any tables. Call it inside a transaction."""
+    for label, names in LET_GO.items():
+        for part in _parts(sorted(gone.get(label, ()), key=str)):
+            rows(label).filter(pk__in=part).update(**dict.fromkeys(names))
+    for label, name in NUMBERED.items():
+        for part in _parts(sorted(gone.get('artifacts.DatasetRevision', ()))):
+            rows(label).filter(**{f'{name}__in': part}).update(**{name: None})
+    counts: Counter = Counter()
+    for label in order():
+        for part in _parts(sorted(gone.get(label, ()), key=str)):
+            rows(label).filter(pk__in=part).delete()
+        counts[label] = len(gone.get(label, ()))
+    return counts
+
+
+def unshared(tenant, files) -> list[str]:
+    """The files no record points at any more. A file two records point at stays until the last one is gone."""
+    left: set[str] = set()
+    for part in _parts(list(files)):
+        left |= set(rows('artifacts.Artifact').filter(tenant_id=tenant, object_key__in=part).values_list('object_key', flat=True))
+    return [key for key in files if key not in left]
 
 
 class Refused(ValueError):
@@ -163,9 +205,10 @@ def _naming(label: str, columns, tenant, needles):
 class Plan:
     """What goes, what stays and why, worked out from the units a kind of deletion proposes."""
 
-    def __init__(self, tenant, units: list[Unit], *, ignore=frozenset()):
-        """``ignore`` are (table, pk) pairs that name a unit without needing it."""
-        self.tenant, self.units, self.ignore = tenant, units, ignore
+    def __init__(self, tenant, units: list[Unit], *, ignore=frozenset(), needing=()):
+        """``ignore`` are (table, pk) pairs that name a unit without needing it. ``needing`` are tables of ``HISTORY`` that do need what
+        they name here: a chat works without the model it was with, but not without its picture."""
+        self.tenant, self.units, self.ignore, self.needing = tenant, units, ignore, needing
         for unit in units:
             unit.expand()
             _add_files(tenant, unit)
@@ -186,10 +229,13 @@ class Plan:
                             if name in only_say:
                                 found = found.exclude(when)
                         users[index] |= {(related, pk) for pk in found.values_list('pk', flat=True)}
+            versions = unit.records.get('artifacts.DatasetRevision')
+            for label, name in NUMBERED.items() if versions else ():
+                users[index] |= {(label, pk) for pk in rows(label).filter(**{f'{name}__in': versions}).exclude(pk__in=self._finished(label)).values_list('pk', flat=True)}
         named = {needle: index for index, unit in enumerate(self.units) for needle in unit.ids}
         needles = sorted(named)
         for label, columns in _text_columns().items():
-            if label in HISTORY and HISTORY[label] == Q():
+            if label in HISTORY and HISTORY[label] == Q() and label not in self.needing:
                 continue
             when, only_say = CAME_FROM.get(label, (Q(), ()))
             looks = [(columns, ~when), (tuple(name for name in columns if name not in only_say), when)] if only_say else [(columns, Q())]
@@ -215,7 +261,7 @@ class Plan:
     def _finished(self, label):
         """The rows of a table that only say what happened."""
         when = HISTORY.get(label)
-        if when is None:
+        if when is None or label in self.needing:
             return ()
         return rows(label).filter(when).values('pk')
 
@@ -250,21 +296,10 @@ class Plan:
         for unit in self.going:
             for label, pks in unit.records.items():
                 gone[label] |= pks
-        unknown = {label for label, pks in gone.items() if pks} - set(ORDER)
-        if unknown:
-            raise RuntimeError(f'No order to delete {sorted(unknown)} in.')
         files = _keys(self.file_rows())
-        # A run that carried on from another one protects it, so the two let go of each other first.
-        rows('runners.TrainingRun').filter(pk__in=gone['runners.TrainingRun']).update(recovery_parent=None, recovery_checkpoint=None)
-        counts: Counter = Counter()
-        for label in ORDER:
-            for part in _parts(sorted(gone[label], key=str)):
-                rows(label).filter(pk__in=part).delete()
-            counts[label] = len(gone[label])
+        counts = delete_rows(gone)
         self._remove_copies()
-        # A file two records point at stays until the last one is gone.
-        left = set(rows('artifacts.Artifact').filter(tenant_id=self.tenant, object_key__in=files).values_list('object_key', flat=True))
-        return [key for key in files if key not in left], counts
+        return unshared(self.tenant, files), counts
 
     def _remove_copies(self) -> None:
         needles = sorted({needle for unit in self.going for needle in unit.ids})
@@ -305,17 +340,33 @@ def _keys(artifacts) -> list[str]:
     return sorted(keys)
 
 
+def _model_name(row) -> str:
+    from modelanvil.builds.names import display_name
+    return display_name(row)
+
+
 # What the person is told uses something. The screen has the words for each kind; a kind it does not know reads as "another record".
 WHO: dict[str, tuple[str, Callable[[Any], str]]] = {
     'builds.ModelBuild': ('build', lambda row: f'{row.model.name} {row.version}'), 'runners.ModelDeployment': ('deployment', lambda row: row.name),
-    'runners.TrainingRun': ('training', lambda row: f'{row.created_at:%Y-%m-%d %H:%M}'), 'runners.ModelVersion': ('model', lambda row: row.model.name),
+    'runners.TrainingRun': ('training', lambda row: f'{row.created_at:%Y-%m-%d %H:%M}'), 'runners.ModelVersion': ('model', _model_name),
     'artifacts.DatasetRevision': ('dataset', lambda row: row.dataset.name), 'artifacts.Dataset': ('dataset', lambda row: row.name),
-    'runners.EvaluationRun': ('evaluation', lambda row: row.suite_version.suite.name), 'annotation.ApplicationFeedback': ('app_feedback', lambda row: ''),
+    'runners.ChatConversation': ('chat', lambda row: row.title), 'runners.EvaluationRun': ('evaluation', lambda row: row.suite_version.suite.name), 'annotation.ApplicationFeedback': ('app_feedback', lambda row: ''),
     'rag.ResearchSession': ('research', lambda row: row.title), 'rag.RAGGeneration': ('research', lambda row: ''), 'data.RecipeRun': ('recipe', lambda row: ''),
     'runners.ExchangeAdoption': ('shared', lambda row: ''),  'releases.ReleaseVersion': ('release', lambda row: row.release.name), 'annotation.LabelingCampaign': ('labeling', lambda row: row.name)}
 
 
+def owner_of(label: str, pk, known) -> tuple[str, Any]:
+    """A part speaks for the record it belongs to: a checkpoint names the data its training used."""
+    while label not in known:
+        found = next(((name, value) for name in PARTS.get(label, ()) if (value := rows(label).filter(pk=pk).values_list(name, flat=True).first())), None)
+        if found is None:
+            break
+        label, pk = model(label)._meta.get_field(found[0]).related_model._meta.label, found[1]
+    return label, pk
+
+
 def describe(label: str, pk) -> tuple[str, str]:
+    label, pk = owner_of(label, pk, WHO)
     kind, name = WHO.get(label, ('record', lambda row: str(row._meta.verbose_name)))
     row = rows(label).filter(pk=pk).first()
     return kind, name(row) if row else ''
@@ -331,20 +382,33 @@ class Kind:
 
 
 def kinds() -> dict[str, Kind]:
-    from modelanvil.builds import removal
-    return {'model_build': Kind(removal.stop, removal.remove)}
+    from modelanvil.artifacts import removal as data
+    from modelanvil.builds import removal as builds
+    from modelanvil.identity import removal as projects
+    from modelanvil.runners import chat_removal as chats
+    return {'model_build': Kind(builds.stop, builds.remove), 'dataset': Kind(data.stop_dataset, data.remove_dataset), 'file': Kind(data.stop_file, data.remove_file),
+            'conversation': Kind(chats.stop, chats.remove), 'project': Kind(projects.stop, projects.remove)}
 
 
-def start(kind: str, target, project, options: dict) -> Deletion:
+def start(kind: str, target, project, options: dict, *, tenant=None) -> Deletion:
     """Write the deletion down, or take up one that was refused before."""
     deletion, new = Deletion.all_objects.select_for_update().get_or_create(
-        tenant_id=project.tenant_id, kind=kind, target=target, defaults={'project': project, 'options': options})
+        tenant_id=tenant or project.tenant_id, kind=kind, target=target, defaults={'project': project, 'options': options})
     if not new:
         Deletion.all_objects.filter(pk=deletion.pk).update(next_at=timezone.now(), error='')
         if deletion.state == Deletion.State.REFUSED:
             Deletion.all_objects.filter(pk=deletion.pk).update(state=Deletion.State.STOPPING, options=options, summary={})
         deletion.refresh_from_db()
     return deletion
+
+
+def carry_out(kind: str, target, project, options: dict | None = None, *, tenant=None) -> Deletion:
+    """Delete something small at once. Files a stop leaves are removed by the clean-up service."""
+    with transaction.atomic():
+        found = start(kind, target, project, options or {}, tenant=tenant)
+    run(found.pk)
+    found.refresh_from_db()
+    return found
 
 
 def open_ones():

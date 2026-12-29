@@ -229,7 +229,7 @@
   [data-ui="inspector"] > footer { display: flex; flex-wrap: wrap; gap: var(--space-8); padding: var(--space-12) var(--space-16); border-top: 1px solid var(--border); }
 
   /* Dialog and menu */
-  [data-ui="dialog"] { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius-overlay); background: var(--surface); color: var(--text); box-shadow: var(--shadow-overlay); overflow: auto; }
+  [data-ui="dialog"] { width: min(560px, calc(100% - 32px)); max-height: calc(100dvh - 32px); padding: 0; border: 1px solid var(--border); border-radius: var(--radius-overlay); background: var(--surface); color: var(--text); box-shadow: var(--shadow-overlay); overflow: auto; text-align: start; white-space: normal; }
   [data-ui="dialog"][data-size="lg"] { width: min(800px, calc(100% - 32px)); }
   [data-ui="dialog"][open] { animation: dialog-in var(--duration) var(--ease-out); }
   [data-ui="dialog"]::backdrop { background: var(--backdrop); backdrop-filter: blur(3px); }

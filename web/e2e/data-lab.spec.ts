@@ -25,6 +25,23 @@ test.describe('Data Lab', () => {
     await expect(page).toHaveURL(/#resources\//);
   });
 
+  test('a dataset is deleted after its list was shown', async ({ page }) => {
+    await page.getByLabel('Dataset name').fill('Old tickets');
+    await page.getByLabel('Source file').setInputFiles(fixture('support-answers.jsonl'));
+    await page.getByRole('button', { name: 'Preview examples' }).click();
+    await page.getByRole('button', { name: 'Prepare dataset' }).click();
+    await expect(page.getByText('Dataset version 1 published')).toBeVisible({ timeout: 30_000 });
+
+    await page.getByRole('button', { name: 'Delete the dataset Old tickets' }).click();
+    const dialog = page.getByRole('dialog');
+    await expect(dialog.getByText('Versions: 1')).toBeVisible();
+    await expect(dialog.getByText('Rows in all versions: 24')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Delete for good' }).click();
+    await expect(dialog.getByRole('heading', { name: 'Deleted', exact: true })).toBeVisible({ timeout: 30_000 });
+    await dialog.getByRole('button', { name: 'Close' }).last().click();
+    await expect(page.getByRole('button', { name: 'Delete the dataset Old tickets' })).toHaveCount(0);
+  });
+
   test('a malformed file is refused with a repair message', async ({ page }) => {
     await page.getByLabel('Dataset name').fill('Broken rows');
     await page.getByLabel('Source file').setInputFiles({ name: 'broken.jsonl', mimeType: 'application/jsonl', buffer: Buffer.from('{"messages": [\nnot json at all\n') });
