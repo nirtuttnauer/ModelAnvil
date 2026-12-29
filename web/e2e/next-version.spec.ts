@@ -20,7 +20,9 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
 
   // The app: one key and one model name from here to the end.
   const ask = async (message: string) => {
-    const reply = await api<{ id: string; choices: { message: { content: string } }[] }>(page, 'POST', '/api/v1/inference/chat/completions', { model: name, messages: [{ role: 'user', content: message }] });
+    let reply!: { id: string; choices: { message: { content: string } }[] };
+    // This computer answers one request at a time and tells apps to try again; another test may be asking.
+    await expect(async () => { reply = await api(page, 'POST', '/api/v1/inference/chat/completions', { model: name, messages: [{ role: 'user', content: message }] }); }).toPass({ timeout: 20_000 });
     return { id: reply.id, answer: reply.choices[0].message.content };
   };
   const wrong: { message: string; right: string; before: string }[] = [];
@@ -76,7 +78,7 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   // Home says the same, before and after the choice. Staying with version 1 takes the notice away at once.
   const home = async (version: number, says: RegExp) => {
     await page.goto('/#overview');
-    await expect(page.getByRole('region', { name: 'Overnight builds' }).getByRole('listitem').filter({ hasText: `version ${version}` })).toContainText(says);
+    await expect(page.getByRole('region', { name: 'Overnight builds' }).getByRole('listitem').filter({ hasText: `${name}, version ${version}` })).toContainText(says);
   };
   await home(2, /waiting for your choice/);
   await page.goto(`/#model/${model.id}?version=2`);
