@@ -6,7 +6,7 @@ from rest_framework.response import Response
 
 from modelanvil.api.views.model_workspace import MAX_CHAT_EXAMPLES, MAX_TEST_CASES, MAX_TEST_SETS, selected_project
 from modelanvil.api.views.registries import TenantScopedViewSet
-from modelanvil.builds import corrections
+from modelanvil.builds import corrections, names
 from modelanvil.core.models import record_audit
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.identity.models import get_accessible_queryset
@@ -18,10 +18,18 @@ from modelanvil.runners.models import ConversationTestSet, FailureReport, ModelD
 class FailureSerializer(serializers.ModelSerializer):
     model_version_id = serializers.UUIDField(source='model_version.model_version_id', read_only=True, allow_null=True)
     completion_id = serializers.SerializerMethodField()
+    display_name = serializers.SerializerMethodField(help_text='The model that gave the reply, as people know it: its name and version.')
+    built_version = serializers.SerializerMethodField()
     answers = serializers.SerializerMethodField(help_text='For a model that sorts: its labels, and the one it gave (null when the reply is none of them). Null for other models.')
 
     def get_completion_id(self, row):
         return f'chatcmpl-{row.request_id.hex}' if row.request_id else None
+
+    def get_display_name(self, row) -> str:
+        return names.display_name(row.model_version) or row.model_name
+
+    def get_built_version(self, row) -> dict | None:
+        return names.built(row.model_version)
 
     def get_answers(self, row):
         found = self.context['view'].builds_behind
@@ -31,7 +39,7 @@ class FailureSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = FailureReport
-        fields = ['failure_id', 'deployment_name', 'model_version_id', 'model_name', 'completion_id', 'verified', 'source',
+        fields = ['failure_id', 'deployment_name', 'model_version_id', 'model_name', 'display_name', 'built_version', 'completion_id', 'verified', 'source',
                   'reason', 'note', 'messages', 'reply', 'answers', 'status', 'outcome', 'created_at', 'updated_at', 'expires_at']
         read_only_fields = fields
 
@@ -41,7 +49,7 @@ REPORT_FIELDS = {'deployment', 'model', 'completion_id', 'messages', 'reply', 'r
 
 class FailureViewSet(TenantScopedViewSet):
     """Bad answers from your models. Apps report them; you fix each one into training data or a test."""
-    queryset = FailureReport.objects.select_related('model_version', 'deployment')
+    queryset = FailureReport.objects.select_related('model_version__model', 'deployment')
     serializer_class = FailureSerializer
     lookup_field = 'failure_id'
     http_method_names = ['get', 'post', 'head', 'options']
@@ -53,6 +61,7 @@ class FailureViewSet(TenantScopedViewSet):
     def paginate_queryset(self, queryset):
         rows = super().paginate_queryset(queryset)
         if rows:
+            names.fill([row.model_version for row in rows])
             self.builds_behind = {**{row.pk: None for row in rows}, **corrections.builds_for(rows)}
         return rows
 

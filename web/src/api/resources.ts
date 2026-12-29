@@ -1,3 +1,4 @@
+import type { BuiltVersionName } from './model-names.ts';
 import { apiDownloadJsonl, apiPage, apiRequest, nextPagePath, type ApiPage } from './client.ts';
 
 export async function allResources<T>(path: string, token: string, signal?: AbortSignal, scope: 'project' | 'organization' = 'project'): Promise<T[]> {
@@ -50,7 +51,7 @@ export interface ModelCapabilities {
   /** Pinned-source role for learning from a bigger model while fine-tuning. */
   distillation?: 'teacher' | 'student' | null;
 }
-export interface RegisteredModel { id: number; model_version_id: string; model_name: string; revision_no: number; state: string; capabilities?: ModelCapabilities }
+export interface RegisteredModel { id: number; model_version_id: string; model_name: string; built_version?: BuiltVersionName | null; revision_no: number; state: string; capabilities?: ModelCapabilities }
 
 export interface Project {
   id: string;
@@ -85,6 +86,7 @@ export interface RegisteredModelVersion {
   model_version_id: string;
   model: number;
   model_name: string;
+  built_version?: BuiltVersionName | null;
   revision_no: number;
   architecture_ref: string;
   tokenizer: number;

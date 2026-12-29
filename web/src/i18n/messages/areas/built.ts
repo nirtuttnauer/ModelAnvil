@@ -2,6 +2,10 @@ import type { Rows } from './column.ts';
 
 /** Models people built: the page of one model, its versions, and their part of the Models page. [English, Hebrew, Spanish, German] */
 export const built = {
+  'built.rename': ['Rename', 'שינוי שם', 'Cambiar nombre', 'Umbenennen'],
+  'built.rename.label': ['Name of the model', 'שם המודל', 'Nombre del modelo', 'Name des Modells'],
+  'built.rename.hint': ['Changes what people see here. Apps keep calling "{name}", so nothing in them has to change.', 'משנה את מה שאנשים רואים כאן. אפליקציות ממשיכות לקרוא ל-"{name}", כך שלא צריך לשנות בהן דבר.', 'Cambia lo que se ve aquí. Las apps siguen llamando a "{name}", así que no hay que cambiar nada en ellas.', 'Ändert, was hier zu sehen ist. Apps rufen weiterhin „{name}“ auf, in ihnen muss nichts geändert werden.'],
+  'built.rename.save': ['Save name', 'שמירת השם', 'Guardar nombre', 'Namen speichern'],
   'built.title': ['Models you built', 'מודלים שבניתם', 'Modelos que has creado', 'Von Ihnen gebaute Modelle'],
   'built.intro': ['Each has one page with its results, versions and what your apps get.', 'לכל מודל יש עמוד אחד עם התוצאות, הגרסאות ומה שהאפליקציות שלכם מקבלות.', 'Cada uno tiene una página con sus resultados, sus versiones y lo que reciben tus apps.', 'Jedes hat eine Seite mit Ergebnissen, Versionen und dem, was Ihre Apps bekommen.'],
   'built.others': ['Downloaded and other models', 'מודלים שהורדו ומודלים אחרים', 'Modelos descargados y otros', 'Heruntergeladene und andere Modelle'],

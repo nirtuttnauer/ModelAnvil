@@ -1,3 +1,4 @@
+import { shownModel } from '../api/model-names';
 import { Identifier } from '../components/shared/Identifier';
 import { Button, Checkbox, Disclosure, FileInput, KeyValueList, LinkButton, MultilineControl, Notice, Section, Select, StatusBadge, TextControl } from '../components/ui';
 import { useEffect, useRef, useState } from 'react';
@@ -200,7 +201,7 @@ export function RecipesPage({token,refreshKey}: {token:string;refreshKey?:number
       <Disclosure summary={t('rec.execution')} variant="card">
         <fieldset disabled={busy} className="recipe-step">
           <div data-ui="field-grid">
-            {needsModel && <><Select label={t('rec.generator')} value={model} onChange={e => {setModel(e.target.value);setPreview('');setReviewed(false);}}><option value="">{t('rec.selectLocal')}</option>{models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select><Select label={t('rec.device')} value={device} onChange={e => {setDevice(e.target.value);setPreview('');setReviewed(false);}} options={[{ value: 'mps:0', label: t('rec.appleGpu') }, { value: 'cpu', label: 'CPU' }, { value: 'mlx:0', label: 'MLX Metal' }]} /></>}
+            {needsModel && <><Select label={t('rec.generator')} value={model} onChange={e => {setModel(e.target.value);setPreview('');setReviewed(false);}}><option value="">{t('rec.selectLocal')}</option>{models.map(m => <option key={m.id} value={m.id}>{shownModel(m)}</option>)}</Select><Select label={t('rec.device')} value={device} onChange={e => {setDevice(e.target.value);setPreview('');setReviewed(false);}} options={[{ value: 'mps:0', label: t('rec.appleGpu') }, { value: 'cpu', label: 'CPU' }, { value: 'mlx:0', label: 'MLX Metal' }]} /></>}
             <Select label={t('rec.pool')} value={pool} onChange={e => setPool(e.target.value)}><option value="">{t('jobs.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
             <Select label={t('rec.quota')} value={policy} onChange={e => setPolicy(e.target.value)}><option value="">{t('rec.selectQuota')}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
             <div data-span="full"><Select label={t('rec.protected')} hint={t('rec.protectedHint')} multiple value={protectedSources} onChange={e => {setProtectedSources([...e.target.selectedOptions].map(o => o.value));setPreview('');setReviewed(false);}}>{protectedOptions.map((a, index) => <option key={a.artifact_id} value={a.artifact_id}>{t('rec.sourceN', { kind: a.metadata.kind || t('rec.canonical'), n: String(index + 1) })}</option>)}</Select></div>

@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { GraduationCap, Radio } from 'lucide-react';
 import { Badge, Button, CommandLine, Checkbox, Disclosure, LinkButton, MultilineControl, Notice, Section, Stat, StatRow } from '../ui';
@@ -49,6 +50,7 @@ export function TrafficCapture({ token }: { token: string }) {
   const baseUrl = inferenceBaseUrl(window.location.origin);
   const changed = settings && (draft.enabled !== settings.enabled || draft.model_ids.join() !== settings.model_ids.join());
   const recordedModel = models.find(m => draft.model_ids.includes(m.id)) ?? models[0];
+  const nameOf = (row: CapturedExchange) => { const found = models.find(m => m.id === row.model_ref); return found && !found.deployment ? shownModel(found) : shownModel(row); };
   const kept = settings?.counts.kept ?? 0;
 
   return <Section title="Learn from your app's traffic" description="Send your app's requests through ModelAnvil to the model you use today. Its replies are recorded here, and the good ones become training examples for your small model.">
@@ -56,7 +58,7 @@ export function TrafficCapture({ token }: { token: string }) {
       <Checkbox label="Record replies from the selected models" checked={draft.enabled} onChange={e => setDraft(d => ({ ...d, enabled: e.target.checked }))} disabled={!!busy} />
       <fieldset className="capture-models" disabled={!!busy}>
         <legend>Models to record</legend>
-        {models.length ? models.map(m => <Checkbox key={m.id} label={m.name} checked={draft.model_ids.includes(m.id)} onChange={() => setDraft(d => ({ ...d, model_ids: toggle(d.model_ids, m.id) }))} />)
+        {models.length ? models.map(m => <Checkbox key={m.id} label={m.deployment ? m.name : shownModel(m)} checked={draft.model_ids.includes(m.id)} onChange={() => setDraft(d => ({ ...d, model_ids: toggle(d.model_ids, m.id) }))} />)
           : <p className="muted">No chat models yet. Connect a provider or download a model first.</p>}
         <small className="muted">Usually the hosted model your app calls today. Requests sent with the header <code>X-ModelAnvil-Capture: off</code> are never recorded.</small>
       </fieldset>
@@ -85,7 +87,7 @@ export function TrafficCapture({ token }: { token: string }) {
       <ol className="capture-list">{rows.map(row => {
         const editing = row.exchange_id in edits;
         return <li key={row.exchange_id} className="capture-item">
-          <div className="capture-meta"><Badge tone="info">{row.model_name || 'Model'}</Badge>
+          <div className="capture-meta"><Badge tone="info">{nameOf(row) || 'Model'}</Badge>
             {hasSystemPrompt(row.messages) && <small className="muted">With system prompt</small>}
             {row.elapsed_seconds != null && <small className="muted">{row.elapsed_seconds.toFixed(1)} s</small>}
             <small className="muted">{new Date(row.created_at).toLocaleString()}</small></div>

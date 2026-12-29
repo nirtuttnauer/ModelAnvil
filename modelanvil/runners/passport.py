@@ -26,6 +26,7 @@ from typing import Any
 from django.conf import settings
 from django.utils import timezone
 
+from modelanvil.builds import names
 from modelanvil.core.decision_report import DECISIVE_CASES
 
 SCHEMA = 'modelanvil.passport/v2'  # v2 adds build_test, the blind test of the build that made the model
@@ -206,6 +207,8 @@ def _version_ref(version) -> dict[str, Any] | None:
     return {
         'id': str(version.model_version_id),
         'name': version.model.name,
+        # What people call it. Read when the passport is issued: renaming the model later leaves a signed passport as it is.
+        'display_name': names.display_name(version),
         'version': version.revision_no,
         'architecture': version.architecture_ref or None,
         'parameters': version.parameters_count,
@@ -236,6 +239,7 @@ def lineage(run) -> list[dict[str, Any]]:
         output = current.output_model_version
         chain.append({
             'model': f'{output.model.name} r{output.revision_no}' if output else None,
+            'display_name': names.display_name(output) or None,
             'model_id': str(output.model_version_id) if output else None,
             'trained_by_run': key,
             'method': current.recipe_type,
@@ -385,6 +389,7 @@ def _evaluations(output) -> list[dict[str, Any]]:
             'suite_version': evaluation.suite_version.revision_no if evaluation.suite_version_id else None,
             'scorer': evaluation.suite_version.scorer_type if evaluation.suite_version_id else None,
             'baseline': f'{baseline.model.name} r{baseline.revision_no}' if baseline else None,
+            'baseline_display_name': names.display_name(baseline) or None,
             'completed_at': _iso(evaluation.completed_at),
             'metrics': [{'key': m.key, 'slice': m.slice_name, 'value': _num(m.value), 'cases': m.sample_count,
                          'interval': m.uncertainty_interval or None} for m in evaluation.metrics.all()],
@@ -640,6 +645,7 @@ def markdown(passport: dict[str, Any]) -> str:
     """A README-style model card for the passport, with the digest so readers can match it to the JSON."""
     model = passport['model']
     training = passport.get('training') or {}
+    shown = model.get('display_name') or model['name']  # passports from before 0.5 have no display name
     lines = [
         '---',
         f"license: {model.get('license') or 'unknown'}",
@@ -647,8 +653,9 @@ def markdown(passport: dict[str, Any]) -> str:
         'tags: [modelanvil, small-language-model]',
         '---',
         '',
-        f"# {model['name']} · version {model['version']}",
+        f"# {_md(shown)}" if shown != model['name'] else f"# {model['name']} · version {model['version']}",
         '',
+        *([f"Technical name: `{model['name']}`, version {model['version']}.", ''] if shown != model['name'] else []),
     ]
     if model.get('description'):
         lines += [model['description'], '']

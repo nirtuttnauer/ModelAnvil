@@ -1,3 +1,4 @@
+import { shownRevision, type BuiltVersionName } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { allResources } from '../../api/resources';
 import { apiRequest, errorMessage } from '../../api/client';
@@ -6,7 +7,7 @@ import { EmptyState, Feedback } from '../shared/Feedback';
 import { Identifier } from '../shared/Identifier';
 interface Policy { enabled: boolean; collect_content: boolean; retention_days: number; privacy_maximum_days: number; can_administer: boolean }
 interface Receipt { feedback_id: string; model_version_id: string; application: string; application_version: string; source_id: string; source_group_id: string; verdict: string; rubric: string; evaluation_role: string; content_collected: boolean; campaign_id?: string; review_state: string; cleanup_pending: boolean; expires_at: string }
-interface Model { model_version_id: string; model_name: string; revision_no: number }
+interface Model { model_version_id: string; model_name: string; built_version?: BuiltVersionName | null; revision_no: number }
 export function ApplicationFeedback({ token, refreshKey, reviewOnly, onReview, onDeleted }: { token: string; refreshKey: number; reviewOnly: boolean; onReview: (id: string) => void; onDeleted: (campaignId?: string) => void }) {
   const [policy, setPolicy] = useState<Policy | null>(null), [receipts, setReceipts] = useState<Receipt[]>([]), [models, setModels] = useState<Model[]>([]);
   const [error, setError] = useState(''), [notice, setNotice] = useState(''), [busy, setBusy] = useState(false), [loading, setLoading] = useState(true), [retry, setRetry] = useState(0);
@@ -57,7 +58,7 @@ export function ApplicationFeedback({ token, refreshKey, reviewOnly, onReview, o
           <TextControl label="Application name" required maxLength={128} value={application} onChange={e => setApplication(e.target.value)} />
           <TextControl label="Application version" required maxLength={128} value={version} onChange={e => setVersion(e.target.value)} />
           <TextControl label="Application event ID" required maxLength={128} value={eventId} onChange={e => setEventId(e.target.value)} hint="Reuse the same ID when retrying the same event." />
-          <Select label="Original model version" required value={model} onChange={e => setModel(e.target.value)}><option value="">Choose the actual application model</option>{models.map(m => <option key={m.model_version_id} value={m.model_version_id}>{m.model_name} · r{m.revision_no}</option>)}</Select>
+          <Select label="Original model version" required value={model} onChange={e => setModel(e.target.value)}><option value="">Choose the actual application model</option>{models.map(m => <option key={m.model_version_id} value={m.model_version_id}>{shownRevision(m)}</option>)}</Select>
           <TextControl label="Pseudonymous source ID" required maxLength={128} value={source} onChange={e => setSource(e.target.value)} />
           <TextControl label="Related source group" required maxLength={128} value={group} onChange={e => setGroup(e.target.value)} />
           <div data-span="full"><MultilineControl label="Rubric or feedback rule" required rows={3} maxLength={2000} value={rubric} onChange={e => setRubric(e.target.value)} /></div>

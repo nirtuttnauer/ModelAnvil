@@ -7,6 +7,7 @@
   .model-head > div > a { margin-inline-start: auto; }
   .model-head h2 { margin: 0; font-size: var(--type-24); letter-spacing: var(--tracking-display); overflow-wrap: anywhere; }
   .model-head p { margin: 0; max-width: 72ch; }
+  .model-rename { flex-basis: 100%; display: grid; gap: var(--space-8); max-width: 48ch; }
   .model-current { margin: 0; max-width: 72ch; }
   .model-try { display: grid; gap: var(--space-12); max-width: 72ch; }
   .model-answer { display: flex; flex-wrap: wrap; align-items: baseline; gap: var(--space-8) var(--space-12); padding: var(--space-12) var(--space-16); border: 1px solid var(--border); border-radius: var(--radius-control); }

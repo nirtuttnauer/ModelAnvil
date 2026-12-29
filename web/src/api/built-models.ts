@@ -30,6 +30,10 @@ export function listBuiltModels(token: string, signal?: AbortSignal) {
 export function readBuiltModel(token: string, id: string, signal?: AbortSignal) {
   return apiRequest<BuiltModelDetail>(path(id), token, { signal });
 }
+/** Change what people call the model. The name apps call, and files that were already made, stay as they are. */
+export function renameBuiltModel(token: string, id: string, name: string) {
+  return apiRequest<BuiltModelDetail>(path(id), token, { method: 'PATCH', body: JSON.stringify({ name }) });
+}
 /** Make every version of `other` a version of this model. A person asks for this; nothing joins by itself. */
 export function joinBuiltModel(token: string, id: string, other: string) {
   return apiRequest<BuiltModelDetail>(`${path(id)}join/`, token, { method: 'POST', body: JSON.stringify({ model: other }) });

@@ -32,6 +32,7 @@ from django.db.models import F
 from django.utils import timezone
 
 from modelanvil import experiments
+from modelanvil.builds import names
 
 logger = logging.getLogger(__name__)
 
@@ -338,7 +339,7 @@ def as_json(canary, now=None):
     return {'canary_id': str(canary.canary_id), 'status': canary.status, 'reason': canary.reason,
             'percent': canary.percent, 'min_requests': canary.min_requests, 'minutes': canary.minutes,
             'candidate_version_id': str(candidate.model_version_id) if candidate else None,
-            'candidate_label': canary.candidate_label,
+            'candidate_label': canary.candidate_label, 'built_version': names.built(candidate),
             'stable': {'requests': canary.stable_requests, 'bad': canary.stable_bad},
             'canary': {'requests': canary.canary_requests, 'bad': canary.canary_bad},
             'pending': decision, 'started_by': canary.started_by, 'finished_by': canary.finished_by,

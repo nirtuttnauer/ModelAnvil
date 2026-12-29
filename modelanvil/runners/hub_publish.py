@@ -9,6 +9,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+from modelanvil.builds import names
+
 REPO = re.compile(r'^[A-Za-z0-9][A-Za-z0-9._-]{0,95}/[A-Za-z0-9][A-Za-z0-9._-]{0,95}$')
 WRITE_ROLES = {'write', 'fineGrained'}
 SKIP_FILES = {'optimizer.safetensors'}
@@ -73,6 +75,7 @@ def model_card(run, bundle, repo_id, files):
              f'Fine-tuned with [ModelAnvil](https://github.com/nirtuttnauer/modelanvil) from **{base or "a pinned base model"}**'
              + (f' at commit `{source.get("revision")}`' if source.get('revision') else '') + '.', '',
              '## Training', '',
+             *([f'- Model: {names.display_name(run.output_model_version)}'] if names.built(run.output_model_version) else []),
              f'- Recipe: {run.recipe_type.replace("_", " ")}',
              f'- Steps: {run.total_steps}',
              f'- Dataset: {getattr(dataset, "name", "private dataset")} (version {getattr(run.dataset_revision, "revision_no", "?")}, manifest `{(run.dataset_manifest_digest or "")[:16]}`)',

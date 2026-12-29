@@ -2,6 +2,8 @@ import type { Rows } from './column.ts';
 
 /** Models: library, inspector, Hugging Face model card and Discover. [en, he, es, de] */
 export const models = {
+  'model.versionOf': ['{name}, version {version}', '{name}, גרסה {version}', '{name}, versión {version}', '{name}, Version {version}'],
+  'model.madeAt': ['{model}, made {date}', '{model}, נוצר {date}', '{model}, creado el {date}', '{model}, erstellt am {date}'],
   'models.tab.discover': ['Discover', 'גילוי', 'Descubrir', 'Entdecken'],
   'models.tab.library': ['My models', 'המודלים שלי', 'Mis modelos', 'Meine Modelle'],
   'models.count.one': ['1 model', 'מודל אחד', '1 modelo', '1 Modell'],

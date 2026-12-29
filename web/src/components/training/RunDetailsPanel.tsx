@@ -1,3 +1,4 @@
+import { shownModel } from '../../api/model-names';
 import { Button, Disclosure, KeyValueList, LinkButton, Notice, StatusBadge } from '../ui';
 import { Identifier, PathText } from '../shared/Identifier';
 import { evaluationHash } from '../../api/improvement';
@@ -15,6 +16,7 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
   run: TrainingRun; label: string; tokenizers: Tokenizer[]; models: ModelVersion[]; token: string; variant: 'history' | 'current';
   busy: boolean; onCancel(runId: string): void; onClose?(): void; children?: React.ReactNode;
 }) {
+  const output = models.find(m => m.model_version_id === run.output_model_version_uuid), base = models.find(m => m.id === run.base_model_version);
   const active = run.status === 'running' || run.status === 'pending';
   const trained = run.status === 'completed' && !!run.output_model_version_uuid;
   const summary = run.quality_summary;
@@ -36,14 +38,14 @@ export function RunDetailsPanel({ run, label, tokenizers, models, token, variant
     {run.economics && <RunCost key={run.run_id} economics={run.economics} pool={run.pool} token={token} />}
     {children}
     {trained && <DeployModel key={run.output_model_version_uuid} token={token} modelVersionId={run.output_model_version_uuid!}
-      modelLabel={models.find(m => m.model_version_id === run.output_model_version_uuid)?.model_name || label}
+      modelLabel={output?.built_version?.name || output?.model_name || label}
       plainPrompt={['modelanvil.cpu-character-sft.v1', 'modelanvil.general-transformer-sft.v1'].includes(run.runtime?.pins?.runtime || '')} />}
     {variant === 'history' && summary && <p>{t('train.current.checkpoint', { step: summary.selected_step, total: run.total_steps })}{summary.validation_loss != null && summary.baseline_loss != null ? ` ${t('train.details.lossChange', { before: summary.baseline_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), after: summary.validation_loss.toLocaleString(undefined, { maximumSignificantDigits: 4 }), count: summary.validation_examples })}` : ` ${t('train.details.noValidation')}`}</p>}
     <KeyValueList columns={2} items={[
       { label: t('train.details.runId'), value: <Identifier value={run.run_id} label={t('train.details.runId')} display="code" /> },
       { label: t('train.details.method'), value: trainingMethodLabel(run.recipe_type) },
       ...(teacher ? [{ label: t('train.details.learnedFrom'), value: t('train.details.teacher', { teacher: teacher.teacher, temperature: teacher.temperature, share: Math.round(teacher.alpha * 100) }) }] : []),
-      { label: t('train.details.baseModel'), value: run.base_model_version ? <>{models.find(m => m.id === run.base_model_version)?.model_name || t('train.details.pinnedVersion')} <Identifier value={String(run.base_model_version)} label={t('train.details.baseModelId')} /></> : t('train.summary.randomInit') },
+      { label: t('train.details.baseModel'), value: run.base_model_version ? <>{base ? shownModel(base) : t('train.details.pinnedVersion')} <Identifier value={String(run.base_model_version)} label={t('train.details.baseModelId')} /></> : t('train.summary.randomInit') },
       { label: t('train.details.tokenizer'), value: <>{tokenizers.find(tok => tok.id === run.tokenizer_version)?.name || t('train.details.version')} <Identifier value={String(run.tokenizer_version)} label={t('train.details.tokenizerId')} /></> },
       { label: run.runtime?.execution_mode === 'worker' ? t('train.details.weights') : t('train.details.seed'), value: run.runtime?.execution_mode === 'worker' ? t('train.details.pinnedWeights') : String(run.initialization_seed) },
       ...(run.dataset_manifest_digest ? [{ label: t('train.details.datasetManifest'), value: <Identifier value={run.dataset_manifest_digest} label={t('train.form.manifestDigest')} display="code" /> }] : []),
