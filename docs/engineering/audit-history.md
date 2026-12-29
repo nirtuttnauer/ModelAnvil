@@ -27,6 +27,17 @@ Each decision about a build is one event, also when the same request is sent twi
 
 Every one of them holds `teacher` (which model writes the examples) and `destination`: `this_computer`, or the provider and address that receive the text, and which parts it receives. A build whose owner chose to skip the review has no approval event; its start event says `"review": "skip"`.
 
+### Access
+
+Each change to who may do what is one event. It holds roles and ids, never an address or the value of a key. Asking for the role someone already has records nothing.
+
+| Change | Action |
+| --- | --- |
+| API key created, changed or deleted | `api_key.create`, `api_key.update`, `api_key.delete` |
+| Role in the workspace, a team or a project given, changed or removed | `membership`, `team_membership` or `project_membership`, then `.create`, `.role_change` or `.delete` |
+| Access from one project to another | `project_grant.create`, `project_grant.role_change`, `project_grant.delete` |
+| Invitation sent, accepted or withdrawn | `invitation.create`, `invitation.accept`, `invitation.delete` |
+
 ## What protects it
 
 ModelAnvil adds events and reads them. Its own code refuses to change or remove one, and so does the database, on SQLite and on PostgreSQL, for statements written by hand too. `manage.py migrate` puts the database rules in place, and puts them back if they are missing. The desktop app does this at every start.

@@ -13,7 +13,12 @@ export type TestAuthor = 'teacher' | 'person' | 'both' | 'unknown';
 export type CaseStamp = { by: string; at: string };
 export type BuildCase = { id: string; input: string; expected: string; target: string; author?: 'teacher' | 'person';
   /** The first text and answer of a case a person changed. */ original?: { input: string; expected: string; author?: 'teacher' | 'person' };
-  checked?: CaseStamp; changed?: CaseStamp; added?: CaseStamp; removed?: CaseStamp; base_answer?: string; trained_answer?: string; base_passed?: boolean; trained_passed?: boolean };
+  checked?: CaseStamp; changed?: CaseStamp; added?: CaseStamp; removed?: CaseStamp; base_answer?: string; compared_answer?: string; trained_answer?: string; base_passed?: boolean; compared_passed?: boolean; trained_passed?: boolean };
+/** A correction this version trained on, asked again afterwards. It never counts in the blind test. */
+export type LearnedFix = { id: string; input: string; answer: string; trained_answer?: string; trained_passed?: boolean };
+/** What a person can still decide about a finished next version. */
+export type VersionChoice = { name: string; live: boolean; live_version: number | null; something_live: boolean; compare_again: boolean;
+  kept: { version: number | null; by: { name?: string }; at: string } | null; stopped: string | null };
 /** An approved blind test, fixed so several builds can be scored on the same questions. */
 export type TestVersion = { id: string; name: string; model: string; version: number; cases: number; task: string; metric: string; labels: string[]; digest: string;
   approved_by: { name?: string; agent?: string }; approved_at: string | null; /** How many models it has scored. */ used: number; add_fresh_cases: boolean };
@@ -35,12 +40,15 @@ export type DropReason = 'no_answer' | 'conversation' | 'unknown_label' | 'too_l
 /** The exact dataset version a build was started from. */
 export type ExampleSource = { dataset_id: string; dataset_name: string; revision_id: string; revision_no: number };
 export type BuildEvaluation = { outcome: BuildVerdict; cases: number; base_passed: number; trained_passed: number; wins: number; losses: number; p_value?: number; reason?: string; base_score: number | null; trained_score: number | null;
+  /** What the outcome is about: the base model, or for a next version the one it would replace. `wins` and `losses` are against it. */
+  against?: 'base' | 'live' | 'previous'; against_version?: number | null; compared_passed?: number; compared_score?: number | null; compared_range?: ScoreRange | null;
   base_range?: ScoreRange | null; trained_range?: ScoreRange | null; test_author?: TestAuthor; test_authors?: { teacher: number; person: number } | null };
 /** One connected model asked for one purpose. Calls include the failed and repeated ones. */
 export type SentCalls = { provider: string; host: string; model: string; upstream_model: string; purpose: 'writing' | 'checking' | 'testing';
   kinds: ('description' | 'rules' | 'labels' | 'examples')[]; calls: number; failed: number; retries: number; first_at: string; last_at: string };
 export type SentRecord = { state: 'not_recorded' | 'nothing' | 'sent'; calls: SentCalls[]; downloads: { name: string; revision: string; host: string }[] };
 export type BuildDetail = BuildSummary & {
+  /** Set once a next version is finished; a person chooses whether it goes live. */ decision?: VersionChoice | null;
   /** The plan as it was when the build started. */ plan?: Partial<SpecPlan>;
   teacher_model: string;
   /** Who the person let write the examples; `not_recorded` for builds from before this was saved, `nobody` when the person's own rows were enough. */
@@ -63,8 +71,18 @@ export type BuildDetail = BuildSummary & {
     preview?: { cases: number; reason: string };
     /** How long the trained model's answers took, when the description asked for a speed. */
     speed?: { requested_ms: number; median_ms: number; answers: number; computer: string; device: string };
+    /** Set for a next version: what it is compared with. */ compared?: { kind: 'live' | 'previous'; model: string; version: number | null };
+    learned?: { asked: number; right: number | null; cases: LearnedFix[] };
+    used?: { by: { name?: string }; at: string; outcome: BuildVerdict | null; instead_of: number | null };
     cases?: BuildCase[]; deployment?: string; used_anyway?: BuildVerdict; trained_model?: string; base_model?: string; training_loss?: number | null; training_steps?: number };
 };
+
+/** Whether an outcome is about the version this one would replace, and not about the base model. */
+export const isNext = (evaluation: Pick<BuildEvaluation, 'against'>) => !!evaluation.against && evaluation.against !== 'base';
+
+/** The words for an outcome in a list, where only the names of the two sides differ. */
+export const outcomeKey = ({ outcome, against }: Pick<BuildEvaluation, 'outcome' | 'against'>) =>
+  isNext({ against }) && (outcome === 'better' || outcome === 'worse') ? `improve.line.${outcome}` as const : `build.verdict.${outcome}` as const;
 
 export const ACTIVE_BUILD: BuildStatus[] = ['queued', 'running', 'waiting'];
 export const isActive = (status: BuildStatus) => ACTIVE_BUILD.includes(status);
@@ -180,7 +198,7 @@ export function overnightBuilds(builds: BuildSummary[], now = Date.now()): Build
 /** What the scorecard row says under a build's name. */
 export type BuildLine =
   | { kind: 'approve' } | { kind: 'failed'; error: string } | { kind: 'step'; done: number; total: number; title: string }
-  | { kind: 'verdict'; verdict: BuildVerdict; trained: number; base: number; cases: number; deployment: string | null }
+  | { kind: 'verdict'; verdict: BuildVerdict; trained: number; base: number; cases: number; deployment: string | null; /** A next version, scored against the one it would replace. */ next: boolean }
   | { kind: 'finished' };
 
 export function buildLine(build: BuildSummary): BuildLine {
@@ -191,7 +209,7 @@ export function buildLine(build: BuildSummary): BuildLine {
     return { kind: 'step', done, total, title: build.steps.find(step => step.id === build.step)?.title || build.step };
   }
   const evaluation = build.evaluation;
-  if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.base_passed, cases: evaluation.cases, deployment: build.deployment };
+  if (evaluation) return { kind: 'verdict', verdict: evaluation.outcome, trained: evaluation.trained_passed, base: evaluation.compared_passed ?? evaluation.base_passed, cases: evaluation.cases, deployment: build.deployment, next: isNext(evaluation) };
   return { kind: 'finished' };
 }
 
