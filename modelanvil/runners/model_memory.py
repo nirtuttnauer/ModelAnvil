@@ -26,6 +26,8 @@ from django.db import transaction
 from django.utils import timezone
 from django.utils.dateparse import parse_datetime
 
+from modelanvil.builds import names
+
 logger = logging.getLogger(__name__)
 
 MAX_ENTRIES = 100
@@ -209,9 +211,10 @@ def summary(deployment) -> dict:
     if not entries and (start := _start(deployment, deployment.model_version.model_version_id)):
         entries = [start]  # shown, not stored: reading writes nothing
     fixed = sum(int(e.learned.get('fix_count') or 0) for e in entries if e.learned.get('source') == 'self_improvement' and e.how != 'rollback')
+    made = names.built_versions(e.version_uuid for e in entries[:50])
     scored = [e.scores for e in reversed(entries) if isinstance(e.scores.get('candidate_accuracy'), (int, float))]
     return {'live_sequence': entries[0].sequence if entries else None,
             'versions': len({e.version_uuid for e in entries}), 'fixes': fixed,
             'first_accuracy': scored[0].get('baseline_accuracy') if scored else None,
             'latest_accuracy': scored[-1].get('candidate_accuracy') if scored else None,
-            'entries': [as_json(e, text_until=text_until) for e in entries[:50]]}
+            'entries': [{**as_json(e, text_until=text_until), 'built_version': made.get(str(e.version_uuid))} for e in entries[:50]]}

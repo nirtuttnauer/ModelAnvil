@@ -40,7 +40,6 @@ export const rollout = {
   'memory.accuracy': ['accuracy {before} → {after}', 'דיוק {before} ← {after}', 'precisión {before} → {after}', 'Genauigkeit {before} → {after}'],
   'memory.empty': ['Nothing recorded yet. The next time another version goes live, it is written down here.', 'עדיין לא נרשם דבר. בפעם הבאה שגרסה אחרת תופעל, זה יירשם כאן.', 'Aún no hay nada registrado. La próxima vez que otra versión se ponga en uso, se anotará aquí.', 'Noch nichts aufgezeichnet. Wenn das nächste Mal eine andere Version live geht, steht es hier.'],
   'memory.version': ['Version {sequence}', 'גרסה {sequence}', 'Versión {sequence}', 'Version {sequence}'],
-  'memory.model': ['{model} v{revision}', '{model} v{revision}', '{model} v{revision}', '{model} v{revision}'],
   'memory.replaced': ['replaced version {sequence}', 'החליפה את גרסה {sequence}', 'reemplazó a la versión {sequence}', 'ersetzte Version {sequence}'],
   'memory.how.start': ['Already live when this record began', 'כבר הייתה פעילה כשהתיעוד הזה התחיל', 'Ya estaba en uso cuando empezó este registro', 'Schon live, als diese Aufzeichnung begann'],
   'memory.how.deploy': ['Went live', 'הופעלה', 'Puesta en uso', 'Live geschaltet'],

@@ -11,6 +11,7 @@ from rest_framework.decorators import action
 from rest_framework.response import Response
 
 from modelanvil.api.views.registries import TenantScopedViewSet
+from modelanvil.builds import names
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.tenancy import get_active_tenant
 from modelanvil.runners.models import (
@@ -107,6 +108,14 @@ class ModelVersionSerializer(serializers.ModelSerializer):
 
 
     model_name = serializers.CharField(source="model.name", read_only=True)
+    display_name = serializers.SerializerMethodField(help_text='The name to show: "support-sorter, version 2" for a model built here, otherwise the technical name.')
+    built_version = serializers.SerializerMethodField(help_text='The name its owner gave the model and which version this is, or null when no build made it.')
+
+    def get_display_name(self, obj) -> str:
+        return names.display_name(obj)
+
+    def get_built_version(self, obj) -> dict | None:
+        return names.built(obj)
 
     def validate(self, attrs):
         if self.instance and (self.instance.metadata.get('imported') or self.instance.source_training_run.exists()
@@ -139,7 +148,7 @@ class ModelVersionSerializer(serializers.ModelSerializer):
         model = ModelVersion
         fields = (
             "execution_evidence", "capabilities", "chat_template",
-            "id", "model_version_id", "project", "model", "model_name", "revision_no",
+            "id", "model_version_id", "project", "model", "model_name", "display_name", "built_version", "revision_no",
             "architecture_ref", "artifact_manifest_id", "tokenizer", "state", "parameters_count",
             "license_evidence", "metadata", "created_at", "updated_at"
         )
@@ -150,6 +159,11 @@ class ModelVersionViewSet(TenantScopedViewSet):
     queryset = ModelVersion.objects.select_related("model", "tokenizer")
     serializer_class = ModelVersionSerializer
     lookup_field = "model_version_id"
+
+    def paginate_queryset(self, queryset):
+        rows = super().paginate_queryset(queryset)
+        names.fill([row for row in rows or [] if isinstance(row, ModelVersion)])  # actions page through other records
+        return rows
 
     @action(detail=True, methods=['get'], url_path='lineage')
     def lineage(self, request, model_version_id=None):
@@ -340,6 +354,23 @@ class EvaluationMetricSerializer(serializers.ModelSerializer):
 class EvaluationRunSerializer(serializers.ModelSerializer):
     candidate_name = serializers.CharField(source='candidate_model_version.model.name', read_only=True)
     baseline_name = serializers.CharField(source='baseline_model_version.model.name', read_only=True, default=None)
+    candidate_display_name = serializers.SerializerMethodField()
+    baseline_display_name = serializers.SerializerMethodField()
+    candidate_built_version = serializers.SerializerMethodField()
+    baseline_built_version = serializers.SerializerMethodField()
+
+    def get_candidate_display_name(self, obj) -> str:
+        return names.display_name(obj.candidate_model_version)
+
+    def get_baseline_display_name(self, obj) -> str | None:
+        return names.display_name(obj.baseline_model_version) or None
+
+    def get_candidate_built_version(self, obj) -> dict | None:
+        return names.built(obj.candidate_model_version)
+
+    def get_baseline_built_version(self, obj) -> dict | None:
+        return names.built(obj.baseline_model_version)
+
     decision_report = serializers.SerializerMethodField()
 
     def get_decision_report(self, obj):
@@ -413,7 +444,8 @@ class EvaluationRunSerializer(serializers.ModelSerializer):
     class Meta:
         model = EvaluationRun
         fields = (
-            "improvement_decision", "candidate_name", "baseline_name", "decision_report",
+            "improvement_decision", "candidate_name", "baseline_name", "candidate_display_name", "baseline_display_name",
+            "candidate_built_version", "baseline_built_version", "decision_report",
             "execution_evidence", "case_coverage", "comparison",
             "run_id", "job", "project", "suite_version", "candidate_model_version",
             "baseline_model_version", "status", "metrics", "baseline_metrics", "protocol_ref", "created_at", "started_at", "completed_at"
@@ -426,6 +458,12 @@ class EvaluationRunViewSet(TenantScopedViewSet):
     queryset = EvaluationRun.objects.select_related(
         "suite_version", "job", "candidate_model_version__model", "baseline_model_version__model",
     )
+
+    def paginate_queryset(self, queryset):
+        rows = super().paginate_queryset(queryset)
+        names.fill([version for run in rows or [] if isinstance(run, EvaluationRun)
+                    for version in (run.candidate_model_version, run.baseline_model_version)])
+        return rows
 
     def get_queryset(self):
         from django.db.models import Count, IntegerField, OuterRef, Prefetch, Subquery

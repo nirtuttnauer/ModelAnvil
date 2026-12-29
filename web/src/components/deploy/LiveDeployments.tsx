@@ -1,3 +1,4 @@
+import { shownModel, shownRevision } from '../../api/model-names';
 import { useEffect, useState } from 'react';
 import { BookOpen, Radio, Undo2, Rocket } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, Section, Stat, StatRow } from '../ui';
@@ -23,10 +24,10 @@ export function CanaryCard({ token, name, canary, onDone }: { token: string; nam
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(''); }
   }
   const side = (counts: Canary['canary']) => badRate(counts) ?? t('canary.noAnswers');
-  return <div className="canary-card" role="group" aria-label={t('canary.title', { candidate: canary.candidate_label, percent: String(canary.percent) })}>
+  return <div className="canary-card" role="group" aria-label={t('canary.title', { candidate: canary.built_version ? shownModel(canary) : canary.candidate_label, percent: String(canary.percent) })}>
     <div className="canary-card-head">
       <Radio size={16} aria-hidden="true" />
-      <strong dir="auto">{t('canary.title', { candidate: canary.candidate_label, percent: String(canary.percent) })}</strong>
+      <strong>{t('canary.title', { candidate: canary.built_version ? shownModel(canary) : canary.candidate_label, percent: String(canary.percent) })}</strong>
     </div>
     <div className="canary-card-progress">
       <progress value={progress.seen} max={progress.needed} aria-label={t('canary.progressLabel')} />
@@ -95,7 +96,7 @@ function LiveDeployment({ token, deployment, state, onCanary }: { token: string;
   return <article className="inbox-self-item" aria-labelledby={`live-${deployment.name}`}>
     <header className="inbox-self-head">
       <h3 id={`live-${deployment.name}`}>{deployment.name}</h3>
-      <small className="muted">{t('inbox.setup.serves', { model: deployment.model_name, revision: String(deployment.revision_no) })}</small>
+      <small className="muted">{shownRevision(deployment, ' v')}</small>
     </header>
     {headline && <p className="live-headline">{headline}</p>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
@@ -113,7 +114,7 @@ function LiveDeployment({ token, deployment, state, onCanary }: { token: string;
       <ol className="inbox-cycles">{canary.recent.map(row => <li key={row.canary_id}>
         <div className="inbox-meta">
           <Badge tone={CANARY_TONE[row.status]}>{t(`canary.status.${row.status}` as MessageKey)}</Badge>
-          <small className="muted" dir="auto">{row.candidate_label}</small>
+          <small className="muted">{row.built_version ? shownModel(row) : row.candidate_label}</small>
           <small className="muted"><time dateTime={row.created_at}>{new Date(row.created_at).toLocaleString()}</time></small>
         </div>
         {row.reason && <p dir="auto">{row.reason}</p>}
@@ -139,7 +140,7 @@ function MemoryItem({ entry, replaced }: { entry: MemoryEntry; replaced?: number
   return <li>
     <div className="inbox-meta">
       <Badge tone={entry.how === 'rollback' ? 'caution' : 'success'}>{t('memory.version', { sequence: String(entry.sequence) })}</Badge>
-      <strong dir="auto">{t('memory.model', { model: entry.model_name, revision: String(entry.revision_no) })}</strong>
+      <strong>{shownRevision(entry, ' v')}</strong>
       <small className="muted">{howLabel(entry)}{replaced && replaced !== entry.sequence ? ` · ${t('memory.replaced', { sequence: String(replaced) })}` : ''}</small>
       <small className="muted"><time dateTime={entry.at}>{new Date(entry.at).toLocaleString(locale)}</time></small>
     </div>
