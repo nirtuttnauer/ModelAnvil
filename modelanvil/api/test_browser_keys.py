@@ -91,6 +91,14 @@ class BrowserKeyTests(BrowserKeyFixture):
         self.assertEqual(listed(), [(f'key:{two}', two)])
         self.client.post('/api/v1/accounts/signin/', {'email': 'two@example.invalid', 'password': 'a-long-testing-password-1!'}, format='json', **self.csrf())
         self.assertIn(('session', two), listed())
+        # The account keeps its own workspace beside keys of others, also when the last key has ended.
+        ApiKey.objects.filter(name='one key').update(is_active=True)
+        self.connect(self.key)
+        self.client.post('/api/v1/accounts/signin/', {'email': 'two@example.invalid', 'password': 'a-long-testing-password-1!'}, format='json', **self.csrf())
+        for ended in (False, True):
+            ApiKey.objects.filter(name='one key').update(is_active=not ended)
+            self.client.cookies['modelanvil_keys_0'] = f'{self.other}.{self.key}'
+            self.assertEqual(listed(), [(f'key:{two}', two), *([] if ended else [(f'key:{one}', one)]), ('session', two)])
 
     def test_an_account_and_a_key_side_by_side(self):
         self.client.get('/api/v1/accounts/status/')

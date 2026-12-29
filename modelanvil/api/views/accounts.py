@@ -129,10 +129,10 @@ class AccountStatus(APIView):
             'email': key.created_by.email if membership else None})
         # What a page that remembers nothing should use. Keys that no longer work leave the browser here.
         found = browser_keys.entries(request)
-        working = {entry: key for entry in found if (key := browser_keys.usable(entry))}
-        response.data['token'] = next((key_token(key) for key in working.values()), 'session' if authenticated else None)
+        working = {entry: connected for entry in found if (connected := browser_keys.usable(entry))}
+        response.data['token'] = next((key_token(connected) for connected in working.values()), 'session' if authenticated else None)
         # Every workspace this browser can open, so the page can offer them all after a reload. Never a key.
-        opens = [(key_token(key), key.tenant) for key in working.values()] + ([('session', key.tenant)] if authenticated else [])
+        opens = [(key_token(connected), connected.tenant) for connected in working.values()] + ([('session', key.tenant)] if authenticated else [])
         response.data['workspaces'] = [{'token': token, 'tenant_id': str(tenant.pk), 'name': tenant.name} for token, tenant in opens]
         if len(working) < len(found):
             browser_keys.save(request, response, list(working))
