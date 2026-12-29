@@ -207,6 +207,13 @@ test('the history says what each version learned, who changed the live one and w
   await expect(history.getByText('The test changed here.')).toHaveCount(1);
   await expect(second).toContainText('Learned from 120 examples. 24 more than the version before. 5 corrections were used.');
   await expect(second).toContainText('28 of 30 right. On the same questions, version 1 got 24 right.');
+  await third.getByRole('link', { name: 'See version 3 and its test' }).click();
+  await expect(page).toHaveURL(/\?version=3$/);
+  const opened = page.locator('.model-version-shown');
+  await expect(opened).toBeFocused();
+  await expect(opened).toContainText('Version 3');
+  await third.getByRole('link').click(); // it is open already, and the link still leads there
+  await expect(opened).toBeFocused();
   await expect(entries.filter({ hasText: 'This model was started' })).toBeHidden();
   await history.getByText('Show 2 earlier changes').click();
   await expect(entries.filter({ hasText: 'This model was started' })).toBeVisible();

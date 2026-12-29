@@ -10,6 +10,7 @@ export const timeline = {
 
   'timeline.created': ['This model was started', 'העבודה על המודל התחילה', 'Se empezó este modelo', 'Dieses Modell wurde begonnen'],
   'timeline.made': ['{version} was finished', '{version} הסתיימה', '{version} se terminó', '{version} wurde fertig'],
+  'timeline.open': ['See version {version} and its test', 'לגרסה {version} ולמבחן שלה', 'Ver la versión {version} y su prueba', 'Version {version} und ihren Test ansehen'],
   'timeline.live.deploy': ['{version} went live', '{version} הפכה לפעילה', '{version} entró en uso', '{version} ging live'],
   'timeline.live.rollback': ['Went back to {version}', 'חזרה אל {version}', 'Se volvió a {version}', 'Zurück zu {version}'],
   'timeline.live.start': ['{version} was already live when this history began', '{version} כבר הייתה פעילה כשההיסטוריה הזו התחילה', '{version} ya estaba en uso cuando empezó este historial', '{version} war schon live, als dieser Verlauf begann'],

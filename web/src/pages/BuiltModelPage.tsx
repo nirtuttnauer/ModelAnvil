@@ -108,7 +108,7 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
     {known.versions.some(version => version.status === 'completed') && <ModelFixes token={token} modelId={known.model_id} refreshKey={tick}
       onStarted={build => { window.location.hash = modelHash(build.model.id, build.model.version); reload(); }} />}
     <ModelVersions model={known} shown={shown.version} />
-    <ModelTimeline key={`timeline-${known.model_id}`} entries={known.timeline} />
+    <ModelTimeline key={`timeline-${known.model_id}`} model={known} shown={shown.version} />
     <SameName key={known.same_name[0]?.model_id} model={known} token={token} onJoined={next => { setModel(next); window.location.hash = modelHash(next.model_id); }} />
     <VersionDetails key={`details-${shown.build_id}`} version={shown} token={token} />
   </div>;
