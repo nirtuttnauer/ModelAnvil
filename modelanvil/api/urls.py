@@ -19,7 +19,7 @@ from modelanvil.api.views import privacy, removals
 from modelanvil.api.views import audit as audit_views
 from modelanvil.compute import views as compute_views
 from modelanvil.compute import home_views, phone_views
-from modelanvil.api.views import annotation_views
+from modelanvil.api.views import annotation_views, labeling
 from modelanvil.api.views import infrastructure_views
 from modelanvil.api.views import context_lab_views
 from modelanvil.api.views import health as api_health
@@ -81,6 +81,8 @@ router.register("labeling-campaigns", annotation_views.CampaignViewSet, basename
 router.register("labeling-batches", annotation_views.BatchViewSet, basename="labeling-batch")
 router.register("annotation-tasks", annotation_views.TaskViewSet, basename="annotation-task")
 router.register("annotation-snapshots", annotation_views.SnapshotViewSet, basename="annotation-snapshot")
+router.register("labeling-rooms", labeling.RoomViewSet, basename="labeling-room")
+router.register("labeling-items", labeling.ItemViewSet, basename="labeling-item")
 router.register("worker-pools", infrastructure_views.PoolViewSet, basename="worker-pool")
 router.register("worker-inventory", infrastructure_views.WorkerViewSet, basename="worker-inventory")
 
@@ -128,6 +130,7 @@ router.register("release-versions", release_views.ReleaseVersionViewSet, basenam
 router.register("serving-endpoints", release_views.ServingEndpointViewSet, basename="serving-endpoint")
 
 urlpatterns = [
+    path("labeling-media/<str:ticket>/", labeling.LabelMedia.as_view(), name="labeling-media"),
     path("pretraining-corpora/", continued_corpus.ContinuedCorpora.as_view()),
     path("system/resources/", system_monitor_views.SystemResources.as_view(), name="system-resources"),
     path("compute-support/", accelerator_support.OperationSupport.as_view()),

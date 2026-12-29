@@ -92,7 +92,7 @@ Every place that holds words of a person, an app or a model, and every name or a
 | `uploads` | Parts of files that were not uploaded completely | Files | 24 hours, then one day | The clean-up service |
 | `knowledge` | Documents, their search index, questions, answers and research | Database and files | Until deleted | With the project |
 | `tests` | Test questions, expected answers, a model's answers and scores | Database | Until deleted | With the build or the project |
-| `labels` | Labeling tasks, guidelines and decisions | Database | Until deleted | With the project |
+| `labels` | Labeling rooms with their items, answers, comments and rules, and labeling tasks | Database and files | Until deleted | A room, with its files, on the Label page. The rest with the project |
 | `models` | Names, settings, metrics and logs of models, training, deployments and releases | Database and files | Until deleted | With the build or the project |
 | `work` | Instructions and results of background jobs, and requests answered by a model without their text | Database and files | Until deleted | With the build or the project |
 | `people` | Names, email addresses, keys (hashed or encrypted), project goals, connected apps and computers | Database | Until an administrator removes them | On the page of the person, key, app or computer |
