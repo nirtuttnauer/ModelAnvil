@@ -193,3 +193,36 @@ test('Home says which version of a model each build is', async ({ page }) => {
   // Two models share this name, so each says when it was made.
   await expect(page.getByRole('link', { name: /Open build refund-check, version 1, made / })).toHaveCount(2);
 });
+
+test('the history says what each version learned, who changed the live one and why, and breaks where the test changed', async ({ page }) => {
+  await page.goto('/#models');
+  await page.getByRole('link', { name: 'reply-checker' }).click();
+  const history = page.getByRole('region', { name: 'What changed' }), entries = history.getByRole('listitem');
+  await expect(entries.first()).toContainText('Went back to Version 2');
+  await expect(entries.first()).toContainText('By Noa. Before that, apps got: Version 3.');
+  await expect(entries.first()).toContainText('to undo the change before it');
+  const third = entries.filter({ hasText: 'Version 3 was finished' }), second = entries.filter({ hasText: 'Version 2 was finished' });
+  await expect(third).toContainText('version 2: 19 of 24 right.');
+  await expect(third).not.toContainText('On the same questions');
+  await expect(history.getByText('The test changed here.')).toHaveCount(1);
+  await expect(second).toContainText('Learned from 120 examples. 24 more than the version before. 5 corrections were used.');
+  await expect(second).toContainText('28 of 30 right. On the same questions, version 1 got 24 right.');
+  await third.getByRole('link', { name: 'See version 3 and its test' }).click();
+  await expect(page).toHaveURL(/\?version=3$/);
+  const opened = page.locator('.model-version-shown');
+  await expect(opened).toBeFocused();
+  await expect(opened).toContainText('Version 3');
+  await third.getByRole('link').click(); // it is open already, and the link still leads there
+  await expect(opened).toBeFocused();
+  await expect(entries.filter({ hasText: 'This model was started' })).toBeHidden();
+  await history.getByText('Show 2 earlier changes').click();
+  await expect(entries.filter({ hasText: 'This model was started' })).toBeVisible();
+});
+
+test('a model without a finished version has one clear entry in its history', async ({ page }) => {
+  await page.goto('/#models');
+  await page.getByRole('link', { name: 'first-try' }).click();
+  const entries = page.getByRole('region', { name: 'What changed' }).getByRole('listitem');
+  await expect(entries).toHaveCount(1);
+  await expect(entries).toContainText('This model was started');
+});

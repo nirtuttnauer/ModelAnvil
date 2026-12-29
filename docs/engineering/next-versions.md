@@ -58,6 +58,9 @@ one is there, also when the new comparison stops halfway.
 
 ## Choosing what goes live
 
+`GET /api/v1/built-models/<id>/` has `waiting_version`: the newest finished version while nobody has chosen to use it or
+to keep the live one. The model page shows it first.
+
 A next version never goes live by itself: `deploy: "if_better"` is refused for it, the deploy step
 skips it, and an agent is told to ask a person.
 

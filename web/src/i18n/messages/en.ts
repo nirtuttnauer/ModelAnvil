@@ -21,6 +21,7 @@ import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { timeline } from './areas/timeline.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
@@ -404,7 +405,7 @@ export const en = {
   ...column(describe, 0), ...column(own, 0), ...column(improve, 0),
   ...column(backup, 0),
   ...column(key, 0),
-  ...column(build, 0), ...column(built, 0), ...column(use, 0),
+  ...column(build, 0), ...column(built, 0), ...column(timeline, 0), ...column(use, 0),
   ...column(passport, 0),
   ...column(live, 0), ...column(menu, 0),
 } as const;

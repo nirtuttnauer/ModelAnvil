@@ -139,6 +139,12 @@ export const improve = {
   'improve.line.better': ['Better than the version before it', 'טובה יותר מהגרסה שלפניה', 'Mejor que la versión anterior', 'Besser als die Version davor'],
   'improve.line.worse': ['Worse than the version before it', 'פחות טובה מהגרסה שלפניה', 'Peor que la versión anterior', 'Schlechter als die Version davor'],
   'improve.line.yours': ['waiting for your choice', 'מחכה לבחירה שלכם', 'espera tu elección', 'wartet auf Ihre Wahl'],
+  'improve.waiting': ['Version {version} is ready and waits for a choice.', 'גרסה {version} מוכנה ומחכה לבחירה.', 'La versión {version} está lista y espera una elección.', 'Version {version} ist fertig und wartet auf eine Wahl.'],
+  'improve.waitingLive': ['Your apps keep getting version {version} until then.', 'עד אז האפליקציות ממשיכות לקבל את גרסה {version}.', 'Hasta entonces, tus aplicaciones siguen recibiendo la versión {version}.', 'Bis dahin erhalten Ihre Apps weiter Version {version}.'],
+  'improve.waitingOther': ['Your apps keep getting the model they get today until then.', 'עד אז האפליקציות ממשיכות לקבל את המודל שהן מקבלות היום.', 'Hasta entonces, tus aplicaciones siguen recibiendo el modelo de hoy.', 'Bis dahin erhalten Ihre Apps weiter das heutige Modell.'],
+  'improve.seeAndChoose': ['See the result and choose', 'לראות את התוצאה ולבחור', 'Ver el resultado y elegir', 'Ergebnis ansehen und wählen'],
+  'improve.toChoice': ['Go to the choice', 'למעבר לבחירה', 'Ir a la elección', 'Zur Wahl'],
+  'improve.seeResult': ['See the result', 'לראות את התוצאה', 'Ver el resultado', 'Ergebnis ansehen'],
   'improve.one': ['One report', 'דיווח אחד', 'Un informe', 'Eine Meldung'],
   'improve.allReports': ['Show all reports', 'להציג את כל הדיווחים', 'Mostrar todos los informes', 'Alle Meldungen anzeigen'],
 } satisfies Rows;
