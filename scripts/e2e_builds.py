@@ -30,8 +30,8 @@ def rows_of(revision_pk):
 
 
 def answer(revision_pk, messages):
-    from modelanvil.builds import teacher
-    return max(rows_of(revision_pk), key=lambda row: teacher.similarity(row[0], messages[-1]['content']))[1]
+    from modelanvil.data.copies import similarity
+    return max(rows_of(revision_pk), key=lambda row: similarity(row[0], messages[-1]['content']))[1]
 
 
 @contextmanager
