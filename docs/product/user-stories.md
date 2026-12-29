@@ -1032,6 +1032,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### ST-04 Connections and sign-out
 **As a** model builder, **I want** to manage organization connections **so that** I can work across workspaces.
 - Settings lets me connect an organization by API key, refresh the workspace, disconnect this browser, see build information and sign out.
+- I stay signed in after an update and after closing the browser. The page itself keeps no key: the browser holds it in a cookie that scripts cannot read.
+- Two tabs can show two workspaces at the same time.
 
 ---
 

@@ -143,7 +143,8 @@ method alone, and says so.
 ### UI panels
 
 A panel is one HTML file shown in a card on a page (`overview`, `evaluation`,
-`recipes` or `training`). It renders in `<iframe sandbox="allow-scripts">` with a
+`recipes` or `training`). It renders in `<iframe sandbox="allow-scripts">`, in the
+server's own [page for such content](engineering/page-policy.md), with a
 `Content-Security-Policy` of `default-src 'none'` plus inline script and style.
 That means:
 
