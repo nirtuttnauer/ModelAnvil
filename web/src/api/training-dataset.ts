@@ -78,7 +78,9 @@ export function exampleText(issue: Issue, example: NonNullable<Issue['examples']
   if (example.duplicate_of !== undefined) return t('rows.example.duplicate', { row: example.duplicate_of });
   if (example.conflicts_with !== undefined) return t('rows.example.conflict', { row: example.conflicts_with });
   if (example.similar_to !== undefined) return t('rows.example.near', { row: example.similar_to });
-  return issue.code === 'echo_replies' ? t('rows.example.echo') : example.message || '';
+  if (issue.code === 'echo_replies') return t('rows.example.echo');
+  // The server's English keeps its own direction inside a Hebrew sentence (first-strong isolate).
+  return example.message ? `\u2068${example.message}\u2069` : '';
 }
 export interface TrainingSampleRow { sample_id?: string; source_group_id?: string; assigned_split?: string; blocks?: { role?: string; type?: string; text?: string }[] }
 export function mappingFields(mode: TrainingColumnMapping['mode']): Array<{ key: keyof TrainingColumnMapping; label: string; required?: boolean }> {

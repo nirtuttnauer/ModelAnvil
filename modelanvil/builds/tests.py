@@ -830,6 +830,34 @@ class RealRunFindingsTests(SimpleTestCase):
                 'Also: {"name": "length", "values": ["short", "long"]}')
         self.assertEqual([d['name'] for d in teacher.parse_dimensions(text)], ['topic', 'tone', 'length'])
 
+    def test_dimensions_keyed_by_their_name_are_read(self):
+        self.assertEqual(teacher.parse_dimensions('{"topic": ["refund", "login"], "tone": ["calm", "angry"]}'),
+                         [{'name': 'topic', 'values': ['refund', 'login']}, {'name': 'tone', 'values': ['calm', 'angry']}])
+        self.assertEqual(teacher.parse_dimensions('{"ways": [{"kind": "topic"}, {"kind": "tone"}]}'), [])
+
+    def test_an_unusable_description_is_asked_again_as_plain_lines(self):
+        replies = ['Here are some ways:\n1. Topic\n2. Tone', 'Here you go:\n1. **Topic**: refunds, logins, crashes.\n- Tone: calm; angry\nTone: value, value']
+        asked = []
+
+        def chat(messages, max_tokens, temperature):
+            asked.append((messages[1]['content'], max_tokens))
+            return replies[len(asked) - 1]
+        self.assertEqual(teacher.describe_dimensions(self.brief, chat),
+                         [{'name': 'Topic', 'values': ['refunds', 'logins', 'crashes']}, {'name': 'Tone', 'values': ['calm', 'angry']}])
+        self.assertIn('Reply as [{', asked[0][0])
+        self.assertIn('Reply exactly like this', asked[1][0])
+        self.assertTrue(all(limit <= 256 for _, limit in asked))
+
+    def test_a_description_is_asked_three_times_and_stops_when_cancelled(self):
+        for cancelled, calls in ((False, 3), (True, 1)):
+            chat = Mock(return_value='Sorry, I cannot do that.')
+            with self.subTest(cancelled=cancelled):
+                if cancelled:
+                    self.assertEqual(teacher.write_examples(self.brief, chat, cancelled=lambda: True), {'dimensions': [], 'examples': []})
+                else:
+                    self.assertRaises(teacher.TeacherError, teacher.write_examples, self.brief, chat)
+                self.assertEqual(chat.call_count, calls)
+
     def test_messages_that_describe_themselves_are_caught(self):
         leaks = ('The customer support representative assigned this support ticket to the access team.',
                  'Selected label: access', 'The technician is addressing the support ticket from a user\'s perspective.',

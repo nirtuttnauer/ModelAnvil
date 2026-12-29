@@ -19,7 +19,7 @@ const canDo = (id: string, summary = '') => (ROLES as readonly string[]).include
 /** How the code reached the person. The server says it in English, so its three sentences have their own keys. */
 const DELIVERY = { 'Share this one-time code privately. It expires in 72 hours.': 'team.ready.share', 'The invitation code was emailed. You can also share the code below privately.': 'team.ready.emailed',
   'The invitation email could not be sent. Share this one-time code privately instead.': 'team.ready.notSent' } as const;
-const delivered = (text?: string) => !text ? t('team.ready.share') : text in DELIVERY ? t(DELIVERY[text as keyof typeof DELIVERY]) : text;
+const delivered = (text?: string) => !text ? t('team.ready.share') : Object.hasOwn(DELIVERY, text) ? t(DELIVERY[text as keyof typeof DELIVERY]) : text;
 
 function RoleGuide({ current }: { current?: string | null }) {
   return <Section level={3} title={t('team.guide')}>

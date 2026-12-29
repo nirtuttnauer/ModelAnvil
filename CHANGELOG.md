@@ -44,6 +44,7 @@ Numbers in parentheses are pull requests.
 
 - The Playground, learning from an app's traffic, the team page, the check of a file of examples and the recommended models are now in all four languages. Many of their texts were left in English. (411)
 - Adding a picture, or saving a chat that has one, on an installation without the picture component now says what to install. It used to end in a server error. (411)
+- A small teacher model that answers the first question of a build with something other than a list no longer ends the build. It is asked again in a simpler form, up to three times. (412)
 - Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)

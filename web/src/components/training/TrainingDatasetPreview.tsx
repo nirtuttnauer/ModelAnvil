@@ -30,6 +30,12 @@ export function TrainingSampleRows({ rows, caption = t('rows.prepared.caption') 
   return <div className="training-sample-table" role="region" aria-label={t('rows.prepared.sample')} tabIndex={0}><RecordTable><caption>{caption}</caption><thead><tr><th scope="col">{t('rows.prepared.example')}</th><th scope="col">{t('rows.prepared.input')}</th><th scope="col">{t('rows.prepared.target')}</th><th scope="col">{t('rows.prepared.split')}</th></tr></thead><tbody>{rows.slice(0, 5).map((row, index) => <tr key={row.sample_id || index}><th scope="row" data-label={t('rows.prepared.example')}>{index + 1}</th><td data-label={t('rows.prepared.input')}>{(row.blocks || []).filter(block => block.role && block.role !== 'assistant').map(block => `${block.role}: ${block.text || ''}`).join('\n\n') || t('rows.prepared.noPrompt')}</td><td data-label={t('rows.prepared.target')}>{(row.blocks || []).filter(block => !block.role || block.role === 'assistant').map(block => block.text || t('rows.prepared.block', { type: block.type || t('rows.prepared.notText') })).join('\n\n') || t('rows.prepared.noTarget')}</td><td data-label={t('rows.prepared.split')}>{row.assigned_split || t('value.none')}</td></tr>)}</tbody></RecordTable></div>;
 }
 
+/** The server's own English reads left to right, also inside a Hebrew page. */
+function IssueText({ issue, health }: { issue: TrainingDatasetValidation['issues'][number]; health?: DatasetHealth }) {
+  const text = issueText(issue, health);
+  return <p dir={text === issue.message ? 'auto' : undefined}>{text}</p>;
+}
+
 export function DatasetValidationWarnings({ report, checking, onFix, fixing = false }: {
   report: TrainingDatasetValidation | null; checking: boolean; onFix?: (code: FixCode, rows: number[]) => void; fixing?: boolean;
 }) {
@@ -39,7 +45,7 @@ export function DatasetValidationWarnings({ report, checking, onFix, fixing = fa
     {report && !checking && <>
       <dl className="training-validation-counts">{([[t('rows.count.missing'), report.missing_value_rows], [t('rows.count.duplicate'), report.duplicate_rows], [t('rows.count.formatting'), report.formatting_error_rows]] as [string, number][]).concat(report.health ? [[t('rows.count.conflicting'), report.health.conflicting_rows], [t('rows.count.near'), report.health.near_duplicate_rows]] : []).map(([label, count]) => <div key={label}><dt>{label}</dt><dd>{count}</dd></div>)}</dl>
       {report.issues.map((issue, index) => <Notice tone={issue.severity === 'error' ? 'error' : 'caution'} key={`${issue.code}-${index}`}>
-        <strong>{tp(issue.severity === 'error' ? 'rows.fix' : 'rows.warning', issue.count)}</strong><p>{issueText(issue, report.health)}</p>
+        <strong>{tp(issue.severity === 'error' ? 'rows.fix' : 'rows.warning', issue.count)}</strong><IssueText issue={issue} health={report.health} />
         {issue.rows.length > 0 && <p>{issue.count > issue.rows.length ? t('rows.where.first', { rows: issue.rows.join(', '), shown: issue.rows.length }) : tp('rows.where', issue.rows.length, { rows: issue.rows.join(', ') })}</p>}
         {issue.examples && <ul>{issue.examples.map(example => <li key={example.row}>{t('rows.example', { row: example.row, text: exampleText(issue, example) })}</li>)}</ul>}
         {(() => { const fix = onFix && (issue.code !== 'missing_values' || issue.severity === 'error') && healthFix(report.health, issue.code); return fix && <div data-ui="actions"><Button type="button" size="sm" disabled={fixing} onClick={() => onFix!(fix.code, fix.rows)}>{fix.label}</Button></div>; })()}

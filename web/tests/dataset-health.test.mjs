@@ -32,3 +32,18 @@ test('health fixes name what they remove', async () => {
   assert.equal(healthFix(undefined, 'near_duplicates'), null);
   assert.equal(fixedMessage(1), 'Removed 1 row and checked the file again.');
 });
+
+test('a finding is told in the chosen language, and one the app does not know stays as the server wrote it', async () => {
+  const { issueText, exampleText } = await import('../src/api/training-dataset.ts');
+  const { setLocale } = await import('../src/i18n/index.ts');
+  const missing = { code: 'missing_values', severity: 'error', count: 1, rows: [2], message: 'Column "reply" has missing or blank values. Fill every required value before previewing again.' };
+  const unknown = { code: 'brand_new', severity: 'warning', count: 1, rows: [2], message: 'Something new.' };
+  assert.equal(issueText(missing), missing.message);
+  setLocale('he');
+  try {
+    assert.match(issueText(missing), /^בעמודה "reply"/);
+    assert.equal(issueText(unknown), 'Something new.');
+    assert.equal(exampleText(unknown, { row: 2, message: 'Bad role.' }), '\u2068Bad role.\u2069');
+    assert.match(exampleText(unknown, { row: 2, duplicate_of: 1 }), /1/);
+  } finally { setLocale('en'); }
+});
