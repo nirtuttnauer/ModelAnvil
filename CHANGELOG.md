@@ -16,7 +16,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
-- On a server install, long chat answers no longer hold up everything else. Two of them used to stop every other request until they ended, and the server cut any answer after 60 seconds. Up to 16 requests are now answered at once, and the server no longer cuts long ones. Several large data files sent together are checked one after another in each server process, so they don't fill the server's memory. (420)
+- A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
+- Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)
 - The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (416)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
@@ -24,6 +25,7 @@ Numbers in parentheses are pull requests.
 - Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
 - Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
 - The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
+- On a server install, long chat answers no longer hold up everything else. Two of them used to stop every other request until they ended, and the server cut any answer after 60 seconds. Up to 16 requests are now answered at once, and the server no longer cuts long ones. Several large data files sent together are checked one after another in each server process, so they don't fill the server's memory. (420)
 - Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (396)
 - A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (397)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
@@ -45,6 +47,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- A model import or a dataset download whose worker stopped for good now ends as failed, or cancelled if you had cancelled it. It used to look like it was still running forever, and a download kept its share of the budget. A download can then be resumed from what it had already checked. Other kinds of work, such as evaluations and document jobs, also close properly when the app gives up on a lost worker. (419)
 - Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (416)
 - The Inbox has one name in each language, in the menu and in every sentence that mentions it. (416)
 - In Hebrew, Spanish and German, the warning about labels that look alike names the right labels when a label contains "and", and decimal numbers in a build's notes follow the language. (416)
