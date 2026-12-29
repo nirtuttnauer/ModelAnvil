@@ -5,6 +5,7 @@ import { clampHeight, previewDocument, previewKind, type PreviewKind } from '../
 import Markdown, { type Components } from 'react-markdown';
 import remarkGfm from 'remark-gfm';
 import { structuredResponse } from '../../api/response-content';
+import { IsolatedFrame } from './IsolatedFrame';
 import { DataInspector, TextContent } from './DataInspector';
 import './markdown-response.css';
 
@@ -77,7 +78,7 @@ function PreviewableCode({ kind, language, value, children }: { kind: PreviewKin
       <CopyResponseButton text={value} label="Copy code" />
     </div>
     {view === 'preview'
-      ? <iframe ref={frame} className="response-preview-frame" title={`${label} preview`} sandbox="allow-scripts" referrerPolicy="no-referrer" style={{ height }} srcDoc={previewDocument(kind, value, token)} />
+      ? <IsolatedFrame frame={frame} className="response-preview-frame" title={`${label} preview`} height={height} html={previewDocument(kind, value, token)} />
       : <pre tabIndex={0} aria-label={`${language} code block`}>{children}</pre>}
     {view === 'preview' && <p className="response-preview-note">Preview runs in an isolated frame with network access blocked.</p>}
   </div>;

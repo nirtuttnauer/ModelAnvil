@@ -84,7 +84,8 @@ export function BuiltModelPage({ token, refreshKey }: { token: string; refreshKe
   const active = isActive(shown.status);
   const work = <Section title={t(active ? 'built.progress' : shown.status === 'completed' ? 'built.results' : 'built.stopped')}>
     <div id={`model-version-${shown.build_id}`} tabIndex={-1} className="model-version-shown">
-      <BuildProgress key={shown.build_id} token={token} buildId={shown.build_id} title={t('built.version', { version: shown.version })} appName={known.app_name} live={shown.live} onChange={reload} />
+      <BuildProgress key={shown.build_id} token={token} buildId={shown.build_id} title={t('built.version', { version: shown.version })} appName={known.app_name} live={shown.live} onChange={reload}
+        onDeleted={() => { window.location.hash = known.versions.length > 1 ? modelHash(known.model_id) : '#models'; reload(); }} />
     </div>
   </Section>;
   return <div className="built-model">

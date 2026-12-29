@@ -493,6 +493,16 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - "Public card" opens the public model card (no sign-in) with a Score checks table; "Make private" takes it down. Other projects see the verdict and checks too.
 - Where: `#models?tab=organization`, `/api/v1/public/models/`
 
+### FT-22 Delete a build with everything it made
+**As a** person who tried a sensitive job, **I want** to delete a build together with what it made **so that** its text, files and key are really gone.
+- Where: at the end of an open build, "Delete this build". Reviewers and viewers do not see it, and the server refuses them.
+- First I see a list: what is deleted (the build, its examples, training, model, blind test, saved answers and access key, with counts and size), and what stays with the reason, such as examples another training still uses. It says that this cannot be undone. If the list changes before I press "Delete for good", nothing is deleted and I see the new list.
+- A model that apps use is never deleted. I make another version live, or take it out of use from the same window. A version on trial has to end its trial first.
+- My own dataset stays unless I tick "Also delete my dataset", and even then when something else uses it. The base model always stays.
+- The build's access key stops working at once, and a working build is stopped first. I can close the window: the deletion goes on in the background, after a restart too. When it stops halfway it tries again by itself, or I press "Try again".
+- Rolling a deployment back can no longer choose the deleted version. When the last version is deleted, its model goes too.
+- The window says what a deletion cannot reach: earlier backups, exported or uploaded copies, copies teammates took, text a connected model already received, and names in activity history from before 0.5.
+
 ---
 
 ## 6. Evaluate
@@ -1022,6 +1032,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### ST-04 Connections and sign-out
 **As a** model builder, **I want** to manage organization connections **so that** I can work across workspaces.
 - Settings lets me connect an organization by API key, refresh the workspace, disconnect this browser, see build information and sign out.
+- I stay signed in after an update and after closing the browser. The page itself keeps no key: the browser holds it in a cookie that scripts cannot read.
+- Two tabs can show two workspaces at the same time.
 
 ---
 
