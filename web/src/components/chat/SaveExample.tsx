@@ -3,6 +3,7 @@ import { GraduationCap } from 'lucide-react';
 import { Button, Dialog, MultilineControl } from '../ui';
 import { TextContent } from '../shared/DataInspector';
 import { apiRequest, errorMessage } from '../../api/client';
+import { t } from '../../i18n';
 import type { ChatMessage } from '../../api/inference';
 
 export interface ExampleDraft { history: ChatMessage[]; reply: string; conversationId?: string; modelName?: string }
@@ -24,7 +25,7 @@ export function SaveExampleDialog({ token, draft, onClose, onSaved }: { token: s
       onSaved(all.length);
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
-  return <Dialog title="Save as a training example" description="Fix the reply until it is the answer you want the model to learn, then save it. Fine-tune can use every saved example." open={!!draft} onClose={onClose} size="lg"
+  return <Dialog title={t('chat.keep.title')} description={t('chat.keep.hint')} open={!!draft} onClose={onClose} size="lg"
     footer={<><Button type="button" disabled={busy} onClick={onClose}>Cancel</Button><Button form={formId} type="submit" variant="primary" disabled={busy || !reply.trim()}><GraduationCap size={16} aria-hidden="true" />{busy ? 'Saving…' : 'Save example'}</Button></>}>
     <form id={formId} data-ui="form" onSubmit={save} className="chat-example-form">
       <div className="chat-example-question"><strong>Prompt</strong><TextContent text={question.length > 600 ? `${question.slice(0, 600)}…` : question} />
@@ -37,5 +38,5 @@ export function SaveExampleDialog({ token, draft, onClose, onSaved }: { token: s
 }
 
 export function SaveExampleButton({ disabled, onClick }: { disabled?: boolean; onClick(): void }) {
-  return <Button type="button" variant="quiet" size="sm" className="chat-save-example" aria-label="Save as example for training" title="Save as a training example for fine-tuning" disabled={disabled} onClick={onClick}><GraduationCap size={15} aria-hidden="true" />Save as example</Button>;
+  return <Button type="button" variant="quiet" size="sm" className="chat-save-example" title={t('chat.keep.buttonHint')} disabled={disabled} onClick={onClick}><GraduationCap size={15} aria-hidden="true" />{t('chat.keep.button')}</Button>;
 }

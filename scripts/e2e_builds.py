@@ -7,7 +7,7 @@ message, so it knows nothing but the rows it was given, and it answers the same 
 ``e2e_builds.py runserver ...`` runs the API instead. Reading a build moves its quick steps along in the API's own
 process, which has no trainer, so there only the runner above moves builds.
 """
-from contextlib import contextmanager
+from contextlib import contextmanager, nullcontext
 from functools import lru_cache
 import os
 from pathlib import Path
@@ -94,12 +94,22 @@ def main():
             time.sleep(0.5)
 
 
+def computer_ready():
+    """Say that this computer can train, for a person who uses the stand-ins in their own browser."""
+    from django.utils import timezone
+    from modelanvil.api.views import guided_training
+    return patch.object(guided_training, 'host_status', side_effect=lambda: {
+        'available': True, 'busy': False, 'device': 'practice', 'memory_bytes': 32 * 1024 ** 3, 'memory_observed_at': timezone.now(),
+        'message': 'Training runs on this computer. No server commands or cloud account needed.'})
+
+
 def serve():
     from django.core.management import execute_from_command_line
     import e2e_models
     from modelanvil.builds import pipeline
     with models_without_weights(), patch.object(pipeline, 'advance', return_value=None), e2e_models.answering():
-        execute_from_command_line(sys.argv)
+        with computer_ready() if os.environ.get('E2E_COMPUTER_READY') else nullcontext():
+            execute_from_command_line(sys.argv)
 
 
 if __name__ == '__main__':

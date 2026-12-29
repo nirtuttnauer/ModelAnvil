@@ -161,7 +161,7 @@ class PlanTests(SimpleTestCase):
                 plan, _ = self.rows(text, SMALL)
                 self.assertEqual(plan['support']['level'], level)
                 steps = {step['id']: step for step in plan['steps']}
-                self.assertEqual('never deployed by the build' in steps['deploy']['detail'], level == 'preview')
+                self.assertEqual('A build never puts a preview live' in steps['deploy']['detail'], level == 'preview')
                 self.assertEqual('no score or verdict' in steps['evaluate']['detail'], level == 'preview')
 
     def test_one_setting_makes_extraction_supported(self):

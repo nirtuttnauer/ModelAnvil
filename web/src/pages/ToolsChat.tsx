@@ -31,8 +31,9 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
       apiPage<{ policy_id: string; name: string; unit: string; enabled: boolean; currency: string }>('/api/v1/budget-policies/', token, c.signal),
     ]).then(([value, workers, quotas]) => {
       if (c.signal.aborted) return;
-      setCatalog(value); setModel(value.models[0]?.id || ''); setPools(workers.results);
-      setPolicies(quotas.results.filter(p => p.enabled && p.unit === 'generated_tokens' && !p.currency));
+      setCatalog(value); setModel(value.models[0]?.id || ''); setPools(workers.results); setPool(current => current || String(workers.results[0]?.id ?? ''));
+      const usable = quotas.results.filter(p => p.enabled && p.unit === 'generated_tokens' && !p.currency);
+      setPolicies(usable); setBudget(current => current || (usable[0]?.policy_id ?? ''));
       setTargets(current => current.filter(id => value.mcp_targets.includes(id))); setCode(current => current && value.code_execution);
       setPluginTools(current => value.code_execution ? current.filter(id => (value.plugin_tools ?? []).some(tg => `${tg.plugin}/${tg.name}` === id)) : []);
     }).catch(e => { if (!c.signal.aborted) setError(errorMessage(e)); });
@@ -100,10 +101,13 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
       <fieldset disabled={busy || !catalog?.models.length} className="tools-fields">
         <div data-ui="field-grid">
           <Select label={t('tchat.model')} required value={model} onChange={e => setModel(e.target.value)}><option value="">{t('tchat.selectModel')}</option>{catalog?.models.map(m => <option key={m.id} value={m.id}>{m.name}</option>)}</Select>
+        </div>
+        {catalog && (!pools.length || !policies.length) && <Notice tone="caution">{t('tchat.technicalMissing')}</Notice>}
+        <Disclosure summary={t('models.technical')} variant="quiet"><div data-ui="field-grid">
           <Select label={t('tchat.pool')} required value={pool} onChange={e => setPool(e.target.value)}><option value="">{t('tchat.selectPool')}</option>{pools.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</Select>
           <Select label={t('tchat.quota')} required value={budget} onChange={e => setBudget(e.target.value)}><option value="">{t('tchat.selectQuota')}</option>{policies.map(p => <option key={p.policy_id} value={p.policy_id}>{p.name}</option>)}</Select>
           <TextControl label={t('tchat.maxTokens')} type="number" min={1} max={128} required value={maximum} onChange={e => setMaximum(Number(e.target.value))} />
-        </div>
+        </div></Disclosure>
         <Section level={3} title={t('tchat.allowed')} description={<>{t('tchat.allowedBefore')}<a href="#overview">{t('tchat.privacyLink')}</a>{t('tchat.allowedAfter')}</>}>
           <div className="tools-targets">
             {catalog?.installed_mcp_targets.map(tg => <div key={tg.id} className="tools-target">

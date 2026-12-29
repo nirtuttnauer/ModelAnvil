@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { KeyValueList, LinkButton, Select, StatusBadge } from '../ui';
+import { Disclosure, KeyValueList, LinkButton, Select, StatusBadge } from '../ui';
 import { InspectorPanel } from '../shared/InspectorPanel';
 import { Identifier } from '../shared/Identifier';
 import { resourceHash } from '../../api/resource-routes';
@@ -31,7 +31,6 @@ export function ModelInspector({ model, versions, token, onClose }: { model: Mod
   return <InspectorPanel title={model.name} eyebrow={t('train.summary.model')} onClose={onClose} focusOnOpen footer={<p className="muted">{t('models.registryNote')}</p>}>
     {model.description && <p>{model.description}</p>}
     <KeyValueList items={[
-      { label: t('models.modelId'), value: <Identifier value={model.model_id} label={t('models.modelId')} display="code" /> },
       { label: t('models.tasks'), value: model.intended_tasks.length ? model.intended_tasks.map(taskLabel).join(', ') : t('models.notDeclared') },
     ]} />
     {!own.length && <p className="muted">{t('models.noVersionsHint')}</p>}
@@ -43,7 +42,6 @@ export function ModelInspector({ model, versions, token, onClose }: { model: Mod
         { label: t('models.architecture'), value: version.architecture_ref || t('common.notReported') },
         { label: t('models.parameters'), value: formatParameters(version.parameters_count) },
         { label: t('models.license'), value: version.license_evidence || t('common.notReported') },
-        { label: t('data.versionId'), value: <Identifier value={version.model_version_id} label={t('data.versionId')} display="code" /> },
         ...OPERATIONS.map(([key, label]) => {
           const capability = version.capabilities?.[key];
           return { key, label: t(label), value: capability ? `${capability.eligible ? t('models.eligible') : t('models.unavailable')}${capability.reason ? ` · ${capability.reason}` : ''}` : t('models.compatibilityUnknown') };
@@ -56,5 +54,9 @@ export function ModelInspector({ model, versions, token, onClose }: { model: Mod
         <LinkButton href={resourceHash('model-version', version.model_version_id)}>{t('data.openVersion')}</LinkButton>
       </div>
     </>}
+    <Disclosure summary={t('models.technical')} variant="quiet"><KeyValueList items={[
+      { label: t('models.modelId'), value: <Identifier value={model.model_id} label={t('models.modelId')} display="code" /> },
+      ...(version ? [{ label: t('data.versionId'), value: <Identifier value={version.model_version_id} label={t('data.versionId')} display="code" /> }] : []),
+    ]} /></Disclosure>
   </InspectorPanel>;
 }

@@ -80,7 +80,8 @@ export const HubSnapshotMemory: Story = {
     const dialog = within(await canvas.findByRole('dialog', { name: 'Add a model' }));
     await userEvent.click(dialog.getByRole('button', { name: 'Hugging Face' }));
     await userEvent.type(dialog.getByLabelText('Repository'), 'storybook/model');
-    await userEvent.type(dialog.getByLabelText('Commit revision'), 'f'.repeat(40));
+    await userEvent.click(dialog.getByText('Technical details', { selector: 'summary' }));
+    await userEvent.type(dialog.getByLabelText('Exact version (commit)'), 'f'.repeat(40));
     await userEvent.click(dialog.getByRole('button', { name: 'Check repository' }));
     const card = within(await dialog.findByRole('region', { name: 'Model hardware fit' }));
     await waitFor(() => expect(card.getByText('Meets declared memory minimum')).toBeVisible());

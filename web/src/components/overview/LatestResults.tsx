@@ -17,7 +17,7 @@ export function LatestResults({ evaluations, loading, error, onNavigate }: { eva
   const funTitle = useFunTitle();
   const completed = evaluations.filter(e => e.status === 'completed').slice(0, 3);
   const running = evaluations.filter(e => ['pending', 'running'].includes(e.status)).length;
-  return <Section title={t('overview.latestResults')} variant="card" actions={onNavigate && <Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('nav.evaluation')}</Button>}>
+  return <Section title={t('overview.latestResults')} variant="card" actions={onNavigate && <Button type="button" variant="quiet" onClick={() => onNavigate('Evaluation')}>{t('overview.allTests')}</Button>}>
     <ResourceState loading={loading} error={error} />
     {!loading && !error && !completed.length && !running && <EmptyState kind="evaluations" layout="centered" title={funTitle(t('overview.noComparisons'), 'fun.empty.comparisons')} description={t('overview.noComparisonsDetail')} />}
     {!loading && !error && (completed.length > 0 || running > 0) && <ul className="work-rows">

@@ -23,7 +23,8 @@ test('any build that started ends the guide, even while the computer is off', ()
 
 test('the guide follows the build that needs someone, then the newest that goes on', () => {
   assert.equal(guideBuild([build('completed', 4), build('running', 3), build('waiting', 1)]).status, 'waiting');
-  assert.equal(guideBuild([build('failed', 4), build('completed', 1)]).status, 'completed');
+  assert.equal(guideBuild([build('failed', 4), build('completed', 1)]).status, 'failed', 'one that just stopped is not hidden by an older result');
+  assert.equal(guideBuild([build('failed', 1), build('completed', 4)]).status, 'completed');
   assert.equal(guideBuild([build('running', 2), build('running', 3)]).created_at, build('', 3).created_at);
   assert.equal(guideBuild([build('cancelled')]), null);
 });

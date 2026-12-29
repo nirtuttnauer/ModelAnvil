@@ -38,7 +38,7 @@ export async function signUp(page: Page, account: { name: string; email: string;
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
   // Project-scoped requests need the active project, which loads after the organization.
-  await expect(projectSwitcher(page)).toContainText('My first fine-tune');
+  await expect(projectSwitcher(page)).toContainText('My first model');
 }
 
 /** Accept an invitation in a browser of its own, through the Join screen. */

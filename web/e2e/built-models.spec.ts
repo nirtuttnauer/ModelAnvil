@@ -78,7 +78,7 @@ test('everything that proves a version is one click away', async ({ page }) => {
   const { model_id: id } = await builtModel(page, 'support-sorter');
   await page.goto(`/#model/${id}?version=1`);
   await page.getByText('Technical details of version 1').click();
-  const link = page.getByRole('link', { name: /training run/i }).first();
+  const link = page.getByRole('link', { name: 'Open the training', exact: true });
   await expect(link).toBeVisible();
   await expect(page.getByRole('link', { name: 'Support messages, version 1' })).toBeVisible();
 });

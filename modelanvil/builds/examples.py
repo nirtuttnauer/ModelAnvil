@@ -15,7 +15,7 @@ def find_revision(value):
     except (serializers.ValidationError, OverflowError):
         found = None
     if found is None or not check_resource_access(found.dataset):
-        raise NotFound('Dataset version not found in this project.')
+        raise NotFound('These examples were not found in this project.')
     return found
 
 
@@ -27,7 +27,7 @@ def read(revision):
     except (ValueError, OSError) as exc:
         raise serializers.ValidationError({'dataset_revision': str(exc) if isinstance(exc, ValueError) else 'The examples could not be read.'}) from None
     if not any(row['answer'] for row in own_data.rows_of(prepared)):
-        raise serializers.ValidationError({'dataset_revision': 'These examples have no answers to learn from. Choose a dataset with a message and an answer in each row.'})
+        raise serializers.ValidationError({'dataset_revision': 'These examples have no answers to learn from. Choose examples with a message and an answer in each row.'})
     return prepared
 
 
