@@ -78,11 +78,11 @@ def _read_verified_input(artifact, backend):
     return bytes(raw)
 
 
-def _keep_a_lone_group_for_training(prepared):
-    """One group can't be divided. Chance used to send some whole files to the test, which left nothing to train on."""
-    if prepared["source_group_count"] == 1 and not prepared["split_manifest"]["train"]:
+def _keep_rows_for_training(prepared):
+    """Chance can send every group of a small source to a held-out split. Then all of it goes to training instead."""
+    if prepared["rows"] and not prepared["split_manifest"]["train"]:
         prepared["split_manifest"] = {"train": [row["sample_id"] for row in prepared["rows"]], "validation": [], "test": []}
-        prepared["recipe"]["lone_group"] = "train"
+        prepared["recipe"]["too_small_to_divide"] = "all_train"
 
 
 def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=10,
@@ -124,7 +124,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
                 prepared["source_preparation_report"] = sources["report"]
                 prepared["source_dropped"] = sources["dropped"]
         if source_format != "training":
-            _keep_a_lone_group_for_training(prepared)
+            _keep_rows_for_training(prepared)
         if source_format != "jsonl":
             prepared["recipe"]["extraction"] = {"version": "modelanvil.training-records.v1" if source_format == "training" else VERSION, "source_format": source_format,
                 "input_sha256": hashlib.sha256(raw).hexdigest(), "text_field": text_field, "group_field": group_field}
@@ -134,7 +134,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
                 prepared["recipe"]["extraction"]["grouping"] = "record_text"
             if source_format == "pdf":
                 prepared["recipe"]["extraction"]["pdf_parser"] = f"pypdf=={PDF_VERSION}"
-        if source_format != "jsonl" or chunk_characters is not None or "lone_group" in prepared["recipe"]:
+        if source_format != "jsonl" or chunk_characters is not None or "too_small_to_divide" in prepared["recipe"]:
             prepared["recipe_digest"] = hashlib.sha256(json.dumps(prepared["recipe"], sort_keys=True,
                 separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
         row_sources.settle(prepared["rows"])

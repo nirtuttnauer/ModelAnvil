@@ -42,7 +42,8 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Preparing a CSV or JSON file on the Data page without a group field divides its rows between training, validation and test. Before, the whole file went to one of them, and about one file in five went entirely to validation or test, which left nothing to train on. A document, or a file with a single group, now always goes to training. Datasets you already prepared stay as they are; prepare the file again to divide it. (407)
+- Preparing a CSV or JSON file on the Data page without a group field divides its rows between training, validation and test. Before, the whole file went to one of them, and about one file in five went entirely to validation or test, which left nothing to train on. The preview says when rows are split one by one, so you can choose a group field for rows that belong together. A source of any format that is too small to divide, such as one document, now always goes to training. Datasets you already prepared stay as they are; prepare the file again to divide it. (407)
+- A small teacher model that answers the first question of a build with something other than a list no longer ends the build. It is asked again in a simpler form, up to three times. (412)
 - Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)

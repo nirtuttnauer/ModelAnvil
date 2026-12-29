@@ -197,7 +197,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: `#datasets`, "Add examples from a file".
 - Accepted: chat, prompt/response or text records in JSONL, JSON or CSV; sample-envelope JSONL with provenance; DOCX body text; text PDFs up to 100 pages and 8 MiB.
 - Uploads are limited to 16 MiB and 10,000 examples; "Use an example file" loads a sample.
-- An optional group field keeps related rows in the same split. Without it, each row of a CSV or JSON file is split on its own, and rows with the same text stay together.
+- An optional group field keeps related rows in the same split. Without it, each row of a CSV or JSON file is split on its own, and rows with the same text stay together; the preview says so.
 
 ### DL-02 Preview before I publish
 **As a** data curator, **I want** to see parsed examples before a dataset is saved **so that** mistakes are caught early.
@@ -209,7 +209,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** data curator, **I want** duplicates removed and held-out splits made for me **so that** evaluation stays honest.
 - I choose validation and test percentages (whole numbers, total under 100) and a split seed.
 - Options detect privacy issues and low-quality text, and remove exact and near duplicates.
-- Source groups stay together in one split. A DOCX or PDF is one group, and a source with a single group goes to training as a whole. If a held-out split would be empty, I am told to add groups or lower the percentages.
+- Source groups stay together in one split. A DOCX or PDF is one group, and a source that is too small to divide goes to training as a whole. If a held-out split would be empty, I am told to add groups or lower the percentages.
 
 ### DL-04 Reproducible dataset versions
 **As a** model builder, **I want** every preparation to produce an immutable version **so that** I can always reproduce a result.

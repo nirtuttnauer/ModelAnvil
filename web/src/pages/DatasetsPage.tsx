@@ -272,6 +272,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       {preview && <div className="datasets-preview">
         <p><strong>{tp('data.sourceGroups', preview.source_group_count)}</strong> · {Object.entries(preview.split_counts).map(([key, value]) => `${key} ${value}`).join(' · ')}</p>
         {((Number(validationPercent) > 0 && !preview.split_counts.validation) || (Number(testPercent) > 0 && !preview.split_counts.test)) && <Notice tone="caution" role="alert">{t('data.emptyHeldOut')}</Notice>}
+        {structured && !groupField && <p className="muted">{t('data.rowsSplitAlone')}</p>}
         <Disclosure summary={t('data.rawPreview')} variant="quiet"><DataInspector value={preview} /></Disclosure>
       </div>}
       {visiblePrepared && <Notice tone="success" role="status">
