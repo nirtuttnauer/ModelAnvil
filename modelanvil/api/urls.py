@@ -149,6 +149,8 @@ urlpatterns = [
     path('hub-datasets/file/', hub_connection.HubDatasetFile.as_view(), name='hub-dataset-file'),
     path('training-runs/<uuid:run_id>/hub-publish/', hub_connection.TrainingRunHubPublish.as_view(), name='training-run-hub-publish'),
     path('privacy/clean-up/', privacy.CleanUp.as_view()),
+    path('privacy/kept/', privacy.Kept.as_view()),
+    path('privacy/coming-removals/', privacy.ComingRemovals.as_view()),
     path('privacy/diagnostics/', privacy.Diagnostics.as_view()),
     path('privacy/purge-measurements/', privacy.PurgeMeasurements.as_view()),
     path('activation/events/', activation.ActivationEvents.as_view()),

@@ -252,6 +252,7 @@ class ProjectPrivacyPolicy(TenantContextModel):
     mcp_targets = models.JSONField(default=list)
     code_execution = models.BooleanField(default=False)
     measurement_retention_days = models.PositiveSmallIntegerField(default=30)
+    unused_build_days = models.PositiveSmallIntegerField(null=True, blank=True)  # empty: builds stay until somebody deletes them
 
 
 class ActivationEvent(TenantContextModel):

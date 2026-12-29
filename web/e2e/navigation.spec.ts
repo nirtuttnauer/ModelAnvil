@@ -1,6 +1,6 @@
 import type { Page } from '@playwright/test';
 import { api } from './builds';
-import { expect, join, openPage, openSettingsMenu, signUp, test, uniqueEmail } from './fixtures';
+import { expect, join, MODELS_KEY, openPage, openSettingsMenu, signUp, test, uniqueEmail } from './fixtures';
 
 /** Every page address the app had before the short menu, with its title. Old links keep opening all of them. */
 const PAGES: Record<string, string | RegExp> = {
@@ -120,4 +120,26 @@ test('everyday tasks start within two choices from Home', async ({ page }) => {
   await expect(content.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible();
   await from(() => menu(page).getByRole('button', { name: 'Models' }).click());
   await expect(content.getByRole('link', { name: 'Build a model' }).or(content.getByRole('tab', { name: 'Discover' })).first()).toBeVisible();
+});
+
+test('connecting an app and going back to an earlier version start within two choices from Home', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), MODELS_KEY);
+  await openPage(page, 'overview', 'Home');
+  await menu(page).getByRole('button', { name: 'Models' }).click(); // 1
+  await page.getByRole('link', { name: 'message-tone' }).click(); // 2
+  await expect(page.getByRole('region', { name: 'Use it in an app' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Change the live version' }).getByRole('button', { name: /^Go back/ })).toBeVisible();
+});
+
+test('the Playground says when the model it was asked for cannot answer, and selects none', async ({ page }) => {
+  await page.addInitScript(key => localStorage.setItem('modelanvil_token', key), MODELS_KEY);
+  await openPage(page, 'overview', 'Home');
+  const get = async (path: string, project = '') => (await page.request.get(path, { headers: { Authorization: `Bearer ${MODELS_KEY}`, ...(project && { 'X-Project-ID': project }) } })).json();
+  const project = (await get('/api/v1/projects/')).results[0].id;
+  const versions: { results: { model_version_id: string }[] } = await get('/api/v1/model-versions/', project);
+  const listed: { data: { id: string }[] } = await get('/api/v1/inference/models/', project);
+  const missing = versions.results.find(version => !listed.data.some(model => model.id === version.model_version_id))!;
+  await page.goto(`/#chat?model_version=${missing.model_version_id}`);
+  await expect(page.getByText('This model cannot answer here right now', { exact: false })).toBeVisible();
+  await expect(page.getByText('selected and ready', { exact: false })).toHaveCount(0);
 });

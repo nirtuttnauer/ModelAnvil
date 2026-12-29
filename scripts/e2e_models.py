@@ -3,8 +3,12 @@
 They are made straight in the database, because training needs a GPU. Their files are real but untrained, so in the API
 ``answering()`` stands in for the answers: the label of the message below that is most like the question. Scores are worked out from their cases by the same
 rule as in a real build. Run it as ``e2e_models.py <api key>`` against the e2e server's database (scripts/e2e_server.py).
+
+``e2e_models.py --newcomer <email> <password>`` makes the workspace of a newcomer session instead: an account, one model
+that is live and one with an unclear result (docs/product/newcomer-sessions.md). It prints the workspace's ids as JSON.
 """
 from datetime import timedelta
+import json
 import os
 from pathlib import Path
 import sys
@@ -61,22 +65,31 @@ def answering():
     return patch.multiple(model_workspace, local_session=session, generate=generate)
 
 
-def main(secret):
+def main(secret=None, *, person=None):
     from django.utils import timezone
     from modelanvil.artifacts.models import Dataset, DatasetRevision
     from modelanvil.builds import fixed_tests, pipeline
     from modelanvil.builds.models import ModelBuild
     from modelanvil.core.tenancy import set_active_tenant
-    from modelanvil.identity.models import ApiKey, Project, Team, Tenant, hash_api_key
+    from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, hash_api_key
     from modelanvil.runners import deployments
     from modelanvil.runners.local_execution import initialize_character_base
-    from modelanvil.runners.models import EvaluationRun, FailureReport, Model, ModelVersion, TokenizerVersion, TrainingRun
+    from modelanvil.runners.models import EvaluationRun, FailureReport, Model, ModelDeployment, ModelMemoryEntry, ModelVersion, TokenizerVersion, TrainingRun
+    from modelanvil.runners.training.managed import training_allowance
 
-    tenant = Tenant.objects.create(slug='e2e-models', name='Models workspace')
+    tenant = Tenant.objects.create(slug='newcomer', name='Practice workspace') if person else Tenant.objects.create(slug='e2e-models', name='Models workspace')
     set_active_tenant(tenant.pk)
     team = Team.all_objects.create(tenant_id=tenant.pk, name='Models', slug='models')
     project = Project.all_objects.create(tenant_id=tenant.pk, team=team, name='Support desk', slug='support-desk')
-    ApiKey.objects.create(tenant=tenant, name='Models owner', role='owner', secret_hash=hash_api_key(secret))
+    if person:
+        email, password = person
+        user = User(email=email, name='Guest', advanced_tools=False)
+        user.set_password(password)
+        user.save()
+        Membership.objects.create(tenant=tenant, user=user, role=Role.OWNER)
+        training_allowance(tenant.pk, allow_new=True)
+    else:
+        ApiKey.objects.create(tenant=tenant, name='Models owner', role='owner', secret_hash=hash_api_key(secret))
     ids, now = {'tenant_id': tenant.pk, 'project': project}, timezone.now()
     tokenizer = TokenizerVersion.all_objects.create(**ids, name='SmolLM2 tokenizer')
     examples = Dataset.all_objects.create(**ids, name='Support messages')
@@ -87,9 +100,10 @@ def main(secret):
 
     base = registered('SmolLM2 135M Instruct')
 
-    def build(name, hours_ago, *, model=None, status='completed', scores=None, description='Sort support messages into billing, access and technical', **extra):
+    def build(name, hours_ago, *, model=None, status='completed', scores=None, description='Sort support messages into billing, access and technical',
+              examples_used=96, questions=30, **extra):
         at = now - timedelta(hours=hours_ago)
-        cases = cases_with(*(scores or (0, 0)))
+        cases = cases_with(*(scores or (0, 0)))[:questions]
         steps = [{**step, 'state': 'done', 'started_at': at.isoformat(), 'finished_at': at.isoformat()} for step in pipeline.initial_steps('classification')]
         stopped = {'failed': 'train', 'waiting': 'approve'}.get(status)
         if stopped:
@@ -107,7 +121,7 @@ def main(secret):
             number = ModelBuild.all_objects.count() + 1
             trained = initialize_character_base(tenant=tenant.pk, project=project.pk, name=f'{TRAINED}{number:04d}', seed=number)[2]
             revision = DatasetRevision.all_objects.create(**ids, dataset=examples, revision_no=DatasetRevision.all_objects.filter(dataset=examples).count() + 1,
-                                                          manifest_digest='0' * 64, row_count=96, state='published', published_at=at)
+                                                          manifest_digest='0' * 64, row_count=examples_used, state='published', published_at=at)
             run = TrainingRun.all_objects.create(**ids, recipe_type='full_sft', status='completed', tokenizer_version=tokenizer, base_model_version=base,
                                                  dataset_revision=revision, output_model_version=trained, total_steps=30)
             values |= {'output_version': trained, 'training_run': str(run.run_id), 'dataset_revision': revision.pk,
@@ -126,9 +140,17 @@ def main(secret):
         deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana', **pipeline.request_settings(made.test_cases))
         made.result['deployment'] = made.model.app_name
         made.save()
+        went_live(made.finished_at)
+
+    def went_live(at):
+        latest = ModelMemoryEntry.all_objects.latest('pk')
+        ModelMemoryEntry.all_objects.filter(pk=latest.pk).update(created_at=at)
 
     sorter = build('support-sorter', 60, scores=(26, 17))
     serve(sorter)
+    if person:
+        build('shop-questions', 12, scores=(21, 19), description='Sort questions about online orders into billing, access and technical')
+        return {'tenant': str(tenant.pk), 'project': str(project.pk)}
     build('support-sorter', 30, model=sorter.model, status='failed', error='Training stopped because the computer ran out of memory. Close other programs and carry on.')
     tone = build('message-tone', 26, scores=(27, 15), description='Tell calm messages from angry ones')
     serve(tone)
@@ -143,10 +165,24 @@ def main(secret):
     FailureReport.all_objects.create(**ids, deployment=helper.model.deployment, deployment_name='desk-helper', model_version=helper.output_version,
                                      model_name=helper.output_version.model.name, source='app', reason='wrong', reply='billing', expires_at=now + timedelta(days=20),
                                      messages=[{'role': 'user', 'content': 'The page stays white after I sign in'}])
+    # A longer history: corrections, a changed test, and a way back.
+    checker = build('reply-checker', 90, scores=(24, 12), description='Check whether a reply is polite')
+    serve(checker)
+    better = build('reply-checker', 70, model=checker.model, scores=(28, 12), description='Check whether a reply is polite', examples_used=120)
+    better.result['fixes'] = [{'id': f'fix-{n}'} for n in range(5)]
+    serve(better)
+    serve(build('reply-checker', 50, model=checker.model, scores=(19, 6), description='Check whether a reply is polite', examples_used=120, questions=24))
+    deployments.rollback(ModelDeployment.all_objects.get(tenant_id=tenant.pk, name='reply-checker'), actor='Noa',
+                         resolve_version=lambda version: ModelVersion.all_objects.filter(model_version_id=version).first())
+    went_live(now - timedelta(hours=45))
     build('first-try', 8, status='failed', error='Not enough free disk space: 4 GB is free and training needs 10 GB.')
+    return None
 
 
 if __name__ == '__main__':
     import django
     django.setup()
-    main(sys.argv[1])
+    if sys.argv[1] == '--newcomer':
+        print(json.dumps(main(person=sys.argv[2:4])))
+    else:
+        main(sys.argv[1])

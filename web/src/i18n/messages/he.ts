@@ -7,7 +7,9 @@ import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
 import { deletion } from './areas/deletion.ts';
+import { privacy } from './areas/privacy.ts';
 import { inbox } from './areas/inbox.ts';
+import { forge } from './areas/forge.ts';
 import { rollout } from './areas/rollout.ts';
 import { evaluation } from './areas/evaluation.ts';
 import { models } from './areas/models.ts';
@@ -21,6 +23,7 @@ import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { timeline } from './areas/timeline.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
@@ -216,7 +219,7 @@ export const he: Messages = {
   'welcome.step1': 'בחירת מודל', 'welcome.step2': 'הוספת מערך נתונים', 'welcome.step3': 'סקירה ואימון',
   'welcome.createTitle': 'יצירת סביבת העבודה שלכם',
   'welcome.signInTitle': 'ברוכים השבים',
-  'welcome.createLede': 'החשבון כולל פרויקט לכוונון הראשון שלכם.',
+  'welcome.createLede': 'החשבון כולל פרויקט למודל הראשון שלכם.',
   'welcome.signInLede': 'התחברו כדי להמשיך באימונים ובמודלים השמורים שלכם.',
   'welcome.retryConnection': 'ניסיון חיבור חוזר',
   'welcome.name': 'השם שלכם',
@@ -242,29 +245,30 @@ export const he: Messages = {
   'welcome.backToSignIn': 'חזרה להתחברות',
 
   'overview.reviewOnly': 'סביבת סקירה: התפקיד שלכם מאפשר לבדוק ראיות ולהגיש סקירות. פעולות הגדרה ואימון מוסתרות.',
-  'overview.viewOnly': 'סביבת צפייה בלבד: התפקיד שלכם מאפשר לראות כל פרויקט, מערך נתונים, הרצה ומודל. פעולות שינוי מוסתרות.',
+  'overview.viewOnly': 'סביבת צפייה בלבד: התפקיד שלכם מאפשר לראות הכול בכל פרויקט. פעולות שינוי מוסתרות.',
   'overview.team': 'גישת צוות',
   'overview.loadingUsage': 'טוען את השימוש שנרשם…',
   'overview.usageUnavailable': 'נתוני השימוש אינם זמינים',
   'overview.reservations.one': 'הקצאה פעילה אחת', 'overview.reservations.other': '{count} הקצאות פעילות',
   'overview.policies.one': 'מדיניות תקציב אחת', 'overview.policies.other': '{count} מדיניות תקציב',
   'overview.findingNext': 'מחפש את הצעד הבא שלכם…',
-  'overview.checkingRecords': 'בודק רשומות שמורות של אימונים והשוואות.',
-  'overview.journey': 'מסלול הכוונון',
-  'overview.unverified': 'לא ניתן לאמת את ההרצה האחרונה שלכם. נסו שוב לטעון את הנתונים החסרים למטה לפני שתמשיכו.',
-  'overview.newRun': 'הרצת אימון חדשה',
+  'overview.checkingRecords': 'בודק את הבניות שלכם ואת המחשב הזה.',
+  'overview.journey': 'המודל שלכם, שלב אחר שלב',
+  'overview.unverified': 'לא ניתן לאמת את האימון האחרון שלכם. נסו שוב לטעון את הנתונים החסרים למטה לפני שתמשיכו.',
+  'overview.newRun': 'אימון גרסה נוספת',
   'overview.quickActions': 'פעולות מהירות',
   'overview.activeWork': 'עבודה פעילה',
   'overview.allJobs': 'כל המשימות',
   'overview.noActiveWork': 'אין עבודה פעילה',
-  'overview.noActiveWorkDetail': 'אימונים, הערכות ועבודה אחרת בתור יופיעו כאן בזמן שהם רצים.',
+  'overview.noActiveWorkDetail': 'אימונים, מבחנים ועבודה אחרת יופיעו כאן בזמן שהם מתבצעים.',
   'overview.cancelling': 'מבטל',
-  'overview.openRun': 'פתיחת ההרצה',
+  'overview.openRun': 'פתיחת הפרטים',
   'overview.progressOf': 'התקדמות {name}',
+  'overview.allTests': 'כל המבחנים',
   'overview.latestResults': 'תוצאות אחרונות',
   'overview.noComparisons': 'עדיין אין השוואות',
   'overview.noComparisonsDetail': 'השוו מודל מאומן מול מודל הבסיס שלו על דוגמאות שהופרדו מהאימון.',
-  'overview.candidate': 'גרסה מועמדת {version}',
+  'overview.candidate': 'גרסה חדשה {version}',
   'overview.accepted': 'אושרה', 'overview.rejected': 'נדחתה', 'overview.undecided': 'טרם הוחלט',
   'overview.review': 'סקירה',
   'overview.samples': '{count} דוגמאות',
@@ -273,16 +277,16 @@ export const he: Messages = {
   'stage.Prepare': 'הכנה', 'stage.Train': 'אימון', 'stage.Compare': 'השוואה', 'stage.Decide': 'החלטה', 'stage.Export': 'ייצוא',
 
   'next.first.title': 'בנו את המודל הראשון שלכם', 'next.first.description': 'אמרו מה הוא צריך לעשות. תקבלו תוכנית לפני שמשהו מתחיל.', 'next.first.label': 'בניית מודל',
-  'next.running.title': 'האימון שלכם בתהליך', 'next.running.description': 'עקבו אחרי ההתקדמות ונקודות השמירה. אפשר לצאת ולחזור להרצה הזו.', 'next.running.label': 'צפייה בהתקדמות האימון',
-  'next.interrupted.title': 'המשך אחרי הרצה שנקטעה', 'next.interrupted.description': 'בדקו את ההתקדמות השמורה ואת אפשרויות השחזור לפני שמתחילים מחדש.', 'next.interrupted.label': 'אפשרויות שחזור',
-  'next.continue.title': 'המשיכו את הרצת האימון', 'next.continue.description': 'בדקו את המודל המאומן והראיות של ההרצה כדי לבחור את הצעד הבא.', 'next.continue.label': 'פתיחת הרצת האימון',
-  'next.support.title': 'בדקו את תמיכת ההערכה של המועמד', 'next.support.description': 'לא דווחה תמיכה בהשוואה מודרכת עבור המועמד הזה. בדקו את פרופילי ההערכה הנתמכים שלו.', 'next.support.label': 'פתיחת הערכה',
+  'next.running.title': 'האימון שלכם בתהליך', 'next.running.description': 'עקבו אחרי ההתקדמות. אפשר לצאת ולחזור.', 'next.running.label': 'צפייה בהתקדמות האימון',
+  'next.interrupted.title': 'המשיכו אימון שנעצר', 'next.interrupted.description': 'בדקו את ההתקדמות השמורה ואת אפשרויות השחזור לפני שמתחילים מחדש.', 'next.interrupted.label': 'אפשרויות שחזור',
+  'next.continue.title': 'המשיכו את האימון', 'next.continue.description': 'בדקו את המודל המאומן ואת התוצאות שלו כדי לבחור את הצעד הבא.', 'next.continue.label': 'פתיחת האימון',
+  'next.support.title': 'בדקו איך אפשר לבחון את הגרסה החדשה', 'next.support.description': 'לא ידוע אם אפשר להשוות את הגרסה הזו שלב אחר שלב. ראו באילו מבחנים היא תומכת.', 'next.support.label': 'צפייה במבחנים',
   'next.compare.title': 'גלו אם המודל שלכם השתפר', 'next.compare.description': 'השוו את המודל המאומן ואת מודל הבסיס שלו על דוגמאות שהופרדו מהאימון.', 'next.compare.label': 'השוואה על דוגמאות מופרדות',
-  'next.accepted.title': 'המועמד שאושר מוכן לבדיקה', 'next.accepted.description': 'עברו על ההחלטה שנרשמה והורידו את המועמד המדויק עם הראיות שלו.', 'next.accepted.label': 'סקירת ההחלטה וייצוא',
-  'next.rejected.title': 'נצלו את מה שההשוואה לימדה', 'next.rejected.description': 'עברו על הכשלים של המועמד לפני שתכינו מערך נתונים חדש. השאירו דוגמאות הערכה מוגנות מחוץ לאימון.', 'next.rejected.label': 'סקירת המועמד שנדחה',
-  'next.decide.title': 'ההשוואה שלכם מוכנה להחלטה', 'next.decide.description': 'בדקו שיפורים, נסיגות וכיסוי, ואז רשמו אם לאשר או לדחות את המועמד.', 'next.decide.label': 'סקירת ההשוואה',
-  'next.comparing.title': 'ההשוואה שלכם רצה', 'next.comparing.description': 'הפלטים של המועמד ושל קו הבסיס נרשמים מול אותם מקרים מופרדים.', 'next.comparing.label': 'צפייה בהתקדמות ההערכה',
-  'next.other.title': 'המשיכו את השוואת המודלים', 'next.other.description': 'עברו על ההערכה השמורה ועל הפעולה הבאה שלה.', 'next.other.label': 'פתיחת ההשוואה',
+  'next.accepted.title': 'הגרסה שאישרתם מוכנה', 'next.accepted.description': 'קראו את ההחלטה והורידו את הגרסה הזו עם התוצאות שלה.', 'next.accepted.label': 'סקירת ההחלטה וייצוא',
+  'next.rejected.title': 'נצלו את מה שההשוואה לימדה', 'next.rejected.description': 'ראו במה הגרסה החדשה טעתה לפני שתכינו עוד דוגמאות. השאירו את דוגמאות המבחן מחוץ לאימון.', 'next.rejected.label': 'מה השתבש',
+  'next.decide.title': 'ההשוואה שלכם מוכנה להחלטה', 'next.decide.description': 'ראו מה השתפר, מה הורע ומה נבחן, ואז אשרו או דחו את הגרסה החדשה.', 'next.decide.label': 'סקירת ההשוואה',
+  'next.comparing.title': 'ההשוואה שלכם רצה', 'next.comparing.description': 'הגרסה החדשה והגרסה שלפניה עונות על אותו מבחן.', 'next.comparing.label': 'צפייה בהתקדמות המבחן',
+  'next.other.title': 'המשיכו את השוואת המודלים', 'next.other.description': 'ראו את המבחן השמור ומה אפשר לעשות עכשיו.', 'next.other.label': 'פתיחת ההשוואה',
 
   'setup.title': 'הגדרה',
   'setup.checking': 'בודק את סביבת העבודה…',
@@ -342,7 +346,7 @@ export const he: Messages = {
   'chat.savedFavorite': 'סימון השיחה כמועדפת',
   'chat.conversation': 'שיחה',
   'chat.emptyTitle': 'מה תרצו לנסות?',
-  'chat.emptyWithModel': 'שאלו את המודל שאלה, או נסו דוגמה ממערך הנתונים שלכם.',
+  'chat.emptyWithModel': 'שאלו את המודל שאלה, או נסו אחת מהדוגמאות שלכם.',
   'chat.emptyNoModel': 'בחרו מודל למעלה ואז שלחו את ההודעה הראשונה.',
   'chat.you': 'אתם', 'chat.assistant': 'עוזר', 'chat.system': 'מערכת',
   'chat.assistantResponse': 'תשובת העוזר',
@@ -383,7 +387,9 @@ export const he: Messages = {
   ...column(setup, 1),
   ...column(releases, 1),
   ...column(deletion, 1),
+  ...column(privacy, 1),
   ...column(inbox, 1),
+  ...column(forge, 1),
   ...column(rollout, 1),
   ...column(evaluation, 1),
   ...column(models, 1),
@@ -393,7 +399,7 @@ export const he: Messages = {
   ...column(describe, 1), ...column(own, 1), ...column(improve, 1),
   ...column(backup, 1),
   ...column(key, 1),
-  ...column(build, 1), ...column(built, 1), ...column(use, 1),
+  ...column(build, 1), ...column(built, 1), ...column(timeline, 1), ...column(use, 1),
   ...column(passport, 1),
   ...column(live, 1), ...column(menu, 1),
 };

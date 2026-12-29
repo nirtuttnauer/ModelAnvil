@@ -10,11 +10,11 @@ export const GUIDE_STEPS: readonly GuideStep[] = ['computer', 'model', 'start', 
 export type GuideState = 'no_runtime' | 'no_model' | 'no_build' | 'waiting' | 'running' | 'stopped' | 'finished';
 const STEP_OF: Record<GuideState, GuideStep> = { no_runtime: 'computer', no_model: 'model', no_build: 'start', waiting: 'build', running: 'build', stopped: 'build', finished: 'build' };
 
-/** The build the guide is about: one that needs a person, then one still going, then a finished one, then a stopped one. */
+/** The build the guide is about: one that needs a person, then one still going, then the one that ended last. */
 export function guideBuild<B extends Pick<BuildSummary, 'status' | 'created_at'>>(builds: B[]): B | null {
-  const rank: BuildStatus[] = ['waiting', 'running', 'queued', 'completed', 'failed'];
+  const rank: Partial<Record<BuildStatus, number>> = { waiting: 0, running: 1, queued: 2 };
   return builds.filter(build => build.status !== 'cancelled')
-    .sort((a, b) => rank.indexOf(a.status) - rank.indexOf(b.status) || Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
+    .sort((a, b) => (rank[a.status] ?? 3) - (rank[b.status] ?? 3) || Date.parse(b.created_at) - Date.parse(a.created_at))[0] ?? null;
 }
 
 /**

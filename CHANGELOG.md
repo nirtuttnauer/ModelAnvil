@@ -8,11 +8,16 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
 - On the page of a built model you can type a message and see its answer, copy a working Python or curl request, and go back to the version that was live before. The page says which version answered, and that a desktop address works only on this computer while ModelAnvil is open. (394)
+- The page of a built model tells its history in plain sentences: how many examples and corrections each version learned from, how it scored, and for every change of the live version who made it, which version it replaced and why. Scores stand side by side only when both versions answered the same questions; where the test changed, a line says so. (401)
 
 ### Changed
 
+- Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
+- Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
+- The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
 - Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (396)
 - A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (397)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
@@ -35,6 +40,10 @@ Numbers in parentheses are pull requests.
 ### Fixed
 
 - Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
+- Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
+- Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
+- The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)
+- "Build a model" is centered in its button on a phone. (400)
 - The Settings menu scrolls in a low window or on a phone, so its last items, such as disconnecting the browser, can be reached. (404)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
@@ -62,6 +71,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- When a new version is finished, the model's page says at the top that it waits for a choice and which version your apps get until then, with a button to the result and the choice. (402)
 - Change the key that protects saved connections without connecting anything again: Settings, **Key for saved connections** in the desktop app, `modelanvil.py change-key` on a self-hosted server, and `manage.py change_secrets_key` elsewhere. It says for each connection whether it moved, can be run again if it was stopped, and leaves earlier backups and model passports valid. New installations get a separate key for this. [Changing the key](docs/engineering/changing-keys.md) (399)
 - A model's page has everything it takes to improve it. Learn from mistakes lists its corrections, opens the report behind each one and takes older saved examples you assign to it. Plan the next version shows what is new and what stays, and asks about contradictions before you start. The finished version is shown beside the live one, with every case that became right or wrong and how many corrections it learned, and you choose which one your apps get. (395)
 - The audit history also shows changes to who may do what: creating, changing and deleting an API key, inviting someone, accepting or withdrawing an invitation, giving, changing or removing a role in the workspace, a team or a project, and access between projects. Events hold roles and ids, not addresses or key values. Administrators of the workspace see them. (392, 399)

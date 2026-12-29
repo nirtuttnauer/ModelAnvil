@@ -74,7 +74,7 @@ export function TrafficCapture({ token }: { token: string }) {
     {notice && <Notice tone="success" role="status">{notice}</Notice>}
     {settings && <StatRow>
       <Stat label="To review" value={settings.counts.new} tone={settings.counts.new ? 'caution' : 'neutral'} />
-      <Stat label="Kept as training examples" value={kept} tone={kept ? 'success' : 'neutral'} hint={kept ? 'Ready for the next fine-tune' : undefined} />
+      <Stat label="Kept as training examples" value={kept} tone={kept ? 'success' : 'neutral'} hint={kept ? 'Ready to train the next version' : undefined} />
       <Stat label="Dismissed" value={settings.counts.dismissed} />
     </StatRow>}
     {rows.length > 0 && <section className="capture-review" aria-labelledby="capture-review-title">

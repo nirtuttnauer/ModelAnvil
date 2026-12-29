@@ -85,8 +85,8 @@ test('training methods use their human labels and runs get stable ordinals', () 
   assert.equal(trainingMethodLabel(null), 'Unknown method');
   assert.equal(trainingMethodLabel(''), 'Unknown method');
   const runs = [{ run_id: 'x' }, { run_id: 'y' }];
-  assert.equal(trainingRunLabel(runs, 'x'), 'Training run 1');
-  assert.equal(trainingRunLabel(runs, 'y'), 'Training run 2');
+  assert.equal(trainingRunLabel(runs, 'x'), 'Training 1');
+  assert.equal(trainingRunLabel(runs, 'y'), 'Training 2');
 });
 
 test('run links resolve a single id from a value, a list or nothing', () => {

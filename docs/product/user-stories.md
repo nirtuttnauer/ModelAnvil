@@ -52,7 +52,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: sign-in screen (shown before any page).
 - The screen opens with the promise, "Your examples, your test, your model.", and one sentence on what ModelAnvil does, both from the [claims page](claims.md).
 - The form asks for name, email and a password of at least 10 characters.
-- A new account comes with a project ready for the first fine-tune.
+- A new account comes with a project ready for the first model.
 - Returning users can sign in; failed sign-in says to check email and password.
 - When the installation disables sign-up, the form says to ask the installation owner for an account.
 - An existing workspace can be connected with an organization API key instead.
@@ -90,7 +90,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FR-06 Find my place again
 **As a** newcomer, **I want** the guide to remember where I was **so that** a refresh, a restart or another browser does not start me over.
 - The step comes from what is saved on the server: this computer, the models and the builds.
-- Home shows the same step as its one main action until a build has started, and the build after that.
+- Home shows the same step as its one main action until a build has started, and the build after that. With several builds it is the one that waits for you, then one that runs, then the one that ended last.
 - "Skip for now" hides the guide on Home in this browser only. It stays in search, and "Show this guide on Home again" brings it back.
 
 ---
@@ -187,7 +187,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DL-01 Upload examples in a familiar format
 **As a** model builder, **I want** to upload the examples I already have **so that** I can train without converting files by hand.
-- Where: `#datasets`, "Upload and prepare a dataset".
+- Where: `#datasets`, "Add examples from a file".
 - Accepted: chat, prompt/response or text records in JSONL, JSON or CSV; sample-envelope JSONL with provenance; DOCX body text; text PDFs up to 100 pages and 8 MiB.
 - Uploads are limited to 16 MiB and 10,000 examples; "Use an example file" loads a sample.
 - An optional group field keeps related rows in the same split.
@@ -208,8 +208,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** every preparation to produce an immutable version **so that** I can always reproduce a result.
 - Each preparation publishes a new version with schema, counts per split, manifest digest, recipe digest and source references.
 - Training records the exact version it used.
-- The Datasets and Dataset versions tables are searchable, paged, and open a version inspector.
-- A published version offers "Fine-tune with this dataset".
+- "Your examples" and "Versions" searchable, paged tables, and a version opens an inspector. Its IDs and fingerprints are in closed "Technical details".
+- A published version offers "Train with these examples".
 
 ### DL-05 See dataset health and fix it in one click
 **As a** model builder, **I want** ModelAnvil to flag examples that will hurt training **so that** I fix them before I spend compute.
@@ -220,10 +220,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DL-06 Mix datasets
 **As a** data curator, **I want** to blend datasets by weight **so that** the model learns my task without forgetting how to converse.
-- Where: `#datasets`, "Mix datasets". Needs at least two published datasets.
+- Where: `#datasets`, "Mix example sets". Needs at least two published datasets.
 - I set a weight per dataset, an optional total row count, whether small datasets may repeat (never, or up to N times), and order (shuffled, short to long, or in source order).
 - The preview shows wanted, used and repeated rows per dataset, and notes shortfalls, duplicates removed across datasets, and training rows removed because they also appear in a held-out split.
-- Each dataset keeps its own held-out rows. Publishing creates a new dataset version with "Fine-tune with this mixture".
+- Each dataset keeps its own held-out rows. Publishing creates a new dataset version with "Train with this mixture".
 
 ### DL-07 Import a dataset from Hugging Face
 **As a** model builder, **I want** to bring in a public, private or gated Hugging Face dataset **so that** I can start from existing data.
@@ -408,7 +408,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is live and under which name. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on Home instead (see WS-11).
 
 ### FT-19 Build from my own examples
@@ -432,7 +432,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - With fewer than ten corrections I am told that the result may not change. I can ask a teacher model for extra rows; otherwise none is used.
 - The new version trains from the original base model. If the build fails or I cancel it, its corrections are free again.
 - The scorecard compares it with the version that was live, on the same blind test, and opens the cases that became wrong beside those that are now right. How many corrections it learned is shown apart, because those are training examples.
-- It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
+- While it waits for my choice, the model's page says so at the top. It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
 - Before the switch the new version must load and answer a test case. If it can't, nothing changes. My app keeps the same name, key and settings, and I can roll back (DP-01).
 
 ## 5. Run report
@@ -654,6 +654,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
 
 ---
+- "What changed" tells the model's history, newest first: what each version learned (in counts), its score, and who changed the live version, from which one and why. When a reason or a person was not recorded, it says so. An earlier score appears beside a new one only when both answered the same frozen test; a changed test is a marked line. A new model shows when it was started.
 
 ## 9. Playground
 
@@ -730,7 +731,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-04 Try a new version on a little traffic first (Experimental)
 **As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
-- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Inbox, Live deployments.
+- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Inbox, Live models.
 - The new version answers 5% of requests (1–50%); the same `user` always gets the same side. The card shows bad answers on each side next to each other.
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.
@@ -1019,7 +1020,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: Settings > Workspace settings.
 - A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
 - "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
-- I set how long measurements, reported failures and model memory text are kept. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, without anyone opening a page. The page says when the last clean-up ran and names what it could not remove.
+- "What is stored, and for how long" lists every kind of text and record in the project: where it is, how long it stays, how many there are, when it was last cleaned, and where to delete it. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, and the page names what it could not remove.
+- I set one limit for reported failures, model memory text, app feedback and measurements. A shorter limit first shows how many items it removes, and nothing changes until I agree.
+- I can let ModelAnvil delete builds nobody has used for 30 to 365 days. It is off until I tick it. Home names the builds seven days before, with "Keep" on each, and a model that is live, on trial or that I can go back to is never deleted.
+- The page says what deleting here does not reach: earlier backups, exports, published models and copies others took.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 

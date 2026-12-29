@@ -31,11 +31,12 @@ function teacherWords(choice: BuildDetail['teacher_choice']) {
 }
 
 /** One version of a model: the approval of its blind test while it waits, its steps while it is built, and its results when it finishes. */
-export function BuildProgress({ token, buildId, initial, title, appName, live, onChange, onDeleted }: {
+export function BuildProgress({ token, buildId, initial, title, appName, live, toChoice, onChange, onDeleted }: {
   token: string; buildId: string; initial?: BuildDetail | null;
   /** The heading, instead of the build's own name. */ title?: string;
   /** The name apps call, when it is not the build's own name. */ appName?: string;
   /** Whether apps get this version now. Without it the build's own record of going live is all that is shown. */ live?: boolean;
+  /** Goes up each time the reader asks for the choice about this version. */ toChoice?: number;
   /** Called when the build moves to another status or step, or a person changed it here. */ onChange?(build: BuildDetail): void;
   /** Where to go once the build was deleted. */ onDeleted?(): void;
 }) {
@@ -193,7 +194,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, o
     {speed && <p className="build-speed"><strong>{t('build.speed', { ms: speed.median_ms })}</strong>{' '}
       <span className="muted">{t('build.speedDetail', { requested: speed.requested_ms, answers: speed.answers, computer: speed.computer })}</span></p>}
     {build.result?.learned && <LearnedFixes learned={build.result.learned} />}
-    {build.decision && <VersionDecision build={build} busy={busy} error={error} readOnly={reviewOnly} act={action => void act(action)} />}
+    {build.decision && <VersionDecision build={build} busy={busy} error={error} readOnly={reviewOnly} goTo={toChoice} act={action => void act(action)} />}
     {build.status === 'completed' && <Disclosure summary={t('built.made')} variant="quiet"><div className="build-made">{made}</div></Disclosure>}
     <SentOutside record={build.sent} id={build.build_id} active={active} />
     {!reviewOnly && <DeleteBuild token={token} build={build} onDeleted={onDeleted} />}

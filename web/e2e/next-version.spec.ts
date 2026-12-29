@@ -61,6 +61,18 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await expect(page.getByText(/cases? became wrong|No case became wrong/)).toBeVisible();
   expect((await ask(wrong[0].message)).answer, 'version 1 still answers').toBe(wrong[0].before);
 
+  // The model's own address opens on the live version, and says first that version 2 waits.
+  await page.goto('/#overview');
+  await page.goto(`/#model/${model.id}`);
+  const waits = page.getByText('Version 2 is ready and waits for a choice.');
+  await expect(waits).toBeVisible();
+  await expect(page.getByText('Your apps keep getting version 1 until then.')).toBeVisible();
+  await expect(decide).toHaveCount(0);
+  await page.getByRole('link', { name: 'See the result and choose' }).click();
+  await page.getByRole('button', { name: 'Go to the choice' }).click();
+  await expect(decide.getByRole('heading')).toBeFocused();
+  await expect(decide.getByRole('heading')).toBeInViewport();
+
   await decide.getByRole('button', { name: 'Use version 2' }).click();
   const anyway = decide.getByRole('button', { name: 'Use version 2 anyway' }), live = page.getByText(`Version 2 is live as "${name}".`, { exact: false });
   await expect(anyway.or(live).first()).toBeVisible();
@@ -71,6 +83,10 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   }
   await expect(live.first()).toBeVisible();
   for (const { message, right } of wrong) expect((await ask(message)).answer).toBe(right);
+
+  await page.goto(`/#model/${model.id}`);
+  await expect(page.getByRole('region', { name: 'Current model' })).toContainText('Version 2 is live');
+  await expect(waits).toHaveCount(0);
 
   // Back to version 1: the same request, the old answer.
   await api(page, 'POST', `/api/v1/deployments/${name}/rollback/`, {});

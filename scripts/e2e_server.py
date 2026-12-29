@@ -5,6 +5,7 @@ root, the `bootstrap_dev` workspace, the live teamwork channel, and a fake OpenA
 127.0.0.1 that the dev project is allowed to use. No GPU, torch or network needed.
 
     python scripts/e2e_server.py --port 8765
+    python scripts/e2e_server.py --newcomer   # a practice workspace for watching a newcomer (docs/product/newcomer-sessions.md)
 
 The Playwright config (web/playwright.config.ts) runs this as a web server.
 """
@@ -14,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -44,6 +46,8 @@ OPENINGS = {
     'technical': ['The app crashes when I open a report', 'Uploads stop at ninety percent', 'The page stays white', 'Search finds nothing at all',
                   'Export gives me an empty file', 'Notifications arrive hours late', 'The dashboard loads forever', 'Buttons do nothing on my tablet'],
 }
+# What a label that a person made up is probably about.
+ABOUT = {'billing': 'pay|bill|invoice|money|price|refund|charge', 'access': 'access|account|log|sign|password|user'}
 CONTEXTS = ['since the update this morning', 'and my boss needs it before noon', 'even after restarting the laptop twice', 'while I am travelling in Spain',
             'which never happened last year', 'and nobody answered the chat yesterday', 'for the second time this week', 'on both Chrome and Safari',
             'right before our big launch', 'and I already tried everything in the help pages']
@@ -58,16 +62,24 @@ def teacher_reply(messages):
         return json.dumps([{'name': 'tone', 'values': ['calm', 'in a hurry']}, {'name': 'length', 'values': ['short', 'long']}])
     if 'write the one message they send' in system:
         label = re.search(r'correct label is "([^"]+)"', asked)
-        openings = OPENINGS.get(label.group(1) if label else '', OPENINGS['technical'])
+        name = label.group(1) if label else ''
         n = teacher_reply.count = teacher_reply.count + 1
-        return f'{openings[n % len(openings)]} {CONTEXTS[(n // len(openings)) % len(CONTEXTS)]}.'
+        openings = OPENINGS.get(name) or OPENINGS[next((pile for pile, words in ABOUT.items() if re.search(words, name.lower())), 'technical')]
+        text = f'{openings[n % len(openings)]} {CONTEXTS[(n // len(openings)) % len(CONTEXTS)]}.'
+        if name in OPENINGS:
+            return text
+        # A label a person made up: the number keeps two labels from getting the same message, and the reviewer looks it up.
+        text = f'{text} My order is {1000 + n}.'
+        teacher_reply.labels[text] = name
+        return text
     if 'careful reviewer of training data' in system:
-        label = next((label for label, openings in OPENINGS.items() if any(opening in asked for opening in openings)), 'pass')
+        label = next((label for text, label in teacher_reply.labels.items() if text in asked), None) or next(
+            (label for label, openings in OPENINGS.items() if any(opening in asked for opening in openings)), 'pass')
         return f'LABEL: {label}\nREASON: It fits.'
     return None
 
 
-teacher_reply.count = 0
+teacher_reply.count, teacher_reply.labels = 0, {}
 
 
 def reply_for(model, messages):
@@ -120,6 +132,7 @@ def main():
     parser.add_argument('--provider-port', type=int, default=0, help='defaults to --port + 1')
     parser.add_argument('--live-port', type=int, default=0, help='live teamwork channel; defaults to --port + 2')
     parser.add_argument('--state-dir', default=os.environ.get('E2E_STATE_DIR', ''))
+    parser.add_argument('--newcomer', action='store_true', help='also make an account with one live and one unclear model, and print how to sign in')
     options = parser.parse_args()
 
     state = Path(options.state_dir or tempfile.mkdtemp(prefix='modelanvil-e2e-'))
@@ -159,6 +172,14 @@ def main():
     endpoint = f'http://127.0.0.1:{provider.server_port}/v1/chat/completions'
     providers = {slug: {'name': name, 'endpoint': endpoint, 'model': upstream, 'credential_id': 'e2e'} for slug, (name, upstream, _) in PROVIDERS.items()}
     scopes = {key: (scope, providers), f'{builds["tenant"]}:{builds["project"]}': (builds, {'echo': {**providers['echo'], 'name': 'E2E teacher'}})}
+    if options.newcomer:
+        email, password = 'guest@example.com', f'practice-{secrets.token_hex(4)}'
+        made = subprocess.run([sys.executable, E2E_MODELS, '--newcomer', email, password], cwd=ROOT, env=env, check=True, capture_output=True, text=True).stdout
+        place = json.loads(made.strip().splitlines()[-1])
+        scopes[f'{place["tenant"]}:{place["project"]}'] = (place, {'echo': {**providers['echo'], 'name': 'Practice teacher'}})
+        # The trainer is a stand-in too, so the guide must not ask the guest to set up training on this computer.
+        env['E2E_COMPUTER_READY'] = '1'
+        print(f'Newcomer session: sign in with {email} and {password}', flush=True)
     env['MODELANVIL_EXTERNAL_PROVIDERS'] = json.dumps({name: installed for name, (_, installed) in scopes.items()})
     env['MODELANVIL_EXTERNAL_PROVIDER_KEYS'] = json.dumps({name: {'e2e': 'e2e-test-key'} for name in scopes})
     # Each project's privacy policy must opt in to the installed providers before chat can use them.

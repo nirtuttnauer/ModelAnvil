@@ -98,7 +98,7 @@ export function DatasetMixer({ token, revisions, onPublished }: { token: string;
       {preview && <div className="dataset-mixer-result" aria-live="polite">
         {stale && <Notice tone="caution" role="status">{t('mix.stale')}</Notice>}
         <div className="table-scroll" tabIndex={0}><RecordTable><caption>{t('mix.caption')}</caption>
-          <thead><tr><th>{t('train.summary.dataset')}</th><th>{t('mix.share')}</th><th>{t('mix.wanted')}</th><th>{t('mix.used')}</th><th>{t('mix.repeated')}</th></tr></thead>
+          <thead><tr><th>{t('data.set')}</th><th>{t('mix.share')}</th><th>{t('mix.wanted')}</th><th>{t('mix.used')}</th><th>{t('mix.repeated')}</th></tr></thead>
           <tbody>{preview.report.sources.map(source => <tr key={source.label}><td>{source.name}</td><td>{Math.round((preview.report.shares[source.label] ?? 0) * 100)}%</td>
             <td>{source.requested.toLocaleString()}</td><td>{source.used.toLocaleString()}{source.shortfall > 0 && <> <Badge tone="caution">{t('mix.short', { count: source.shortfall })}</Badge></>}</td><td>{source.repeated || '—'}</td></tr>)}</tbody>
         </RecordTable></div>
