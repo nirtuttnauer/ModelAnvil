@@ -24,6 +24,7 @@ const meta = {
     for (const key of Object.keys(sessionStorage)) if (key.startsWith('modelanvil.draft.v1:')) sessionStorage.removeItem(key);
     localStorage.setItem('modelanvil_token', 'key:storybook-demo-only');
     localStorage.setItem('modelanvil_active_project', '1');
+    sessionStorage.removeItem('modelanvil_active_project'); sessionStorage.removeItem('modelanvil_token');
     localStorage.setItem('modelanvil_onboarding_collapsed', 'true');
     localStorage.setItem('modelanvil_theme', parameters.demoTheme ?? 'light');
     window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}${parameters.demoRoute}`);

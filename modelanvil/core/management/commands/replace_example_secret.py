@@ -6,21 +6,9 @@ nothing that already opens with the current secret, so it is safe to run on ever
 """
 from collections import Counter
 
-from django.conf import settings
 from django.core.management.base import BaseCommand
 
 from modelanvil.core import change_key
-from modelanvil.core.installation_secrets import PUBLIC_DEFAULTS
-
-
-def earlier_materials():
-    materials = sorted(PUBLIC_DEFAULTS)
-    # OpenCode keys had a random file of their own while the main secret was an example value.
-    try:
-        materials.append((settings.MODELANVIL_HOME / 'storage' / 'opencode-sealing-key').read_text().strip())
-    except OSError:
-        pass
-    return [material for material in materials if material]
 
 
 class Command(BaseCommand):
@@ -30,7 +18,7 @@ class Command(BaseCommand):
         parser.add_argument('--dry-run', action='store_true', help='Only say what would change.')
 
     def handle(self, *args, dry_run=False, **options):
-        found = change_key.reseal(earlier_materials(), dry_run=dry_run, keep=True)
+        found = change_key.reseal(change_key.example_materials(), dry_run=dry_run, keep=True)
         moved, lost = (Counter(row['kind'] for row in found if row['result'] in results)
                        for results in ((change_key.MOVED,), (change_key.FAILED, change_key.BUSY)))
         for name, count in sorted(moved.items()):

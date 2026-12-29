@@ -17,7 +17,7 @@ Numbers in parentheses are pull requests.
 ### Changed
 
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
-- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (406)
+- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)
 - Home, Models, Data, Playground and Inbox use one word for each idea in all four languages: model, version, examples, test, live and build. Adding a model from Hugging Face picks the latest version and a computer by itself, tools in the Playground start with the prepared choices, and IDs and fingerprints are under Technical details. (400)
 - Home shows your milestones, and the Playground its hand-over from a model page, in all four languages. (400)
 - The guide on Home and Get started follows the build that ended last, so one that just stopped is no longer hidden behind an older result. (400)
@@ -42,7 +42,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
-- Preparing a CSV or JSON file on the Data page without a group field divides its rows between training, validation and test. Before, the whole file went to one of them, and about one file in five went entirely to validation or test, which left nothing to train on. The preview says when rows are split one by one, so you can choose a group field for rows that belong together. A source of any format that is too small to divide, such as one document, now always goes to training. Datasets you already prepared stay as they are; prepare the file again to divide it. (407)
+- Every workspace you connected with a key stays in the Organization menu after a reload, so you can go back to one without its key. With two tabs on two workspaces or projects, each tab stays on its own when you reload it. If its workspace was disconnected in another tab, it moves to a connected one and says so. (408)
+- Right after a switch to another workspace, pages wait for its project instead of asking for data without one. (408)
+- `change_secrets_key` says when a connection was saved under an old example secret and which command makes it work again. (408)
 - A small teacher model that answers the first question of a build with something other than a list no longer ends the build. It is asked again in a simpler form, up to three times. (412)
 - Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
@@ -56,6 +58,7 @@ Numbers in parentheses are pull requests.
 - A correction in the Inbox can no longer put a blind test case, or a near copy of one, into training. The refusal names the case and says how to add the message to the next version of the test. Before, the build dropped such a row later without a word to the person who corrected it. (381)
 - Evaluations can be scored on PostgreSQL servers again. Every attempt answered with a server error in 0.2.0 and 0.2.1. Reviewing arena answers and labels, and recipe runs with an optional dataset, had the same fault. (374)
 - A chat answer through OpenCode that is stopped for taking too long always says so. (374)
+- Preparing a CSV or JSON file on the Data page without a group field divides its rows between training, validation and test. Before, the whole file went to one of them, and about one file in five went entirely to validation or test, which left nothing to train on. The preview says when rows are split one by one, so you can choose a group field for rows that belong together. A source of any format that is too small to divide, such as one document, now always goes to training. Datasets you already prepared stay as they are; prepare the file again to divide it. (407)
 - Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
 - A build that was stopped at a bad moment always carries on: after its process was killed between uploading its examples and saving that, after days of sleep in the middle of a question, after the clock was set back, and after the disk was full. It used to fail with an unrelated or internal error, or could never be carried on. (362)
 - `manage.py run_local` starts a service again when it stops, after a growing delay, instead of stopping everything. (362)

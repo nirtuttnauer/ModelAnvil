@@ -742,10 +742,12 @@ class DatasetRevisionViewSet(ScopedViewSet):
         revision = self.get_object()
         if revision.state == DatasetRevision.State.PUBLISHED:
             return Response({"detail": "A published version stays as it is. Delete its dataset to delete it."}, status=status.HTTP_409_CONFLICT)
+        # The prepared copy names the upload it was made from, so it goes first.
         names = [revision.manifest_artifact.artifact_id if revision.manifest_artifact else None, (revision.metadata or {}).get("input_artifact_id")]
         revision.delete()
-        for artifact in Artifact.objects.filter(tenant_id=revision.tenant_id, artifact_id__in=[name for name in names if name]).select_related("project"):
-            deletion.carry_out(removal.FILE, artifact.artifact_id, artifact.project, tenant=artifact.tenant_id)
+        for name in filter(None, names):
+            if artifact := Artifact.objects.filter(tenant_id=revision.tenant_id, artifact_id=name).select_related("project").first():
+                deletion.carry_out(removal.FILE, artifact.artifact_id, artifact.project, tenant=artifact.tenant_id)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     @action(detail=True, methods=['get'], url_path='inspect')

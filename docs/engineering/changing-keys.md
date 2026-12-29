@@ -42,6 +42,7 @@ To replace `DJANGO_SECRET_KEY` as well, first set `MODELANVIL_PASSPORT_SIGNING_K
 | Moved | Saved again with the new key |
 | Uses the current key | Nothing to do |
 | Failed | No key of this installation opens it. It is left as it is; connect it again in Settings |
+| Failed for now | Saved under an example secret of an older setup. Run `python manage.py replace_example_secret`, before or after the key change, and it works again |
 | In use | Somebody saved it at that moment. The old key stays until the next run has moved it |
 
 Keys and saved values are never part of the output, the log or the audit history. `--json` prints the same for a script, and `finished` says whether the old key can go.

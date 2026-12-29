@@ -94,7 +94,7 @@ class DiskFullTests(FaultCase, SimpleTestCase):
 
     def saw(self, step, seen, result):
         self.assertGreater(result['refused'], 0)
-        self.assertNotIn('failed', [item['status'] for item in seen])
+        self.assertNotIn('failed', [item['status'] for item in seen], seen)
 
 
 class DiskNearlyFullTests(FaultCase, SimpleTestCase):
@@ -103,7 +103,7 @@ class DiskNearlyFullTests(FaultCase, SimpleTestCase):
 
     def saw(self, step, seen, result):
         self.assertEqual(result['refused'], 1)
-        self.assertNotIn('failed', [item['status'] for item in seen])
+        self.assertNotIn('failed', [item['status'] for item in seen], seen)
         if step in (*ASKING, 'train'):
             self.assertTrue(seen[0]['note'].startswith('Waiting for disk space'), seen)
 

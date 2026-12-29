@@ -49,7 +49,8 @@ class RemovalCase(HomesCase):
 
     def dataset(self, name):
         dataset = Dataset.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name=name)
-        uploaded, manifest = self.file(f'uploads/{dataset.dataset_id}/inputs/a.jsonl'), self.file(f'datasets/{dataset.dataset_id}/b.json')
+        uploaded = self.file(f'uploads/{dataset.dataset_id}/inputs/a.jsonl')
+        manifest = self.file(f'datasets/{dataset.dataset_id}/b.json', metadata={'kind': 'prepared_dataset', 'input_artifact_id': str(uploaded.artifact_id)})
         revision = DatasetRevision.all_objects.create(tenant_id=self.tenant.pk, project=self.project, dataset=dataset, revision_no=1, manifest_digest=manifest.sha256,
                                                       manifest_artifact=manifest, row_count=12, state='published', metadata={'input_artifact_id': str(uploaded.artifact_id)})
         LineageEdge.all_objects.create(tenant_id=self.tenant.pk, parent_artifact=uploaded, child_artifact=manifest, relation='derived_dataset')
@@ -149,7 +150,7 @@ class BelongsTests(RemovalCase):
         # The same when it is needed only after the click.
         deletion.run(deletion.start(removal.KIND, first.build_id, first.project, {}).pk)
         found = Deletion.all_objects.get()
-        self.assertEqual((found.state, found.summary), ('refused', {'code': 'needed', 'names': ['sorter 2']}))
+        self.assertEqual((found.state, found.summary), ('refused', {'code': 'needed', 'count': 1}))
         self.assertTrue(ApiKey.objects.get(pk=first.agent_key_id).is_active)
         self.assertIsNone(self.preview(first)['state'])
 
@@ -298,7 +299,7 @@ class InUseTests(RemovalCase):
             self.delete(build)
         self.deploy(build.output_version, 'sorter')
         found = deletion.run(Deletion.all_objects.get().pk)
-        self.assertEqual((found.state, found.summary), ('refused', {'code': 'in_use', 'names': ['sorter']}))
+        self.assertEqual((found.state, found.summary), ('refused', {'code': 'in_use', 'count': 1}))
         self.assertTrue(ModelBuild.all_objects.filter(pk=build.pk).exists())
         ModelDeployment.all_objects.all().delete()
         self.assertEqual(self.delete(build)['state'], 'done')  # and it can be asked for again
