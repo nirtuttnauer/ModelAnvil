@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { afterEach, beforeEach, test } from 'node:test';
-import { QueryObserver } from '@tanstack/react-query';
+import { focusManager, QueryObserver } from '@tanstack/react-query';
 import { apiRequest, setActiveProjectId } from '../src/api/client.ts';
 import { forgetShared, readAgain, shared, sharedData } from '../src/api/shared-data.ts';
 
@@ -118,4 +118,15 @@ test('nothing is asked without a sign-in, and a failed read is reported at once'
   assert.equal(asked, 1);
   assert.equal(observer.getCurrentResult().error.message, 'No');
   nobody.close(); close();
+});
+
+test('coming back to the browser tab reads what is on screen again', async () => {
+  const read = counted();
+  const part = show({ ...read.options(), refetchOnWindowFocus: 'always' });
+  await settle();
+  focusManager.setFocused(false); focusManager.setFocused(true);
+  await settle();
+  focusManager.setFocused(undefined);
+  assert.equal(read.asked, 2);
+  part.close();
 });

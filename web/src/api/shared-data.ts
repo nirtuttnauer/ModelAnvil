@@ -21,6 +21,8 @@ export const sharedData = new QueryClient({
     },
   },
 });
+// Listen for the reader coming back to this browser tab. A provider component would do this; there is none, so stories and tests need no wrapper.
+sharedData.mount();
 
 /**
  * Describe something to share: its name, and how to read it. The copy belongs to one sign-in and one project, so another
