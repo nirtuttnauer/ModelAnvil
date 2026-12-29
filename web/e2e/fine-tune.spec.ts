@@ -18,7 +18,7 @@ test('guided fine-tune inspects, validates and previews a training file', async 
   await wizard.getByRole('button', { name: 'Use this model' }).click();
 
   await expect(wizard.getByRole('heading', { level: 2 })).not.toHaveText('Choose your pretrained model');
-  await wizard.getByLabel('Dataset name').fill('Password help');
+  await wizard.getByLabel('Name for these examples').fill('Password help');
   await wizard.getByLabel('Training file').setInputFiles(fixture('support-answers.jsonl'));
   // Real inspection: column mapping and row validation come from the API.
   await expect(wizard.getByText('All 24 rows checked.', { exact: false })).toBeVisible({ timeout: 20_000 });

@@ -210,7 +210,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
     <div className="hub-tags">
       {model.gated && <Badge tone="caution">{t('hubdata.gated')}</Badge>}
       {model.private && <Badge tone="info">{t('hubdata.private')}</Badge>}
-      {pick?.tags.filter(tag => tag !== 'Access required').map(tag => <Badge key={tag} tone={tag === 'Fine-tune ready' ? 'info' : 'neutral'}>{tag}</Badge>)}
+      {pick?.tags.filter(tag => tag !== 'Access required').map(tag => <Badge key={tag} tone={tag === 'Ready to train' ? 'info' : 'neutral'}>{tag}</Badge>)}
       {!pick && model.formats.map(format => <Badge key={format} tone="info">{format === 'gguf' ? 'GGUF' : format === 'mlx' ? 'MLX' : 'Safetensors'}</Badge>)}
       {quants.map(item => <span key={item} className="hub-quant">{item}</span>)}
       {model.quantizations.length > quants.length && <span className="hub-quant">+{model.quantizations.length - quants.length}</span>}

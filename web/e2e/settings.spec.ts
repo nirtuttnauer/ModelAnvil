@@ -68,8 +68,8 @@ test.describe('settings', () => {
     await dialog.getByRole('button', { name: /create/i }).click();
     await expect(project).toContainText('Second experiment');
     await project.click();
-    await page.getByRole('option', { name: 'My first fine-tune' }).click();
-    await expect(project).toContainText('My first fine-tune');
+    await page.getByRole('option', { name: 'My first model' }).click();
+    await expect(project).toContainText('My first model');
   });
 
   test('a project is deleted after its list was shown and its name typed', async ({ page }) => {
@@ -103,7 +103,7 @@ test.describe('settings', () => {
     const done = page.getByRole('dialog', { name: 'Deleted' });
     await expect(done).toBeVisible({ timeout: 30_000 });
     await done.getByRole('button', { name: 'Close' }).last().click();
-    await expect(project).toContainText('My first fine-tune');
+    await expect(project).toContainText('My first model');
     await project.click();
     await expect(page.getByRole('option', { name: 'Old experiment' })).toHaveCount(0);
   });

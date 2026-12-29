@@ -96,7 +96,7 @@ function LiveDeployment({ token, deployment, state, onCanary }: { token: string;
   return <article className="inbox-self-item" aria-labelledby={`live-${deployment.name}`}>
     <header className="inbox-self-head">
       <h3 id={`live-${deployment.name}`}>{deployment.name}</h3>
-      <small className="muted">{t('inbox.setup.serves', { model: shownRevision(deployment, ' v') })}</small>
+      <small className="muted">{shownRevision(deployment, ' v')}</small>
     </header>
     {headline && <p className="live-headline">{headline}</p>}
     {notice && <Notice tone="success" role="status">{notice}</Notice>}

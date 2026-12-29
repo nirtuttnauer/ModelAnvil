@@ -15,6 +15,7 @@ import { ModelList } from '../components/models/ModelList';
 import { ModelInspector } from '../components/models/ModelInspector';
 import { ModelImports } from '../components/models/ModelImports';
 import { ManualRegistration } from '../components/models/ManualRegistration';
+import { useShowsAdvanced } from '../components/shell/AdvancedTools';
 import { useModelImports } from '../components/models/useModelImports';
 import { RegisterTokenizerModal, RegisterModelVersionModal } from '../components/models/PrerequisiteModals';
 import type { Model, ModelVersion } from '../api/models';
@@ -60,6 +61,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
   }, [token]);
   // Finding and adding models takes an engineer; a reviewer or viewer looks at the ones that are here.
   const reviewOnly = useReviewOnly();
+  const advanced = useShowsAdvanced();
   const TABS: ModelsTab[] = [...(reviewOnly ? [] : ['discover' as const]), 'library', ...(exchangeOn ? ['organization' as const] : [])];
 
   const load = useCallback(async (signal?: AbortSignal) => {
@@ -141,7 +143,7 @@ export function ModelsPage({ token = '', refreshKey = 0 }: { token?: string; ref
         {current && <ModelInspector key={current.model_id} model={current} versions={versions} token={token} onClose={() => setSelected(null)} />}
       </div>
     </Section>
-    {!reviewOnly && <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />}
+    {!reviewOnly && advanced && <ManualRegistration token={token} versions={versions} onRegistered={registered} onRegisterTokenizer={() => setShowTokenizerModal(true)} onRegisterModelVersion={() => setShowModelModal(true)} />}
     </div>
     <ModelImports imports={imports.imports} storage={imports.storage} busy={imports.busy} error={imports.error} onChange={(item, action) => void imports.change(item, action)} onClearPartials={imports.clearPartials} />
     {notice && tab === 'discover' && <Notice tone="success" role="status">{notice}</Notice>}

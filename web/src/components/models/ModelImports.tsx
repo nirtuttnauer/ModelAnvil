@@ -53,7 +53,7 @@ function DownloadRow({ item, busy, onChange }: { item: ModelImport; busy: boolea
         {['failed', 'interrupted', 'cancelled'].includes(job) && <Button type="button" size="sm" disabled={busy} onClick={() => onChange(item, 'resume')}><Play size={14} aria-hidden="true" />{t('dl.resume')}</Button>}
         {item.candidate_id && <>
           <LinkButton size="sm" variant="primary" href={`#chat?model_version=${encodeURIComponent(item.candidate_id)}`}><MessageSquare size={14} aria-hidden="true" />{t('models.op.chat')}</LinkButton>
-          <LinkButton size="sm" href={`#training?model_version=${encodeURIComponent(item.candidate_id)}`}><Sparkles size={14} aria-hidden="true" />{t('nav.training')}</LinkButton>
+          <LinkButton size="sm" href={`#training?model_version=${encodeURIComponent(item.candidate_id)}`}><Sparkles size={14} aria-hidden="true" />{t('models.trainIt')}</LinkButton>
           <LinkButton size="sm" variant="quiet" href={resourceHash('model-version', item.candidate_id)}>{t('dl.open')}</LinkButton>
         </>}
         {item.job_id && <a href={runHash('job', item.job_id)} className="download-job">{t('dl.job')}</a>}

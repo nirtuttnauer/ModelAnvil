@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useRef, useState } from 'react';
-import { Button, Checkbox, FileInput, KeyValueList, SegmentedControl, Select, TextControl } from '../ui';
+import { Button, Checkbox, Disclosure, FileInput, KeyValueList, SegmentedControl, Select, TextControl } from '../ui';
 import { useDraft, DraftIndicator } from '../shared/Draft';
 import { Identifier } from '../shared/Identifier';
 import { ModelHardwareFit } from './ModelHardwareFit';
@@ -46,7 +46,8 @@ export function AddModelForm({ token, onImported, preset }: { token: string; onI
   const [progress, setProgress] = useState('');
   const [importKey, setImportKey] = draft.field('importKey');
   useEffect(() => () => actionRequest.current?.abort(), []);
-  useEffect(() => { if (mode === 'hub' && !pool && pools.length === 1) setPool(String(pools[0].pool)); }, [mode, pool, pools, setPool]);
+  // Any connected computer that can download will do; the choice is under Technical details.
+  useEffect(() => { if (mode === 'hub' && !pool && pools.length) setPool(String(pools[0].pool)); }, [mode, pool, pools, setPool]);
   function changed() { setPlan(null); setAccepted(false); setImportKey(''); }
   async function search(event: React.FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
@@ -60,6 +61,22 @@ export function AddModelForm({ token, onImported, preset }: { token: string; onI
       setPlan(result); setLicense(result.license); setImportKey(crypto.randomUUID());
     } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
   }
+  /** The commit a repository is at now, so nobody has to look one up. */
+  async function latestCommit(id: string) {
+    setBusy(true);
+    try {
+      const found = (await apiRequest<{ results: HubModel[] }>(`/api/v1/model-imports/search/?q=${encodeURIComponent(id)}`, token)).results.find(item => item.repo_id === id)?.revision || '';
+      if (!found) setError(t('addm.noCommit'));
+      return found;
+    } catch (e) { setError(errorMessage(e)); return ''; } finally { setBusy(false); }
+  }
+  async function check() {
+    setError('');
+    const pinned = revision || await latestCommit(repo.trim());
+    if (!COMMIT.test(pinned)) return;
+    setRevision(pinned);
+    await inspect({ repo: repo.trim(), revision: pinned, format, filename });
+  }
   const presetApplied = useRef(false);
   useEffect(() => {
     // A model chosen in the hub fills the form, pins the latest commit and checks the snapshot right away.
@@ -68,14 +85,7 @@ export function AddModelForm({ token, onImported, preset }: { token: string; onI
     setMode('hub'); changed(); setRepo(preset.repo); setName(preset.name); setFormat(preset.format); setFilename(preset.filename || '');
     void (async () => {
       let pinned = preset.revision || '';
-      if (!COMMIT.test(pinned)) {
-        setBusy(true);
-        try {
-          const found = (await apiRequest<{ results: HubModel[] }>(`/api/v1/model-imports/search/?q=${encodeURIComponent(preset.repo)}`, token)).results.find(item => item.repo_id === preset.repo);
-          pinned = found?.revision || '';
-          if (!pinned) setError(t('addm.noCommit'));
-        } catch (e) { setError(errorMessage(e)); } finally { setBusy(false); }
-      }
+      if (!COMMIT.test(pinned)) pinned = await latestCommit(preset.repo);
       setRevision(pinned);
       if (COMMIT.test(pinned)) await inspect({ repo: preset.repo, revision: pinned, format: preset.format, filename: preset.filename || '' });
     })();
@@ -129,14 +139,19 @@ export function AddModelForm({ token, onImported, preset }: { token: string; onI
       <div data-ui="field-grid">
         <TextControl label={t('manual.modelName')} value={name} maxLength={180} onChange={event => { setName(event.target.value); setImportKey(''); }} required disabled={busy} />
         {mode === 'hub' ? <Fragment key="hub">
-          <TextControl label={t('addm.repository')} value={repo} onChange={event => { setRepo(event.target.value); changed(); }} placeholder="owner/model" required disabled={busy} />
-          <TextControl label={t('addm.revision')} hint={t('addm.revisionHint')} value={revision} onChange={event => { setRevision(event.target.value); changed(); }} pattern="[a-f0-9]{40}" minLength={40} maxLength={40} required disabled={busy} />
+          <TextControl label={t('addm.repository')} value={repo} onChange={event => { setRepo(event.target.value); setRevision(''); changed(); }} placeholder="owner/model" required disabled={busy} />
           <Select label={t('addm.format')} value={format} onChange={event => { setFormat(event.target.value); changed(); }} disabled={busy}
             options={[{ value: 'safetensors', label: 'Safetensors' }, { value: 'gguf', label: 'GGUF' }, { value: 'mlx', label: 'MLX' }]} />
           {format === 'gguf' && <TextControl label={t('addm.ggufFile')} value={filename} onChange={event => { setFilename(event.target.value); changed(); }} required disabled={busy} />}
-          <Select label={t('addm.pool')} value={pool} onChange={event => { setPool(event.target.value); setImportKey(''); }} required disabled={busy}>
-            <option value="">{t('addm.selectPool')}</option>{pools.map(worker => <option key={worker.pool} value={worker.pool}>{worker.pool_name}</option>)}
-          </Select>
+          <div data-span="full"><Disclosure summary={t('models.technical')} variant="quiet">
+            <p className="muted">{t('addm.choicesHint')}</p>
+            <div data-ui="field-grid">
+              <TextControl label={t('addm.revision')} hint={t('addm.revisionHint')} value={revision} onChange={event => { setRevision(event.target.value); changed(); }} maxLength={40} disabled={busy} />
+              <Select label={t('addm.pool')} value={pool} onChange={event => { setPool(event.target.value); setImportKey(''); }} disabled={busy}>
+                <option value="">{t('addm.selectPool')}</option>{pools.map(worker => <option key={worker.pool} value={worker.pool}>{worker.pool_name}</option>)}
+              </Select>
+            </div>
+          </Disclosure></div>
         </Fragment> : <Fragment key="local">
           <Select label={t('addm.localRuntime')} value={format === 'mlx' ? 'mlx' : 'safetensors'} onChange={event => { setFormat(event.target.value); changed(); }} disabled={busy}
             options={[{ value: 'safetensors', label: t('addm.automatic') }, { value: 'mlx', label: 'MLX' }]} />
@@ -146,7 +161,7 @@ export function AddModelForm({ token, onImported, preset }: { token: string; onI
         </Fragment>}
       </div>
       {mode === 'hub' && <div data-ui="actions">
-        <Button type="button" disabled={busy || !repo || !COMMIT.test(revision)} onClick={() => void inspect()}>{t('addm.check')}</Button>
+        <Button type="button" disabled={busy || !repo || (!!revision && !COMMIT.test(revision))} onClick={() => void check()}>{t('addm.check')}</Button>
         {workers.length === 0 && <span className="muted">{t('addm.workerBefore')} <a href="#infrastructure">{t('nav.infrastructure')}</a> {t('addm.workerAfter')}</span>}
       </div>}
       {mode === 'hub' && plan && <>

@@ -182,7 +182,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
       <div className="table-scroll" role="region" aria-label={t('data.datasetsTable')} tabIndex={0}>
         <RecordTable>
           <caption>{visiblePages && (needle || datasets.length) ? t('data.datasetsCount', { shown: datasets.length, total: visiblePages.datasets.results.length }) : t('data.datasets')}</caption>
-          <thead><tr><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th><th scope="col"><span className="datasets-visually-hidden">{t('common.actions')}</span></th></tr></thead>
+          <thead><tr><th scope="col">{t('data.set')}</th><th scope="col">{t('data.currentVersion')}</th><th scope="col">{t('run.created')}</th><th scope="col"><span className="datasets-visually-hidden">{t('common.actions')}</span></th></tr></thead>
           <tbody>{datasets.map(item => <tr key={item.dataset_id}>
             <td><strong>{item.name}</strong>{item.description && <small className="muted">{item.description}</small>}</td>
             <td>{currentVersionLabel(item)}</td><td><When value={item.created_at} /></td>
@@ -196,7 +196,7 @@ export function DatasetsPage({ token, refreshKey }: DatasetsPageProps) {
           <div className="table-scroll" role="region" aria-label={t('data.versionsTable')} tabIndex={0}>
             <RecordTable>
               <caption>{visiblePages && (needle || revisions.length) ? t('data.versionsCount', { shown: revisions.length, total: visiblePages.revisions.results.length }) : t('data.versions')}</caption>
-              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('train.summary.dataset')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col"><span className="sr-only">{t('data.inspect')}</span></th></tr></thead>
+              <thead><tr><th scope="col">{t('train.details.version')}</th><th scope="col">{t('data.set')}</th><th scope="col">{t('data.examples')}</th><th scope="col">{t('train.col.status')}</th><th scope="col">{t('data.published')}</th><th scope="col"><span className="sr-only">{t('data.inspect')}</span></th></tr></thead>
               <tbody>{revisions.map(item => <tr key={item.revision_id} className={visibleRevision?.revision_id === item.revision_id ? 'datasets-selected-row' : undefined}>
                 <td>{t('data.version', { number: item.revision_no })}</td><td>{item.dataset_name || t('data.datasetNumber', { id: item.dataset })}</td><td>{item.row_count ?? t('data.notPrepared')}</td><td><StatusBadge status={item.state} /></td>
                 <td>{item.published_at ? <When value={item.published_at} /> : t('data.notPublished')}</td>

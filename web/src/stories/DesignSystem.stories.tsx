@@ -46,7 +46,7 @@ function Components() {
     <Section title="Structure" description="Stats, facts, journeys and disclosures.">
       <StatRow><Stat label="Elapsed" value="4 min" /><Stat label="Training loss" value="1.887" hint="step 50" /><Stat label="Validation loss" value="Not reported" /><Stat label="Checkpoints" value={6} tone="success" /></StatRow>
       <KeyValueList items={[{ label: 'Base model', value: 'SmolLM2-135M Instruct' }, { label: 'Dataset', value: 'Support tickets · 120 examples' }, { label: 'Compute', value: 'This computer' }]} />
-      <JourneySteps steps={FINE_TUNE_STAGES} current={1} label="Fine-tuning journey" />
+      <JourneySteps steps={FINE_TUNE_STAGES} current={1} label="Your model, step by step" />
       <Toolbar label="Filters" actions={<Button type="button" variant="primary">Create job</Button>}><Field aria-label="Search jobs" placeholder="Search jobs" /><Select aria-label="Status" defaultValue="all" options={[{ value: 'all', label: 'All states' }, { value: 'running', label: 'Running' }]} /></Toolbar>
       <Disclosure summary="Advanced settings"><p>Learning rate, seed and validation interval live here.</p></Disclosure>
       <Disclosure summary="Details" variant="card"><KeyValueList items={[{ label: 'Run ID', value: '30000000-0000-4000-8000-000000000001' }]} /></Disclosure>

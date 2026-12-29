@@ -205,7 +205,7 @@ export function InboxPage({ token, refreshKey }: { token: string; refreshKey?: n
           <h3 id="inbox-setup-catch">{t('inbox.setup.catchTitle')}</h3>
           <p className="muted">{t('inbox.setup.catchBody')}</p>
           {deployments.length ? deployments.map(d => <Checkbox key={d.name} checked={!!d.catch_failures} disabled={busy === `catch-${d.name}`}
-            label={<><strong>{d.name}</strong> <span className="muted">{t('inbox.setup.serves', { model: shownRevision(d, ' v') })}</span></>}
+            label={<><strong>{d.name}</strong> <span className="muted">{shownRevision(d, ' v')}</span></>}
             onChange={e => void toggleCatch(d, e.target.checked)} />)
             : <p className="muted">{t('inbox.setup.noDeployments')}</p>}
         </section>

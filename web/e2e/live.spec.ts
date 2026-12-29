@@ -98,9 +98,9 @@ test('teammates see each other live: presence, cursors, clicks, editing and chan
     await expect(owner.locator('.live-cursor', { hasText: 'Vera Viewer' })).toBeVisible();
 
     // Editing: the owner types a dataset name; the viewer sees who is editing which field.
-    await owner.getByLabel('Dataset name').click();
+    await owner.getByLabel('Name for these examples').click();
     await expect(viewer.locator('.live-field', { hasText: 'Olga Owner is editing' })).toBeVisible();
-    await owner.getByLabel('Dataset name').fill('Support answers live');
+    await owner.getByLabel('Name for these examples').fill('Support answers live');
     await viewer.screenshot({ path: `${SHOTS}/viewer-sees-owner-editing.png` });
     await owner.screenshot({ path: `${SHOTS}/owner-sees-viewer-cursor.png` });
 
@@ -115,8 +115,8 @@ test('teammates see each other live: presence, cursors, clicks, editing and chan
     await owner.getByLabel('Source file').setInputFiles(fixture('support-answers.jsonl'));
     await owner.getByRole('button', { name: 'Preview examples' }).click();
     await expect(owner.getByText('24 source groups · train 20 · validation 2 · test 2')).toBeVisible();
-    await owner.getByRole('button', { name: 'Prepare dataset' }).click();
-    await expect(owner.getByText('Dataset version 1 published')).toBeVisible({ timeout: 30_000 });
+    await owner.getByRole('button', { name: 'Prepare examples' }).click();
+    await expect(owner.getByText('Version 1 of your examples is saved')).toBeVisible({ timeout: 30_000 });
     await expect(viewer.locator('.live-toast', { hasText: /Olga Owner (added to|updated)/ }).first()).toBeVisible({ timeout: 10_000 });
     await expect(datasets.getByRole('row', { name: /Support answers live/ })).toBeVisible({ timeout: 15_000 });
     expect(await viewer.evaluate(() => (window as unknown as { stillHere?: boolean }).stillHere)).toBe(true);

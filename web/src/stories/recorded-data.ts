@@ -2990,7 +2990,7 @@ export const recorded = {
     {
      "description": "Small enough to train with ModelAnvil's built-in recipes.",
      "id": "finetune",
-     "title": "Fine-tune on this machine"
+     "title": "Train on this computer"
     }
    ],
    "note": "Hand-picked starting points. Facts are checked against each model card on the review date; the live model card is the source of truth.",
@@ -3140,9 +3140,9 @@ export const recorded = {
      "publisher": "Hugging Face",
      "recommended_format": "safetensors",
      "repo_id": "HuggingFaceTB/SmolLM2-1.7B-Instruct",
-     "summary": "Fine-tunes on a GPU with ModelAnvil's larger guided recipe. Trained on fully open data.",
+     "summary": "Trains on a GPU with ModelAnvil's larger guided recipe. Trained on fully open data.",
      "tags": [
-      "Fine-tune ready",
+      "Ready to train",
       "Open data"
      ],
      "task": "text-generation"
@@ -3156,9 +3156,9 @@ export const recorded = {
      "publisher": "Hugging Face",
      "recommended_format": "safetensors",
      "repo_id": "HuggingFaceTB/SmolLM2-135M-Instruct",
-     "summary": "The fastest way to try fine-tuning. Trains on a CPU in minutes with the guided recipe.",
+     "summary": "The fastest first training: minutes on a CPU with the guided recipe.",
      "tags": [
-      "Fine-tune ready",
+      "Ready to train",
       "CPU friendly"
      ],
      "task": "text-generation"

@@ -11,6 +11,8 @@
   .overview-page .guide-card h2 { margin: 0; font-size: var(--text-hero-title); }
   .overview-page .guide-card > p { margin: 0; max-width: 70ch; color: var(--text-secondary); }
   .overview-page .guide-card > p:first-child { display: flex; align-items: center; gap: var(--space-6); font-size: var(--type-12); font-weight: var(--weight-strong); }
+  .overview-page .hero-waiting { align-content: center; min-height: 240px; }
+  .overview-page .hero-waiting h2 { display: flex; align-items: center; gap: var(--space-8); }
   .overview-page .next-step {
     position: relative; isolation: isolate; overflow: hidden; display: grid; gap: var(--space-20); padding: var(--space-24);
     background: var(--surface);
@@ -51,6 +53,7 @@
   .work-rows li > small { color: var(--text-muted); }
   .work-rows progress { height: 4px; }
   @media (max-width: 600px) {
+    .overview-page .hero-waiting { min-height: 360px; }
     .overview-page .next-step { padding: var(--space-20); }
     .overview-page .next-step h2 { font-size: var(--text-hero-title); }
   }

@@ -5,7 +5,7 @@ test.describe('accounts', () => {
     const account = { name: 'Ada Lovelace', email: uniqueEmail(), password: 'analytical-engine-1843' };
     await signUp(page, account);
     await expect(page.getByText('Ada Lovelace workspace').first()).toBeVisible();
-    await expect(projectSwitcher(page)).toContainText('My first fine-tune');
+    await expect(projectSwitcher(page)).toContainText('My first model');
     // A new account starts on the guide to a first model.
     await expect(page.getByRole('heading', { level: 1, name: 'Build your first model' })).toBeVisible();
 

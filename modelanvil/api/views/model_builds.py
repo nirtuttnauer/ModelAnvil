@@ -261,7 +261,7 @@ class BuildExamplesEdit(APIView):
             raise serializers.ValidationError('Send dataset_revision with either exclude or merge.')
         revision = examples.find_revision(data['dataset_revision'])
         if revision.dataset.project_id and str(revision.dataset.project_id) != str(get_active_project()):
-            raise serializers.ValidationError({'dataset_revision': 'This dataset belongs to another project. Upload a copy here to change it.'})
+            raise serializers.ValidationError({'dataset_revision': 'These examples belong to another project. Upload a copy here to change it.'})
         prepared = examples.read(revision)
         rows = own_data.rows_of(prepared)
         exclude, rename = [], {}
@@ -270,7 +270,7 @@ class BuildExamplesEdit(APIView):
             if not isinstance(wanted, list) or not wanted or not all(type(number) is int for number in wanted):
                 raise serializers.ValidationError({'exclude': 'Send the row numbers to leave out.'})
             if set(wanted) - {row['row'] for row in rows}:
-                raise serializers.ValidationError({'exclude': 'Some of these rows are not in this dataset version.'})
+                raise serializers.ValidationError({'exclude': 'Some of these rows are not in this version of the examples.'})
             exclude = [row['id'] for row in rows if row['row'] in set(wanted)]
         else:
             merge = data['merge'] if isinstance(data['merge'], dict) else {}
@@ -439,7 +439,7 @@ class ModelBuildDeploy(APIView):
             raise serializers.ValidationError('This is a next version. Compare it with the live one on the model page and choose there.')
         evaluation = pipeline.evaluation_of(build)
         if build.status != 'completed' or not evaluation or (build.result or {}).get('deployment'):
-            raise serializers.ValidationError('Only a finished, tested build that is not serving yet can be deployed here.')
+            raise serializers.ValidationError('Only a finished, tested build that is not live yet can be made live here.')
         data = request.data if isinstance(request.data, dict) else {}
         if data != {'outcome': evaluation['outcome']}:
             raise serializers.ValidationError(f'Confirm the blind test outcome by sending {{"outcome": "{evaluation["outcome"]}"}}.')

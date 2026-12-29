@@ -30,8 +30,8 @@ function timeLine(build: BuildSummary): string {
 /** The morning scorecard: what last night's builds did, and which ones need you. Hidden when there is nothing to show. */
 export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
   token: string; refreshKey: number; onNavigate: (page: string) => void;
-  /** Every build of the project, once the list has loaded. Not called when it fails to load. */
-  onBuilds?(builds: BuildSummary[]): void;
+  /** Every build of the project once the list has loaded, or null when it fails to load. */
+  onBuilds?(builds: BuildSummary[] | null): void;
 }) {
   const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
   const [tick, setTick] = useState(0);
@@ -41,9 +41,9 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     const controller = new AbortController();
     listBuilds(token, controller.signal)
       .then(rows => { if (!controller.signal.aborted) setBuilds(rows); })
-      .catch(() => { if (!controller.signal.aborted) setBuilds(null); });
+      .catch(() => { if (!controller.signal.aborted) { setBuilds(null); onBuilds?.(null); } });
     return () => controller.abort();
-  }, [token, refreshKey, tick]);
+  }, [token, refreshKey, tick, onBuilds]);
 
   const shown = overnightBuilds(builds || []);
   useEffect(() => { if (builds) onBuilds?.(builds); }, [builds, onBuilds]);
