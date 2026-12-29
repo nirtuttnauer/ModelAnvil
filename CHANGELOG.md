@@ -40,6 +40,7 @@ Numbers in parentheses are pull requests.
 ### Fixed
 
 - Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (409)
+- Writing the examples and the blind test of a build waits less between answers: access is checked again when an answer is complete, before it is used, and every half second while it is written, instead of at every word. With a connected model that answers at once, a test of 100 cases took 16 seconds instead of 32. Streamed answers are still checked at every word. (403)
 - Home holds one place until it knows your next step, instead of showing one card and swapping it for another. (400)
 - Home no longer offers a separate comparison for a version that a build made while its builds are still loading. (400)
 - The Playground says so when the model it was opened with cannot answer, instead of "selected and ready". (400)

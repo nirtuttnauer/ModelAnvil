@@ -2,6 +2,7 @@
 from contextlib import contextmanager, nullcontext
 from contextvars import ContextVar
 from copy import deepcopy
+from functools import lru_cache
 import json
 import math
 import time
@@ -111,6 +112,14 @@ class NoRedirect(urllib.request.HTTPRedirectHandler):
         return None
 
 
+@lru_cache(maxsize=1)
+def _opener():
+    """No environment proxy, netrc, cookies, redirects or browser credential transport.
+
+    Kept, because making one reads every certificate this computer trusts, and a build asks hundreds of questions."""
+    return urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+
+
 @contextmanager
 def session(value, messages, *, max_tokens, temperature, seed, prompt_format, device):
     if device != 'external' or prompt_format != 'model' or not math.isfinite(temperature):
@@ -153,10 +162,8 @@ def _send(value, messages, *, max_tokens, temperature, seed):
         headers={'Authorization': 'Bearer ' + value['api_key'], 'Content-Type': 'application/json', 'Accept': 'text/event-stream, application/json',
                  # Hosted gateways commonly refuse urllib's default agent.
                  'User-Agent': 'ModelAnvil'}, method='POST')
-    # No environment proxy, netrc, cookies, redirects or browser credential transport.
-    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
     try:
-        with opener.open(request, timeout=30) as response:
+        with _opener().open(request, timeout=30) as response:
             if response.headers.get_content_type() != 'text/event-stream':
                 raise ValueError('Expected a compatible event stream.')
             yield parts(response)
