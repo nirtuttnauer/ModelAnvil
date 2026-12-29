@@ -33,6 +33,7 @@ from modelanvil.data.bank.acquisition import (
     launch_acquisition,
     preview_samples,
     execute_acquisition,
+    finalize_job,
     resume_acquisition,
     select_records,
     UpstreamRecord,
@@ -382,6 +383,37 @@ class BankAcquisitionTests(TestCase):
             fetches_on_resume, 10 - verified_after_crash,
             "resumption must not re-fetch already verified upstream records",
         )
+
+    def test_a_worker_lost_on_its_last_attempt_closes_the_transfer_and_its_budget(self):
+        policy = BudgetPolicy.objects.create(
+            tenant_id=self.tenant.pk, name="acquisition-budget", period="monthly",
+            unit="bank_acquisition_records", limit_amount=Decimal("100"),
+        )
+        launch = self.launch(record_limit=10, budget_policy_id=policy.policy_id, estimated_amount=Decimal("10"))
+        Job.all_objects.filter(pk=launch.job.pk).update(max_attempts=1)
+        self.run_worker(context=CrashingContext(crash_after=3))
+        JobAttempt.all_objects.filter(job_id=launch.job.pk).update(
+            lease_expires_at=timezone.now() - timezone.timedelta(seconds=30)
+        )
+        self.assertEqual(reconcile_expired_leases(), 1)
+
+        launch.job.refresh_from_db()
+        self.assertEqual(launch.job.status, Job.Status.FAILED)
+        snapshot = SourceSnapshot.all_objects.get(pk=launch.snapshot.pk)
+        self.assertEqual(snapshot.state, SourceSnapshot.State.FAILED)
+        verified = acquisition_state(snapshot)["verified_records"]
+        self.assertGreater(verified, 0)
+        reservation = BudgetReservation.all_objects.get(job_id=launch.job.job_id)
+        self.assertEqual(reservation.state, BudgetReservation.State.SETTLED)
+        self.assertEqual(reservation.settled_amount, Decimal(verified))
+
+        # The verified records are kept, and a late word about the old job leaves the resumed one alone.
+        resumed = resume_acquisition(snapshot, budget_policy_id=policy.policy_id, estimated_amount=Decimal("10"))
+        finalize_job(launch.job, Job.Status.FAILED)
+        snapshot.refresh_from_db()
+        self.assertEqual(snapshot.state, SourceSnapshot.State.INGESTING)
+        self.assertEqual(resumed.job.payload["resumed_from_records"], verified)
+        self.assertEqual(self.run_worker()["status"], "succeeded")
 
     def test_cancelled_transfer_is_not_resumed_by_reconciliation(self):
         launch = self.launch(record_limit=10)

@@ -52,7 +52,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
   const [review, setReview] = useState(true);
   const [tests, setTests] = useState<TestVersion[]>([]);
   const [testVersion, setTestVersion] = useState('');
-  const [deploy, setDeploy] = useState(true);
+  const [deploy, setDeploy] = useState(false);
   const [accepted, setAccepted] = useState('');
   const [local, setLocal] = useState<LocalModel[] | null>(null);
   const [teacher, setTeacher] = useState('');

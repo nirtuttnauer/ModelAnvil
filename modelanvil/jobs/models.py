@@ -37,6 +37,7 @@ from django.utils import timezone
 
 from modelanvil.core.ids import uuid7
 from modelanvil.core.models import TenantContextModel
+from modelanvil.jobs.kinds import settle_abandoned, settle_lost, settle_result
 
 logger = logging.getLogger(__name__)
 
@@ -613,62 +614,10 @@ def commit_result(
         job_status = Job.Status.CANCELLED
     else:
         job_status = Job.Status.INTERRUPTED
-    if job.payload.get('type') == 'qualified_training':
-        if job.desired_action == Job.DesiredAction.CANCEL:
-            job_status = Job.Status.CANCELLED
-        from modelanvil.runners.training.registry import finalize_job
-        resolved = finalize_job(job, job_status)
-        if resolved is not None:
-            if resolved not in Job.Status.values:
-                raise ValueError('Training finalizer returned an invalid durable status.')
-            job_status = resolved
-            if job_status == Job.Status.FAILED and current.status == JobAttempt.Status.SUCCEEDED:
-                current.status = JobAttempt.Status.FAILED
-                current.save(update_fields=['status', 'updated_at'])
-    if job.payload.get('type') == 'qualified_tool_chat':
-        from modelanvil.runners.tool_jobs import finalize_job as finalize_tools
-        job_status=finalize_tools(job,job_status)
-        if job_status==Job.Status.FAILED and current.status==JobAttempt.Status.SUCCEEDED:
-            current.status=JobAttempt.Status.FAILED
-            current.save(update_fields=['status','updated_at'])
-    if job.payload.get('type') == 'qualified_audio_generation':
-        from modelanvil.runners.audio_generation import finalize_job as finalize_audio
-        job_status=finalize_audio(job,job_status)
-        if job_status==Job.Status.FAILED and current.status==JobAttempt.Status.SUCCEEDED:
-            current.status=JobAttempt.Status.FAILED
-            current.save(update_fields=['status','updated_at'])
-    if job.payload.get('type') == 'qualified_evaluation':
-        if job.desired_action == Job.DesiredAction.CANCEL:
-            job_status = Job.Status.CANCELLED
-        from modelanvil.runners.eval_worker import finalize_evaluation
-        finalize_evaluation(job, job_status)
-    if job.payload.get('type') == 'model_import':
-        from modelanvil.runners.model_catalog import finalize_import
-        finalize_import(job, job_status)
-    if job.payload.get('type') == 'specialist_inference':
-        if job.desired_action == Job.DesiredAction.CANCEL:
-            job_status = Job.Status.CANCELLED
-        from modelanvil.runners.specialist_jobs import finalize_job as finalize_specialist
-        finalize_specialist(job, job_status)
-    if job.payload.get('type') == 'recipe_execution':
-        if job.desired_action == Job.DesiredAction.CANCEL:
-            job_status = Job.Status.CANCELLED
-        from modelanvil.data.recipe_jobs import finalize_job as finalize_recipe
-        finalize_recipe(job, job_status)
-    if job.payload.get('type') == 'embedding_build':
-        from modelanvil.rag.embedding_jobs import finalize_job as finalize_embedding
-        if job.desired_action == Job.DesiredAction.CANCEL:
-            job_status = Job.Status.CANCELLED
-        job_status = finalize_embedding(job, job_status)
-        if job_status == Job.Status.FAILED and current.status == JobAttempt.Status.SUCCEEDED:
-            current.status = JobAttempt.Status.FAILED
-            current.save(update_fields=['status','updated_at'])
-    if job.payload.get('type') in ('qualified_dpo', 'qualified_rlhf') or hasattr(job, 'alignment_run'):
-        from modelanvil.runners.alignment.execution import finalize_worker_job as finalize_dpo
-        job_status = finalize_dpo(job, job_status)
-        if job_status == Job.Status.FAILED and current.status == JobAttempt.Status.SUCCEEDED:
-            current.status = JobAttempt.Status.FAILED
-            current.save(update_fields=['status', 'updated_at'])
+    job_status = settle_result(job, job_status)
+    if job_status == Job.Status.FAILED and current.status == JobAttempt.Status.SUCCEEDED:
+        current.status = JobAttempt.Status.FAILED
+        current.save(update_fields=("status", "updated_at"))
     DeviceClaim.objects.filter(attempt_id=current.pk).update(attempt=None)
     job.status = job_status
     job.lease_expires_at = None
@@ -725,19 +674,17 @@ def _record_reconcile_failure(attempt, now, error: Exception) -> None:
                 job.lease_expires_at = None
                 job.fencing_token = ""
                 job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
-                if job.payload.get('type') == 'qualified_training':
-                    # Best effort in a savepoint: settle the run and its budget
-                    # reservation too, or giving up would leak them forever.
-                    try:
-                        with transaction.atomic():
-                            from modelanvil.runners.training.registry import finalize_job
-                            finalize_job(job, Job.Status.FAILED)
-                    except Exception:  # noqa: BLE001 - the failure above still stands
-                        logger.exception(
-                            "Could not finalize training job %s after giving up on attempt %s; "
-                            "its run and budget reservation may need manual settlement",
-                            job.job_id, attempt.attempt_id,
-                        )
+                # Best effort in a savepoint: settle the job's own record and its
+                # budget reservation too, or giving up would leak them forever.
+                try:
+                    with transaction.atomic():
+                        settle_abandoned(job)
+                except Exception:  # noqa: BLE001 - the failure above still stands
+                    logger.exception(
+                        "Could not settle the record of job %s after giving up on attempt %s; "
+                        "it and its budget reservation may need manual settlement",
+                        job.job_id, attempt.attempt_id,
+                    )
         logger.error("Gave up reconciling expired attempt %s: %s", attempt.attempt_id, reason)
     except Exception:  # noqa: BLE001 - keep reconciling the other leases
         logger.exception("Could not fail unreconcilable attempt %s", attempt.attempt_id)
@@ -813,38 +760,12 @@ def reconcile_expired_leases(*, job_ids=None) -> int:
                         job.lease_expires_at = None
                         job.fencing_token = ""
                         job.save(update_fields=("status", "claimed_by", "lease_expires_at", "fencing_token", "updated_at"))
-                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_training':
-                    from modelanvil.runners.training.registry import finalize_job
-                    finalize_job(job, job.status)
-                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'qualified_evaluation':
-                    from modelanvil.runners.eval_worker import finalize_evaluation
-                    finalize_evaluation(job, job.status)
-                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'specialist_inference':
-                    from modelanvil.runners.specialist_jobs import finalize_job as finalize_specialist
-                    finalize_specialist(job, job.status)
-                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED) and job.payload.get('type') == 'recipe_execution':
-                    from modelanvil.data.recipe_jobs import finalize_job as finalize_recipe
-                    finalize_recipe(job, job.status)
-                if current_job_attempt and job.status in (Job.Status.FAILED, Job.Status.INTERRUPTED, Job.Status.CANCELLED) and job.payload.get('type') == 'embedding_build':
-                    from modelanvil.rag.embedding_jobs import finalize_job as finalize_embedding
-                    finalize_embedding(job, job.status)
-                if current_job_attempt and job.payload.get('type')=='qualified_tool_chat':
-                    from modelanvil.runners.tool_jobs import finalize_job as finalize_tools
-                    resolved=finalize_tools(job,job.status)
-                    if resolved!=job.status:
-                        job.status=resolved;job.save(update_fields=['status','updated_at'])
-                if current_job_attempt and job.payload.get('type')=='qualified_audio_generation':
-                    from modelanvil.runners.audio_generation import finalize_job as finalize_audio
-                    resolved=finalize_audio(job,job.status)
-                    if resolved!=job.status:
-                        job.status=resolved;job.save(update_fields=['status','updated_at'])
                 DeviceClaim.objects.filter(attempt_id=attempt.pk).update(attempt=None)
-                if current_job_attempt and (job.payload.get('type') in ('qualified_dpo', 'qualified_rlhf') or hasattr(job, 'alignment_run')):
-                    from modelanvil.runners.alignment.execution import finalize_worker_job as finalize_dpo
-                    resolved = finalize_dpo(job, job.status)
+                if current_job_attempt:
+                    resolved = settle_lost(job)
                     if resolved != job.status:
                         job.status = resolved
-                        job.save(update_fields=['status', 'updated_at'])
+                        job.save(update_fields=("status", "updated_at"))
         except Exception as error:  # noqa: BLE001 - one bad finalizer must not block the rest
             logger.exception("Could not reconcile expired attempt %s", attempt.attempt_id)
             # Bounded retry: a finalizer that always raises would otherwise keep
