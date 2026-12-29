@@ -36,8 +36,8 @@ import { BuildIdentity } from './components/shell/BuildIdentity';
 import { UpdateBanner } from './components/shell/UpdateBanner';
 import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
-import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
-import { connectKey, rememberedSignIn, rememberSignIn, resumeSignIn } from './api/sign-in';
+import { apiPage, apiRequest, ApiRequestError, errorMessage, setActiveProjectId } from './api/client';
+import { connectedWorkspaces, connectKey, otherSignIn, rememberedProject, rememberedSignIn, rememberProject, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
@@ -118,13 +118,15 @@ export function App() {
   const [organizationLoading, setOrganizationLoading] = React.useState(true);
   const [connectionBusy, setConnectionBusy] = React.useState(false);
   const [connectionError, setConnectionError] = React.useState<string | null>(null);
+  const [movedWorkspace, setMovedWorkspace] = React.useState(false);
 
   // Explicit project scope state
   const [projects, setProjects] = React.useState<Project[]>([]);
-  const [activeProjectId, setActiveProjectIdState] = React.useState<string | null>(() =>
-    localStorage.getItem('modelanvil_active_project')
-  );
-  const [projectLoading, setProjectLoading] = React.useState(true);
+  const [activeProjectId, setActiveProjectIdState] = React.useState<string | null>(rememberedProject);
+  const [projectsLoading, setProjectLoading] = React.useState(true);
+  // Right after a switch the projects still belong to the workspace before it. No page may load data until that has passed.
+  const [projectsToken, setProjectsToken] = React.useState('');
+  const projectLoading = projectsLoading || projectsToken !== token;
   const [showCreateProjectModal, setShowCreateProjectModal] = React.useState(false);
   const [workspaceSettingsOpen, setWorkspaceSettingsOpen] = React.useState(false);
   const [connectAppsOpen, setConnectAppsOpen] = React.useState(false);
@@ -191,8 +193,11 @@ export function App() {
           connection,
         ]);
       })
-      .catch(() => {
-        if (!controller.signal.aborted) setOrganizationConnection(null);
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        const other = error instanceof ApiRequestError && error.status === 401 ? otherSignIn(token) : '';
+        // The project belongs to the refused workspace: the next workspace's requests must not send it.
+        if (other) { setActiveProjectId(null); setActiveProjectIdState(null); setMovedWorkspace(true); setTokenState(other); } else setOrganizationConnection(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setOrganizationLoading(false);
@@ -200,16 +205,29 @@ export function App() {
     return () => controller.abort();
   }, [token, refreshKey]);
 
+  // The other workspaces that this browser is connected to stay in the Organization menu after a reload.
+  React.useEffect(() => {
+    const controller = new AbortController();
+    if (token) connectedWorkspaces(controller.signal).then((found) => {
+      if (controller.signal.aborted) return;
+      setOrganizationConnections((current) => [...current, ...found
+        .filter((workspace, index) => workspace.token !== token
+          && ![...current.map((c) => c.organization), ...found.slice(0, index)].some((known) => known.tenant_id === workspace.tenant_id))
+        .map((workspace) => ({ organization: { tenant_id: workspace.tenant_id, name: workspace.name }, token: workspace.token }))]);
+    }).catch(() => undefined);
+    return () => controller.abort();
+  }, [token]);
+
   // Fetch projects for the active tenant
   React.useEffect(() => {
     const controller = new AbortController();
-    if (!token) { setProjectLoading(false); setProjects([]); return; }
+    if (!token) { setProjectsToken(token); setProjectLoading(false); setProjects([]); return; }
     setProjectLoading(true);
     allResources<Project>('/api/v1/projects/', token, controller.signal).then(results => ({ results }))
       .then((page) => {
         if (controller.signal.aborted) return;
         setProjects(page.results);
-        const saved = localStorage.getItem('modelanvil_active_project');
+        const saved = rememberedProject();
         const matched = page.results.find((p) => p.id === saved);
         if (matched) {
           setActiveProjectIdState(matched.id);
@@ -217,7 +235,7 @@ export function App() {
         } else if (page.results.length > 0) {
           setActiveProjectIdState(page.results[0].id);
           setActiveProjectId(page.results[0].id);
-          localStorage.setItem('modelanvil_active_project', page.results[0].id);
+          rememberProject(page.results[0].id);
         } else {
           setActiveProjectIdState(null);
           setActiveProjectId(null);
@@ -231,7 +249,7 @@ export function App() {
         }
       })
       .finally(() => {
-        if (!controller.signal.aborted) setProjectLoading(false);
+        if (!controller.signal.aborted) { setProjectsToken(token); setProjectLoading(false); }
       });
     return () => controller.abort();
   }, [token, refreshKey]);
@@ -331,7 +349,7 @@ export function App() {
         ...current.filter((c) => c.organization.tenant_id !== organization.tenant_id),
         connection,
       ]);
-      setOrganizationConnection(connection);
+      setOrganizationConnection(connection); setMovedWorkspace(false);
       if (organization.tenant_id !== currentOrganization?.tenant_id) { setActiveProjectId(null); setActiveProjectIdState(null); }
       setTokenState(signedIn);
       setDraftToken('');
@@ -339,7 +357,11 @@ export function App() {
       refresh();
       connectionDialog.current?.close();
     } catch (error) {
-      if (!controller.signal.aborted) setConnectionError(errorMessage(error));
+      if (controller.signal.aborted) return;
+      setConnectionError(errorMessage(error));
+      // Another tab disconnected it, or its key has ended: choosing it again would fail the same way.
+      if (expectedOrganization && error instanceof ApiRequestError && error.status === 401)
+        setOrganizationConnections((current) => current.filter((c) => c.organization.tenant_id !== expectedOrganization));
     } finally {
       if (connectionRequest.current === controller) {
         connectionRequest.current = null;
@@ -369,7 +391,7 @@ export function App() {
     }
     setActiveProjectIdState(id);
     setActiveProjectId(id);
-    localStorage.setItem('modelanvil_active_project', id);
+    rememberProject(id);
     refresh();
   }
 
@@ -410,7 +432,7 @@ export function App() {
   function welcomeConnected(value: string, newAccount = false) {
     setActiveProjectId(null);
     setActiveProjectIdState(null);
-    localStorage.removeItem('modelanvil_active_project');
+    rememberProject('');
     rememberSignIn(value);
     setTokenState(value); setDraftToken('');
     load(newAccount ? 'Get Started' : 'Overview'); refresh();
@@ -420,8 +442,8 @@ export function App() {
     // Ends an account's session, and forgets the API keys of this browser without ending them elsewhere.
     try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
     catch (e) { setConnectionError(errorMessage(e)); return; }
-    setOrganizationConnections([]);
-    rememberSignIn(''); localStorage.removeItem('modelanvil_active_project');
+    setOrganizationConnections([]); setMovedWorkspace(false);
+    rememberSignIn(''); rememberProject('');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
 
@@ -590,6 +612,10 @@ export function App() {
           <LiveCanvas live={live} />
           {token && !organizationLoading && <UpdateBanner key={token} token={token} onDesktop={onDesktop} />}
           <BackupNotice backup={backup} onOpen={() => setBackupOpen(true)} />
+          {movedWorkspace && currentOrganization && <Notice tone="caution" className="advanced-notice" role="status">
+            {t('connection.moved', { name: currentOrganization.name })}
+            <Button onClick={() => setMovedWorkspace(false)}>{t('connection.movedOk')}</Button>
+          </Notice>}
           {connectionError && (
             <Notice tone="error" className="notice error" role="alert">
               {connectionError}
