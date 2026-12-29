@@ -66,7 +66,7 @@ _ALL = (
                'A bad version is caught and rolled back on real traffic, and a good one is promoted only by a person.',
                date(2027, 6, 30), 'deployments.md'),
     Experiment('SELF_TRAINING', 'Self-improving deployments',
-               'A deployment retrains on the corrections in its failure inbox and proposes the result.',
+               'A deployment retrains on the corrections in its Inbox and proposes the result.',
                'Several rounds on real corrections score better on blind cases, with no loss on older ones.',
                date(2027, 6, 30), 'deployments.md'),
     Experiment('DISTILLATION', 'Learn from a bigger model',

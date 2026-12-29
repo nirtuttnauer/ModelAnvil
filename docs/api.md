@@ -500,6 +500,7 @@ The route index below is generated from Django's URL configuration. After adding
 | `/api/v1/fine-tuning/options/` | GET | ✓ | `api.views.guided_training.GuidedOptions` |
 | `/api/v1/fine-tuning/preview/` | POST | ✓ | `api.views.guided_training.GuidedPreview` |
 | `/api/v1/fine-tuning/setup/` | POST | ✓ | `api.views.guided_training.GuidedSetup` |
+| `/api/v1/fine-tuning/starter-model/` | POST |  | `api.views.guided_training.StarterModel` |
 
 ### `health`
 

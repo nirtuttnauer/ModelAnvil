@@ -3,7 +3,7 @@ import hashlib
 import io
 import json
 import uuid
-from modelanvil.api.resource_inspection import prepared_manifest
+from modelanvil.data.prepared import prepared_manifest
 from modelanvil.artifacts.models import Artifact, Dataset, DatasetRevision
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.data.publication import publish_prepared_dataset

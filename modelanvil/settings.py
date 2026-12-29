@@ -289,7 +289,9 @@ MODELANVIL_OFFLINE = os.environ.get('MODELANVIL_OFFLINE', '0') == '1'
 # Ask the release feed whether a newer ModelAnvil is out (About panel, check_updates).
 MODELANVIL_UPDATE_CHECK = os.environ.get('MODELANVIL_UPDATE_CHECK', '1') != '0'
 MODELANVIL_UPDATE_FEED = os.environ.get('MODELANVIL_UPDATE_FEED', '')
+# The starter model that training needs. 1 downloads it without asking, 0 never does. Unset asks the owner once, on the page.
 MODELANVIL_PUBLIC_MODEL_DOWNLOADS = os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS', '0') == '1'
+MODELANVIL_ASK_MODEL_DOWNLOADS = not os.environ.get('MODELANVIL_PUBLIC_MODEL_DOWNLOADS')
 # Model passports are signed with Ed25519. Base64 of a 32-byte seed; when unset the key is derived from SECRET_KEY.
 MODELANVIL_PASSPORT_SIGNING_KEY = os.environ.get('MODELANVIL_PASSPORT_SIGNING_KEY', '')
 # Remote checkpoint pointers use a separate signing domain. Base64 of a 32-byte seed;
