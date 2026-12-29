@@ -357,7 +357,10 @@ class NetworkRuleTests(TestCase):
         sealed = secret_box.seal({"access_token": "abc", "empty": ""})
         self.assertNotIn("abc", sealed)
         self.assertEqual(secret_box.unseal(sealed), {"access_token": "abc"})
+        # A first key of its own keeps what the main secret sealed; with neither secret the value is unavailable.
         with override_settings(MODELANVIL_SECRETS_KEY="another-key"):
+            self.assertEqual(secret_box.unseal(sealed), {"access_token": "abc"})
+        with override_settings(MODELANVIL_SECRETS_KEY="another-key", SECRET_KEY="another-main-secret"):
             with self.assertRaises(secret_box.SecretUnavailable):
                 secret_box.unseal(sealed)
 

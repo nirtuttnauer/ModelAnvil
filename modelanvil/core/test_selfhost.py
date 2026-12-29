@@ -193,6 +193,66 @@ class InstallerBoundaryTests(SimpleTestCase):
 
     options=SimpleNamespace(host='localhost',bind='127.0.0.1',http_port=18081,https_port=18444)
 
+    def changing(self,**answers):
+        """An installed server whose API answers the key command, and what each start and each answer saw in its settings."""
+        source,instance=self.running();compose_file=instance.root/'release/compose.yaml'
+        compose_file.write_text((Path(__file__).resolve().parents[2]/'deploy/selfhost/compose.yaml').read_text())
+        seen=[];settings=lambda:dict(line.split('=',1) for line in (instance.root/'.env').read_text().splitlines())
+        report={'connections':[{'kind':'Hugging Face account','name':'sample','result':'moved'}],'finished':True,'moved':1,'current':0,'failed':0,'busy':0,'identity':None,**answers}
+        instance.seen=seen;instance.settings=settings;instance.jobs=0
+        def compose(*args,**kwargs):
+            if 'change_secrets_key' in args:seen.append(('dry' if '--dry-run' in args else 'ask',settings()));return json.dumps(report).encode()
+            return ('jobs %d\n'%instance.jobs).encode()
+        def start():seen.append(('start',settings()));return {'ready':True}
+        instance.compose=compose;instance.start=start;instance.report=report
+        return instance
+
+    def test_changing_the_key_keeps_the_old_one_until_every_connection_moved(self):
+        from modelanvil.compute.remote_gpu import derive_checkpoint_key
+        from modelanvil.runners import passport
+        instance=self.changing();old='k'*40
+        result=instance.change_key();steps=[name for name,_ in instance.seen];self.assertEqual(steps,['start','start','ask','start'])
+        during,after=instance.seen[2][1],instance.settings()
+        self.assertEqual(during['MODELANVIL_OLD_SECRETS_KEYS'],old);self.assertNotIn('MODELANVIL_OLD_SECRETS_KEYS',after)
+        self.assertEqual(after['MODELANVIL_SECRETS_KEY'],during['MODELANVIL_SECRETS_KEY']);self.assertNotIn(old,after.values());self.assertEqual(after['POSTGRES_PASSWORD'],'p'*40)
+        with override_settings(SECRET_KEY=old,MODELANVIL_PASSPORT_SIGNING_KEY='',MODELANVIL_KEYS_FILE=None):self.assertEqual(base64.b64decode(after['MODELANVIL_PASSPORT_SIGNING_KEY']),passport.seed())
+        self.assertEqual(base64.b64decode(after['MODELANVIL_CHECKPOINT_SIGNING_KEY']),derive_checkpoint_key(old.encode()))
+        said=json.dumps(result);self.assertIn('sample',said)
+        for private in (*during.values(),*after.values()):
+            if len(private)>=32 and 'sha256' not in private:self.assertNotIn(private,said)
+        self.assertEqual((instance.root/'.env').stat().st_mode&0o777,0o600)
+        instance.seen.clear();instance.change_key();self.assertEqual(instance.seen[2][1]['MODELANVIL_OLD_SECRETS_KEYS'],after['MODELANVIL_SECRETS_KEY'])
+        self.assertEqual(instance.settings()['MODELANVIL_PASSPORT_SIGNING_KEY'],after['MODELANVIL_PASSPORT_SIGNING_KEY'])
+
+    def test_a_key_change_that_was_stopped_carries_on_with_the_same_key(self):
+        instance=self.changing();work=instance.compose
+        def stopped(*args,**kwargs):
+            if 'change_secrets_key' in args:raise installer.InstallError('stopped')
+            return work(*args,**kwargs)
+        instance.compose=stopped
+        with self.assertRaises(installer.InstallError):instance.change_key(new_identity=True)
+        begun=instance.settings();self.assertEqual(begun['MODELANVIL_OLD_SECRETS_KEYS'],'k'*40)
+        instance.compose=work;instance.report['finished']=False
+        self.assertIn('again',instance.change_key(new_identity=True)['next']);self.assertEqual(instance.settings(),begun)
+        instance.report['finished']=True;instance.change_key(new_identity=True);after=instance.settings()
+        self.assertEqual({k:v for k,v in begun.items() if '_OLD_' not in k},after)
+        self.assertNotEqual(begun['MODELANVIL_OLD_PASSPORT_SIGNING_KEY'],after['MODELANVIL_PASSPORT_SIGNING_KEY'])
+
+    def test_a_dry_run_or_a_busy_server_changes_no_key(self):
+        instance=self.changing();before=instance.settings()
+        self.assertEqual(instance.change_key(dry_run=True)['connections'][0]['result'],'would move');self.assertEqual(instance.settings(),before)
+        instance.jobs=2
+        with self.assertRaisesRegex(installer.InstallError,'active jobs'):instance.change_key()
+        self.assertEqual(instance.settings(),before)
+
+    def test_a_backup_from_before_the_change_restores_with_its_own_key(self):
+        source,instance=self.running();backup=self.root/'backup';instance.backup(backup)
+        (instance.root/'.env').write_text((instance.root/'.env').read_text().replace('k'*40,'n'*40)+'MODELANVIL_SECRETS_KEY='+'s'*50+'\n')
+        later=self.root/'later';instance.backup(later)
+        for folder,main,own in ((backup,'k'*40,None),(later,'n'*40,'s'*50)):
+            target=self.engine(self.instance(self.root/(folder.name+'-restored')));target.restore(folder,source,self.options)
+            saved=target.private_secrets(target.root/'.env');self.assertEqual((saved['DJANGO_SECRET_KEY'],saved.get('MODELANVIL_SECRETS_KEY')),(main,own))
+
     def test_a_backup_with_a_password_is_unreadable_and_restores_only_with_it(self):
         source,instance=self.running();backup=self.root/'backup';password='made-up long password'
         self.assertTrue(instance.backup(backup,password=password)['password_protected'])

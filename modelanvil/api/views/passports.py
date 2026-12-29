@@ -89,6 +89,8 @@ class PassportVerify(APIView):
         if isinstance(data, dict) and isinstance(data.get('passport'), dict):
             data = data['passport']
         result = passports.verify(data)
+        if result['valid'] and not result['issued_here'] and (ended := passports.identity_ended(result['key_id'], request.auth.tenant_id)):
+            result['identity_replaced_at'] = ended.isoformat()
         if isinstance(data, dict) and isinstance(data.get('model'), dict):
             result['model'] = {k: data['model'].get(k) for k in ('name', 'version')}
             result['issued_at'] = data.get('issued_at')

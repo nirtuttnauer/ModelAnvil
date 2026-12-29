@@ -13,6 +13,7 @@ venv
 **/credentials*
 **/auth.json
 **/secret-key
+**/installation-keys*
 **/*.db
 **/*.db-*
 **/*.sqlite3

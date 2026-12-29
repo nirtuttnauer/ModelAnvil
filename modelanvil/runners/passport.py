@@ -9,7 +9,8 @@ The body is serialised as canonical JSON (sorted keys, no spaces), hashed with S
 signed with Ed25519. Anyone holding the passport can check that it was not edited after it
 was issued. The signing key is per installation: ``MODELANVIL_PASSPORT_SIGNING_KEY``
 (base64 of a 32-byte seed) when set, otherwise derived from the Django secret key, so it
-stays stable across restarts without a database row.
+stays stable across restarts without a database row. Changing the main secret writes the
+seed down first (core/change_key.py), so the identity stays until someone asks for a new one.
 
 Identifying machine details (host keys, device UUIDs, worker ids) are left out on purpose.
 Evaluation prompts and answers are left out unless the caller asks for examples.
@@ -44,22 +45,29 @@ class PassportUnavailable(Exception):
 # Signing
 # ---------------------------------------------------------------------------
 
-def _seed() -> bytes:
-    configured = getattr(settings, 'MODELANVIL_PASSPORT_SIGNING_KEY', '') or ''
-    if configured:
-        raw = base64.b64decode(configured)
-        if len(raw) != 32:
-            raise ValueError('MODELANVIL_PASSPORT_SIGNING_KEY must be base64 of exactly 32 bytes.')
-        return raw
+def _decoded(text: str, name: str) -> bytes:
+    raw = base64.b64decode(text)
+    if len(raw) != 32:
+        raise ValueError(f'{name} must be base64 of exactly 32 bytes.')
+    return raw
+
+
+def seed() -> bytes:
+    """The operator's key, else the one ModelAnvil wrote down when its main secret changed, else one from that secret."""
+    from modelanvil.core import installation_keys
+    if configured := getattr(settings, 'MODELANVIL_PASSPORT_SIGNING_KEY', ''):
+        return _decoded(configured, 'MODELANVIL_PASSPORT_SIGNING_KEY')
+    if kept := installation_keys.read().get('passport'):
+        return _decoded(kept, 'The passport key of this installation')
     from cryptography.hazmat.primitives import hashes
     from cryptography.hazmat.primitives.kdf.hkdf import HKDF
     return HKDF(algorithm=hashes.SHA256(), length=32, salt=b'modelanvil-passport',
                 info=b'ed25519-signing-key-v1').derive(settings.SECRET_KEY.encode())
 
 
-def _private_key():
+def _private_key(raw: bytes | None = None):
     from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
-    return Ed25519PrivateKey.from_private_bytes(_seed())
+    return Ed25519PrivateKey.from_private_bytes(raw or seed())
 
 
 def _public_bytes(key) -> bytes:
@@ -82,6 +90,39 @@ def key_id(public: bytes) -> str:
 def issuer_key() -> dict[str, str]:
     public = _public_bytes(_private_key().public_key())
     return {'algorithm': 'ed25519', 'key_id': key_id(public), 'public_key': _b64(public)}
+
+
+def key_id_of(text: str) -> str:
+    """The public name of a signing key given as base64."""
+    return key_id(_public_bytes(_private_key(_decoded(text, 'The earlier passport key')).public_key()))
+
+
+IDENTITY, IDENTITY_CHANGE = 'passport_identity', 'passport.identity_change'
+
+
+def record_identity_change(before: str, after: str | None = None) -> dict | None:
+    """Write into every workspace's history that passports are signed with another key from now on. Once per change."""
+    from modelanvil.core.models import AuditEvent, record_audit, record_system_audit
+    from modelanvil.core.tenancy import get_active_request
+    from modelanvil.identity.models import Tenant
+    change = {'from': before, 'to': after or issuer_key()['key_id']}
+    if change['from'] == change['to']:
+        return None
+    for tenant in Tenant.objects.values_list('pk', flat=True):
+        if AuditEvent.all_objects.filter(tenant_id=tenant, resource_type=IDENTITY, input_snapshot__from=before, input_snapshot__to=change['to']).exists():
+            continue
+        if get_active_request() is not None:
+            record_audit(IDENTITY_CHANGE, IDENTITY, tenant_id=tenant, input_snapshot=change)
+        else:
+            record_system_audit(IDENTITY_CHANGE, IDENTITY, reason='The key change was run on this computer', tenant_id=tenant, input_snapshot=change)
+    return change
+
+
+def identity_ended(key: str | None, tenant):
+    """When this installation stopped signing with that key, or None if it never did."""
+    from modelanvil.core.models import AuditEvent
+    return AuditEvent.all_objects.filter(tenant_id=tenant, resource_type=IDENTITY, input_snapshot__from=key).order_by('-created_at').values_list(
+        'created_at', flat=True).first() if key else None
 
 
 def canonical(body: dict[str, Any]) -> bytes:
