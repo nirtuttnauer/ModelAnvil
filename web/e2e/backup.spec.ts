@@ -180,7 +180,7 @@ desktop.describe('backup in the desktop app', () => {
       return [document.documentElement.scrollWidth - innerWidth, body.scrollWidth - body.clientWidth];
     });
     expect(Math.max(...overflow)).toBeLessThanOrEqual(1);
-    await page.addScriptTag({ content: axeSource });
+    await page.evaluate(axeSource);
     const violations = await page.evaluate(async () => (await (window as unknown as { axe: { run(target: Element, options: object): Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } })
       .axe.run(document.querySelector('dialog[open]')!, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa'] } })).violations.map(found => `${found.id}: ${found.nodes[0].target}`));
     expect(violations).toEqual([]);

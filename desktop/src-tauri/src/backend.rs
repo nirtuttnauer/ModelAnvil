@@ -20,7 +20,8 @@ const UPDATE_STARTUP_TIMEOUT: Duration = Duration::from_secs(30 * 60);
 #[derive(Clone, Debug, Deserialize)]
 pub struct Ready {
     pub url: String,
-    pub token: String,
+    /// Opens the app signed in. It works once, for the window that the app opens.
+    pub sign_in: String,
 }
 
 /// The running backend. Holding `stdin` keeps the pipe open: the backend exits
