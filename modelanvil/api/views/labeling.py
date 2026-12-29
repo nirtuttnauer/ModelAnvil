@@ -125,7 +125,7 @@ class RoomViewSet(TenantScopedViewSet):
 
     @action(detail=True, methods=["get", "post"])
     def items(self, request: Request, room_id: str | None = None) -> Response:
-        """List items (``show``: all, open, talk or settled; ``page``), or add some: ``files`` or ``texts``."""
+        """List items (``show``: all, open, talk or settled; ``page``; ``number`` for one), or add some: ``files`` or ``texts``."""
         room = self.get_object()
         if request.method == "GET":
             where = SHOWN.get(request.query_params.get("show", "all"))
@@ -133,6 +133,8 @@ class RoomViewSet(TenantScopedViewSet):
             if where is None or not page.isdecimal() or not 0 < int(page) <= 1000:
                 raise ValidationError("Show all, open, talk or settled, and a page from 1.")
             rows = LabelItem.all_objects.filter(room=room, **where)
+            if (number := request.query_params.get("number", "")).isdecimal():
+                rows = rows.filter(number=int(number[:9]))
             start = (int(page) - 1) * PAGE
             found = rows.annotate(given=Count("answers")).order_by("number")[start:start + PAGE]
             return Response({"count": rows.count(), "page_size": PAGE, "results": [brief(item) for item in found]})
