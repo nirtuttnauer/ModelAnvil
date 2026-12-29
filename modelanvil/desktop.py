@@ -9,11 +9,12 @@ creates a private single-user workspace on first launch, and serves the API and
 the built web app on one loopback port. When the server is accepting requests it
 prints one line to stdout that the shell waits for::
 
-    MODELANVIL_DESKTOP_READY {"url": "http://127.0.0.1:47860/", "token": "mkv_..."}
+    MODELANVIL_DESKTOP_READY {"url": "http://127.0.0.1:47860/", "sign_in": "http://127.0.0.1:47860/api/v1/desktop/sign-in/?ticket=...", "token": "mkv_..."}
 
 The token is a per-install owner API key. Only its hash is stored in the
 database; the secret lives in ``desktop-key`` in the data folder (mode 0600) so
-the shell can sign the window in. The process exits when stdin closes, so the
+the shell can call the API. ``sign_in`` works once: it signs the window in with a
+cookie that page scripts cannot read. The process exits when stdin closes, so the
 backend never outlives the app, even if the app is killed.
 """
 from __future__ import annotations
@@ -159,12 +160,14 @@ def build_application():
     from django.core.wsgi import get_wsgi_application
     from whitenoise import WhiteNoise
 
+    from modelanvil.core import page_policy
+
     dist = Path(os.environ.get('MODELANVIL_WEB_DIST') or ROOT / 'web' / 'dist')
     if not (dist / 'index.html').is_file():
         raise SystemExit(f'The built web app is missing at {dist}. Run "npm run build" in web/.')
     # Hashed Vite bundles can be cached forever; index.html must not be.
-    return WhiteNoise(get_wsgi_application(), root=str(dist), index_file=True, autorefresh=False,
-                      immutable_file_test=lambda _path, url: url.startswith('/assets/'))
+    return page_policy.protected(WhiteNoise(get_wsgi_application(), root=str(dist), index_file=True, autorefresh=False,
+                                            immutable_file_test=lambda _path, url: url.startswith('/assets/')))
 
 
 def watch_parent() -> None:
@@ -568,7 +571,11 @@ def serve(data_dir: Path, requested_port: int | None, threads: int) -> None:
     server = create_server(application, host='127.0.0.1', port=port, threads=threads,
                            send_bytes=1, ident='ModelAnvil', clear_untrusted_proxy_headers=True)
     desktop_restore.started(data_dir)
-    print(READY_PREFIX + json.dumps({'url': f'http://127.0.0.1:{port}/', 'token': token, 'data_dir': str(data_dir)}), flush=True)
+    from modelanvil.identity import browser_keys
+
+    ticket = browser_keys.new_ticket(token)
+    address = f'http://127.0.0.1:{port}/'
+    print(READY_PREFIX + json.dumps({'url': address, 'sign_in': f'{address}api/v1/desktop/sign-in/?ticket={ticket}', 'token': token, 'data_dir': str(data_dir)}), flush=True)
     server.run()
 
 

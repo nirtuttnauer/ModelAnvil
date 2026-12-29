@@ -19,6 +19,7 @@ from rest_framework.request import Request
 from django.utils import timezone
 
 from modelanvil.core.tenancy import ActiveActor, set_active_actor, set_active_project, set_active_tenant
+from modelanvil.identity import browser_keys
 from modelanvil.identity.models import ApiKey, Role, Tenant, grant_denied, grant_role_for, hash_api_key, role_at_least
 
 
@@ -50,8 +51,16 @@ class ApiKeyAuthentication(authentication.BaseAuthentication):
                 raise exceptions.AuthenticationFailed("Agent connection is no longer available.")
             return self._authenticate_key(request, key, cookie=None)
         auth = authentication.get_authorization_header(request)
-        cookie = request.COOKIES.get("modelanvil_session") if not auth else None
-        if cookie:
+        try:
+            browser_key = "" if auth else browser_keys.chosen(request)
+        except browser_keys.NotConnected:
+            raise exceptions.AuthenticationFailed("This workspace is no longer connected in this browser.") from None
+        cookie = None if auth or browser_key else request.COOKIES.get("modelanvil_session")
+        if browser_key:
+            # The key a person connected in this browser. It keeps its own role and project, as in a header.
+            authentication.SessionAuthentication().enforce_csrf(request)
+            auth = f"Bearer {browser_key}".encode()
+        elif cookie:
             authentication.SessionAuthentication().enforce_csrf(request)
             auth = f"Bearer {cookie}".encode()
             request.modelanvil_cookie_auth = True

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { Puzzle } from 'lucide-react';
 import { errorMessage } from '../../api/client';
 import { loadPanel, panelDocument, panelResize, pluginContributions, type Contributions, type PanelContent, type PanelPlacement } from '../../api/plugins';
+import { IsolatedFrame } from '../shared/IsolatedFrame';
 import { Badge, Notice } from '../ui';
 import './plugin-panels.css';
 
@@ -49,8 +50,7 @@ export function PluginPanelFrame({ token, plugin, panel, title, height: initialH
 
   if (error) return <Notice tone="error" role="alert">{title}: {error}</Notice>;
   if (!content) return <p className="plugin-panel-loading" role="status">Loading {title}…</p>;
-  return <iframe ref={frame} className="plugin-panel-frame" title={`${title} (plugin panel)`} sandbox="allow-scripts"
-    referrerPolicy="no-referrer" srcDoc={source} style={{ height }} />;
+  return <IsolatedFrame frame={frame} className="plugin-panel-frame" title={`${title} (plugin panel)`} html={source} height={height} />;
 }
 
 /** Every enabled plugin panel for one page. Renders nothing when no plugin adds a panel here. */

@@ -1,6 +1,7 @@
 import { Button, Field, Notice } from '../ui';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { authHeaders, apiRequest, errorMessage, setActiveProjectId } from '../../api/client';
+import { authHeaders, errorMessage, setActiveProjectId } from '../../api/client';
+import { connectKey, resumeSignIn } from '../../api/sign-in';
 import '../training/guided-training.css';
 import { t, useLocale } from '../../i18n';
 import { LanguageControl } from './LanguageControl';
@@ -26,9 +27,11 @@ export function Welcome({ onConnected }: { onConnected: (token: string, newAccou
     fetch('/api/v1/accounts/status/', { signal: controller.signal }).then(async response => {
       if (!response.ok) throw new Error(t('welcome.cannotConnect'));
       const result = await response.json();
+      // Also after "Retry": a key that an earlier version stored may not have been exchanged yet.
+      if (!result.token) result.token = await resumeSignIn(controller.signal);
       if (controller.signal.aborted) return;
       setSignup(result.signup_enabled); if (!picked.current) setMode(result.signup_enabled ? 'signup' : 'signin'); setReady(true);
-      if (result.authenticated) onConnected('session');
+      if (result.token) onConnected(result.token);
     }).catch(e => { if (!controller.signal.aborted) { setError(errorMessage(e)); setReady(true); } });
     return () => controller.abort();
   }, [retry]);
@@ -49,9 +52,9 @@ export function Welcome({ onConnected }: { onConnected: (token: string, newAccou
     } catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
-  async function connectKey(event: FormEvent) {
+  async function submitKey(event: FormEvent) {
     event.preventDefault(); setBusy(true); setError('');
-    try { setActiveProjectId(null); await apiRequest('/api/v1/tenants/', key); onConnected(key); }
+    try { setActiveProjectId(null); onConnected(await connectKey(key.trim())); }
     catch (e) { setError(errorMessage(e)); }
     finally { setBusy(false); }
   }
@@ -76,6 +79,6 @@ export function Welcome({ onConnected }: { onConnected: (token: string, newAccou
       : <Button className="welcome-switch" disabled={busy} onClick={() => pick('join')}>{t('welcome.haveInvite')}</Button>}
     {mode !== 'join' && (signup || mode === 'signup') && <Button className="welcome-switch" disabled={busy} onClick={() => pick(mode === 'signup' ? 'signin' : 'signup')}>{mode === 'signup' ? t('welcome.haveAccount') : t('welcome.newAccount')}</Button>}
     {signup === false && ready && <p>{t('welcome.signupDisabled')}</p>}
-    <details><summary>{t('welcome.apiKeyToggle')}</summary><form onSubmit={connectKey} className="guided-form"><label>{t('welcome.apiKey')}<Field type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} required disabled={busy} /></label><Button disabled={busy || !key.trim()}>{t('welcome.connectWorkspace')}</Button></form></details>
+    <details><summary>{t('welcome.apiKeyToggle')}</summary><form onSubmit={submitKey} className="guided-form"><label>{t('welcome.apiKey')}<Field type="password" autoComplete="off" value={key} onChange={e => setKey(e.target.value)} required disabled={busy} /></label><Button disabled={busy || !key.trim()}>{t('welcome.connectWorkspace')}</Button></form></details>
   </section></main>;
 }

@@ -16,6 +16,7 @@ Numbers in parentheses are pull requests.
 ### Changed
 
 - Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (MMM)
+- Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (396)
 - A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (397)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
 - Home shows the guide's current step until a build has started, in place of its own description form. The step is read from the server, so another browser does not start you over. (391)
@@ -36,6 +37,7 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- The Settings menu scrolls in a low window or on a phone, so its last items, such as disconnecting the browser, can be reached. (404)
 - The audit history shows what the clean-up service removed as soon as it opens, without changing its filters. Opening the Inbox no longer removes expired failures without an entry; it hides them, and the clean-up service removes them and writes it down. (389)
 - Opening Workflows and moving on before it loaded no longer brings you back to Workflows. (386)
 - On the sign-in screen, choosing "Join your team" or "Sign in" quickly no longer jumps back to creating an account. (386)
@@ -180,6 +182,7 @@ Numbers in parentheses are pull requests.
 
 - Releases are only made from reviewed commits on `main`, packages are built without access to any signing key, and signing waits for a person's approval. An update also has to be signed for the exact version it says it is. The update key can now be changed through a normal update. (353)
 - A private way to report a security problem, with reply times and rules for safe testing: see [SECURITY.md](SECURITY.md). The page for new issues points there. (339)
+- Pages run only the app's own scripts and talk only to their own server, in the desktop app and on both kinds of server. The browser keeps a connected API key in a cookie that page scripts cannot read. You stay signed in after the update, and apps and agents send their keys as before. A server behind a web server of your own should send the same headers: see [What pages may load and run](docs/engineering/page-policy.md). (404)
 - Published example secrets no longer work. ModelAnvil refuses to start with one, and `docker compose up` and a local setup make their own private secrets on the first start. An existing setup keeps its saved connections: `docker compose up --build` and `make migrate` re-encrypt them. New model passports then get a new signing identity, passports made before no longer show as issued by this installation, and a checkpoint reference from an earlier run on a rented GPU has to be made again. If you start from source without `make`, run `python manage.py replace_example_secret` once. (339)
 
 ## [0.2.1] - 2026-12-09
