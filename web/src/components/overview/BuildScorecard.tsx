@@ -18,7 +18,8 @@ function describe(build: BuildSummary): string {
     case 'step': return t('build.line.step', { done: line.done, total: line.total, title: buildWords(line.title) });
     case 'verdict': return [t(line.next && (line.verdict === 'better' || line.verdict === 'worse') ? `improve.line.${line.verdict}` : `build.verdict.${line.verdict}` as MessageKey),
       t(line.next ? 'improve.line.score' : 'build.line.score', { trained: line.trained, cases: line.cases, base: line.base }),
-      t(STANDS[line.standing.state], { name: line.standing.name ?? '', percent: line.standing.percent ?? '' })].join(' · ');
+      // Nobody has said yet whether apps should get it.
+      line.verdict === 'better' && line.standing.state === 'not_live' ? t('improve.line.yours') : t(STANDS[line.standing.state], { name: line.standing.name ?? '', percent: line.standing.percent ?? '' })].join(' · ');
     default: return t('build.line.finished');
   }
 }

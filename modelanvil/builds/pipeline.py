@@ -1143,11 +1143,11 @@ def step_deploy(build, ctx):
         _next(build, 'deploy', 'skipped', 'Not live: this job is a preview, so the build never puts it live. Compare the answers, then make it live if you like them.')
         return
     outcome = (evaluation_of(build) or {}).get('outcome')
-    if build.deploy_policy == 'never':
-        _next(build, 'deploy', 'skipped', 'This build was started without putting its result live.')
-        return
     if outcome != BETTER:
         _next(build, 'deploy', 'skipped', HELD_BACK.get(outcome, HELD_BACK[NO_CLEAR_DIFFERENCE]))
+        return
+    if build.deploy_policy == 'never':
+        _next(build, 'deploy', 'skipped', 'Not live. Your apps get it only when a person chooses it.')
         return
     try:
         name = homes.serving_name(build.model)

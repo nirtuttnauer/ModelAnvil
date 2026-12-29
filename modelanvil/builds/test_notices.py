@@ -66,7 +66,13 @@ class NoticeTests(TestCase):
         for outcome, words in notices.FINISHED.items():
             with self.subTest(outcome=outcome), patch.object(pipeline, 'evaluation_of', return_value={'outcome': outcome}):
                 notices.announce(self.build('completed', 'deploy'))
-                self.assertEqual([n['body'] for n in self.waiting()], [words])
+                expected = f'{words} {notices.CHOOSE}' if outcome == 'better' else words
+                self.assertEqual([n['body'] for n in self.waiting()], [expected])
+
+    def test_a_better_model_that_is_live_asks_for_nothing(self):
+        with patch.object(pipeline, 'evaluation_of', return_value={'outcome': 'better'}):
+            notices.announce(self.build('completed', 'deploy', result={'deployment': 'support-tickets'}))
+        self.assertEqual([n['body'] for n in self.waiting()], [notices.FINISHED['better']])
 
     def test_working_and_cancelled_builds_say_nothing(self):
         for status in ('queued', 'running', 'cancelled'):
