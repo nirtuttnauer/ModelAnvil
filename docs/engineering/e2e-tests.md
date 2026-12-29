@@ -17,6 +17,8 @@ Tool runs need the pinned Qwen3 CPU tool model and a worker, so `tool-approvals.
 
 Tests that need an empty workspace sign up a new account. Chat uses the bootstrap workspace, because the fake providers are installed there.
 
+`scripts/e2e_server.py --newcomer` adds a practice account with one live and one unclear model, for watching a person use the app. See [newcomer sessions](../product/newcomer-sessions.md).
+
 ## Run locally
 
 ```sh

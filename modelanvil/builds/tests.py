@@ -323,7 +323,7 @@ class BuildFlowTests(TestCase):
 
     def test_a_build_that_never_deploys_says_so_in_its_plan(self):
         details = lambda started: {step['id']: step for step in started['plan']['steps']}['deploy']['detail']  # noqa: E731
-        self.assertIn('turned off', details(self.start(deploy='never')))
+        self.assertIn('does not put its result live', details(self.start(deploy='never')))
         self.assertIn('only if it scored better', details(self.start(deploy='if_better')))
 
     def test_a_build_needs_a_chosen_job(self):

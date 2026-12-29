@@ -164,7 +164,7 @@ class AccountSignUp(APIView):
                 tenant = Tenant.objects.create(slug=f'workspace-{uuid.uuid4().hex}', name=f'{user.name} workspace')
                 membership = Membership.objects.create(tenant=tenant, user=user, role=Role.OWNER)
                 team = Team.objects.create(tenant_id=tenant.pk, name='My team', slug='my-team')
-                Project.objects.create(tenant_id=tenant.pk, team=team, name='My first fine-tune', slug='first-fine-tune')
+                Project.objects.create(tenant_id=tenant.pk, team=team, name='My first model', slug='first-fine-tune')
                 return browser_session(request, user, membership)
         except IntegrityError:
             raise serializers.ValidationError('An account already uses this email. Sign in instead.') from None
