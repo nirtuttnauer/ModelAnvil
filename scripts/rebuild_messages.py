@@ -23,7 +23,7 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 
-from modelanvil.builds.teacher import NEAR_COPY, overlap, words_in  # noqa: E402
+from modelanvil.data.copies import NEAR_COPY, overlap, words_in  # noqa: E402
 from scripts.own_data_build import LABELS, SHA256, SOURCE, as_csv, choose, fetch, published  # noqa: E402
 
 SEED = 20261228

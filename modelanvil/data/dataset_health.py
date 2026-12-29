@@ -9,6 +9,8 @@ import re
 import statistics
 from collections import Counter, defaultdict
 
+from modelanvil.data.copies import Copies
+
 NEAR_DUPLICATE_SIMILARITY = 0.85
 MAX_LABEL_WORDS = 4
 MAX_LABELS = 20
@@ -66,6 +68,26 @@ def _near_duplicates(items):
     return sorted(found, key=lambda item: item['row'])
 
 
+def _labels(texts):
+    """``[{'label', 'count'}]``, most common first, when the replies are a few short labels; otherwise None."""
+    counts = Counter(reply.strip() for _number, prompt, reply in texts if prompt)
+    if counts.total() < 10 or len(counts) > MAX_LABELS or any(len(reply.split()) > MAX_LABEL_WORDS for reply in counts):
+        return None
+    return [{'label': label, 'count': count} for label, count in counts.most_common()]
+
+
+def _copied_messages(texts, conflicting):
+    """Messages to sort that repeat an earlier one, by the rule a build uses when it leaves copies out."""
+    asked = [(number, prompt) for number, prompt, _reply in texts if prompt and number not in conflicting]
+    known, found = Copies(prompt for _number, prompt in asked), []
+    for number, prompt in asked:
+        if twin := known.find(prompt):
+            found.append({'row': number, 'similar_to': twin[1]})
+        else:
+            known.add(prompt, number)
+    return found
+
+
 def health_report(numbered_rows):
     """numbered_rows: [(source row number, prepared row)] for rows that passed validation."""
     texts = [(number, *split_row(row)) for number, row in numbered_rows]
@@ -88,13 +110,16 @@ def health_report(numbered_rows):
                        'message': 'The same input has different replies. If several answers are fine, keep them. If one is a labeling mistake, fix it: '
                                   'a small model shown both learns to guess between them.'})
 
-    items = []
-    for number, prompt, reply in texts:
-        key = normalize(prompt) + '\x1e' + normalize(reply)
-        items.append((number, set(normalize(prompt + ' ' + reply).split()), key))
-    near = _near_duplicates(items)
-    conflicting = {item['row'] for item in conflicts}
-    near = [item for item in near if item['row'] not in conflicting]
+    labels = _labels(texts)
+    if labels:
+        near = _copied_messages(texts, {row for item in conflicts for row in (item['row'], item['conflicts_with'])})
+    else:
+        items = []
+        for number, prompt, reply in texts:
+            key = normalize(prompt) + '\x1e' + normalize(reply)
+            items.append((number, set(normalize(prompt + ' ' + reply).split()), key))
+        conflicting = {item['row'] for item in conflicts}
+        near = [item for item in _near_duplicates(items) if item['row'] not in conflicting]
     for item in near:
         item['message'] = f'nearly the same as row {item["similar_to"]}'
     if near:
@@ -110,23 +135,18 @@ def health_report(numbered_rows):
                        'rows': [item['row'] for item in echoes[:EXAMPLES]], 'examples': echoes[:EXAMPLES],
                        'message': 'These replies only repeat the input, which teaches the model to copy instead of answer.'})
 
-    labels = None
-    replies = [reply.strip() for _number, prompt, reply in texts if prompt]
-    if len(replies) >= 10 and all(len(reply.split()) <= MAX_LABEL_WORDS for reply in replies):
-        counts = Counter(replies)
-        if len(counts) <= MAX_LABELS:
-            labels = [{'label': label, 'count': count} for label, count in counts.most_common()]
-            top = labels[0]
-            rare = [item for item in labels if item['count'] < RARE_LABEL_COUNT]
-            if len(labels) > 1 and top['count'] / len(replies) >= DOMINANT_LABEL_SHARE:
-                issues.append({'code': 'label_imbalance', 'severity': 'warning', 'count': top['count'], 'rows': [],
-                               'message': f'"{top["label"]}" is {round(100 * top["count"] / len(replies))}% of the replies. A small model can score well by always '
-                                          'saying it. Add examples of the other answers, or raise their weight when writing data.'})
-            if rare:
-                names = ', '.join(f'"{item["label"]}"' for item in rare[:EXAMPLES])
-                issues.append({'code': 'rare_labels', 'severity': 'warning', 'count': sum(item['count'] for item in rare), 'rows': [],
-                               'message': f'{names} {"has" if len(rare) == 1 else "have"} fewer than {RARE_LABEL_COUNT} examples, too few to learn from. '
-                                          'Add a few more of each.'})
+    if labels:
+        top, replies = labels[0], sum(item['count'] for item in labels)
+        rare = [item for item in labels if item['count'] < RARE_LABEL_COUNT]
+        if len(labels) > 1 and top['count'] / replies >= DOMINANT_LABEL_SHARE:
+            issues.append({'code': 'label_imbalance', 'severity': 'warning', 'count': top['count'], 'rows': [],
+                           'message': f'"{top["label"]}" is {round(100 * top["count"] / replies)}% of the replies. A small model can score well by always '
+                                      'saying it. Add examples of the other answers, or raise their weight when writing data.'})
+        if rare:
+            names = ', '.join(f'"{item["label"]}"' for item in rare[:EXAMPLES])
+            issues.append({'code': 'rare_labels', 'severity': 'warning', 'count': sum(item['count'] for item in rare), 'rows': [],
+                           'message': f'{names} {"has" if len(rare) == 1 else "have"} fewer than {RARE_LABEL_COUNT} examples, too few to learn from. '
+                                      'Add a few more of each.'})
 
     lengths = [estimated_tokens(prompt + reply) for _number, prompt, reply in texts]
     length = None

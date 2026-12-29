@@ -224,6 +224,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** ModelAnvil to flag examples that will hurt training **so that** I fix them before I spend compute.
 - Where: guided fine-tune "Review prepared examples", and the training dataset preview.
 - The health report counts missing values, duplicates, formatting errors, conflicting replies to the same prompt, near-copies, echo replies, label balance and length.
+- When the answers are labels, a message that repeats another one with a different greeting or ending counts as a near-copy, as it does in a build.
 - Examples too long for the model are flagged.
 - Each fixable issue has a one-click fix that drops the affected rows and republishes.
 
