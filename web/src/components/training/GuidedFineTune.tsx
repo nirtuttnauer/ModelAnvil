@@ -10,6 +10,7 @@ import { useDraft } from '../shared/Draft';
 import type { TrainingConfiguration } from '../../api/training-workspace';
 import { ModelHardwareFit } from '../models/ModelHardwareFit';
 import { DesktopRuntimeSetup } from './DesktopRuntimeSetup';
+import { StarterModelSetup } from './StarterModelSetup';
 import { PreparedDatasetPreview, TrainingSampleRows } from './TrainingDatasetPreview';
 import { TrainingFileInput, TrainingFileReview, useTrainingFile } from './TrainingFileStep';
 import { memoryBytes, type HardwareTarget } from '../../api/model-hardware';
@@ -113,8 +114,9 @@ export function GuidedFineTune({ token, draft, modelLabel, datasetLabel, dataset
           <p className="muted">{t(options.model.parameters >= 1000000000 ? 'guided.params1700m' : 'guided.params135m')} · {options.model.license} · {t('guided.maxTokens', { count: options.model.max_tokens })} · <a href="https://www.apache.org/licenses/LICENSE-2.0" target="_blank" rel="noreferrer">{t('guided.license')}</a></p>
         </div>
       </div>
-      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? t('guided.ready') : t('guided.notAvailable')} /><span>{splitCommand(options.compute.message).text}{options.compute.available ? ` ${t('guided.setUpForYou')}` : ''}</span></p>
+      <p role="status" className="guided-compute"><StatusBadge status={options.compute.available ? 'ready' : 'blocked'} label={options.compute.available ? t('guided.ready') : t('guided.notAvailable')} /><span>{!options.compute.starter_model && splitCommand(options.compute.message).text}{options.compute.available ? ` ${t('guided.setUpForYou')}` : ''}</span></p>
       {splitCommand(options.compute.message).command && <CommandLine className="guided-command" command={splitCommand(options.compute.message).command!} />}
+      {options.compute.starter_model && <StarterModelSetup token={token} starter={options.compute.starter_model} />}
       {options.compute.desktop_runtime && <DesktopRuntimeSetup token={token} runtime={options.compute.desktop_runtime} onChange={() => setRetry(v => v + 1)} />}
       <div data-ui="actions"><Button type="button" variant="primary" size="lg" onClick={() => void prepareModel()} disabled={busy || !options.compute.available}>{t('guided.useModel')} <ArrowRight size={16} aria-hidden="true" /></Button></div>
       <Disclosure summary={t('guided.requirements')}><ModelHardwareFit memory={options.model.memory_requirements} targets={target ? [target] : []} headingLevel={3} /></Disclosure>

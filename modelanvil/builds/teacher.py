@@ -20,8 +20,8 @@ import random
 import re
 
 from modelanvil.builds import sent
+from modelanvil.data.copies import Copies
 
-NEAR_COPY = 0.6
 DESCRIBE_TRIES = 3
 
 
@@ -290,37 +290,11 @@ def names_label(message, target):
     return bool(re.search(rf'\b{re.escape(str(target))}\b', message or '', re.I))
 
 
-def words_in(text):
-    return set(re.findall(r'\w+', text.lower()))
-
-
-def overlap(first, second):
-    """Share of words two word sets have in common, 0 to 1."""
-    if not first or not second:
-        return 0.0
-    shared = len(first & second)
-    return shared / (len(first) + len(second) - shared)
-
-
-def same_words(a, b):
-    """The same message once case, spacing and punctuation are ignored."""
-    first, second = re.findall(r'\w+', a.casefold()), re.findall(r'\w+', b.casefold())
-    return first == second if first or second else a.strip() == b.strip()
-
-
-def similarity(a, b):
-    return overlap(words_in(a), words_in(b))
-
-
-def is_copy(a, b):
-    """Whether one message repeats the other, exactly or nearly."""
-    return same_words(a, b) or similarity(a, b) >= NEAR_COPY
-
-
 def _copied(message, examples, others):
     """The kept example, or the message kept elsewhere, that this message repeats."""
-    kept = (e['input'] for e in examples if e['status'] == 'verified')
-    return next((other for other in (*kept, *others) if is_copy(message, other)), None)
+    earlier = [*(e['input'] for e in examples if e['status'] == 'verified'), *others]
+    known = Copies([message, *earlier])
+    return next((other for other in earlier if known.repeats(message, other)), None)
 
 
 def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: False, dimensions=None, done=(), taken=lambda: (), fits=lambda row: True):

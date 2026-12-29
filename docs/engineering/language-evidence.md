@@ -1,6 +1,6 @@
 # What we know about each language
 
-A build trains a SmolLM2 model, which learned mostly from English text. This page records what has been measured for other languages. The app shows the same facts beside the build plan (`LANGUAGE_EVIDENCE` and `MESSAGE_ROOM` in `modelanvil/runners/model_spec.py`).
+A build trains a SmolLM2 model, which learned mostly from English text. This page records what has been measured for other languages. The app shows the same facts beside the build plan (`LANGUAGE_EVIDENCE` and `message_room` in `modelanvil/runners/model_spec.py`).
 
 | Language | Build result | Messages that fit | Characters that fit |
 | --- | --- | --- | --- |

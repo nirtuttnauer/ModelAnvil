@@ -1,7 +1,7 @@
 """Held-out or confirmed-question comparison for one completed guided training run."""
 from django.db import transaction
 
-from modelanvil.api.resource_inspection import prepared_manifest
+from modelanvil.data.prepared import prepared_manifest
 from modelanvil.budgets.models import BudgetPolicy
 from modelanvil.runners.eval_executor import validate_local_suite
 from modelanvil.runners.evidence import training_evidence

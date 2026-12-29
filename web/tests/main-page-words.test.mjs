@@ -53,6 +53,7 @@ const ENGLISH = {
   'components/delight/Celebration.tsx': 'the finish of a training started on the Advanced Fine-tune page, in a file that Home shares',
   'components/shared/Charts.tsx': 'the chart of the Advanced Evaluate page, in a file that Home shares',
   'components/shared/DataInspector.tsx': 'the result view of the Advanced Evaluate page, in a file that Data shares',
+  'components/training/StarterModelSetup.tsx': 'a command to type in a terminal',
   'pages/DatasetsPage.tsx': 'an example row and the name of an error, neither of which is a text on the page',
   'pages/ToolsChat.tsx': 'the example question, which is sent to the model as written',
 };
@@ -135,4 +136,9 @@ test('a main page has no sentence written only in English', () => {
 test('every part left out of the word check still exists and says why', () => {
   assert.deepEqual(Object.keys(ADVANCED).filter(name => !skipped.has(name)), []);
   for (const reason of [...Object.values(ADVANCED), ...Object.values(ALLOWED), ...Object.values(WRITTEN), ...Object.values(ENGLISH)]) assert.ok(reason.length > 20);
+});
+
+test('the Inbox has one name in each language', () => {
+  const others = [[en, /(failure|mistakes?|error) inbox|\binbox\b/], [he, /(?<!כ)תיבת ה(?!טעויות)|[להמב]תיבה(?![\u05d0-\u05ea])/], [es, /\bbandeja\b|Bandeja de (errores|fallos)/], [de, /Fehler-?eingang/i]];
+  for (const [catalog, other] of others) for (const [key, text] of Object.entries(catalog)) assert.doesNotMatch(text, other, `${key} gives the Inbox another name`);
 });

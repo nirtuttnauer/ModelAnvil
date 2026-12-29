@@ -17,6 +17,7 @@ from modelanvil.runners import specialists
 from modelanvil.runners.inference import copy_verified
 from modelanvil.runners.model_catalog import _store
 from modelanvil.runners.models import InferenceRequest, ModelVersion
+from modelanvil.runners.specialist_results import save_ocr
 from modelanvil.runners.training.hf_runtime import file_ref
 from modelanvil.runners.training.runtime import digest
 
@@ -28,7 +29,7 @@ UNIT = 'specialist_attempts'
 def runtime_digest():
     root = specialists.RUNTIME.parents[1]
     paths = [specialists.RUNTIME, specialists.__file__, __file__,
-        root / 'modelanvil/api/views/specialists.py', root / 'modelanvil/runners/specialist_pins.json',
+        root / 'modelanvil/api/views/specialists.py', root / 'modelanvil/runners/specialist_results.py', root / 'modelanvil/runners/specialist_pins.json',
         root / 'modelanvil/device_admission.py', root / 'modelanvil/runners/inference.py',
         root / 'modelanvil/runners/training/hf_runtime.py', root / 'requirements.specialists.txt']
     return digest([hashlib.sha256(Path(p).read_bytes()).hexdigest() for p in paths])
@@ -215,9 +216,8 @@ def finalize_job(job, status):
             raise ValueError('Specialist result content is forbidden by the pool egress policy.')
         result = read_result(record)
         if record.configuration['kind'] == 'ocr':
-            from modelanvil.api.views.specialists import SpecialistViewSet
             image = Artifact.all_objects.get(artifact_id=record.configuration['frozen']['image']['artifact_id'], tenant_id=job.tenant_id)
-            SpecialistViewSet._save_ocr(result, image, record.model_version, record, record.project)
+            save_ocr(result, image, record.model_version, record, record.project)
         payload = json.dumps({'request_id':str(record.request_id), 'input_digest':record.input_digest,
                               'result':result}, allow_nan=False).encode()
         ref = _store(io.BytesIO(payload), tenant=record.tenant_id, project=record.project_id,

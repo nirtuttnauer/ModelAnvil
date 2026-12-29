@@ -21,7 +21,7 @@ os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'modelanvil.settings')
 
 @lru_cache(maxsize=64)
 def rows_of(revision_pk):
-    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.data.prepared import prepared_manifest
     from modelanvil.artifacts.models import DatasetRevision
     from modelanvil.builds import own_data, pipeline
     revision = DatasetRevision.all_objects.get(pk=revision_pk)
@@ -30,8 +30,8 @@ def rows_of(revision_pk):
 
 
 def answer(revision_pk, messages):
-    from modelanvil.builds import teacher
-    return max(rows_of(revision_pk), key=lambda row: teacher.similarity(row[0], messages[-1]['content']))[1]
+    from modelanvil.data.copies import similarity
+    return max(rows_of(revision_pk), key=lambda row: similarity(row[0], messages[-1]['content']))[1]
 
 
 @contextmanager

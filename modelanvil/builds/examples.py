@@ -21,7 +21,7 @@ def find_revision(value):
 
 def read(revision):
     """The prepared rows of a version, or a refusal that says what is wrong with it."""
-    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.data.prepared import prepared_manifest
     try:
         prepared = prepared_manifest(revision)
     except (ValueError, OSError) as exc:

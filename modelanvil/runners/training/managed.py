@@ -13,6 +13,7 @@ from django.utils import timezone
 from modelanvil.artifacts.models import Artifact, DeletionTombstone
 from modelanvil.artifacts.storage import artifact_storage_backend, upload_staged_artifact
 from modelanvil.budgets.models import BudgetPolicy
+from modelanvil.core.privacy import starter_model_allowed
 from modelanvil.identity.models import Project
 from modelanvil.jobs.models import Worker, WorkerPool
 from modelanvil.runners.models import LocalTrainingHost, Model, ModelVersion, RunnerManifest, TokenizerVersion
@@ -37,9 +38,37 @@ def _desktop_offline_message(host):
     return 'Local training is starting. This can take a minute the first time.', runtime
 
 
+# The size of the pinned weights, so a person knows it before saying yes. The other files are small.
+STARTER_BYTES = {hf_runtime.GUIDED_SOURCE['repo_id']: 269_060_552, hf_runtime.LARGE_GUIDED_SOURCE['repo_id']: 3_422_777_952}
+STARTER_MESSAGES = {
+    'needed': 'Training needs a starter model that is not on this computer yet. The owner of this installation can allow the download on the Get started page.',
+    'downloading': 'Downloading the starter model. Training on this computer starts when it finishes.',
+    'offline': 'Training needs a starter model that is not on this computer, and this installation is offline (MODELANVIL_OFFLINE=1).',
+    'blocked': 'Training needs a starter model that is not on this computer, and MODELANVIL_PUBLIC_MODEL_DOWNLOADS=0 stops its download.',
+}
+
+
+def _fresh(host):
+    return bool(host and host.last_heartbeat_at and 0 <= (timezone.now() - host.last_heartbeat_at).total_seconds() <= 15)
+
+
+def starter_model(host):
+    """What the running service waits for when the starter model is missing, else None."""
+    if not _fresh(host) or host.status not in ('needs_model', 'downloading'):
+        return None
+    if settings.MODELANVIL_OFFLINE:
+        state = 'offline'
+    elif host.status == 'downloading' or starter_model_allowed():
+        state = 'downloading'
+    else:
+        state = 'needed' if settings.MODELANVIL_ASK_MODEL_DOWNLOADS else 'blocked'
+    source = recommended_source()
+    return {'state': state, 'repo_id': source['repo_id'], 'bytes': STARTER_BYTES[source['repo_id']]}
+
+
 def host_status():
     host = LocalTrainingHost.objects.filter(name='local').first()
-    fresh = bool(host and host.last_heartbeat_at and 0 <= (timezone.now() - host.last_heartbeat_at).total_seconds() <= 15)
+    fresh, starter = _fresh(host), starter_model(host)
     available = bool(fresh and host.status in ('ready', 'training') and host.build_digest == hf_runtime.build_digest())
     offline, runtime = _desktop_offline_message(host) if settings.MODELANVIL_DESKTOP else (OFFLINE_MESSAGE, None)
     status = {'available': available, 'busy': bool(available and host.status == 'training'),
@@ -49,7 +78,10 @@ def host_status():
             'memory_basis': 'Observed total system memory; currently free memory is not reported.',
             'message': 'Your computer is training another model. You can prepare your dataset while it finishes.' if available and host.status == 'training'
                        else 'Training runs on this computer. No server commands or cloud account needed.' if available
+                       else STARTER_MESSAGES[starter['state']] if starter
                        else host.error if fresh and host.error else offline}
+    if starter:
+        status['starter_model'] = starter
     if runtime is not None:
         status['desktop_runtime'] = runtime
     return status
@@ -97,6 +129,12 @@ def guided_tokenizer():
         return hf_runtime._tokenizer(directory)
     except (OSError, ImportError, ValueError):
         return None
+
+
+def starter_model_missing():
+    source = recommended_source()
+    hashes = hf_runtime.LARGE_GUIDED_FILE_HASHES if source == hf_runtime.LARGE_GUIDED_SOURCE else hf_runtime.GUIDED_FILE_HASHES
+    return any(not (model_directory(source) / name).exists() for name in hashes)
 
 
 def verified_model_directory(*, download=False):

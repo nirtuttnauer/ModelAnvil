@@ -32,6 +32,7 @@ from modelanvil.builds.models import ACTIVE, STEPS, ModelBuild
 from modelanvil import stay_awake
 from modelanvil.builds import blind_test, fixed_tests, homes, needs, notices, own_data, sent, teacher, teachers
 from modelanvil.data import row_sources
+from modelanvil.data.copies import Copies
 from modelanvil.core.decision_report import BETTER, DECISIVE_CASES, NO_CLEAR_DIFFERENCE, TOO_FEW_CASES, WORSE, explain, judge, judge_counts, wilson_interval
 from modelanvil.core.tenancy import get_active_project, get_active_tenant, set_active_project, set_active_tenant
 
@@ -680,8 +681,9 @@ def keep_test_apart(build):
     """Take training examples that repeat a blind case out of training: people may have corrected or added cases since
     they were written, and a fixed test of an earlier build may score this model again. Returns how many were taken out."""
     cases, count = fixed_tests.kept_apart(build), 0
+    known = Copies([*cases, *(example['input'] for example in build.examples)])
     for example in build.examples:
-        if example.get('split') == 'train' and any(teacher.is_copy(example['input'], case) for case in cases):
+        if example.get('split') == 'train' and any(known.repeats(example['input'], case) for case in cases):
             example['split'], count = 'dropped', count + 1
     return count
 

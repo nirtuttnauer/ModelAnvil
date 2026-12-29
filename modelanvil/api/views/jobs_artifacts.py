@@ -790,7 +790,7 @@ class DatasetRevisionViewSet(ScopedViewSet):
     @action(detail=False, methods=['post'], url_path='mix')
     def mix(self, request):
         """Preview, then publish, a weighted mixture of published dataset versions. Held-out rows stay held out."""
-        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.data.prepared import prepared_manifest
         from modelanvil.core.tenancy import get_active_project
         from modelanvil.data import mixing
         data = request.data if isinstance(request.data, dict) else {}

@@ -1,15 +1,45 @@
 """The guided browser path selects verified local training resources automatically."""
 from functools import lru_cache
 
+from django.conf import settings
+from django.utils import timezone
 from rest_framework import permissions, serializers
+from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from modelanvil.core.models import AuditEvent, record_audit
 from modelanvil.core.tenancy import get_active_project, get_active_tenant
 from modelanvil.identity.auth import TenantRBAC
-from modelanvil.identity.models import Role, Project, role_at_least
+from modelanvil.identity.models import Role, Project, Tenant, key_project_restriction, role_at_least
+from modelanvil.runners.models import LocalTrainingHost
 from modelanvil.runners.training import hf_runtime
-from modelanvil.runners.training.managed import guided_limit, host_status, prepare_resources, verified_model_directory, recommended_source
+from modelanvil.runners.training.managed import STARTER_MESSAGES, guided_limit, host_status, prepare_resources, verified_model_directory, recommended_source
+
+
+def may_allow_starter_model(request):
+    """A download to this computer is for the person who owns it: the owner in the desktop app or on an installation with one
+    workspace, never one workspace's owner on a shared server. That server's operator sets MODELANVIL_PUBLIC_MODEL_DOWNLOADS."""
+    return (role_at_least(getattr(request, 'modelanvil_role', None), Role.OWNER) and key_project_restriction(request) is None
+            and (settings.MODELANVIL_DESKTOP or Tenant.objects.count() <= 1))
+
+
+class StarterModel(APIView):
+    """The owner's yes to downloading the starter model. The training service waits for it and then downloads that one model."""
+    permission_classes = [permissions.IsAuthenticated, TenantRBAC]
+    required_role = Role.OWNER
+
+    def post(self, request):
+        if not may_allow_starter_model(request):
+            raise PermissionDenied('Only the owner of this installation can allow this download. On a shared server, its operator starts ModelAnvil with MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1.')
+        starter = host_status().get('starter_model')
+        if starter is None:
+            raise serializers.ValidationError('The training service is not waiting for a model. Refresh this page.')
+        if starter['state'] in ('offline', 'blocked'):
+            raise serializers.ValidationError(STARTER_MESSAGES[starter['state']])
+        if LocalTrainingHost.objects.filter(name='local', starter_model_allowed_at__isnull=True).update(starter_model_allowed_at=timezone.now()):
+            record_audit(AuditEvent.Action.UPDATE, 'starter_model', input_snapshot={'allowed': True, 'repo_id': starter['repo_id'], 'bytes': starter['bytes']})
+        return Response({**starter, 'state': 'downloading', 'can_allow': True}, status=202)
 
 
 class GuidedOptions(APIView):
@@ -17,8 +47,11 @@ class GuidedOptions(APIView):
 
     def get(self, request):
         from modelanvil.runners.capabilities import training_memory_requirements
+        compute = host_status()
+        if 'starter_model' in compute:
+            compute['starter_model']['can_allow'] = may_allow_starter_model(request)
         source = recommended_source(); large = source == hf_runtime.LARGE_GUIDED_SOURCE
-        return Response({'compute': host_status(), 'model': {'id': source['repo_id'].split('/')[-1].lower(), 'name': source['repo_id'].split('/')[-1].replace('-Instruct', ' Instruct'),
+        return Response({'compute': compute, 'model': {'id': source['repo_id'].split('/')[-1].lower(), 'name': source['repo_id'].split('/')[-1].replace('-Instruct', ' Instruct'),
             'description': 'An instruction model selected for this computer. Lightweight adapters adapt its answers while keeping the base weights frozen.' if large else 'A small model that already follows instructions. Fine-tuning adapts its answers to your examples.',
             'parameters': 1700000000 if large else 135000000,
             'license': source['license'], 'source': source,
