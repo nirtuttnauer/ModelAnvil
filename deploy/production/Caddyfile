@@ -12,8 +12,18 @@ https://{$MODELANVIL_DOMAIN} {
 	header {
 		Strict-Transport-Security "max-age=3600; includeSubDomains"
 		X-Content-Type-Options nosniff
-		X-Frame-Options DENY
 		Referrer-Policy same-origin
+	}
+	# What a page may load and run: modelanvil/core/page_policy.py, reasons in docs/engineering/page-policy.md.
+	@app not path /frame.html
+	header @app {
+		X-Frame-Options DENY
+		Content-Security-Policy "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' wss://{$MODELANVIL_DOMAIN}:{$MODELANVIL_HTTPS_PORT}; object-src 'none'; base-uri 'none'; frame-ancestors 'none'"
+	}
+	@frame path /frame.html
+	header @frame {
+		X-Frame-Options SAMEORIGIN
+		Content-Security-Policy "sandbox allow-scripts; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; font-src data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 	}
 	# Live teamwork channel (WebSocket): presence, cursors and change events.
 	@live path /api/v1/live/socket/*

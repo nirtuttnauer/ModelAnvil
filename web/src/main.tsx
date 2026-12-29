@@ -36,6 +36,7 @@ import { UpdateBanner } from './components/shell/UpdateBanner';
 import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
 import { apiPage, apiRequest, errorMessage, setActiveProjectId } from './api/client';
+import { connectKey, rememberedSignIn, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
 import { allResources } from './api/resources';
 import type { Project } from './api/resources';
@@ -85,16 +86,24 @@ export function App() {
   const [active, setActive] = React.useState<Page>(currentPage);
   const [resourceRoute, setResourceRoute] = React.useState(() => parseResourceRoute(window.location.hash));
   const [runRoute, setRunRoute] = React.useState(() => parseRunRoute(window.location.hash));
-  const [token, setTokenState] = React.useState<string>(
-    () => localStorage.getItem('modelanvil_token') ?? ''
-  );
+  const [token, setTokenState] = React.useState<string>(rememberedSignIn);
+  const [resuming, setResuming] = React.useState(!token);
+  React.useEffect(() => {
+    if (!resuming) return;
+    const controller = new AbortController();
+    resumeSignIn(controller.signal).catch(() => '').then(found => {
+      if (controller.signal.aborted) return;
+      setTokenState(found); setResuming(false);
+    });
+    return () => controller.abort();
+  }, [resuming]);
   const advancedTools = useAdvancedTools(token, advancedPages);
   const showAdvancedTools = React.useCallback(() => advancedTools.change(true), [advancedTools.change]);
   // The Advanced group opens for its own pages and closes again when the user returns to everyday work.
   const onAdvancedPage = advancedPages.includes(navigationTarget(active, runRoute, resourceRoute));
   const [advancedOpen, setAdvancedOpen] = React.useState(onAdvancedPage);
   React.useEffect(() => { setAdvancedOpen(onAdvancedPage); }, [onAdvancedPage]);
-  const [draftToken, setDraftToken] = React.useState(token);
+  const [draftToken, setDraftToken] = React.useState('');
   const [datasetRefreshKey, setDatasetRefreshKey] = React.useState(0);
   const [refreshKey, setRefreshKey] = React.useState(0);
   const [apiStatus, setApiStatus] = React.useState('Checking API');
@@ -287,8 +296,8 @@ export function App() {
     setDatasetRefreshKey((value) => value + 1);
   }
 
-  function openConnection(newOrganization = false) {
-    setDraftToken(newOrganization ? '' : token);
+  function openConnection() {
+    setDraftToken('');
     setConnectionError(null);
     connectionDialog.current?.showModal();
   }
@@ -307,11 +316,8 @@ export function App() {
     setConnectionBusy(true);
     setConnectionError(null);
     try {
-      const page = await apiPage<Organization>(
-        '/api/v1/tenants/',
-        candidateToken,
-        controller.signal
-      );
+      const signedIn = expectedOrganization ? candidateToken : await connectKey(candidateToken, controller.signal);
+      const page = await apiPage<Organization>('/api/v1/tenants/', signedIn, controller.signal, 'organization');
       if (controller.signal.aborted) return;
       const organization = page.results[0];
       if (!organization) throw new Error('No organization is available for this API key.');
@@ -319,15 +325,16 @@ export function App() {
         throw new Error(
           'This key no longer matches the selected organization. Connect with a current key.'
         );
-      const connection = { organization, token: candidateToken };
+      const connection = { organization, token: signedIn };
       setOrganizationConnections((current) => [
         ...current.filter((c) => c.organization.tenant_id !== organization.tenant_id),
         connection,
       ]);
       setOrganizationConnection(connection);
-      setTokenState(candidateToken);
-      setDraftToken(candidateToken);
-      localStorage.setItem('modelanvil_token', candidateToken);
+      if (organization.tenant_id !== currentOrganization?.tenant_id) { setActiveProjectId(null); setActiveProjectIdState(null); }
+      setTokenState(signedIn);
+      setDraftToken('');
+      rememberSignIn(signedIn);
       refresh();
       connectionDialog.current?.close();
     } catch (error) {
@@ -347,7 +354,7 @@ export function App() {
 
   function selectOrganization(id: string) {
     if (id === 'connect-organization') {
-      openConnection(true);
+      openConnection();
       return;
     }
     const connection = organizationConnections.find((c) => c.organization.tenant_id === id);
@@ -395,21 +402,21 @@ export function App() {
     setActiveProjectId(null);
     setActiveProjectIdState(null);
     localStorage.removeItem('modelanvil_active_project');
-    localStorage.setItem('modelanvil_token', value);
-    setTokenState(value); setDraftToken(value);
+    rememberSignIn(value);
+    setTokenState(value); setDraftToken('');
     load(newAccount ? 'Get Started' : 'Overview'); refresh();
   }
 
   async function signOut() {
-    // An API key has no server session to end: disconnecting only forgets it in this browser.
-    if (token === 'session') {
-      try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
-      catch (e) { setConnectionError(errorMessage(e)); return; }
-    }
-    localStorage.removeItem('modelanvil_token'); localStorage.removeItem('modelanvil_active_project');
+    // Ends an account's session, and forgets the API keys of this browser without ending them elsewhere.
+    try { await apiRequest('/api/v1/accounts/signout/', token, { method: 'POST', body: '{}' }); }
+    catch (e) { setConnectionError(errorMessage(e)); return; }
+    setOrganizationConnections([]);
+    rememberSignIn(''); localStorage.removeItem('modelanvil_active_project');
     setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(''); setDraftToken('');
   }
 
+  if (resuming) return <main className="welcome-screen" aria-busy="true" />;
   if (!token || (!organizationLoading && !currentOrganization)) return <Welcome onConnected={welcomeConnected} />;
   if (agentRequest && currentOrganization) return <AgentConsent token={token} handle={agentRequest} onDone={() => {
     try { sessionStorage.removeItem(PENDING_KEY); } catch { /* storage blocked */ }

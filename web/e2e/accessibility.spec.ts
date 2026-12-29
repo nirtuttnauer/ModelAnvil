@@ -10,7 +10,7 @@ const TAGS = ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa', 'best-prac
 type Violation = { id: string; impact: string | null; help: string; nodes: { target: string[] }[] };
 
 async function axeViolations(page: Page): Promise<string[]> {
-  await page.addScriptTag({ content: axeSource });
+  await page.evaluate(axeSource); // not a script tag: the page runs no scripts but the app's
   const violations = await page.evaluate(async tags => {
     const result = await (window as unknown as { axe: { run(context: Document, options: object): Promise<{ violations: Violation[] }> } })
       .axe.run(document, { runOnly: { type: 'tag', values: tags } });
