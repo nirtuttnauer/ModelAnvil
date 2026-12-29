@@ -25,7 +25,7 @@ def acting_for(build):
 
 def examined(build, asked=None):
     """The rows of the exact dataset version this build was started from, examined for its spec."""
-    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.data.prepared import prepared_manifest
     from modelanvil.runners.training.managed import guided_tokenizer
     revision = build.source_revision
     if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):

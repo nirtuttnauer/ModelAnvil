@@ -10,7 +10,6 @@ API = 'modelanvil.api'
 #: Never add a file here.
 REMAINING = {
     'annotation/cycles.py',  # starts a training run
-    'builds/pipeline.py',  # reads a dataset
 }
 
 

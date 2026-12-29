@@ -382,7 +382,7 @@ class OwnBuildTests(TestCase):
         return {'trained': lambda messages, *args: known.get(messages[-1]['content'], 'unknown'), 'base': lambda *args: 'not sure', **more}
 
     def trained_rows(self):
-        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.data.prepared import prepared_manifest
         return prepared_manifest(self.trained_on)['rows']
 
     def test_from_a_csv_to_a_scorecard_without_a_teacher(self):
