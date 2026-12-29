@@ -12,6 +12,7 @@ import { getLocale, t, type MessageKey } from '../../i18n';
 import { useCanReview, useReviewOnly } from '../access/Access';
 import { BlindTestReview } from './BlindTestReview';
 import { BlindTestAuthor, BlindTestOutcome, BlindTestScores } from './BlindTestScores';
+import { DeleteBuild } from './DeleteBuild';
 import { comparedWith, LearnedFixes, VersionDecision, VersionScores } from './VersionOutcome';
 import { SentOutside } from './SentOutside';
 import { RowCounts } from './OwnExamples';
@@ -30,12 +31,13 @@ function teacherWords(choice: BuildDetail['teacher_choice']) {
 }
 
 /** One version of a model: the approval of its blind test while it waits, its steps while it is built, and its results when it finishes. */
-export function BuildProgress({ token, buildId, initial, title, appName, live, onChange }: {
+export function BuildProgress({ token, buildId, initial, title, appName, live, onChange, onDeleted }: {
   token: string; buildId: string; initial?: BuildDetail | null;
   /** The heading, instead of the build's own name. */ title?: string;
   /** The name apps call, when it is not the build's own name. */ appName?: string;
   /** Whether apps get this version now. Without it the build's own record of going live is all that is shown. */ live?: boolean;
   /** Called when the build moves to another status or step, or a person changed it here. */ onChange?(build: BuildDetail): void;
+  /** Where to go once the build was deleted. */ onDeleted?(): void;
 }) {
   const [build, setBuild] = useState<BuildDetail | null>(initial ?? null);
   const [error, setError] = useState('');
@@ -194,6 +196,7 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, o
     {build.decision && <VersionDecision build={build} busy={busy} error={error} readOnly={reviewOnly} act={action => void act(action)} />}
     {build.status === 'completed' && <Disclosure summary={t('built.made')} variant="quiet"><div className="build-made">{made}</div></Disclosure>}
     <SentOutside record={build.sent} id={build.build_id} active={active} />
+    {!reviewOnly && <DeleteBuild token={token} build={build} onDeleted={onDeleted} />}
   </section>;
 }
 

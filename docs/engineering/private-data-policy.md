@@ -102,6 +102,23 @@ The project administrator can also remove expired measurements by hand: POST exa
 
 Code: `modelanvil/api/views/privacy.py`, `modelanvil/core/management/commands/purge_expired_measurements.py`.
 
+### Deleting a build
+
+An open build has **Delete this build** (`/api/v1/model-builds/{build_id}/deletion/`). GET lists what goes and what stays with the reason; POST with the digest of that list starts the deletion, and a list that changed is refused. It needs the engineer role.
+
+| Goes | Stays |
+| --- | --- |
+| The build with its description, examples, test cases and answers | The base model |
+| Datasets the build made, its training runs, jobs, checkpoints and model version | Anything another record still uses, with what uses it |
+| Its blind test when no other build or model was scored on it | The person's own dataset, unless it is ticked and nothing else uses it |
+| Its access keys, saved answers and evaluations of its model, copies in saved API replies | One audit event with who, when and the kinds of record, without text |
+
+The key is switched off first, and running work is stopped and waited for. All records then go in one transaction that also writes down the files to remove, so a stop at any point is carried on by the clean-up service or by "Try again" without leaving a file behind. A table the deletion does not know counts as a use, so it keeps too much, never too little.
+
+A next version of a model is trained on a copy of the rows of the version before it, so those rows stay with it. The list names those versions. A deletion does not reach backups made earlier, files that were exported or uploaded, copies teammates took from the exchange, or text a connected model already received. Audit events from before names were left out of them can still hold the name of a build or deployment. SQLite's pages are overwritten and its log is emptied; a disk or a server database may keep old blocks until they are reused.
+
+Code: `modelanvil/ops/deletion.py`, `modelanvil/builds/removal.py`.
+
 Prompts, conversations, uploaded datasets, artifacts, annotations, comparisons and durable improvement decisions are intentional product records, separate from diagnostic collection. Existing authorized APIs govern their export, mutation and deletion. Records protected by lineage/integrity constraints can only be removed in the ways that kind of record allows. Saved decisions remain after interaction measurements expire. Backups and downloaded exports are under operator/recipient retention control. No diagnostic bundle is retained by the export endpoint, and responses use `Cache-Control: no-store`.
 
 Default structured application and Django request/server logs omit message arguments, raw exception text, tracebacks, URLs and request bodies. They retain severity, logger, timestamps, validated identities, HTTP status and exception class. Inbound request IDs must be UUIDs. This deliberately reduces free-form debugging detail. Third-party process output, reverse-proxy access logs and custom operator handlers need their own configuration; they are excluded from the diagnostic export. Code: `modelanvil/core/logging.py`, `modelanvil/core/middleware.py`, `LOGGING` in `modelanvil/settings.py`.
