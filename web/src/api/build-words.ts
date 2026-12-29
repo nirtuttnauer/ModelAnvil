@@ -1,3 +1,4 @@
+import type { ExampleCheck } from './build-examples.ts';
 import { getLocale, t, type MessageKey } from '../i18n/index.ts';
 import { steps } from '../i18n/messages/areas/steps.ts';
 
@@ -45,13 +46,21 @@ export function languageName(english: string, starts = false): string {
 /** Text that keeps its own direction inside the sentence around it (first-strong isolate). */
 const isolated = (text: string) => `\u2068${text}\u2069`;
 
+/** "3.5" as the reader's language writes it. Whole numbers without a separator, and "?", stay as sent. */
+function number(text: string): string {
+  const found = text.match(/^\d{1,3}(?:,\d{3})+(\.\d+)?$|^\d+(\.\d+)$/);
+  if (!found) return text;
+  const digits = (found[1] ?? found[2] ?? '.').length - 1;
+  return Number(text.replaceAll(',', '')).toLocaleString(getLocale(), { minimumFractionDigits: digits, maximumFractionDigits: digits });
+}
+
 function fill({ key, places }: Pattern, found: RegExpMatchArray): string {
   const values: Record<string, string> = {};
   for (const [index, place] of places.entries()) {
     const text = found[index + 1];
     values[place] = Object.hasOwn(PHRASES, place) ? phrase(PHRASES[place], text) : place === 'language' ? languageName(text)
       : place === 'names' ? isolated(text.replace(/(\d+) more(?: rows?)?(?=\)|$)/g, (_, n: string) => t('steps.more', { n })))
-      : TEXTS.has(place) ? isolated(text) : text;
+      : TEXTS.has(place) ? isolated(text) : number(text);
   }
   return t(key, values);
 }
@@ -82,4 +91,10 @@ function sentences(text: string): string | null {
 export function buildWords(text: string): string {
   if (!text || getLocale() === 'en') return text;
   return sentences(text.trim()) ?? isolated(text);
+}
+
+/** What a check of the person's examples found. Labels that look alike are named from the fields: a label can itself hold "and". */
+export function checkWords(check: Pick<ExampleCheck, 'message' | 'code' | 'action'>): string {
+  if (getLocale() === 'en' || check.code !== 'similar_labels' || check.action.kind !== 'merge') return buildWords(check.message);
+  return `${t('steps.check.similar', { names: check.action.labels.map(isolated).join(', '), into: isolated(check.action.into) })} ${t('steps.check.joinSame')}`;
 }

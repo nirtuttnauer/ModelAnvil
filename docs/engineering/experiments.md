@@ -16,7 +16,7 @@ decides, or extends it with a written reason.
 | [GGUF chat on NVIDIA GPUs](accelerator-support.md) | Run GGUF models on an NVIDIA GPU with an engine built with CUDA. | `MODELANVIL_EXPERIMENTAL_GGUF_GPU=1` | 30 June 2027 |
 | Faster processor kernels | Hand-tuned kernels and a chat state cache for GGUF models that run on the processor. | `MODELANVIL_EXPERIMENTAL_KERNELS=1` | 30 June 2027 |
 | [Canary rollouts](deployments.md) | A new version answers a small share of live traffic before it takes over or is rolled back. | `MODELANVIL_EXPERIMENTAL_CANARY=1` | 30 June 2027 |
-| [Self-improving deployments](deployments.md) | A deployment retrains on the corrections in its failure inbox and proposes the result. | `MODELANVIL_EXPERIMENTAL_SELF_TRAINING=1` | 30 June 2027 |
+| [Self-improving deployments](deployments.md) | A deployment retrains on the corrections in its Inbox and proposes the result. | `MODELANVIL_EXPERIMENTAL_SELF_TRAINING=1` | 30 June 2027 |
 | [Learn from a bigger model](distillation.md) | A small model learns from the full output of a bigger teacher model, not only from its text. | `MODELANVIL_EXPERIMENTAL_DISTILLATION=1` | 30 June 2027 |
 | [Train on another computer at home](home-training.md) | Send a training run to a second computer on the same network. | `MODELANVIL_EXPERIMENTAL_HOME_TRAINING=1`<br>`MODELANVIL_EXPERIMENTAL_SCALE_TRAINING=1` | 30 September 2027 |
 | [Phones as evaluation helpers](phone-helper.md) | A phone on the home network answers evaluation cases in its browser. | `MODELANVIL_EXPERIMENTAL_PHONE_HELPER=1` | 30 September 2027 |

@@ -11,8 +11,10 @@ export interface DesktopRuntime {
   support: 'ready' | 'being_tested' | 'not_supported'; untested: boolean;
   supported: boolean; state: 'missing' | 'installing' | 'installed' | 'failed'; detail: string; error: string | null; restart_required: boolean;
 }
+/** The model training starts from, while the training service waits for it. `can_allow`: this person may start the download. */
+export interface StarterModel { state: 'needed' | 'downloading' | 'offline' | 'blocked'; repo_id: string; bytes: number; can_allow: boolean }
 export interface GuidedOptions {
-  compute: { available: boolean; busy: boolean; device: string | null; message: string; memory_bytes?: number | null; memory_observed_at?: string | null; memory_basis?: string; desktop_runtime?: DesktopRuntime };
+  compute: { available: boolean; busy: boolean; device: string | null; message: string; memory_bytes?: number | null; memory_observed_at?: string | null; memory_basis?: string; desktop_runtime?: DesktopRuntime; starter_model?: StarterModel };
   model: { id: string; name: string; description: string; parameters: number; license: string; max_examples: number; max_tokens: number; source: { repo_id: string; revision: string }; memory_requirements?: ModelMemory };
   default_epochs: number; max_steps: number;
 }

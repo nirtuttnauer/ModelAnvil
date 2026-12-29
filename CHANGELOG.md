@@ -16,6 +16,7 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (PRNUM)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)
 - Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay, and the answer names what uses them. Deleting a draft version of examples removes its upload too. Unpairing a home computer removes its work files, and old ones go while it runs. (406, 410)
@@ -43,6 +44,9 @@ Numbers in parentheses are pull requests.
 
 ### Fixed
 
+- Get started ticks a step only when it is done. When a build starts before this computer is ready, the step says that training waits for it. (PRNUM)
+- The Inbox has one name in each language, in the menu and in every sentence that mentions it. (PRNUM)
+- In Hebrew, Spanish and German, the warning about labels that look alike names the right labels when a label contains "and", and decimal numbers in a build's notes follow the language. (PRNUM)
 - The Playground, learning from an app's traffic, the team page, the check of a file of examples and the recommended models are now in all four languages. Many of their texts were left in English. (411)
 - Adding a picture, or saving a chat that has one, on an installation without the picture component now says what to install. It used to end in a server error. (411)
 - Home calls only the version your apps get now live. Before, every version that had ever been live said so, and a version you had decided about still waited for your choice. The notice on a model's page goes away as soon as you choose to stay with the live version. (409)

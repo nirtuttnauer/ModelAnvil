@@ -105,6 +105,14 @@ def acquisition_scope(tenant, project, *, public_provisioning=False):
         _scope.reset(token)
 
 
+def starter_model_allowed():
+    """Whether the starter model may be downloaded: the operator set it, or the installation's owner said yes on the page."""
+    if settings.MODELANVIL_PUBLIC_MODEL_DOWNLOADS or not settings.MODELANVIL_ASK_MODEL_DOWNLOADS:
+        return settings.MODELANVIL_PUBLIC_MODEL_DOWNLOADS
+    from modelanvil.runners.models import LocalTrainingHost
+    return LocalTrainingHost.objects.filter(name='local', starter_model_allowed_at__isnull=False).exists()
+
+
 def require_destination(url, *, purpose='acquisition'):
     if purpose != 'acquisition':
         raise PrivacyRefused('This connection may only read approved sources. Text for a connected model goes through the models an '
@@ -114,8 +122,9 @@ def require_destination(url, *, purpose='acquisition'):
     policy = project_policy(tenant, project)
     if policy['offline']:
         raise PrivacyRefused('This installation or project is offline. Use provisioned local files or ask its administrator to review Privacy settings.')
-    if public and not settings.MODELANVIL_PUBLIC_MODEL_DOWNLOADS:
-        raise PrivacyRefused('Bundled-model downloads require the installation owner to enable MODELANVIL_PUBLIC_MODEL_DOWNLOADS after reviewing the Hugging Face destinations. Provision local files to stay offline.')
+    if public and not starter_model_allowed():
+        raise PrivacyRefused('The starter model may not be downloaded yet. The owner of this installation can allow it on the Get started page, '
+                             'or start ModelAnvil with MODELANVIL_PUBLIC_MODEL_DOWNLOADS=1.')
     destination = origin(url)
     if destination not in policy['acquisition_origins']:
         raise PrivacyRefused(f'Acquisition destination {destination} is not allowed. Ask the installation owner to review it and the project administrator to approve it in Privacy settings.')
