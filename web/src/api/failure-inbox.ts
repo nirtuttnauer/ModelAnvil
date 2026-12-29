@@ -1,6 +1,7 @@
 import type { BuiltVersionName } from './model-names.ts';
 // The failure inbox: bad answers from your models, each one click away from a training fix or a regression test.
 import { apiRequest } from './client.ts';
+import { t } from '../i18n/index.ts';
 import type { ChatMessage } from './inference.ts';
 
 export type FailureStatus = 'new' | 'trained' | 'tested' | 'dismissed';
@@ -57,16 +58,16 @@ export function chatReport(history: ChatMessage[], reply: string, modelId: strin
 
 /** Where a failure came from, as the inbox says it. */
 export function sourceLabel(failure: Pick<Failure, 'source' | 'deployment_name' | 'model_name'>): string {
-  const name = failure.deployment_name || failure.model_name || 'a model';
-  if (failure.source === 'auto') return `Caught automatically on ${name}`;
-  if (failure.source === 'chat') return `Marked bad in Chat (${name})`;
-  return `Reported by your app (${name})`;
+  const name = failure.deployment_name || failure.model_name || t('failure.model');
+  if (failure.source === 'auto') return t('failure.auto', { name });
+  if (failure.source === 'chat') return t('failure.chat', { name });
+  return t('failure.app', { name });
 }
 
 /** The default name for a new test set built from one deployment's failures. */
 export function defaultSetName(failure: Pick<Failure, 'deployment_name' | 'model_name'>): string {
-  const base = failure.deployment_name || failure.model_name || 'Inbox';
-  return `${base} failures`.slice(0, 80);
+  const base = failure.deployment_name || failure.model_name || t('failure.inbox');
+  return t('failure.set', { name: base }).slice(0, 80);
 }
 
 /** A good default: unsafe or off-topic questions should be declined, the rest answered well. */

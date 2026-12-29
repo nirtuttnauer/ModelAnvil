@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.ts';
+
 export function modelDisplayName(name: string): string {
   const managed = /^Managed (SmolLM2-(?:135M|1\.7B)-Instruct) · [a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/.exec(name);
   if (managed) return managed[1].replace('-Instruct', ' Instruct');
@@ -7,15 +9,15 @@ export function modelDisplayName(name: string): string {
 
 export function referenceInputError(model: { format: string; tokenizer_kind?: string; context_limit?: number } | undefined, messages: { role: string; content: string }[], maxTokens: number, temperature: number, format: string): string | null {
   if (model?.format === 'vision') {
-    if (messages.length !== 1 || messages[0].role !== 'user' || messages[0].content.length > 512) return 'Ask one visual question up to 512 characters without a system prompt.';
-    if (temperature !== 0 || format !== 'model' || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 16) return 'Vision chat uses the native processor, greedy decoding and 1–16 output tokens.';
+    if (messages.length !== 1 || messages[0].role !== 'user' || messages[0].content.length > 512) return t('play.limit.vision');
+    if (temperature !== 0 || format !== 'model' || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 16) return t('play.limit.visionSettings');
   }
   if (model?.format !== 'cpu-reference') return null;
-  if (messages.length !== 1 || messages[0].role !== 'user') return 'This CPU reference accepts one user prompt. Start a new conversation without a system prompt.';
-  if (temperature !== 0 || format === 'chatml' || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32) return 'CPU references support greedy decoding, plain text and 1–32 output tokens.';
+  if (messages.length !== 1 || messages[0].role !== 'user') return t('play.limit.reference');
+  if (temperature !== 0 || format === 'chatml' || !Number.isInteger(maxTokens) || maxTokens < 1 || maxTokens > 32) return t('play.limit.referenceSettings');
   if (!model.tokenizer_kind || !model.context_limit) return null;
   const inputTokens = (model.tokenizer_kind === 'byte-v1' ? new TextEncoder().encode(messages[0].content).length : [...messages[0].content].length) + 2;
-  return inputTokens + maxTokens > model.context_limit ? `Prompt uses ${inputTokens} tokens; reserve ${maxTokens} output tokens within the ${model.context_limit}-token context.` : null;
+  return inputTokens + maxTokens > model.context_limit ? t('play.limit.context', { input: inputTokens, output: maxTokens, limit: model.context_limit }) : null;
 }
 
 /** The device and prompt format a model accepts by default. External providers run only on their own device with native formatting. */

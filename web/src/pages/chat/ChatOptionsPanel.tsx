@@ -28,22 +28,22 @@ export function ChatOptionsPanel({ id, systemId, templateId, conversations, conv
       onSelect={onSelectConversation} />
     <Disclosure summary={t('chat.generationSettings')} variant="quiet">
       <div data-ui="field-grid" className="chat-settings-grid">
-        {!baseComparison && <Select label="Compare with" value={settings.compare} disabled={busy} onChange={event => onChange.compare(event.target.value)}>
-          <option value="">Single model</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{shownModel(m)}</option>)}
+        {!baseComparison && <Select label={t('play.set.compare')} value={settings.compare} disabled={busy} onChange={event => onChange.compare(event.target.value)}>
+          <option value="">{t('play.set.single')}</option>{models.filter(m => m.id !== model).map(m => <option key={m.id} value={m.id}>{shownModel(m)}</option>)}
         </Select>}
-        <Select label="Device" value={settings.device} disabled={busy} onChange={event => onChange.device(event.target.value)} options={deviceOptions(devices)} />
-        {settings.compare && <Select label="Comparison device" value={settings.compareDevice} disabled={busy} onChange={event => onChange.compareDevice(event.target.value)} options={deviceOptions(comparisonDevices)} />}
-        <Select label="Prompt formatting" value={settings.promptFormat} disabled={busy} onChange={event => onChange.promptFormat(event.target.value)}
-          options={[{ value: 'model', label: 'Imported model template' }, { value: 'plain', label: 'Plain text (one user prompt)' }, { value: 'chatml', label: 'ChatML override' }]} />
-        <TextControl label="Output tokens" type="number" value={settings.maxTokens} min={1} max={maxOutputTokens} disabled={busy} onChange={event => onChange.maxTokens(Number(event.target.value))} />
-        <TextControl label="Temperature" type="number" value={settings.temperature} min={0} max={2} step={0.1} disabled={busy} onChange={event => onChange.temperature(Number(event.target.value))} />
-        <TextControl label="Seed" type="number" value={settings.seed} min={0} max={2147483647} disabled={busy} onChange={event => onChange.seed(Number(event.target.value))} />
-        <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={systemId}>System prompt</label><MultilineField id={systemId} rows={2} value={settings.system} maxLength={8000} disabled={busy} onChange={event => onChange.system(event.target.value)} placeholder="Requires a model with a chat template" /></div>
+        <Select label={t('play.set.device')} value={settings.device} disabled={busy} onChange={event => onChange.device(event.target.value)} options={deviceOptions(devices)} />
+        {settings.compare && <Select label={t('play.set.compareDevice')} value={settings.compareDevice} disabled={busy} onChange={event => onChange.compareDevice(event.target.value)} options={deviceOptions(comparisonDevices)} />}
+        <Select label={t('play.set.format')} value={settings.promptFormat} disabled={busy} onChange={event => onChange.promptFormat(event.target.value)}
+          options={[{ value: 'model', label: t('play.set.format.model') }, { value: 'plain', label: t('play.set.format.plain') }, { value: 'chatml', label: t('play.set.format.chatml') }]} />
+        <TextControl label={t('play.set.tokens')} type="number" value={settings.maxTokens} min={1} max={maxOutputTokens} disabled={busy} onChange={event => onChange.maxTokens(Number(event.target.value))} />
+        <TextControl label={t('play.set.temperature')} type="number" value={settings.temperature} min={0} max={2} step={0.1} disabled={busy} onChange={event => onChange.temperature(Number(event.target.value))} />
+        <TextControl label={t('play.set.seed')} type="number" value={settings.seed} min={0} max={2147483647} disabled={busy} onChange={event => onChange.seed(Number(event.target.value))} />
+        <div data-ui="control" data-span="full"><label data-ui="control-label" htmlFor={systemId}>{t('play.set.system')}</label><MultilineField id={systemId} rows={2} value={settings.system} maxLength={8000} disabled={busy} onChange={event => onChange.system(event.target.value)} placeholder={t('play.set.systemNeeds')} /></div>
       </div>
-      {selectedModel && <p className="muted">Context {selectedModel.context_limit?.toLocaleString() ?? 'not reported'} · output ≤{selectedModel.max_tokens ?? 256} tokens.</p>}
-      <Disclosure summary="Model details" variant="quiet">
-        <div data-ui="control"><label data-ui="control-label" htmlFor={templateId}>Chat template</label><MultilineField id={templateId} readOnly rows={3} value={selectedModel?.chat_template || 'No chat template in this model.'} /></div>
-        <p className="muted">Base models without a chat template accept one user prompt. Comparisons use the same input and settings.</p>
+      {selectedModel && <p className="muted">{t('play.set.limits', { context: selectedModel.context_limit?.toLocaleString() ?? t('common.notReported'), output: selectedModel.max_tokens ?? 256 })}</p>}
+      <Disclosure summary={t('play.set.details')} variant="quiet">
+        <div data-ui="control"><label data-ui="control-label" htmlFor={templateId}>{t('play.set.template')}</label><MultilineField id={templateId} readOnly rows={3} value={selectedModel?.chat_template || t('play.set.noTemplate')} /></div>
+        <p className="muted">{t('play.set.templateNote')}</p>
       </Disclosure>
     </Disclosure>
   </div>;

@@ -4,6 +4,7 @@ import { Badge, Button, Notice } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import type { DesktopRuntime } from '../../api/guided-training';
 import { offersTraining } from '../../api/first-run';
+import { t } from '../../i18n';
 import './desktop-runtime.css';
 
 const ENDPOINT = '/api/v1/desktop/training-runtime/';
@@ -43,12 +44,12 @@ export function DesktopRuntimeSetup({ token, runtime, onChange }: { token: strin
 
   return <div className="desktop-runtime" data-state={current.state}>
     {installing
-      ? <p role="status"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> Downloading and installing the training runtime. You can keep working; training on this computer starts when it finishes.</p>
+      ? <p role="status"><LoaderCircle size={16} className="feedback-spinner" aria-hidden="true" /> {t('runtime.installing')}</p>
       : <div data-ui="actions">
           <Button type="button" variant="primary" onClick={() => void install()} disabled={starting}>
-            <Download size={16} aria-hidden="true" /> {current.state === 'failed' ? 'Try the install again' : 'Install training runtime'}
+            <Download size={16} aria-hidden="true" /> {current.state === 'failed' ? t('runtime.again') : t('runtime.install')}
           </Button>
-          {current.untested && <Badge tone="caution">Untested</Badge>}
+          {current.untested && <Badge tone="caution">{t('runtime.untested')}</Badge>}
           <span className="muted">{current.detail}</span>
         </div>}
     {current.state === 'failed' && current.error && <Notice tone="error" as="p">{current.error}</Notice>}

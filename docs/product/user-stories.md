@@ -695,6 +695,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### PG-05 Save conversations and presets
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
 - Conversations are saved, renamed, exported and deleted. Deleting one also deletes its comparisons and its pictures; a comparison that is part of a review stays, and the page says so.
+- If this installation cannot open pictures yet, adding one or saving a chat that has one says what to install.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
 - I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 - I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the failure inbox.
@@ -1076,7 +1077,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** non-English speaker, **I want** the interface in my language **so that** I can work comfortably.
 - English, Hebrew, Spanish and German cover every screen; the language choice is remembered.
 - Hebrew uses a full right-to-left layout.
-- **Limit:** text from the server and from models stays in its original language.
+- Status names, recommended models and what the check of a file of examples found follow the chosen language too.
+- **Limit:** error messages from the server and text from models stay in their original language.
 
 ### AX-05 Phone-friendly layout
 **As a** model builder on a phone, **I want** a usable small-screen layout **so that** I can check runs on the go.

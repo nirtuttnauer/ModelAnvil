@@ -1,5 +1,6 @@
 import { memoryBytes, type HardwareTarget } from './model-hardware.ts';
 import { t, tp, type MessageKey } from '../i18n/index.ts';
+import { picks } from '../i18n/messages/areas/picks.ts';
 
 /** One Hugging Face listing as returned by /api/v1/model-imports/search/. */
 export interface HubModel {
@@ -16,6 +17,15 @@ export interface StaffPick {
   tags: string[]; recommended_format: 'safetensors' | 'gguf' | 'mlx'; gguf_repo?: string; featured?: boolean;
 }
 export interface StaffPicks { reviewed: string; note: string; collections: { id: string; title: string; description: string }[]; picks: StaffPick[] }
+
+/** Tags of the recommended models that the page acts on, as the server sends them. */
+export const TAG_ACCESS = 'Access required', TAG_TRAINS = 'Ready to train';
+const PICK_KEYS = new Map(Object.entries(picks).map(([key, row]) => [row[0], key as MessageKey]));
+/** A text about a recommended model in the reader's language. The server sends English; a text not in the list stays as sent. */
+export function pickText(text: string): string {
+  const key = PICK_KEYS.get(text);
+  return key ? t(key) : text;
+}
 
 export interface HubFilters { task: string; size: string; format: string; license: string; sort: string; fits: boolean }
 export const EMPTY_FILTERS: HubFilters = { task: '', size: '', format: '', license: '', sort: '', fits: false };

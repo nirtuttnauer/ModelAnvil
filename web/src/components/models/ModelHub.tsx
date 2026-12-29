@@ -8,6 +8,7 @@ import {
   EMPTY_FILTERS, FIT_LABEL, FIT_TONE, FORMAT_OPTIONS, LICENSE_OPTIONS, SIZE_OPTIONS, SORT_OPTIONS, TASK_OPTIONS,
   avatarTone, bestCapacity, compactContext, compactCount, compactParameters, filterByFit, licenseLabel, modelFit, needsHub,
   pickAsHubModel, presetFor, relativeDate, searchPath, type Capacity, type HubFilters, type HubModel, type HubSelection, type ModelPreset, type StaffPick, type StaffPicks,
+  pickText, TAG_ACCESS, TAG_TRAINS,
 } from '../../api/model-hub';
 import { useHardwareInventory } from '../training/useHardwareInventory';
 import { ModelCard } from './ModelCard';
@@ -167,12 +168,12 @@ export function ModelHub({ token, onDownload }: { token: string; onDownload(pres
         const rows = pickList.filter(item => item.pick.collection === collection.id && !item.pick.featured);
         if (!rows.length) return null;
         return <div key={collection.id} className="hub-collection">
-          <div className="hub-collection-head"><h3>{collection.title}</h3><p className="muted">{collection.description}</p></div>
+          <div className="hub-collection-head"><h3>{pickText(collection.title)}</h3><p className="muted">{pickText(collection.description)}</p></div>
           <ul className="hub-grid">{rows.map(item => <li key={item.repo_id}><HubCard model={item} pick={item.pick} capacity={capacity} now={now} busy={resolving === item.repo_id} onDownload={() => void choose({ model: item, pick: item.pick })} onDetails={() => setDetails(pickDetails(item.pick))} /></li>)}</ul>
         </div>;
       })}
       {picks && filters.fits && !pickList.length && <EmptyState kind="search" title={t('hub.picksNoFit')} description={t('hub.picksNoFitHint')} />}
-      {picks && <p className="hub-note muted">{picks.note} {t('hub.reviewed', { date: picks.reviewed })}</p>}
+      {picks && <p className="hub-note muted">{pickText(picks.note)} {t('hub.reviewed', { date: picks.reviewed })}</p>}
     </>}
     <ModelCard token={token} repo={details?.repo || null} pick={details?.pick} capacity={capacity} onClose={() => setDetails(null)} onDownload={preset => { setDetails(null); onDownload(preset); }} />
   </section>;
@@ -200,7 +201,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
       </div>
       {(capacity || fit !== 'unknown') && <Badge tone={FIT_TONE[fit]} title={required ? t('hub.about', { memory: formatMemory(required), quantization }) : undefined}>{FIT_LABEL[fit]}</Badge>}
     </header>
-    {pick ? <p className="hub-card-summary" dir="auto">{pick.summary}</p> : <p className="hub-card-summary muted">{[model.task?.replace(/-/g, ' '), model.architecture, model.base_model && t('hub.from', { model: model.base_model })].filter(Boolean).join(' · ') || t('hub.noTask')}</p>}
+    {pick ? <p className="hub-card-summary" dir="auto">{pickText(pick.summary)}</p> : <p className="hub-card-summary muted">{[model.task?.replace(/-/g, ' '), model.architecture, model.base_model && t('hub.from', { model: model.base_model })].filter(Boolean).join(' · ') || t('hub.noTask')}</p>}
     <ul className="hub-facts" aria-label={t('hub.facts')}>
       {params && <li><strong>{params}</strong> {t('hub.params')}{pick?.effective_parameters ? ` ${t('hub.effective', { count: compactParameters(pick.effective_parameters) })}` : ''}</li>}
       {context && <li>{context}</li>}
@@ -210,7 +211,7 @@ function HubCard({ model, pick, capacity, now, featured, busy, onDownload, onDet
     <div className="hub-tags">
       {model.gated && <Badge tone="caution">{t('hubdata.gated')}</Badge>}
       {model.private && <Badge tone="info">{t('hubdata.private')}</Badge>}
-      {pick?.tags.filter(tag => tag !== 'Access required').map(tag => <Badge key={tag} tone={tag === 'Ready to train' ? 'info' : 'neutral'}>{tag}</Badge>)}
+      {pick?.tags.filter(tag => tag !== TAG_ACCESS).map(tag => <Badge key={tag} tone={tag === TAG_TRAINS ? 'info' : 'neutral'}>{pickText(tag)}</Badge>)}
       {!pick && model.formats.map(format => <Badge key={format} tone="info">{format === 'gguf' ? 'GGUF' : format === 'mlx' ? 'MLX' : 'Safetensors'}</Badge>)}
       {quants.map(item => <span key={item} className="hub-quant">{item}</span>)}
       {model.quantizations.length > quants.length && <span className="hub-quant">+{model.quantizations.length - quants.length}</span>}

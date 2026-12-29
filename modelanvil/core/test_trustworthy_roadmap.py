@@ -1,6 +1,7 @@
 """Ledger, decision report, development corrections, and closed commercial gates."""
 import importlib.util
 import json
+import re
 import tempfile
 import uuid
 from pathlib import Path
@@ -106,8 +107,11 @@ class EnvelopeTests(TestCase):
         self.assertIn(f'Generated tokens: {generated_token_ceiling()}', text)
         self.assertIn('production_qualified: false', text)
         source = (ROOT / 'web/src/api/evidence-label.ts').read_text()
+        texts = (ROOT / 'web/src/i18n/messages/areas/picks.ts').read_text()
         for level, label in LEVELS.items():
-            self.assertIn(f"{level}: '{label}'", source)
+            key = re.search(rf"^  {level}: '(evidence\.\w+)',$", source, re.MULTILINE)
+            self.assertIsNotNone(key, level)
+            self.assertIn(f"'{key[1]}': ['{label}',", texts)
 
 
 class DecisionAndPlaybookTests(TestCase):

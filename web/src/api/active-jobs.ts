@@ -1,3 +1,4 @@
+import { t } from '../i18n/index.ts';
 import { apiPage } from './client.ts';
 import { allResources } from './resources.ts';
 
@@ -8,7 +9,7 @@ export interface ActiveJob {
 
 export function activeJobDisplayName(name: string) {
   const managed = name.match(/^(?:full_sft|lora_adapter|scratch_pretraining): ([0-9a-f]{8})-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i);
-  return managed ? `Model training · ${managed[1]}` : name || 'Untitled job';
+  return managed ? t('work.training', { id: managed[1] }) : name || t('work.untitled');
 }
 
 export async function loadActiveJobs(token: string, signal?: AbortSignal): Promise<ActiveJob[]> {
