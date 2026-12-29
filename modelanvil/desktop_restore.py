@@ -29,7 +29,7 @@ from pathlib import Path
 
 # Everything in the data folder that belongs to a workspace. Training software, logs, the port and update files
 # belong to the app and stay. The copy for going back from an update holds the old workspace's database, so it goes along.
-ITEMS = ('modelanvil.db', 'modelanvil.db-wal', 'modelanvil.db-shm', 'modelanvil.db-journal', 'secret-key', 'desktop-key',
+ITEMS = ('modelanvil.db', 'modelanvil.db-wal', 'modelanvil.db-shm', 'modelanvil.db-journal', 'secret-key', 'installation-keys', 'desktop-key',
          'storage', 'media', 'home-helper', 'phone-link', 'updates/rollback')
 STARTS = 2
 log = logging.getLogger(__name__)

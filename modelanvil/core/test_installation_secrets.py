@@ -14,7 +14,7 @@ from django.core.management import call_command
 from django.test import SimpleTestCase, TestCase, override_settings
 
 from modelanvil.agent_access import secret_box
-from modelanvil.core import checks, installation_secrets
+from modelanvil.core import checks, installation_secrets, sealing
 from modelanvil.core.installation_secrets import PUBLIC_DEFAULTS, django_secret, load_secret_files, read_or_create
 from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import Project, Team, Tenant
@@ -88,7 +88,7 @@ class PublishedDefaultsTests(SimpleTestCase):
                 with override_settings(SECRET_KEY=value, MODELANVIL_SECRETS_KEY='', DEBUG=True):
                     self.assertEqual([error.id for error in checks.check_secrets_are_private(None)], ['modelanvil.E001'])
                     with self.assertRaises(ValueError):
-                        opencode_key._box('tenant', 'project')
+                        sealing.seal(sealing.OPENCODE_KEY, 'example', ('tenant', 'project'))
                     with self.assertRaises(ValueError):
                         hub_accounts.encrypt_token('hf_example')
                     with self.assertRaises(ValueError):
@@ -158,15 +158,15 @@ class ReplaceExampleSecretTests(TestCase):
         return out.getvalue()
 
     def hub(self, material):
-        return HubCredential.all_objects.create(**self.scope, token_ciphertext=hub_accounts._fernet(material).encrypt(b'hf_saved').decode())
+        return HubCredential.all_objects.create(**self.scope, token_ciphertext=sealing._box(sealing.HUB_ACCOUNT, (), material).encrypt(b'hf_saved').decode())
 
     def test_connections_sealed_with_an_example_secret_are_kept(self):
         from modelanvil.agent_access.models import RemoteMcpServer
         hub = self.hub('local-only-change-before-deploy')
-        key = OpenCodeCredential.all_objects.create(**self.scope, key_ciphertext=opencode_key._box(self.scope['tenant_id'], self.project.pk, 'random-of-its-own').encrypt(b'oc-saved').decode())
+        key = OpenCodeCredential.all_objects.create(**self.scope, key_ciphertext=sealing._box(sealing.OPENCODE_KEY, (str(self.scope['tenant_id']), str(self.project.pk)), 'random-of-its-own').encrypt(b'oc-saved').decode())
         (self.home / 'storage').mkdir(); (self.home / 'storage/opencode-sealing-key').write_text('random-of-its-own')
         server = RemoteMcpServer.objects.create(tenant_id=self.scope['tenant_id'], project_id=self.project.pk, name='Tools', endpoint='https://tools.example/mcp',
-            sealed=secret_box._box('insecure-development-key-change-me-in-production').encrypt(b'{"header_value":"saved"}').decode())
+            sealed=sealing._box(sealing.TOOL_SERVER, (), 'insecure-development-key-change-me-in-production').encrypt(b'{"header_value":"saved"}').decode())
         self.assertIn('would be', self.run_command(dry_run=True))
         hub.refresh_from_db(); self.assertIsNone(hub_accounts.decrypt_token(hub.token_ciphertext))
         said = self.run_command()

@@ -3,6 +3,8 @@
 x-secrets: &own-secrets
   DJANGO_SECRET_KEY_FILE: /run/modelanvil/django_secret_key
   DATABASE_PASSWORD_FILE: /run/modelanvil/postgres_password
+  MODELANVIL_SECRETS_KEY: ${MODELANVIL_SECRETS_KEY:-}
+  MODELANVIL_OLD_SECRETS_KEYS: ${MODELANVIL_OLD_SECRETS_KEYS:-}
 x-ready: &when-ready
   secrets: {condition: service_completed_successfully}
   database-password: {condition: service_completed_successfully}

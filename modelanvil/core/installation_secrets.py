@@ -99,6 +99,8 @@ def django_secret(environment, *, home: Path, debug: bool, command: str) -> str:
         return secrets.token_urlsafe(50)
     path = home / SECRET_FILE
     try:
+        from modelanvil.core import installation_keys
+        installation_keys.prepare(home)
         if not path.exists() and (home / 'modelanvil.db').exists():
             print(f'ModelAnvil made a private secret for this installation in {path}. Connections saved before today need one step: '
                   'python manage.py replace_example_secret', file=sys.stderr)
@@ -112,7 +114,9 @@ def django_secret(environment, *, home: Path, debug: bool, command: str) -> str:
 def sealing_material() -> str:
     """What saved credentials are encrypted with. Never a value from this repository."""
     from django.conf import settings
-    value = settings.MODELANVIL_SECRETS_KEY or settings.SECRET_KEY
+
+    from modelanvil.core import installation_keys
+    value = settings.MODELANVIL_SECRETS_KEY or installation_keys.read().get('connections') or settings.SECRET_KEY
     if is_public_default(value):
         raise ValueError('Credentials cannot be saved while this installation uses an example secret. '
                          'Set DJANGO_SECRET_KEY to a value of your own first.')

@@ -174,6 +174,16 @@ python3 ~/modelanvil/release/modelanvil.py backup --directory ~/modelanvil --out
 
 The four files then end in `.sealed`, and only `backup.json` stays readable. `restore` asks for the password, and a wrong one changes nothing. Keep the password somewhere other than the backup: nobody can recover it. `upgrade` takes `--password` too, for the backup it makes. In scripts, use `--password-stdin` and send the password as the first line of the input. To restore an encrypted backup with a release older than this option, run the newer release's `modelanvil.py` and pass the older release with `--release`.
 
+## Change the key for saved connections
+
+Do this when someone may have copied `.env` or a backup without a password. Connections keep working, and running jobs must finish first because the server restarts:
+
+```sh
+python3 ~/modelanvil/release/modelanvil.py change-key --directory ~/modelanvil
+```
+
+Add `--dry-run` to only list what would move. If it is stopped, run it again. Backups from before the change still restore with the key inside them. [Changing the key](engineering/changing-keys.md) has the details, also for the key that signs model passports.
+
 ## Upgrade
 
 An upgrade needs a release with a different version. `upgrade` takes its own backup before it changes anything and keeps the previous release in the instance directory. It cannot be undone in place: going back to old code does not reverse database migrations. Going back is a restore of the upgrade's backup, as [Roll back](#roll-back) describes.

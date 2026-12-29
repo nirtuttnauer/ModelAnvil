@@ -979,6 +979,15 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Only the workspace's owner and administrators can use it. Only an owner can restore, or remove a replaced workspace. Every action is in the audit log.
 - **Limits:** training software, downloaded starter models, logs and pairings with other computers and phones are not in a backup. A backup on the computer's own disk does not help when the computer is lost, and the screen says so. Servers use [their own backup command](../self-host-install.md).
 
+### DT-08 Change the key that protects my saved connections
+**As a** person whose computer or backup may have been copied, **I want** to give my saved connections a new key **so that** the old one opens nothing here and I don't have to connect everything again.
+- Settings, **Key for saved connections** names every saved connection. **Change the key** moves them and says for each whether it moved.
+- If ModelAnvil stops halfway, connections keep working and **Finish the change** carries on.
+- Earlier backups with a password still restore. Earlier model passports still show as issued here.
+- I can also sign passports with a new key. Earlier ones then show that they were signed here before the change, and the history records it.
+- Only an owner can use it. Servers use [their own command](../engineering/changing-keys.md).
+- **Limit:** a copy that someone already has still opens with the old key, so the sign-ins must also be replaced at the services, and the screen says so.
+
 ### DT-06 Run evaluations on a phone while it charges (Experimental)
 **As a** model builder, **I want** my phone to answer evaluation cases overnight while it charges **so that** a spare device checks my small model without tying up my computer.
 - Infrastructure > Phones > Add a phone shows an address and a one-time code; the phone opens the address in its browser, the code is filled in, and it pairs. Nothing is installed on the phone.
