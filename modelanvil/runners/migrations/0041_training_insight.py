@@ -8,7 +8,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ("runners", "0039_blind_test_versions"),
+        ("runners", "0040_starter_model_allowed"),
     ]
 
     operations = [
