@@ -16,6 +16,7 @@ import { describe } from './areas/describe.ts';
 import { backup } from './areas/backup.ts';
 import { key } from './areas/key.ts';
 import { own } from './areas/own.ts';
+import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
 import { use } from './areas/use.ts';
@@ -396,7 +397,7 @@ export const en = {
   ...column(data, 0),
   ...column(runs, 0),
   ...column(report, 0),
-  ...column(describe, 0), ...column(own, 0),
+  ...column(describe, 0), ...column(own, 0), ...column(improve, 0),
   ...column(backup, 0),
   ...column(key, 0),
   ...column(build, 0), ...column(built, 0), ...column(use, 0),
