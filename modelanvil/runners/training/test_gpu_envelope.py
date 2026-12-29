@@ -123,3 +123,11 @@ class OneLimitEverywhereTests(TestCase):
         rejected = teacher.write_examples(brief, listening, fits=lambda row: False)['examples']
         self.assertTrue(all(e['status'] != 'verified' for e in rejected))
         self.assertTrue(any('It is too long' in text for text in asked))
+
+
+class DesktopCopyTests(SimpleTestCase):
+    def test_the_desktop_app_carries_the_measurement_once_there_is_one(self):
+        root = Path(gpu_envelope.__file__).resolve().parents[3]
+        folder = gpu_envelope.REPORT_PATH.parent
+        listed = f"'{folder.relative_to(root).as_posix()}'" in (root / 'desktop/scripts/prepare_backend.py').read_text()
+        self.assertEqual(listed, folder.exists(), 'List the folder in APP_PATHS exactly when it exists: a missing one stops the desktop build.')

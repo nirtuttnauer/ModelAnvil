@@ -45,7 +45,6 @@ APP_PATHS = [
     'docs/engineering/verification/anvil-020-2026-11-12',
     'docs/engineering/verification/anvil-021-cpu-character-eval',
     'docs/engineering/verification/sequence-envelope-2026-10-28',
-    'docs/engineering/verification/guided-length-2026-12-30',
 ]
 # Installed files the backend never loads: build headers and Cython sources,
 # package test suites, Arrow Flight (RPC), Arrow's S3 filesystem (S3 goes
