@@ -44,9 +44,15 @@ OPENINGS = {
     'technical': ['The app crashes when I open a report', 'Uploads stop at ninety percent', 'The page stays white', 'Search finds nothing at all',
                   'Export gives me an empty file', 'Notifications arrive hours late', 'The dashboard loads forever', 'Buttons do nothing on my tablet'],
 }
+# Approved blind tests are kept out of every later build's training, so a suite that is run again needs many more messages than one build does.
 CONTEXTS = ['since the update this morning', 'and my boss needs it before noon', 'even after restarting the laptop twice', 'while I am travelling in Spain',
             'which never happened last year', 'and nobody answered the chat yesterday', 'for the second time this week', 'on both Chrome and Safari',
-            'right before our big launch', 'and I already tried everything in the help pages']
+            'right before our big launch', 'and I already tried everything in the help pages',
+            'while the whole team is waiting', 'and the help page did not help', 'only on the office network', 'after I changed my address',
+            'although it worked on Monday', 'during our weekly meeting', 'and I need an answer today', 'from my phone and my laptop',
+            'whenever I use the long form', 'since we moved to a new building', 'with two different accounts', 'as soon as I press save',
+            'on the first day of every month', 'while my colleague has no such problem', 'and a restart changed nothing', 'late in the evening',
+            'for customers in another country', 'just after the trial ended', 'in the middle of a call', 'every time I come back from lunch']
 
 
 def teacher_reply(messages):
