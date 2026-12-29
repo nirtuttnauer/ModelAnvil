@@ -102,7 +102,7 @@ export function KeptData({ token }: { token: string }) {
         <tbody>{kept.kinds.map(row => <tr key={row.kind}>
           <td><strong>{nameOf(row.kind)}</strong><small>{t(`kept.where.${row.where}`)}{row.delete && <> · <a href={`#${row.delete}`} aria-label={t('kept.deleteOf', { kind: nameOf(row.kind) })}>{t('kept.delete')}</a></>}</small></td>
           <td>{stays(row, kept)}</td>
-          <td>{row.count === null ? <span className="muted">{t('kept.hidden')}</span> : row.count.toLocaleString(getLocale())}</td>
+          <td>{row.count === null ? <span className="muted">{t('kept.hidden')}</span> : <span className="kept-number">{row.count.toLocaleString(getLocale())}</span>}</td>
           <td><Cleaned row={row} /></td>
         </tr>)}</tbody>
       </RecordTable></div>
