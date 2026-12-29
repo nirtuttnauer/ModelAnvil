@@ -81,9 +81,16 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
     await expect(page.getByRole('region', { name: 'Overnight builds' }).getByRole('listitem').filter({ hasText: `${name}, version ${version}` })).toContainText(says);
   };
   await home(2, /waiting for your choice/);
+  const other = await page.context().newPage(), row = other.getByRole('listitem').filter({ hasText: `${name}, version 2` });
+  await other.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  await other.goto('/#overview');
+  await expect(row).toContainText('waiting for your choice');
   await page.goto(`/#model/${model.id}?version=2`);
   await decide.getByRole('button', { name: 'Keep version 1' }).click();
   await expect(waits).toHaveCount(0);
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the reader comes back to the other tab
+  await expect(row).toContainText('another version was kept');
+  await other.close();
   await home(2, /another version was kept/);
   await home(1, /· live as/);
   await page.goto(`/#model/${model.id}?version=2`);

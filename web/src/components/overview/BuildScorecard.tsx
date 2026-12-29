@@ -55,6 +55,13 @@ export function BuildScorecard({ token, refreshKey, onNavigate, onBuilds }: {
     return () => window.clearTimeout(timer);
   }, [moving, tick]);
 
+  // A choice made in another tab changes these lines, so they are read again when the reader comes back to this one.
+  useEffect(() => {
+    const back = () => { if (!document.hidden) setTick(value => value + 1); };
+    document.addEventListener('visibilitychange', back);
+    return () => document.removeEventListener('visibilitychange', back);
+  }, []);
+
   if (!shown.length) return null;
   return <Section title={t('build.overnight')} description={t('build.overnightIntro')} variant="card"
     actions={!reviewOnly && <Button type="button" variant="quiet" onClick={() => onNavigate('Models')}>{t('home.allModels')}</Button>}>
