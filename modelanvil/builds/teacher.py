@@ -23,6 +23,7 @@ from modelanvil.builds import sent
 
 NEAR_COPY = 0.6
 CHARACTER_LIMIT = 420
+DESCRIBE_TRIES = 3
 
 
 class TeacherError(Exception):
@@ -83,10 +84,16 @@ def _dimension_items(text):
 
 
 def parse_dimensions(text):
-    seen, result = set(), []
+    seen, result, items = set(), [], []
     for item in _dimension_items(text):
         if not isinstance(item, dict):
             continue
+        if 'name' not in item:  # {"topic": ["...", "..."], "tone": [...]}
+            items.extend({'name': name, 'values': values} for name, values in item.items()
+                         if name != 'values' and isinstance(values, list) and all(isinstance(value, str) for value in values))
+            continue
+        items.append(item)
+    for item in items:
         name = str(item.get('name') or '').strip()[:80]
         values = [str(v).strip()[:120] for v in item.get('values') or [] if str(v).strip()] if isinstance(item.get('values'), list) else []
         values = list(dict.fromkeys(values))[:6]
@@ -94,6 +101,42 @@ def parse_dimensions(text):
             seen.add(name.lower())
             result.append({'name': name, 'values': values})
     return result[:6]
+
+
+LINE = re.compile(r'^[\s\-*•\d.)]*([^:,{}\[\]"]{2,60}?)[\s*]*:[\s*]*([^{}\[\]]+)$')
+
+
+def plain_dimension_messages(brief):
+    """The same question without JSON, which small models often get wrong."""
+    return [
+        {'role': 'system', 'content': 'You design diverse test data. Reply with the lines only.'},
+        {'role': 'user', 'content': f'{_context(brief)}\n\nName 4 ways that real user messages for this job differ, one per line, each with '
+                                    '4 short values.\nReply exactly like this:\nTopic: value, value, value, value\nTone: value, value, value, value'},
+    ]
+
+
+def parse_dimension_lines(text):
+    """``Topic: refunds, logins, ...`` lines as dimensions; a line that repeats the word "value" is only the example."""
+    items = []
+    for line in (text or '').splitlines():
+        if found := LINE.match(line):
+            values = [value.strip(' .*"') for value in re.split(r'[,;]', found.group(2))]
+            values = [value for value in values if value and len(value) <= 60 and value.lower() != 'value']
+            if len(found.group(1).split()) <= 5:
+                items.append({'name': found.group(1).strip(), 'values': values})
+    return parse_dimensions(json.dumps(items))
+
+
+def describe_dimensions(brief, chat, cancelled=lambda: False):
+    """How requests vary. A small teacher sometimes answers with text that is no usable list, and one such answer should not
+    end a build, so it is asked again for plain lines. 256 tokens is the most a chat call accepts."""
+    for attempt in range(DESCRIBE_TRIES):
+        text = chat((plain_dimension_messages if attempt else dimension_messages)(brief), 256, 0.7)
+        if dimensions := parse_dimensions(text) or (parse_dimension_lines(text) if attempt else []):
+            return dimensions
+        if cancelled():
+            break
+    return []
 
 
 def quotas(brief, count):
@@ -294,7 +337,9 @@ def write_examples(brief, chat, *, seed=7, progress=None, cancelled=lambda: Fals
     if brief['mode'] == 'label' and len(brief.get('labels') or []) < 2:
         raise TeacherError('A sorting job needs at least two labels.')
     if not dimensions:
-        dimensions, done = parse_dimensions(chat(dimension_messages(brief), 256, 0.7)), ()
+        dimensions, done = describe_dimensions(brief, chat, cancelled), ()
+        if not dimensions and cancelled():
+            return {'dimensions': [], 'examples': []}
     if not dimensions:
         raise TeacherError('The teacher model could not describe how requests vary. Try a stronger teacher model.')
     examples = list(done)
