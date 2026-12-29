@@ -43,7 +43,7 @@ def answering():
     from contextlib import contextmanager
     from unittest.mock import patch
     from modelanvil.api.views import model_workspace
-    from modelanvil.builds import teacher
+    from modelanvil.data.copies import similarity
     load, run = model_workspace.local_session, model_workspace.generate
 
     @contextmanager
@@ -59,7 +59,7 @@ def answering():
             yield from run(session, messages, **options)
             return
         asked = messages[-1]['content']
-        yield {'text': max(LABELS, key=lambda label: max(teacher.similarity(text, asked) for text in MESSAGES[label]))}
+        yield {'text': max(LABELS, key=lambda label: max(similarity(text, asked) for text in MESSAGES[label]))}
         yield {'finish_reason': 'stop', 'usage': {'prompt_tokens': 8, 'completion_tokens': 1, 'total_tokens': 9}, 'elapsed_seconds': 0.1}
 
     return patch.multiple(model_workspace, local_session=session, generate=generate)
