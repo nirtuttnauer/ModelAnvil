@@ -36,6 +36,7 @@ import { BuildIdentity } from './components/shell/BuildIdentity';
 import { UpdateBanner } from './components/shell/UpdateBanner';
 import { ConnectionKeyPanel } from './components/shell/ConnectionKey';
 import { BackupNotice, BackupPanel, useDesktopBackup } from './components/shell/Backup';
+import { ModelFilesNotice, ModelFilesPanel, useModelFiles } from './components/shell/ModelFiles';
 import { apiPage, apiRequest, ApiRequestError, errorMessage, setActiveProjectId } from './api/client';
 import { connectedWorkspaces, connectKey, otherSignIn, rememberedProject, rememberedSignIn, rememberProject, rememberSignIn, resumeSignIn } from './api/sign-in';
 import { CreateProjectModal } from './components/models/PrerequisiteModals';
@@ -419,6 +420,8 @@ export function App() {
   const onDesktop = React.useCallback(() => setDesktopToken(token), [token]);
   const mayBackUp = access?.token === token && (access.role === 'owner' || access.role === 'admin');
   const backup = useDesktopBackup(token, !!token && desktopToken === token && mayBackUp, backupOpen);
+  const [filesOpen, setFilesOpen] = React.useState(false);
+  const files = useModelFiles(token, !!token && mayBackUp, filesOpen);
 
   // Live teamwork: teammates' presence and cursors, and their changes refresh the open page.
   const [liveTick, setLiveTick] = React.useState(0);
@@ -523,6 +526,7 @@ export function App() {
               apiStatus={apiStatus}
               onWorkspaceSettings={() => setWorkspaceSettingsOpen(true)}
               onBackup={backup.status ? () => setBackupOpen(true) : undefined}
+              onFiles={files.status ? () => setFilesOpen(true) : undefined}
               onConnectionKey={backup.status && access?.role === 'owner' ? () => setConnectionKeyOpen(true) : undefined}
               onConnectApps={() => setConnectAppsOpen(true)}
               onShortcuts={() => setShortcutsOpen(true)}
@@ -585,6 +589,10 @@ export function App() {
           {backupOpen && <BackupPanel backup={backup} />}
         </Dialog>
 
+        <Dialog title={t('files.title')} description={t('files.description')} size="lg" open={filesOpen} onClose={() => setFilesOpen(false)}>
+          {filesOpen && <ModelFilesPanel files={files} />}
+        </Dialog>
+
         <Dialog title={t('key.title')} description={t('key.description')} open={connectionKeyOpen} onClose={() => setConnectionKeyOpen(false)}>
           {connectionKeyOpen && <ConnectionKeyPanel token={token} />}
         </Dialog>
@@ -611,6 +619,7 @@ export function App() {
         <div className="page-content" id="workspace-content" data-screen={slugFor(active)} tabIndex={-1} inert={navigationOpen || undefined}>
           <LiveCanvas live={live} />
           {token && !organizationLoading && <UpdateBanner key={token} token={token} onDesktop={onDesktop} />}
+          <ModelFilesNotice files={files} onOpen={() => setFilesOpen(true)} />
           <BackupNotice backup={backup} onOpen={() => setBackupOpen(true)} />
           {movedWorkspace && currentOrganization && <Notice tone="caution" className="advanced-notice" role="status">
             {t('connection.moved', { name: currentOrganization.name })}

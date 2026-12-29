@@ -227,6 +227,38 @@ class StartTests(TestCase):
                 self.assertNotIn('Waiting for disk', pipeline._step(build, step)['note'])
                 self.assertEqual(train.call_count if step == 'train' else bool(chat.call_count), 1)
 
+    def test_an_unplugged_drive_pauses_a_build_and_training_starts_again_when_it_is_back(self):
+        from modelanvil.runners.models import TrainingRun
+        build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])
+        ModelBuild.all_objects.filter(pk=build.pk).update(status='running', step='train', dataset_revision=7, training_run=str(build.build_id), claimed_until=None)
+        failed = SimpleNamespace(exists=lambda: True)
+        with patch.object(needs, 'files_away', return_value=True), patch.object(TrainingRun.all_objects, 'filter', return_value=failed), \
+                patch.object(tools, 'get_training_run') as look:
+            self.assertIsNone(pipeline.advance(build.pk))
+            look.assert_not_called()
+        build.refresh_from_db()
+        self.assertEqual((build.status, build.training_run), ('running', ''))
+        self.assertIn('Waiting for the drive', pipeline._step(build, 'train')['note'])
+        self.free = 100 * GB
+        with patch.object(tools, 'start_fine_tune', return_value={'run': {'run_id': 'r2'}, 'steps': 3}), self.assertLogs('modelanvil.builds.pipeline', 'INFO'):
+            self.assertIsNotNone(pipeline.advance(build.pk))
+        build.refresh_from_db()
+        self.assertEqual(build.training_run, 'r2')
+
+    def test_a_drive_unplugged_in_the_middle_of_a_step_is_a_pause(self):
+        build = ModelBuild.all_objects.get(build_id=self.start().json()['build_id'])
+        ModelBuild.all_objects.filter(pk=build.pk).update(status='running', step='evaluate', claimed_until=None)
+        away = []
+
+        def unplugged(b, ctx):
+            away.append(True)
+            raise tools.ToolError('Model artifact bytes are unavailable.', status=400)
+        with patch.object(needs, 'files_away', lambda: bool(away)), patch.dict(pipeline.RUN, {'evaluate': unplugged}):
+            self.assertIsNone(pipeline.advance(build.pk))
+        build.refresh_from_db()
+        self.assertEqual(build.status, 'running')
+        self.assertIn('Waiting for the drive', pipeline._step(build, 'evaluate')['note'])
+
     def test_on_a_nearly_full_disk_only_a_failed_write_waits_for_room(self):
         self.free = 0
         for exc, waits in ((OperationalError('disk I/O error'), True), (OSError(errno.EIO, 'Input/output error'), True),

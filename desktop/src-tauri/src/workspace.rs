@@ -1,4 +1,4 @@
-//! What the workspace asks the computer for: a folder for backups, and a fresh start on a restored workspace.
+//! What the workspace asks the computer for: a folder for backups or model files, and a fresh start.
 //!
 //! The web app has no access to this shell. It asks the backend, and the backend leaves a small file in
 //! `<data folder>/backups/` (see modelanvil/desktop_backups.py):
@@ -57,7 +57,11 @@ fn answer(folder: &Path, id: &str, path: Option<PathBuf>) {
 }
 
 fn choose(app: &AppHandle, folder: PathBuf, request: Request) {
-    let title = if request.purpose == "restore" { "Choose the folder with your backups" } else { "Choose where to keep your backups" };
+    let title = match request.purpose.as_str() {
+        "restore" => "Choose the folder with your backups",
+        "files" => "Choose where to keep your model files",
+        _ => "Choose where to keep your backups",
+    };
     let mut dialog = app.dialog().file().set_title(title).set_can_create_directories(true);
     if let Some(window) = app.get_webview_window("main") {
         dialog = dialog.set_parent(&window);
@@ -65,9 +69,9 @@ fn choose(app: &AppHandle, folder: PathBuf, request: Request) {
     dialog.pick_folder(move |picked| answer(&folder, &request.id, picked.and_then(|path| path.into_path().ok())));
 }
 
-/// Stop the backend and start it again: at its start it switches to the restored workspace.
+/// Stop the backend and start it again: at its start it switches to a restored workspace or to moved model files.
 fn restart(app: &AppHandle) {
-    crate::show_startup_status(app, "Switching to the restored workspace…", "");
+    crate::show_startup_status(app, "Restarting ModelAnvil…", "");
     let app = app.clone();
     std::thread::spawn(move || {
         crate::QUITTING.store(true, Ordering::SeqCst);

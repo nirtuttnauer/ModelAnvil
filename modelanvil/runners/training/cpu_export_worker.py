@@ -2,6 +2,7 @@
 import json
 import os
 from pathlib import Path
+import shutil
 import sys
 
 
@@ -16,7 +17,10 @@ def export(source, target):
     base.mkdir(exist_ok=True)
     for name in ('config.json', 'model.safetensors', 'tokenizer.json', 'tokenizer_config.json', 'special_tokens_map.json'):
         if (source / name).exists() and not (base / name).exists():
-            os.link(source / name, base / name)
+            try:
+                os.link(source / name, base / name)
+            except OSError:  # An exFAT drive has no hard links.
+                shutil.copyfile(source / name, base / name)
     model, info = LlamaForCausalLM.from_pretrained(str(base), output_loading_info=True, **options)
     if any(info[key] for key in ('missing_keys', 'unexpected_keys', 'mismatched_keys', 'error_msgs')):
         raise ValueError('Incomplete base weights.')

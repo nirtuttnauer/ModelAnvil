@@ -1,5 +1,5 @@
 import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { createServer, type AddressInfo } from 'node:net';
 import { tmpdir } from 'node:os';
@@ -142,6 +142,45 @@ desktop.describe('backup in the desktop app', () => {
     await again.getByRole('button', { name: 'Remove for good' }).click();
     await expect(again.getByRole('heading', { name: 'Earlier workspaces' })).toHaveCount(0);
     expect(readdirSync(join(shell.data, 'previous-workspaces'))).toEqual([]);
+  });
+
+  desktop('move the model files to a drive, unplug it, and plug it in again', async ({ page, shell }) => {
+    const openFiles = async () => {
+      await openSettingsMenu(page);
+      await page.getByRole('button', { name: 'Where files are kept', exact: true }).click();
+      return page.getByRole('dialog', { name: 'Where files are kept' });
+    };
+    await shell.open(page);
+    const dialog = await openFiles();
+    await expect(dialog.getByRole('heading', { name: 'On this computer' })).toBeVisible();
+    await dialog.getByRole('button', { name: 'Choose a folder and copy' }).click();
+    await shell.pick(shell.drive);
+    await expect(dialog.getByText('The copy is ready')).toBeVisible();
+    await dialog.getByRole('button', { name: 'Restart and switch' }).click();
+    expect((await shell.request()).action).toBe('restart');
+    await shell.stop();
+    await shell.start();
+    await shell.open(page);
+    await expect(page.getByText(/^Your files moved\./)).toBeVisible();
+    await page.getByRole('button', { name: 'Dismiss' }).click();
+    expect(existsSync(join(shell.drive, 'ModelAnvil files', 'artifacts'))).toBe(true);
+    expect(existsSync(join(shell.data, 'storage', 'artifacts'))).toBe(false);
+
+    // ModelAnvil opens without the drive and says what is missing.
+    await shell.stop();
+    renameSync(shell.drive, `${shell.drive} unplugged`);
+    await shell.start();
+    await shell.open(page);
+    await expect(page.getByText('The drive with your model files is not connected')).toBeVisible();
+    renameSync(`${shell.drive} unplugged`, shell.drive);
+    await expect(page.getByText('The drive with your model files is not connected')).toHaveCount(0, { timeout: 15_000 });
+    const again = await openFiles();
+    await expect(again.getByRole('heading', { name: 'In a folder you chose' })).toBeVisible();
+    await expect(again.getByRole('button', { name: 'Copy back to this computer' })).toBeVisible();
+    await page.evaluate(axeSource);
+    const violations = await page.evaluate(async () => (await (window as unknown as { axe: { run(target: Element, options: object): Promise<{ violations: { id: string; nodes: { target: string[] }[] }[] }> } })
+      .axe.run(document.querySelector('dialog[open]')!, { runOnly: { type: 'tag', values: ['wcag2a', 'wcag2aa', 'wcag22aa'] } })).violations.map(found => `${found.id}: ${found.nodes[0].target}`));
+    expect(violations).toEqual([]);
   });
 
   desktop('with the keyboard, right to left, on a phone and with a password', async ({ page, shell }) => {

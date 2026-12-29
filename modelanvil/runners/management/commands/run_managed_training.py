@@ -10,6 +10,7 @@ from django.db import close_old_connections
 from django.db.models import Q
 from django.utils import timezone
 
+from modelanvil import file_location
 from modelanvil.core.privacy import starter_model_allowed
 from modelanvil.core.tenancy import reset_context, set_active_tenant
 from modelanvil.jobs.executor import execute_one
@@ -70,7 +71,15 @@ class Command(BaseCommand):
         parser.add_argument('--once', action='store_true')
 
     def handle(self, *args, **options):
-        root = Path(settings.MODELANVIL['artifact_root'])
+        folder = settings.MODELANVIL_FILES_FOLDER
+        if folder and not file_location.connected(folder):
+            self.stdout.write('Waiting for the drive with your model files.')
+            while not file_location.connected(folder):
+                if options['once']:
+                    raise CommandError(file_location.AWAY)
+                time.sleep(2)
+        # On the computer itself: an open lock file would keep the person from ejecting the drive.
+        root = settings.MODELANVIL_HOME / 'storage' if folder else Path(settings.MODELANVIL['artifact_root'])
         root.mkdir(parents=True, exist_ok=True)
         with (root / 'managed-training.lock').open('a+') as lock:
             if not try_exclusive_lock(lock):
@@ -78,6 +87,7 @@ class Command(BaseCommand):
             self.run_service(options)
 
     def run_service(self, options):
+        folder = settings.MODELANVIL_FILES_FOLDER
         host, _ = LocalTrainingHost.objects.get_or_create(name='local')
         LocalTrainingHost.objects.filter(pk=host.pk).update(status='starting', error='', last_heartbeat_at=timezone.now())
         stopped = threading.Event()
@@ -137,6 +147,9 @@ class Command(BaseCommand):
                 if hf_runtime.build_digest() != build:
                     raise ValueError('Training code changed. Restart ModelAnvil to use the updated runtime.')
                 reconcile_expired_leases()
+                if folder and not file_location.connected(folder) and not options['once']:
+                    time.sleep(2)  # leave queued training alone until its files are back
+                    continue
                 free_stopped_workers()
                 workers = managed_workers().order_by('last_heartbeat_at', 'pk')
                 claimed = False

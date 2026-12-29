@@ -542,6 +542,17 @@ def wait_for_disk(build, step):
         raise Paused(f'Waiting for disk space: this step {needs.disk_message(needed, free)}. {needs.FREE_UP} The build then carries on by itself.')
 
 
+def wait_for_drive(build, step):
+    """Pause while the drive with the model files is unplugged. Training that failed for want of them starts again later."""
+    if step == 'approve' or not needs.files_away():
+        return
+    if step == 'train' and build.training_run:
+        from modelanvil.runners.models import TrainingRun
+        if TrainingRun.all_objects.filter(tenant_id=build.tenant_id, run_id=build.training_run, status='failed').exists():
+            build.training_run = ''
+    raise Paused('Waiting for the drive with your model files. The build then carries on by itself.')
+
+
 def _cancelled(build):
     return ModelBuild.all_objects.filter(pk=build.pk, status='cancelled').exists()
 
@@ -1324,6 +1335,7 @@ def advance(build_pk, *, heavy=True):
         if step == build.step:
             build.status = 'running'
         extend_key(build)
+        wait_for_drive(build, step)
         # The teacher and the scored models answer many questions in a row, so they stay loaded for the step.
         # Whatever a step asks for, only the connected model the person chose can be reached from here.
         with only_target(teachers.allowed_target(build), sent.recorder(build)), keep_loaded() if step in HEAVY else nullcontext():
@@ -1345,6 +1357,10 @@ def advance(build_pk, *, heavy=True):
             paused = True
             build.refresh_from_db()
             _pause(build, step, f'Waiting for disk space: the disk is full. {needs.FREE_UP} The build then carries on by itself.')
+        elif not stopped and needs.files_away():
+            paused = True
+            build.refresh_from_db()
+            _pause(build, step, 'Waiting for the drive with your model files. The build then carries on by itself.')
         elif not stopped:
             # A tool failure (an API call that was refused or errored) carries the server's own reason: show it.
             if isinstance(exc, (StepError, ToolError)):

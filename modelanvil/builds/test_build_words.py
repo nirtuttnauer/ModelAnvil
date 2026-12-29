@@ -13,7 +13,7 @@ CATALOG = ROOT / 'web/src/i18n/messages/areas/steps.ts'
 SOURCES = {
     'modelanvil/builds/pipeline.py': [
         'TITLES', 'OWN_TITLES', 'OUTCOME_WORDS', 'OPPONENTS', 'HELD_BACK', 'ON_CPU', 'versus', 'use_version', '_uses', 'initial_steps', 'pick_teacher', 'check_start',
-        'wait_for_disk', '_write', 'step_test', '_written', 'fill_gaps', 'step_write', 'finish_filling', 'hold_out_own', 'step_hold_out', 'step_approve', 'approve',
+        'wait_for_disk', 'wait_for_drive', '_write', 'step_test', '_written', 'fill_gaps', 'step_write', 'finish_filling', 'hold_out_own', 'step_hold_out', 'step_approve', 'approve',
         'step_train', 'evaluation_note', 'finish_preview', 'step_evaluate', 'versus_short', 'step_package', 'step_deploy', 'use_anyway', 'advance', 'claim'],
     'modelanvil/builds/needs.py': ['FREE_UP', 'disk_message'],
     'modelanvil/builds/next_version.py': ['plan_for', 'draft_build', 'use'],

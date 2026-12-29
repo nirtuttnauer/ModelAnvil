@@ -8,6 +8,7 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
+- Settings, "Where files are kept", moves models and other large files to a folder you choose, for example on an external drive, and back. Every file is copied and checked first, and the old ones are deleted only after a restart on the new folder. The database and your settings stay on the computer. While the drive is unplugged ModelAnvil opens and says so, and builds wait and carry on when it is back. In a source checkout, `python manage.py move_files` does the same. (PRNUM)
 - Delete examples from Data and a whole project from Settings, with all their files. You see the list first. Examples that models learned from ask whether the models may stay without them, examples that are still needed name what needs them, and a project asks an owner to type its name. Other projects never change. (406)
 - Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
