@@ -131,7 +131,10 @@ class ProjectViewSet(_TenantRBACViewSet):
     def destroy(self, request, *args: object, **kwargs: object) -> Response:
         if _outside_key_project(request, self.get_object().id):
             return _other_project_refusal()
-        return super().destroy(request, *args, **kwargs)
+        return Response(
+            {"error": {"code": "conflict", "message": f"Read the list at {request.path}deletion/ and confirm it there with the project's name. Only an owner can."}},
+            status=status.HTTP_409_CONFLICT,
+        )
 
     def create(self, request, *args: object, **kwargs: object) -> Response:
         tenant = _active_tenant()

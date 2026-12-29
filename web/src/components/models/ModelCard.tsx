@@ -50,7 +50,7 @@ export function ModelCard({ token, repo, pick, capacity, onClose, onDownload }: 
         {card.private && <Badge tone="info">{t('hubdata.private')}</Badge>}
         {card.gated && <Badge tone="caution">{t('hubdata.gated')}</Badge>}
         {card.task && <Badge tone="info">{card.task.replace(/-/g, ' ')}</Badge>}
-        {(card.training_supported || pick?.tags.includes('Fine-tune ready')) && <Badge tone="success">{t('models.fineTuneReady')}</Badge>}
+        {(card.training_supported || pick?.tags.includes('Ready to train')) && <Badge tone="success">{t('models.fineTuneReady')}</Badge>}
         {card.tags.filter(tag => !['gguf', 'safetensors', 'transformers', 'mlx', 'text-generation', 'endpoints_compatible', 'region:us'].includes(tag)).slice(0, 5).map(tag => <Badge key={tag}>{tag}</Badge>)}
       </div>
       <StatRow>
@@ -62,7 +62,7 @@ export function ModelCard({ token, repo, pick, capacity, onClose, onDownload }: 
       </StatRow>
 
       {card.gated && <Notice tone="caution"><ShieldCheck size={16} aria-hidden="true" /> {t('models.card.gated')} <a href={`https://huggingface.co/${card.repo_id}`} target="_blank" rel="noreferrer">{t('models.card.acceptTerms')}</a> {t('models.card.acceptAfter')}</Notice>}
-      {card.training_supported && <Notice tone="success"><GraduationCap size={16} aria-hidden="true" /> {t('models.card.trainable')} <a href="#training">{t('nav.training')}</a>.</Notice>}
+      {card.training_supported && <Notice tone="success"><GraduationCap size={16} aria-hidden="true" /> {t('models.card.trainable')} <a href="#training">{t('models.trainIt')}</a></Notice>}
 
       <section className="model-card-section" aria-labelledby="model-card-files">
         <div className="model-card-section-head"><h3 id="model-card-files">{t('models.card.chooseVersion')}</h3>

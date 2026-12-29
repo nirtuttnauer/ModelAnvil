@@ -80,9 +80,9 @@ def versus(compared):
 
 
 HELD_BACK = {
-    WORSE: 'Not deployed: the trained model scored worse than the base model on the blind test.',
-    NO_CLEAR_DIFFERENCE: 'Not deployed: the blind test found no clear difference from the base model.',
-    TOO_FEW_CASES: f'Not deployed: the blind test had fewer than {DECISIVE_CASES} cases, too few to show whether training helped.',
+    WORSE: 'Not live: the trained model scored worse than the base model on the blind test.',
+    NO_CLEAR_DIFFERENCE: 'Not live: the blind test found no clear difference from the base model.',
+    TOO_FEW_CASES: f'Not live: the blind test had fewer than {DECISIVE_CASES} cases, too few to show whether training helped.',
 }
 
 
@@ -733,7 +733,7 @@ def own_rows(build, asked=None):
     from modelanvil.runners.training.managed import guided_tokenizer
     revision = build.source_revision
     if revision is None or revision.manifest_digest != build.source.get('manifest_digest'):
-        raise StepError('The dataset version this build was started from is no longer available.')
+        raise StepError('The version of the examples this build was started from is no longer available.')
     try:
         with acting_for(build):
             prepared = prepared_manifest(revision)
@@ -879,7 +879,7 @@ def step_train(build, ctx):
                 build.dataset_revision, count = training_data(build, ctx, 'training rows' if build.source or 'rows' in build.result else 'teacher examples', content)
             if trained_on:
                 link_source(build, trained_on)
-            _mark(build, 'train', 'running', f'Dataset ready with {count} examples.'
+            _mark(build, 'train', 'running', f'{count} examples are ready.'
                   + (f' {removed} that repeated a blind test case were left out.' if removed else ''))
             return
         if not build.training_run:
@@ -903,7 +903,7 @@ def step_train(build, ctx):
                         'training_loss': run.get('latest_loss'), 'training_steps': run.get('total_steps')}
         _next(build, 'train', note=f'Finished {run.get("total_steps")} steps.')
     elif status in ('failed', 'cancelled'):
-        raise StepError(f'The training run {status}. Open it on Fine-tune for the reason.')
+        raise StepError(f'The training {status}. Open it for the reason.')
     else:
         _mark(build, 'train', 'running', f'Step {run.get("current_step") or 0} of {run.get("total_steps") or "?"}.')
 
@@ -1129,7 +1129,7 @@ def opponent(build):
 
 
 def step_package(build, ctx):
-    _next(build, 'package', 'skipped', 'Served from this computer as trained. Export a 4-bit file from Models when you need one for another device.')
+    _next(build, 'package', 'skipped', 'It answers from this computer as trained. Export a smaller file from Models when you need one for another device.')
 
 
 def step_deploy(build, ctx):
@@ -1140,11 +1140,11 @@ def step_deploy(build, ctx):
         _next(build, 'deploy', 'skipped', f'Version {build.version} is ready to try. It goes live only when a person chooses it.')
         return
     if is_preview(build.spec['task']):
-        _next(build, 'deploy', 'skipped', 'Not deployed: this job is a preview, so the build never deploys it. Compare the answers, then deploy it from Models if you like them.')
+        _next(build, 'deploy', 'skipped', 'Not live: this job is a preview, so the build never puts it live. Compare the answers, then make it live if you like them.')
         return
     outcome = (evaluation_of(build) or {}).get('outcome')
     if build.deploy_policy == 'never':
-        _next(build, 'deploy', 'skipped', 'Deploying was turned off for this build.')
+        _next(build, 'deploy', 'skipped', 'This build was started without putting its result live.')
         return
     if outcome != BETTER:
         _next(build, 'deploy', 'skipped', HELD_BACK.get(outcome, HELD_BACK[NO_CLEAR_DIFFERENCE]))
@@ -1152,7 +1152,7 @@ def step_deploy(build, ctx):
     try:
         name = homes.serving_name(build.model)
     except homes.NameTaken as exc:
-        _next(build, 'deploy', 'skipped', f'Not deployed: {exc}')
+        _next(build, 'deploy', 'skipped', f'Not live: {exc}')
         return
     if not _serving(build, name):  # a runner that stopped right after deploying does not deploy, or say so in the history, twice
         try:

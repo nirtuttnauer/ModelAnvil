@@ -23,6 +23,7 @@ export const platformResponses: Record<string, unknown> = {
   '/api/v1/agent-access/grants/': captured('/api/v1/agent-access/grants/'),
   '/api/v1/agent-access/servers/': captured('/api/v1/agent-access/servers/'),
   '/api/v1/model-builds/': captured('/api/v1/model-builds/'),
+  '/api/v1/built-models/': { results: [], more_available: false },
   '/api/v1/exchange/': captured('/api/v1/exchange/'),
   '/api/v1/home-computers/': captured('/api/v1/home-computers/'),
   '/api/v1/home-computers/phones/': captured('/api/v1/home-computers/phones/'),

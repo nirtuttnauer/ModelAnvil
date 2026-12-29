@@ -68,11 +68,12 @@ test.describe('tool-call approvals', () => {
     await page.getByRole('radio', { name: 'Tools' }).or(page.getByRole('button', { name: 'Tools', exact: true })).first().click();
 
     const tools = page.locator('.tools-chat');
+    await tools.getByText('Technical details').click();
     await tools.getByLabel('Worker pool').selectOption({ label: 'CPU tools' });
     await tools.getByLabel('Generated-token quota').selectOption({ label: 'Tool tokens' });
     await tools.getByLabel(/^Calculator · add/).check();
     await expect(tools.getByLabel('Ask me before each tool call')).toBeChecked();
-    await tools.getByRole('button', { name: 'Run tool chat' }).click();
+    await tools.getByRole('button', { name: 'Ask with tools' }).click();
     await expect.poll(() => state.submitted?.approval).toBe('ask');
     expect(state.submitted).toMatchObject({ model: 'qwen3-tools', targets: [TARGET], pool: 7, budget_policy: 'p-1' });
 
@@ -87,7 +88,7 @@ test.describe('tool-call approvals', () => {
     await expect(prompt.getByText('Call add on Calculator?')).toBeVisible();
     await prompt.getByRole('button', { name: 'Deny' }).click();
     await expect.poll(() => state.answers.at(-1)).toEqual({ call_id: 'call-2', decision: 'deny' });
-    await expect(page.getByRole('region', { name: 'Tool run result' }).getByText('you declined it')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Answer with tools' }).getByText('you declined it')).toBeVisible();
     await expect(prompt).toBeHidden();
 
     // "Ask again" removes the standing rule.
@@ -103,13 +104,14 @@ test.describe('tool-call approvals', () => {
     await openPage(page, 'chat', 'Playground');
     await page.getByRole('radio', { name: 'Tools' }).or(page.getByRole('button', { name: 'Tools', exact: true })).first().click();
     const tools = page.locator('.tools-chat');
+    await tools.getByText('Technical details').click();
     await tools.getByLabel('Worker pool').selectOption({ label: 'CPU tools' });
     await tools.getByLabel('Generated-token quota').selectOption({ label: 'Tool tokens' });
     await tools.getByLabel(/^Calculator · add/).check();
     await tools.getByLabel('Ask me before each tool call').uncheck();
-    await tools.getByRole('button', { name: 'Run tool chat' }).click();
+    await tools.getByRole('button', { name: 'Ask with tools' }).click();
     await expect.poll(() => state.submitted?.approval).toBe('auto');
-    await expect(page.getByRole('region', { name: 'Tool run result' }).getByText('17 plus 25 is 42.')).toBeVisible();
+    await expect(page.getByRole('region', { name: 'Answer with tools' }).getByText('17 plus 25 is 42.')).toBeVisible();
     await expect(page.getByRole('alert', { name: 'Tool call waiting for approval' })).toHaveCount(0);
   });
 });

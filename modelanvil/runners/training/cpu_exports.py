@@ -57,14 +57,15 @@ def source_bundle(run):
     if (runtime_for_run(run) is not cpu_hf_runtime or run.status != 'completed' or not run.job_id
             or run.job.status != 'succeeded' or not run.output_model_version_id):
         raise ValueError('Select a completed actual pretrained CPU worker run.')
-    for resource in (run, run.output_model_version, run.base_model_version, run.tokenizer_version, run.dataset_revision):
+    data = run.dataset_revision  # gone when a person deleted the data and kept its model; the run's own pins stay
+    for resource in (run, run.output_model_version, run.base_model_version, run.tokenizer_version, *([data] if data else [])):
         if not check_resource_access(resource, run.project_id, run.tenant_id):
             raise ValueError('Export inputs are no longer accessible in this project.')
     if run.output_model_version.state in ('archived', 'rejected') or run.base_model_version.state in ('archived', 'rejected'):
         raise ValueError('Export model or base is no longer available.')
     from modelanvil.runners.inference import snapshot_guard
     guards = [snapshot_guard(model, run.tenant_id, run.project_id) for model in (run.base_model_version, run.output_model_version)]
-    if (run.dataset_revision.state != 'published' or run.dataset_revision.manifest_digest != run.dataset_manifest_digest):
+    if data and (data.state != 'published' or data.manifest_digest != run.dataset_manifest_digest):
         raise ValueError('The pinned training dataset is no longer current.')
     step = run.output_model_version.metadata.get('selected_checkpoint_step', run.total_steps)
     bundle = cpu_hf_runtime.checkpoint_bundle(run, run.checkpoints.get(step=step))

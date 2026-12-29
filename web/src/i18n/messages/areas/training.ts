@@ -45,7 +45,7 @@ export const training = {
   'train.unavailableHint': ['Refresh the workspace or choose another run.', 'רעננו את סביבת העבודה או בחרו ריצה אחרת.', 'Actualiza el espacio de trabajo o elige otra ejecución.', 'Aktualisiere den Arbeitsbereich oder wähle einen anderen Lauf.'],
   'train.empty.title': ['No training run yet', 'עדיין אין ריצת אימון', 'Aún no hay entrenamientos', 'Noch kein Trainingslauf'],
   'train.empty.description': ['Choose a model and add your examples, then start training.', 'בחרו מודל, הוסיפו דוגמאות והתחילו לאמן.', 'Elige un modelo, añade tus ejemplos y empieza a entrenar.', 'Wähle ein Modell, füge deine Beispiele hinzu und starte das Training.'],
-  'train.runNumber': ['Training run {number}', 'ריצת אימון {number}', 'Entrenamiento {number}', 'Trainingslauf {number}'],
+  'train.runNumber': ['Training {number}', 'אימון {number}', 'Entrenamiento {number}', 'Training {number}'],
   'train.progressOf': ['{name} progress', 'התקדמות {name}', 'Progreso de {name}', 'Fortschritt von {name}'],
   'train.cancelRun': ['Cancel run', 'ביטול הריצה', 'Cancelar ejecución', 'Lauf abbrechen'],
   'train.openRun': ['Open run', 'פתיחת הריצה', 'Abrir ejecución', 'Lauf öffnen'],

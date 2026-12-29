@@ -68,7 +68,43 @@ test.describe('settings', () => {
     await dialog.getByRole('button', { name: /create/i }).click();
     await expect(project).toContainText('Second experiment');
     await project.click();
-    await page.getByRole('option', { name: 'My first fine-tune' }).click();
-    await expect(project).toContainText('My first fine-tune');
+    await page.getByRole('option', { name: 'My first model' }).click();
+    await expect(project).toContainText('My first model');
+  });
+
+  test('a project is deleted after its list was shown and its name typed', async ({ page }) => {
+    const settings = async () => {
+      await openSettingsMenu(page);
+      await page.getByRole('button', { name: 'Workspace settings' }).click();
+      await page.getByRole('dialog', { name: 'Workspace settings' }).getByText('Delete this project').click();
+      await page.getByRole('button', { name: 'Show what would be deleted' }).click();
+    };
+    await settings();
+    await expect(page.getByText('This is your only project. Create another one first.')).toBeVisible();
+    const ask = page.getByRole('dialog', { name: /^Delete "/ });
+    await expect(ask.getByRole('button', { name: 'Delete for good' })).toBeDisabled();
+    await ask.getByRole('button', { name: 'Cancel' }).click();
+    await page.getByRole('dialog', { name: 'Workspace settings' }).getByRole('button', { name: 'Close' }).first().click();
+
+    const project = projectSwitcher(page);
+    await project.click();
+    await page.getByRole('option', { name: 'New project' }).click();
+    const create = page.getByRole('dialog').filter({ hasText: /project/i }).last();
+    await create.getByRole('textbox').first().fill('Old experiment');
+    await create.getByRole('button', { name: /create/i }).click();
+    await expect(project).toContainText('Old experiment');
+
+    await settings();
+    const confirm = ask.getByRole('button', { name: 'Delete for good' });
+    await expect(ask.getByLabel('Type Old experiment to confirm')).toBeVisible();
+    await expect(confirm).toBeDisabled();
+    await ask.getByLabel('Type Old experiment to confirm').fill('Old experiment');
+    await confirm.click();
+    const done = page.getByRole('dialog', { name: 'Deleted' });
+    await expect(done).toBeVisible({ timeout: 30_000 });
+    await done.getByRole('button', { name: 'Close' }).last().click();
+    await expect(project).toContainText('My first model');
+    await project.click();
+    await expect(page.getByRole('option', { name: 'Old experiment' })).toHaveCount(0);
   });
 });

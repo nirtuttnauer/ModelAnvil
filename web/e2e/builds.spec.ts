@@ -5,7 +5,7 @@ import { BUILDS_KEY, expect, test, type Page } from './fixtures';
 
 /** The build once its training examples are written, which happens while the test still waits for a person. */
 async function written(page: Page, id: string): Promise<Build> {
-  await expect.poll(async () => (await read(page, id)).steps.find(step => step.id === 'write')?.state, { timeout: 120_000 }).toBe('done');
+  await expect.poll(async () => { const build = await read(page, id); return build.error || build.steps.find(step => step.id === 'write')?.state; }, { timeout: 120_000 }).toBe('done');
   return read(page, id);
 }
 

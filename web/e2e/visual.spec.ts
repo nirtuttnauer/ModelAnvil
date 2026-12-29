@@ -22,9 +22,13 @@ const screens: { slug: string; title: string | RegExp; name: string }[] = [
 
 async function settle(target: Page) {
   await target.waitForLoadState('load');
+  // Home settles on its first card after several answers from the server, each with a busy card of its own.
+  if (target.url().endsWith('#overview')) await expect(target.locator('.guide-card:not([aria-busy="true"])')).toBeVisible();
   await expect(target.locator('[aria-busy="true"]')).toHaveCount(0);
   await expect(target.getByRole('status').filter({ hasText: /^(Loading|Checking)/ })).toHaveCount(0);
   await target.evaluate(() => document.fonts.ready);
+  // A font that failed to arrive also counts as ready, and the page is then drawn in another one: say so instead of showing changed pixels.
+  expect(await target.evaluate(() => [...document.fonts].some(font => font.family.includes('Inter') && font.status === 'loaded')), 'the app font arrived').toBe(true);
   await target.mouse.move(0, 0);
 }
 

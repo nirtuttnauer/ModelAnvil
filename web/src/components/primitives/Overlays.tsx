@@ -14,7 +14,8 @@ export function Dialog({ title, description, open, onClose, footer, size, closeL
     else if (!open && element.open) element.close();
   }, [open]);
   return <dialog ref={ref} data-ui="dialog" data-size={size} aria-labelledby={`${id}-title`} aria-describedby={description ? `${id}-description` : undefined}
-    onCancel={event => { event.preventDefault(); onClose(); }} onClose={() => { if (open) onClose(); }}
+    // React passes both on from a dialog inside this one, which only closes itself.
+    onCancel={event => { event.preventDefault(); if (event.target === event.currentTarget) onClose(); }} onClose={event => { if (open && event.target === event.currentTarget) onClose(); }}
     onKeyDown={event => { if (event.key === 'Escape' && !event.defaultPrevented) { event.preventDefault(); event.stopPropagation(); onClose(); } }}
     onClick={event => { if (event.target === event.currentTarget) onClose(); }} {...props}>
     <header><div><h2 id={`${id}-title`}>{title}</h2>{description && <p id={`${id}-description`}>{description}</p>}</div>

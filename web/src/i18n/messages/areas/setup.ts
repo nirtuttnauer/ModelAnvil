@@ -36,7 +36,6 @@ export const setup = {
   'start.another': ['Build another model', 'בניית מודל נוסף', 'Crear otro modelo', 'Weiteres Modell bauen'],
   'start.tryChat': ['Chat with a model meanwhile', 'שיחה עם מודל בינתיים', 'Charlar con un modelo mientras tanto', 'Inzwischen mit einem Modell chatten'],
   'start.showAgain': ['Show this guide on Home again', 'הצגת המדריך שוב בעמוד הבית', 'Volver a mostrar esta guía en Inicio', 'Diese Anleitung wieder auf der Startseite zeigen'],
-  'start.home.open': ['Open the guide', 'פתיחת המדריך', 'Abrir la guía', 'Anleitung öffnen'],
   'start.home.no_runtime.title': ['First, check this computer', 'קודם בודקים את המחשב הזה', 'Primero, revisa este equipo', 'Prüfe zuerst diesen Computer'],
   'start.home.no_runtime.description': ['ModelAnvil trains on this computer and needs one small service for it. The guide shows how to start it.', 'ModelAnvil מאמן על המחשב הזה וצריך בשביל זה שירות קטן אחד. המדריך מראה איך להפעיל אותו.', 'ModelAnvil entrena en este equipo y necesita un pequeño servicio. La guía muestra cómo iniciarlo.', 'ModelAnvil trainiert auf diesem Computer und braucht dafür einen kleinen Dienst. Die Anleitung zeigt, wie du ihn startest.'],
   'start.home.no_runtime.label': ['Check this computer', 'בדיקת המחשב הזה', 'Revisar este equipo', 'Diesen Computer prüfen'],

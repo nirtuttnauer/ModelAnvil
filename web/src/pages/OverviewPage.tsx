@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, useRef } from 'react';
 import { Button, Disclosure } from '../components/ui';
 import { Database, Inbox, MessageSquare, Sparkles } from 'lucide-react';
 import { TeamAccess } from '../components/access/TeamAccess';
@@ -7,6 +7,7 @@ import { apiPage, apiRequest, errorMessage, getActiveProjectId } from '../api/cl
 import { dismissGuide, guideDismissed } from '../api/first-run';
 import { OnboardingChecklist } from '../components/overview/OnboardingChecklist';
 import { NextStepCard } from '../components/overview/NextStepCard';
+import { HeroWaiting } from '../components/overview/HeroWaiting';
 import { GuideCard } from '../components/overview/GuideCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
@@ -35,12 +36,16 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const [usage, setUsage] = useState<UsageSummaryResponse | null>(null);
   const [loading, setLoading] = useState({ training: true, evaluations: true, jobs: true, usage: true });
   const [errors, setErrors] = useState<{ training: string | null; evaluations: string | null; jobs: string | null; usage: string | null }>({ training: null, evaluations: null, jobs: null, usage: null });
-  const [builds, setBuilds] = useState<BuildSummary[] | null>(null);
+  // Undefined until the list answers: a trained version of a build must not be offered as a separate training meanwhile.
+  const [builds, setBuilds] = useState<BuildSummary[] | null | undefined>(undefined);
   const [retry, setRetry] = useState(0);
+  const answered = useRef(new Set<string>());
 
   const run = useCallback(<T,>(key: keyof typeof loading, request: (signal: AbortSignal) => Promise<T>, apply: (value: T) => void, signal: AbortSignal) => {
-    setLoading(current => ({ ...current, [key]: true })); setErrors(current => ({ ...current, [key]: null }));
-    request(signal).then(value => { if (!signal.aborted) apply(value); })
+    // A refresh keeps what is on the page until the new answer comes.
+    if (!answered.current.has(key)) setLoading(current => ({ ...current, [key]: true }));
+    setErrors(current => ({ ...current, [key]: null }));
+    request(signal).then(value => { if (!signal.aborted) { answered.current.add(key); apply(value); } })
       .catch(e => { if (!signal.aborted) setErrors(current => ({ ...current, [key]: errorMessage(e) })); })
       .finally(() => { if (!signal.aborted) setLoading(current => ({ ...current, [key]: false })); });
   }, []);
@@ -64,7 +69,8 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
   const [dismissed, setDismissed] = useState(() => guideDismissed(getActiveProjectId()));
   // One hero leads the page: the guide to a first model, last night's builds, or the next step.
   const newWorkspace = !loading.training && !errors.training && training.length === 0 && builds?.length === 0;
-  const hero = newWorkspace && !dismissed ? 'guide' : overnightBuilds(builds || []).length ? 'builds' : 'next';
+  const known = overnightBuilds(builds || []).length > 0 ? 'builds' : newWorkspace && !dismissed ? 'guide' : 'next';
+  const hero = known === 'builds' || (builds !== undefined && !loading.training && (known === 'guide' || !loading.evaluations)) ? known : 'waiting';
   const quickActions = [
     { label: t('action.build'), icon: Sparkles, run: () => { window.location.hash = BUILD_MODEL_HASH; } },
     { label: t('action.examples'), icon: Database, run: () => onNavigate('Datasets') },
@@ -80,8 +86,9 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onBuilds={setBuilds} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>
     {/* A new workspace shows where its guide is; otherwise the scorecard or the next step leads. */}
+    {hero === 'waiting' && <HeroWaiting />}
     {hero === 'guide' && <GuideCard token={token} refreshKey={refreshKey} onDismiss={() => { dismissGuide(getActiveProjectId(), true); setDismissed(true); }} />}
-    {hero === 'next' && <NextStepCard action={nextAction} loading={loading.training || loading.evaluations} error={!!(errors.training || errors.evaluations)} hasRuns={training.length > 0} onNavigate={onNavigate} />}
+    {hero === 'next' && <NextStepCard action={nextAction} error={!!(errors.training || errors.evaluations) || builds === null} hasRuns={training.length > 0} onNavigate={onNavigate} />}
     {advanced && <OnboardingChecklist
       compact
       token={token}

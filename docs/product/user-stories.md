@@ -52,7 +52,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: sign-in screen (shown before any page).
 - The screen opens with the promise, "Your examples, your test, your model.", and one sentence on what ModelAnvil does, both from the [claims page](claims.md).
 - The form asks for name, email and a password of at least 10 characters.
-- A new account comes with a project ready for the first fine-tune.
+- A new account comes with a project ready for the first model.
 - Returning users can sign in; failed sign-in says to check email and password.
 - When the installation disables sign-up, the form says to ask the installation owner for an account.
 - An existing workspace can be connected with an organization API key instead.
@@ -90,7 +90,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 ### FR-06 Find my place again
 **As a** newcomer, **I want** the guide to remember where I was **so that** a refresh, a restart or another browser does not start me over.
 - The step comes from what is saved on the server: this computer, the models and the builds.
-- Home shows the same step as its one main action until a build has started, and the build after that.
+- Home shows the same step as its one main action until a build has started, and the build after that. With several builds it is the one that waits for you, then one that runs, then the one that ended last.
 - "Skip for now" hides the guide on Home in this browser only. It stays in search, and "Show this guide on Home again" brings it back.
 
 ---
@@ -183,11 +183,18 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - New accounts start with the tools hidden. An account from before this choice keeps them if it already used one: a run of its own, labels, a release, a budget or another Advanced record.
 - A link to a hidden tool opens it and says that it is an Advanced tool, with "Show Advanced tools" and "Back to Home". It never changes my choice.
 
+### WS-14 Delete a project
+**As a** workspace owner, **I want** to delete a project with everything in it **so that** a finished or sensitive effort leaves nothing behind.
+- Where: Settings > Workspace settings > "Delete this project". Only owners see it.
+- The list shows how many items of each kind go, the size of the files, the models apps use now and the keys that stop working. I type the project's name to confirm.
+- My only project can't be deleted, and neither can one that another project still uses something from: the window names what and where.
+- Keys stop working at once, running work is stopped, and other projects stay as they are. The next project opens afterwards.
+
 ## 3. Data
 
 ### DL-01 Upload examples in a familiar format
 **As a** model builder, **I want** to upload the examples I already have **so that** I can train without converting files by hand.
-- Where: `#datasets`, "Upload and prepare a dataset".
+- Where: `#datasets`, "Add examples from a file".
 - Accepted: chat, prompt/response or text records in JSONL, JSON or CSV; sample-envelope JSONL with provenance; DOCX body text; text PDFs up to 100 pages and 8 MiB.
 - Uploads are limited to 16 MiB and 10,000 examples; "Use an example file" loads a sample.
 - An optional group field keeps related rows in the same split. Without it, each row of a CSV or JSON file is split on its own, and rows with the same text stay together.
@@ -208,8 +215,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 **As a** model builder, **I want** every preparation to produce an immutable version **so that** I can always reproduce a result.
 - Each preparation publishes a new version with schema, counts per split, manifest digest, recipe digest and source references.
 - Training records the exact version it used.
-- The Datasets and Dataset versions tables are searchable, paged, and open a version inspector.
-- A published version offers "Fine-tune with this dataset".
+- "Your examples" and "Versions" searchable, paged tables, and a version opens an inspector. Its IDs and fingerprints are in closed "Technical details".
+- A published version offers "Train with these examples".
 
 ### DL-05 See dataset health and fix it in one click
 **As a** model builder, **I want** ModelAnvil to flag examples that will hurt training **so that** I fix them before I spend compute.
@@ -220,10 +227,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DL-06 Mix datasets
 **As a** data curator, **I want** to blend datasets by weight **so that** the model learns my task without forgetting how to converse.
-- Where: `#datasets`, "Mix datasets". Needs at least two published datasets.
+- Where: `#datasets`, "Mix example sets". Needs at least two published datasets.
 - I set a weight per dataset, an optional total row count, whether small datasets may repeat (never, or up to N times), and order (shuffled, short to long, or in source order).
 - The preview shows wanted, used and repeated rows per dataset, and notes shortfalls, duplicates removed across datasets, and training rows removed because they also appear in a held-out split.
-- Each dataset keeps its own held-out rows. Publishing creates a new dataset version with "Fine-tune with this mixture".
+- Each dataset keeps its own held-out rows. Publishing creates a new dataset version with "Train with this mixture".
 
 ### DL-07 Import a dataset from Hugging Face
 **As a** model builder, **I want** to bring in a public, private or gated Hugging Face dataset **so that** I can start from existing data.
@@ -261,6 +268,13 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Recipes from installed plugins load under "From plugins". Protected evaluation groups are excluded.
 
 ---
+
+### DL-12 Delete a dataset
+**As a** person whose data has to go, **I want** to delete a dataset with its files **so that** it is really gone and not only off the list.
+- Where: Data, the delete button at the end of a dataset's row. Reviewers and viewers are refused.
+- First I see how many versions, rows and files go. When something still needs the data, the window names it and nothing can be deleted yet.
+- When models learned from it, the window lists them and says a model does not forget. I choose: keep them and delete only the data, or cancel and delete the model or build first.
+- The deletion goes on in the background when I close the window.
 
 ## 4. Fine-tune
 
@@ -408,7 +422,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Builds that need me come first: waiting for the blind test approval, or stopped (with the reason). Then the newest.
 - The desktop app sends one system notification when a build finishes, stops or waits for me. It names the build and how it went, never an example or a label, and a click opens that build. Settings > Appearance > Build notifications turns them off.
 - In a browser there are no notifications. The tab's title starts with the number of builds that wait for me or stopped, until I look at them.
-- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is serving and under which name. A running one says its step. Both say how long the build worked and how long it waited.
+- A finished build says the result in the same words as its scorecard, how many blind test cases each model got right, and whether it is live and under which name. A running one says its step. Both say how long the build worked and how long it waited.
 - "Open" takes me to that build on Fine-tune. Reviewers and viewers open it on Home instead (see WS-11).
 
 ### FT-19 Build from my own examples
@@ -680,7 +694,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### PG-05 Save conversations and presets
 **As a** model builder, **I want** to keep conversations and settings **so that** I can come back to them.
-- Conversations are saved, renamed, exported and deleted.
+- Conversations are saved, renamed, exported and deleted. Deleting one also deletes its comparisons and its pictures; a comparison that is part of a review stays, and the page says so.
 - Presets save system prompt, temperature, output tokens, seed and prompt formatting for everyone in the project; starter presets can be added.
 - I search saved conversations by title or by anything said in them, sort them, mark favorites (kept in this browser) and export one as JSON or Markdown.
 - I rate a reply with thumbs up or down. The rating is saved with the conversation; thumbs down also offers to send the reply to the failure inbox.
@@ -731,7 +745,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### DP-04 Try a new version on a little traffic first (Experimental)
 **As an** app developer, **I want** a new version to answer a small share of real requests before it replaces the live one **so that** a bad version never reaches all my users.
-- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Inbox, Live deployments.
+- Flag: `MODELANVIL_EXPERIMENTAL_CANARY`. Where: run detail, "Use it from your apps" ("Try on 5% of traffic first"), and Inbox, Live models.
 - The new version answers 5% of requests (1–50%); the same `user` always gets the same side. The card shows bad answers on each side next to each other.
 - It goes live after 20 answers and 30 minutes with no drop, and is rolled back as soon as it answers clearly worse. I can promote or roll back by hand at any time.
 - Self-improving deployments use it too: a retrained version that passes the test goes live only after its canary.

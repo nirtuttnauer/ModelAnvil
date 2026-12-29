@@ -1,6 +1,7 @@
 import { ProjectSwitcher } from './components/shell/ProjectSwitcher';
 import { applyFunAttribute } from './components/delight/useFun';
 import { Button, Dialog, Field, Notice, PageHeader, WorkspaceHeader } from './components/ui';
+import { DeleteProject } from './components/deletion/DeleteProject';
 import { PrivacySettings } from './components/shell/PrivacySettings';
 import { LocalMeasurements } from './components/operations/LocalMeasurements';
 import { Welcome } from './components/shell/Welcome';
@@ -372,6 +373,14 @@ export function App() {
     refresh();
   }
 
+  /** A deleted project leaves the list, and the next one opens. */
+  function leaveProject(id: string) {
+    const rest = projects.filter(project => project.id !== id);
+    setProjects(rest); setWorkspaceSettingsOpen(false);
+    if (rest.length) selectProject(rest[0].id);
+  }
+  const openProject = projects.find(project => project.id === activeProjectId);
+
   const [access, setAccess] = React.useState<{ token: string; role: string } | null>(null);
   React.useEffect(() => {
     const c = new AbortController();
@@ -543,6 +552,7 @@ export function App() {
         <Dialog title={t('workspaceSettings.title')} description={t('workspaceSettings.description')} size="lg" open={workspaceSettingsOpen} onClose={() => setWorkspaceSettingsOpen(false)}>
           <PrivacySettings token={token} />
           <LocalMeasurements token={token} />
+          {openProject && access?.token === token && access.role === 'owner' && <DeleteProject key={openProject.id} token={token} id={openProject.id} name={openProject.name} onDeleted={leaveProject} />}
         </Dialog>
 
         <Dialog title={t('connectApps.title')} description={t('connectApps.description')} size="lg" open={connectAppsOpen} onClose={() => setConnectAppsOpen(false)}>
