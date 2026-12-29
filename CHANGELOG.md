@@ -8,14 +8,14 @@ Numbers in parentheses are pull requests.
 
 ### Added
 
-- Delete a dataset from Data and a whole project from Settings, with all their files. You see the list first. A dataset that models learned from asks whether they may stay without it, data that is still needed names what needs it, and a project asks an owner to type its name. Other projects never change. (MMM)
+- Delete a dataset from Data and a whole project from Settings, with all their files. You see the list first. A dataset that models learned from asks whether they may stay without it, data that is still needed names what needs it, and a project asks an owner to type its name. Other projects never change. (406)
 - Settings shows what the project stores: every kind of data, where it is, how long it stays, how many items there are and where to delete it. Shortening a limit first says how many items it removes. You can also have builds nobody uses deleted after 30 to 365 days; Home names them a week before, and this is off until you turn it on. (405)
 - Every model you build has one page: its live version, test results, all versions and the one thing to do next, with the records behind each version in a closed section. Models lists what you built apart from downloaded models, and links to a build from before open the new page. (388)
 - On the page of a built model you can type a message and see its answer, copy a working Python or curl request, and go back to the version that was live before. The page says which version answered, and that a desktop address works only on this computer while ModelAnvil is open. (394)
 
 ### Changed
 
-- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (MMM)
+- Deleting a chat also deletes its comparisons and pictures, and deleting an uploaded file works. Files that something else uses stay. Unpairing a home computer removes its work files, and old ones go while it runs. (406)
 - Checking a dataset for private text and near duplicates is about nine times faster: 10,000 rows take about 5 seconds instead of 47, and the same rows are kept and removed. On a server, the largest files used to stop with an error after 60 seconds and now finish. (396)
 - A model you build is shown by the name you gave it and its version in every list, picker, report and message, instead of the technical name from training. You can rename it on its page, and apps keep calling the same name. Files and passports keep the technical name and show yours beside it. (397)
 - Get started is one guide from the first check of the computer to a running build. Choose an example, a file of yours or a description, see the plan and the test, start, and read when to come back. The timer and the sample that taught a sign-off are gone, and a chat is optional. (391)
