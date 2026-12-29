@@ -37,12 +37,13 @@ def _taken_names(project_id):
 def place(build):
     """Give an unsaved build its model and its number. Runs in the transaction that saves the build."""
     from modelanvil.identity.models import Project
+    from modelanvil.runners.model_spec import app_name
     task = (build.spec or {}).get('task') or ''
     if build.model_id is None:
         # Holding the project's row keeps two new models from choosing the same name for apps.
         Project.all_objects.select_for_update().get(pk=build.project_id)
         build.model = BuiltModel.all_objects.create(tenant_id=build.tenant_id, project_id=build.project_id, name=build.name,
-                                                    app_name=free_name(build.name, _taken_names(build.project_id)), task=task)
+                                                    app_name=free_name(app_name(build.name, build.spec or {}), _taken_names(build.project_id)), task=task)
     elif build.model.project_id != build.project_id:
         raise HomeError('This model is in another project.')
     elif build.model.task != task:

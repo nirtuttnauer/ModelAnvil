@@ -12,6 +12,8 @@ export const rows = {
   'rows.row': ['Row', 'שורה', 'Fila', 'Zeile'],
   'rows.missing': ['Missing', 'חסר', 'Falta', 'Fehlt'],
   'rows.map': ['Map columns to training fields', 'התאמת עמודות לשדות האימון', 'Asigna columnas a los campos de entrenamiento', 'Spalten den Trainingsfeldern zuordnen'],
+  'rows.choose': ['The column names don’t show which column holds the message and which holds the answer. Choose “Prompt and response” below, then the two columns.', 'שמות העמודות לא מראים איפה ההודעה ואיפה התשובה. בחרו למטה "הודעה ותשובה", ואז את שתי העמודות.', 'Los nombres de las columnas no indican cuál contiene el mensaje y cuál la respuesta. Elige abajo «Mensaje y respuesta» y luego las dos columnas.', 'Die Spaltennamen zeigen nicht, welche Spalte die Nachricht und welche die Antwort enthält. Wähle unten „Nachricht und Antwort“ und dann die beiden Spalten.'],
+  'rows.guessed': ['We took “{message}” as the message and “{answer}” as the answer. Check that this is right, or change it below.', 'הנחנו שהעמודה "{message}" היא ההודעה והעמודה "{answer}" היא התשובה. בדקו שזה נכון, או שנו למטה.', 'Tomamos «{message}» como el mensaje y «{answer}» como la respuesta. Comprueba que sea correcto o cámbialo abajo.', 'Wir haben „{message}“ als Nachricht und „{answer}“ als Antwort genommen. Prüfe das oder ändere es unten.'],
   'rows.mode': ['Training data structure', 'מבנה הדוגמאות', 'Estructura de los ejemplos', 'Aufbau der Beispiele'],
   'rows.mode.auto': ['Automatic (standard fields)', 'אוטומטי (שדות רגילים)', 'Automática (campos estándar)', 'Automatisch (Standardfelder)'],
   'rows.mode.prompt_response': ['Prompt and response', 'הודעה ותשובה', 'Mensaje y respuesta', 'Nachricht und Antwort'],

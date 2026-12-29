@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, FileInput, Notice } from '../ui';
 import { apiRequest, errorMessage } from '../../api/client';
 import { readGuidedValue } from '../../api/guided-training';
-import { columnMappingError, fixedMessage, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../../api/training-dataset';
+import { columnMappingError, fixedMessage, needsColumns, type FixCode, type TrainingColumnMapping, type TrainingDatasetValidation, type TrainingSourceInspection } from '../../api/training-dataset';
 import { DatasetValidationWarnings, TrainingSourcePreview } from './TrainingDatasetPreview';
 import { t } from '../../i18n';
 
@@ -84,7 +84,7 @@ export function useTrainingFile({ token, mappingJson, setMappingJson, setError, 
 }
 
 export function TrainingFileInput({ source, label, hint, disabled, onPick }: { source: TrainingFile; label: string; hint?: string; disabled?: boolean; onPick?(): void }) {
-  return <FileInput label={label} selectedName={source.file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={source.inspection ? 'training-dataset-validation' : undefined}
+  return <FileInput label={label} selectedName={source.file?.name ?? null} accept=".jsonl,.json,.csv" aria-describedby={source.inspection && !needsColumns(source.inspection, source.mapping) ? 'training-dataset-validation' : undefined}
     aria-invalid={source.validation && !source.validation.can_prepare ? true : undefined} onChange={event => { onPick?.(); source.change(event.target.files?.[0] ?? null); }} disabled={disabled} hint={hint} />;
 }
 
@@ -94,7 +94,7 @@ export function TrainingFileReview({ source, disabled, brief }: { source: Traini
   return <>
     {source.inspection && <TrainingSourcePreview inspection={source.inspection} mapping={source.mapping} disabled={!!disabled} brief={brief} onChange={source.setMapping} />}
     {source.fixed && <Notice tone="success" className="guided-fixed" role="status"><span>{source.fixed.message}</span><Button type="button" size="sm" variant="quiet" onClick={source.undo} disabled={disabled}>{t('guided.undo')}</Button></Notice>}
-    {source.inspection && (brief && source.ready ? <p id="training-dataset-validation" role="status" className="muted">{t('own.read', { count: source.inspection.row_count })}</p>
+    {source.inspection && !needsColumns(source.inspection, source.mapping) && (brief && source.ready ? <p id="training-dataset-validation" role="status" className="muted">{t('own.read', { count: source.inspection.row_count })}</p>
       : <DatasetValidationWarnings report={source.validation} checking={source.checking} onFix={(code, rows) => void source.fixRows(code, rows)} fixing={source.fixing || disabled || source.checking} />)}
   </>;
 }

@@ -45,7 +45,9 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
   const [spec, setSpec] = useState<ModelSpec | null>(null);
   const [labels, setLabels] = useState('');
   const [busy, setBusy] = useState<'' | 'drafting' | 'replanning'>('');
-  const [error, setError] = useState('');
+  // A start that failed says so beside its button; the top of this long page may be out of sight.
+  const [{ error, starting }, setProblem] = useState({ error: '', starting: false });
+  const setError = (error: string, starting = false) => setProblem({ error, starting });
   const [applied, setApplied] = useState(false);
   const generation = useRef(0);
   const edited = useRef(false);
@@ -75,6 +77,8 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
   }, [token]);
 
   const hasSpec = !!spec;
+  // The server refuses a name without a letter or digit, so say it beside the field and hold the plan and the start.
+  const named = !spec || /[\p{L}\p{N}]/u.test(spec.name);
   useEffect(() => {
     if (!hasSpec) return;
     const controller = new AbortController();
@@ -89,7 +93,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
     setBusy('drafting'); setError('');
     try { const started = await startBuild(token, spec, { review: review ? 'me' : 'skip', deploy: deploy && !preview ? 'if_better' : 'never', ...(unmet.length ? { accept_differences: acceptedDifferences(plan) } : {}), ...(needsTeacher ? { teacher_model: writer } : {}), ...(own ? { dataset_revision: own.id } : {}), ...(usedTest ? { test_version: usedTest.id } : {}), ...(parent ? { model: parent.model_id } : {}) });
       if (onStarted) onStarted(started); else window.location.hash = modelHash(started.model.id, started.model.version); }
-    catch (e) { setError(errorMessage(e) || t('build.startFailed')); }
+    catch (e) { setError(errorMessage(e) || t('build.startFailed'), true); }
     finally { setBusy(''); }
   }
 
@@ -115,7 +119,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
   // The plan names the teacher and says whether the build deploys, so it follows both choices.
   const usedTest = spec ? fittingTests(tests, spec).find(test => test.id === testVersion) : undefined;
   // A shared name never joins two models by itself. The person says whether this is the next version.
-  const namesakes = spec ? built.filter(item => item.task === spec.task && [item.name, item.app_name].some(name => name.trim().toLowerCase() === spec.name)) : [];
+  const namesakes = spec ? built.filter(item => item.task === spec.task && [item.name, item.app_name].some(name => name.trim().toLowerCase() === spec.name.trim().toLowerCase())) : [];
   const parent = namesakes.find(item => item.model_id === nextOf);
   const choices = { deploy: deploy ? 'if_better' as const : 'never' as const, ...(chosen ? { teacher_model: chosen } : {}), ...(usedTest ? { test_version: usedTest.id } : {}) };
 
@@ -171,7 +175,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
 
   // Edits re-plan after a short pause, so the steps, base model and time always match the form.
   useEffect(() => {
-    if (!spec || !edited.current) return;
+    if (!spec || !edited.current || !named) return;
     const id = ++generation.current;
     const timer = setTimeout(async () => {
       setBusy('replanning'); setError('');
@@ -246,7 +250,7 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
         {busy === 'drafting' ? <LoaderCircle size={16} aria-hidden="true" className="describe-spin" /> : <Sparkles size={16} aria-hidden="true" />}{busy === 'drafting' ? t(source.file && !own ? 'own.saving' : 'describe.drafting') : t('describe.draft')}</Button></div></>}
       {onStarted && way === 'example' && busy === 'drafting' && <p className="muted describe-status" role="status"><LoaderCircle size={14} aria-hidden="true" className="describe-spin" />{t('describe.drafting')}</p>}
     </form>}
-    {error && <Notice tone="error" role="alert">{error}</Notice>}
+    {error && !(starting && spec) && <Notice tone="error" role="alert">{error}</Notice>}
     {spec && <>
       <blockquote className="describe-quote" dir="auto">{spec.description}
         <Button type="button" size="sm" variant="quiet" onClick={() => { setText(spec.description); setSpec(null); setDraft(null); setApplied(false); }} disabled={disabled}><PenLine size={14} aria-hidden="true" />{t('describe.edit')}</Button>
@@ -269,8 +273,8 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
           <h3 id="describe-spec-title">{t('describe.spec')}</h3>
           {guessed.size > 0 && <p className="describe-note">{t('describe.guessedNote')}</p>}
           <div className="describe-fields">
-            <TextControl label={t('describe.name')} value={spec.name} maxLength={48} className="mono"
-              onChange={event => change({ name: event.target.value.toLowerCase().replace(/[^a-z0-9-]/g, '-') })} disabled={disabled} />
+            <TextControl label={t('describe.name')} value={spec.name} maxLength={48} dir="auto" error={named ? undefined : t('describe.nameProblem')}
+              onChange={event => change({ name: event.target.value })} disabled={disabled} />
             <Select label={label('describe.task', 'task')} value={spec.task} disabled={disabled}
               onChange={event => pickTask(event.target.value as SpecTask)}
               options={SPEC_TASKS.map(value => ({ value, label: taskLabel(value) }))} />
@@ -336,9 +340,10 @@ export function DescribeModel({ token, disabled, onApply, onStarted, initialText
             {!preview && <Checkbox label={t('build.deployIfBetter')} checked={deploy} onChange={event => { edited.current = true; setDeploy(event.target.checked); }} disabled={disabled || !!busy} />}
           </div>
           {review && !usedTest && !own && plan?.writing?.test_minutes && <p className="describe-stay"><strong>{(() => { const stay = stayTime(plan.writing.test_minutes); return t(stay.unit === 'hours' ? 'build.stayHours' : 'build.stayMinutes', { count: stay.count }); })()}</strong>{' '}{t('build.stayWhy')}</p>}
+          {error && starting && <Notice tone="error" role="alert">{error}</Notice>}
           <div data-ui="actions">
-            <Button type="button" variant="primary" size="lg" aria-describedby={ready ? undefined : 'describe-needs-teacher'} disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled || !ready} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : settled ? t('build.start') : t('own.settleFirst')}</Button>
-            {!own && onApply && <Button type="button" disabled={disabled || !plan || !!busy} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
+            <Button type="button" variant="primary" size="lg" aria-describedby={ready ? undefined : 'describe-needs-teacher'} disabled={disabled || !plan || !!busy || !confirmed || !!blocked || !settled || !ready || !named} onClick={() => void build()}><Moon size={16} aria-hidden="true" />{blocked ? t('own.fixFirst', { problem: t(`own.check.${blocked.code}` as MessageKey) }) : !named ? t('describe.nameFirst') : settled ? t('build.start') : t('own.settleFirst')}</Button>
+            {!own && onApply && <Button type="button" disabled={disabled || !plan || !!busy || !named} onClick={() => { if (plan) { onApply(plan.teacher_brief, spec); setApplied(true); } }}>{t('build.guided')} <ArrowRight size={16} aria-hidden="true" /></Button>}
           </div>
           {plan && !ready && <p id="describe-needs-teacher" className="muted">{t('build.choice.needed')}</p>}
         </div>}

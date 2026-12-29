@@ -427,7 +427,8 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 
 ### FT-19 Build from my own examples
 **As a** person with answered messages from my work, **I want** to build a model from them **so that** it learns my answers and is tested on them.
-- Where: `#training?tab=configure`, "Use my examples" under the description in "Describe the model you want". I choose a CSV, JSON or JSONL file (up to 16 MB and 1,000 rows), or a saved dataset. For a file I check the columns first; a message column beside a label column is recognized.
+- Where: `#training?tab=configure`, "Use my examples" under the description in "Describe the model you want". I choose a CSV, JSON or JSONL file (up to 16 MB and 1,000 rows), or a saved dataset. For a file I check the columns first; a message column beside a label column is recognized in English, Hebrew, Spanish and German. With two columns of other names, the app proposes the match from their values and asks me to check it. When it can't tell, it asks once which columns to use.
+- I can name the model in any language. Apps call it by a separate name in Latin letters.
 - The job and the labels come from my answers, with how many rows each label has. When the answers do not show the job, I am asked. When my description names other labels than my file, I see both and must choose before I can start.
 - "Check before you start" lists rows that are too long, copies, the same message with different answers (side by side), rows with several turns, answers that are not a label, labels spelled two ways, labels with too few rows, and likely private details. Each has a count, example rows and one next step. No answers at all, more than 12 labels, a label over 40 characters, or fewer than 8 usable rows stops the start, and the button says why.
 - Removing rows or joining labels saves a new version of the dataset; the earlier one stays, and Undo goes back to it.

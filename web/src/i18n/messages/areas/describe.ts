@@ -20,6 +20,8 @@ export const describe = {
   'describe.guessed': ['Guessed', 'ניחוש', 'Supuesto', 'Geschätzt'],
   'describe.guessedNote': ['Fields marked Guessed were not in your description. Check them before you start.', 'שדות שמסומנים "ניחוש" לא הופיעו בתיאור. בדקו אותם לפני שמתחילים.', 'Los campos marcados como Supuesto no estaban en tu descripción. Revísalos antes de empezar.', 'Als „Geschätzt“ markierte Felder standen nicht in Ihrer Beschreibung. Prüfen Sie sie vor dem Start.'],
   'describe.name': ['Name', 'שם', 'Nombre', 'Name'],
+  'describe.nameProblem': ['Give the model a name with at least one letter or digit.', 'תנו למודל שם עם אות או ספרה אחת לפחות.', 'Dale al modelo un nombre con al menos una letra o un número.', 'Geben Sie dem Modell einen Namen mit mindestens einem Buchstaben oder einer Ziffer.'],
+  'describe.nameFirst': ['Name the model first', 'קודם תנו שם למודל', 'Primero ponle nombre', 'Zuerst benennen'],
   'describe.task': ['Job', 'משימה', 'Tarea', 'Aufgabe'],
   'describe.task.classification': ['Sort into labels', 'מיון לתוויות', 'Clasificar en etiquetas', 'In Labels sortieren'],
   'describe.task.extraction': ['Pull out fields', 'חילוץ שדות', 'Extraer campos', 'Felder auslesen'],

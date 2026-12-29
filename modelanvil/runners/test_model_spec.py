@@ -102,9 +102,20 @@ class ValidateTests(SimpleTestCase):
 
     def test_rejects_bad_edits(self):
         for change in ({'task': 'poetry'}, {'parameters': 0}, {'device': 'toaster'}, {'labels': ['only']},
-                       {'examples': 7}, {'name': 'Bad Name'}, {'latency_ms': 0}, {'extra': 1}):
+                       {'examples': 7}, {'name': '---'}, {'name': 'x' * 49}, {'name': 'a\nb'}, {'latency_ms': 0}, {'extra': 1}):
             with self.subTest(change=change), self.assertRaises(ValueError):
                 model_spec.validate(self.base(**change))
+
+
+    def test_a_name_can_be_in_any_language_and_apps_get_one_that_fits_an_address(self):
+        for name in ('מיון פניות', 'דוא"ל', 'Größe prüfen', 'Support Sorter 2', 'support-sorter'):
+            self.assertEqual(model_spec.validate(self.base(name=f' \u200f{name} '))['name'], name)
+        hebrew = {'description': 'מודל שממיין פניות', 'task': 'classification'}
+        for name, spec, expected in (('support-sorter', {}, 'support-sorter'), ('Support Sorter 2', {}, 'support-sorter-2'), ('Größe prüfen', {}, 'grosse-prufen'),
+                                     ('מיון פניות', hebrew, 'classification'), ('מיון v2', hebrew, 'classification'),
+                                     ('מיון', {'description': 'Sort support tickets', 'task': 'classification'}, 'sort-support-tickets'), ('מיון', {}, 'model')):
+            with self.subTest(name=name):
+                self.assertEqual(model_spec.app_name(name, spec), expected)
 
 
 class PlanTests(SimpleTestCase):
