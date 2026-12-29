@@ -45,6 +45,7 @@ Numbers in parentheses are pull requests.
 - Describing the same model twice no longer stops the second build when training starts. The name of its dataset was already taken. (362)
 - A build that was stopped at a bad moment always carries on: after its process was killed between uploading its examples and saving that, after days of sleep in the middle of a question, after the clock was set back, and after the disk was full. It used to fail with an unrelated or internal error, or could never be carried on. (362)
 - `manage.py run_local` starts a service again when it stops, after a growing delay, instead of stopping everything. (362)
+- Pages no longer load with parts missing on a busy computer when the local web server was started by a script other than `manage.py`. It kept only 10 connections waiting and macOS refused the next one; every start now keeps up to 128. (393)
 - A build's time counts only work. Sleep, waiting for you, waiting for a busy computer and time when ModelAnvil was closed are shown apart as waiting time. (362)
 - A build says it is running as soon as it is picked up, not after the teacher model's first answer, and a build that waits for a busy computer writes one line to the log when the wait is over instead of an error for every try. (362)
 - Agents can upload CSV training data: the columns are chosen with `message_column` and `answer_column`. Before, every CSV upload through the agent tools was refused. Two builds with the same name no longer stop at Train because their datasets share a name. (366)
