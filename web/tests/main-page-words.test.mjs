@@ -23,10 +23,14 @@ const AVOID = {
 const ADVANCED = {
   'components/overview/OnboardingChecklist.tsx': 'the setup checklist for the Advanced pages, shown on Home with Advanced tools on',
   'components/models/ManualRegistration.tsx': 'adding a model by hand, shown on Models with Advanced tools on',
+  'components/models/PrerequisiteModals.tsx': 'opened on Models only from the form for adding a model by hand, with Advanced tools on',
   'components/models/OrganizationModels.tsx': 'the shared model exchange, an experiment that is off by default',
 };
 /** Single texts that keep an avoided word, each with its reason. */
 const ALLOWED = {
+  'steps.title.deploy': 'the English that finished builds have stored; it is how the translation is found',
+  'steps.note.serving': 'the English that finished builds have stored; it is how the translation is found',
+  'steps.note.servingChosen': 'the English that finished builds have stored; it is how the translation is found',
   'train.method.full': 'the name of a training method, shown for a training started on the Advanced Fine-tune page',
   'models.tokenizerRegistered': 'confirms an action that only the Advanced form on Models offers',
   'nav.budgets': 'the name of an Advanced page, linked on Home only with Advanced tools on',
@@ -39,7 +43,6 @@ const ALLOWED = {
 };
 /** Files whose own English keeps an avoided word, each with its reason. */
 const WRITTEN = {
-  'components/models/PrerequisiteModals.tsx': 'opened only from the form for adding a model by hand, with Advanced tools on',
   'components/shared/Charts.tsx': 'the chart of the Advanced Evaluate page, in a file that Home shares',
   'components/shared/DataInspector.tsx': 'the result view of the Advanced Evaluate page, in a file that Data shares',
   'pages/DatasetsPage.tsx': 'a style name and not a text',
@@ -48,10 +51,8 @@ const WRITTEN = {
 const ENGLISH = {
   'components/access/TeamAccess.tsx': 'the three sentences the server answers with, used to find their translations',
   'components/delight/Celebration.tsx': 'the finish of a training started on the Advanced Fine-tune page, in a file that Home shares',
-  'components/models/PrerequisiteModals.tsx': 'opened only from the form for adding a model by hand, with Advanced tools on',
   'components/shared/Charts.tsx': 'the chart of the Advanced Evaluate page, in a file that Home shares',
   'components/shared/DataInspector.tsx': 'the result view of the Advanced Evaluate page, in a file that Data shares',
-  'components/shared/FormEditors.tsx': 'the forms of the Advanced pages, in a file that Models shares',
   'pages/DatasetsPage.tsx': 'an example row and the name of an error, neither of which is a text on the page',
   'pages/ToolsChat.tsx': 'the example question, which is sent to the model as written',
 };

@@ -3,6 +3,7 @@ import { useEffect, useId, useRef, useState, type InputHTMLAttributes } from 're
 import { Plus, Trash2 } from 'lucide-react';
 import { dataLabel } from './DataInspector';
 import { readFieldState, readRecords, writeFieldState, type FieldNode, type FieldState, type FormField } from './form-data';
+import { t } from '../../i18n';
 import './form-editors.css';
 
 function FormInput({ label, multiline, error, help, ...props }: InputHTMLAttributes<HTMLInputElement> & { label: string; multiline?: boolean; error?: string; help?: string }) {
@@ -20,10 +21,10 @@ function FormInput({ label, multiline, error, help, ...props }: InputHTMLAttribu
 }
 
 function RestoreError({ onReset }: { onReset(): void }) {
-  return <div className="editor-restore-error" role="alert"><p>Saved fields could not be restored. Your saved text is retained until you clear it.</p><Button type="button" onClick={onReset}>Clear saved fields</Button></div>;
+  return <div className="editor-restore-error" role="alert"><p>{t('fields.restoreError')}</p><Button type="button" onClick={onReset}>{t('fields.clear')}</Button></div>;
 }
 
-const typeNames = { text: 'Text', number: 'Number', boolean: 'Yes / No', empty: 'No value', object: 'Field group', array: 'List' };
+const KINDS = ['text', 'number', 'boolean', 'empty', 'object', 'array'] as const;
 function newField(name = ''): FieldNode { return { id: crypto.randomUUID(), name, kind: 'text', text: '', children: [] }; }
 
 function Fields({ state, onChange, textOnly, nameLabel, valueLabel, suggestions, defaultKind = 'text' }: {
@@ -35,21 +36,21 @@ function Fields({ state, onChange, textOnly, nameLabel, valueLabel, suggestions,
     {suggestions?.length ? <datalist id={listId}>{suggestions.map(name => <option key={name} value={name}>{dataLabel(name)}</option>)}</datalist> : null}
     {state.fields.map((field, index) => <div className="editor-field-row" key={field.id}>
       <div className="editor-field-controls">
-        {state.kind === 'object' ? <FormInput label={nameLabel} required value={field.name} list={listId} error={field.name && state.fields.some((other, i) => i !== index && other.name === field.name) ? 'Choose a unique field name.' : undefined} onChange={e => update(index, { name: e.target.value })} /> : <strong className="editor-item-label">Item {index + 1}</strong>}
-        {!textOnly && <label className="editor-input"><span>Value type</span><select value={field.kind} onChange={e => update(index, { kind: e.target.value as FieldNode['kind'], text: e.target.value === 'boolean' ? 'false' : field.text })}>{Object.entries(typeNames).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></label>}
-        <Button className="editor-remove" type="button" aria-label={`Remove ${state.kind === 'object' ? field.name || 'field ' + (index + 1) : 'item ' + (index + 1)}`} onClick={() => onChange({ ...state, fields: state.fields.filter((_, i) => i !== index) })}><Trash2 size={16} aria-hidden="true" /></Button>
+        {state.kind === 'object' ? <FormInput label={nameLabel} required value={field.name} list={listId} error={field.name && state.fields.some((other, i) => i !== index && other.name === field.name) ? t('fields.unique') : undefined} onChange={e => update(index, { name: e.target.value })} /> : <strong className="editor-item-label">{t('fields.item', { n: index + 1 })}</strong>}
+        {!textOnly && <label className="editor-input"><span>{t('fields.type')}</span><select value={field.kind} onChange={e => update(index, { kind: e.target.value as FieldNode['kind'], text: e.target.value === 'boolean' ? 'false' : field.text })}>{KINDS.map(kind => <option key={kind} value={kind}>{t(`fields.kind.${kind}`)}</option>)}</select></label>}
+        <Button className="editor-remove" type="button" aria-label={state.kind === 'object' ? t('fields.remove', { name: field.name || t('fields.field', { n: index + 1 }) }) : t('fields.removeItem', { n: index + 1 })} onClick={() => onChange({ ...state, fields: state.fields.filter((_, i) => i !== index) })}><Trash2 size={16} aria-hidden="true" /></Button>
       </div>
-      {(field.kind === 'object' || field.kind === 'array') ? <div className="editor-nested"><Fields state={{ kind: field.kind, fields: field.children }} onChange={next => update(index, { children: next.fields })} nameLabel="Field name" valueLabel="Value" /></div>
-        : field.kind === 'boolean' ? <label className="editor-input"><span>{valueLabel}</span><select value={field.text} onChange={e => update(index, { text: e.target.value })}><option value="true">Yes</option><option value="false">No</option></select></label>
-        : field.kind === 'empty' ? <p className="editor-help">The field is included with no value.</p>
+      {(field.kind === 'object' || field.kind === 'array') ? <div className="editor-nested"><Fields state={{ kind: field.kind, fields: field.children }} onChange={next => update(index, { children: next.fields })} nameLabel={t('fields.name')} valueLabel={t('fields.value')} /></div>
+        : field.kind === 'boolean' ? <label className="editor-input"><span>{valueLabel}</span><select value={field.text} onChange={e => update(index, { text: e.target.value })}><option value="true">{t('fields.yes')}</option><option value="false">{t('fields.no')}</option></select></label>
+        : field.kind === 'empty' ? <p className="editor-help">{t('fields.emptyNote')}</p>
         : <FormInput label={valueLabel} multiline={field.kind === 'text'} type={field.kind === 'number' ? 'number' : 'text'} step="any" required={field.kind === 'number'} value={field.text} onChange={e => update(index, { text: e.target.value })} />}
     </div>)}
-    {!state.fields.length && <p className="editor-empty">{state.kind === 'array' ? 'No items added yet.' : 'No custom fields. Saved or default values will be used where available.'}</p>}
-    <Button className="editor-add" type="button" onClick={() => onChange({ ...state, fields: [...state.fields, { ...newField(), kind: defaultKind }] })}><Plus size={16} aria-hidden="true" />{state.kind === 'array' ? 'Add item' : 'Add field'}</Button>
+    {!state.fields.length && <p className="editor-empty">{t(state.kind === 'array' ? 'fields.noItems' : 'fields.none')}</p>}
+    <Button className="editor-add" type="button" onClick={() => onChange({ ...state, fields: [...state.fields, { ...newField(), kind: defaultKind }] })}><Plus size={16} aria-hidden="true" />{t(state.kind === 'array' ? 'fields.addItem' : 'fields.addField')}</Button>
   </div>;
 }
 
-export function ObjectFields({ value, onChange, title, description, disabled, textOnly, nameLabel = 'Field name', valueLabel = 'Value', suggestions, rootKind = 'object', defaultKind }: {
+export function ObjectFields({ value, onChange, title, description, disabled, textOnly, nameLabel = t('fields.name'), valueLabel = t('fields.value'), suggestions, rootKind = 'object', defaultKind }: {
   value: string; onChange(value: string): void; title: string; description?: string; disabled?: boolean;
   textOnly?: boolean; nameLabel?: string; valueLabel?: string; suggestions?: string[]; rootKind?: 'object' | 'array'; defaultKind?: FieldNode['kind'];
 }) {

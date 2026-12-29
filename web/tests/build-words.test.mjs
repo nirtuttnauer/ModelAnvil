@@ -1,0 +1,60 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { buildWords, languageName } from '../src/api/build-words.ts';
+import { toolWords } from '../src/api/tool-words.ts';
+import { setLocale } from '../src/i18n/index.ts';
+import { steps } from '../src/i18n/messages/areas/steps.ts';
+
+const inLanguage = (locale, check) => { setLocale(locale); try { check(); } finally { setLocale('en'); } };
+const places = text => [...text.matchAll(/\{(\w+)\}/g)].map(match => match[1]).sort();
+
+test('every sentence about a build keeps its values in every language', () => {
+  for (const [key, row] of Object.entries(steps)) for (const text of row) {
+    assert.deepEqual(places(text), places(row[0]), key);
+  }
+  const english = Object.values(steps).map(row => row[0]);
+  assert.equal(new Set(english).size, english.length, 'two rows for one sentence');
+});
+
+test('English is shown exactly as the server sent it', () => {
+  assert.equal(buildWords('Finished 30 steps.'), 'Finished 30 steps.');
+});
+
+test('names and notes of steps are shown in the chosen language', () => {
+  inLanguage('he', () => {
+    assert.equal(buildWords('Train'), 'אימון');
+    assert.equal(buildWords('Finished 30 steps.'), 'הסתיימו 30 צעדים.');
+    assert.equal(buildWords('Compare with version 3, the live one'), 'השוואה מול גרסה 3, הפעילה');
+    assert.equal(buildWords('Uses version 2 of "Is it 5 cases? yes": 40 cases.'), 'גרסה 2 של "\u2068Is it 5 cases? yes\u2069" בשימוש: 40 מקרים.');
+    assert.equal(buildWords('Serving as "tickets" because a person chose to. Blind test: worse than the base model.'), 'פעיל בשם "\u2068tickets\u2069" לפי בחירה של אדם. המבחן העיוור: גרוע יותר מאשר מודל הבסיס.');
+  });
+  inLanguage('de', () => {
+    assert.equal(buildWords('Better than the live version: 30 of 40 passed, version 2 25, base model 12. 6 newly right, 1 newly wrong.'),
+      'Besser als die Live-Version: 30 von 40 bestanden, Version 2: 25, Basismodell: 12. Neu richtig: 6, neu falsch: 1.');
+    assert.equal(buildWords('48 of 60 written, 41 kept. Writing more to replace the ones that were dropped. The GPU could not run it, so it runs on the CPU, which is slower.'),
+      `48 von 60 geschrieben, 41 behalten. ${steps['steps.note.replacing'][3]} ${steps['steps.note.onCpu'][3]}`);
+  });
+  inLanguage('es', () => {
+    assert.equal(buildWords('1 row without a message or an answer. The build leaves them out.'), 'Filas sin mensaje o sin respuesta: 1. La construcción las descarta.');
+    assert.equal(buildWords('Too few rows to train on: billing (3 more), refunds (12 more).'), 'Muy pocas filas para entrenar: \u2068billing (3 más), refunds (12 más)\u2069.');
+    assert.equal(buildWords('A teacher model writes 40 German test cases first, spread over the labels. Training never sees them.'),
+      'Un modelo profesor escribe primero 40 casos de prueba en alemán, repartidos entre las etiquetas. El entrenamiento nunca los ve.');
+  });
+});
+
+test('text with a part that is not known stays whole, in English', () => {
+  inLanguage('he', () => {
+    assert.equal(buildWords('Finished 30 steps. Something new.'), '\u2068Finished 30 steps. Something new.\u2069');
+    assert.equal(buildWords(''), '');
+  });
+});
+
+test('languages and tools have their names in the chosen language', () => {
+  inLanguage('es', () => assert.deepEqual([languageName('German'), languageName('German', true)], ['alemán', 'Alemán']));
+  inLanguage('he', () => {
+    assert.equal(languageName('German'), 'גרמנית');
+    assert.equal(languageName('Klingon'), 'Klingon');
+    assert.match(toolWords('Choose which tools chat may use in Settings > Connect agents.'), /^בחרו בהגדרות/);
+    assert.equal(toolWords('My server'), 'My server');
+  });
+});

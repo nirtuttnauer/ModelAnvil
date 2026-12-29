@@ -6,6 +6,7 @@ import { Feedback } from '../components/shared/Feedback';
 import { DataInspector } from '../components/shared/DataInspector';
 import { ChatResponseContent } from '../components/shared/MarkdownResponse';
 import { answerToolCall, describeCall, loadApprovalRules, removeApprovalRule, ruleLabel, type ApprovalDecision, type ApprovalRule, type AwaitingApproval } from '../api/tool-approvals';
+import { toolWords } from '../api/tool-words';
 import './styles/tools-chat.css';
 import { t, tp } from '../i18n';
 
@@ -111,12 +112,12 @@ export function ToolsChat({ token, refreshKey = 0 }: { token: string; refreshKey
         <Section level={3} title={t('tchat.allowed')} description={<>{t('tchat.allowedBefore')}<a href="#overview">{t('tchat.privacyLink')}</a>{t('tchat.allowedAfter')}</>}>
           <div className="tools-targets">
             {catalog?.installed_mcp_targets.map(tg => <div key={tg.id} className="tools-target">
-              <Checkbox label={`${tg.name} · ${tg.allowed_tools.join(', ')}${permitted(tg) ? '' : t('tchat.permissionRequired')}`} hint={tg.endpoint || tg.reason ? <>{tg.endpoint}{tg.endpoint && tg.reason ? ' · ' : ''}{tg.reason}</> : undefined}
+              <Checkbox label={`${toolWords(tg.name)} · ${tg.allowed_tools.join(', ')}${permitted(tg) ? '' : t('tchat.permissionRequired')}`} hint={tg.endpoint || tg.reason ? <>{tg.endpoint}{tg.endpoint && tg.reason ? ' · ' : ''}{toolWords(tg.reason)}</> : undefined}
                 checked={targets.includes(tg.id)} disabled={!tg.available || !permitted(tg)}
                 onChange={e => setTargets(current => e.target.checked ? [...current, tg.id] : current.filter(v => v !== tg.id))} />
-              <Button type="button" size="sm" disabled={busy || !permitted(tg)} onClick={() => void inspect(tg.id)}>{t('tchat.inspect', { name: tg.name })}</Button>
+              <Button type="button" size="sm" disabled={busy || !permitted(tg)} onClick={() => void inspect(tg.id)}>{t('tchat.inspect', { name: toolWords(tg.name) })}</Button>
             </div>)}
-            <Checkbox label={`${t('tchat.python')}${catalog?.code_execution ? '' : t('tchat.permissionRequired')}`} hint={catalog && !catalog.sandbox.available ? catalog.sandbox.reason : undefined}
+            <Checkbox label={`${t('tchat.python')}${catalog?.code_execution ? '' : t('tchat.permissionRequired')}`} hint={catalog && !catalog.sandbox.available ? toolWords(catalog.sandbox.reason) : undefined}
               checked={code} disabled={!catalog?.code_execution || !catalog.sandbox.available} onChange={e => setCode(e.target.checked)} />
             {catalog?.plugin_tools?.map(tg => { const id = `${tg.plugin}/${tg.name}`; return <Checkbox key={id}
               label={`${t('tchat.pluginTool', { name: tg.name, plugin: tg.plugin_name })}${catalog.code_execution ? '' : t('tchat.permissionRequired')}`} hint={<span dir="auto">{tg.description}</span>}

@@ -90,10 +90,10 @@ export function BarChart({ data, unit = 'Value', emptyMessage }: { data: BarDatu
   </div>;
 }
 
-export function SegmentBar({ data, unit = 'items' }: { data: BarDatum[]; unit?: string }) {
+export function SegmentBar({ data, unit = t('chart.items') }: { data: BarDatum[]; unit?: string }) {
   const valid = data.filter(d => Number.isFinite(d.value) && d.value >= 0);
   const total = valid.reduce((s, d) => s + d.value, 0);
-  return <div className="segment-chart"><div className="segment-total"><span>Total {unit}</span><strong>{formatValue(total)}</strong></div><div className="segment-track" role="img" aria-label={valid.map(d => `${d.label}: ${formatValue(d.value)} ${unit}`).join(', ') || 'No recorded allocation'}>{valid.map((d, i) => <span key={i} style={{ width: `${total ? d.value / total * 100 : 0}%`, background: colors[(d.color ?? i) % colors.length] }} title={`${d.label}: ${formatValue(d.value)} ${unit}`} />)}</div><dl className="segment-legend">{valid.map((d, i) => <div key={i}><dt><i style={{ background: colors[(d.color ?? i) % colors.length] }} />{d.label}</dt><dd>{formatValue(d.value)} <small>{unit}{total ? ` · ${(d.value / total * 100).toFixed(1)}%` : ''}</small></dd></div>)}</dl></div>;
+  return <div className="segment-chart"><div className="segment-total"><span>{t('chart.total', { unit })}</span><strong>{formatValue(total)}</strong></div><div className="segment-track" role="img" aria-label={valid.map(d => `${d.label}: ${formatValue(d.value)} ${unit}`).join(', ') || t('chart.noneRecorded')}>{valid.map((d, i) => <span key={i} style={{ width: `${total ? d.value / total * 100 : 0}%`, background: colors[(d.color ?? i) % colors.length] }} title={`${d.label}: ${formatValue(d.value)} ${unit}`} />)}</div><dl className="segment-legend">{valid.map((d, i) => <div key={i}><dt><i style={{ background: colors[(d.color ?? i) % colors.length] }} />{d.label}</dt><dd>{formatValue(d.value)} <small>{unit}{total ? ` · ${(d.value / total * 100).toFixed(1)}%` : ''}</small></dd></div>)}</dl></div>;
 }
 
 export interface RecordedMetric { key: string; slice_name: string; value: number; sample_count: number; uncertainty_interval?: unknown }

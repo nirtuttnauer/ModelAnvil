@@ -3,6 +3,7 @@ import { FileSpreadsheet, Undo2 } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, Select } from '../ui';
 import { savedExamples, type ExampleCheck, type ExampleRow, type ExamplesChange, type ExamplesReport } from '../../api/build-examples';
 import type { DropReason, RowSplit } from '../../api/model-builds';
+import { buildWords } from '../../api/build-words';
 import { TrainingFileInput, TrainingFileReview, type TrainingFile } from '../training/TrainingFileStep';
 import { t, type MessageKey } from '../../i18n';
 import './own-examples.css';
@@ -56,7 +57,7 @@ function Check({ check, disabled, onChange, onReplace }: { check: ExampleCheck; 
   const single = check.examples.filter(item => !Array.isArray(item)) as ExampleRow[];
   return <li data-severity={check.severity}><Notice tone={TONE[check.severity]}>
     <strong>{t(`own.severity.${check.severity}` as MessageKey)}: {t(`own.check.${check.code}` as MessageKey)}</strong>
-    <p dir="auto">{check.message}</p>
+    <p>{buildWords(check.message)}</p>
     {groups.map((group, index) => <div key={index} className="own-group"><Rows rows={group} /></div>)}
     {single.length > 0 && <Rows rows={single} />}
     <div data-ui="actions">
@@ -85,7 +86,7 @@ export function ExamplesPanel({ report, sorting, disabled, canUndo, labelsKept, 
       <h4 id="own-differ-title">{t('own.differ')}</h4>
       <dl><div><dt>{t('own.differFile')}</dt><dd dir="auto">{report.labels.map(item => item.label).join(', ')}</dd></div>
         <div><dt>{t('own.differText')}</dt><dd dir="auto">{difference.requested.join(', ')}</dd></div></dl>
-      <p dir="auto">{difference.text}</p>
+      <p>{buildWords(difference.text)}</p>
       {labelsKept ? <p role="status">{t('own.kept')}</p> : null}
       <div data-ui="actions">
         {onUseFile && <Button type="button" size="sm" variant={labelsKept ? 'secondary' : 'primary'} disabled={disabled} onClick={onUseFile}>{t('own.useFile')}</Button>}
