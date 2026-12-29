@@ -172,6 +172,18 @@ class ExternalChatTests(TransactionTestCase):
                 self.assertNotIn('word1', response.content.decode())
                 self.assertLessEqual(len(written), most)
 
+            # A streamed answer is on its way to a person or an app, so every word is still checked, however short the time since the last look.
+            written.clear()
+            with patch.object(model_workspace, 'RECHECK_SECONDS', 60):
+                response = self.complete(stream=True); sent = iter(response.streaming_content)
+                before = b''.join(next(sent) for _ in range(4))
+                with patch.object(external_inference, 'resolve', revoke_after(0)):
+                    after = b''.join(sent)
+            self.assertIn(b'word2', before)
+            self.assertNotIn(b'word3', after)
+            self.assertIn(b'inference_error', after)
+            self.assertLessEqual(len(written), 4)
+
     def test_fields_hosted_providers_add_are_ignored_but_tool_calls_are_not(self):
         self.enable(); self.mode = 'hosted'
         result = self.complete()

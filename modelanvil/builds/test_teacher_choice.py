@@ -1,4 +1,5 @@
 """The teacher choice: a build asks who writes its examples, saves the answer and never swaps it."""
+from contextlib import contextmanager
 from unittest.mock import patch
 
 from django.test import SimpleTestCase, TestCase, override_settings
@@ -172,6 +173,37 @@ class TeacherChoiceTests(ChoiceFixture):
         self.assertEqual(self.client.post(f'{LISTING}{build.build_id}/resume/', {}, format='json').status_code, 200)
         self.assertEqual(self.advance(build).call_args.args[1], self.target)
         self.assertEqual((build.step, build.teacher_choice), ('approve', saved), build.error)
+
+    def test_access_withdrawn_in_the_middle_of_an_answer_stops_the_build(self):
+        def forbid(build):
+            self.allow()
+
+        def revoke(build):
+            ApiKey.objects.filter(pk=ModelBuild.all_objects.get(pk=build.pk).agent_key_id).update(is_active=False)
+
+        for name, withdraw in (('the teacher is no longer allowed', forbid), ("the build's access is taken away", revoke)):
+            with self.subTest(name):
+                self.allow(self.target)
+                build, _ = self.start(self.target)
+                asked, chat = [], fake_chat()
+
+                @contextmanager
+                def answer(value, messages, *, max_tokens, temperature, seed, build=build, asked=asked, chat=chat, withdraw=withdraw):
+                    asked.append(messages)
+
+                    def parts():
+                        for word in chat(messages, max_tokens, temperature).split(' '):
+                            yield {'text': f'{word} '}
+                        if len(asked) == 5:
+                            withdraw(build)
+                        yield {'finish_reason': 'stop', 'usage': None, 'elapsed_seconds': 0.1, 'provider_model': None}
+                    yield parts()
+
+                with patch.object(external_inference, '_send', answer), patch.object(pipeline, 'gpu_for', return_value=None):
+                    pipeline.advance(build.pk)
+                build.refresh_from_db()
+                self.assertEqual(build.status, 'failed', build.error)
+                self.assertEqual(len(asked), 5)  # nothing more was sent, and the fifth answer was not used
 
     def test_a_teacher_that_moved_to_another_address_is_not_asked(self):
         build, _ = self.start(self.target)
