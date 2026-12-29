@@ -6,7 +6,7 @@ type Live = Extract<TimelineEntry, { kind: 'live' }>;
 type Made = Extract<TimelineEntry, { kind: 'made' }>;
 export type TimelineText = { title: string; lines: string[]; /** Why the scores on both sides of this entry cannot be compared. */ gap: string | null };
 
-const which = ({ version, name }: Which) => version ? t('built.version', { version }) : name ? t('timeline.other', { name }) : t('timeline.otherUnnamed');
+const which = ({ version, name, deleted }: Which) => version ? t('built.version', { version }) : deleted ? t('timeline.deleted') : name ? t('timeline.other', { name }) : t('timeline.otherUnnamed');
 const percent = (value: number) => value.toLocaleString(getLocale(), { style: 'percent', maximumFractionDigits: 0 });
 
 export function whoText(who: Who): string {

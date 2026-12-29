@@ -23,7 +23,7 @@ export type BuiltModel = {
 };
 /** Who made a change. `name` is empty for a person who has not set one; the whole value is null when nobody was recorded. */
 export type Who = { kind: 'person' | 'key' | 'automatic'; name: string; agent: string } | null;
-/** One of this model's versions by its number, or another model by its name. */ export type Which = { version: number | null; name: string | null };
+/** One of this model's versions by its number, another model by its name, or neither when it was deleted. */ export type Which = { version: number | null; name: string | null; deleted?: boolean };
 export type Outcome = BuildEvaluation['outcome'];
 export type TimelineEntry = { at: string } & (
   | { kind: 'created'; who: Who }

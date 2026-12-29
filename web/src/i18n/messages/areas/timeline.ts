@@ -15,6 +15,7 @@ export const timeline = {
   'timeline.live.rollback': ['Went back to {version}', 'חזרה אל {version}', 'Se volvió a {version}', 'Zurück zu {version}'],
   'timeline.live.start': ['{version} was already live when this history began', '{version} כבר הייתה פעילה כשההיסטוריה הזו התחילה', '{version} ya estaba en uso cuando empezó este historial', '{version} war schon live, als dieser Verlauf begann'],
   'timeline.other': ['Another model ({name})', 'מודל אחר ({name})', 'Otro modelo ({name})', 'Ein anderes Modell ({name})'],
+  'timeline.deleted': ['A version that was deleted', 'גרסה שנמחקה', 'Una versión que se eliminó', 'Eine gelöschte Version'],
   'timeline.otherUnnamed': ['Another model', 'מודל אחר', 'Otro modelo', 'Ein anderes Modell'],
 
   'timeline.by': ['By {who}.', 'על ידי {who}.', 'Por {who}.', 'Durch {who}.'],

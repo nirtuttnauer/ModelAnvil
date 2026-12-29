@@ -140,9 +140,24 @@ class TimelineTests(HomesCase):
                 ({'fixes': [], 'text_expired': True}, {'candidate_accuracy': 0.9}, None), ({'fixes': [], 'text_expired': True}, {}, None)):
             entry.update(learned={**learned, **stored}, scores=scores)
             latest = self.kinds(first.model, 'live')[0]
-            self.assertEqual((latest['version'], latest['name'], latest['from'], latest['why']), (None, 'sorter-improved', {'version': 1, 'name': None}, {'code': 'improved'}))
+            self.assertEqual((latest['version'], latest['name'], latest['from'], latest['why']), (None, 'sorter-improved', {'version': 1, 'name': None, 'deleted': False}, {'code': 'improved'}))
             self.assertEqual(latest['learned'], {'examples': 90, 'corrections': 3, 'scores': shown})
             self.assertNotIn('private', json.dumps(self.timeline(first.model)))
+
+    def test_a_deleted_version_is_said_to_be_deleted_and_not_named(self):
+        first = self.made(30)
+        self.live(first)
+        second = self.made(35, model=first.model)
+        self.live(second)
+        self.live(first)
+        gone = second.output_version
+        ModelBuild.all_objects.filter(pk=second.pk).delete()
+        ModelMemoryEntry.all_objects.filter(model_version=gone).update(model_version=None)
+        ModelVersion.all_objects.filter(pk=gone.pk).delete()
+        deleted = {'version': None, 'name': None, 'deleted': True}
+        back, middle, start = self.kinds(first.model, 'live')
+        self.assertEqual((back['from'], {key: middle[key] for key in deleted}, start['version']), (deleted, deleted, 1))
+        self.assertNotIn('technical-', json.dumps(self.timeline(first.model)))
 
     def test_more_versions_do_not_mean_more_queries(self):
         from django.db import connection

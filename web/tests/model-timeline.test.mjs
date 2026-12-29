@@ -38,6 +38,12 @@ test('a version without a score, and one whose text was removed, promise no impr
   assert.match(all({ ...improved, learned: { ...improved.learned, scores: { after: 0.9, base: 0.6, cases: 40 } } }), /90% right\. The model it started from got 60% on the same questions\./);
 });
 
+test('a deleted version is not called another model', () => {
+  const gone = { version: null, name: null, deleted: true };
+  assert.equal(timelineText({ ...live, ...gone }).title, 'A version that was deleted went live');
+  assert.equal(timelineText({ ...live, from: gone }).lines[0], 'By Dana. Before that, apps got: A version that was deleted.');
+});
+
 test('a model without history has one clear entry', () => {
   assert.deepEqual(timelineText({ at, kind: 'created', who: dana }), { title: 'This model was started', lines: ['By Dana.'], gap: null });
   assert.deepEqual(timelineText({ at, kind: 'created', who: null }).lines, []);

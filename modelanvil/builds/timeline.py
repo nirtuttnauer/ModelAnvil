@@ -19,6 +19,7 @@ from django.utils.dateparse import parse_datetime
 from modelanvil.builds import names
 from modelanvil.builds.models import ModelBuild
 from modelanvil.core.decision_report import BETTER
+from modelanvil.runners.models import ModelVersion
 
 SAME_MOMENT = timedelta(minutes=1)
 AUTOMATIC = ('canary',)  # what a trial writes as the actor when it ends by itself
@@ -81,16 +82,17 @@ def _made(builds, more, scores, rows, went_live):
 
 def _live(memory, builds, more, scores, people):
     by_version = {str(build.output_version.model_version_id): build for build in builds if build.output_version_id}
-    other = names.built_versions({str(one) for entry in memory for one in (entry.version_uuid, entry.previous_version_uuid)
-                                  if one and str(one) not in by_version})
+    strangers = {str(one) for entry in memory for one in (entry.version_uuid, entry.previous_version_uuid) if one and str(one) not in by_version}
+    other = names.built_versions(strangers)
+    there = {str(one) for one in ModelVersion.all_objects.filter(model_version_id__in=strangers).values_list('model_version_id', flat=True)} if strangers else set()
     technical, seen = {str(entry.version_uuid): entry.model_name for entry in memory}, set()
 
     def named(version_id):
-        """One of this model's versions by its number, and anything else by its name."""
+        """One of this model's versions by its number, anything else by its name, and neither once it was deleted."""
         build = by_version.get(version_id)
-        if build:
-            return {'version': build.version, 'name': None}
-        return {'version': None, 'name': names.text(other.get(version_id), technical.get(version_id, '')) or None}
+        if build or version_id not in there:
+            return {'version': build.version if build else None, 'name': None, 'deleted': not build}
+        return {'version': None, 'deleted': False, 'name': names.text(other.get(version_id), technical.get(version_id, '')) or None}
 
     for entry in memory:
         version_id, learned = str(entry.version_uuid), entry.learned or {}
