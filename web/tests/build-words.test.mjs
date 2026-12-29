@@ -37,6 +37,10 @@ test('names and notes of steps are shown in the chosen language', () => {
   inLanguage('es', () => {
     assert.equal(buildWords('1 row without a message or an answer. The build leaves them out.'), 'Filas sin mensaje o sin respuesta: 1. La construcción las descarta.');
     assert.equal(buildWords('Too few rows to train on: billing (3 more), refunds (12 more).'), 'Muy pocas filas para entrenar: \u2068billing (3 más), refunds (12 más)\u2069.');
+    assert.equal(buildWords('Too few rows to train on: billing (1 more). A teacher model writes the missing ones, for training only. Your own rows would teach it better.'),
+      `Muy pocas filas para entrenar: \u2068billing (1 más)\u2069. ${steps['steps.check.teacherWrites'][2]} ${steps['steps.check.ownBetter'][2]}`);
+    assert.equal(buildWords('Too few rows to train on: billing (1 more). Something new.'), '\u2068Too few rows to train on: billing (1 more). Something new.\u2069');
+    assert.equal(buildWords('Live as "a", chosen by J. Smith.'), 'En uso como «\u2068a\u2069», elegido por \u2068J. Smith\u2069.');
     assert.equal(buildWords('A teacher model writes 40 German test cases first, spread over the labels. Training never sees them.'),
       'Un modelo profesor escribe primero 40 casos de prueba en alemán, repartidos entre las etiquetas. El entrenamiento nunca los ve.');
   });
@@ -56,5 +60,17 @@ test('languages and tools have their names in the chosen language', () => {
     assert.equal(languageName('Klingon'), 'Klingon');
     assert.match(toolWords('Choose which tools chat may use in Settings > Connect agents.'), /^בחרו בהגדרות/);
     assert.equal(toolWords('My server'), 'My server');
+  });
+});
+
+test('every sentence is found alone and beside another one, with nothing left in English', () => {
+  const sample = { other: 'the base model', outcome: 'No clear difference', writer: 'A teacher model writes', metric: 'a pattern match', language: 'German', names: 'a (3), b (2)', name: 'Foo', who: 'Foo', reason: 'Foo', into: 'Foo' };
+  const texts = Object.entries(steps).filter(([key]) => /^steps\.(note|warn|plan|check)\./.test(key) && key !== 'steps.warn.noAdvice')
+    .map(([, row]) => row[0].replace(/\{(\w+)\}/g, (_, place) => sample[place] ?? '7'));
+  inLanguage('de', () => {
+    for (const text of texts) for (const whole of [text, `${text} Not needed.`, `Not needed. ${text}`]) {
+      const shown = buildWords(whole);
+      assert.ok(!shown.includes('Not needed.') && shown !== `\u2068${whole}\u2069`, `${whole} -> ${shown}`);
+    }
   });
 });

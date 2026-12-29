@@ -16,6 +16,7 @@ function source(english: string, group: '(' | '(?:', places?: string[]): string 
     if (index % 2 === 0) return part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/^( \w+)s(?= )/, index ? '$1s?' : '$&');
     places?.push(part);
     if (Object.hasOwn(PHRASES, part)) return `${group}${rowsOf(PHRASES[part]).map(([, row]) => source(row[0], '(?:')).join('|')})`;
+    if (part === 'names') return `${group}(?:(?!\\. )[\\s\\S])+?)`; // a list of labels never runs into the next sentence
     return `${group}${TEXTS.has(part) ? '[\\s\\S]+?' : '\\d+(?:[.,]\\d+)*|\\?'})`;
   }).join('');
 }
@@ -66,12 +67,13 @@ function phrase(prefix: string, text: string): string {
 /** Translates sentence by sentence. Null when any part of the text is not known, so a reader never gets half of it. */
 function sentences(text: string): string | null {
   for (const item of SENTENCES) {
-    const whole = text.match(item.whole);
-    if (whole) return fill(item, whole);
-  }
-  for (const item of SENTENCES) {
     const found = text.match(item.first), after = found && sentences(text.slice(found[0].length).trim());
     if (found && after) return `${fill(item, found)} ${after}`;
+  }
+  // Last, because a place that holds any text could otherwise swallow the sentences after it.
+  for (const item of SENTENCES) {
+    const whole = text.match(item.whole);
+    if (whole) return fill(item, whole);
   }
   return null;
 }
