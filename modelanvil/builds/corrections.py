@@ -7,7 +7,7 @@ from __future__ import annotations
 from modelanvil.builds import fixed_tests
 from modelanvil.builds.models import ModelBuild
 from modelanvil.builds.own_data import SORTING
-from modelanvil.builds.teacher import is_copy, same_words
+from modelanvil.data.copies import Copies, same_words
 
 
 def builds_behind(version_pks):
@@ -48,13 +48,13 @@ def repeats_test(build, messages):
              for version in fixed_tests.of_model(build.project, build.name, build.test_version_id)]
     if not build.test_version_id:  # scored before approved tests were kept as versions, or approval is still open
         tests.insert(0, (f'Blind test of {build.name}', None, [(case.get('id') or f'c{n}', case['input']) for n, case in enumerate(build.test_cases, start=1)]))
-    near = None
+    known, near = Copies([*messages, *(asked for *_, cases in tests for _, asked in cases)]), None
     for name, number, cases in tests:
         for case_id, asked in cases:
             for message in messages:
                 if same_words(message, asked):
                     return {'exact': True, 'case': case_id[1:], 'test': name, 'version': number}
-                if near is None and is_copy(message, asked):
+                if near is None and known.repeats(message, asked):
                     near = {'exact': False, 'case': case_id[1:], 'test': name, 'version': number}
     return near
 
