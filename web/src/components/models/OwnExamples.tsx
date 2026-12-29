@@ -3,7 +3,7 @@ import { FileSpreadsheet, Undo2 } from 'lucide-react';
 import { Badge, Button, Disclosure, Notice, Select } from '../ui';
 import { savedExamples, type ExampleCheck, type ExampleRow, type ExamplesChange, type ExamplesReport } from '../../api/build-examples';
 import type { DropReason, RowSplit } from '../../api/model-builds';
-import { buildWords } from '../../api/build-words';
+import { buildWords, checkWords } from '../../api/build-words';
 import { TrainingFileInput, TrainingFileReview, type TrainingFile } from '../training/TrainingFileStep';
 import { t, type MessageKey } from '../../i18n';
 import './own-examples.css';
@@ -57,7 +57,7 @@ function Check({ check, disabled, onChange, onReplace }: { check: ExampleCheck; 
   const single = check.examples.filter(item => !Array.isArray(item)) as ExampleRow[];
   return <li data-severity={check.severity}><Notice tone={TONE[check.severity]}>
     <strong>{t(`own.severity.${check.severity}` as MessageKey)}: {t(`own.check.${check.code}` as MessageKey)}</strong>
-    <p>{buildWords(check.message)}</p>
+    <p>{checkWords(check)}</p>
     {groups.map((group, index) => <div key={index} className="own-group"><Rows rows={group} /></div>)}
     {single.length > 0 && <Rows rows={single} />}
     <div data-ui="actions">

@@ -92,7 +92,7 @@ def start_batch(campaign, identifiers, assigned, creator, source_revision=None):
     source_pin = None
     if source_revision:
         from modelanvil.annotation.publication import source_configuration
-        from modelanvil.api.resource_inspection import prepared_manifest
+        from modelanvil.data.prepared import prepared_manifest
         from modelanvil.artifacts.models import DatasetRevision
         from modelanvil.data.detection import sample_text
         config = source_configuration(source_revision, campaign.configuration.get('audit_sample_refs', []))

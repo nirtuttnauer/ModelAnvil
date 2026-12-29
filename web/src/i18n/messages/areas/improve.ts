@@ -3,10 +3,10 @@ import type { Rows } from './column.ts';
 /** Improving a model: its corrections, the plan of its next version, and choosing what goes live. [English, Hebrew, Spanish, German] */
 export const improve = {
   'improve.title': ['Learn from mistakes', 'ללמוד מטעויות', 'Aprender de los errores', 'Aus Fehlern lernen'],
-  'improve.intro': ['Corrections from the Inbox that the next version of this model can learn from.', 'תיקונים מתיבת הטעויות שהגרסה הבאה של המודל יכולה ללמוד מהם.', 'Correcciones de la bandeja de errores de las que puede aprender la próxima versión de este modelo.', 'Korrekturen aus dem Fehlereingang, aus denen die nächste Version dieses Modells lernen kann.'],
+  'improve.intro': ['Corrections from the Inbox that the next version of this model can learn from.', 'תיקונים מתיבת הטעויות שהגרסה הבאה של המודל יכולה ללמוד מהם.', 'Correcciones de la Bandeja de las que puede aprender la próxima versión de este modelo.', 'Korrekturen aus dem Eingang, aus denen die nächste Version dieses Modells lernen kann.'],
   'improve.loading': ['Loading corrections…', 'טוען תיקונים…', 'Cargando correcciones…', 'Korrekturen werden geladen…'],
-  'improve.empty': ['No corrections yet. When this model gives a wrong answer, correct it in the Inbox and it shows up here.', 'אין עדיין תיקונים. כשהמודל טועה, תקנו את התשובה בתיבת הטעויות והתיקון יופיע כאן.', 'Aún no hay correcciones. Cuando este modelo se equivoque, corrígelo en la bandeja de errores y aparecerá aquí.', 'Noch keine Korrekturen. Wenn dieses Modell falsch antwortet, korrigieren Sie es im Fehlereingang, dann erscheint es hier.'],
-  'improve.openInbox': ['Open the Inbox', 'לפתוח את תיבת הטעויות', 'Abrir la bandeja', 'Fehlereingang öffnen'],
+  'improve.empty': ['No corrections yet. When this model gives a wrong answer, correct it in the Inbox and it shows up here.', 'אין עדיין תיקונים. כשהמודל טועה, תקנו את התשובה בתיבת הטעויות והתיקון יופיע כאן.', 'Aún no hay correcciones. Cuando este modelo se equivoque, corrígelo en la Bandeja y aparecerá aquí.', 'Noch keine Korrekturen. Wenn dieses Modell falsch antwortet, korrigieren Sie es im Eingang, dann erscheint es hier.'],
+  'improve.openInbox': ['Open the Inbox', 'לפתוח את תיבת הטעויות', 'Abrir la Bandeja', 'Eingang öffnen'],
   'improve.count.chosen': ['In the next version', 'בגרסה הבאה', 'En la próxima versión', 'In der nächsten Version'],
   'improve.count.waiting': ['Left out for now', 'בחוץ בינתיים', 'Fuera por ahora', 'Vorerst ausgelassen'],
   'improve.count.building': ['In a build now', 'בבנייה עכשיו', 'En construcción', 'Gerade im Build'],
