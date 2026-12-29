@@ -25,9 +25,10 @@
   .label-card progress { inline-size: 100%; }
   .label-card-foot { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); color: var(--text-secondary); }
 
-  .label-tile { display: grid; grid-template-rows: 1fr auto; inline-size: 100%; block-size: 11rem; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .label-tile { display: grid; grid-template-rows: minmax(0, 1fr) auto; place-content: stretch; place-items: stretch; inline-size: 100%; block-size: 11rem; padding: 0; overflow: hidden; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); color: inherit; font: inherit; text-align: start; white-space: normal; cursor: pointer; }
   .label-tile:focus-visible, .label-card:focus-visible { outline: 2px solid var(--primary); outline-offset: 2px; }
-  .label-tile img { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; background: var(--surface-subtle); }
+  .label-tile :is(img, video) { inline-size: 100%; block-size: 100%; min-block-size: 0; object-fit: cover; background: var(--surface-subtle); }
+  .label-tile img[data-kind="svg"] { padding: var(--space-8); object-fit: contain; background: white; }
   .label-tile-text { min-block-size: 0; padding: var(--space-12); overflow: hidden; }
   .label-tile-icon { display: grid; place-items: center; background: var(--surface-subtle); color: var(--text-secondary); }
   .label-tile-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); padding: var(--space-8); font-size: var(--type-12); }
@@ -40,7 +41,7 @@
   .label-people { display: inline-flex; gap: var(--space-4); }
 
   .label-work { display: grid; grid-template-columns: minmax(0, 1fr) minmax(16rem, 22rem); gap: var(--space-16); align-items: start; }
-  .label-stage { display: grid; gap: var(--space-12); min-inline-size: 0; }
+  .label-stage { --label-tallest: 62vh; display: grid; gap: var(--space-12); min-inline-size: 0; }
   .label-question { font-size: var(--type-20); font-weight: var(--weight-strong); }
   .label-foot { display: flex; align-items: center; justify-content: space-between; gap: var(--space-8); color: var(--text-secondary); font-size: var(--type-12); }
   .label-side { display: grid; gap: var(--space-12); }
@@ -57,10 +58,11 @@
   .label-picture { display: grid; gap: var(--space-8); min-inline-size: 0; }
   .label-scroll { max-block-size: 66vh; overflow: auto; border-radius: var(--radius-panel); background: var(--surface-subtle); text-align: center; }
   .label-frame { position: relative; display: inline-block; max-inline-size: 100%; vertical-align: top; line-height: 0; }
-  .label-frame img, .label-frame video { display: block; max-inline-size: 100%; max-block-size: 66vh; }
+  .label-frame img, .label-frame video { display: block; inline-size: 100%; max-block-size: var(--label-tallest); }
   .label-frame[data-zoomed] { max-inline-size: none; }
   .label-frame[data-zoomed] img { inline-size: 100%; max-block-size: none; }
-  .label-drawing { position: relative; block-size: 60vh; border: 1px solid var(--border); border-radius: var(--radius-panel); background: var(--surface); }
+  /* Drawings are made for white paper, so the paper stays white in the dark theme too. */
+  .label-drawing { position: relative; max-block-size: var(--label-tallest); aspect-ratio: 5 / 3; border: 1px solid var(--border); border-radius: var(--radius-panel); background: white; }
   .label-drawing[data-active] { cursor: pointer; }
   .label-drawing-host { position: absolute; inset: var(--space-12); }
   .label-drawing .label-boxes { inset: var(--space-12); }
@@ -81,11 +83,11 @@
   .label-player { display: flex; align-items: center; gap: var(--space-12); }
   .label-player output { font-size: var(--type-12); font-variant-numeric: tabular-nums; white-space: nowrap; }
   .label-timeline { display: grid; flex: 1; gap: var(--space-4); min-inline-size: 0; }
-  .label-timeline input { inline-size: 100%; margin: 0; }
+  .label-timeline input { inline-size: 100%; margin: 0; accent-color: var(--primary); }
   .label-wave { inline-size: 100%; block-size: 72px; }
   .label-wave path { stroke: var(--text-secondary); stroke-width: .6; }
   .label-stretches { position: relative; block-size: 24px; border-radius: var(--radius-xs); background: var(--surface-subtle); }
-  .label-stretch { position: absolute; inset-block: 2px; min-inline-size: 2px; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--live); opacity: .75; cursor: pointer; }
+  .label-stretch { position: absolute; inset-block: 2px; min-inline-size: 2px; min-block-size: 0; padding: 0; border: 0; border-radius: var(--radius-xs); background: var(--live); opacity: .75; cursor: pointer; }
   .label-stretch[data-selected] { opacity: 1; outline: 2px solid var(--text-primary); }
   .label-stretch[data-running] { opacity: .45; }
 
@@ -94,29 +96,33 @@
   .label-choice:hover { background: color-mix(in srgb, var(--live) 8%, var(--surface)); }
   .label-choice[aria-pressed="true"] { border-color: var(--live); background: color-mix(in srgb, var(--live) 16%, var(--surface)); box-shadow: inset 0 0 0 1px var(--live); }
   .label-choice:focus-visible, .label-mark:focus-visible { outline: 2px solid var(--live); outline-offset: 2px; }
-  .label-choice kbd { margin-inline-start: auto; padding: 1px var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-secondary); font-size: var(--type-12); }
+  .label-choice > span[dir] { flex: 1; min-inline-size: 0; }
+  :root[dir="rtl"] .label-choice > span[dir] { text-align: right; }
+  .label-choice kbd { padding: 1px var(--space-6); border: 1px solid var(--border); border-radius: var(--radius-xs); color: var(--text-secondary); font-size: var(--type-12); }
   .label-dot { flex-shrink: 0; inline-size: 12px; block-size: 12px; border-radius: 50%; background: var(--live); }
   .label-marks, .label-present, .label-lines, .label-others ul, .label-comments ul, .label-rules ul { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
   .label-marks { max-block-size: 30vh; overflow: auto; }
   .label-marks li, .label-present li, .label-others li { display: flex; align-items: center; gap: var(--space-8); }
   .label-others li { align-items: start; }
-  .label-others li > div { display: grid; gap: var(--space-6); min-inline-size: 0; }
-  .label-mark { display: flex; flex: 1; align-items: center; gap: var(--space-8); min-inline-size: 0; padding: var(--space-6); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
+  .label-others li > div { display: flex; flex: 1; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-6); min-inline-size: 0; }
+  .label-others li > div > strong { flex-basis: 100%; }
+  .label-mark { display: flex; flex: 1; align-items: center; justify-content: flex-start; gap: var(--space-8); min-inline-size: 0; padding: var(--space-6); border: 0; border-radius: var(--radius-control); background: transparent; color: inherit; font: inherit; text-align: start; cursor: pointer; }
   .label-mark[aria-pressed="true"] { background: var(--surface-subtle); }
   .label-mark > :last-child { min-inline-size: 0; overflow: hidden; color: var(--text-secondary); text-overflow: ellipsis; white-space: nowrap; }
   .label-present li svg { color: var(--success); }
   .label-final { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); }
   .label-lines li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: var(--space-8); }
-  .label-report p { margin: 0; }
-  .label-report > * { display: grid; gap: var(--space-12); }
-  .label-rules p { margin: 0; white-space: pre-wrap; }
+  .label-sheet { display: grid; gap: var(--space-12); }
+  .label-report p, .label-room p { margin: 0; }
+    .label-rules p { margin: 0; white-space: pre-wrap; }
   :root[dir="rtl"] .label-flip { transform: scaleX(-1); }
 
   @media (max-width: 900px) {
     .label-work { grid-template-columns: minmax(0, 1fr); }
     .label-keys { display: none; }
     .label-text { max-block-size: 45vh; padding: var(--space-16); }
-    .label-frame img, .label-frame video { max-block-size: 48vh; }
-    .label-drawing { block-size: 48vh; }
+    .label-stage { --label-tallest: 46vh; }
+    .label-title progress { display: none; }
+    .label-head { gap: 0 var(--space-12); }
   }
 }

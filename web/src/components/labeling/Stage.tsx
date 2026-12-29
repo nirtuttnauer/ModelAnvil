@@ -15,6 +15,9 @@ export type StageProps = {
 const withBoxes = (marks: Mark[]) => marks.map((mark, index) => ({ mark, index })).filter(one => one.mark.w !== undefined);
 const change = (marks: Mark[], index: number, fresh: Partial<Mark>) => marks.map((mark, at) => at === index ? { ...mark, ...fresh } : mark);
 
+/** A small picture grows to a size that is easy to mark, up to four times its own, and always fits the screen. */
+const filling = (natural: [number, number] | null) => natural?.[1] ? { inlineSize: `min(100%, ${natural[0] * 4}px, calc(var(--label-tallest) * ${natural[0] / natural[1]}))` } : undefined;
+
 /** The item itself, at a size to work on. */
 export function Stage(props: StageProps) {
   const { item } = props;
@@ -67,15 +70,15 @@ function TextStage({ item, labels, label, marks, selected, readOnly, marking, on
 }
 
 function ImageStage({ item, labels, label, marks, selected, readOnly, marking, onMarks, onSelect, onSize, pick }: StageProps) {
-  const [zoom, setZoom] = useState(1), [broken, setBroken] = useState(false);
+  const [zoom, setZoom] = useState(1), [natural, setNatural] = useState<[number, number] | null>(null), [broken, setBroken] = useState(false);
   pick.current = null;
   const add = (box: Box) => { onMarks([...marks, { ...box, label }]); onSelect(marks.length); };
   if (broken) return <p role="alert">{t('label.cantShow')}</p>;
   return <div className="label-picture">
     <div className="label-scroll" tabIndex={0} role="group" aria-label={t('label.theItem')}>
-      <div className="label-frame" data-zoomed={zoom > 1 || undefined} style={zoom > 1 ? { inlineSize: `${zoom * 100}%` } : undefined}>
+      <div className="label-frame" data-zoomed={zoom > 1 || undefined} style={zoom > 1 ? { inlineSize: `${zoom * 100}%` } : filling(natural)}>
         <img src={item.media ?? ''} alt={item.name || t('label.itemNumber', { number: item.number })} draggable={false}
-          onError={() => setBroken(true)} onLoad={event => onSize?.([event.currentTarget.naturalWidth, event.currentTarget.naturalHeight])} />
+          onError={() => setBroken(true)} onLoad={event => { const real: [number, number] = [event.currentTarget.naturalWidth, event.currentTarget.naturalHeight]; setNatural(real); onSize?.(real); }} />
         {marking && <BoxLayer marks={withBoxes(marks)} labels={labels} label={label} selected={selected} readOnly={readOnly} onSelect={onSelect}
           onDraw={add} onChange={(index, box) => onMarks(change(marks, index, box))} />}
       </div>
@@ -141,7 +144,7 @@ function DrawingStage({ item, labels, label, marks, selected, readOnly, marking,
   const outline = (part: number, extra: object, name?: string) => places[part] && <span key={part} className="label-box" {...extra} style={placed(places[part])}>
     {name && <span className="label-box-name">{name}</span>}</span>;
   return <div className="label-picture">
-    <div className="label-drawing" dir="ltr" data-active={active || undefined} tabIndex={0} role="group" onKeyDown={keys}
+    <div className="label-drawing" dir="ltr" style={drawing?.viewBox.baseVal?.height ? { aspectRatio: drawing.viewBox.baseVal.width / drawing.viewBox.baseVal.height } : undefined} data-active={active || undefined} tabIndex={0} role="group" onKeyDown={keys}
       aria-label={active ? t('label.partKeys', { part: over || 1, count }) : item.name || t('label.theItem')}>
       <div ref={host} className="label-drawing-host" onPointerMove={event => { if (active) setOver(target(event)); }} onPointerLeave={() => setOver(0)} onClick={event => toggle(target(event))} />
       <div className="label-boxes" data-readonly aria-hidden="true">
@@ -186,7 +189,7 @@ function useWave(address: string | null, enabled: boolean): number[] {
 /** Video and sound: a label key starts a mark at this moment and the same key ends it. On video a box can be drawn on the frame. */
 function TimeStage({ item, labels, label, marks, selected, readOnly, marking, onMarks, onSelect, onSize, pick }: StageProps) {
   const player = useRef<HTMLVideoElement>(null);
-  const [now, setNow] = useState(0), [length, setLength] = useState(0), [playing, setPlaying] = useState(false), [broken, setBroken] = useState(false);
+  const [now, setNow] = useState(0), [length, setLength] = useState(0), [playing, setPlaying] = useState(false), [natural, setNatural] = useState<[number, number] | null>(null), [broken, setBroken] = useState(false);
   const [started, setStarted] = useState<{ label: string; from: number } | null>(null);
   const wave = useWave(item.media, item.kind === 'audio'), active = marking && !readOnly;
   useEffect(() => {
@@ -215,14 +218,14 @@ function TimeStage({ item, labels, label, marks, selected, readOnly, marking, on
   }, [toggle]);
   const share = (at: number) => `${length ? Math.min(100, at / length * 100) : 0}%`;
   const chosen = marks[selected], shown = withBoxes(marks).filter(one => one.mark.from! - 0.3 <= now && one.mark.to! + 0.3 >= now);
-  const measure = () => { const it = player.current!; if (Number.isFinite(it.duration)) setLength(it.duration); if (it.videoWidth) onSize?.([it.videoWidth, it.videoHeight]); };
+  const measure = () => { const it = player.current!; if (Number.isFinite(it.duration)) setLength(it.duration); if (it.videoWidth) { setNatural([it.videoWidth, it.videoHeight]); onSize?.([it.videoWidth, it.videoHeight]); } };
   const media = {
     ref: player, src: item.media ?? '', preload: 'metadata', onPlay: () => setPlaying(true), onPause: () => { setPlaying(false); setNow(player.current?.currentTime ?? 0); },
     onLoadedMetadata: measure, onDurationChange: measure, onSeeked: () => setNow(player.current?.currentTime ?? 0), onError: () => setBroken(true),
   };
   if (broken) return <p role="alert">{t('label.cantPlay')}</p>;
   return <div className="label-picture">
-    {item.kind === 'video' ? <div className="label-frame">
+    {item.kind === 'video' ? <div className="label-frame" style={filling(natural)}>
       <video {...media} playsInline aria-label={item.name || t('label.theItem')} />
       {(active || shown.length > 0) && <BoxLayer marks={shown} labels={labels} label={label} selected={selected} readOnly={!active} onSelect={onSelect}
         onDraw={box => { player.current?.pause(); const at = moment(); onMarks([...marks, { from: at, to: at, ...box, label }]); onSelect(marks.length); }}
@@ -243,10 +246,8 @@ function TimeStage({ item, labels, label, marks, selected, readOnly, marking, on
       </div>
       <output>{clock(now)} / {clock(length)}</output>
     </div>
-    {active && <div className="label-tools">
-      <span role="status">{started ? t('label.markRunning', { label: started.label, time: clock(started.from) }) : t(item.kind === 'video' ? 'label.videoHow' : 'label.audioHow')}</span>
-      {chosen && !started && <><Button type="button" size="sm" variant="quiet" onClick={() => onMarks(change(marks, selected, { from: Math.min(moment(), chosen.to!) }))}>{t('label.startsHere')}</Button>
-        <Button type="button" size="sm" variant="quiet" onClick={() => onMarks(change(marks, selected, { to: Math.max(moment(), chosen.from!) }))}>{t('label.endsHere')}</Button></>}
-    </div>}
+    {active && <p className="label-hint" role="status">{started ? t('label.markRunning', { label: started.label, time: clock(started.from) }) : t(item.kind === 'video' ? 'label.videoHow' : 'label.audioHow')}</p>}
+    {active && chosen && !started && <div className="label-tools"><Button type="button" size="sm" variant="quiet" onClick={() => onMarks(change(marks, selected, { from: Math.min(moment(), chosen.to!) }))}>{t('label.startsHere')}</Button>
+        <Button type="button" size="sm" variant="quiet" onClick={() => onMarks(change(marks, selected, { to: Math.max(moment(), chosen.from!) }))}>{t('label.endsHere')}</Button></div>}
   </div>;
 }

@@ -78,11 +78,11 @@ class RoomSerializer(serializers.ModelSerializer):
 def brief(item: LabelItem) -> dict[str, Any]:
     return {"item_id": item.item_id, "number": item.number, "kind": item.kind, "name": item.name, "state": item.state,
             "text": item.text[:140] if item.kind == LabelItem.Kind.TEXT else "",
-            "media": _address(item) if item.kind == LabelItem.Kind.IMAGE else None, "people": getattr(item, "given", None)}
+            "media": _address(item) if item.kind not in (LabelItem.Kind.TEXT, LabelItem.Kind.AUDIO) else None, "people": getattr(item, "given", None)}
 
 
 def _address(item: LabelItem) -> str | None:
-    return f"/api/v1/labeling-media/{media.ticket(item)}/" if item.artifact_id else None
+    return f"/api/v1/labeling-media/{media.ticket(item)}/" if item.artifact_id or item.kind == LabelItem.Kind.SVG else None
 
 
 def shown(item: LabelItem, me: rooms.Person) -> dict[str, Any]:
@@ -301,6 +301,12 @@ class LabelMedia(APIView):
         item = media.item_for(ticket)
         if item is None:
             raise NotFound()
+        if item.kind == LabelItem.Kind.SVG:  # kept as the cleaned text, never as the file that was uploaded
+            response = HttpResponse(item.text, content_type="image/svg+xml; charset=utf-8")
+            response["Cache-Control"] = "private, max-age=3600"
+            response["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; img-src data:; sandbox"
+            response["X-Content-Type-Options"] = "nosniff"
+            return response
         file = item.artifact
         size = file.byte_size
         try:

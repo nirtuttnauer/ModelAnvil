@@ -26,7 +26,7 @@ export function ItemsView({ token, room, show, onShow, tick, onOpen }: { token: 
     {error && <Notice tone="error" role="alert">{error}</Notice>}
     {rows?.length === 0 && <EmptyState kind="annotations" title={t(`label.none.${show}`)} />}
     <ul className="label-grid">{rows?.map(row => { const Icon = ICONS[row.kind]; return <li key={row.item_id}><button type="button" className="label-tile" onClick={() => onOpen(row)}>
-      {row.media ? <img src={row.media} alt="" loading="lazy" /> : row.kind === 'text' ? <span className="label-tile-text" dir="auto">{row.text}</span> : <span className="label-tile-icon"><Icon size={28} aria-hidden="true" /></span>}
+      {row.media && row.kind === 'video' ? <video src={`${row.media}#t=0.1`} preload="metadata" muted playsInline tabIndex={-1} aria-hidden="true" /> : row.media ? <img src={row.media} alt="" loading="lazy" data-kind={row.kind} /> : row.kind === 'text' ? <span className="label-tile-text" dir="auto">{row.text}</span> : <span className="label-tile-icon"><Icon size={28} aria-hidden="true" /></span>}
       <span className="label-tile-foot"><span>{row.number}{row.kind !== 'text' && row.name ? ` · ${row.name}` : ''}</span><Badge tone={TONES[row.state]}>{t(`label.state.${row.state}`)}</Badge></span></button></li>; })}</ul>
     {rows && rows.length < count && <Button type="button" onClick={() => setPages(value => value + 1)}>{t('label.more', { count: count - rows.length })}</Button>}
   </div>;
@@ -51,14 +51,14 @@ export function ReportView({ token, room, tick, mayChange }: { token: string; ro
       <Stat label={t('label.matchRate')} value={report.compared ? share(report.matched, report.compared) : t('label.noneYet')} hint={t('label.matchRateHint')} />
       <Stat label={t('label.toTalk')} value={room.progress.talk} tone={room.progress.talk ? 'caution' : 'neutral'} />
     </StatRow>}
-    {!!report?.mixed_up.length && <Card padded><h3>{t('label.mixedUp')}</h3><ul className="label-lines">{report.mixed_up.map(pair => <li key={pair.labels.join()}>
+    {!!report?.mixed_up.length && <Card padded className="label-sheet"><h3>{t('label.mixedUp')}</h3><ul className="label-lines">{report.mixed_up.map(pair => <li key={pair.labels.join()}>
       <span className="label-chips">{pair.labels.map(label => <span key={label} className="label-chip" data-slot={slotOf(room.labels, label)}>{label}</span>)}</span><span>{tp('label.times', pair.times)}</span></li>)}</ul>
       <p>{t('label.mixedUpHint')}</p></Card>}
-    {!!report?.people.length && <Card padded><h3>{t('label.team')}</h3><ul className="label-lines">{report.people.map(one => <li key={one.name}><strong>{one.name}</strong>
+    {!!report?.people.length && <Card padded className="label-sheet"><h3>{t('label.team')}</h3><ul className="label-lines">{report.people.map(one => <li key={one.name}><strong>{one.name}</strong>
       <span>{tp('label.answers', one.answers)}{one.compared > 0 && ` · ${t('label.matched', { share: share(one.matched, one.compared) })}`}</span></li>)}</ul></Card>}
-    {settled > 0 && room.tool !== 'write' && report && <Card padded><h3>{t('label.labels')}</h3><ul className="label-lines">{report.labels.map(one => <li key={one.label}>
+    {settled > 0 && room.tool !== 'write' && report && <Card padded className="label-sheet"><h3>{t('label.labels')}</h3><ul className="label-lines">{report.labels.map(one => <li key={one.label}>
       <span className="label-chip" data-slot={slotOf(room.labels, one.label)}>{one.label}</span><span>{one.items}</span></li>)}</ul></Card>}
-    <Card padded><h3>{t('label.takeOut')}</h3><p>{settled ? tp('label.takeOutCount', settled) : t('label.takeOutNone')}</p>
+    <Card padded className="label-sheet"><h3>{t('label.takeOut')}</h3><p>{settled ? tp('label.takeOutCount', settled) : t('label.takeOutNone')}</p>
       <div className="label-actions">
         {!room.trainable && mayChange && <Button type="button" variant="primary" disabled={busy} onClick={() => run(async () => { const made = await makeExamples(token, room.room_id); setSaved(tp('label.examplesSaved', made.rows, { name: made.name })); })}><Sparkles size={16} aria-hidden="true" />{t('label.toExamples')}</Button>}
         {(['jsonl', 'csv', ...(room.tool === 'mark' ? ['coco' as const] : [])] as const).map(kind => <Button key={kind} type="button" disabled={busy || !settled} onClick={() => run(() => saveLabels(token, room, kind))}><Download size={16} aria-hidden="true" />{t(`label.file.${kind}`)}</Button>)}

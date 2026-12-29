@@ -10,6 +10,7 @@ import time
 from typing import BinaryIO, Iterator
 
 from django.core import signing
+from django.db.models import Q
 
 from modelanvil.labeling.models import LabelItem
 
@@ -29,7 +30,8 @@ def item_for(value: str) -> LabelItem | None:
             return None
     except (signing.BadSignature, ValueError):
         return None
-    return LabelItem.all_objects.select_related("artifact").filter(item_id=item_id, artifact__isnull=False, artifact__state="committed").first()
+    has_bytes = Q(artifact__state="committed") | Q(kind=LabelItem.Kind.SVG)
+    return LabelItem.all_objects.select_related("artifact").filter(has_bytes, item_id=item_id).first()
 
 
 def wanted(header: str, size: int) -> tuple[int, int] | None:

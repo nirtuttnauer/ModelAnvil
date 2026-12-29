@@ -144,6 +144,17 @@ class RoomTests(TestCase):
         self.assertEqual(self.ok(self.upload(url, ("b.csv", b"text,note\nfirst,second\n"), column="note"), 201)["column"], "note")
         self.assertEqual([item["text"] for item in self.items(url)], ["שלום לכולם", "second"])
 
+    def test_a_drawing_shows_as_a_small_picture_of_its_cleaned_text(self):
+        url = self.room()
+        self.ok(self.upload(url, ("logo.svg", SVG.replace(b"<g>", b"<script>alert(1)</script><g>")), ("a.txt", b"hello")), 201)
+        drawing, text = self.items(url)
+        self.assertIsNone(text["media"])
+        seen = APIClient().get(drawing["media"])
+        self.assertEqual((seen.status_code, seen["Content-Type"]), (200, "image/svg+xml; charset=utf-8"))
+        self.assertNotIn(b"script", seen.content)
+        self.assertIn("sandbox", seen["Content-Security-Policy"])
+        self.assertEqual(seen["X-Content-Type-Options"], "nosniff")
+
     def test_media_opens_by_a_signed_address_and_in_parts(self):
         url = self.room()
         self.ok(self.upload(url, ("clip.mp4", MP4)), 201)

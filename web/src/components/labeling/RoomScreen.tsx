@@ -44,6 +44,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
     // Teammates on the same item share pointers, so the address says which one this is.
     window.location.replace(`#label/${id}${fresh ? `/${fresh.number}` : ''}`);
   }, [id]);
+  const closeAdded = useCallback(() => setAdded(null), []);
   const run = useCallback(async (work: () => Promise<void>) => {
     setBusy(true); setError('');
     try { await work(); } catch (e) { if (alive.current) setError(errorMessage(e)); } finally { if (alive.current) setBusy(false); }
@@ -95,8 +96,12 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
       timer = setTimeout(() => {
         timer = null; setTick(value => value + 1);
         (async () => {
-          if (now.current.joined) await here();
-          else {
+          if (now.current.joined) {
+            await here();
+            // A new rule or label reaches the round too. Where the round stands comes from "here" alone.
+            const { together: _, ...fresh } = await loadRoom(token, id);
+            if (alive.current) setRoom(value => value && { ...value, ...fresh });
+          } else {
             const fresh = await loadRoom(token, id), current = now.current.item;
             if (!alive.current) return;
             setRoom(fresh);
@@ -182,6 +187,18 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
   const isSettled = item?.state === 'agreed' || item?.state === 'decided';
   const dirty = !!item && JSON.stringify(draft) !== JSON.stringify(item.mine ?? emptyAnswer(room.tool));
 
+  // While the team talks, what everyone said comes first and the buttons to change an answer come after it.
+  const talking = joined && round?.phase === 'talk';
+  const teamSaid = item && !hidden && item.answers.length > 0 && (seen ? <Card padded className="label-others"><h3>{t(isSettled ? 'label.teamAnswer' : 'label.whatTeamSaid')}</h3>
+          {isSettled && item.final && <p className="label-final"><Check size={16} aria-hidden="true" /><AnswerText answer={item.final} room={room} item={item} />{item.settled_by && <small>{t('label.decidedBy', { name: item.settled_by })}</small>}</p>}
+          {(item.answers.length > 1 || !item.mine) && <ul>{(isSettled ? item.answers : peers).map(one => <li key={one.person}><LiveAvatar peer={{ user: one.person, name: one.name }} size="sm" /><div><strong>{one.name}</strong>
+            {one.value && <AnswerText answer={one.value} room={room} item={item} />}
+            <div className="label-actions">{marking && one.value?.marks && <Button type="button" size="sm" variant="quiet" aria-pressed={looking === one.person} onClick={() => setLooking(looking === one.person ? '' : one.person)}>{t('label.lookAt')}</Button>}
+              {mayLabel && item.state === 'talk' && one.value && !one.value.unsure && <Button type="button" size="sm" disabled={busy} onClick={() => void settle(one.value!)}>{t('label.useThis')}</Button>}</div></div></li>)}</ul>}
+          {mayLabel && item.state === 'talk' && dirty && ready(draft) && !draft.unsure && !theirs && <Button type="button" size="sm" disabled={busy} onClick={() => void settle(draft)}>{t('label.useMine')}</Button>}
+          {mayLabel && item.state === 'decided' && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void run(async () => { setItem(await undecide(token, item.item_id)); await refreshRoom(); })}>{t('label.undecide')}</Button>}
+        </Card> : <p className="label-hint">{t('label.hiddenUntil', { names: item.answers.map(one => one.name).join(', ') })}</p>);
+
   return <div className="label-room">
     <header className="label-head">
       <div className="label-title"><LinkButton href="#label" variant="quiet" size="sm">{t('label.allRooms')}</LinkButton><h2 dir="auto">{room.name}</h2>
@@ -197,7 +214,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
       { value: 'items', label: <>{t('label.view.items')}{talk > 0 && <Badge tone="caution">{tp('label.talkCount', talk)}</Badge>}</> }, { value: 'report', label: t('label.view.report') },
       ...(mayChange ? [{ value: 'settings' as const, label: t('label.view.settings') }] : [])]} />
     {error && <Notice tone="error" role="alert">{error}</Notice>}
-    {added && <AddedNotice added={added} onClose={() => setAdded(null)} />}
+    {added && <AddedNotice added={added} onClose={closeAdded} />}
     {adding && <Notice role="status">{adding}</Notice>}
     {round && !joined && mayLabel && <Notice tone="info">{t('label.roundOn', { name: round.leader })}</Notice>}
 
@@ -221,9 +238,10 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
       </div>
       <div className="label-side">
         {joined && round && <Card padded className="label-round"><h3>{t(round.phase === 'answer' ? 'label.everyoneAnswers' : isSettled ? 'label.youAgree' : 'label.timeToTalk')}</h3>
-          <ul className="label-present">{round.people.map(one => <li key={one.id}><LiveAvatar peer={{ user: one.id, name: one.name }} size="sm" /><span>{one.name}</span>{one.answered && <Check size={16} role="img" aria-label={t('label.answered')} />}</li>)}</ul>
+          {!talking && <ul className="label-present">{round.people.map(one => <li key={one.id}><LiveAvatar peer={{ user: one.id, name: one.name }} size="sm" /><span>{one.name}</span>{one.answered && <Check size={16} role="img" aria-label={t('label.answered')} />}</li>)}</ul>}
           <div className="label-actions">{round.phase === 'answer' ? round.people.some(one => one.answered) && <Button type="button" size="sm" disabled={busy} onClick={() => void step('show')}>{t('label.showNow')}</Button>
-            : <Button type="button" variant="primary" disabled={busy} onClick={() => void step('next')}>{t(isSettled ? 'label.nextItem' : 'label.leaveItem')}</Button>}</div></Card>}
+            : <Button type="button" size={isSettled ? undefined : 'sm'} variant={isSettled ? 'primary' : 'secondary'} disabled={busy} onClick={() => void step('next')}>{t(isSettled ? 'label.nextItem' : 'label.leaveItem')}</Button>}</div></Card>}
+        {talking && teamSaid}
         {mayLabel && <Card padded className="label-answer" aria-label={t('label.yourAnswer')}>
           <AnswerPanel room={room} item={item} draft={draft} label={label} selected={selected} disabled={busy && room.tool === 'write'} onPick={choose} onDraft={setDraft} onSelect={setSelected} onSubmit={() => submit(draft)} />
           <div className="label-actions">
@@ -236,15 +254,7 @@ export function RoomScreen({ token, id, justAdded }: { token: string; id: string
           <p className="label-hint label-keys">{t(room.tool === 'write' ? 'label.keysWrite' : room.tool === 'mark' ? 'label.keysMark' : room.several ? 'label.keysSeveral' : 'label.keysChoose')}</p>
         </Card>}
         <p className="label-said" role="status">{said}</p>
-        {!hidden && item.answers.length > 0 && (seen ? <Card padded className="label-others"><h3>{t(isSettled ? 'label.teamAnswer' : 'label.whatTeamSaid')}</h3>
-          {isSettled && item.final && <p className="label-final"><Check size={16} aria-hidden="true" /><AnswerText answer={item.final} room={room} item={item} />{item.settled_by && <small>{t('label.decidedBy', { name: item.settled_by })}</small>}</p>}
-          {(item.answers.length > 1 || !item.mine) && <ul>{(isSettled ? item.answers : peers).map(one => <li key={one.person}><LiveAvatar peer={{ user: one.person, name: one.name }} size="sm" /><div><strong>{one.name}</strong>
-            {one.value && <AnswerText answer={one.value} room={room} item={item} />}
-            <div className="label-actions">{marking && one.value?.marks && <Button type="button" size="sm" variant="quiet" aria-pressed={looking === one.person} onClick={() => setLooking(looking === one.person ? '' : one.person)}>{t('label.lookAt')}</Button>}
-              {mayLabel && item.state === 'talk' && one.value && !one.value.unsure && <Button type="button" size="sm" disabled={busy} onClick={() => void settle(one.value!)}>{t('label.useThis')}</Button>}</div></div></li>)}</ul>}
-          {mayLabel && item.state === 'talk' && dirty && ready(draft) && !draft.unsure && !theirs && <Button type="button" size="sm" disabled={busy} onClick={() => void settle(draft)}>{t('label.useMine')}</Button>}
-          {mayLabel && item.state === 'decided' && <Button type="button" size="sm" variant="quiet" disabled={busy} onClick={() => void run(async () => { setItem(await undecide(token, item.item_id)); await refreshRoom(); })}>{t('label.undecide')}</Button>}
-        </Card> : <p className="label-hint">{t('label.hiddenUntil', { names: item.answers.map(one => one.name).join(', ') })}</p>)}
+        {!talking && teamSaid}
         {seen && <Card padded className="label-comments"><h3><MessageSquare size={16} aria-hidden="true" />{t('label.talkTitle')}</h3>
           {item.comments.length > 0 && <ul>{item.comments.map(one => <li key={one.comment_id}><strong>{one.name}</strong> <span dir="auto">{one.text}</span></li>)}</ul>}
           {mayLabel && <form onSubmit={event => { event.preventDefault(); if (remark.trim()) void run(async () => { setItem(await comment(token, item.item_id, remark.trim(), asRule)); setRemark(''); setAsRule(false); await refreshRoom(); }); }}>
