@@ -8,14 +8,13 @@ from __future__ import annotations
 
 import hashlib
 import json
-import math
 import re
 import unicodedata
 from collections import Counter
 
-from modelanvil.builds.teacher import NEAR_COPY, overlap, same_words, words_in
 from modelanvil.core.decision_report import DECISIVE_CASES
 from modelanvil.data import row_sources
+from modelanvil.data.copies import Copies
 from modelanvil.data.dataset_health import DOMINANT_LABEL_SHARE, RARE_LABEL_COUNT
 from modelanvil.data.detection import privacy_flags
 from modelanvil.runners.model_spec import MAX_LABELS, MESSAGE_ROOM, TEST_COUNTS
@@ -171,26 +170,14 @@ def contradictions(rows):
 def without_copies(rows):
     """``(kept, copies)``: the first of each set of near-copies stays, and rows of the version's own test split go first.
 
-    No two kept rows are near-copies, so whatever the split, a copy never sits on both sides."""
-    kept, copies, exact = [], [], {}
-    words = {row['row']: words_in(row['input']) for row in rows}
-    common = Counter(word for found in words.values() for word in found)
-    # Two messages this alike must share one of their few rarest words, so only rows listed under those are compared.
-    by_rare_word = {}
+    No two kept rows are copies by the rule in ``modelanvil.data.copies``, so whatever the split, a copy never sits on both sides."""
+    kept, copies, known = [], [], Copies(row['input'] for row in rows)
     for row in sorted(rows, key=lambda item: not item['reserved']):
-        mine, key = words[row['row']], _message_key(row['input'])
-        rare = sorted(mine, key=lambda word: (common[word], word))[:len(mine) - math.ceil(NEAR_COPY * len(mine)) + 1]
-        twin = exact.get(key)
-        if twin is None:
-            near = {other['row']: other for word in rare for other in by_rare_word.get(word, ())}
-            twin = next((near[number] for number in sorted(near) if overlap(mine, words[number]) >= NEAR_COPY), None)
-        if twin is not None:
-            copies.append({**row, 'copy_of': twin['row']})
-            continue
-        exact[key] = row
-        kept.append(row)
-        for word in rare:
-            by_rare_word.setdefault(word, []).append(row)
+        if twin := known.find(row['input']):
+            copies.append({**row, 'copy_of': twin[1]['row']})
+        else:
+            known.add(row['input'], row)
+            kept.append(row)
     return sorted(kept, key=lambda item: item['row']), sorted(copies, key=lambda item: item['row'])
 
 
@@ -268,13 +255,10 @@ def split_rows(rows, wanted=DECISIVE_CASES, seed=SEED, by_label=True):
 
 def repeating(rows, cases):
     """The numbers of the rows that ask the same as one of these test messages, or nearly the same."""
-    words = [words_in(case) for case in cases]
-    found = set()
-    for row in rows:
-        mine = words_in(row['input'])
-        if any(same_words(row['input'], case) for case in cases) or any(overlap(mine, other) >= NEAR_COPY for other in words):
-            found.add(row['row'])
-    return found
+    known = Copies([*cases, *(row['input'] for row in rows)])
+    for case in cases:
+        known.add(case)
+    return {row['row'] for row in rows if known.find(row['input'])}
 
 
 def beside_test(rows, asked):
@@ -403,7 +387,7 @@ def checks(seen, spec):
             ('unknown_label', 'with an answer that is not one of the labels. The build leaves them out.'),
             ('too_long', 'too long for training here' + ('' if seen['length_measured'] else ' (an estimate)') + '. The build leaves them out.'),
             ('conversation', 'with several turns. A build learns from one message and one answer, so it leaves them out.'),
-            ('copy', 'repeating or nearly repeating an earlier row. The build keeps the first of each, so no copy is both learned and tested.')):
+            ('copy', 'repeating or nearly repeating an earlier row. Another greeting or ending does not make a row new. The build keeps the first of each, so no copy is both learned and tested.')):
         if hit := dropped.get(code):
             found.append(_check(code, 'warning', f'{_plural(len(hit), "row")} {text}', hit, action=_exclude(hit)))
             if code == 'copy':
