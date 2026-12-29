@@ -9,7 +9,7 @@ from modelanvil.core.tenancy import reset_context
 from modelanvil.identity.models import Tenant, Team, Project, ApiKey, Role, generate_api_key
 from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion, EvaluationSuite, EvaluationSuiteVersion
 from modelanvil.annotation.models import ApplicationFeedback, AnnotationRecord, CumulativeSnapshot, AnnotationTask
-from modelanvil.api.resource_inspection import prepared_manifest
+from modelanvil.data.prepared import prepared_manifest
 from modelanvil.artifacts.models import Artifact
 from modelanvil.artifacts.storage import artifact_storage_backend
 

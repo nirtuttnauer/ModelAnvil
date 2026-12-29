@@ -156,7 +156,7 @@ def wanted_fixes(model, base):
 
 def rows_behind(build):
     """``(dataset version, its rows)`` that a finished build was trained on."""
-    from modelanvil.api.resource_inspection import prepared_manifest
+    from modelanvil.data.prepared import prepared_manifest
     from modelanvil.artifacts.models import DatasetRevision
     revision = DatasetRevision.all_objects.filter(pk=build.dataset_revision, tenant_id=build.tenant_id).select_related('manifest_artifact').first()
     try:
