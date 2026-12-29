@@ -39,12 +39,13 @@ def _constant(value):
     raise ValueError("Nonfinite JSON.")
 
 
-def extract_source(raw, *, source_format, text_field="text", group_field=None):
+def extract_source(raw, *, source_format, text_field="text", group_field=None, split_records=False):
     """CSV/JSON require explicit string text. DOCX reads main-body paragraphs.
 
-    Without a group field, CSV and JSON records are independent examples: each is its
-    own split group, and records with the same text share one. The paragraphs or pages of
-    a document belong together, so a whole document is one group.
+    Without a group field the whole source is one protected split group. Recipes rely on
+    that: one protected row keeps its whole file away from a generating model. With
+    ``split_records``, CSV and JSON records are independent examples instead: each is its
+    own group, and records with the same text share one. A document is always one group.
     """
     if source_format not in MEDIA_TYPES or not isinstance(raw, bytes) or not 0 < len(raw) <= MAX_BYTES:
         raise ValueError("Unsupported or oversized source.")
@@ -78,7 +79,7 @@ def extract_source(raw, *, source_format, text_field="text", group_field=None):
         text = record.get(text_field)
         if group_field:
             group = record.get(group_field)
-        elif source_format in ("csv", "json") and isinstance(text, str):
+        elif split_records and source_format in ("csv", "json") and isinstance(text, str):
             group = "content:" + hashlib.sha256(" ".join(text.casefold().split()).encode("utf-8")).hexdigest()
         else:
             group = f"source-sha256:{digest}"

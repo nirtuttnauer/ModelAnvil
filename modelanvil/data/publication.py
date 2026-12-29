@@ -80,7 +80,7 @@ def _read_verified_input(artifact, backend):
 
 def _keep_a_lone_group_for_training(prepared):
     """One group can't be divided. Chance used to send some whole files to the test, which left nothing to train on."""
-    if prepared["source_group_count"] == 1:
+    if prepared["source_group_count"] == 1 and not prepared["split_manifest"]["train"]:
         prepared["split_manifest"] = {"train": [row["sample_id"] for row in prepared["rows"]], "validation": [], "test": []}
         prepared["recipe"]["lone_group"] = "train"
 
@@ -102,7 +102,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
         from modelanvil.data.training_import import training_records, allocate_training_splits, training_mapping
         mapping = training_mapping(source_mapping)
         documents = training_records(raw, mapping) if source_format == "training" else _documents(raw) if source_format == "jsonl" else extract_source(raw,
-            source_format=source_format, text_field=text_field, group_field=group_field)
+            source_format=source_format, text_field=text_field, group_field=group_field, split_records=True)
         prepared = prepare_envelopes(documents, split_seed=split_seed,
             validation_percent=validation_percent, test_percent=test_percent, max_rows=MAX_ROWS,
             detect=detect, dedup=dedup, protected=protected,
@@ -123,7 +123,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
             if "report" in sources:
                 prepared["source_preparation_report"] = sources["report"]
                 prepared["source_dropped"] = sources["dropped"]
-        if source_format not in ("jsonl", "training"):
+        if source_format != "training":
             _keep_a_lone_group_for_training(prepared)
         if source_format != "jsonl":
             prepared["recipe"]["extraction"] = {"version": "modelanvil.training-records.v1" if source_format == "training" else VERSION, "source_format": source_format,
@@ -134,7 +134,7 @@ def prepare_source(raw, *, split_seed="0", validation_percent=10, test_percent=1
                 prepared["recipe"]["extraction"]["grouping"] = "record_text"
             if source_format == "pdf":
                 prepared["recipe"]["extraction"]["pdf_parser"] = f"pypdf=={PDF_VERSION}"
-        if source_format != "jsonl" or chunk_characters is not None:
+        if source_format != "jsonl" or chunk_characters is not None or "lone_group" in prepared["recipe"]:
             prepared["recipe_digest"] = hashlib.sha256(json.dumps(prepared["recipe"], sort_keys=True,
                 separators=(",", ":"), ensure_ascii=False, allow_nan=False).encode("utf-8")).hexdigest()
         row_sources.settle(prepared["rows"])
