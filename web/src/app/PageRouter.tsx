@@ -150,7 +150,6 @@ export function PageRouter({
       <GetStartedPage
         key={scopeKey}
         token={token}
-        refreshKey={pageRefreshKey}
         onNavigate={(page) => onNavigate(page as Page)}
       />
     );

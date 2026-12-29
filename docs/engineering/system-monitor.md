@@ -1,6 +1,6 @@
 # System monitor
 
-The header shows live CPU, memory and GPU memory use for the computer running the ModelAnvil API, and the panel adds artifact disk space, load average and per-GPU detail. It refreshes every 5 seconds while the tab is visible.
+The header shows live CPU, memory and GPU memory use for the computer running the ModelAnvil API, and the panel adds artifact disk space, load average and per-GPU detail. The panel refreshes every 5 seconds and the figures in the header every 15, while the tab is visible.
 
 - Endpoint: `GET /api/v1/system/resources/` (engineer role or higher). Responses are cached on the server for 2 seconds, so several open tabs cost one probe.
 - CPU and memory come from `/proc` on Linux and `sysctl`/`vm_stat`/`ps` on macOS. Disk is the volume holding `MODELANVIL_ARTIFACT_ROOT`.
