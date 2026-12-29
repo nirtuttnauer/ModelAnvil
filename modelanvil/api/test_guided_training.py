@@ -286,6 +286,93 @@ class ManagedHostTests(TestCase):
                     prepare_resources(Tenant.objects.create(slug='other', name='Other').pk, project.pk)
 
 
+@override_settings(ALLOWED_HOSTS=['testserver'], MODELANVIL_PUBLIC_MODEL_DOWNLOADS=False, MODELANVIL_ASK_MODEL_DOWNLOADS=True,
+                   MODELANVIL_OFFLINE=False, MODELANVIL_DESKTOP=False)
+class StarterModelTests(TestCase):
+    """The starter model comes from the internet, so the owner says yes first. Until then the service waits and the page asks."""
+    path = '/api/v1/fine-tuning/starter-model/'
+
+    def client_for(self, role, slug='mine'):
+        from modelanvil.identity.models import generate_api_key
+        tenant, _ = Tenant.objects.get_or_create(slug=slug, defaults={'name': slug})
+        secret, hashed = generate_api_key()
+        ApiKey.objects.create(tenant=tenant, name=f'{slug} {role}', role=role, secret_hash=hashed)
+        client = APIClient(); client.credentials(HTTP_AUTHORIZATION=f'Bearer {secret}')
+        return client
+
+    def waiting(self, **values):
+        return LocalTrainingHost.objects.create(**{'status': 'needs_model', 'device': 'mps:0', 'memory_bytes': 32 * 1024**3,
+            'build_digest': hf_runtime.build_digest(), 'last_heartbeat_at': timezone.now(), **values})
+
+    def test_the_owner_sees_what_is_downloaded_and_allows_it_once(self):
+        from modelanvil.core.models import AuditEvent
+        from modelanvil.core.privacy import acquisition_scope, require_destination
+        host, owner = self.waiting(), self.client_for(Role.OWNER)
+        compute = owner.get('/api/v1/fine-tuning/options/').data['compute']
+        self.assertFalse(compute['available'])
+        self.assertEqual(compute['starter_model'], {'state': 'needed', 'repo_id': 'HuggingFaceTB/SmolLM2-1.7B-Instruct', 'bytes': 3_422_777_952, 'can_allow': True})
+        with acquisition_scope(None, None, public_provisioning=True), self.assertRaisesRegex(ValueError, 'may not be downloaded yet'):
+            require_destination('https://huggingface.co')
+        for _ in range(2):
+            response = owner.post(self.path, {}, format='json')
+            self.assertEqual((response.status_code, response.data['state']), (202, 'downloading'))
+        host.refresh_from_db()
+        self.assertIsNotNone(host.starter_model_allowed_at)
+        self.assertEqual(AuditEvent.objects.filter(resource_type='starter_model').count(), 1)
+        self.assertEqual(owner.get('/api/v1/fine-tuning/options/').data['compute']['starter_model']['state'], 'downloading')
+        with acquisition_scope(None, None, public_provisioning=True):
+            require_destination('https://huggingface.co')
+            with self.assertRaises(ValueError):
+                require_destination('https://example.com')
+            with override_settings(MODELANVIL_OFFLINE=True), self.assertRaisesRegex(ValueError, 'offline'):
+                require_destination('https://huggingface.co')
+
+    def test_only_the_owner_of_the_installation_can_allow_it(self):
+        self.waiting()
+        engineer = self.client_for(Role.ENGINEER)
+        self.assertFalse(engineer.get('/api/v1/fine-tuning/options/').data['compute']['starter_model']['can_allow'])
+        self.assertEqual(engineer.post(self.path, {}, format='json').status_code, 403)
+        # On a shared server the owner of one workspace does not own the server.
+        owner = self.client_for(Role.OWNER)
+        Tenant.objects.create(slug='another', name='Another')
+        self.assertFalse(owner.get('/api/v1/fine-tuning/options/').data['compute']['starter_model']['can_allow'])
+        self.assertEqual(owner.post(self.path, {}, format='json').status_code, 403)
+        self.assertFalse(LocalTrainingHost.objects.filter(starter_model_allowed_at__isnull=False).exists())
+
+    def test_the_operators_no_and_offline_mode_win_over_the_page(self):
+        self.waiting(starter_model_allowed_at=timezone.now())
+        owner = self.client_for(Role.OWNER)
+        for state, values in (('blocked', {'MODELANVIL_ASK_MODEL_DOWNLOADS': False}), ('offline', {'MODELANVIL_OFFLINE': True})):
+            with self.subTest(state), override_settings(**values):
+                self.assertEqual(owner.get('/api/v1/fine-tuning/options/').data['compute']['starter_model']['state'], state)
+                self.assertEqual(owner.post(self.path, {}, format='json').status_code, 400)
+
+    def test_nothing_is_asked_when_the_service_does_not_wait(self):
+        self.waiting(status='ready')
+        owner = self.client_for(Role.OWNER)
+        self.assertNotIn('starter_model', owner.get('/api/v1/fine-tuning/options/').data['compute'])
+        self.assertEqual(owner.post(self.path, {}, format='json').status_code, 400)
+
+    def test_the_service_waits_for_the_yes_and_then_downloads(self):
+        from modelanvil.runners.management.commands import run_managed_training as service
+        calls = []
+
+        def pause(_seconds):
+            calls.append('waited')
+            if len(calls) == 2:
+                LocalTrainingHost.objects.update(starter_model_allowed_at=timezone.now())
+            if 'downloaded' in calls:
+                raise KeyboardInterrupt
+        with tempfile.TemporaryDirectory() as root, override_settings(MODELANVIL={**settings.MODELANVIL, 'artifact_root': root}), \
+             patch.object(service, 'threading'), patch.object(service.signal, 'signal'), patch.object(service, 'close_old_connections'), \
+             patch.object(hf_runtime, 'require_packages'), patch.object(hf_runtime, 'observed_device', return_value={'device': {'id': 'mps:0'}}), \
+             patch.object(service, 'total_memory_bytes', return_value=16 * 1024**3), patch.object(service, 'starter_model_missing', return_value=True), \
+             patch.object(service, 'verified_model_directory', side_effect=lambda **_: calls.append('downloaded')), patch.object(service.time, 'sleep', side_effect=pause):
+            call_command('run_managed_training', stdout=StringIO())
+        self.assertEqual(calls, ['waited', 'waited', 'downloaded', 'waited'])
+        self.assertEqual(LocalTrainingHost.objects.get().status, 'offline')
+
+
 class ManagedAdmissionTests(TestCase):
     def test_busy_managed_worker_remains_compatible_until_heartbeat_is_stale(self):
         from modelanvil.jobs.models import Worker, WorkerPool

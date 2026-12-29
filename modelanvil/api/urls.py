@@ -178,6 +178,7 @@ urlpatterns = [
     path("desktop/key/", desktop_views.DesktopKey.as_view()),
     path("desktop/workers/", desktop_views.DesktopWorkers.as_view()),
     path("fine-tuning/options/", guided_training.GuidedOptions.as_view()),
+    path("fine-tuning/starter-model/", guided_training.StarterModel.as_view()),
     path("fine-tuning/setup/", guided_training.GuidedSetup.as_view()),
     path("fine-tuning/preview/", guided_training.GuidedPreview.as_view()),
     path("fine-tuning/inspect-source/", guided_training.GuidedSourceInspect.as_view()),

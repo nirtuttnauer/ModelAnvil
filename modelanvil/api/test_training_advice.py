@@ -35,7 +35,7 @@ class TrainingAdviceApiTests(TestCase):
         return {'rows': rows, 'split_manifest': {'train': [f's{i}' for i in range(count)], 'validation': ['held'], 'test': []}}
 
     def test_recommends_from_model_dataset_and_reported_hardware(self):
-        with patch('modelanvil.api.resource_inspection.prepared_manifest', return_value=self.manifest(300)):
+        with patch('modelanvil.data.prepared.prepared_manifest', return_value=self.manifest(300)):
             response = self.client.post(self.url, {'base_model_version': self.version.pk, 'dataset_revision': self.revision.pk,
                 'hardware': {'backend': 'mps', 'memory_bytes': 16 * GIB, 'name': 'MacBook'}}, format='json')
         self.assertEqual(response.status_code, 200, response.data)
