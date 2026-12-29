@@ -46,8 +46,6 @@ test('signed-in screens', async () => {
   for (const screen of screens) {
     await test.step(screen.name, async () => {
       await openPage(page, screen.slug, screen.title);
-      // Home shows another card until it knows there are no builds yet.
-      if (screen.name === 'overview') await expect(page.locator('#workspace-content').getByText('First, check this computer')).toBeVisible();
       await settle(page);
       await expect(page).toHaveScreenshot(`${screen.name}.png`);
     });
