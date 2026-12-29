@@ -61,6 +61,9 @@ one is there, also when the new comparison stops halfway.
 `GET /api/v1/built-models/<id>/` has `waiting_version`: the newest finished version while nobody has chosen to use it or
 to keep the live one. The model page shows it first.
 
+In `GET /api/v1/model-builds/` every finished build has a `standing`: `live` (with the name apps call), `trying`
+(with the `percent` of requests it answers in a trial), `waiting`, `kept_other`, `was_live` or `not_live`. Home reads it. `deployment` on a build only says that it went live once.
+
 A next version never goes live by itself: `deploy: "if_better"` is refused for it, the deploy step
 skips it, and an agent is told to ask a person.
 

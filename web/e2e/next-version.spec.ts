@@ -20,7 +20,9 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
 
   // The app: one key and one model name from here to the end.
   const ask = async (message: string) => {
-    const reply = await api<{ id: string; choices: { message: { content: string } }[] }>(page, 'POST', '/api/v1/inference/chat/completions', { model: name, messages: [{ role: 'user', content: message }] });
+    let reply!: { id: string; choices: { message: { content: string } }[] };
+    // This computer answers one request at a time and tells apps to try again; another test may be asking.
+    await expect(async () => { reply = await api(page, 'POST', '/api/v1/inference/chat/completions', { model: name, messages: [{ role: 'user', content: message }] }); }).toPass({ timeout: 20_000 });
     return { id: reply.id, answer: reply.choices[0].message.content };
   };
   const wrong: { message: string; right: string; before: string }[] = [];
@@ -73,6 +75,26 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await expect(decide.getByRole('heading')).toBeFocused();
   await expect(decide.getByRole('heading')).toBeInViewport();
 
+  // Home says the same, before and after the choice. Staying with version 1 takes the notice away at once.
+  const home = async (version: number, says: RegExp) => {
+    await page.goto('/#overview');
+    await expect(page.getByRole('region', { name: 'Overnight builds' }).getByRole('listitem').filter({ hasText: `${name}, version ${version}` })).toContainText(says);
+  };
+  await home(2, /waiting for your choice/);
+  const other = await page.context().newPage(), row = other.getByRole('listitem').filter({ hasText: `${name}, version 2` });
+  await other.addInitScript(key => localStorage.setItem('modelanvil_token', key), BUILDS_KEY);
+  await other.goto('/#overview');
+  await expect(row).toContainText('waiting for your choice');
+  await page.goto(`/#model/${model.id}?version=2`);
+  await decide.getByRole('button', { name: 'Keep version 1' }).click();
+  await expect(waits).toHaveCount(0);
+  await other.evaluate(() => document.dispatchEvent(new Event('visibilitychange'))); // the reader comes back to the other tab
+  await expect(row).toContainText('another version was kept');
+  await other.close();
+  await home(2, /another version was kept/);
+  await home(1, /· live as/);
+  await page.goto(`/#model/${model.id}?version=2`);
+
   await decide.getByRole('button', { name: 'Use version 2' }).click();
   const anyway = decide.getByRole('button', { name: 'Use version 2 anyway' }), live = page.getByText(`Version 2 is live as "${name}".`, { exact: false });
   await expect(anyway.or(live).first()).toBeVisible();
@@ -87,6 +109,8 @@ test('a wrong answer is reported, corrected, trained on, compared, switched to a
   await page.goto(`/#model/${model.id}`);
   await expect(page.getByRole('region', { name: 'Current model' })).toContainText('Version 2 is live');
   await expect(waits).toHaveCount(0);
+  await home(1, /was live earlier/);
+  await home(2, /· live as/);
 
   // Back to version 1: the same request, the old answer.
   await api(page, 'POST', `/api/v1/deployments/${name}/rollback/`, {});

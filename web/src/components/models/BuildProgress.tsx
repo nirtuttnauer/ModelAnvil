@@ -82,7 +82,8 @@ export function BuildProgress({ token, buildId, initial, title, appName, live, t
   const known = useRef('');
   useEffect(() => {
     if (!build) return;
-    const now = `${build.status} ${build.step} ${build.deployment ?? ''}`;
+    // A choice about a next version changes the page around it too, also when the status stays the same.
+    const now = JSON.stringify([build.status, build.step, build.deployment, build.decision?.live, build.decision?.kept, build.result?.used?.at]);
     if (known.current && known.current !== now) tell.current?.(build);
     known.current = now;
   }, [build]);

@@ -65,8 +65,10 @@ test('scorecard lines say what happened or what is needed', () => {
   assert.deepEqual(buildLine(made('a', 'failed', 'x', { error: 'Only 3 examples passed review.' })), { kind: 'failed', error: 'Only 3 examples passed review.' });
   assert.deepEqual(buildLine(made('a', 'running', null)), { kind: 'step', done: 1, total: 3, title: 'Train' });
   for (const [outcome, trained, cases, deployment] of [['better', 30, 30, 'triage'], ['worse', 8, 30, null], ['no_clear_difference', 21, 30, null], ['too_few_cases', 9, 9, null]]) {
+    // A version that went live once is not live for good: the line goes by where it stands now.
+    const standing = { state: deployment ? 'was_live' : 'not_live', name: null };
     const evaluation = { outcome, cases, base_passed: 4, trained_passed: trained, wins: 5, losses: 0, base_score: 0.1, trained_score: 1 };
-    assert.deepEqual(buildLine(made('a', 'completed', 'x', { evaluation, deployment })), { kind: 'verdict', verdict: outcome, trained, base: 4, cases, deployment, next: false });
+    assert.deepEqual(buildLine(made('a', 'completed', 'x', { evaluation, deployment, standing })), { kind: 'verdict', verdict: outcome, trained, base: 4, cases, standing, next: false });
   }
   assert.deepEqual(buildLine(made('a', 'completed', 'x')), { kind: 'finished' });
   assert.equal(buildHash('a b'), '#model?build=a%20b');

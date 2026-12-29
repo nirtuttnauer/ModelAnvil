@@ -130,9 +130,10 @@ class ModelBuilds(APIView):
         return super().get_permissions()
 
     def get(self, request):
-        builds = ModelBuild.objects.filter(project_id=get_active_project()).select_related('model', 'test_version__suite')[:50]
+        builds = list(ModelBuild.objects.filter(project_id=get_active_project()).select_related('model__deployment__model_version', 'test_version__suite')[:50])
+        standings = next_version.standings(builds)  # needs every later version of a model in the list: newest first, no other filter
         going = set(deletion.open_ones().filter(kind=removal.KIND, tenant_id=get_active_tenant()).values_list('target', flat=True))
-        return Response({'results': [{**summary(build), 'deleting': build.build_id in going} for build in builds]})
+        return Response({'results': [{**summary(build), 'standing': standings.get(build.pk), 'deleting': build.build_id in going} for build in builds]})
 
     def post(self, request):
         data = request.data if isinstance(request.data, dict) else {}
