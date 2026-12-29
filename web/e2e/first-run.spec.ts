@@ -107,9 +107,12 @@ test('a started build says when to come back, and another one can start from the
     if (route.request().method() === 'GET') await startRead;
     await route.continue();
   });
+  // The page also reads the build itself, which has to answer as it was at the start.
+  await page.route(/\/api\/v1\/model-builds\/[0-9a-f-]{36}\/$/, async route => route.fulfill({ response: await started }));
   await content.getByRole('button', { name: START }).click();
   const { build_id: id } = await (await started).json() as { build_id: string };
   await expect(content.getByText(/^Come back around .+ to check the test\.$/)).toBeVisible();
+  await page.unroute(/\/api\/v1\/model-builds\/[0-9a-f-]{36}\/$/);
   read();
   await expect(page).toHaveURL(/#get-started$/);
   await content.getByRole('link', { name: 'Build another model' }).click();
