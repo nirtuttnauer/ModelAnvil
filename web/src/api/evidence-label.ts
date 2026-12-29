@@ -1,16 +1,17 @@
-export const EVIDENCE_LABELS: Record<string, string> = {
-  configuration_only: 'Configuration only',
-  simulation: 'Simulation',
-  fixture: 'Simulation',
-  integrated_execution: 'Integrated execution',
-  hardware_qualified: 'Hardware qualified',
-  unknown: 'Unknown evidence',
+import { t, type MessageKey } from '../i18n/index.ts';
+
+const LEVELS: Record<string, MessageKey> = {
+  configuration_only: 'evidence.configuration_only',
+  simulation: 'evidence.simulation',
+  fixture: 'evidence.simulation',
+  integrated_execution: 'evidence.integrated_execution',
+  hardware_qualified: 'evidence.hardware_qualified',
 };
 
 export function evidenceTitle(level?: string) {
-  return EVIDENCE_LABELS[level || ''] || EVIDENCE_LABELS.unknown;
+  return t(LEVELS[level || ''] ?? 'evidence.unknown');
 }
 
 export function productionTitle(qualified?: boolean) {
-  return qualified ? 'Production qualified' : 'Production qualification unavailable';
+  return t(qualified ? 'evidence.production' : 'evidence.noProduction');
 }

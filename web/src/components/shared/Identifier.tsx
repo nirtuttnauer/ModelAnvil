@@ -1,3 +1,4 @@
+import { t } from '../../i18n/index.ts';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CircleAlert, CircleCheck, Info } from 'lucide-react';
@@ -44,14 +45,14 @@ export function Identifier({ value, label = 'ID', display = 'icon' }: { value: s
   const Icon = state === 'copied' ? CircleCheck : state === 'failed' ? CircleAlert : Info;
   return <span className="identifier" data-display={display}>
     {display === 'code' && <code className="identifier-code">{text}</code>}
-    <button ref={trigger} type="button" className="identifier-trigger" aria-label={`Copy ${label}`} aria-describedby={open ? tooltipId : undefined}
+    <button ref={trigger} type="button" className="identifier-trigger" aria-label={t('copy.named', { label })} aria-describedby={open ? tooltipId : undefined}
       onPointerEnter={show} onPointerLeave={hide} onFocus={show} onBlur={hide}
       onClick={event => { event.preventDefault(); event.stopPropagation(); void copy(); }}><Icon size={16} aria-hidden="true" /></button>
-    <span className="identifier-status" role="status">{state === 'copied' ? `${label} copied.` : state === 'failed' ? `Could not copy ${label}. Select the value in the tooltip to copy it manually.` : ''}</span>
+    <span className="identifier-status" role="status">{state === 'copied' ? t('copy.named.done', { label }) : state === 'failed' ? t('copy.named.failed', { label }) : ''}</span>
     {open && createPortal(<div ref={tooltip} id={tooltipId} popover="manual" role="tooltip" className="identifier-tooltip" data-side={position.side}
       style={{ left: position.left, top: position.top }} onPointerEnter={show} onPointerLeave={hide}>
-      <span>{label}{state === 'copied' ? ' · Copied' : ''}</span><code>{text}</code>
-      <small>{state === 'failed' ? 'Copy unavailable. Select this value to copy manually.' : 'Click the circle to copy'}</small>
+      <span>{label}{state === 'copied' ? ` · ${t('copy.copied')}` : ''}</span><code>{text}</code>
+      <small>{state === 'failed' ? t('copy.manual') : t('copy.click')}</small>
     </div>, trigger.current?.closest('dialog[open]') || document.body)}
   </span>;
 }
@@ -77,5 +78,5 @@ export function PathText({ text }: { text: string }) {
     last = match.index! + match[0].length;
   }
   if (last < text.length) pieces.push(text.slice(last));
-  return <>{pieces.map((piece, index) => typeof piece === 'string' ? piece : <span key={index} className="path-text"><code title={piece.path}>{shortPath(piece.path)}</code><Identifier value={piece.path} label="Path" /></span>)}</>;
+  return <>{pieces.map((piece, index) => typeof piece === 'string' ? piece : <span key={index} className="path-text"><code title={piece.path}>{shortPath(piece.path)}</code><Identifier value={piece.path} label={t('copy.path')} /></span>)}</>;
 }

@@ -2,6 +2,7 @@ import { Identifier, isOpaqueIdentifier } from './Identifier';
 import { StatusBadge } from '../ui';
 import { Check, ChevronRight, Minus, FileText } from 'lucide-react';
 import { structuredResponse } from '../../api/response-content';
+import { t, tp } from '../../i18n/index.ts';
 import './data-inspector.css';
 
 export function dataLabel(key: string) {
@@ -13,8 +14,8 @@ export function dataLabel(key: string) {
 export function TextContent({ text, label }: { text: string | null | undefined; label?: string }) {
   return <div className="readable-text" dir="auto" role={label ? 'region' : undefined} aria-label={label}>
     {text === null || text === undefined
-      ? <span className="data-empty">Not reported</span>
-      : text === '' ? <span className="data-empty">Empty text</span>
+      ? <span className="data-empty">{t('value.none')}</span>
+      : text === '' ? <span className="data-empty">{t('value.empty')}</span>
       : <p>{text}</p>}
   </div>;
 }
@@ -26,21 +27,21 @@ export function ResponseContent({ text }: { text: string | null | undefined }) {
 
 export function DataValue({ value, label = 'ID', identifier = false }: { value: unknown; label?: string; identifier?: boolean }) {
   if (identifier && (typeof value === 'string' || typeof value === 'number') && String(value)) return <Identifier value={value} label={label} />;
-  if (value === null || value === undefined) return <span className="data-empty">Not reported</span>;
+  if (value === null || value === undefined) return <span className="data-empty">{t('value.none')}</span>;
   if (typeof value === 'boolean') return <span className="data-boolean">
-    {value ? <Check size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />}{value ? 'Yes' : 'No'}
+    {value ? <Check size={14} aria-hidden="true" /> : <Minus size={14} aria-hidden="true" />}{value ? t('value.yes') : t('value.no')}
   </span>;
   if (typeof value === 'number') {
-    if (Number.isFinite(value) && Number(value.toPrecision(10)) !== value) return <details className="data-identifier"><summary><span className="data-number">{Number(value.toPrecision(10))}</span><span>Show exact value</span></summary><code>{String(value)}</code></details>;
+    if (Number.isFinite(value) && Number(value.toPrecision(10)) !== value) return <details className="data-identifier"><summary><span className="data-number">{Number(value.toPrecision(10))}</span><span>{t('value.exact')}</span></summary><code>{String(value)}</code></details>;
     return <span className="data-number">{String(value)}</span>;
   }
   if (typeof value === 'string') {
-    if (!value) return <span className="data-empty">Empty text</span>;
+    if (!value) return <span className="data-empty">{t('value.empty')}</span>;
     if (isOpaqueIdentifier(value)) return <Identifier value={value} label={label} />;
     return <span className="data-string">{value}</span>;
   }
   if (Array.isArray(value)) {
-    if (!value.length) return <span className="data-empty">No items recorded</span>;
+    if (!value.length) return <span className="data-empty">{t('value.noItems')}</span>;
     return <ol className="data-records">{value.map((item, index) => <li key={index}>
       <span className="data-record-index" aria-hidden="true">{String(index + 1).padStart(2, '0')}</span>
       <div><DataValue value={item} /></div>
@@ -48,13 +49,13 @@ export function DataValue({ value, label = 'ID', identifier = false }: { value: 
   }
   if (typeof value === 'object') {
     const entries = Object.entries(value);
-    if (!entries.length) return <span className="data-empty">No fields recorded</span>;
+    if (!entries.length) return <span className="data-empty">{t('value.noFields')}</span>;
     return <div className="data-fields">
       <dl className="data-facts">{entries.filter(([, item]) => item === null || typeof item !== 'object').map(([key, item]) =>
         <div key={key}><dt title={key}>{dataLabel(key)}</dt><dd><DataValue value={item} label={dataLabel(key)} identifier={/(^id$|_(?:id|uuid|digest)$)/i.test(key)} /></dd></div>
       )}</dl>
       {entries.filter(([, item]) => item !== null && typeof item === 'object').map(([key, item]) =>
-        <div className="data-group" key={key} role="group" aria-label={dataLabel(key)}><div className="data-group-heading" title={key}><strong>{dataLabel(key)}</strong>{Array.isArray(item) && <span className="data-count">{item.length} {item.length === 1 ? 'item' : 'items'}</span>}</div><DataValue value={item} /></div>
+        <div className="data-group" key={key} role="group" aria-label={dataLabel(key)}><div className="data-group-heading" title={key}><strong>{dataLabel(key)}</strong>{Array.isArray(item) && <span className="data-count">{tp('value.items', item.length)}</span>}</div><DataValue value={item} /></div>
       )}
     </div>;
   }

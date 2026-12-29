@@ -81,7 +81,7 @@ export function ChatPresets({ token, refreshKey, current, disabled, onApply, onE
       <form id={formId} data-ui="form" onSubmit={save}>
         <TextControl label={t('preset.name')} required autoFocus maxLength={80} value={name} onChange={event => setName(event.target.value)} placeholder={t('preset.namePlaceholder')} />
         <MultilineControl label={t('preset.description')} rows={2} maxLength={240} value={description} onChange={event => setDescription(event.target.value)} placeholder={t('preset.descriptionPlaceholder')} />
-        {current.system_prompt.trim() && <p className="muted chat-preset-prompt">System prompt: {current.system_prompt.length > 160 ? `${current.system_prompt.slice(0, 160)}…` : current.system_prompt}</p>}
+        {current.system_prompt.trim() && <p className="muted chat-preset-prompt">{t('play.set.system')}: {current.system_prompt.length > 160 ? `${current.system_prompt.slice(0, 160)}…` : current.system_prompt}</p>}
         <p className="muted">{t('preset.note')}</p>
       </form>
     </Dialog>

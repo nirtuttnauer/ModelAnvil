@@ -1,5 +1,6 @@
 """Image admission rejects untrusted media before model allocation."""
 import io
+import sys
 import uuid
 from unittest import skipUnless
 from importlib.util import find_spec
@@ -11,6 +12,8 @@ from rest_framework.test import APIClient
 from modelanvil.runners.training import test_hf_runtime as fixtures
 from modelanvil.identity.models import ApiKey, Role, generate_api_key
 from modelanvil.artifacts.models import Artifact
+from modelanvil.runners.model_catalog import _store
+from modelanvil.runners.models import Model, ModelVersion, TokenizerVersion
 
 
 @skipUnless(find_spec('PIL'), 'Optional image runtime is not installed')
@@ -66,3 +69,30 @@ class VisionChatAdmissionTests(TestCase):
         self.assertEqual(response.status_code, 400, response.content)
         self.assertIn(b'separate visual review workflow', response.content)
         self.assertEqual(ChatComparison.all_objects.count(), 0)
+
+
+class PicturesWithoutPillowTests(TestCase):
+    """Pillow is optional. Without it a picture gets a clear answer, and never a server error."""
+    setUp = fixtures.GPUInputTests.setUp
+    store = fixtures.GPUInputTests.store
+    api_client = VisionChatAdmissionTests.api_client
+
+    def test_upload_and_saved_chat_say_what_to_install(self):
+        client = self.api_client()
+        raw = b'\x89PNG\r\n\x1a\n' + bytes(24)
+        picture = _store(io.BytesIO(raw), tenant=self.tenant.pk, project=self.project.pk, name='vision-image',
+            size=len(raw), media_type='image/png', metadata={'kind': 'vision_image'})
+        version = ModelVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project,
+            model=Model.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Pictures'),
+            tokenizer=TokenizerVersion.all_objects.create(tenant_id=self.tenant.pk, project=self.project, name='Pictures'))
+        before = Artifact.all_objects.count()
+        with patch.dict(sys.modules, {'PIL': None}):
+            upload = client.post('/api/v1/inference/models/upload-image/',
+                {'file': SimpleUploadedFile('x.png', raw, content_type='image/png')}, format='multipart')
+            chat = client.post('/api/v1/chat-conversations/', {'title': 'Picture', 'messages': [
+                {'role': 'user', 'content': 'What color?'}, {'role': 'assistant', 'content': 'Red'}],
+                'configuration': {'model': str(version.model_version_id), 'image_artifact': picture['artifact_id'], 'max_tokens': 16, 'temperature': 0, 'prompt_format': 'model'}}, format='json')
+        for response in (upload, chat):
+            self.assertEqual(response.status_code, 400, response.content)
+            self.assertIn(b'requirements.vision.txt', response.content)
+        self.assertEqual(Artifact.all_objects.count(), before)

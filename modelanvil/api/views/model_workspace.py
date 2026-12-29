@@ -159,7 +159,7 @@ class InferenceViewSet(TenantScopedViewSet):
     @action(detail=False, methods=['post'], url_path='upload-image')
     def upload_image(self, request):
         from modelanvil.runners.model_catalog import _store
-        from modelanvil.runners.training.vlm_math import decode_image
+        from modelanvil.runners.training.vlm_math import PicturesUnavailable, decode_image
         project = selected_project()
         file = request.data.get('file')
         if file is None or not hasattr(file, 'read') or not 0 < file.size <= 2 * 1024**2:
@@ -173,6 +173,8 @@ class InferenceViewSet(TenantScopedViewSet):
                 name='vision-image', size=len(raw), media_type=media,
                 metadata={'kind': 'vision_image', **pin},
             )
+        except PicturesUnavailable as exc:
+            raise serializers.ValidationError(str(exc)) from None
         except (ValueError, OSError):
             raise serializers.ValidationError('Image is malformed or exceeds the supported PNG/JPEG limits.') from None
         return Response({**ref, 'image': pin}, status=201)

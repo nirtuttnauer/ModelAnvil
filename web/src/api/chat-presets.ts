@@ -1,3 +1,5 @@
+import { t } from '../i18n/index.ts';
+
 export interface PresetSettings { system_prompt: string; temperature: number; max_tokens: number; seed: number; prompt_format: string }
 export interface ChatPreset extends PresetSettings { preset_id: string; name: string; description: string }
 
@@ -20,7 +22,7 @@ export function fitPreset(preset: PresetSettings, model: { format?: string; max_
 }
 
 export function presetSummary(preset: PresetSettings): string {
-  const parts = [`Temperature ${preset.temperature}`, `${preset.max_tokens} tokens`];
-  if (preset.system_prompt.trim()) parts.unshift('System prompt');
+  const parts = [t('play.set.temperatureValue', { value: preset.temperature }), t('play.tokens', { count: preset.max_tokens })];
+  if (preset.system_prompt.trim()) parts.unshift(t('play.set.system'));
   return parts.join(' · ');
 }

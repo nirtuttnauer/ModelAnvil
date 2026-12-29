@@ -44,6 +44,17 @@ const WRITTEN = {
   'components/shared/DataInspector.tsx': 'the result view of the Advanced Evaluate page, in a file that Data shares',
   'pages/DatasetsPage.tsx': 'a style name and not a text',
 };
+/** Files on a main page that keep a sentence in English for everyone, each with its reason. */
+const ENGLISH = {
+  'components/access/TeamAccess.tsx': 'the three sentences the server answers with, used to find their translations',
+  'components/delight/Celebration.tsx': 'the finish of a training started on the Advanced Fine-tune page, in a file that Home shares',
+  'components/models/PrerequisiteModals.tsx': 'opened only from the form for adding a model by hand, with Advanced tools on',
+  'components/shared/Charts.tsx': 'the chart of the Advanced Evaluate page, in a file that Home shares',
+  'components/shared/DataInspector.tsx': 'the result view of the Advanced Evaluate page, in a file that Data shares',
+  'components/shared/FormEditors.tsx': 'the forms of the Advanced pages, in a file that Models shares',
+  'pages/DatasetsPage.tsx': 'an example row and the name of an error, neither of which is a text on the page',
+  'pages/ToolsChat.tsx': 'the example question, which is sent to the model as written',
+};
 
 function sources() {
   const seen = new Set(), skipped = new Set();
@@ -108,7 +119,19 @@ test('English written straight into a main page uses the same words', () => {
   assert.deepEqual(Object.keys(WRITTEN).filter(name => !used.has(name)), [], 'These files no longer need an exception.');
 });
 
+test('a main page has no sentence written only in English', () => {
+  const problems = [], used = new Set();
+  for (const file of files.filter(name => name.endsWith('.tsx'))) for (const text of wordsIn(file)) {
+    const name = relative(src, file);
+    if (!/^\s*[A-Z]/.test(text)) continue;
+    if (name in ENGLISH) used.add(name);
+    else problems.push(`${name} says "${text.trim().slice(0, 90)}"`);
+  }
+  assert.deepEqual([...new Set(problems)], [], 'Put the text in web/src/i18n/messages/areas in all four languages, or give the reason in ENGLISH.');
+  assert.deepEqual(Object.keys(ENGLISH).filter(name => !used.has(name)), [], 'These files no longer need an exception.');
+});
+
 test('every part left out of the word check still exists and says why', () => {
   assert.deepEqual(Object.keys(ADVANCED).filter(name => !skipped.has(name)), []);
-  for (const reason of [...Object.values(ADVANCED), ...Object.values(ALLOWED), ...Object.values(WRITTEN)]) assert.ok(reason.length > 20);
+  for (const reason of [...Object.values(ADVANCED), ...Object.values(ALLOWED), ...Object.values(WRITTEN), ...Object.values(ENGLISH)]) assert.ok(reason.length > 20);
 });

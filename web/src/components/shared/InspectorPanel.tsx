@@ -1,9 +1,10 @@
+import { t } from '../../i18n';
 import { Button } from '../ui';
 import { useEffect, useId, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 
 /** A side panel for one selected record: title, close button, body and an optional footer. Escape closes it and focus returns to the trigger. */
-export function InspectorPanel({ title, eyebrow, closeLabel = 'Close details', onClose, children, footer, focusOnOpen = true }: {
+export function InspectorPanel({ title, eyebrow, closeLabel = t('details.close'), onClose, children, footer, focusOnOpen = true }: {
   title: string; eyebrow?: string; closeLabel?: string; onClose(): void; children: ReactNode; footer?: ReactNode;
   focusOnOpen?: boolean;
 }) {

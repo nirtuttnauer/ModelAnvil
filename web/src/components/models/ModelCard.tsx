@@ -8,6 +8,7 @@ import { formatMemory } from '../../api/model-hardware';
 import {
   FIT_LABEL, FIT_TONE, benchmarkScale, compactTokens, compactCount, compactParameters, downloadOptions, licenseLabel,
   presetForOption, relativeDate, type Capacity, type ModelCardData, type ModelPreset, type StaffPick,
+  pickText, TAG_TRAINS,
 } from '../../api/model-hub';
 import { t } from '../../i18n';
 
@@ -44,13 +45,13 @@ export function ModelCard({ token, repo, pick, capacity, onClose, onDownload }: 
     {error && <Feedback state="error" title={t('models.card.unavailable')} description={error} />}
     {!card && !error && <Feedback state="loading" title={t('models.card.loading')} />}
     {card && <div className="model-card">
-      {pick && <p className="model-card-lede">{pick.summary}</p>}
+      {pick && <p className="model-card-lede">{pickText(pick.summary)}</p>}
       <div className="model-card-badges">
         <Badge>{licenseLabel(card.license)}</Badge>
         {card.private && <Badge tone="info">{t('hubdata.private')}</Badge>}
         {card.gated && <Badge tone="caution">{t('hubdata.gated')}</Badge>}
         {card.task && <Badge tone="info">{card.task.replace(/-/g, ' ')}</Badge>}
-        {(card.training_supported || pick?.tags.includes('Ready to train')) && <Badge tone="success">{t('models.fineTuneReady')}</Badge>}
+        {(card.training_supported || pick?.tags.includes(TAG_TRAINS)) && <Badge tone="success">{t('models.fineTuneReady')}</Badge>}
         {card.tags.filter(tag => !['gguf', 'safetensors', 'transformers', 'mlx', 'text-generation', 'endpoints_compatible', 'region:us'].includes(tag)).slice(0, 5).map(tag => <Badge key={tag}>{tag}</Badge>)}
       </div>
       <StatRow>

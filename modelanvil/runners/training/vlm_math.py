@@ -10,10 +10,18 @@ ADAPTER = {'r': 8, 'lora_alpha': 16, 'target_modules': r'model\.text_model\.laye
 PROCESSOR = {'size': {'longest_edge': 512}, 'do_image_splitting': False}
 
 
+class PicturesUnavailable(ValueError):
+    """The optional picture library is not installed, so no picture can be opened."""
+
+
 def decode_image(raw, media_type):
     import io
     import warnings
-    from PIL import Image, ImageOps, UnidentifiedImageError
+    try:
+        from PIL import Image, ImageOps, UnidentifiedImageError
+    except ImportError:
+        raise PicturesUnavailable('This installation cannot open pictures yet. Install Pillow with '
+            '"pip install -r requirements.vision.txt", restart ModelAnvil and try again.') from None
     if type(raw) is not bytes or not 0 < len(raw) <= 2 * 1024**2 or media_type not in ('image/png', 'image/jpeg'):
         raise ValueError('Use a PNG or JPEG image of at most 2 MiB.')
     try:
