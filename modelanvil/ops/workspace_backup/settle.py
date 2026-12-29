@@ -7,39 +7,23 @@ sign-ins point at hardware that may not be the same.
 from __future__ import annotations
 
 import logging
-from importlib import import_module
 
 from django.db import transaction
 from django.utils import timezone
 
+from modelanvil.jobs.kinds import settle_abandoned
+
 STOPPED = 'Stopped: this workspace was restored from a backup that was made while this was unfinished.'
-# What settles each kind of job's own record, the same functions its worker and the lease check use.
-FINALIZERS = {
-    'qualified_training': 'modelanvil.runners.training.registry:finalize_job',
-    'qualified_evaluation': 'modelanvil.runners.eval_worker:finalize_evaluation',
-    'model_import': 'modelanvil.runners.model_catalog:finalize_import',
-    'specialist_inference': 'modelanvil.runners.specialist_jobs:finalize_job',
-    'recipe_execution': 'modelanvil.data.recipe_jobs:finalize_job',
-    'embedding_build': 'modelanvil.rag.embedding_jobs:finalize_job',
-    'qualified_tool_chat': 'modelanvil.runners.tool_jobs:finalize_job',
-    'qualified_audio_generation': 'modelanvil.runners.audio_generation:finalize_job',
-    'qualified_dpo': 'modelanvil.runners.alignment.execution:finalize_worker_job',
-    'qualified_rlhf': 'modelanvil.runners.alignment.execution:finalize_worker_job',
-}
 log = logging.getLogger(__name__)
 
 
 def _finalize(job) -> None:
     from modelanvil.budgets.models import BudgetReservation
-    kind = job.payload.get('type') if isinstance(job.payload, dict) else None
-    target = FINALIZERS.get(kind)
-    if target:
-        module, name = target.split(':')
-        try:
-            with transaction.atomic():
-                getattr(import_module(module), name)(job, 'failed')
-        except Exception:  # noqa: BLE001 - one odd record must not block the whole restore; the sweep below still marks it
-            log.exception('could not settle the record of job %s', job.job_id)
+    try:
+        with transaction.atomic():
+            settle_abandoned(job)
+    except Exception:  # noqa: BLE001 - one odd record must not block the whole restore; the sweep below still marks it
+        log.exception('could not settle the record of job %s', job.job_id)
     BudgetReservation.all_objects.filter(tenant_id=job.tenant_id, job_id=job.job_id, state=BudgetReservation.State.RESERVED).update(
         state=BudgetReservation.State.RELEASED, settled_at=timezone.now())
 
