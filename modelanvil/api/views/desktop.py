@@ -1,6 +1,7 @@
 """Desktop-app-only endpoints. They answer 404 on server installs."""
 from django.conf import settings
-from django.http import Http404
+from django.http import Http404, HttpResponseRedirect
+from django.middleware.csrf import rotate_token
 from rest_framework import permissions, serializers
 from rest_framework.exceptions import PermissionDenied
 from rest_framework.response import Response
@@ -204,3 +205,24 @@ class DesktopKey(APIView):
         record_audit(AuditEvent.Action.UPDATE, 'installation_key', input_snapshot={
             'finished': report.finished, 'moved': report.count(change_key.MOVED), 'failed': report.count(change_key.FAILED), 'new_passport_identity': identity})
         return Response(report.as_json())
+
+
+class DesktopSignIn(APIView):
+    """The first page the app's window opens: it signs the window in and goes on to the app.
+
+    The address works once and only in this process. The key itself is never in the address or the page."""
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def get(self, request):
+        from modelanvil.identity import browser_keys
+        if not settings.MODELANVIL_DESKTOP:
+            raise Http404()
+        response = HttpResponseRedirect('/')
+        response['Cache-Control'] = 'no-store'
+        secret = browser_keys.use_ticket(request.query_params.get('ticket', ''))
+        if secret and (key := browser_keys.usable(secret)):
+            rotate_token(request)
+            browser_keys.save(request, response, browser_keys.with_key(request, secret, key.tenant_id))
+        return response

@@ -268,7 +268,7 @@ REST_FRAMEWORK = {
 # ---------------------------------------------------------------------------
 CORS_ALLOW_ALL_ORIGINS = DEBUG
 from corsheaders.defaults import default_headers
-CORS_ALLOW_HEADERS = (*default_headers, 'x-project-id', 'idempotency-key', 'mcp-protocol-version', 'mcp-method', 'mcp-name')
+CORS_ALLOW_HEADERS = (*default_headers, 'x-project-id', 'x-workspace', 'idempotency-key', 'mcp-protocol-version', 'mcp-method', 'mcp-name')
 CORS_EXPOSE_HEADERS = ['X-Request-Id', 'Idempotency-Retention', 'Idempotency-Replayed', 'WWW-Authenticate']
 CORS_ALLOWED_ORIGINS = [
     o.strip()

@@ -1,0 +1,13 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Preview</title>
+<script>
+  // Shows the HTML that the page around this frame hands over, once. See docs/engineering/page-policy.md.
+  addEventListener('message', function show(event) {
+    if (event.source !== parent || !event.data || typeof event.data.modelanvilDocument !== 'string') return;
+    removeEventListener('message', show);
+    document.open();
+    document.write(event.data.modelanvilDocument);
+    document.close();
+  });
+</script>
