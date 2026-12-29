@@ -24,9 +24,11 @@ export function apiPath(path: string): string {
 
 export function authHeaders(token: string): Headers {
   const headers = new Headers();
-  if (token === 'session') {
+  // A browser sign-in travels in a cookie; the token only says which one (api/sign-in.ts).
+  if (token === 'session' || token.startsWith('key:')) {
     const csrf = typeof document === 'undefined' ? '' : document.cookie.split('; ').find(v => v.startsWith('csrftoken='))?.slice(10);
     if (csrf) headers.set('X-CSRFToken', decodeURIComponent(csrf));
+    headers.set('X-Workspace', token === 'session' ? 'account' : token.slice(4));
   } else if (token.trim()) headers.set('Authorization', `Bearer ${token.trim()}`);
   return headers;
 }
