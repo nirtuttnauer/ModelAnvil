@@ -16,6 +16,8 @@ Numbers in parentheses are pull requests.
 
 ### Changed
 
+- A new model no longer goes live without asking you. After the test, its page shows the score, says that better than the base model is not always good enough, and lets you choose. You can still tick "Put it live without asking me" before the build starts. The API and the build plan have the same default; send `deploy: "if_better"` to keep the old one. (417)
+- Approving a blind test that you checked less than half of says how many cases nobody looked at and what that means for the score. The result says how many cases a person checked. (417)
 - The first step of Get started no longer stops when the starter model for training is missing. It says which model is needed and how big it is, and the owner allows the download once with a button. Setting `MODELANVIL_PUBLIC_MODEL_DOWNLOADS` to `1` still downloads without asking, and `0` never downloads. (416)
 - In Hebrew, Spanish and German, the build plan, the steps and notes of a build, the check of your own examples, the Playground's tools and the windows for registering a tokenizer or a model version no longer mix in English. (413)
 - The first version of a model can be deleted after later versions were built. The window used to say it was deleted while it stayed. A build that something still needs now says what needs it, and can't be deleted until then. (406)

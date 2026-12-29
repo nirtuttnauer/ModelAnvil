@@ -38,6 +38,7 @@ test('a new person with a file goes from sign-up to a running build, and every b
   await content.getByRole('button', { name: 'Join into "billing"' }).click();
   await expect(content.getByRole('row', { name: 'billing 69' })).toBeVisible({ timeout: 20_000 });
   await expect(content.getByRole('checkbox', { name: 'Let me approve the test cases first' })).toBeChecked();
+  await expect(content.getByRole('checkbox', { name: /^Put it live without asking me/ })).not.toBeChecked();
   await content.getByRole('button', { name: START }).click();
 
   // The guide ends here: the build is the current step and says what is next.

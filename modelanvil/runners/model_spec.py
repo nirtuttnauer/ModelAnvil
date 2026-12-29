@@ -387,7 +387,7 @@ def own_steps(own, writer, write, minutes, fixed=None):
     }
 
 
-def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_better', own=None, fixed=None):
+def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='never', own=None, fixed=None):
     """The build plan for a validated spec on a computer described by ``host_status()``, or None while the job is not chosen.
 
     ``trains`` is the model this computer fine-tunes; it defaults to ``guided_base()``, whatever size was asked for.
@@ -453,9 +453,9 @@ def plan(spec, compute=None, trains=None, pace=None, teacher=None, deploy='if_be
         ({'id': 'deploy', 'title': 'Going live is up to you', 'automatic': True,
           'detail': 'A build never puts a preview live. If you like its answers, make it live from its page.'} if preview else
          {'id': 'deploy', 'title': 'Going live is up to you', 'automatic': True,
-          'detail': 'This build does not put its result live. If the result is good, make it live from its page.'} if deploy == 'never' else
+          'detail': 'It does not go live by itself. You see its score first, then choose whether your apps get it.'} if deploy == 'never' else
          {'id': 'deploy', 'title': 'Put it live, with a way back', 'automatic': True,
-          'detail': 'Your apps get it only if it scored better than the base model. The version before it stays one click away.'}),
+          'detail': 'Your apps get it without asking you when it is better than the base model, whatever its score. The version before it stays one click away.'}),
     ]
     if own:
         changed = own_steps(own, writer, write, (write_low, write_high), fixed)
