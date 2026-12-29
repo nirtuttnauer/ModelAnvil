@@ -195,7 +195,8 @@ export function App() {
       .catch((error) => {
         if (controller.signal.aborted) return;
         const other = error instanceof ApiRequestError && error.status === 401 ? otherSignIn(token) : '';
-        if (other) setTokenState(other); else setOrganizationConnection(null);
+        // The project belongs to the refused workspace: the next workspace's requests must not send it.
+        if (other) { setActiveProjectId(null); setActiveProjectIdState(null); setTokenState(other); } else setOrganizationConnection(null);
       })
       .finally(() => {
         if (!controller.signal.aborted) setOrganizationLoading(false);
