@@ -72,6 +72,10 @@ __all__ = [
 ]
 
 
+# How often access is checked again while an answer that is not streamed is being written. It is always checked before the answer leaves.
+RECHECK_SECONDS = 0.5
+
+
 class CompletionStream:
     def __init__(self, iterator, stack, on_close):
         self.iterator, self.stack, self.on_close = iterator, stack, on_close
@@ -598,12 +602,17 @@ class InferenceViewSet(TenantScopedViewSet):
             return inference_replay.headers(_sse_response(CompletionStream(events(), stack, closed)), replay)
 
         try:
-            text, final = '', {}
+            text, final, checked = '', {}, time.monotonic()
             for part in chain([first], parts):
-                assert_current()
+                # Nothing leaves before the whole answer is there. A check on the way only stops an answer nobody may read
+                # any more, and one for every word can take longer than the words.
+                if time.monotonic() - checked >= RECHECK_SECONDS:
+                    assert_current()
+                    checked = time.monotonic()
                 text += part.get('text', '')
                 if 'finish_reason' in part:
                     final = part
+            assert_current()
             output = text
             record_finish('completed', final)
             body = _build_completion_body(base, output, final, session, options, runtime_evidence)
