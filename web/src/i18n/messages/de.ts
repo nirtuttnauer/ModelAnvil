@@ -6,6 +6,8 @@ import { plugins } from './areas/plugins.ts';
 import { ops } from './areas/ops.ts';
 import { setup } from './areas/setup.ts';
 import { releases } from './areas/releases.ts';
+import { deletion } from './areas/deletion.ts';
+import { privacy } from './areas/privacy.ts';
 import { inbox } from './areas/inbox.ts';
 import { forge } from './areas/forge.ts';
 import { rollout } from './areas/rollout.ts';
@@ -21,6 +23,7 @@ import { own } from './areas/own.ts';
 import { improve } from './areas/improve.ts';
 import { build } from './areas/build.ts';
 import { built } from './areas/built.ts';
+import { timeline } from './areas/timeline.ts';
 import { use } from './areas/use.ts';
 import { passport } from './areas/passport.ts';
 import { live } from './areas/live.ts';
@@ -383,6 +386,8 @@ export const de: Messages = {
   ...column(ops, 3),
   ...column(setup, 3),
   ...column(releases, 3),
+  ...column(deletion, 3),
+  ...column(privacy, 3),
   ...column(inbox, 3),
   ...column(forge, 3),
   ...column(rollout, 3),
@@ -394,7 +399,7 @@ export const de: Messages = {
   ...column(describe, 3), ...column(own, 3), ...column(improve, 3),
   ...column(backup, 3),
   ...column(key, 3),
-  ...column(build, 3), ...column(built, 3), ...column(use, 3),
+  ...column(build, 3), ...column(built, 3), ...column(timeline, 3), ...column(use, 3),
   ...column(passport, 3),
   ...column(live, 3), ...column(menu, 3),
 };

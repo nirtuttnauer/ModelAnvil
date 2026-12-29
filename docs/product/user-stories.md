@@ -432,7 +432,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - With fewer than ten corrections I am told that the result may not change. I can ask a teacher model for extra rows; otherwise none is used.
 - The new version trains from the original base model. If the build fails or I cancel it, its corrections are free again.
 - The scorecard compares it with the version that was live, on the same blind test, and opens the cases that became wrong beside those that are now right. How many corrections it learned is shown apart, because those are training examples.
-- It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
+- While it waits for my choice, the model's page says so at the top. It never goes live by itself, and a connected agent can't make it live. I use it or keep the current version; a version that did worse asks for a clear yes. If another version went live in the meantime, the two are compared again first.
 - Before the switch the new version must load and answer a test case. If it can't, nothing changes. My app keeps the same name, key and settings, and I can roll back (DP-01).
 
 ## 5. Run report
@@ -492,6 +492,16 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - A reproduced score counts for 30 days, then asks to be checked again; "Check scores again" and the daily `recheck_public_scores` job re-run it.
 - "Public card" opens the public model card (no sign-in) with a Score checks table; "Make private" takes it down. Other projects see the verdict and checks too.
 - Where: `#models?tab=organization`, `/api/v1/public/models/`
+
+### FT-22 Delete a build with everything it made
+**As a** person who tried a sensitive job, **I want** to delete a build together with what it made **so that** its text, files and key are really gone.
+- Where: at the end of an open build, "Delete this build". Reviewers and viewers do not see it, and the server refuses them.
+- First I see a list: what is deleted (the build, its examples, training, model, blind test, saved answers and access key, with counts and size), and what stays with the reason, such as examples another training still uses. It says that this cannot be undone. If the list changes before I press "Delete for good", nothing is deleted and I see the new list.
+- A model that apps use is never deleted. I make another version live, or take it out of use from the same window. A version on trial has to end its trial first.
+- My own dataset stays unless I tick "Also delete my dataset", and even then when something else uses it. The base model always stays.
+- The build's access key stops working at once, and a working build is stopped first. I can close the window: the deletion goes on in the background, after a restart too. When it stops halfway it tries again by itself, or I press "Try again".
+- Rolling a deployment back can no longer choose the deleted version. When the last version is deleted, its model goes too.
+- The window says what a deletion cannot reach: earlier backups, exported or uploaded copies, copies teammates took, text a connected model already received, and names in activity history from before 0.5.
 
 ---
 
@@ -644,6 +654,7 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - When I describe a model with the name and job of one I have, I choose whether it is a new model or its next version; a new model is the default. Two models with one name are put together only when I ask on the page.
 
 ---
+- "What changed" tells the model's history, newest first: what each version learned (in counts), its score, and who changed the live version, from which one and why. When a reason or a person was not recorded, it says so. An earlier score appears beside a new one only when both answered the same frozen test; a changed test is a marked line. A new model shows when it was started.
 
 ## 9. Playground
 
@@ -1009,7 +1020,10 @@ ModelAnvil helps a person or a small team train a small language model (SLM) on 
 - Where: Settings > Workspace settings.
 - A connected model does nothing until an administrator ticks it. Then it can answer in chat, write training examples and judge them, and the page says it receives that text over the internet.
 - "Run this project offline" stops connected models, connected tool servers, downloads and publishing for the project; allowed destinations may read models and datasets but never receive examples.
-- I set how long measurements, reported failures and model memory text are kept. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, without anyone opening a page. The page says when the last clean-up ran and names what it could not remove.
+- "What is stored, and for how long" lists every kind of text and record in the project: where it is, how long it stays, how many there are, when it was last cleaned, and where to delete it. What is past its limit is hidden at once and removed within a day while ModelAnvil runs, and the page names what it could not remove.
+- I set one limit for reported failures, model memory text, app feedback and measurements. A shorter limit first shows how many items it removes, and nothing changes until I agree.
+- I can let ModelAnvil delete builds nobody has used for 30 to 365 days. It is off until I tick it. Home names the builds seven days before, with "Keep" on each, and a model that is live, on trial or that I can go back to is never deleted.
+- The page says what deleting here does not reach: earlier backups, exports, published models and copies others took.
 - "Download safe diagnostics" exports build identity, policy and job counts only.
 - I can save my own OpenCode API key to use its paid open models without the OpenCode app. It is checked, stored encrypted for this project, never shown again (only its last four characters), and "Remove key" deletes it.
 

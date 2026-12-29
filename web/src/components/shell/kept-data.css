@@ -1,0 +1,27 @@
+@layer tokens, base, primitives, shell, pages;
+@layer pages {
+  .kept-data { display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--space-24); overflow-wrap: anywhere; }
+  .kept-data .table-scroll { max-height: none; overflow-wrap: normal; }
+  .kept-data .table-scroll td { vertical-align: top; white-space: normal; overflow-wrap: break-word; }
+  .kept-data .table-scroll td:last-child { white-space: nowrap; }
+  .kept-data td strong { display: block; font-weight: var(--weight-medium); }
+  .kept-data td small { display: block; color: var(--text-secondary); font-size: var(--type-13); }
+  .kept-data td small a { color: inherit; font-weight: inherit; text-decoration: underline; }
+  .kept-problem[data-tone="error"] { color: var(--error-text); }
+  .kept-problem[data-tone="caution"] { color: var(--caution-text); }
+  .kept-data fieldset { margin: 0; padding: 0; border: 0; }
+  .kept-data fieldset, .kept-status { display: grid; gap: var(--space-16); justify-items: start; }
+  .kept-data fieldset > [data-ui="control"], .kept-status > * { inline-size: 100%; }
+  .kept-status:empty { display: none; }
+  .kept-data ul { display: grid; gap: var(--space-4); margin: 0; padding-inline-start: var(--space-20); }
+  .kept-status p { margin: 0; }
+  .coming-removals ul { display: grid; gap: var(--space-8); margin: 0; padding: 0; list-style: none; }
+  .coming-removals li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space-8); }
+  .coming-removals li small { display: block; color: var(--text-secondary); }
+  .coming-removals p { margin: 0; }
+  /* Eighteen rows are a long list on a phone, so a card puts each label beside its value and needs none for the name. */
+  @media (max-width: 600px) {
+    .kept-data .record-table > tbody > tr > td:not(:first-child) { display: grid; grid-template-columns: 7rem minmax(0, 1fr); gap: var(--space-8); padding: var(--space-4) 0; }
+    .kept-data .record-table > tbody > tr > td:first-child .record-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  }
+}

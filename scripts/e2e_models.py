@@ -74,7 +74,7 @@ def main(secret=None, *, person=None):
     from modelanvil.identity.models import ApiKey, Membership, Project, Role, Team, Tenant, User, hash_api_key
     from modelanvil.runners import deployments
     from modelanvil.runners.local_execution import initialize_character_base
-    from modelanvil.runners.models import EvaluationRun, FailureReport, Model, ModelVersion, TokenizerVersion, TrainingRun
+    from modelanvil.runners.models import EvaluationRun, FailureReport, Model, ModelDeployment, ModelMemoryEntry, ModelVersion, TokenizerVersion, TrainingRun
     from modelanvil.runners.training.managed import training_allowance
 
     tenant = Tenant.objects.create(slug='newcomer', name='Practice workspace') if person else Tenant.objects.create(slug='e2e-models', name='Models workspace')
@@ -100,9 +100,10 @@ def main(secret=None, *, person=None):
 
     base = registered('SmolLM2 135M Instruct')
 
-    def build(name, hours_ago, *, model=None, status='completed', scores=None, description='Sort support messages into billing, access and technical', **extra):
+    def build(name, hours_ago, *, model=None, status='completed', scores=None, description='Sort support messages into billing, access and technical',
+              examples_used=96, questions=30, **extra):
         at = now - timedelta(hours=hours_ago)
-        cases = cases_with(*(scores or (0, 0)))
+        cases = cases_with(*(scores or (0, 0)))[:questions]
         steps = [{**step, 'state': 'done', 'started_at': at.isoformat(), 'finished_at': at.isoformat()} for step in pipeline.initial_steps('classification')]
         stopped = {'failed': 'train', 'waiting': 'approve'}.get(status)
         if stopped:
@@ -120,7 +121,7 @@ def main(secret=None, *, person=None):
             number = ModelBuild.all_objects.count() + 1
             trained = initialize_character_base(tenant=tenant.pk, project=project.pk, name=f'{TRAINED}{number:04d}', seed=number)[2]
             revision = DatasetRevision.all_objects.create(**ids, dataset=examples, revision_no=DatasetRevision.all_objects.filter(dataset=examples).count() + 1,
-                                                          manifest_digest='0' * 64, row_count=96, state='published', published_at=at)
+                                                          manifest_digest='0' * 64, row_count=examples_used, state='published', published_at=at)
             run = TrainingRun.all_objects.create(**ids, recipe_type='full_sft', status='completed', tokenizer_version=tokenizer, base_model_version=base,
                                                  dataset_revision=revision, output_model_version=trained, total_steps=30)
             values |= {'output_version': trained, 'training_run': str(run.run_id), 'dataset_revision': revision.pk,
@@ -139,6 +140,11 @@ def main(secret=None, *, person=None):
         deployments.deploy(tenant=tenant.pk, project=project, name=made.model.app_name, version=made.output_version, actor='Dana', **pipeline.request_settings(made.test_cases))
         made.result['deployment'] = made.model.app_name
         made.save()
+        went_live(made.finished_at)
+
+    def went_live(at):
+        latest = ModelMemoryEntry.all_objects.latest('pk')
+        ModelMemoryEntry.all_objects.filter(pk=latest.pk).update(created_at=at)
 
     sorter = build('support-sorter', 60, scores=(26, 17))
     serve(sorter)
@@ -159,6 +165,16 @@ def main(secret=None, *, person=None):
     FailureReport.all_objects.create(**ids, deployment=helper.model.deployment, deployment_name='desk-helper', model_version=helper.output_version,
                                      model_name=helper.output_version.model.name, source='app', reason='wrong', reply='billing', expires_at=now + timedelta(days=20),
                                      messages=[{'role': 'user', 'content': 'The page stays white after I sign in'}])
+    # A longer history: corrections, a changed test, and a way back.
+    checker = build('reply-checker', 90, scores=(24, 12), description='Check whether a reply is polite')
+    serve(checker)
+    better = build('reply-checker', 70, model=checker.model, scores=(28, 12), description='Check whether a reply is polite', examples_used=120)
+    better.result['fixes'] = [{'id': f'fix-{n}'} for n in range(5)]
+    serve(better)
+    serve(build('reply-checker', 50, model=checker.model, scores=(19, 6), description='Check whether a reply is polite', examples_used=120, questions=24))
+    deployments.rollback(ModelDeployment.all_objects.get(tenant_id=tenant.pk, name='reply-checker'), actor='Noa',
+                         resolve_version=lambda version: ModelVersion.all_objects.filter(model_version_id=version).first())
+    went_live(now - timedelta(hours=45))
     build('first-try', 8, status='failed', error='Not enough free disk space: 4 GB is free and training needs 10 GB.')
     return None
 

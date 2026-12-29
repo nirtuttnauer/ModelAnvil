@@ -11,6 +11,7 @@ import { HeroWaiting } from '../components/overview/HeroWaiting';
 import { GuideCard } from '../components/overview/GuideCard';
 import { ActiveWorkList } from '../components/overview/ActiveWorkList';
 import { LatestResults } from '../components/overview/LatestResults';
+import { ComingRemovals } from '../components/overview/ComingRemovals';
 import { BuildScorecard } from '../components/overview/BuildScorecard';
 import { overnightBuilds, type BuildSummary } from '../api/model-builds';
 import { BUILD_MODEL_HASH } from '../api/model-spec';
@@ -80,6 +81,7 @@ export function OverviewPage({ token, refreshKey, activeProject, onNavigate, onO
     {!reviewOnly && <nav className="overview-quick-actions" aria-label={t('overview.quickActions')}>
       {quickActions.map(({ label, icon: Icon, run: go }) => <Button key={label} type="button" variant="quiet" size="sm" className="overview-quick-action" onClick={go}><Icon size={15} aria-hidden="true" />{label}</Button>)}
     </nav>}
+    <ComingRemovals token={token} refreshKey={refreshKey} />
     {/* The morning scorecard leads: what ran overnight and what needs you. Hidden when no build ran in the last day. */}
     <BuildScorecard token={token} refreshKey={refreshKey} onNavigate={onNavigate} onBuilds={setBuilds} />
     {reviewOnly ? <p className="muted">{t(canReview ? 'overview.reviewOnly' : 'overview.viewOnly')}</p> : <>

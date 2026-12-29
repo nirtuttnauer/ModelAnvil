@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import hashlib
 
-from django.db.models import Q
+from django.db.models import Exists, OuterRef, Q
 
 from modelanvil.builds import blind_test
 from modelanvil.builds.models import BuiltModel, ModelBuild
@@ -45,11 +45,13 @@ def _tests_of(project, name):
 
 
 def _suite_for(build):
-    from modelanvil.runners.models import EvaluationSuite
+    from modelanvil.runners.models import EvaluationSuite, EvaluationSuiteVersion
     if build.test_version_id:
         return build.test_version.suite
     # Only this model's own suite: an earlier build may have been scored on another model's test, which stays that model's.
-    earlier = versions(build.project).filter(revision_no=1, origin__model=build.name).order_by('-created_at').first()
+    # A suite belongs to the model of its oldest version. That is not always number 1, because a deleted build takes its test along.
+    older = EvaluationSuiteVersion.all_objects.filter(suite=OuterRef('suite'), revision_no__lt=OuterRef('revision_no'))
+    earlier = versions(build.project).filter(~Exists(older), origin__model=build.name).order_by('-created_at').first()
     if earlier:
         return earlier.suite
     name = f'Blind test of {build.name}'

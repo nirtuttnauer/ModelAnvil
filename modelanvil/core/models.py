@@ -252,6 +252,7 @@ class ProjectPrivacyPolicy(TenantContextModel):
     mcp_targets = models.JSONField(default=list)
     code_execution = models.BooleanField(default=False)
     measurement_retention_days = models.PositiveSmallIntegerField(default=30)
+    unused_build_days = models.PositiveSmallIntegerField(null=True, blank=True)  # empty: builds stay until somebody deletes them
 
 
 class ActivationEvent(TenantContextModel):
@@ -287,6 +288,38 @@ class CleanupRun(TenantContextModel):
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=('tenant_id', 'kind'), name='cleanup_run_unique')]
+
+
+class Deletion(TenantContextModel):
+    """Something a person deleted for good, and how far that is. See ``modelanvil.ops.deletion``.
+
+    ``files`` are the stored files still to be removed. They are written down in the transaction that removes the
+    records, so a stop in between leaves nothing behind that nobody knows about. Holds ids and counts, never text.
+    """
+
+    class State(models.TextChoices):
+        STOPPING = 'stopping', 'Stopping its work'
+        FILES = 'files', 'Removing its files'
+        DONE = 'done', 'Done'
+        REFUSED = 'refused', 'Refused'
+
+    deletion_id = models.UUIDField(default=uuid7, unique=True, editable=False)
+    project = models.ForeignKey('identity.Project', on_delete=models.SET_NULL, null=True, related_name='+')
+    kind = models.CharField(max_length=24)
+    target = models.UUIDField()
+    options = models.JSONField(default=dict, blank=True)
+    state = models.CharField(max_length=12, choices=State.choices, default=State.STOPPING)
+    files = models.JSONField(default=list, blank=True)
+    summary = models.JSONField(default=dict, blank=True)
+    claim = models.UUIDField(null=True, blank=True)
+    claimed_until = models.DateTimeField(null=True, blank=True)
+    next_at = models.DateTimeField(default=timezone.now)
+    attempts = models.PositiveIntegerField(default=0)
+    error = models.CharField(max_length=80, blank=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=('tenant_id', 'kind', 'target'), name='deletion_target_unique')]
 
 
 class ImprovementDecision(TenantContextModel):
