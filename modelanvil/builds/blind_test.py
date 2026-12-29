@@ -11,7 +11,7 @@ import json
 
 from django.utils import timezone
 
-from modelanvil.builds import teacher
+from modelanvil.data.copies import Copies, same_words
 
 MAX_TEXT = 2000
 MAX_CASES = 200
@@ -62,12 +62,13 @@ def _answer(value, spec):
 
 def _refuse_copies(message, cases, examples):
     """A blind case may not repeat what training saw, in the same or nearly the same words, nor another case."""
+    known = Copies([message, *(e['input'] for e in examples), *(case['input'] for case in cases)])
     # Examples written while the test waits get their split at the end of writing; until then every kept one is for training.
-    seen = next((e for e in examples if e.get('split', 'train' if e.get('status') == 'verified' else '') == 'train' and teacher.is_copy(message, e['input'])), None)
+    seen = next((e for e in examples if e.get('split', 'train' if e.get('status') == 'verified' else '') == 'train' and known.repeats(message, e['input'])), None)
     if seen:
         raise CaseError('This message copies a training example, and a test only counts when training never saw it: '
                         f'"{seen["input"][:200]}" Write about a different situation.')
-    twin = next((case for case in cases if teacher.same_words(message, case['input'])), None)
+    twin = next((case for case in cases if same_words(message, case['input'])), None)
     if twin:
         raise CaseError(f'This message is already in the test, as case {_number(twin)}.')
 
